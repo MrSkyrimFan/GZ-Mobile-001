@@ -1,0 +1,103 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+
+/** The decoded precision frame and the identity of the exact bytes that produced it. */
+internal class RegularPrecisionSource private constructor(
+    val identity: Identity,
+    val frame: PrecisionPng16.Frame
+) {
+    data class Identity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
+        init {
+            require(sha256.matches(sha256Pattern)) { "A canonical SHA-256 is required." }
+            require(byteLength in 1L..PrecisionPng16.MAX_SOURCE_BYTES.toLong()) {
+                "Precision source length exceeds the supported limit."
+            }
+            require(width in 1..PrecisionPng16.MAX_EDGE && height in 1..PrecisionPng16.MAX_EDGE &&
+                width.toLong() * height <= PrecisionPng16.MAX_PIXELS) {
+                "Precision source dimensions exceed the supported limit."
+            }
+        }
+    }
+
+    class SourceChanged : IOException("The 16-bit PNG source no longer matches the opened photo.")
+
+    companion object {
+        private val sha256Pattern = Regex("[a-f0-9]{64}")
+
+        /**
+         * Decodes and fingerprints a single stream through its validated EOF. If an expected
+         * identity is provided, a changed source never returns a frame. The caller owns the stream.
+         */
+        fun open(
+            source: InputStream,
+            expected: Identity? = null,
+            cancelCheck: () -> Unit = {}
+        ): RegularPrecisionSource {
+            val input = HashedSource(source)
+            val frame = PrecisionPng16.read(input, cancelCheck)
+            val actual = input.identity(frame.info)
+            cancelCheck()
+            if (expected != null && actual != expected) throw SourceChanged()
+            return RegularPrecisionSource(actual, frame)
+        }
+    }
+
+    private class HashedSource(private val source: InputStream) : InputStream() {
+        private val digest = MessageDigest.getInstance("SHA-256")
+        private var length = 0
+        private var atEnd = false
+
+        override fun read(): Int {
+            val value = source.read()
+            if (value == -1) {
+                atEnd = true
+            } else {
+                recordBytes(1)
+                digest.update(value.toByte())
+            }
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+            // Permit a single byte beyond the limit only to distinguish a true EOF.
+            val available = minOf(count, PrecisionPng16.MAX_SOURCE_BYTES - length + 1)
+            val actual = source.read(buffer, offset, available)
+            if (actual == 0 && count > 0) {
+                val single = read()
+                if (single == -1) return -1
+                buffer[offset] = single.toByte()
+                return 1
+            }
+            if (actual == -1) {
+                atEnd = true
+            } else if (actual > 0) {
+                recordBytes(actual)
+                digest.update(buffer, offset, actual)
+            }
+            return actual
+        }
+
+        private fun recordBytes(bytes: Int) {
+            if (bytes > PrecisionPng16.MAX_SOURCE_BYTES - length) {
+                throw IOException("Precision source exceeds the supported byte limit.")
+            }
+            length += bytes
+        }
+
+        fun identity(info: PrecisionPng16.Info): Identity {
+            check(atEnd) { "Precision decoder must validate through source EOF." }
+            val hex = "0123456789abcdef"
+            val sha256 = buildString(64) {
+                for (byte in digest.digest()) {
+                    val value = byte.toInt() and 255
+                    append(hex[value ushr 4])
+                    append(hex[value and 15])
+                }
+            }
+            return Identity(sha256, length.toLong(), info.width, info.height)
+        }
+    }
+}

@@ -17,10 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
+import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GeometryMath
+import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.PendingExport
@@ -29,6 +32,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
 import kotlinx.coroutines.CancellationException
@@ -38,16 +42,48 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
+
+private const val PRECISION_SCHEMA = "srgb-png16-v1"
+private val precisionExportSettings = ExportSettings(
+    format = ImageExportFormat.PNG,
+    background = ExportBackground.TRANSPARENT
+)
 
 internal data class PhotoExportRequest(
     val source: Uri,
     val settings: ExportSettings,
-    val edits: EditDocument
+    val edits: EditDocument,
+    val precision: RegularPrecisionSource.Identity? = null
 ) {
+    init {
+        if (precision != null) {
+            require(source.scheme == "content" && !source.authority.isNullOrEmpty()) {
+                "A content source is required for 16-bit PNG export."
+            }
+            require(settings == precisionExportSettings) { "16-bit PNG export requires the original dimensions." }
+            val exposure = edits.grade.exposure
+            require(exposure.isFinite() && exposure in -2f..2f &&
+                edits == EditDocument(grade = Grade(exposure = exposure))) {
+                "16-bit PNG export currently supports only Exposure edits."
+            }
+        }
+    }
+
     fun encode(): String {
-        val photo = JSONObject().apply {
+        val photo = if (precision == null) JSONObject().apply {
             put("source", source.toString())
             put("edits", EditDocumentCodec.encodeBounded(edits))
+        } else JSONObject().apply {
+            put("precisionSchema", PRECISION_SCHEMA)
+            put("precisionSource", JSONObject().apply {
+                put("uri", source.toString())
+                put("sha256", precision.sha256)
+                put("bytes", precision.byteLength)
+                put("width", precision.width)
+                put("height", precision.height)
+            })
+            put("exposureBits", edits.grade.exposure.toRawBits())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -59,10 +95,38 @@ internal data class PhotoExportRequest(
             if (image.settings.format.mime != pending.mime) return null
             return try {
                 val photo = JSONObject(image.payload)
-                val source = Uri.parse(photo.getString("source"))
-                val edits = EditDocumentCodec.decode(photo.getString("edits")) ?: return null
-                source.takeIf { it.scheme == "content" }?.let { PhotoExportRequest(it, image.settings, edits) }
+                if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits")) {
+                    decodePrecision(photo, image.settings)?.takeIf { it.encode() == pending.recipe }
+                } else {
+                    val source = Uri.parse(photo.getString("source"))
+                    val edits = EditDocumentCodec.decode(photo.getString("edits")) ?: return null
+                    source.takeIf { it.scheme == "content" }?.let { PhotoExportRequest(it, image.settings, edits) }
+                }
             } catch (_: Exception) { null }
+        }
+
+        private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
+            if (photo.length() != 3 || photo.get("precisionSchema") != PRECISION_SCHEMA) return null
+            val source = photo.getJSONObject("precisionSource")
+            if (source.length() != 5) return null
+            val bytes = when (val stored = source.get("bytes")) {
+                is Int -> stored.toLong()
+                is Long -> stored
+                else -> return null
+            }
+            val identity = RegularPrecisionSource.Identity(
+                sha256 = source.get("sha256") as String,
+                byteLength = bytes,
+                width = source.get("width") as Int,
+                height = source.get("height") as Int
+            )
+            val exposure = Float.fromBits(photo.get("exposureBits") as Int)
+            return PhotoExportRequest(
+                Uri.parse(source.get("uri") as String),
+                settings,
+                EditDocument(grade = Grade(exposure = exposure)),
+                identity
+            )
         }
     }
 }
@@ -94,7 +158,7 @@ internal class PhotoExportController(
         private set
     var dialogVisible by mutableStateOf(false)
         private set
-    var settings by mutableStateOf(recoveredRequest?.settings ?: ExportSettings())
+    var settings by mutableStateOf(recoveredRequest?.takeIf { it.precision == null }?.settings ?: ExportSettings())
         private set
 
     fun openDialog() { dialogVisible = true }
@@ -107,7 +171,9 @@ internal class PhotoExportController(
     }
 
     fun onLaunchFailed(record: PendingExport, error: Exception) {
-        retainForRetry(record, error.message ?: "Could not open the destination picker")
+        val active = journal.read(ExportWorkspace.PHOTO) ?: return
+        if (active.id != record.id || active.phase != PendingExportPhase.PICKING) return
+        retainForRetry(active, error.message ?: "Could not open the destination picker")
     }
 
     fun onResult(record: PendingExport, result: ActivityResult) {
@@ -115,7 +181,7 @@ internal class PhotoExportController(
             val active = journal.read(ExportWorkspace.PHOTO)
             if (active == null || active.id != record.id || active.phase != PendingExportPhase.PICKING) return
             if (result.resultCode != Activity.RESULT_OK) {
-                if (journal.cancelPicker(record)) {
+                if (journal.cancelPicker(active)) {
                     pending = null
                     recoveryVisible = false
                     report("Export canceled")
@@ -123,12 +189,12 @@ internal class PhotoExportController(
                 return
             }
             val output = result.data?.data
-            val request = PhotoExportRequest.decode(record)
+            val request = PhotoExportRequest.decode(active)
             if (output == null || request == null) {
                 retainForRetry(record, "The export destination or recipe could not be restored.")
                 return
             }
-            val claimed = journal.claim(record, output) ?: return
+            val claimed = journal.claim(active, output) ?: return
             pending = claimed
             write(output, request, claimed)
         } catch (error: Exception) {
@@ -136,20 +202,39 @@ internal class PhotoExportController(
         }
     }
 
-    fun request(source: Uri?, document: EditDocument, nativeOwnerId: String? = null) {
+    fun request(source: Uri?, document: EditDocument, nativeOwnerId: String? = null) =
+        requestExport(source, nativeOwnerId) { PhotoExportRequest(it, settings, document) }
+
+    fun requestPrecision(
+        source: Uri?,
+        identity: RegularPrecisionSource.Identity,
+        document: EditDocument,
+        nativeOwnerId: String? = null
+    ) = requestExport(source, nativeOwnerId) {
+        PhotoExportRequest(it, precisionExportSettings, document, identity)
+    }
+
+    private fun requestExport(
+        source: Uri?,
+        nativeOwnerId: String?,
+        buildRequest: (Uri) -> PhotoExportRequest
+    ) {
         if (source == null) return
         closeDialog()
         if (pending != null) {
             recoveryVisible = true
             return
         }
-        val selectedSettings = settings
-        val target = if (selectedSettings.preset == SocialPreset.ORIGINAL) "GZEditorPro_Edit"
-            else "GZEditorPro_" + selectedSettings.preset.name
         try {
-            val record = journal.begin(ExportWorkspace.PHOTO, selectedSettings.format.mime,
-                target + "." + selectedSettings.format.extension,
-                PhotoExportRequest(source, selectedSettings, document).encode(), nativeOwnerId)
+            val request = buildRequest(source)
+            val target = when {
+                request.precision != null -> "GZEditorPro_16bit"
+                request.settings.preset == SocialPreset.ORIGINAL -> "GZEditorPro_Edit"
+                else -> "GZEditorPro_" + request.settings.preset.name
+            }
+            val format = request.settings.format
+            val record = journal.begin(ExportWorkspace.PHOTO, format.mime,
+                target + "." + format.extension, request.encode(), nativeOwnerId)
             pending = record
             launchId = record.id
         } catch (_: EditDocumentCodec.RecipeTooLarge) {
@@ -178,8 +263,10 @@ internal class PhotoExportController(
     }
 
     fun retry(record: PendingExport) {
+        if (running.value) return
         try {
-            val next = journal.retry(record)
+            val active = journal.read(ExportWorkspace.PHOTO)?.takeIf { it.id == record.id } ?: return
+            val next = journal.retry(active)
             pending = next
             recoveryVisible = false
             launchId = next.id
@@ -189,10 +276,12 @@ internal class PhotoExportController(
     }
 
     fun discard(record: PendingExport) {
+        if (running.value) return
         try {
-            journal.discard(record)
-            pending = null
-            recoveryVisible = false
+            if (journal.discard(record) && pending?.id == record.id) {
+                pending = null
+                recoveryVisible = false
+            }
         } catch (error: Exception) {
             report(error.message ?: "Could not clear the export request")
         }
@@ -211,14 +300,16 @@ internal class PhotoExportController(
     }
 
     private fun retainForRetry(record: PendingExport, message: String) {
-        report(message)
-        try {
-            pending = journal.failed(record)
+        val failed = try {
+            journal.failed(record)
         } catch (_: Exception) {
             // The last persisted phase still prevents another write on redelivery.
-            pending = journal.read(ExportWorkspace.PHOTO)
-        }
-        recoveryVisible = pending != null
+            journal.read(ExportWorkspace.PHOTO)?.takeIf { it.id == record.id }
+        } ?: return
+        if (pending?.id?.let { it != failed.id } == true) return
+        pending = failed
+        recoveryVisible = true
+        report(message)
     }
 
     private fun write(output: Uri, request: PhotoExportRequest, record: PendingExport) {
@@ -226,21 +317,27 @@ internal class PhotoExportController(
             retainForRetry(record, "Export destination cannot overwrite the original.")
             return
         }
+        running.value = true
         scope.launch {
-            running.value = true
             closeDialog()
             recoveryVisible = false
             report("Exporting image…")
             try {
-                val dimensions = export(output, request, record)
-                journal.discard(record)
-                pending = null
-                report("Saved " + dimensions + " • Original unchanged")
+                val dimensions = if (request.precision == null) export(output, request, record)
+                    else exportPrecision(output, request, record)
+                if (journal.discard(record) && pending?.id == record.id) {
+                    pending = null
+                    report("Saved " + dimensions + " • Original unchanged")
+                }
             } catch (cancelled: CancellationException) {
                 // Keep the recorded phase so a new host can offer a new destination.
                 throw cancelled
             } catch (_: OutOfMemoryError) {
-                retainForRetry(record, "Not enough memory to export. Choose a smaller size.")
+                retainForRetry(record, if (request.precision == null) {
+                    "Not enough memory to export. Choose a smaller size."
+                } else {
+                    "Export failed: not enough memory for this 16-bit PNG."
+                })
             } catch (error: Exception) {
                 retainForRetry(record, "Export failed: " + (error.message ?: "unknown error"))
             } finally {
@@ -248,6 +345,24 @@ internal class PhotoExportController(
             }
         }
     }
+
+    private suspend fun exportPrecision(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
+        withContext(Dispatchers.IO) {
+            val identity = requireNotNull(request.precision)
+            val input = resolver.openInputStream(request.source)
+                ?: throw IOException("The 16-bit PNG source is unavailable.")
+            val source = input.use { RegularPrecisionSource.open(it, expected = identity) { ensureActive() } }
+            writeStagedImage(context.cacheDir,
+                openDestination = {
+                    journal.copying(record)
+                    resolver.openOutputStream(output, "wt")
+                },
+                checkActive = { ensureActive() }) { stream ->
+                source.frame.writePng(stream, request.edits.grade.exposure) { ensureActive() }
+                true
+            }
+            "${identity.width} × ${identity.height} · 16-bit PNG"
+        }
 
     private suspend fun export(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
         withContext(Dispatchers.Default) {

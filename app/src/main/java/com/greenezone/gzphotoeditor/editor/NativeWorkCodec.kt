@@ -20,6 +20,8 @@ internal class NativeWorkCodec(
 
     fun encode(state: NativeWorkState): NativeWorkPrepared {
         require(state.id.length in 1..MAX_KEY && state.activeExists())
+        val precision = state.regular?.precision
+        if (precision != null) require(state.link == null)
         val regularState = state.regular?.let(::encodeRegularState)
         val proState = state.pro?.let(::encodeProState)
         val link = state.link?.let { current ->
@@ -28,7 +30,8 @@ internal class NativeWorkCodec(
                 ?: state.pro?.let { pro(it.document) }
             current.copy(regularOrigin = originRegular, proOrigin = originPro)
         }
-        val json = JSONObject().put("version", VERSION).put("id", state.id).put("mode", state.mode.name)
+        val json = JSONObject().put("version", if (precision == null) VERSION else PRECISION_VERSION)
+            .put("id", state.id).put("mode", state.mode.name)
         regularState?.let { json.put("regular", it) }
         proState?.let { json.put("pro", it) }
         link?.let { json.put("link", encodeLink(it)) }
@@ -44,7 +47,14 @@ internal class NativeWorkCodec(
         val file = files.manifest(ref.sha)
         if (!NativeWorkFiles.regular(file)) throw NativeWorkUnavailable()
         return JSONObject(String(files.read(file, file.length(), NativeWorkFiles.MAX_INDEX_BYTES), Charsets.UTF_8))
-            .also { require(it.getInt("version") == VERSION) }
+            .also { state ->
+                val precision = state.optJSONObject("regular")?.has(PRECISION_SOURCE) == true
+                when (state.getInt("version")) {
+                    VERSION -> require(!precision)
+                    PRECISION_VERSION -> require(precision && !state.has("link"))
+                    else -> throw IllegalArgumentException("Unsupported native work version")
+                }
+            }
     }
 
     fun decode(ref: NativeManifestRef): NativeWorkState {
@@ -73,7 +83,14 @@ internal class NativeWorkCodec(
         .put("clean", jsonRef(regular(state.clean)))
         .put("reset", jsonRef(regular(state.reset)))
         .put("history", history(state.history.undo, state.history.redo, REGULAR_HISTORY) { jsonRef(regular(it)) })
-        .apply { state.savedRef?.let { put("saved", namedRef(it, ProjectKind.PHOTO)) } }
+        .apply {
+            state.savedRef?.let { put("saved", namedRef(it, ProjectKind.PHOTO)) }
+            state.precision?.let { precision ->
+                validatePrecisionRegular(state)
+                put(PRECISION_SOURCE, JSONObject().put("sha256", checkedSha(precision.sha256))
+                    .put("bytes", precision.byteLength).put("width", precision.width).put("height", precision.height))
+            }
+        }
 
     private fun decodeRegularState(json: JSONObject): NativeRegularState {
         val history = readHistory(json.getJSONObject("history"), REGULAR_HISTORY) {
@@ -87,8 +104,28 @@ internal class NativeWorkCodec(
             regular(readRef(json.getJSONObject("clean"), NativeWorkMode.REGULAR)),
             regular(readRef(json.getJSONObject("reset"), NativeWorkMode.REGULAR)),
             EditHistory(history.first, history.second),
-            json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) }
-        )
+            json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) },
+            if (json.has(PRECISION_SOURCE)) json.getJSONObject(PRECISION_SOURCE).let {
+                RegularPrecisionSource.Identity(
+                    checkedSha(it.get("sha256") as String), it.precisionInteger("bytes"),
+                    Math.toIntExact(it.precisionInteger("width")), Math.toIntExact(it.precisionInteger("height"))
+                )
+            } else null
+        ).also { if (it.precision != null) validatePrecisionRegular(it) }
+    }
+
+    private fun JSONObject.precisionInteger(key: String): Long {
+        val number = get(key) as Number
+        return number.toLong().also { require(it.toDouble() == number.toDouble()) }
+    }
+
+    private fun validatePrecisionRegular(state: NativeRegularState) {
+        val documents = sequenceOf(state.document, state.entry, state.clean, state.reset) +
+            state.history.undo.asSequence() + state.history.redo.asSequence()
+        require(documents.all { recipe ->
+            val exposure = recipe.grade.exposure
+            exposure in -2f..2f && recipe == EditDocument(grade = Grade(exposure = exposure))
+        }) { "This precision source can only reopen supported exposure edits." }
     }
 
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {
@@ -342,6 +379,8 @@ internal class NativeWorkCodec(
 
     companion object {
         private const val VERSION = 1
+        private const val PRECISION_VERSION = 2
+        private const val PRECISION_SOURCE = "precisionSource"
         private const val MAX_KEY = 200
         // EditHistory already retains forty completed Regular transactions.
         private const val REGULAR_HISTORY = 40
