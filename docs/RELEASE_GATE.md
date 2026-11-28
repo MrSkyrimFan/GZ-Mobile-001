@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #73 is the qualified application at `2dc264da8991` with 334 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Current Pro gate — PRO-01 and the full professional scope
 
@@ -8,6 +8,7 @@
 
 - [x] Supplied focused v27 GIF functional phone check credited from the owner's report. No numerical timing, PR #64 recovery, wider device or formal workspace acceptance is inferred.
 - [x] PRO-01 direct New Photo/flat supported source commands with correct existing owners, guarded departure and no duplicate command IDs.
+- [x] PR #73 qualifies the inline Pro tool strip, Layers deck and properties. Both the candidate and exact merge passed all 334 Android cases on API 29 and API 35, plus JVM, build, signing and three process routes. [Exact receipt](WORK_LEDGER.md#qualified-pro-inline-workspace).
 - [x] Actual common header/tool/context anchors and gutters; optional Back does not shift workspace selection; narrow/large-text/inset/pointer/accessibility coverage.
 - [x] Add layer → Shape layer → immediate body drag, usable uniform resize/rotation/precise values, visible target, complete cancellation and one-gesture history.
 - [x] One canonical Layer opacity/Blend editor, independent values on separate layers, no invented per-mode opacity; Normal and zero-opacity recovery remain reachable.

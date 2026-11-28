@@ -1,6 +1,6 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #73 is the qualified application at `2dc264da8991` with 334 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner direction — continuous pre-Video completion
 
@@ -8,9 +8,9 @@ The owner reports the supplied v28 functions work and rejects Pro's different/co
 
 Start with [AGENTS](../AGENTS.md), [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [current Codex handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
 
-Qualified app remains PR #70 **a737086480f8f5188afb51492c28a1144ad3a3fc**, with 326 cases per API plus recorded gates. Owner-observed v28 remains PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. Documentation merges do not change that application identity. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+The qualified application is PR #73 **2dc264da899112a8e8fcaf65349944ee242d3501**, with 334 passing on each API and all three process routes. Earlier owner-observed v28 evidence remains scoped to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Exact PR #73 receipt](WORK_LEDGER.md#qualified-pro-inline-workspace) · [v28 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
-[Continue the pre-Video program](WORK_LEDGER.md#next-engineering-action--pre-video-completion): Pro presentation first, real masks early, all remaining Pro and required Regular/shared/GIF/Collage scope through internal reviewed integrations. One coherent owner delivery replaces routine intermediate relays. Preserve all 77 families and children; no completion percentage or full workspace acceptance is inferred.
+[Continue the pre-Video program](WORK_LEDGER.md#next-engineering-action--pre-video-completion): editable masks and all remaining Pro and required Regular/shared/GIF/Collage scope through internal reviewed integrations. One coherent owner delivery replaces routine intermediate relays. Preserve all 77 families and children; no completion percentage or full workspace acceptance is inferred.
 
 B2/F03 quantitative workload evidence, RV5, wider source/recovery/device requirements and formal gates remain. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
 
