@@ -112,7 +112,9 @@ class ProNamedSaveTest {
             assertSaveTarget(nameA)
 
             openProject(nameB)
-            rule.onNodeWithText("Hide").performScrollTo().performClick()
+            rule.openProTool("Layers")
+            rule.onNodeWithContentDescription("Hide B blue layer", substring = false)
+                .performScrollTo().performClick()
             openSave()
             rule.waitUntil(15_000) { ProStore.load(context, nameB) == editedB }
             rule.onAllNodesWithText("Save Pro project").assertCountEquals(0)
@@ -122,13 +124,12 @@ class ProNamedSaveTest {
             rule.activityRule.scenario.recreate()
             switchTo("Photo editing Pro")
             openProject(nameA)
-            rule.onNodeWithText("A red layer · Shape").assertExists()
+            rule.onNodeWithText("Layers · A red layer · Shape", substring = false).assertExists()
             assertProject(nameA, a, Color.RED)
             openProject(nameB)
-            rule.onNodeWithText("B blue layer · Shape").assertExists()
-            click("Stack (2)")
-            click("B yellow layer")
-            rule.onNodeWithText("B yellow layer · Shape").assertExists()
+            rule.onNodeWithText("Layers · B blue layer · Shape", substring = false).assertExists()
+            rule.selectProLayer("B yellow layer")
+            rule.onNodeWithText("Layers · B yellow layer · Shape", substring = false).assertExists()
             assertProject(nameB, editedB, Color.WHITE)
         } finally {
             ProStore.delete(context, nameA)

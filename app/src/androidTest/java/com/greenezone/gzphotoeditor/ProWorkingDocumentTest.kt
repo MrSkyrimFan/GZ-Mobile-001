@@ -100,7 +100,7 @@ class ProWorkingDocumentTest {
             val saved = original.copy(layers = listOf(original.layers.single().copy(opacity = .5f)))
             assertTrue(ProStore.save(context, name, saved))
             open(original, reset = original)
-            rule.onNodeWithText("Hide").performScrollTo().performClick()
+            hideLayer("Original")
             rule.runOnIdle { assertFalse(current.layers.single().visible) }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled()
             openDelete()
@@ -221,7 +221,7 @@ class ProWorkingDocumentTest {
                     ProStore.load(context, name) == edited
             }
 
-            rule.onNodeWithText("Hide").performScrollTo().performClick()
+            hideLayer(baseline.layers.single().name)
             rule.runOnIdle { assertEquals(hidden, current) }
             // Keep this branch explicitly before Open so Undo can restore it;
             // choosing Discard would correctly remove its unsaved history.
@@ -262,7 +262,7 @@ class ProWorkingDocumentTest {
             assertTrue(ProStore.save(context, name, saved))
             open(ProDocument())
             openSaved(name)
-            rule.onNodeWithText("Hide").performScrollTo().performClick()
+            hideLayer(saved.layers.single().name)
             rule.runOnIdle { assertFalse(current.layers.single().visible) }
             val hidden = rule.runOnIdle { current }
             resetAllEdits()
@@ -327,8 +327,7 @@ class ProWorkingDocumentTest {
         open(ProDocument(layers = listOf(ProLayer(uri = "", name = "Grade",
             kind = ProLayerKind.ADJUSTMENT))))
         val canvas = rule.onNodeWithTag("pro-canvas")
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText("Select & mask").performClick()
+        rule.openProTool("Select & mask")
         canvas.performTouchInput { click(center) }
         rule.onNodeWithTag("workspace-tools").assertDoesNotExist()
         canvas.performTouchInput {
@@ -371,14 +370,15 @@ class ProWorkingDocumentTest {
             File(directory, filename).writeText(olderFile.toString())
             open(ProDocument())
             openSaved(name)
-            rule.onNodeWithText("Old caption · Text").assertIsDisplayed()
+            rule.onNodeWithText("Layers · Old caption · Text", substring = false).assertIsDisplayed()
             rule.onNodeWithText("Edit text").assertDoesNotExist()
             rule.onNodeWithText("Duplicate").assertDoesNotExist()
             rule.runOnIdle { assertEquals(legacy, current) }
-            rule.onNodeWithText("+ Add layer").performClick()
+            rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
             rule.onNodeWithText("Words / Text").assertDoesNotExist()
-            rule.onNodeWithText("Shape layer").assertIsDisplayed()
-            rule.onNodeWithText("Close").performClick()
+            rule.onNodeWithText("Shape layer", substring = false).performScrollTo().assertIsDisplayed()
+            rule.onNode(hasText("Cancel", substring = false) and
+                hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo().performClick()
             rule.onNodeWithText("Options").performClick()
             rule.onNodeWithText("Save project as…").performClick()
             rule.onNode(hasSetTextAction()).performTextReplacement(resavedName)
@@ -497,6 +497,12 @@ class ProWorkingDocumentTest {
         }
     }
 
+    private fun hideLayer(name: String) {
+        rule.openProTool("Layers")
+        rule.onNodeWithContentDescription("Hide " + name, substring = false)
+            .performScrollTo().performClick()
+    }
+
     private fun withUnreadableSave(
         prefix: String,
         seed: (File) -> Unit,
@@ -515,7 +521,7 @@ class ProWorkingDocumentTest {
             assertTrue(ProStore.save(context, keepName, keep))
             val keepFingerprint = projectFingerprint(keepFile)
             open(working)
-            rule.onNodeWithText("Hide").performScrollTo().performClick()
+            hideLayer(working.layers.single().name)
             val edited = working.copy(layers = listOf(working.layers.single().copy(visible = false)))
             rule.runOnIdle { assertEquals(edited, current) }
             openSavedList()

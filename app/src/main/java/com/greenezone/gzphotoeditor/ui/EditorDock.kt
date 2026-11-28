@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -441,20 +442,38 @@ internal fun CurveDeck(
     enabled: Boolean,
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onControlTargetChange: (() -> Boolean)? = null
 ) {
     var channel by remember { mutableStateOf(CurveChannel.MASTER) }
     var knot by remember { mutableIntStateOf(2) }
-    val points = CurveMath.get(document.grade, channel)
+    var controlRevision by remember { mutableIntStateOf(0) }
+    val capturedRevision = controlRevision
+    val activeChannel = channel
+    val activeKnot = knot
+    val points = CurveMath.get(document.grade, activeChannel)
+
+    fun selectControl(change: () -> Unit) {
+        if (onControlTargetChange?.invoke() != false) {
+            if (onControlTargetChange != null) controlRevision += 1
+            change()
+        }
+    }
+
+    fun ownsControl(): Boolean = capturedRevision == controlRevision
+
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         CurveChannel.entries.forEach { item ->
-            DockChip(item.title, channel == item, enabled) { channel = item }
+            DockChip(item.title, channel == item, enabled) {
+                if (item != channel) selectControl { channel = item }
+            }
         }
         DockChip("Reset", false, enabled) {
-            onCommit(document.copy(grade = CurveMath.put(document.grade, channel, CurveMath.identity)))
+            if (ownsControl()) onCommit(document.copy(grade =
+                CurveMath.put(document.grade, activeChannel, CurveMath.identity)))
         }
     }
     Row(
@@ -462,7 +481,9 @@ internal fun CurveDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         listOf("Black", "Shadows", "Midtone", "Highlights", "White").forEachIndexed { i, name ->
-            DockChip(name, knot == i, enabled) { knot = i }
+            DockChip(name, knot == i, enabled) {
+                if (i != knot) selectControl { knot = i }
+            }
         }
     }
     Row(
@@ -472,26 +493,29 @@ internal fun CurveDeck(
         CurveThumb(points, Modifier.size(72.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            SingleAdjustment(
-                title = channel.title + " • " + listOf("Black", "Shadows", "Mid", "Highlights", "White")[knot],
-                value = points.values[knot],
-                low = 0f,
-                high = 1f,
-                enabled = enabled,
-                onReset = {
-                    val point = CurveMath.identity.values[knot]
-                    onCommit(document.copy(grade = CurveMath.put(
-                        document.grade, channel, points.change(knot, point)
-                    )))
-                },
-                onChange = {
-                    onSlide(document.copy(grade = CurveMath.put(
-                        document.grade, channel, points.change(knot, it)
-                    )))
-                },
-                onFinished = onFinished,
-                horizontalPadding = 0
-            )
+            key(capturedRevision) {
+                SingleAdjustment(
+                    title = activeChannel.title + " • " +
+                        listOf("Black", "Shadows", "Mid", "Highlights", "White")[activeKnot],
+                    value = points.values[activeKnot],
+                    low = 0f,
+                    high = 1f,
+                    enabled = enabled,
+                    onReset = {
+                        if (ownsControl()) onCommit(document.copy(grade = CurveMath.put(
+                            document.grade, activeChannel,
+                            points.change(activeKnot, CurveMath.identity.values[activeKnot])
+                        )))
+                    },
+                    onChange = {
+                        if (ownsControl()) onSlide(document.copy(grade = CurveMath.put(
+                            document.grade, activeChannel, points.change(activeKnot, it)
+                        )))
+                    },
+                    onFinished = { if (ownsControl()) onFinished() },
+                    horizontalPadding = 0
+                )
+            }
         }
     }
 }

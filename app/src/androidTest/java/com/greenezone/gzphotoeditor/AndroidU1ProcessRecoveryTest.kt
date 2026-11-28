@@ -89,7 +89,7 @@ class AndroidU1ProcessRecoveryTest {
                 compose.onNodeWithText("+ Add layer", substring = false)
                     .performScrollTo().performTouchInput { click() }
                 tapText("Shape layer")
-                waitText("Shape layer 2 · Shape")
+                waitText("Shapes · Shape layer 2 · Shape")
                 val inserted = awaitActiveWork(store, "The original imported layer and the new shape must be retained") {
                     it.id == initial.id && it.pro?.document?.layers?.lastOrNull()?.kind == ProLayerKind.SHAPE
                 }
@@ -194,8 +194,7 @@ class AndroidU1ProcessRecoveryTest {
                         it.pro?.document == saved.content.document && it.pro?.saveTarget?.savedRef == saved.project
                 }
                 proTool("Layers")
-                tapText("Stack (2)")
-                tapText(shape.name)
+                compose.selectProLayer(shape.name)
                 proTool("Blend")
                 waitText("Layer opacity · 40%")
                 assertEquals(reopened.pro?.document?.layers?.last(), shape)
@@ -216,10 +215,11 @@ class AndroidU1ProcessRecoveryTest {
         }
     }
 
-    private fun proTool(label: String) {
-        compose.onNodeWithTag("workspace-tools").performTouchInput { click() }
-        compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
-            .performScrollTo().performTouchInput { click() }
+    private fun proTool(label: String) = compose.openProTool(label)
+
+    private fun assertVisibleProLayer(name: String) {
+        compose.onNode(hasText(name, substring = false) and hasAnyAncestor(hasTestTag("pro-layer-list")))
+            .performScrollTo().assertIsDisplayed()
     }
 
     private data class RegularCheckpoint(val catalog: NativeWorkCatalog, val loaded: NativeWorkLoaded)
@@ -795,13 +795,13 @@ class AndroidU1ProcessRecoveryTest {
             tapText("Bring current work")
             waitText("Photo Pro ▾")
             dismissRetainedExportDialog(activity)
-            tapText("Stack (3)")
-            compose.onNodeWithText(BASE_LAYER, substring = false).assertIsDisplayed()
-            compose.onNodeWithText(OVERLAY_LAYER, substring = false).assertIsDisplayed()
-            compose.onNodeWithText(PAINT_LAYER, substring = false).assertIsDisplayed()
+            proTool("Layers")
+            assertVisibleProLayer(BASE_LAYER)
+            assertVisibleProLayer(OVERLAY_LAYER)
+            assertVisibleProLayer(PAINT_LAYER)
             val hide = "Hide $OVERLAY_LAYER"
             waitContent(hide)
-            compose.onNodeWithContentDescription(hide, substring = false).performTouchInput { click() }
+            compose.onNodeWithContentDescription(hide, substring = false).performScrollTo().performTouchInput { click() }
             waitContent("Show $OVERLAY_LAYER")
 
             val updated = awaitHiddenOverlay(store)
@@ -822,7 +822,7 @@ class AndroidU1ProcessRecoveryTest {
                 PendingExportJournal(target.filesDir).read(ExportWorkspace.PRO)?.id)
             Log.i(TAG, "proof pid=$pid nativeLayerEdit=true linkedFinishes=2 undo=35 parked=1 named=2 retired=true")
 
-            tapText("Done")
+            compose.onAllNodes(isDialog()).assertCountEquals(0)
             verifyNamedUiOpens(store, expected, restored, pid, activity)
         }
     }
@@ -892,16 +892,16 @@ class AndroidU1ProcessRecoveryTest {
     }
 
     private fun hideNamedNativeOverlay(store: NativeWorkStore, opened: NativeWorkState) {
-        tapText("Stack (3)")
-        compose.onNodeWithText(BASE_LAYER, substring = false).assertIsDisplayed()
-        compose.onNodeWithText(OVERLAY_LAYER, substring = false).assertIsDisplayed()
-        compose.onNodeWithText(PAINT_LAYER, substring = false).assertIsDisplayed()
+        proTool("Layers")
+        assertVisibleProLayer(BASE_LAYER)
+        assertVisibleProLayer(OVERLAY_LAYER)
+        assertVisibleProLayer(PAINT_LAYER)
         val hide = "Hide $OVERLAY_LAYER"
         waitContent(hide)
-        compose.onNodeWithContentDescription(hide, substring = false).performTouchInput { click() }
+        compose.onNodeWithContentDescription(hide, substring = false).performScrollTo().performTouchInput { click() }
         waitContent("Show $OVERLAY_LAYER")
-        tapText(BASE_LAYER)
-        waitText("$BASE_LAYER · Image")
+        compose.selectProLayer(BASE_LAYER)
+        waitText("Layers · $BASE_LAYER · Image")
         val before = requireNotNull(opened.pro).document
         val selected = before.layers.indexOfFirst { it.name == BASE_LAYER }
         val changed = awaitActiveWork(store, "The layer edit after named Open was not acknowledged for ${opened.id}") {

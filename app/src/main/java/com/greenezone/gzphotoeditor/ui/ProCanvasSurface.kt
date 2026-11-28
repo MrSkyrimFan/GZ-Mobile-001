@@ -198,9 +198,10 @@ internal fun ProCanvasSurface(
                 strokeWidth = 2.dp.toPx() / frame.scale
                 color = 0xFF96E5C2.toInt()
             }
-            if (section == ProSection.SELECT && layer?.visible == true && layer.opacity > 0f) {
+            if ((section == ProSection.SELECT || section == ProSection.MASK) &&
+                layer?.visible == true && layer.opacity > 0f) {
                 layer?.mask?.let { canvas.drawPath(ProToolMath.projectedPath(it, layer, width, height), guide) }
-                if (draft != null && ProToolMath.valid(draft)) {
+                if (section == ProSection.SELECT && draft != null && ProToolMath.valid(draft)) {
                     guide.color = android.graphics.Color.YELLOW
                     canvas.drawPath(ProToolMath.path(draft, width, height), guide)
                 }

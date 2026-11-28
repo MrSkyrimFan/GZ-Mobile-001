@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collect
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.conflate
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
@@ -144,7 +147,8 @@ internal data class ProWorkspaceSession(
     val baselines: Map<Long, ProWorkBaseline> = emptyMap(),
     val ownerId: String = java.util.UUID.randomUUID().toString(),
     val contentRevision: Long = 0,
-    val sourceRevision: Long = 0
+    val sourceRevision: Long = 0,
+    val layerPropertiesOpen: Boolean = false
 )
 
 internal data class ProInlineSaveAcknowledgement(
@@ -236,15 +240,19 @@ internal fun ProWorkspaceScreenContent(
             0, document.layers.lastIndex.coerceAtLeast(0)
         ))
     }
-    var section by remember { mutableStateOf(session.section) }
+    var section by remember {
+        mutableStateOf(if (session.section == ProSection.BLEND) ProSection.LAYERS else session.section)
+    }
+    var showLayerProperties by remember {
+        mutableStateOf(session.section == ProSection.BLEND || session.layerPropertiesOpen)
+    }
+    val toolStripState = rememberLazyListState()
     var transform by remember { mutableStateOf(session.transform) }
     var chrome by remember { mutableStateOf(session.chromeVisible) }
     var expanded by remember { mutableStateOf(session.panelExpanded) }
     var finishedOutput by remember { mutableStateOf(document.linkedFinishes.isNotEmpty()) }
-    var showTools by remember { mutableStateOf(false) }
-    var showStack by remember { mutableStateOf(false) }
     var showFile by remember { mutableStateOf(false) }
-    var rename by remember { mutableStateOf<String?>(null) }
+    var rename by remember { mutableStateOf<Pair<ProLayerEditOwner, String>?>(null) }
     var resetGeneration by remember { mutableIntStateOf(0) }
     var viewport by remember(document.canvasAspectRatio, resetGeneration) {
         mutableStateOf(
@@ -325,7 +333,14 @@ internal fun ProWorkspaceScreenContent(
     var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
 
     val active = document.layers.getOrNull(selected)
-    val sliderControl = remember(document, contentRevision, selected, section, transform, saveTarget.workId) { Any() }
+    val composedSection = section
+    val composedTransform = transform
+    val composedContentRevision = contentRevision
+    val composedLayerProperties = showLayerProperties
+    val composedAdd = showAdd
+    val sliderControl = remember(
+        document, contentRevision, selected, section, transform, showLayerProperties, showAdd, saveTarget.workId
+    ) { Any() }
     val latestSliderControl by rememberUpdatedState(sliderControl)
 
     fun clearToolDrafts() {
@@ -347,6 +362,8 @@ internal fun ProWorkspaceScreenContent(
     fun selectTool(tool: ProSection) {
         if (busy || exporting || pendingDeparture != null) return
         if (tool != section) {
+            showAdd = false
+            showLayerProperties = false
             layerEditDraft = null
             preciseTarget = null
             dragStart = null
@@ -360,7 +377,6 @@ internal fun ProWorkspaceScreenContent(
         section = tool
         if (tool != ProSection.LAYERS && tool != ProSection.CANVAS) finishedOutput = false
         expanded = true
-        showTools = false
     }
     fun publishDocument(next: ProDocument) {
         if (next != latestDocument) {
@@ -438,7 +454,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun layerEditOwner(layer: ProLayer): ProLayerEditOwner? {
         val current = latestDocument
-        if (!canEditDocument() || latestSession.contentRevision > contentRevision ||
+        if (!canEditDocument() || composedContentRevision != contentRevision ||
+            latestSession.contentRevision > contentRevision ||
             current.layers.getOrNull(selected) !== layer) return null
         return ProLayerEditOwner(current, history, selected, layer, saveTarget.workId, contentRevision)
     }
@@ -479,10 +496,22 @@ internal fun ProWorkspaceScreenContent(
         )
     }
 
+    fun ownsActiveDeck(): Boolean =
+        chrome && expanded && canEditDocument() && composedSection == section &&
+            composedTransform == transform && composedLayerProperties == showLayerProperties &&
+            composedAdd == showAdd &&
+            composedContentRevision == contentRevision && sliderControl === latestSliderControl
+
+    fun ownsDocumentDeck(): Boolean = ownsActiveDeck() && latestDocument === document &&
+        latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
+
     fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
+        // Canvas edits still work when the deck is collapsed.
+        if (composedSection != section || composedLayerProperties != showLayerProperties ||
+            sliderControl !== latestSliderControl) return
         val current = latestDocument.layers.getOrNull(selected) ?: return
         if (sliding) {
-            if (sliderControl !== latestSliderControl) return
+            if (!ownsActiveDeck()) return
             val existing = layerEditDraft
             if (existing != null) {
                 if (existing.sliderControl !== sliderControl || !ownsLayerEdit(existing.owner)) return
@@ -507,8 +536,13 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun finishSlider() {
+        if (!ownsActiveDeck()) return
         layerEditDraft?.takeIf { it.sliderControl === sliderControl }
             ?.let { finishLayerEdit(it, cancel = false) }
+    }
+
+    fun cancelDeckSlider() {
+        layerEditDraft?.takeIf { it.sliderControl != null }?.let { finishLayerEdit(it, cancel = true) }
     }
 
     fun addLayer(layer: ProLayer) {
@@ -549,6 +583,7 @@ internal fun ProWorkspaceScreenContent(
         section = section, transform = transform, viewport = viewport,
         viewportAspect = document.canvasAspectRatio, history = history, resetDocument = resetDocument,
         chromeVisible = chrome, panelExpanded = expanded,
+        layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
         brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
         eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
         retouchRadius = retouchRadius, retouchStrength = retouchStrength,
@@ -582,6 +617,23 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         selectionBeforeDrag = null
         return true
+    }
+
+    fun openLayerCreation() {
+        if (!canEditDocument() || document.layers.size >= ProMath.MAX_LAYERS) return
+        cancelGesture()
+        selectTool(ProSection.LAYERS)
+        showLayerProperties = false
+        showAdd = true
+    }
+
+    fun openLayerProperties() {
+        if (!canEditDocument()) return
+        cancelGesture()
+        selectTool(ProSection.LAYERS)
+        showAdd = false
+        showLayerProperties = true
+        finishedOutput = false
     }
 
     fun restoreHistory(undo: Boolean) {
@@ -656,8 +708,6 @@ internal fun ProWorkspaceScreenContent(
             showFile -> showFile = false
             showHelp -> showHelp = false
             showAdd -> showAdd = false
-            showStack -> showStack = false
-            showTools -> showTools = false
             rename != null -> rename = null
             preciseTarget != null -> preciseTarget = null
             confirmDelete -> confirmDelete = false
@@ -685,8 +735,7 @@ internal fun ProWorkspaceScreenContent(
             }
             if (hasUnresolvedToolDraft()) return
             showFile = false
-            showTools = false
-            showStack = false
+            showAdd = false
             transfer(latestDocument, workspaceSnapshot())
         } else requestDeparture(ProDestination.Switch(mode))
     }
@@ -1004,6 +1053,8 @@ internal fun ProWorkspaceScreenContent(
             viewport = ProViewport()
             resetGeneration++
             section = if (prepared.layers.isEmpty()) ProSection.CANVAS else ProSection.LAYERS
+            showLayerProperties = false
+            showAdd = false
         }
         chrome = true
         expanded = true
@@ -1600,572 +1651,682 @@ internal fun ProWorkspaceScreenContent(
     // activity teardown after rapid layer/brush changes. The workspace needs
     // no subcomposition: a normal Box and configuration-aware panel bound
     // preserve usable canvas space without a nested composition lifecycle.
-    val panelHeight = LocalConfiguration.current.screenHeightDp.dp * .39f
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val panelHeight = screenHeight * if (screenHeight < 420.dp) .25f else .36f
     Box(Modifier.fillMaxSize().background(Color(0xFF080B10))) {
         val safeArea = if (chrome) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier
         Column(Modifier.fillMaxSize().then(safeArea)) {
-            if (chrome) {
-                EditorWorkspaceHeader(
-                    workspace = WorkspaceMode.PRO,
-                    commands = listOf(
-                        WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "New Photo", available,
-                            if (!available) operationUnavailable else null) {
-                            requestDeparture(ProDestination.OpenPhoto)
-                        },
-                        WorkspaceCommand(WorkspaceCommandId.NEW, "New Canvas", available,
-                            if (!available) operationUnavailable else null) {
-                            requestDeparture(ProDestination.NewCanvas)
-                        },
-                        WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", available,
-                            if (!available) operationUnavailable else null, onInvoke = ::openProjects),
-                        WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
-                            available && ProMath.valid(document) &&
-                                (saveTarget.savedRef == null || hasUnsavedWork),
-                            when {
-                                !ProMath.valid(document) -> "Add a layer before saving this setup."
-                                saveTarget.savedRef != null && !hasUnsavedWork -> "Already saved."
-                                !available -> "Finish the current operation first."
-                                else -> null
-                            }) { startSave() },
-                        WorkspaceCommand(WorkspaceCommandId.SAVE_AS, "Save project as…",
-                            available && ProMath.valid(document),
-                            if (!ProMath.valid(document)) "Add a layer before saving this setup." else null) {
-                            startSave(asCopy = true)
-                        },
-                        WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
-                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
-                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null) {
-                            if (!cancelGesture() && !hasUnresolvedToolDraft()) {
-                                showExportRecovery = pendingExport != null
-                                showExport = !showExportRecovery
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                if (chrome) {
+                    EditorWorkspaceHeader(
+                        workspace = WorkspaceMode.PRO,
+                        commands = listOf(
+                            WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "New Photo", available,
+                                if (!available) operationUnavailable else null) {
+                                requestDeparture(ProDestination.OpenPhoto)
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.NEW, "New Canvas", available,
+                                if (!available) operationUnavailable else null) {
+                                requestDeparture(ProDestination.NewCanvas)
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", available,
+                                if (!available) operationUnavailable else null, onInvoke = ::openProjects),
+                            WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
+                                available && ProMath.valid(document) &&
+                                    (saveTarget.savedRef == null || hasUnsavedWork),
+                                when {
+                                    !ProMath.valid(document) -> "Add a layer before saving this setup."
+                                    saveTarget.savedRef != null && !hasUnsavedWork -> "Already saved."
+                                    !available -> "Finish the current operation first."
+                                    else -> null
+                                }) { startSave() },
+                            WorkspaceCommand(WorkspaceCommandId.SAVE_AS, "Save project as…",
+                                available && ProMath.valid(document),
+                                if (!ProMath.valid(document)) "Add a layer before saving this setup." else null) {
+                                startSave(asCopy = true)
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
+                                available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
+                                if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null) {
+                                if (!cancelGesture() && !hasUnresolvedToolDraft()) {
+                                    showExportRecovery = pendingExport != null
+                                    showExport = !showExportRecovery
+                                }
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", available && hasWork,
+                                if (!hasWork) "There is no Pro work to reset." else if (!available) operationUnavailable else null,
+                                onInvoke = ::resetAllEdits),
+                            WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", available && hasWork,
+                                if (!hasWork) "There is no Pro work to delete." else if (!available) operationUnavailable else null) {
+                                deleteError = null
+                                confirmDelete = true
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.HELP, "Help", available) { showHelp = true }
+                        ),
+                        canUndo = available && history.undo.isNotEmpty(),
+                        canRedo = available && history.redo.isNotEmpty(),
+                        onUndo = { restoreHistory(undo = true) },
+                        onRedo = { restoreHistory(undo = false) },
+                        onChooseWorkspace = ::requestSwitch,
+                        menuExpanded = showFile, onMenuExpandedChange = { showFile = it },
+                        enabled = available, onBack = ::requestBack
+                    )
+                    val status = notice.ifBlank { if (linkedDraftDirty) "Unsaved linked work" else "" }
+                    if (status.isNotBlank()) Text(status, color = EditorMint, fontSize = 12.sp,
+                        maxLines = 2, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                }
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+                        if (document.layers.isEmpty() && !hasWork) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 44.dp)
+                                    .verticalScroll(rememberScrollState())) {
+                                Text("Open a photo or create a canvas from Options.",
+                                    color = EditorWhite, fontSize = 16.sp)
                             }
-                        },
-                        WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", available && hasWork,
-                            if (!hasWork) "There is no Pro work to reset." else if (!available) operationUnavailable else null,
-                            onInvoke = ::resetAllEdits),
-                        WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", available && hasWork,
-                            if (!hasWork) "There is no Pro work to delete." else if (!available) operationUnavailable else null) {
-                            deleteError = null
-                            confirmDelete = true
-                        },
-                        WorkspaceCommand(WorkspaceCommandId.HELP, "Help", available) { showHelp = true }
-                    ),
-                    canUndo = available && history.undo.isNotEmpty(),
-                    canRedo = available && history.redo.isNotEmpty(),
-                    onUndo = { restoreHistory(undo = true) },
-                    onRedo = { restoreHistory(undo = false) },
-                    onChooseWorkspace = ::requestSwitch,
-                    menuExpanded = showFile, onMenuExpandedChange = { showFile = it },
-                    enabled = available, onBack = ::requestBack
-                )
-                val status = notice.ifBlank { if (linkedDraftDirty) "Unsaved linked work" else "" }
-                if (status.isNotBlank()) Text(status, color = EditorMint, fontSize = 12.sp,
-                    maxLines = 2, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
-                if (document.layers.isEmpty() && !hasWork) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 44.dp)
-                            .verticalScroll(rememberScrollState())) {
-                        Text("Open a photo or create a canvas from Options.",
-                            color = EditorWhite, fontSize = 16.sp)
+                            Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 11.sp,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+                        } else {
+                            val draftFrame = layerEditFrame?.takeIf { it.draft === visibleLayerEdit }
+                            val bitmap = draftFrame?.bitmap ?: if (pristine && !showingFinishedOutput) null else preview
+                            val live = brushFrame?.takeIf {
+                                it.draftId == activeStroke?.id && selected == brushLayer &&
+                                    dragStart?.document == document
+                            }?.bitmap
+                            val (canvasW, canvasH) = artboardSize
+                            val canEdit = available && !showingFinishedOutput && (pristine || bitmap != null ||
+                                document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
+                            val displaySize = if (showingFinishedOutput && bitmap != null) {
+                                bitmap.width to bitmap.height
+                            } else artboardSize
+                            ProCanvasSurface(live ?: bitmap, displaySize, document.background.argb,
+                                section, active.takeUnless { showingFinishedOutput }, viewport, chrome, canEdit,
+                                draftSelection.takeUnless { showingFinishedOutput },
+                                retouchSource.takeUnless { showingFinishedOutput },
+                                actions = ProCanvasActions(
+                                    toggleControls = { chrome = !chrome },
+                                    hold = { point ->
+                                        if (section == ProSection.LAYERS) {
+                                            ProHitMath.pick(document, point.x, point.y, canvasW, canvasH)
+                                                ?.let(::selectLayer)
+                                        } else if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
+                                            active.visible && active.opacity > 0f && !eraserMode) {
+                                            if (pristine || bitmap != null) {
+                                                brushColor = (bitmap?.let {
+                                                    val x = (point.x * it.width).toInt().coerceIn(0, it.width - 1)
+                                                    val y = (point.y * it.height).toInt().coerceIn(0, it.height - 1)
+                                                    it.getPixel(x, y)
+                                                } ?: document.background.argb) or -0x1000000
+                                                notice = "Brush color sampled from canvas."
+                                            }
+                                        } else if (section == ProSection.RETOUCH && active?.kind == ProLayerKind.IMAGE &&
+                                            active.visible && active.opacity > 0f) {
+                                            val target = ProMath.canvasToImageNormalized(active, canvasW, canvasH, point)
+                                            val source = retouchSourceImage
+                                            if (target == null) notice = "Press inside the selected image."
+                                            else if (source == null) {
+                                                retouchSource = point
+                                                retouchSourceImage = target
+                                                notice = "Source set. Press and hold a destination to stamp."
+                                            } else if (active.retouches.size < ProToolMath.MAX_RETOUCH) {
+                                                val mark = ProRetouchMark(retouchKind, source.x, source.y,
+                                                    target.x, target.y, retouchRadius, retouchStrength)
+                                                changeLayer { it.copy(retouches = it.retouches + mark) }
+                                            } else notice = "This image already has 80 retouch marks."
+                                        }
+                                    },
+                                    dragStart = { point ->
+                                        dragStart = historyEntry(latestDocument)
+                                        if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
+                                            active.visible && active.opacity > 0f) {
+                                            if (active.edits.creative.strokes.size >= CreativeRaster.MAX_INK) {
+                                                notice = "This brush layer is full. Add another brush layer or undo a stroke."
+                                            } else {
+                                                nextBrushId += 1
+                                                activeStroke = ProBrushDraft(nextBrushId, selected,
+                                                    InkStroke(listOf(point), color = brushColor,
+                                                        thickness = brushSize, opacity = brushOpacity, erase = eraserMode))
+                                            }
+                                        }
+                                        if (section == ProSection.SELECT && active?.visible == true && active.opacity > 0f &&
+                                            (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT)) {
+                                            selectionBeforeDrag = draftSelection
+                                            selectionStart = point
+                                            draftSelection = if (selectionKind == ProSelectionKind.LASSO)
+                                                ProSelection(selectionKind, points = listOf(point))
+                                            else ProToolMath.rectangle(point, point, selectionKind)
+                                        }
+                                    },
+                                    drag = { start, point ->
+                                        val before = dragStart?.document
+                                        val item = before?.layers?.getOrNull(selected)
+                                        if (before != null && before === latestDocument && item != null) when (section) {
+                                            ProSection.PAINT -> activeStroke?.let { draft ->
+                                                val stroke = draft.stroke
+                                                if (draft.layer == selected && stroke.points.last() != point) {
+                                                    val points = ProStrokeSampling.append(stroke.points, point, before.canvasAspectRatio)
+                                                    activeStroke = draft.copy(stroke = stroke.copy(points = points))
+                                                }
+                                            }
+                                            ProSection.SELECT -> if (selectionStart != null) {
+                                                draftSelection = if (selectionKind == ProSelectionKind.LASSO) {
+                                                    val points = draftSelection?.points.orEmpty()
+                                                    ProSelection(selectionKind, points = ProStrokeSampling.append(
+                                                        points, point, before.canvasAspectRatio, ProToolMath.MAX_LASSO_POINTS))
+                                                } else ProToolMath.rectangle(start, point, selectionKind)
+                                            }
+                                            else -> Unit
+                                        }
+                                    },
+                                    dragEnd = { cancel ->
+                                        val before = dragStart
+                                        if (cancel || before?.document !== latestDocument) {
+                                            if (selectionStart != null) {
+                                                draftSelection = if (before?.document === latestDocument) selectionBeforeDrag else null
+                                            }
+                                        } else if (section == ProSection.PAINT) {
+                                            activeStroke?.let { draft ->
+                                                if (draft.layer == selected && draft.stroke.points.size > 1) {
+                                                    // Keep the last real draft pixels visible until the
+                                                    // committed preview at full resolution is ready.
+                                                    brushFrame?.takeIf { it.draftId == draft.id }
+                                                        ?.let { preview = it.bitmap }
+                                                    changeLayer { it.withBrushStroke(draft.stroke) }
+                                                }
+                                            }
+                                        }
+                                        dragStart = null
+                                        activeStroke = null
+                                        brushFrame = null
+                                        selectionStart = null
+                                        selectionBeforeDrag = null
+                                    },
+                                    changeView = { viewport = it },
+                                    beginObject = ::beginObjectEdit
+                                ), modifier = Modifier.fillMaxSize(),
+                                draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer)
+                        }
                     }
-                    Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
-                } else {
-                    val draftFrame = layerEditFrame?.takeIf { it.draft === visibleLayerEdit }
-                    val bitmap = draftFrame?.bitmap ?: if (pristine && !showingFinishedOutput) null else preview
-                    val live = brushFrame?.takeIf {
-                        it.draftId == activeStroke?.id && selected == brushLayer &&
-                            dragStart?.document == document
-                    }?.bitmap
-                    val (canvasW, canvasH) = artboardSize
-                    val canEdit = available && !showingFinishedOutput && (pristine || bitmap != null ||
-                        document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
-                    val displaySize = if (showingFinishedOutput && bitmap != null) {
-                        bitmap.width to bitmap.height
-                    } else artboardSize
-                    ProCanvasSurface(live ?: bitmap, displaySize, document.background.argb,
-                        section, active.takeUnless { showingFinishedOutput }, viewport, chrome, canEdit,
-                        draftSelection.takeUnless { showingFinishedOutput },
-                        retouchSource.takeUnless { showingFinishedOutput },
-                        actions = ProCanvasActions(
-                            toggleControls = { chrome = !chrome },
-                            hold = { point ->
-                                if (section == ProSection.LAYERS) {
-                                    ProHitMath.pick(document, point.x, point.y, canvasW, canvasH)
-                                        ?.let(::selectLayer)
-                                } else if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
-                                    active.visible && active.opacity > 0f && !eraserMode) {
-                                    if (pristine || bitmap != null) {
-                                        brushColor = (bitmap?.let {
-                                            val x = (point.x * it.width).toInt().coerceIn(0, it.width - 1)
-                                            val y = (point.y * it.height).toInt().coerceIn(0, it.height - 1)
-                                            it.getPixel(x, y)
-                                        } ?: document.background.argb) or -0x1000000
-                                        notice = "Brush color sampled from canvas."
+                    if (chrome) {
+                        if (hasWork && expanded) {
+                            key(section, showLayerProperties, showAdd) {
+                                Column(Modifier.fillMaxWidth()
+                                    .layout { measurable, constraints ->
+                                        val deckConstraints = if (constraints.hasBoundedHeight) {
+                                            val availableHeight = constraints.maxHeight
+                                            val actionHeight = 48.dp.roundToPx()
+                                            val canvasHeight = (availableHeight - actionHeight)
+                                                .coerceIn(1, 32.dp.roundToPx())
+                                            val deckHeight = maxOf(56.dp.roundToPx(), (availableHeight * .67f).toInt())
+                                                .coerceAtMost(availableHeight - canvasHeight)
+                                                .coerceAtLeast(constraints.minHeight)
+                                            constraints.copy(maxHeight = deckHeight)
+                                        } else constraints
+                                        val deck = measurable.measure(deckConstraints)
+                                        layout(deck.width, deck.height) { deck.placeRelative(0, 0) }
                                     }
-                                } else if (section == ProSection.RETOUCH && active?.kind == ProLayerKind.IMAGE &&
-                                    active.visible && active.opacity > 0f) {
-                                    val target = ProMath.canvasToImageNormalized(active, canvasW, canvasH, point)
-                                    val source = retouchSourceImage
-                                    if (target == null) notice = "Press inside the selected image."
-                                    else if (source == null) {
-                                        retouchSource = point
-                                        retouchSourceImage = target
-                                        notice = "Source set. Press and hold a destination to stamp."
-                                    } else if (active.retouches.size < ProToolMath.MAX_RETOUCH) {
-                                        val mark = ProRetouchMark(retouchKind, source.x, source.y,
-                                            target.x, target.y, retouchRadius, retouchStrength)
-                                        changeLayer { it.copy(retouches = it.retouches + mark) }
-                                    } else notice = "This image already has 80 retouch marks."
-                                }
-                            },
-                            dragStart = { point ->
-                                dragStart = historyEntry(latestDocument)
-                                if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
-                                    active.visible && active.opacity > 0f) {
-                                    if (active.edits.creative.strokes.size >= CreativeRaster.MAX_INK) {
-                                        notice = "This brush layer is full. Add another brush layer or undo a stroke."
-                                    } else {
-                                        nextBrushId += 1
-                                        activeStroke = ProBrushDraft(nextBrushId, selected,
-                                            InkStroke(listOf(point), color = brushColor,
-                                                thickness = brushSize, opacity = brushOpacity, erase = eraserMode))
-                                    }
-                                }
-                                if (section == ProSection.SELECT && active?.visible == true && active.opacity > 0f &&
-                                    (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT)) {
-                                    selectionBeforeDrag = draftSelection
-                                    selectionStart = point
-                                    draftSelection = if (selectionKind == ProSelectionKind.LASSO)
-                                        ProSelection(selectionKind, points = listOf(point))
-                                    else ProToolMath.rectangle(point, point, selectionKind)
-                                }
-                            },
-                            drag = { start, point ->
-                                val before = dragStart?.document
-                                val item = before?.layers?.getOrNull(selected)
-                                if (before != null && before === latestDocument && item != null) when (section) {
-                                    ProSection.PAINT -> activeStroke?.let { draft ->
-                                        val stroke = draft.stroke
-                                        if (draft.layer == selected && stroke.points.last() != point) {
-                                            val points = ProStrokeSampling.append(stroke.points, point, before.canvasAspectRatio)
-                                            activeStroke = draft.copy(stroke = stroke.copy(points = points))
+                                    .heightIn(max = panelHeight)
+                                    .background(EditorSurface).testTag("pro-active-deck")
+                                    .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (section == ProSection.LAYERS) {
+                                        if (showAdd) {
+                                            Text("Add a layer", color = EditorWhite,
+                                                modifier = Modifier.padding(horizontal = 12.dp))
+                                            TextButton(enabled = available, onClick = {
+                                                    if (ownsDocumentDeck()) {
+                                                        showAdd = false
+                                                        openImagePicker()
+                                                    }
+                                                }) {
+                                                Text("Add Photo", color = EditorMint)
+                                            }
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.SHAPE) }) {
+                                                Text("Shape layer", color = EditorWhite)
+                                            }
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.DRAWING) }) {
+                                                Text("Paint layer", color = EditorWhite)
+                                            }
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.ADJUSTMENT) }) {
+                                                Text("Adjustment layer", color = EditorWhite)
+                                            }
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) showAdd = false }) { Text("Cancel") }
+                                        } else if (showLayerProperties && active != null) {
+                                            TextButton(enabled = available, onClick = {
+                                                cancelGesture()
+                                                showLayerProperties = false
+                                            }) { Text("Layer list") }
+                                            Text(
+                                                active.name, color = EditorWhite,
+                                                modifier = Modifier.padding(horizontal = 14.dp)
+                                                    .testTag("pro-layer-properties-target")
+                                            )
+                                            val layersBelow = document.layers.take(selected).filter { layer ->
+                                                layer.visible && layer.opacity > 0f && when (layer.kind) {
+                                                    ProLayerKind.DRAWING -> layer.edits.creative.strokes.isNotEmpty()
+                                                    ProLayerKind.ADJUSTMENT ->
+                                                        layer.effect != ProPixelEffect.NONE || layer.edits.grade != Grade()
+                                                    else -> true
+                                                }
+                                            }
+                                            val below = layersBelow.lastOrNull()
+                                            val emptyBackdrop = document.background == ProBackground.TRANSPARENT &&
+                                                layersBelow.none { it.kind != ProLayerKind.ADJUSTMENT }
+                                            val backdrop = if (below == null || emptyBackdrop) {
+                                                "Backdrop: " + document.background.label + " canvas"
+                                            } else {
+                                                "Layer below: " + below.name + " · " + document.background.label + " canvas"
+                                            }
+                                            val guidance = when {
+                                                !active.visible -> "Show this layer to preview its blend and opacity."
+                                                active.opacity <= 0f -> "Raise this layer's opacity to preview blending."
+                                                emptyBackdrop && active.kind == ProLayerKind.ADJUSTMENT ->
+                                                    "Add visible content below this adjustment or choose an opaque canvas."
+                                                emptyBackdrop ->
+                                                    "Add a visible layer below to see blending where they overlap."
+                                                below == null && document.background == ProBackground.WHITE ->
+                                                    "Screen and Overlay produce white over this white canvas."
+                                                else -> "Blending changes the selected layer where it overlaps the backdrop."
+                                            }
+                                            val target = selected
+                                            ProBlendPanel(
+                                                layer = panelLayer ?: active,
+                                                backdrop = backdrop,
+                                                guidance = guidance,
+                                                enabled = available,
+                                                onMode = { mode ->
+                                                    if (section == ProSection.LAYERS && showLayerProperties &&
+                                                        sliderControl === latestSliderControl && selected == target &&
+                                                        latestDocument.layers.getOrNull(target) === active &&
+                                                        active.blend != mode) changeLayer { it.copy(blend = mode) }
+                                                },
+                                                onOpacity = { opacity ->
+                                                    if (selected == target && latestDocument.layers.getOrNull(target) === active) {
+                                                        changeLayer({ it.copy(opacity = opacity) }, true)
+                                                    }
+                                                },
+                                                onOpacityDone = ::finishSlider
+                                            )
+                                        } else {
+                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                                .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton(onClick = ::openLayerCreation,
+                                                    enabled = available && document.layers.size < ProMath.MAX_LAYERS) {
+                                                    Text("+ Add layer", color = EditorMint)
+                                                }
+                                                if (active != null) {
+                                                    TextButton(enabled = available, onClick = ::openLayerProperties) {
+                                                        Text("Layer properties")
+                                                    }
+                                                    TextButton(onClick = { viewport = ProViewport() }, enabled = available) {
+                                                        Text("Fit canvas")
+                                                    }
+                                                    if (document.linkedFinishes.isNotEmpty()) {
+                                                        TextButton(enabled = available, onClick = {
+                                                            if (!cancelGesture() && !hasUnresolvedToolDraft()) {
+                                                                finishedOutput = !showingFinishedOutput
+                                                                viewport = ProViewport()
+                                                            }
+                                                        }) {
+                                                            Text(if (showingFinishedOutput) "Edit native layers" else "Preview finished output")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            ProLayerList(document, selected, available, onSelect = { index ->
+                                                if (ownsDocumentDeck()) selectLayer(index)
+                                            }, onVisibility = { index ->
+                                                if (ownsDocumentDeck()) toggleLayerVisibility(index)
+                                            }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
+                                            if (active != null) {
+                                                val actionsOwner = layerEditOwner(active)
+                                                fun withListTarget(action: (ProLayerEditOwner) -> Unit) {
+                                                    if (actionsOwner != null && ownsActiveDeck() && !showAdd &&
+                                                        ownsLayerEdit(actionsOwner)) action(actionsOwner)
+                                                }
+                                                val actionsScroll = rememberScrollState()
+                                                key(sliderControl) {
+                                                    Row(Modifier.horizontalScroll(actionsScroll).padding(horizontal = 8.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        TextButton(enabled = available, onClick = {
+                                                            withListTarget { rename = it to it.layer.name }
+                                                        }) { Text("Rename") }
+                                                        if (active.kind == ProLayerKind.IMAGE) {
+                                                            TextButton(enabled = available, onClick = {
+                                                                withListTarget {
+                                                                    requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
+                                                                }
+                                                            }) { Text("Replace image", color = EditorWhite) }
+                                                        }
+                                                        TextButton(enabled = available && selected > 0,
+                                                            onClick = { withListTarget { moveSelectedLayer(-1) } }) {
+                                                            Text("↓ Behind", color = EditorWhite)
+                                                        }
+                                                        TextButton(enabled = available && selected < document.layers.lastIndex,
+                                                            onClick = { withListTarget { moveSelectedLayer(1) } }) {
+                                                            Text("↑ Above", color = EditorWhite)
+                                                        }
+                                                        if (active.kind != ProLayerKind.TEXT) TextButton(
+                                                            enabled = available && document.layers.size < ProMath.MAX_LAYERS,
+                                                            onClick = { withListTarget { duplicateSelectedLayer() } }) {
+                                                            Text("Duplicate", color = EditorWhite)
+                                                        }
+                                                        TextButton(enabled = available,
+                                                            onClick = { withListTarget { deleteSelectedLayer() } }) {
+                                                            Text("Remove layer", color = Color(0xFFFF9D9D))
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                    ProSection.SELECT -> if (selectionStart != null) {
-                                        draftSelection = if (selectionKind == ProSelectionKind.LASSO) {
-                                            val points = draftSelection?.points.orEmpty()
-                                            ProSelection(selectionKind, points = ProStrokeSampling.append(
-                                                points, point, before.canvasAspectRatio, ProToolMath.MAX_LASSO_POINTS))
-                                        } else ProToolMath.rectangle(start, point, selectionKind)
-                                    }
-                                    else -> Unit
-                                }
-                            },
-                            dragEnd = { cancel ->
-                                val before = dragStart
-                                if (cancel || before?.document !== latestDocument) {
-                                    if (selectionStart != null) {
-                                        draftSelection = if (before?.document === latestDocument) selectionBeforeDrag else null
-                                    }
-                                } else if (section == ProSection.PAINT) {
-                                    activeStroke?.let { draft ->
-                                        if (draft.layer == selected && draft.stroke.points.size > 1) {
-                                            // Keep the last real draft pixels visible until the
-                                            // committed preview at full resolution is ready.
-                                            brushFrame?.takeIf { it.draftId == draft.id }
-                                                ?.let { preview = it.bitmap }
-                                            changeLayer { it.withBrushStroke(draft.stroke) }
+                                    if (section == ProSection.CANVAS) {
+                                        if (active == null) TextButton(enabled = available, onClick = ::openLayerCreation) {
+                                            Text("+ Add layer", color = EditorMint)
+                                        }
+                                        ProCanvasProperties(document, available) { updated ->
+                                            if (!ownsDocumentDeck()) return@ProCanvasProperties
+                                            if (document.linkedFinishes.isNotEmpty() &&
+                                                updated.canvasAspectRatio != document.canvasAspectRatio) {
+                                                notice = "Canvas proportions are kept with linked Regular edits."
+                                                return@ProCanvasProperties
+                                            }
+                                            val creating = document.layers.isEmpty() &&
+                                                (history.undo + history.redo).none { it.document.layers.isNotEmpty() }
+                                            commit(if (creating) updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated))
+                                                else updated)
                                         }
                                     }
+                                    if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
+                                        Text("Choose or add a layer in Layers.", color = EditorMuted,
+                                            modifier = Modifier.padding(horizontal = 12.dp))
+                                    }
+                                    if (active != null) when (section) {
+                                    ProSection.MOVE -> {
+                                        if (active.kind == ProLayerKind.DRAWING ||
+                                            active.kind == ProLayerKind.ADJUSTMENT) {
+                                            Text("Use Transform on image or shape layers. Paint directly on a paint layer.",
+                                                color = EditorMuted, fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 14.dp))
+                                        } else if (!active.visible) {
+                                            Text("Show this layer in Layers before transforming it.",
+                                                color = EditorMuted, fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 14.dp))
+                                        } else {
+                                            val shown = panelLayer ?: active
+                                            if (active.opacity == 0f) {
+                                                TextButton(enabled = available, onClick = ::openLayerProperties) {
+                                                    Text("Layer properties")
+                                                }
+                                            }
+                                            Row(Modifier.horizontalScroll(rememberScrollState())
+                                                .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                ProTransform.entries.forEach { option ->
+                                                    DockChip(option.title, transform == option,
+                                                        enabled = available && active.opacity > 0f) {
+                                                        if (option != transform && ownsActiveDeck()) {
+                                                            cancelDeckSlider()
+                                                            transform = option
+                                                        }
+                                                    }
+                                                }
+                                                DockChip("Center on canvas", false,
+                                                    enabled = available && active.opacity > 0f) {
+                                                    val already = active.x == .5f && active.y == .5f
+                                                    changeLayer { it.copy(x = .5f, y = .5f) }
+                                                    notice = if (already) "Layer already centered."
+                                                        else "Layer centered on canvas."
+                                                }
+                                            }
+                                            val value = when (composedTransform) {
+                                                ProTransform.SIZE -> shown.scale
+                                                ProTransform.HORIZONTAL -> shown.x
+                                                ProTransform.VERTICAL -> shown.y
+                                                ProTransform.ROTATE -> shown.rotationDegrees
+                                            }
+                                            val range = when (composedTransform) {
+                                                ProTransform.SIZE -> .1f..2f
+                                                ProTransform.ROTATE -> -180f..180f
+                                                else -> 0f..1f
+                                            }
+                                            key(composedTransform) {
+                                                Slider(value = value.coerceIn(range.start, range.endInclusive),
+                                                    enabled = available && active.opacity > 0f,
+                                                    valueRange = range, onValueChange = { x ->
+                                                        changeLayer({ layer -> when (composedTransform) {
+                                                            ProTransform.SIZE -> layer.copy(scale = x)
+                                                            ProTransform.HORIZONTAL -> layer.copy(x = x)
+                                                            ProTransform.VERTICAL -> layer.copy(y = x)
+                                                            ProTransform.ROTATE -> layer.copy(rotationDegrees = x)
+                                                        } }, sliding = true)
+                                                    }, onValueChangeFinished = ::finishSlider,
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                                            }
+                                            TextButton(enabled = available && active.opacity > 0f, onClick = {
+                                                preciseTarget = layerEditOwner(active)
+                                            }) { Text("Precise transform") }
+                                        }
+                                    }
+                                    ProSection.STYLE -> {
+                                        val shape = active.edits.creative.shapes.firstOrNull()
+                                            ?.takeIf { active.kind == ProLayerKind.SHAPE }
+                                        fun editShape(update: (ShapeOverlay) -> ShapeOverlay) {
+                                            if (shape == null) return
+                                            changeLayer { item -> item.copy(edits = item.edits.copy(
+                                                creative = item.edits.creative.copy(shapes = listOf(update(shape)))
+                                            )) }
+                                        }
+                                        if (shape != null) {
+                                            Text("Drag to move. Use the square to resize and the circle to rotate.",
+                                                color = EditorMuted, fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 13.dp))
+                                            TextButton(enabled = available && active.visible && active.opacity > 0f, onClick = {
+                                                preciseTarget = layerEditOwner(active)
+                                            }) { Text("Precise transform") }
+                                            Row(Modifier.horizontalScroll(rememberScrollState())
+                                                .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                ShapeKind.entries.forEach { kind ->
+                                                    DockChip(kind.label, shape.kind == kind) {
+                                                        editShape { it.copy(kind = kind) }
+                                                    }
+                                                }
+                                                DockChip("Filled", shape.filled) {
+                                                    editShape { it.copy(filled = !it.filled) }
+                                                }
+                                            }
+                                            ProColorPalette(shape.color) { color -> editShape { it.copy(color = color) } }
+                                        } else {
+                                            TextButton(enabled = available && document.layers.size < ProMath.MAX_LAYERS,
+                                                onClick = ::openLayerCreation) {
+                                                Text("Add shape layer", color = EditorMint)
+                                            }
+                                        }
+                                    }
+                                    ProSection.PAINT -> {
+                                        if (active.kind == ProLayerKind.DRAWING && (!active.visible || active.opacity <= 0f)) {
+                                            Text("Show this paint layer and raise its opacity to paint or erase.",
+                                                color = EditorMuted, fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 13.dp))
+                                        } else if (active.kind == ProLayerKind.DRAWING) {
+                                            Row(Modifier.horizontalScroll(rememberScrollState())
+                                                .padding(horizontal = 9.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                DockChip("Paint", !eraserMode) { eraserMode = false }
+                                                DockChip("Eraser", eraserMode) { eraserMode = true }
+                                            }
+                                            Text(if (eraserMode)
+                                                "Erase pixels from " + active.name + "."
+                                                else "Paint on " + active.name + ". Hold a canvas color to sample it.",
+                                                color = EditorMuted, fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 13.dp))
+                                            if (!eraserMode) ProColorPalette(brushColor) { brushColor = it }
+                                            SingleAdjustment("Brush size", brushSize * 100, .3f, 8f, true,
+                                                onReset = { brushSize = .012f }, onChange = { brushSize = it / 100 },
+                                                onFinished = {}, valueSuffix = "%")
+                                            if (!eraserMode) SingleAdjustment("Brush opacity", brushOpacity * 100, 1f, 100f, true,
+                                                onReset = { brushOpacity = 1f }, onChange = { brushOpacity = it / 100 },
+                                                onFinished = {}, valueSuffix = "%")
+                                            Row(Modifier.horizontalScroll(rememberScrollState())
+                                                .padding(horizontal = 9.dp)) {
+                                                DockChip("Undo brush stroke", false,
+                                                    enabled = active.edits.creative.strokes.isNotEmpty()) {
+                                                    changeLayer { item -> item.copy(edits = item.edits.copy(
+                                                        creative = item.edits.creative.copy(strokes =
+                                                            item.edits.creative.strokes.dropLast(1)))) }
+                                                }
+                                                DockChip("Clear brush", false,
+                                                    enabled = active.edits.creative.strokes.isNotEmpty()) {
+                                                    changeLayer { item -> item.copy(edits = item.edits.copy(
+                                                        creative = item.edits.creative.copy(strokes = emptyList()))) }
+                                                }
+                                            }
+                                        } else TextButton(
+                                            enabled = available && document.layers.size < ProMath.MAX_LAYERS,
+                                            onClick = ::openLayerCreation
+                                        ) { Text("Add paint layer", color = EditorMint) }
+                                    }
+                                    ProSection.SELECT -> ProSelectionPanel(
+                                        layer = panelLayer ?: active,
+                                        enabled = available,
+                                        selectedKind = selectionKind,
+                                        onKind = {
+                                            if (ownsActiveDeck()) {
+                                                selectionKind = it
+                                                draftSelection = null
+                                                selectionStart = null
+                                                selectionBeforeDrag = null
+                                            }
+                                        },
+                                        draft = draftSelection,
+                                        onApply = {
+                                            val selection = draftSelection
+                                            val owner = layerEditOwner(active)
+                                            if (ownsActiveDeck() && selection != null && owner != null &&
+                                                ProToolMath.valid(selection) &&
+                                                active.visible && active.opacity > 0f &&
+                                                (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT) &&
+                                                ownsLayerEdit(owner)) {
+                                                val updated = active.copy(mask = ProToolMath.applySelection(
+                                                    selection, active, document.canvasAspectRatio))
+                                                if (updated == active || commit(withEditedLayer(owner, updated))) {
+                                                    draftSelection = null
+                                                    selectTool(ProSection.MASK)
+                                                    notice = "Layer mask applied. Your image remains editable."
+                                                }
+                                            }
+                                        },
+                                        onDiscard = { if (ownsActiveDeck()) draftSelection = null }
+                                    )
+                                    ProSection.MASK -> ProAnalyticMaskPanel(
+                                        layer = panelLayer ?: active,
+                                        enabled = available,
+                                        onOpenSelect = { if (ownsActiveDeck()) selectTool(ProSection.SELECT) },
+                                        onInvert = {
+                                            if (ownsActiveDeck() && layerEditOwner(active) != null) {
+                                                changeLayer { layer -> layer.copy(mask =
+                                                    layer.mask?.copy(inverted = !layer.mask.inverted)) }
+                                                notice = "Mask inverted."
+                                            }
+                                        },
+                                        onRemove = {
+                                            if (ownsActiveDeck() && layerEditOwner(active) != null) {
+                                                changeLayer { it.copy(mask = null) }
+                                                notice = "Mask removed."
+                                            }
+                                        },
+                                        onFeather = { value ->
+                                            if (ownsActiveDeck()) changeLayer({ layer ->
+                                                layer.copy(mask = layer.mask?.copy(feather = value))
+                                            }, true)
+                                        },
+                                        onResetFeather = {
+                                            if (ownsActiveDeck()) changeLayer {
+                                                it.copy(mask = it.mask?.copy(feather = 0f))
+                                            }
+                                        },
+                                        onFinish = { if (ownsActiveDeck()) finishSlider() }
+                                    )
+                                    ProSection.RETOUCH -> ProRetouchPanel(
+                                        layer = active,
+                                        mode = retouchKind,
+                                        onMode = {
+                                            retouchKind = it
+                                            retouchSource = null
+                                            retouchSourceImage = null
+                                        },
+                                        radius = retouchRadius,
+                                        onRadius = { retouchRadius = it },
+                                        strength = retouchStrength,
+                                        onStrength = { retouchStrength = it },
+                                        sourceChosen = retouchSource != null,
+                                        onClearSource = { retouchSource = null; retouchSourceImage = null },
+                                        onUndoMark = {
+                                            changeLayer { it.copy(retouches = it.retouches.dropLast(1)) }
+                                        },
+                                        onClearMarks = {
+                                            changeLayer { it.copy(retouches = emptyList()) }
+                                        }
+                                    )
+                                    ProSection.PIXEL -> ProPixelEffectPanel(
+                                        layer = panelLayer ?: active,
+                                        canAdd = document.layers.size < ProMath.MAX_LAYERS,
+                                        enabled = available,
+                                        onAdd = ::openLayerCreation,
+                                        onEffect = { effect ->
+                                            changeLayer { it.copy(effect = effect) }
+                                        },
+                                        onAmount = { amount ->
+                                            changeLayer({ it.copy(effectAmount = amount) }, true)
+                                        },
+                                        onAmountDone = ::finishSlider
+                                    )
+                                    ProSection.GRADE -> ProGradePanel(
+                                        layer = panelLayer ?: active,
+                                        enabled = available,
+                                        canAdd = document.layers.size < ProMath.MAX_LAYERS,
+                                        onOpenAddLayer = ::openLayerCreation,
+                                        onLeaveControl = {
+                                            if (!ownsActiveDeck() || !canEditDocument()) false else {
+                                                cancelGesture()
+                                                true
+                                            }
+                                        },
+                                        onGrade = { grade ->
+                                            if (latestDocument.layers.getOrNull(selected) === active) {
+                                                changeLayer({ it.copy(edits = it.edits.copy(grade = grade)) }, true)
+                                            }
+                                        },
+                                        onCommitGrade = { grade ->
+                                            if (section == ProSection.GRADE && sliderControl === latestSliderControl &&
+                                                latestDocument.layers.getOrNull(selected) === active) {
+                                                changeLayer { it.copy(edits = it.edits.copy(grade = grade)) }
+                                            }
+                                        },
+                                        onFinish = ::finishSlider
+                                    )
+                                    ProSection.LAYERS, ProSection.BLEND, ProSection.CANVAS -> Unit
+                                    }
                                 }
-                                dragStart = null
-                                activeStroke = null
-                                brushFrame = null
-                                selectionStart = null
-                                selectionBeforeDrag = null
-                            },
-                            changeView = { viewport = it },
-                            beginObject = ::beginObjectEdit
-                        ), modifier = Modifier.fillMaxSize(),
-                        draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer)
+                            }
+                        }
+                    }
+                }
+                if (chrome && hasWork && expanded) {
+                    ProToolStrip(section, ::selectTool, available, toolStripState)
                 }
             }
             if (chrome) {
-                if (hasWork && expanded) {
-                    Column(Modifier.fillMaxWidth().heightIn(max = panelHeight)
-                        .background(EditorSurface).verticalScroll(rememberScrollState())
-                        .padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (active != null) Text(active.name + " · " + active.kind.label,
-                            color = EditorMuted, fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 13.dp))
-                        if (section == ProSection.LAYERS || active == null) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { showAdd = true },
-                                    enabled = available && document.layers.size < ProMath.MAX_LAYERS) {
-                                    Text("+ Add layer", color = EditorMint)
-                                }
-                                if (document.layers.isNotEmpty()) {
-                                    TextButton(onClick = { showStack = true }, enabled = available) {
-                                        Text("Stack (" + document.layers.size + ")")
-                                    }
-                                    TextButton(onClick = { viewport = ProViewport() }, enabled = available) {
-                                        Text("Fit canvas")
-                                    }
-                                    if (document.linkedFinishes.isNotEmpty()) {
-                                        TextButton(enabled = available, onClick = {
-                                            if (!cancelGesture() && !hasUnresolvedToolDraft()) {
-                                                finishedOutput = !showingFinishedOutput
-                                                viewport = ProViewport()
-                                            }
-                                        }) {
-                                            Text(if (showingFinishedOutput) "Edit native layers" else "Preview finished output")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (section == ProSection.CANVAS || active == null) {
-                            ProCanvasProperties(document, available) { updated ->
-                                if (document.linkedFinishes.isNotEmpty() &&
-                                    updated.canvasAspectRatio != document.canvasAspectRatio) {
-                                    notice = "Canvas proportions are kept with linked Regular edits."
-                                    return@ProCanvasProperties
-                                }
-                                val creating = document.layers.isEmpty() &&
-                                    (history.undo + history.redo).none { it.document.layers.isNotEmpty() }
-                                commit(if (creating) updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated))
-                                    else updated)
-                            }
-                        }
-                        if (active != null) when (section) {
-                            ProSection.LAYERS -> {
-                                Text("Tap the canvas to hide controls. Hold an object to select its layer.",
-                                    color = EditorMuted, fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 12.dp))
-                                Row(Modifier.horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    TextButton(onClick = { rename = active.name }) { Text("Rename") }
-                                    if (active.kind == ProLayerKind.IMAGE) {
-                                        TextButton(enabled = available, onClick = {
-                                            selectTool(ProSection.SELECT)
-                                        }) { Text("Select / mask", color = EditorMint) }
-                                        TextButton(enabled = available, onClick = {
-                                            selectTool(ProSection.RETOUCH)
-                                        }) { Text("Clone / repair", color = EditorMint) }
-                                        TextButton(enabled = available, onClick = {
-                                            requestDeparture(ProDestination.ReplaceImage(selected, active))
-                                        }) { Text("Replace image", color = EditorWhite) }
-                                    }
-                                    TextButton(enabled = available, onClick = { toggleLayerVisibility(selected) }) {
-                                        Text(if (active.visible) "Hide" else "Show", color = EditorWhite)
-                                    }
-                                    TextButton(enabled = available && selected > 0,
-                                        onClick = { moveSelectedLayer(-1) }) {
-                                        Text("↓ Behind", color = EditorWhite)
-                                    }
-                                    TextButton(enabled = available && selected < document.layers.lastIndex,
-                                        onClick = { moveSelectedLayer(1) }) {
-                                        Text("↑ Above", color = EditorWhite)
-                                    }
-                                    if (active.kind != ProLayerKind.TEXT) TextButton(
-                                        enabled = available && document.layers.size < ProMath.MAX_LAYERS,
-                                        onClick = ::duplicateSelectedLayer) {
-                                        Text("Duplicate", color = EditorWhite)
-                                    }
-                                    TextButton(enabled = available, onClick = ::deleteSelectedLayer) {
-                                        Text("Remove layer", color = Color(0xFFFF9D9D))
-                                    }
-                                }
-                            }
-                            ProSection.MOVE -> {
-                                if (active.kind == ProLayerKind.DRAWING ||
-                                    active.kind == ProLayerKind.ADJUSTMENT) {
-                                    Text("Use Transform on image or shape layers. Paint directly on a paint layer.",
-                                        color = EditorMuted, fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 14.dp))
-                                } else if (!active.visible) {
-                                    Text("Show this layer in Layers before transforming it.",
-                                        color = EditorMuted, fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 14.dp))
-                                } else {
-                                    val shown = panelLayer ?: active
-                                    if (active.opacity == 0f) {
-                                        TextButton(enabled = available, onClick = { selectTool(ProSection.BLEND) }) {
-                                            Text("Layer properties")
-                                        }
-                                    }
-                                    Row(Modifier.horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        ProTransform.entries.forEach { option ->
-                                            DockChip(option.title, transform == option,
-                                                enabled = available && active.opacity > 0f) {
-                                                transform = option
-                                            }
-                                        }
-                                        DockChip("Center on canvas", false,
-                                            enabled = available && active.opacity > 0f) {
-                                            val already = active.x == .5f && active.y == .5f
-                                            changeLayer { it.copy(x = .5f, y = .5f) }
-                                            notice = if (already) "Layer already centered."
-                                                else "Layer centered on canvas."
-                                        }
-                                    }
-                                    val value = when (transform) {
-                                        ProTransform.SIZE -> shown.scale
-                                        ProTransform.HORIZONTAL -> shown.x
-                                        ProTransform.VERTICAL -> shown.y
-                                        ProTransform.ROTATE -> shown.rotationDegrees
-                                    }
-                                    val range = when (transform) {
-                                        ProTransform.SIZE -> .1f..2f
-                                        ProTransform.ROTATE -> -180f..180f
-                                        else -> 0f..1f
-                                    }
-                                    Slider(value = value.coerceIn(range.start, range.endInclusive),
-                                        enabled = available && active.opacity > 0f,
-                                        valueRange = range, onValueChange = { x ->
-                                            changeLayer({ layer -> when (transform) {
-                                                ProTransform.SIZE -> layer.copy(scale = x)
-                                                ProTransform.HORIZONTAL -> layer.copy(x = x)
-                                                ProTransform.VERTICAL -> layer.copy(y = x)
-                                                ProTransform.ROTATE -> layer.copy(rotationDegrees = x)
-                                            } }, sliding = true)
-                                        }, onValueChangeFinished = ::finishSlider,
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                                    TextButton(enabled = available && active.opacity > 0f, onClick = {
-                                        preciseTarget = layerEditOwner(active)
-                                    }) { Text("Precise transform") }
-                                }
-                            }
-                            ProSection.STYLE -> {
-                                val shape = active.edits.creative.shapes.firstOrNull()
-                                    ?.takeIf { active.kind == ProLayerKind.SHAPE }
-                                fun editShape(update: (ShapeOverlay) -> ShapeOverlay) {
-                                    if (shape == null) return
-                                    changeLayer { item -> item.copy(edits = item.edits.copy(
-                                        creative = item.edits.creative.copy(shapes = listOf(update(shape)))
-                                    )) }
-                                }
-                                if (shape != null) {
-                                    Text("Drag to move. Use the square to resize and the circle to rotate.",
-                                        color = EditorMuted, fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 13.dp))
-                                    TextButton(enabled = available && active.visible && active.opacity > 0f, onClick = {
-                                        preciseTarget = layerEditOwner(active)
-                                    }) { Text("Precise transform") }
-                                    Row(Modifier.horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        ShapeKind.entries.forEach { kind ->
-                                            DockChip(kind.label, shape.kind == kind) {
-                                                editShape { it.copy(kind = kind) }
-                                            }
-                                        }
-                                        DockChip("Filled", shape.filled) {
-                                            editShape { it.copy(filled = !it.filled) }
-                                        }
-                                    }
-                                    ProColorPalette(shape.color) { color -> editShape { it.copy(color = color) } }
-                                } else {
-                                    TextButton(enabled = available && document.layers.size < ProMath.MAX_LAYERS,
-                                        onClick = { addCreative(ProLayerKind.SHAPE) }) {
-                                        Text("Add shape layer", color = EditorMint)
-                                    }
-                                }
-                            }
-                            ProSection.PAINT -> {
-                                if (active.kind == ProLayerKind.DRAWING && (!active.visible || active.opacity <= 0f)) {
-                                    Text("Show this paint layer and raise its opacity to paint or erase.",
-                                        color = EditorMuted, fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 13.dp))
-                                } else if (active.kind == ProLayerKind.DRAWING) {
-                                    Row(Modifier.horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 9.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        DockChip("Paint", !eraserMode) { eraserMode = false }
-                                        DockChip("Eraser", eraserMode) { eraserMode = true }
-                                    }
-                                    Text(if (eraserMode)
-                                        "Erase pixels from " + active.name + "."
-                                        else "Paint on " + active.name + ". Hold a canvas color to sample it.",
-                                        color = EditorMuted, fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 13.dp))
-                                    if (!eraserMode) ProColorPalette(brushColor) { brushColor = it }
-                                    SingleAdjustment("Brush size", brushSize * 100, .3f, 8f, true,
-                                        onReset = { brushSize = .012f }, onChange = { brushSize = it / 100 },
-                                        onFinished = {}, valueSuffix = "%")
-                                    if (!eraserMode) SingleAdjustment("Brush opacity", brushOpacity * 100, 1f, 100f, true,
-                                        onReset = { brushOpacity = 1f }, onChange = { brushOpacity = it / 100 },
-                                        onFinished = {}, valueSuffix = "%")
-                                    Row(Modifier.horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 9.dp)) {
-                                        DockChip("Undo brush stroke", false,
-                                            enabled = active.edits.creative.strokes.isNotEmpty()) {
-                                            changeLayer { item -> item.copy(edits = item.edits.copy(
-                                                creative = item.edits.creative.copy(strokes =
-                                                    item.edits.creative.strokes.dropLast(1)))) }
-                                        }
-                                        DockChip("Clear brush", false,
-                                            enabled = active.edits.creative.strokes.isNotEmpty()) {
-                                            changeLayer { item -> item.copy(edits = item.edits.copy(
-                                                creative = item.edits.creative.copy(strokes = emptyList()))) }
-                                        }
-                                    }
-                                } else TextButton(
-                                    enabled = available && document.layers.size < ProMath.MAX_LAYERS,
-                                    onClick = { addCreative(ProLayerKind.DRAWING) }
-                                ) { Text("Add paint layer", color = EditorMint) }
-                            }
-                            ProSection.SELECT -> ProSelectionPanel(
-                                layer = panelLayer ?: active,
-                                selectedKind = selectionKind,
-                                onKind = {
-                                    selectionKind = it
-                                    draftSelection = null
-                                    selectionStart = null
-                                    selectionBeforeDrag = null
-                                },
-                                draft = draftSelection,
-                                onApply = {
-                                    val selectedMask = draftSelection
-                                    if (selectedMask != null && ProToolMath.valid(selectedMask)) {
-                                        changeLayer { layer -> layer.copy(mask = ProToolMath.applySelection(
-                                            selectedMask, layer, document.canvasAspectRatio)) }
-                                        draftSelection = null
-                                        notice = "Layer mask applied. Your image remains editable."
-                                    }
-                                },
-                                onInvert = {
-                                    changeLayer { layer -> layer.copy(mask =
-                                        layer.mask?.copy(inverted = !layer.mask.inverted)) }
-                                    notice = "Mask inverted."
-                                },
-                                onRemove = {
-                                    changeLayer { it.copy(mask = null) }
-                                    notice = "Mask removed."
-                                },
-                                onDiscard = { draftSelection = null },
-                                onFeather = { value -> changeLayer({ layer ->
-                                    layer.copy(mask = layer.mask?.copy(feather = value))
-                                }, true) },
-                                onResetFeather = { changeLayer { it.copy(mask = it.mask?.copy(feather = 0f)) } },
-                                onFinish = ::finishSlider
-                            )
-                            ProSection.RETOUCH -> ProRetouchPanel(
-                                layer = active,
-                                mode = retouchKind,
-                                onMode = {
-                                    retouchKind = it
-                                    retouchSource = null
-                                    retouchSourceImage = null
-                                },
-                                radius = retouchRadius,
-                                onRadius = { retouchRadius = it },
-                                strength = retouchStrength,
-                                onStrength = { retouchStrength = it },
-                                sourceChosen = retouchSource != null,
-                                onClearSource = { retouchSource = null; retouchSourceImage = null },
-                                onUndoMark = {
-                                    changeLayer { it.copy(retouches = it.retouches.dropLast(1)) }
-                                },
-                                onClearMarks = {
-                                    changeLayer { it.copy(retouches = emptyList()) }
-                                }
-                            )
-                            ProSection.PIXEL -> ProPixelEffectPanel(
-                                layer = panelLayer ?: active,
-                                canAdd = document.layers.size < ProMath.MAX_LAYERS,
-                                enabled = available,
-                                onAdd = {
-                                    addCreative(ProLayerKind.ADJUSTMENT)
-                                    selectTool(ProSection.PIXEL)
-                                },
-                                onEffect = { effect ->
-                                    changeLayer { it.copy(effect = effect) }
-                                },
-                                onAmount = { amount ->
-                                    changeLayer({ it.copy(effectAmount = amount) }, true)
-                                },
-                                onAmountDone = ::finishSlider
-                            )
-                            ProSection.GRADE -> ProGradePanel(
-                                layer = panelLayer ?: active,
-                                enabled = available,
-                                canAdd = document.layers.size < ProMath.MAX_LAYERS,
-                                onAdd = { addCreative(ProLayerKind.ADJUSTMENT) },
-                                onGrade = { grade ->
-                                    if (latestDocument.layers.getOrNull(selected) === active) {
-                                        changeLayer({ it.copy(edits = it.edits.copy(grade = grade)) }, true)
-                                    }
-                                },
-                                onCommitGrade = { grade ->
-                                    if (latestDocument.layers.getOrNull(selected) === active) {
-                                        changeLayer { it.copy(edits = it.edits.copy(grade = grade)) }
-                                    }
-                                },
-                                onFinish = ::finishSlider
-                            )
-                            ProSection.BLEND -> {
-                                val layersBelow = document.layers.take(selected).filter { layer ->
-                                    layer.visible && layer.opacity > 0f && when (layer.kind) {
-                                        ProLayerKind.DRAWING -> layer.edits.creative.strokes.isNotEmpty()
-                                        ProLayerKind.ADJUSTMENT ->
-                                            layer.effect != ProPixelEffect.NONE || layer.edits.grade != Grade()
-                                        else -> true
-                                    }
-                                }
-                                val below = layersBelow.lastOrNull()
-                                val emptyBackdrop = document.background == ProBackground.TRANSPARENT &&
-                                    layersBelow.none { it.kind != ProLayerKind.ADJUSTMENT }
-                                val backdrop = if (below == null || emptyBackdrop) {
-                                    "Backdrop: " + document.background.label + " canvas"
-                                } else {
-                                    "Layer below: " + below.name + " · " + document.background.label + " canvas"
-                                }
-                                val guidance = when {
-                                    !active.visible -> "Show this layer to preview its blend and opacity."
-                                    active.opacity <= 0f -> "Raise this layer's opacity to preview blending."
-                                    emptyBackdrop && active.kind == ProLayerKind.ADJUSTMENT ->
-                                        "Add visible content below this adjustment or choose an opaque canvas."
-                                    emptyBackdrop ->
-                                        "Add a visible layer below to see blending where they overlap."
-                                    below == null && document.background == ProBackground.WHITE ->
-                                        "Screen and Overlay produce white over this white canvas."
-                                    else -> "Blending changes the selected layer where it overlaps the backdrop."
-                                }
-                                val target = selected
-                                ProBlendPanel(
-                                    layer = panelLayer ?: active,
-                                    backdrop = backdrop,
-                                    guidance = guidance,
-                                    enabled = available,
-                                    onMode = { mode ->
-                                        if (selected == target && latestDocument.layers.getOrNull(target) === active &&
-                                            active.blend != mode) changeLayer { it.copy(blend = mode) }
-                                    },
-                                    onOpacity = { opacity ->
-                                        if (selected == target && latestDocument.layers.getOrNull(target) === active) {
-                                            changeLayer({ it.copy(opacity = opacity) }, true)
-                                        }
-                                    },
-                                    onOpacityDone = ::finishSlider
-                                )
-                            }
-                            ProSection.CANVAS -> Unit
-                        }
-                    }
-                }
                 WorkspaceToolsBar(
                     expanded = expanded && hasWork,
-                    onOpenTools = { showTools = true },
-                    onToggleExpanded = { expanded = !expanded },
-                    target = if (hasWork) listOfNotNull(section.title, active?.name).joinToString(" · ")
-                        else "No Pro work loaded",
+                    onOpenTools = { expanded = true },
+                    onToggleExpanded = {
+                        if (expanded) cancelDeckSlider()
+                        expanded = !expanded
+                    },
+                    target = if (hasWork) listOfNotNull(
+                        section.title, active?.name, active?.kind?.label
+                    ).joinToString(" · ") else "No Pro work loaded",
                     enabled = available && hasWork
                 )
             }
@@ -2186,46 +2347,16 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    if (showTools) ProToolChooser(section, ::selectTool) { showTools = false }
-    if (showStack) ProLayerStack(document, selected, enabled = available, onSelect = {
-        if (canEditDocument()) {
-            selectLayer(it)
-            showStack = false
-            selectTool(ProSection.LAYERS)
-        }
-    }, onVisibility = ::toggleLayerVisibility, onDismiss = { showStack = false })
-    rename?.let { name ->
+    rename?.let { (target, name) ->
         SaveNameDialog("Rename layer", "Choose a name for this layer.", name,
-            onName = { rename = it }, onSave = {
-                if (name.isNotBlank()) changeLayer { it.copy(name = name.trim()) }
+            onName = { rename = target to it }, onSave = {
+                val trimmed = name.trim()
+                if (trimmed.isNotEmpty() && trimmed != target.layer.name && ownsLayerEdit(target)) {
+                    commit(withEditedLayer(target, target.layer.copy(name = trimmed)))
+                }
                 rename = null
             }, onDismiss = { rename = null })
     }
-    if (showAdd) AlertDialog(
-        onDismissRequest = { showAdd = false },
-        title = { Text("Add a layer", color = EditorWhite) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Choose what you want to create. Each item stays separately editable.",
-                    color = EditorMuted, fontSize = 12.sp)
-                TextButton(onClick = { showAdd = false; openImagePicker() }) {
-                    Text("Add Photo", color = EditorMint)
-                }
-                TextButton(onClick = { addCreative(ProLayerKind.SHAPE) }) {
-                    Text("Shape layer", color = EditorWhite)
-                }
-                TextButton(onClick = { addCreative(ProLayerKind.DRAWING) }) {
-                    Text("Paint layer", color = EditorWhite)
-                }
-                TextButton(onClick = { addCreative(ProLayerKind.ADJUSTMENT) }) {
-                    Text("Adjustment layer", color = EditorWhite)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { showAdd = false }) {
-            Text("Close", color = EditorMuted)
-        } }
-    )
     val recoverable = pendingExport
     if (showExportRecovery && recoverable != null && !busy && !exporting) RecoverableExportDialog(
         request = recoverable,

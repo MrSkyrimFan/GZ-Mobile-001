@@ -213,10 +213,10 @@ class ProBlendRasterTest {
                 ProWorkspaceScreen(document, { document = it }, {}, {})
             }
         }
-        rule.onNodeWithTag("workspace-tools").performTouchInput { click(center) }
-        rule.onNodeWithText("Blend").performTouchInput { click(center) }
-        rule.onNodeWithText("Backdrop: White canvas").assertIsDisplayed()
-        rule.onNodeWithText("Screen and Overlay produce white over this white canvas.").assertIsDisplayed()
+        rule.openProTool("Blend")
+        rule.onNodeWithText("Backdrop: White canvas").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Screen and Overlay produce white over this white canvas.")
+            .performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Blend mode: Normal").performScrollTo().performTouchInput { click(center) }
         rule.onNodeWithText("Screen").performScrollTo().performTouchInput { click(center) }
         fun centerIs(expected: Int): Boolean {

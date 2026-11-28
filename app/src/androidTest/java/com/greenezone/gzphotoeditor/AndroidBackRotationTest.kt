@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,16 +39,15 @@ class AndroidBackRotationTest {
             }
             rule.onNodeWithText("Options").performClick()
             rule.onNodeWithText("New Canvas").performClick()
-            rule.onNodeWithText("+ Add layer").performClick()
+            rule.openProTool("Layers")
+            rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
             rule.onNodeWithText("Paint layer", substring = false).performClick()
-            rule.onNodeWithTag("workspace-tools").performClick()
-            rule.onNodeWithText("Layers", substring = false).performClick()
-            rule.onNodeWithText("+ Add layer").performClick()
+            rule.openProTool("Layers")
+            rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
             rule.onNodeWithText("Shape layer", substring = false).performClick()
-            rule.onNodeWithText("Shape layer 2 · Shape").assertIsDisplayed()
-            rule.onNodeWithTag("workspace-tools").performClick()
-            rule.onNodeWithText("Transform").performClick()
-            rule.onNodeWithText("Transform · Shape layer 2", substring = false).assertIsDisplayed()
+            rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
+            rule.openProTool("Transform")
+            rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
             rule.onNodeWithContentDescription("Undo").assertIsEnabled()
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithContentDescription("Pro editable composition")
@@ -79,8 +79,9 @@ class AndroidBackRotationTest {
             }
 
             rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
-            rule.onNodeWithText("Shape layer 2 · Shape").assertIsDisplayed()
-            rule.onNodeWithText("Transform · Shape layer 2", substring = false).assertIsDisplayed()
+            rule.onNodeWithTag("pro-canvas").assert(SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription, "Selected Shape layer 2, Shape"))
+            rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
             rule.onNodeWithContentDescription("Undo").assertIsEnabled()
             assertEquals(
                 viewport,

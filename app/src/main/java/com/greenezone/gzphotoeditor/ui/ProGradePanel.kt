@@ -1,32 +1,41 @@
 package com.greenezone.gzphotoeditor.ui
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ColorBand
 import com.greenezone.gzphotoeditor.editor.ControlCatalog
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.Panel
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 
-/** A property inspector for the selected image or adjustment layer. */
+private val gradeGroups = Panel.entries.filter { it != Panel.MASKS }
+
 @Composable
 internal fun ProGradePanel(
     layer: ProLayer,
     enabled: Boolean,
     canAdd: Boolean,
-    onAdd: () -> Unit,
+    onOpenAddLayer: () -> Unit,
+    onLeaveControl: () -> Boolean,
     onGrade: (Grade) -> Unit,
     onFinish: () -> Unit,
     onCommitGrade: (Grade) -> Unit
@@ -34,7 +43,9 @@ internal fun ProGradePanel(
     if (layer.kind != ProLayerKind.IMAGE && layer.kind != ProLayerKind.ADJUSTMENT) {
         Text("Choose an image or adjustment layer to edit its properties.",
             color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 13.dp))
-        TextButton(enabled = enabled && canAdd, onClick = onAdd) { Text("Add adjustment layer") }
+        TextButton(enabled = enabled && canAdd, onClick = onOpenAddLayer) {
+            Text("Add adjustment layer")
+        }
         return
     }
 
@@ -43,36 +54,80 @@ internal fun ProGradePanel(
         else "Changes apply to the visible composition below this layer."
     Text(scope, color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 13.dp))
 
-    val controls = ControlCatalog.all
-    var property by remember { mutableStateOf(controls.first().name) }
-    var expanded by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 13.dp)) {
-        TextButton(onClick = { expanded = true }, enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp)) { Text("Property: " + property) }
-        DropdownMenu(expanded = enabled && expanded, onDismissRequest = { expanded = false },
-            modifier = Modifier.heightIn(max = 320.dp)) {
-            (controls.map { it.name } + "Curve points").forEach { name ->
-                DropdownMenuItem(text = { Text(name) }, onClick = {
-                    expanded = false
-                    property = name
-                })
-            }
+    var group by remember { mutableStateOf(Panel.LIGHT) }
+    var band by remember { mutableStateOf(ColorBand.RED) }
+    var index by remember(group, band) { mutableIntStateOf(0) }
+    var controlRevision by remember { mutableIntStateOf(0) }
+    val capturedRevision = controlRevision
+    fun selectControl(change: () -> Unit) {
+        if (onLeaveControl()) {
+            controlRevision += 1
+            change()
         }
     }
-    if (property == "Curve points") {
-        CurveDeck(layer.edits, enabled, onCommit = { onCommitGrade(it.grade) },
-            onSlide = { onGrade(it.grade) }, onFinished = onFinish)
+    ProGradeChoices(gradeGroups, group, enabled, { it.title }) {
+        val next = it
+        if (next != group) selectControl { group = next }
+    }
+
+    if (group == Panel.CURVES) {
+        CurveDeck(layer.edits, enabled,
+            onCommit = { if (capturedRevision == controlRevision) onCommitGrade(it.grade) },
+            onSlide = { if (capturedRevision == controlRevision) onGrade(it.grade) },
+            onFinished = { if (capturedRevision == controlRevision) onFinish() },
+            onControlTargetChange = { capturedRevision == controlRevision && onLeaveControl() })
+        return
+    }
+
+    val controls = if (group == Panel.HSL) {
+        ProGradeChoices(ColorBand.entries, band, enabled, { it.label }) {
+            val next = it
+            if (next != band) selectControl { band = next }
+        }
+        ControlCatalog.mixer.getValue(band)
     } else {
-        val control = controls.first { it.name == property }
+        ControlCatalog.groups.getValue(group)
+    }
+    ProGradeChoices(controls.indices.toList(), index, enabled, { controls[it].name }) {
+        val next = it
+        if (next != index) selectControl { index = next }
+    }
+
+    val control = controls[index]
+    key(capturedRevision) {
         SingleAdjustment(
             title = control.name,
             value = control.read(layer.edits.grade),
             low = control.min,
             high = control.max,
             enabled = enabled,
-            onReset = { onCommitGrade(control.write(layer.edits.grade, 0f)) },
-            onChange = { onGrade(control.write(layer.edits.grade, it)) },
-            onFinished = onFinish
+            onReset = {
+                if (capturedRevision == controlRevision) onCommitGrade(control.write(layer.edits.grade, 0f))
+            },
+            onChange = {
+                if (capturedRevision == controlRevision) onGrade(control.write(layer.edits.grade, it))
+            },
+            onFinished = { if (capturedRevision == controlRevision) onFinish() }
         )
+    }
+}
+
+@Composable
+private fun <T> ProGradeChoices(
+    choices: List<T>,
+    selected: T,
+    enabled: Boolean,
+    title: (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        choices.forEach { choice ->
+            DockChip(title(choice), choice == selected, enabled) { onSelect(choice) }
+        }
     }
 }

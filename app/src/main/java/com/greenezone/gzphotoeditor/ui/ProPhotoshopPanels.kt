@@ -49,57 +49,90 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionKind
 import com.greenezone.gzphotoeditor.editor.ProToolMath
 import kotlin.math.roundToInt
 
-/** Actual selection-mask controls. No photographic Light/Color sliders in Pro. */
+/** Shape-based selection tools. Applying a selection creates or replaces the layer mask. */
 @Composable
 internal fun ProSelectionPanel(
     layer: ProLayer,
+    enabled: Boolean,
     selectedKind: ProSelectionKind,
     onKind: (ProSelectionKind) -> Unit,
     draft: ProSelection?,
     onApply: () -> Unit,
+    onDiscard: () -> Unit
+) {
+    val unavailable = proAnalyticMaskUnavailableReason(layer)
+    if (unavailable != null) {
+        Text(unavailable, color = EditorMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 13.dp))
+        return
+    }
+
+    Text("Drag on the canvas to select an area. Tap Apply layer mask to keep it.",
+        color = EditorWhite, fontSize = 12.sp,
+        modifier = Modifier.padding(horizontal = 13.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).horizontalScroll(rememberScrollState())
+        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ProSelectionKind.entries.forEach { option ->
+            DockChip(option.label, option == selectedKind, enabled) { onKind(option) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).horizontalScroll(rememberScrollState())
+        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        DockChip("Apply layer mask", false,
+            enabled = enabled && draft?.let(ProToolMath::valid) == true, onClick = onApply)
+        DockChip("Discard selection", false, enabled = enabled && draft != null, onClick = onDiscard)
+    }
+}
+
+/** Controls for the existing geometric layer mask. */
+@Composable
+internal fun ProAnalyticMaskPanel(
+    layer: ProLayer,
+    enabled: Boolean,
+    onOpenSelect: () -> Unit,
     onInvert: () -> Unit,
     onRemove: () -> Unit,
-    onDiscard: () -> Unit,
     onFeather: (Float) -> Unit,
     onResetFeather: () -> Unit,
     onFinish: () -> Unit
 ) {
-    if (layer.kind != ProLayerKind.IMAGE && layer.kind != ProLayerKind.ADJUSTMENT) {
-        Text("Choose an image or adjustment layer to create an editable mask.",
-            color = EditorMuted, fontSize = 12.sp,
+    val unavailable = proAnalyticMaskUnavailableReason(layer)
+    if (unavailable != null) {
+        Text(unavailable, color = EditorMuted, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 13.dp))
         return
     }
-    if (!layer.visible || layer.opacity <= 0f) {
-        Text("Show this layer and raise its opacity to preview the mask.",
-            color = EditorMuted, fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 13.dp))
-        return
-    }
-    Text("Drag on the canvas to select an area. Tap Apply mask to keep it.",
-        color = EditorWhite, fontSize = 12.sp,
-        modifier = Modifier.padding(horizontal = 13.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ProSelectionKind.entries.forEach { option ->
-            DockChip(option.label, option == selectedKind) { onKind(option) }
+
+    val mask = layer.mask
+    Text(
+        if (mask == null) "This layer has no mask. Use Select to choose an area."
+        else "Layer mask · " + mask.kind.label,
+        color = EditorMuted, fontSize = 12.sp,
+        modifier = Modifier.padding(horizontal = 13.dp)
+    )
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).horizontalScroll(rememberScrollState())
+        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        DockChip("New selection", false, enabled = enabled, onClick = onOpenSelect)
+        if (mask != null) {
+            DockChip("Invert mask", mask.inverted, enabled = enabled, onClick = onInvert)
+            DockChip("Remove mask", false, enabled = enabled, onClick = onRemove)
         }
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-        .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        DockChip("Apply layer mask", false,
-            enabled = draft?.let(ProToolMath::valid) == true, onClick = onApply)
-        DockChip("Invert mask", layer.mask?.inverted == true,
-            enabled = layer.mask != null, onClick = onInvert)
-        DockChip("Remove mask", false,
-            enabled = layer.mask != null, onClick = onRemove)
-        DockChip("Discard selection", false,
-            enabled = draft != null, onClick = onDiscard)
-    }
-    layer.mask?.let { mask ->
-        SingleAdjustment("Feather", mask.feather, 0f, .2f, true,
+    if (mask != null) {
+        SingleAdjustment("Feather", mask.feather, 0f, .2f, enabled,
             onReset = onResetFeather, onChange = onFeather, onFinished = onFinish)
     }
+}
+
+private fun proAnalyticMaskUnavailableReason(layer: ProLayer): String? = when {
+    layer.kind != ProLayerKind.IMAGE && layer.kind != ProLayerKind.ADJUSTMENT ->
+        "Choose an image or adjustment layer to create an editable mask."
+    !layer.visible || layer.opacity <= 0f ->
+        "Show this layer and raise its opacity to preview the mask."
+    else -> null
 }
 
 @Composable
@@ -335,7 +368,8 @@ internal fun ProCanvasProperties(document: ProDocument, enabled: Boolean, onEdit
             }
         }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+    Row(Modifier.testTag("pro-canvas-backgrounds")
+        .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         ProBackground.entries.forEach { background ->
             DockChip(background.label, document.background == background, enabled) {
