@@ -1,12 +1,12 @@
 # GZ Editor Pro — capability and evidence inventory
 
-> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
+> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pro-02).
 
 ## Latest owner evidence and current execution
 
 The [November 28 report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) credits the supplied focused GIF functional check and opens O28-01–O28-06 Pro/common-presentation requirements. Earlier [v25 passes](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) remain protected at their stated scope. The [shared blueprint](WORKSPACE_UX_BLUEPRINT.md) and [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) define current acceptance. Pro-first changes priority, not status or scope. All **77 rows/77 unique IDs** and required children remain; all P01–P16 are unfinished.
 
-Current qualified application is PR #68 `9fbd563acd7b37bf78adcecf04a05c26e4c40b14` with 319/319 per API at candidate and exact merge. PRO-01 credits the specified first composition workflow. Earlier qualified behavior and all family rows retain their scope. [Exact proof](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+Current qualified application is PR #70 `a737086480f8f5188afb51492c28a1144ad3a3fc` with 326/326 per API at candidate and exact merge. This credits the stable-layer target slice. Earlier qualified engineering and handset behavior keep their scope. All family rows remain. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
 
 PR #46's bounded U1 qualification remains credited within existing families. U1R-01 is a confirmed native tool-entry defect affecting existing P05/P09/S08; U1R-02 is a confirmed prepared-work lifetime defect affecting S03/S06. PR #49 implements the corrections and U1R-V1. [PR #62 qualified the correction package](WORK_LEDGER.md#qualified-gif-paused-seek-repair). Its Regular/Pro draft and lineage slice remains partial against full S03/S06/R1.2. Remaining R1–R11, numerical B2/F03 gaps, RV5, and device, owner and release gates stay open.
 

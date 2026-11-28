@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
+> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](#next-engineering-action--pro-02).
 
 ## November 28 owner direction — Pro first
 
@@ -10,7 +10,7 @@ He rejects current Pro usability and requires common UI, direct **New Photo**, i
 
 Read-only source inspection at **cf6d029f3e2c325a97909232db262e827ab6f939** confirms SHAPE creation selects STYLE while drag movement is implemented only in MOVE, missing immediate bounds/handles, duplicated Transform/Blend opacity and an unnecessary nested source menu. Context Back and caller gutters also shift actual anchors. Five relevant Pro/header/model blobs match the delivered PR #62 source. Same-layer mode changes retaining opacity are correct; independent values belong to separate layers/effect instances.
 
-**Dispatch now:** [PRO-02 stable native layer targets](#next-engineering-action--pro-02), followed by dependency-ordered R2–R4 work. Prioritize useful editable masks once their actual targets and rendering are ready. The Regular revoked/changed-provider slice remains required. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+**Dispatch now:** [Prepare the first editable image-mask target and coverage contract](#next-engineering-action--pro-02). The exact stable-layer target slice is qualified, and original v28 handset confirmation stays open. Preserve required R2 composition and R3–R4 work. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
 
 This documentation change preserves all 77 rows/unique IDs and seven PARTIAL/nine OPEN Pro statuses; it does not implement app changes, rebuild an APK, rerun application suites, grant acceptance or estimate completion. Existing failures and qualifications below remain intact. The active ordered-work table's stale API35 hold wording is corrected to the later PR #62 qualification.
 
@@ -750,13 +750,19 @@ The first decisive check is a real add-shape and body drag against PR #64 before
 
 **Exit:** blueprint E01–E07, independent source/raw-evidence review, full inherited identities/assertions/limits, final candidate and exact merged JVM/build/signing/API29/API35 plus applicable new-process lanes, exact APK identity and one focused changed-behavior phone script. Preserve old failed results. The new controls are not complete merely because they compile or a helper passes.
 
-## Next engineering action — PRO-02
+## Qualified PRO-02 stable-layer target slice
+
+The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application merge `a737086480f8f5188afb51492c28a1144ad3a3fc` share tree `f16275a3c7cc2b52c772d89503988adf396c8967`. All 326 Android cases per API passed, retaining all 319 inherited identities, with JVM/build/signing and all three process lanes. The exact v5–v7 captured writer bytes and old derivative digest remain protected. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
 
 Start the PRO-02 native target foundation with a baseline-only compatibility capture of the v5, v6 and v7 Pro writer and linked parent path at the qualified application. Add durable document-local identities for new layers and an exact selection re-resolution path through Duplicate, reorder, replacement, Reset, save and history. Keep image-placement identity distinct. Preserve loaded ID-less records and their byte-addressed linked derivatives, and qualify exact parent return before extending the renderer or introducing editable mask targets.
 
 **First bounded PRO-02 slice.** Pin the unchanged writer from PR #68 before any codec comparison. The native model and codec own ID validity, uniqueness and history lookup. The screen, image geometry and Regular↔Pro bridge own creation, exact replacement and reset preservation. The tests own the v5–v7 byte samples, mixed new/legacy records, equal legacy layers, cross-owner history and a real derivative that requires the exact parent. Use a separate test-only probe for the old bytes. Preserve all 319 qualified Android identities and all three process lanes. The independent reviewer checks identity and hash boundaries before application qualification.
 
-Continue toward useful editable content and mask targets after those actual dependencies qualify. Preserve groups, clipping, locks, multiselect, composition capacity and canvas-only work on their named R2 paths. Focused v28 handset confirmation holds only its own acceptance. All required R1–R11 children, current limits and formal owner/release gates remain.
+## Next engineering action — PRO-02
+
+Prepare the first native image-mask target and coverage path. Bind the edit to an identified image and verified source geometry, with separate content and mask controls in the existing Tools dock. Use the established viewport mapping and apply coverage once in the isolated image composition. Compare transparent, partial-alpha and opaque values from a rotated source in preview and a decoded PNG before wiring editable Reveal/Conceal and the overlay and mask-only previews. Preserve old analytic masks and exact linked parents until an explicit owned editing transaction changes their state.
+
+Preserve groups, clipping, locks, multiselect, composition capacity and canvas-only work on their named R2 paths. Focused v28 handset confirmation holds only its own acceptance. All required R1–R11 children, current limits and formal owner and release gates remain.
 
 <a id="following-engineering-action--remaining-r12"></a>
 <a id="next-engineering-action--remaining-r12"></a>

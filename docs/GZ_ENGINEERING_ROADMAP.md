@@ -1,6 +1,6 @@
 # GZ Editor Pro — complete product roadmap
 
-> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
+> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pro-02).
 
 <a id="current-sequence--exact-u1-qualification-then-remaining-r12"></a>
 
@@ -24,7 +24,7 @@ Read this roadmap with [product requirements](PRODUCT_SPEC.md), [work ledger](WO
 
 ## Current engineering state
 
-Qualified application **9fbd563acd7b37bf78adcecf04a05c26e4c40b14** passed JVM/build/signing and 319/319 per Android API at candidate and exact merge, with the linked, standalone and Pro live-host process lanes. [Current engineering qualification](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+Qualified application **a737086480f8f5188afb51492c28a1144ad3a3fc** passed JVM/build/signing, 326/326 per Android API at candidate and merge, and all three independently captured process routes. PR #68 remains the exact v28 handset package. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
 
 Earlier unmentioned supplied phone checks retain their owner-reported scope. The November 28 statement credits the supplied focused v27 GIF play/pause/scrub observation; new Pro findings remain open. B2 preparation and response misses, F03 quantitative matched-workload evidence, RV5 provider stage/retry ownership, broader device/process-loss evidence, formal workspace locks and release remain open. [Current owner evidence](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md).
 
