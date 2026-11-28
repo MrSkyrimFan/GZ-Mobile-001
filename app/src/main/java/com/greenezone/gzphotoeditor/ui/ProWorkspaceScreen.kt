@@ -95,6 +95,19 @@ private data class ProLayerEditDraft(
     val sliderControl: Any? = null
 )
 
+private data class ProHierarchySelection(
+    val original: ProDocument,
+    val editable: ProDocument,
+    val targets: Set<ProHierarchyTarget> = emptySet()
+)
+
+private data class ProGroupEdit(
+    val original: ProDocument,
+    val id: String,
+    val workId: Long,
+    val revision: Long
+)
+
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
 private data class ProMaskStrokeDraft(
@@ -265,6 +278,10 @@ internal fun ProWorkspaceScreenContent(
     var finishedOutput by remember { mutableStateOf(document.linkedFinishes.isNotEmpty()) }
     var showFile by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<Pair<ProLayerEditOwner, String>?>(null) }
+    var grouping by remember { mutableStateOf<ProHierarchySelection?>(null) }
+    var activeGroupId by remember { mutableStateOf<String?>(null) }
+    var renameGroup by remember { mutableStateOf<Pair<ProGroupEdit, String>?>(null) }
+    var groupOpacityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Float>?>(null) }
     var resetGeneration by remember { mutableIntStateOf(0) }
     var viewport by remember(document.canvasAspectRatio, resetGeneration) {
         mutableStateOf(
@@ -349,7 +366,12 @@ internal fun ProWorkspaceScreenContent(
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
 
-    val active = document.layers.getOrNull(selected)
+    val activeGroup = activeGroupId?.let { document.layerTree?.node(it) as? ProLayerNode.Group }
+    val active = document.layers.getOrNull(selected).takeIf { activeGroup == null }
+    fun canEditLayer(index: Int): Boolean {
+        val layer = latestDocument.layers.getOrNull(index) ?: return false
+        return latestDocument.layerTree?.let { tree -> layer.layerId?.let(tree::canEdit) == true } ?: true
+    }
     val composedSection = section
     val composedMaskTarget = maskTarget
     val maskGestureOwner = if (section == ProSection.MASK) remember(
@@ -365,6 +387,10 @@ internal fun ProWorkspaceScreenContent(
     val latestSliderControl by rememberUpdatedState(sliderControl)
 
     fun clearToolDrafts() {
+        grouping = null
+        activeGroupId = null
+        renameGroup = null
+        groupOpacityEdit = null
         layerEditDraft = null
         maskStroke = null
         maskPreparation = null
@@ -381,12 +407,16 @@ internal fun ProWorkspaceScreenContent(
         brushFrame = null
     }
     fun selectLayer(index: Int) {
-        if (index != selected) clearToolDrafts()
+        if (index != selected || activeGroupId != null) clearToolDrafts()
         selected = index
     }
     fun selectTool(tool: ProSection) {
         if (busy || exporting || pendingDeparture != null) return
         if (tool != section) {
+            grouping = null
+            activeGroupId = null
+            renameGroup = null
+            groupOpacityEdit = null
             showAdd = false
             showLayerProperties = false
             layerEditDraft = null
@@ -428,7 +458,7 @@ internal fun ProWorkspaceScreenContent(
         nextTarget: ProSaveTarget = saveTarget,
         allowBusy: Boolean = false
     ): Boolean {
-        if (!allowBusy && !canEditDocument()) return false
+        if ((!allowBusy && !canEditDocument()) || (next.layerTree != null && !ProMath.valid(next))) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
         saveTarget = nextTarget
@@ -439,16 +469,26 @@ internal fun ProWorkspaceScreenContent(
 
     fun moveSelectedLayer(offset: Int) {
         val index = selected
-        val destination = index + offset
-        if (index !in document.layers.indices || destination !in document.layers.indices) return
-        val layers = ProMath.move(document.layers, index, destination)
-        if (commit(document.copy(layers = layers))) selected = destination
+        val layer = document.layers.getOrNull(index) ?: return
+        if (!canEditLayer(index)) return
+        val tree = document.layerTree
+        if (tree != null) {
+            val id = layer.layerId ?: return
+            val moved = tree.move(id, offset) ?: return
+            val next = document.withLayerTree(moved)
+            if (commit(next)) selectLayer(next.indexOfLayerId(id))
+        } else {
+            val destination = index + offset
+            if (destination !in document.layers.indices) return
+            val layers = ProMath.move(document.layers, index, destination)
+            if (commit(document.copy(layers = layers))) selectLayer(destination)
+        }
     }
 
     fun duplicateSelectedLayer() {
         val index = selected
         val layer = document.layers.getOrNull(index) ?: return
-        if (layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
+        if (!canEditLayer(index) || layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
         val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null).withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
@@ -464,26 +504,42 @@ internal fun ProWorkspaceScreenContent(
                 placementId = requireNotNull(copy.nativePlacementId)
             ))
         } ?: copy
-        val layers = document.layers.toMutableList().also { it.add(index + 1, duplicate) }
-        val next = document.copy(layers = layers)
+        val duplicateId = requireNotNull(duplicate.layerId)
+        val tree = document.layerTree
+        val next = if (tree != null) {
+            val amended = tree.duplicateAfter(requireNotNull(layer.layerId), duplicateId) ?: return
+            document.copy(layers = document.layers + duplicate).withLayerTree(amended)
+        } else document.copy(layers = document.layers.toMutableList().apply { add(index + 1, duplicate) })
         if (layer.paintedMask != null && !ProMath.valid(next)) {
             notice = "This project cannot hold another copy of the selected layer."
             return
         }
-        if (commit(next)) selectLayer(index + 1)
+        if (commit(next)) selectLayer(next.indexOfLayerId(duplicateId))
     }
 
     fun deleteSelectedLayer() {
         val index = selected
-        if (index !in document.layers.indices) return
-        val layers = document.layers.filterIndexed { layerIndex, _ -> layerIndex != index }
-        if (commit(document.copy(layers = layers))) {
+        val layer = document.layers.getOrNull(index) ?: return
+        if (!canEditLayer(index)) return
+        val remaining = document.layers.filterIndexed { layerIndex, _ -> layerIndex != index }
+        val tree = document.layerTree
+        val next = if (tree != null) {
+            val reduced = tree.removeLayer(requireNotNull(layer.layerId)) ?: return
+            if (remaining.isEmpty() && reduced.roots.isNotEmpty()) {
+                notice = "Ungroup the remaining layers before removing the last layer."
+                return
+            }
+            if (reduced.roots.isEmpty()) document.copy(layers = remaining, layerTree = null)
+            else document.copy(layers = remaining).withLayerTree(reduced)
+        } else document.copy(layers = remaining)
+        if (commit(next)) {
             clearToolDrafts()
-            selected = index.coerceAtMost(layers.lastIndex).coerceAtLeast(0)
+            selected = index.coerceAtMost(remaining.lastIndex).coerceAtLeast(0)
         }
     }
 
     fun toggleLayerVisibility(index: Int) {
+        if (!canEditLayer(index)) return
         val layer = document.layers.getOrNull(index) ?: return
         val layers = document.layers.toMutableList().also {
             it[index] = layer.copy(visible = !layer.visible)
@@ -495,14 +551,15 @@ internal fun ProWorkspaceScreenContent(
 
     fun layerEditOwner(layer: ProLayer): ProLayerEditOwner? {
         val current = latestDocument
-        if (!canEditDocument() || composedContentRevision != contentRevision ||
+        if (!canEditDocument() || activeGroupId != null || grouping != null || !canEditLayer(selected) || composedContentRevision != contentRevision ||
             latestSession.contentRevision > contentRevision ||
             current.layers.getOrNull(selected) !== layer) return null
         return ProLayerEditOwner(current, history, selected, layer, saveTarget.workId, contentRevision)
     }
 
     fun ownsLayerEdit(owner: ProLayerEditOwner): Boolean =
-        canEditDocument() && owner.workId == saveTarget.workId && owner.revision == contentRevision &&
+        canEditDocument() && activeGroupId == null && grouping == null && canEditLayer(owner.index) &&
+            owner.workId == saveTarget.workId && owner.revision == contentRevision &&
             latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision &&
             owner.document === latestDocument && owner.history === history && owner.index == selected &&
             latestDocument.layers.getOrNull(owner.index) === owner.layer
@@ -546,6 +603,81 @@ internal fun ProWorkspaceScreenContent(
     fun ownsDocumentDeck(): Boolean = ownsActiveDeck() && latestDocument === document &&
         latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
 
+    fun ownsGroupEdit(target: ProGroupEdit): Boolean =
+        canEditDocument() && section == ProSection.LAYERS && !showAdd && !showLayerProperties &&
+            target.original === latestDocument && target.workId == saveTarget.workId &&
+            target.revision == contentRevision && latestSession.ownerId == ownerId &&
+            latestSession.contentRevision <= contentRevision && activeGroupId == target.id
+
+    fun groupEdit(id: String): ProGroupEdit? {
+        if (!ownsDocumentDeck() || document.layerTree?.node(id) !is ProLayerNode.Group) return null
+        return ProGroupEdit(document, id, saveTarget.workId, contentRevision).takeIf(::ownsGroupEdit)
+    }
+
+    fun applyGroupEdit(target: ProGroupEdit, edit: (ProLayerTree) -> ProLayerTree?): Boolean {
+        if (!ownsGroupEdit(target)) return false
+        val before = target.original.layerTree ?: return false
+        val next = edit(before) ?: return false
+        return next != before && commit(target.original.withLayerTree(next))
+    }
+
+    fun startGrouping() {
+        if (!ownsDocumentDeck() || grouping != null || document.layers.size < 2) return
+        cancelGesture()
+        val editable = if (document.layerTree != null) document else {
+            val identified = document.copy(layers = document.layers.map { layer ->
+                if (layer.layerId == null) layer.withNewLayerId() else layer
+            })
+            val tree = ProLayerTree(identified.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+            identified.withLayerTree(tree)
+        }
+        grouping = ProHierarchySelection(document, editable)
+    }
+
+    fun toggleGrouping(target: ProHierarchyTarget) {
+        val before = grouping ?: return
+        if (!ownsDocumentDeck() || before.original !== latestDocument ||
+            before.editable.layerTree?.canEdit(target.id) != true) return
+        val targets = if (target in before.targets) before.targets - target else before.targets + target
+        grouping = before.copy(targets = targets)
+    }
+
+    fun createGroup() {
+        val before = grouping ?: return
+        if (!ownsDocumentDeck() || before.original !== latestDocument) return
+        val id = java.util.UUID.randomUUID().toString()
+        val tree = before.editable.layerTree?.group(before.targets.map { it.id }.toSet(), id, "Group") ?: return
+        if (commit(before.editable.withLayerTree(tree))) {
+            clearToolDrafts()
+            activeGroupId = id
+            finishedOutput = false
+        }
+    }
+
+    fun selectHierarchy(target: ProHierarchyTarget) {
+        if (!ownsDocumentDeck() || grouping != null || document.layerTree?.node(target.id) == null) return
+        when (target) {
+            is ProHierarchyTarget.Leaf -> selectLayer(document.indexOfLayerId(target.id))
+            is ProHierarchyTarget.Group -> {
+                clearToolDrafts()
+                activeGroupId = target.id
+                finishedOutput = false
+            }
+        }
+    }
+
+    fun changeGroupOpacity(group: ProHierarchyTarget.Group, value: Float) {
+        val target = groupEdit(group.id) ?: return
+        if (target.original.layerTree?.canEdit(group.id) == true && value in 0f..1f) groupOpacityEdit = target to value
+    }
+
+    fun finishGroupOpacity(group: ProHierarchyTarget.Group) {
+        val (target, value) = groupOpacityEdit ?: return
+        if (group.id != target.id || !ownsDocumentDeck()) return
+        groupOpacityEdit = null
+        applyGroupEdit(target) { it.groupOpacity(target.id, value) }
+    }
+
     fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
         // Canvas edits still work when the deck is collapsed.
         if (composedSection != section || composedLayerProperties != showLayerProperties ||
@@ -583,6 +715,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun cancelDeckSlider() {
+        groupOpacityEdit = null
         layerEditDraft?.takeIf { it.sliderControl != null }?.let { finishLayerEdit(it, cancel = true) }
     }
 
@@ -591,7 +724,7 @@ internal fun ProWorkspaceScreenContent(
         val next = ProMath.insert(document, layer)
         if (next == null) { notice = "A project supports up to 12 layers."; return }
         val creationSetup = document.sourceCanvasSetup ?: ProCanvasSetup.from(document)
-        commit(next.copy(sourceCanvasSetup = creationSetup), resetDocument ?: ProDocument())
+        if (!commit(next.copy(sourceCanvasSetup = creationSetup), resetDocument ?: ProDocument())) return
         finishedOutput = false
         selectLayer(next.layers.lastIndex)
         expanded = true
@@ -635,6 +768,7 @@ internal fun ProWorkspaceScreenContent(
     fun persistSession() { onSession(workspaceSnapshot()) }
 
     fun installMetadata(next: ProWorkspaceSession) {
+        clearToolDrafts()
         history = next.history
         resetDocument = next.resetDocument
         saveTarget = next.saveTarget
@@ -646,8 +780,9 @@ internal fun ProWorkspaceScreenContent(
 
     fun cancelGesture(): Boolean {
         val before = dragStart
-        val hadDraft = layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
+        val hadDraft = groupOpacityEdit != null || layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
+        groupOpacityEdit = null
         layerEditDraft = null
         maskStroke = null
         dragStart = null
@@ -765,6 +900,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun openLayerCreation() {
         if (!canEditDocument() || document.layers.size >= ProMath.MAX_LAYERS) return
+        grouping = null
+        activeGroupId = null
         cancelGesture()
         selectTool(ProSection.LAYERS)
         showLayerProperties = false
@@ -772,7 +909,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun openLayerProperties() {
-        if (!canEditDocument()) return
+        if (!canEditDocument() || activeGroupId != null || grouping != null || !canEditLayer(selected)) return
         cancelGesture()
         selectTool(ProSection.LAYERS)
         showAdd = false
@@ -853,6 +990,8 @@ internal fun ProWorkspaceScreenContent(
             showHelp -> showHelp = false
             showAdd -> showAdd = false
             rename != null -> rename = null
+            renameGroup != null -> renameGroup = null
+            grouping != null -> grouping = null
             preciseTarget != null -> preciseTarget = null
             confirmDelete -> confirmDelete = false
             pendingSavedDelete != null -> pendingSavedDelete = null
@@ -1283,10 +1422,15 @@ internal fun ProWorkspaceScreenContent(
                     }
                     if (layers.isNotEmpty()) {
                         val original = resetDocument ?: document.copy(layers = listOf(layers.first()))
-                        commit(document.copy(
-                            layers = document.layers + layers,
-                            sourceCanvasSetup = document.sourceCanvasSetup ?: ProCanvasSetup.from(document)
-                        ), original, allowBusy = true)
+                        val next = layers.fold<ProLayer, ProDocument?>(document) { before, layer ->
+                            before?.let { ProMath.insert(it, layer) }
+                        }
+                        if (next == null || !commit(next.copy(
+                                sourceCanvasSetup = document.sourceCanvasSetup ?: ProCanvasSetup.from(document)
+                            ), original, allowBusy = true)) {
+                            notice = "The selected photos do not fit in this layer hierarchy."
+                            return@launch
+                        }
                         selectLayer(document.layers.size + layers.lastIndex)
                         section = ProSection.LAYERS
                         showAdd = false
@@ -1684,8 +1828,16 @@ internal fun ProWorkspaceScreenContent(
     val visibleLayerEdit = layerEditDraft?.takeIf { ownsLayerEdit(it.owner) && it.layer != it.owner.layer }
     val panelLayer = visibleLayerEdit?.layer ?: active
     val ordinaryLayerEdit = visibleLayerEdit?.takeUnless { maskStroke?.owner === it.owner }
-    val renderDocument = remember(document, ordinaryLayerEdit) {
-        ordinaryLayerEdit?.let { withEditedLayer(it.owner, it.layer) } ?: document
+    val visibleGroupEdit = groupOpacityEdit?.takeIf { ownsGroupEdit(it.first) }
+    val renderDocument = remember(document, ordinaryLayerEdit, visibleGroupEdit) {
+        val tree = visibleGroupEdit?.let { (target, opacity) ->
+            document.layerTree?.groupOpacity(target.id, opacity)
+        }
+        when {
+            tree != null -> document.withLayerTree(tree)
+            ordinaryLayerEdit != null -> withEditedLayer(ordinaryLayerEdit.owner, ordinaryLayerEdit.layer)
+            else -> document
+        }
     }
     val pristine = remember(renderDocument) {
         renderDocument.layers.none { layer ->
@@ -1953,7 +2105,8 @@ internal fun ProWorkspaceScreenContent(
                                     dragStart?.document == document
                             }?.bitmap
                             val (canvasW, canvasH) = artboardSize
-                            val canEdit = available && !showingFinishedOutput && (pristine || bitmap != null ||
+                            val canEdit = available && grouping == null && !showingFinishedOutput &&
+                                (section == ProSection.LAYERS || canEditLayer(selected)) && (pristine || bitmap != null ||
                                 document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
                             val displaySize = if (showingFinishedOutput && bitmap != null) {
                                 bitmap.width to bitmap.height
@@ -1999,6 +2152,7 @@ internal fun ProWorkspaceScreenContent(
                                             beginMaskStroke(active, point, canvasW, canvasH)
                                             return@start
                                         }
+                                        if (grouping != null || !canEditLayer(selected)) return@start
                                         dragStart = historyEntry(latestDocument)
                                         if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                             active.visible && active.opacity > 0f) {
@@ -2173,8 +2327,8 @@ internal fun ProWorkspaceScreenContent(
                                                     enabled = available && document.layers.size < ProMath.MAX_LAYERS) {
                                                     Text("+ Add layer", color = EditorMint)
                                                 }
-                                                if (active != null) {
-                                                    TextButton(enabled = available, onClick = ::openLayerProperties) {
+                                                if (active != null && grouping == null) {
+                                                    TextButton(enabled = available && canEditLayer(selected), onClick = ::openLayerProperties) {
                                                         Text("Layer properties")
                                                     }
                                                     TextButton(onClick = { viewport = ProViewport() }, enabled = available) {
@@ -2192,12 +2346,56 @@ internal fun ProWorkspaceScreenContent(
                                                     }
                                                 }
                                             }
-                                            ProLayerList(document, selected, available, onSelect = { index ->
-                                                if (ownsDocumentDeck()) selectLayer(index)
-                                            }, onVisibility = { index ->
-                                                if (ownsDocumentDeck()) toggleLayerVisibility(index)
-                                            }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
-                                            if (active != null) {
+                                            val selection = grouping?.takeIf { it.original === document }
+                                            val selectedTarget = activeGroup?.let { ProHierarchyTarget.Group(it.id) }
+                                                ?: active?.layerId?.let { ProHierarchyTarget.Leaf(it) }
+                                            ProHierarchyPanel(
+                                                document = selection?.editable ?: document,
+                                                selected = selectedTarget,
+                                                groupingSelection = selection?.targets,
+                                                enabled = available,
+                                                onSelect = ::selectHierarchy,
+                                                onStartGrouping = ::startGrouping,
+                                                onToggleGrouping = ::toggleGrouping,
+                                                onCancelGrouping = {
+                                                    if (ownsDocumentDeck() && grouping?.original === document) grouping = null
+                                                },
+                                                onGroupSelected = ::createGroup,
+                                                onRenameGroup = { group ->
+                                                    groupEdit(group.id)?.let { target ->
+                                                        val model = target.original.layerTree?.node(group.id) as? ProLayerNode.Group
+                                                        if (model != null) renameGroup = target to model.name
+                                                    }
+                                                },
+                                                onGroupOpacity = ::changeGroupOpacity,
+                                                onGroupOpacityFinished = ::finishGroupOpacity,
+                                                onSetGroupLocked = { group, locked ->
+                                                    groupEdit(group.id)?.let { target ->
+                                                        applyGroupEdit(target) { it.lock(group.id, locked) }
+                                                    }
+                                                },
+                                                onUngroup = { group ->
+                                                    groupEdit(group.id)?.let { target ->
+                                                        if (applyGroupEdit(target) { it.ungroup(group.id) }) clearToolDrafts()
+                                                    }
+                                                },
+                                                onVisibility = { layer ->
+                                                    if (ownsDocumentDeck() && grouping == null) {
+                                                        toggleLayerVisibility(document.indexOfLayerId(layer.id))
+                                                    }
+                                                },
+                                                groupOpacityDraft = visibleGroupEdit?.second,
+                                                thumbnail = { layer ->
+                                                    ProLayerThumbnail(layer, available, Triple(ownerId, saveTarget.workId, sourceRevision))
+                                                }
+                                            ) {
+                                                ProLayerList(document, selected, available, onSelect = { index ->
+                                                    if (ownsDocumentDeck()) selectLayer(index)
+                                                }, onVisibility = { index ->
+                                                    if (ownsDocumentDeck()) toggleLayerVisibility(index)
+                                                }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
+                                            }
+                                            if (active != null && selection == null && canEditLayer(selected)) {
                                                 val actionsOwner = layerEditOwner(active)
                                                 fun withListTarget(action: (ProLayerEditOwner) -> Unit) {
                                                     if (actionsOwner != null && ownsActiveDeck() && !showAdd &&
@@ -2260,7 +2458,12 @@ internal fun ProWorkspaceScreenContent(
                                         Text("Choose or add a layer in Layers.", color = EditorMuted,
                                             modifier = Modifier.padding(horizontal = 12.dp))
                                     }
-                                    if (active != null) when (section) {
+                                    if (active != null && section != ProSection.LAYERS &&
+                                        section != ProSection.CANVAS && !canEditLayer(selected)) {
+                                        Text("Unlock this layer or its group in Layers to edit it.", color = EditorMuted,
+                                            modifier = Modifier.padding(horizontal = 12.dp))
+                                    }
+                                    if (active != null && canEditLayer(selected)) when (section) {
                                     ProSection.MOVE -> {
                                         if (active.kind == ProLayerKind.DRAWING ||
                                             active.kind == ProLayerKind.ADJUSTMENT) {
@@ -2587,7 +2790,8 @@ internal fun ProWorkspaceScreenContent(
                         expanded = !expanded
                     },
                     target = if (hasWork) listOfNotNull(
-                        section.title, active?.name, active?.kind?.label
+                        section.title, activeGroup?.name ?: active?.name,
+                        if (activeGroup != null) "Layer group" else active?.kind?.label
                     ).joinToString(" · ") else "No Pro work loaded",
                     enabled = available && hasWork
                 )
@@ -2609,6 +2813,14 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    renameGroup?.let { (target, name) ->
+        SaveNameDialog("Rename group", "Choose a name for this group.", name,
+            onName = { renameGroup = target to it }, onSave = {
+                val trimmed = name.trim()
+                if (trimmed.isNotEmpty()) applyGroupEdit(target) { it.renameGroup(target.id, trimmed) }
+                renameGroup = null
+            }, onDismiss = { renameGroup = null })
+    }
     rename?.let { (target, name) ->
         SaveNameDialog("Rename layer", "Choose a name for this layer.", name,
             onName = { rename = target to it }, onSave = {

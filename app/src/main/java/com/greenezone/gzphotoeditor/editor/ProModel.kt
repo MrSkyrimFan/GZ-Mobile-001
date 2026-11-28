@@ -365,9 +365,13 @@ object ProMath {
             BrushPoint(u, v) else null
     }
 
-    fun insert(document: ProDocument, layer: ProLayer): ProDocument? =
-        if (document.layers.size >= MAX_LAYERS) null
-        else document.copy(layers = document.layers + layer)
+    fun insert(document: ProDocument, layer: ProLayer): ProDocument? {
+        if (document.layers.size >= MAX_LAYERS) return null
+        val tree = document.layerTree ?: return document.copy(layers = document.layers + layer)
+        val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
+        val next = tree.append(requireNotNull(identified.layerId)) ?: return null
+        return document.copy(layers = document.layers + identified).withLayerTree(next)
+    }
 
     /** Index zero is the bottommost layer; final element is the topmost. */
     fun move(layers: List<ProLayer>, from: Int, to: Int): List<ProLayer> {

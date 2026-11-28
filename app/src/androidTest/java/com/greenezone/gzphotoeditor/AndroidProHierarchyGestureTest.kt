@@ -1,0 +1,381 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.File
+import java.io.OutputStream
+import java.nio.file.Files
+import kotlin.math.roundToInt
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidProHierarchyGestureTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val resolver get() = rule.activity.contentResolver
+
+    private class Work(val context: Context, val blue: Uri, val red: Uri, val name: String) {
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val document = mutableStateOf(ProDocument())
+        val session = mutableStateOf(ProWorkspaceSession())
+        var output: Uri? = null
+        var singlePickers = 0
+        var multiplePickers = 0
+        var destinations = 0
+    }
+
+    private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession) {
+        val group get() = requireNotNull(document.layerTree).roots.single() as ProLayerNode.Group
+    }
+
+    @Test fun groupsAdjacentPhotosAndPersistsOpacityLockAndUngroupHistory() = withWork { work, owned ->
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.blue.toString() }
+        waitForEditableCanvas()
+        rule.openProTool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Add Photo", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+        waitForEditableCanvas()
+        val start = snapshot(work)
+        assertEquals(listOf(work.blue.toString(), work.red.toString()), start.document.layers.map { it.uri })
+        val ids = start.document.layers.map { requireNotNull(it.layerId) }
+
+        tapTag("pro-group-select")
+        tapTag("pro-layer-1")
+        rule.onNodeWithTag("pro-layer-1").assertIsOn()
+        tapTag("pro-layer-0")
+        rule.onNodeWithTag("pro-layer-0").assertIsOn()
+        assertEquals(start.document, snapshot(work).document)
+        assertEquals(start.session.history, snapshot(work).session.history)
+        tapTag("pro-group-create")
+        waitForGroup(work) { it.name == "Group" }
+        val created = snapshot(work)
+        val groupId = created.group.id
+        assertEquals(ids, requireNotNull(created.document.layerTree).paintOrder)
+        assertEquals(ids, created.group.children.map { it.id })
+        assertEquals(start.document.layers, created.document.layers)
+        assertEquals(1f, created.group.opacity, 0f)
+        assertCheckpoint(start, created)
+        rule.onNodeWithTag("pro-group-$groupId").performScrollTo().assertIsSelected()
+
+        tapTag("pro-group-opacity")
+        waitForGroup(work) { it.opacity in 0.45f..0.55f }
+        val opacity = snapshot(work)
+        assertTrue("Physical midpoint must commit a half-opacity group", opacity.group.opacity in 0.45f..0.55f)
+        assertEquals(created.document.layers, opacity.document.layers)
+        assertCheckpoint(created, opacity)
+
+        tapTag("pro-group-rename")
+        rule.onNode(hasText("Rename group", substring = false) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .performTextClearance().performTextInput("Quiet stack")
+        tapDialogSave()
+        waitForGroup(work) { it.name == "Quiet stack" }
+        val renamed = snapshot(work)
+        assertEquals(groupId, renamed.group.id)
+        assertEquals(opacity.group.opacity, renamed.group.opacity, 0f)
+        assertCheckpoint(opacity, renamed)
+
+        tapTag("pro-group-lock")
+        waitForGroup(work) { it.locked }
+        val locked = snapshot(work)
+        assertCheckpoint(renamed, locked)
+        assertTrue(ids.none(requireNotNull(locked.document.layerTree)::canEdit))
+        tapTag("pro-layer-1")
+        rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+        rule.onNode(hasText("Locked by group", substring = true) and hasAnyAncestor(hasTestTag("pro-layer-1")),
+            useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        val hidden = rule.onNodeWithTag("pro-layer-visibility-1").performScrollTo()
+            .assertIsDisplayed().assertIsNotEnabled()
+        hidden.performTouchInput { click(center) }
+        val afterLockedAttempt = snapshot(work)
+        assertEquals(locked.document, afterLockedAttempt.document)
+        assertEquals(locked.session.history, afterLockedAttempt.session.history)
+        assertEquals(locked.session.contentRevision, afterLockedAttempt.session.contentRevision)
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        tapDialogSave()
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(locked.document, saved.content.document)
+        assertEquals(saved.project, snapshot(work).session.saveTarget.savedRef)
+        val alpha = (locked.group.opacity * 255).roundToInt()
+        val beforeOpen = exportPng(work, owned, chooseFormat = true)
+        assertAllPixels(Color.argb(alpha, 255, 0, 0), beforeOpen)
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        waitForEditableCanvas()
+        assertEquals(locked.group, snapshot(work).group)
+        assertArrayEquals(beforeOpen, exportPng(work, owned, chooseFormat = true))
+
+        rule.openProTool("Layers")
+        tapTag("pro-group-$groupId")
+        tapTag("pro-group-lock")
+        waitForGroup(work) { !it.locked }
+        val unlocked = snapshot(work)
+        assertEquals(groupId, unlocked.group.id)
+        tapTag("pro-group-ungroup")
+        rule.waitUntil(15_000) {
+            val tree = work.document.value.layerTree
+            tree == null || tree.roots.none { it is ProLayerNode.Group }
+        }
+        val ungrouped = snapshot(work)
+        assertEquals(unlocked.document.layers, ungrouped.document.layers)
+        assertCheckpoint(unlocked, ungrouped)
+        rule.onAllNodesWithTag("pro-group-$groupId").assertCountEquals(0)
+        assertAllPixels(Color.RED, exportPng(work, owned, chooseFormat = false))
+
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == unlocked.document }
+        val undone = snapshot(work)
+        assertEquals(unlocked.group, undone.group)
+        assertEquals(unlocked.session.history.undo, undone.session.history.undo)
+        assertEquals(listOf(ungrouped.document), undone.session.history.redo.map { it.document })
+        assertArrayEquals(beforeOpen, exportPng(work, owned, chooseFormat = false))
+
+        assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        assertArrayEquals(blueBytes, bytes(work.blue))
+        assertArrayEquals(redBytes, bytes(work.red))
+        rule.runOnIdle {
+            assertEquals(1, work.singlePickers)
+            assertEquals(1, work.multiplePickers)
+            assertEquals(4, work.destinations)
+        }
+    }
+
+    private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
+
+    private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
+        assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
+        assertEquals(before.document, after.session.history.undo.last().document)
+        assertTrue(after.session.history.redo.isEmpty())
+        assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
+        assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+    }
+
+    private fun waitForGroup(work: Work, predicate: (ProLayerNode.Group) -> Boolean) {
+        rule.waitUntil(15_000) {
+            val group = work.document.value.layerTree?.roots?.singleOrNull() as? ProLayerNode.Group
+            group != null && predicate(group)
+        }
+    }
+
+    private fun waitForEditableCanvas() = rule.waitUntil(15_000) {
+        rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+            .fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun tapDialogSave() {
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun tapTag(tag: String) {
+        rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+    }
+
+    private fun tapText(label: String, scroll: Boolean = false) {
+        val node = rule.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun waitText(label: String, substring: Boolean = false) {
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun option(label: String) {
+        tapText("Options")
+        tapText(label, scroll = true)
+    }
+
+    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+        val uri = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
+        rule.runOnIdle { work.output = uri }
+        option("Export image…")
+        if (chooseFormat) {
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+        }
+        tapText("Save PNG")
+        rule.waitUntil(15_000) {
+            val png = bytes(uri)
+            png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
+                PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
+        }
+        waitText("Exported 64 × 64.", substring = true)
+        val image = requireNotNull(resolver.openInputStream(uri)?.use(BitmapFactory::decodeStream))
+        try {
+            assertEquals(64, image.width)
+            assertEquals(64, image.height)
+            return IntArray(image.width * image.height).also {
+                image.getPixels(it, 0, image.width, 0, 0, image.width, image.height)
+            }
+        } finally {
+            image.recycle()
+        }
+    }
+
+    private fun assertAllPixels(expected: Int, actual: IntArray) {
+        assertArrayEquals(IntArray(64 * 64) { expected }, actual)
+    }
+
+    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-group-gesture-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var fixture: Work? = null
+        try {
+            val blue = photo("blue", Color.BLUE).also { owned += it }
+            val red = photo("red", Color.RED).also { owned += it }
+            val current = Work(context, blue, red, "Groups " + System.nanoTime().toString().takeLast(12))
+            val picker = picker(current)
+            fixture = current
+            rule.setContent {
+                if (current.mounted.value) key(current.generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            ProWorkspaceScreenContent(
+                                document = current.document.value, onDocument = { current.document.value = it },
+                                onBack = {}, onSwitch = {},
+                                session = current.session.value, onSession = { current.session.value = it }
+                            )
+                        }
+                    }
+                }
+            }
+            test(current, owned)
+        } finally {
+            fixture?.let { current ->
+                rule.runOnIdle { current.mounted.value = false }
+                rule.waitForIdle()
+                ProStore.delete(context, current.name)
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun photo(role: String, pixel: Int): Uri = media(role) { out ->
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(pixel)
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-hierarchy-$role-${System.nanoTime()}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        try {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        } catch (problem: Throwable) {
+            resolver.delete(uri, null, null)
+            throw problem
+        }
+    }
+
+    private fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun picker(work: Work): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                val result = when (contract) {
+                    is ActivityResultContracts.PickVisualMedia -> {
+                        check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        work.singlePickers++
+                        Intent().setData(work.blue)
+                    }
+                    is ActivityResultContracts.PickMultipleVisualMedia -> {
+                        check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        work.multiplePickers++
+                        Intent().apply { clipData = ClipData.newRawUri("Photo", work.red) }
+                    }
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        val intent = input as Intent
+                        check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png")
+                        work.destinations++
+                        Intent().setData(requireNotNull(work.output))
+                    }
+                    else -> error("Unexpected picker contract: $contract")
+                }
+                dispatchResult(requestCode, Activity.RESULT_OK, result)
+            }
+        }
+    }
+
+    private companion object {
+        val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
+    }
+}
