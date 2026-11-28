@@ -334,6 +334,7 @@ internal fun ProWorkspaceScreenContent(
 
     val active = document.layers.getOrNull(selected)
     val composedSection = section
+    val composedContentRevision = contentRevision
     val composedLayerProperties = showLayerProperties
     val composedAdd = showAdd
     val sliderControl = remember(
@@ -452,7 +453,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun layerEditOwner(layer: ProLayer): ProLayerEditOwner? {
         val current = latestDocument
-        if (!canEditDocument() || latestSession.contentRevision > contentRevision ||
+        if (!canEditDocument() || composedContentRevision != contentRevision ||
+            latestSession.contentRevision > contentRevision ||
             current.layers.getOrNull(selected) !== layer) return null
         return ProLayerEditOwner(current, history, selected, layer, saveTarget.workId, contentRevision)
     }
@@ -496,7 +498,7 @@ internal fun ProWorkspaceScreenContent(
     fun ownsActiveDeck(): Boolean =
         chrome && expanded && canEditDocument() && composedSection == section &&
             composedLayerProperties == showLayerProperties && composedAdd == showAdd &&
-            sliderControl === latestSliderControl
+            composedContentRevision == contentRevision && sliderControl === latestSliderControl
 
     fun ownsDocumentDeck(): Boolean = ownsActiveDeck() && latestDocument === document &&
         latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
@@ -1959,9 +1961,9 @@ internal fun ProWorkspaceScreenContent(
                                                 }
                                             }
                                             ProLayerList(document, selected, available, onSelect = { index ->
-                                                if (canEditDocument() && latestDocument === document) selectLayer(index)
+                                                if (ownsDocumentDeck()) selectLayer(index)
                                             }, onVisibility = { index ->
-                                                if (canEditDocument() && latestDocument === document) toggleLayerVisibility(index)
+                                                if (ownsDocumentDeck()) toggleLayerVisibility(index)
                                             }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
                                             if (active != null) {
                                                 val actionsOwner = layerEditOwner(active)
