@@ -85,14 +85,14 @@ object ProStore {
             ProPixelSize(encodedSource.getInt("width"), encodedSource.getInt("height"))
         )
         val encodedStrokes = getJSONArray("strokes")
-        require(encodedStrokes.length() <= 64)
+        require(encodedStrokes.length() <= ProMaskCoverage.MAX_STROKES)
         var total = 0
         val strokes = List(encodedStrokes.length()) { index ->
             val stroke = encodedStrokes.getJSONObject(index)
             val encodedPoints = stroke.getJSONArray("points")
-            require(encodedPoints.length() in 1..512)
+            require(encodedPoints.length() in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
             total += encodedPoints.length()
-            require(total <= 4_096)
+            require(total <= ProMaskCoverage.MAX_POINTS)
             val points = List(encodedPoints.length()) { i ->
                 val point = encodedPoints.getJSONArray(i)
                 require(point.length() == 2)

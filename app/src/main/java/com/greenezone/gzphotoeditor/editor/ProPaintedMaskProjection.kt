@@ -8,10 +8,12 @@ import kotlin.math.floor
 
 /** Links the source-space mask recipe to the same cropped image and layer pose that are drawn. */
 internal class ProPaintedMaskProjection(
-    layer: ProLayer, canvasWidth: Int, canvasHeight: Int
+    layer: ProLayer,
+    canvasWidth: Int,
+    canvasHeight: Int,
+    decodedSize: ProPixelSize = requireNotNull(layer.sourceSize)
 ) {
-    private val source = requireNotNull(layer.sourceSize)
-    private val edited = PhotoGeometryPlan(source.width, source.height, PhotoGeometry.from(layer.edits))
+    private val edited = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(layer.edits))
     private val sourceX: DoubleArray
     private val sourceY: DoubleArray
     private val toEdited = Matrix()
@@ -26,7 +28,7 @@ internal class ProPaintedMaskProjection(
             postRotate(layer.rotationDegrees, layer.x * canvasWidth, layer.y * canvasHeight)
         }
         check(editedToCanvas.invert(toEdited))
-        val neutral = PhotoGeometryPlan(source.width, source.height, PhotoGeometry.from(EditDocument()))
+        val neutral = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(EditDocument()))
         val sourceToCanvas = Matrix(edited.projectFrom(neutral).fromAuthoring).apply {
             postConcat(editedToCanvas)
         }
@@ -34,14 +36,14 @@ internal class ProPaintedMaskProjection(
         check(sourceToCanvas.invert(inverse))
         val values = FloatArray(9).also(inverse::getValues)
         sourceX = doubleArrayOf(
-            values[Matrix.MSCALE_X].toDouble() / source.width,
-            values[Matrix.MSKEW_X].toDouble() / source.width,
-            values[Matrix.MTRANS_X].toDouble() / source.width
+            values[Matrix.MSCALE_X].toDouble() / decodedSize.width,
+            values[Matrix.MSKEW_X].toDouble() / decodedSize.width,
+            values[Matrix.MTRANS_X].toDouble() / decodedSize.width
         )
         sourceY = doubleArrayOf(
-            values[Matrix.MSKEW_Y].toDouble() / source.height,
-            values[Matrix.MSCALE_Y].toDouble() / source.height,
-            values[Matrix.MTRANS_Y].toDouble() / source.height
+            values[Matrix.MSKEW_Y].toDouble() / decodedSize.height,
+            values[Matrix.MSCALE_Y].toDouble() / decodedSize.height,
+            values[Matrix.MTRANS_Y].toDouble() / decodedSize.height
         )
         val projected = RectF(0f, 0f, edited.width.toFloat(), edited.height.toFloat())
         editedToCanvas.mapRect(projected)
@@ -63,17 +65,17 @@ internal class ProPaintedMaskProjection(
     }
 
     fun region(left: Int, top: Int, width: Int, height: Int): ProMaskRegion {
-        val firstX = left + .5
-        val firstY = top + .5
         return ProMaskRegion(
             width = width,
             height = height,
-            firstX = map(sourceX, firstX, firstY),
-            firstY = map(sourceY, firstX, firstY),
+            firstX = map(sourceX, .5, .5),
+            firstY = map(sourceY, .5, .5),
             columnX = sourceX[0],
             columnY = sourceY[0],
             rowX = sourceX[1],
-            rowY = sourceY[1]
+            rowY = sourceY[1],
+            columnOffset = left,
+            rowOffset = top
         )
     }
 

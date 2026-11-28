@@ -79,7 +79,7 @@ class ProMaskCoverageTest {
         val sampler = ProMaskCoverage(listOf(stroke)).sampler(312, 205)
         val whole = ProMaskRegion(16, 20, .875, .125, 0.0, .03125, -.03125, 0.0)
         val first = whole.copy(height = 7)
-        val second = whole.copy(height = 13, firstX = .875 - 7 * .03125)
+        val second = whole.copy(height = 13, rowOffset = 7)
         val all = IntArray(whole.size)
         val prefix = IntArray(first.size)
         val suffix = IntArray(second.size)
@@ -89,6 +89,33 @@ class ProMaskCoverageTest {
         sampler.write(second, suffix)
 
         assertArrayEquals(all, prefix + suffix)
+    }
+
+    @Test fun hardBrushBoundaryIsIdenticalForDifferentTilePartitions() {
+        val sampler = ProMaskCoverage(listOf(
+            ProMaskStroke(listOf(ProMaskPoint(.375f, .5f)), .125f, 0)
+        )).sampler(91, 91)
+        val step = 1.0 / 91
+        val whole = ProMaskRegion(91, 91, .5 * step, .5 * step, step, 0.0, 0.0, step)
+        val single = IntArray(whole.size)
+        sampler.write(whole, single)
+        // This canvas pixel center is exactly on the hard brush's right edge.
+        assertEquals(0, single[45 * whole.width + 45])
+        assertEquals(255, single[45 * whole.width + 46])
+
+        val tiled = IntArray(whole.size) { -1 }
+        for ((left, width) in listOf(0 to 35, 35 to 56)) {
+            for ((top, height) in listOf(0 to 39, 39 to 52)) {
+                val tile = whole.copy(width = width, height = height, columnOffset = left, rowOffset = top)
+                val coverage = IntArray(tile.size)
+                sampler.write(tile, coverage)
+                for (row in 0 until height) {
+                    coverage.copyInto(tiled, (top + row) * whole.width + left, row * width, (row + 1) * width)
+                }
+            }
+        }
+
+        assertArrayEquals(single, tiled)
     }
 
     @Test fun recipeOwnsSnapshotsOfInputLists() {
@@ -129,6 +156,8 @@ class ProMaskCoverageTest {
         assertThrows(IllegalArgumentException::class.java) { grid(ProMaskRegion.MAX_PIXELS + 1, 1) }
         assertThrows(IllegalArgumentException::class.java) { grid(1, 1).copy(rowY = 0.0) }
         assertThrows(IllegalArgumentException::class.java) { grid(1, 1).copy(firstX = Double.NaN) }
+        assertThrows(IllegalArgumentException::class.java) { grid(2, 1).copy(columnOffset = Int.MAX_VALUE) }
+        assertThrows(IllegalArgumentException::class.java) { grid(1, 2).copy(rowOffset = Int.MAX_VALUE) }
         val sampler = ProMaskCoverage(listOf(stroke)).sampler(100, 100)
         assertThrows(IllegalArgumentException::class.java) { sampler.write(grid(2, 2), IntArray(3)) }
         assertThrows(IllegalArgumentException::class.java) { sampler.apply(grid(1, 1), intArrayOf(256)) }

@@ -64,7 +64,11 @@ class ProMaskCoverage(strokes: List<ProMaskStroke> = emptyList()) {
     }
 }
 
-/** A bounded block of output pixel centers mapped into normalized original source coordinates. */
+/**
+ * A bounded block of output pixel centers mapped into normalized original source coordinates.
+ * firstX and firstY locate canvas pixel (0, 0) when tiles share an origin. A standalone block
+ * can use its own first center and omit the offsets.
+ */
 internal data class ProMaskRegion(
     val width: Int,
     val height: Int,
@@ -73,10 +77,14 @@ internal data class ProMaskRegion(
     val columnX: Double,
     val columnY: Double,
     val rowX: Double,
-    val rowY: Double
+    val rowY: Double,
+    val columnOffset: Int = 0,
+    val rowOffset: Int = 0
 ) {
     init {
         require(width > 0 && height > 0 && width.toLong() * height <= MAX_PIXELS)
+        require(columnOffset <= Int.MAX_VALUE - (width - 1) &&
+            rowOffset <= Int.MAX_VALUE - (height - 1))
         require(firstX.isFinite() && firstY.isFinite() && columnX.isFinite() &&
             columnY.isFinite() && rowX.isFinite() && rowY.isFinite())
         val determinant = columnX * rowY - columnY * rowX
@@ -174,8 +182,8 @@ private data class MaskBounds(val left: Double, val top: Double, val right: Doub
 private data class RegionBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, scaleY: Double) {
-    private val firstX = region.firstX * scaleX
-    private val firstY = region.firstY * scaleY
+    private val originX = region.firstX * scaleX
+    private val originY = region.firstY * scaleY
     private val columnX = region.columnX * scaleX
     private val columnY = region.columnY * scaleY
     private val rowX = region.rowX * scaleX
@@ -184,14 +192,18 @@ private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, 
     private val lastColumn = region.width - 1
     private val lastRow = region.height - 1
 
-    fun x(column: Int, row: Int): Double = firstX + (column * columnX + row * rowX)
-    fun y(column: Int, row: Int): Double = firstY + (column * columnY + row * rowY)
+    // Use the same integer canvas coordinates and operation order for a pixel in every tile.
+    fun x(column: Int, row: Int): Double =
+        originX + ((region.columnOffset + column) * columnX + (region.rowOffset + row) * rowX)
+
+    fun y(column: Int, row: Int): Double =
+        originY + ((region.columnOffset + column) * columnY + (region.rowOffset + row) * rowY)
 
     private val bounds = MaskBounds(
-        minOf(firstX, x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
-        minOf(firstY, y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow)),
-        maxOf(firstX, x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
-        maxOf(firstY, y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow))
+        minOf(x(0, 0), x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
+        minOf(y(0, 0), y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow)),
+        maxOf(x(0, 0), x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
+        maxOf(y(0, 0), y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow))
     )
 
     init {
@@ -201,10 +213,10 @@ private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, 
     }
 
     private fun column(x: Double, y: Double): Double =
-        ((x - firstX) * rowY - (y - firstY) * rowX) / determinant
+        ((x - originX) * rowY - (y - originY) * rowX) / determinant - region.columnOffset
 
     private fun row(x: Double, y: Double): Double =
-        (columnX * (y - firstY) - columnY * (x - firstX)) / determinant
+        (columnX * (y - originY) - columnY * (x - originX)) / determinant - region.rowOffset
 
     fun clip(support: MaskBounds): RegionBounds? {
         if (!support.intersects(bounds)) return null
