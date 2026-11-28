@@ -445,6 +445,14 @@ object ProRaster {
                     renderLayer(baseIndex, requireNotNull(baseLayer), destination, groupCanvas)
                     continue
                 }
+                val contributes = when (node) {
+                    is ProLayerNode.Group -> node.opacity != 0f
+                    is ProLayerNode.Layer -> baseLayer?.let { it.visible && it.opacity > 0f } == true
+                }
+                if (!contributes && inspection == null) {
+                    while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
+                    continue
+                }
                 require(baseLayer?.kind != ProLayerKind.ADJUSTMENT) {
                     "An adjustment layer cannot supply standalone clipping coverage."
                 }
