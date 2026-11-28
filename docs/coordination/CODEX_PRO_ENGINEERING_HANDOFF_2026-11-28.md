@@ -1,8 +1,8 @@
 # Codex Pro engineering handoff — November 28, 2026
 
-> **Execution update — November 28, 2026.** PR #68 completed the PRO-01 engineering dispatch recorded below. Preserve the requirements and evidence in this original handoff. Use the [exact receipt](PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) and [live PRO-02 dispatch](../WORK_LEDGER.md#next-engineering-action--pro-02) for current status and execution.
+> **Consumed historical dispatch.** PR #68 completed PRO-01 and PR #70 qualified the stable-target foundation. The latest owner credits the supplied v28 functions and rejects Pro tool navigation. Use the [current pre-Video completion handoff](CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) and [live ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion). The original directions below are historical scope/evidence, not instructions to restart PRO-01 or stop after a small phone relay.
 
-**Active dispatch: implement PRO-01, then continue the unblocked professional Pro program.** Lance has made Pro the immediate priority, reports that the supplied GIF functional check works, and requests coherent professional editing rather than more isolated labels. The broader roadmap and safety obligations remain. This documentation package does not implement application changes.
+**Original, completed dispatch: implement PRO-01, then continue the unblocked professional Pro program.** Lance has made Pro the immediate priority, reports that the supplied GIF functional check works, and requests coherent professional editing rather than more isolated labels. The broader roadmap and safety obligations remain. This documentation package does not implement application changes.
 
 ## 1. Read and reconcile once
 

@@ -1,13 +1,13 @@
 # Workspace interaction and tool-ownership blueprint
 
-**Status** — Controlling shared workspace behavior, amended by the [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md). Pro-first execution follows the [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) and [ledger](WORK_LEDGER.md#next-engineering-action--pro-02). PR #68 qualifies the bounded PRO-01 navigation and composition fixes. The scoped v27 GIF phone pass retains its credit. Focused v28 Pro confirmation and the wider family and device exits remain open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+**Status** — Controlling shared workspace behavior, amended by the [latest November 28 completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md). The supplied v28 Pro functions and earlier GIF check have owner credit; Pro tool navigation is explicitly rejected. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion). Existing qualification remains scoped to its receipts.
 Updated November 28, 2026 (America/Denver), preserving the [0.12.13 owner report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md), earlier passes and unaffected interaction requirements.
 
 This is the detailed interaction contract under [PRODUCT_SPEC](PRODUCT_SPEC.md), not a second roadmap. [GZ_ENGINEERING_ROADMAP](GZ_ENGINEERING_ROADMAP.md) preserves all 77 families; [WORK_LEDGER](WORK_LEDGER.md) alone orders execution. Latest direct owner instructions control. Historical blueprints, CQ answers and receipts remain evidence except for the specifically superseded interaction clauses named below.
 
 ## Professional tool ownership
 
-Regular and Pro serve different document workflows. Shared algorithms, file safety and visual components are appropriate; duplicated general-purpose tool decks are not a substitute for distinct workflows.
+Regular and Pro serve different document workflows while using the same interaction structure. Reuse Regular's actual inline tool strip, one active deck, header/Tools positions and control styling. “No duplicated general-purpose deck” prohibits copying the untargeted photographic inventory into Pro; it does not prohibit this required UI reuse.
 
 | Workspace | Primary purpose and tool ownership | Required distinction |
 | --- | --- | --- |
@@ -70,6 +70,14 @@ Reuse EditorWorkspaceHeader and existing controllers. Do not replace the applica
 "Same location" means the same anchored slot/order for the same window class, not identical absolute pixel coordinates on every phone. Portrait/landscape, safe insets, 320dp width and 200% font must preserve reachable controls without overlap. Keep the existing dark palette, typography, spacing tokens and image-first character. Normalize the existing Regular outer header gutter once in shared presentation; do not retain different caller padding or double-apply safe insets. Compare actual screen-space anchors. Shared controls have accessible names, a minimum 48dp non-overlapping touch target, honest enabled state and a concise reason when unavailable.
 
 A completed unconsumed free-canvas tap hides/restores header and tool chrome once. Active guides remain usable; preserve the existing accessible reveal action. Drag/pinch/paint/crop/handle/multitouch/canceled streams must not toggle chrome. The previously qualified Collage pointer-down selection and slop repair remain protected.
+
+## Pro uses Regular's actual tool-use pattern
+
+Tools expands the inline lower supporting region. A persistent peer strip chooses one active task deck above it; no Pro-only chooser dialog, modal layer stack, scrolling toolbar of duplicate tool launchers or giant flat properties inspector. Layers selects/manages objects inline. The selected layer and Content/Mask/effect target remain visible; selecting a panel cannot silently change the target. Numeric labels/values/reset/sliders follow Regular's existing pattern.
+
+The canonical Pro strip is **Layers · Select · Mask · Transform · Paint · Repair · Shapes · Adjustments · Effects · Subject · Canvas** as real functionality becomes available. This is an engineering presentation decision under the owner instruction. Layers owns creation and one Blend/Layer opacity editor; Transform owns warp/liquify subtools; peer tools are selected from the strip. Keep properties concise with labeled subtools, and put genuinely advanced parameters inside that same deck. No fake enabled future buttons and no second editor for the same property.
+
+Use [completion blueprint §2](PRE_VIDEO_COMPLETION_BLUEPRINT.md) for exact task/deck/target and accessibility exits. Preserve Regular's existing layout; test populated panels and busy states, not just header bounds. Existing old PRO-01 restrictions on adding unsupported GIF commands apply to that completed slice; the current program explicitly implements a real **New photo sequence** action as G06, with its own custody and tests.
 
 ## One Options menu and command ownership
 
