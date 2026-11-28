@@ -30,7 +30,7 @@ object GifStore {
     fun encode(doc: GifDocument): String {
         require(GifMath.valid(doc))
         return JSONObject().apply {
-            put("version", 5)
+            put("version", if (doc.photoTrack == null) 5 else 6)
             put("delayMs", doc.delayMs)
             put("size", doc.size.name)
             put("fit", doc.fit.name)
@@ -39,6 +39,17 @@ object GifStore {
             doc.repeatCount?.let { put("repeatCount", it) }
             if (doc.edits != EditDocument()) put("edits", EditDocumentCodec.encode(doc.edits))
             put("frames", JSONArray(doc.frames))
+            doc.photoTrack?.let { track ->
+                put("photoTrack", JSONObject().apply {
+                    put("direction", doc.photoDirection.name)
+                    put("speed", doc.photoSpeedPercent)
+                    put("frames", JSONArray().also { frames ->
+                        track.frames.forEach { frame ->
+                            frames.put(JSONObject().put("id", frame.id).put("uri", frame.uri).put("holdMs", frame.holdMs))
+                        }
+                    })
+                })
+            }
             doc.video?.let { clip ->
                 put("video", JSONObject().apply {
                     put("uri", clip.uri); put("durationMs", clip.durationMs)
@@ -61,7 +72,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..5) return null
+            if (version !in 1..6 || (version != 6 && obj.has("photoTrack"))) return null
             val array = obj.optJSONArray("frames") ?: return null
             if (array.length() > GifMath.MAX_FRAMES) return null
             val list = (0 until array.length()).map { array.optString(it, "") }
@@ -89,6 +100,17 @@ object GifStore {
             } else null
             fun <T : Enum<T>> find(items: Array<T>, key: String, fallback: T): T =
                 items.firstOrNull { it.name == obj.optString(key) } ?: fallback
+            val typed = if (version == 6) obj.getJSONObject("photoTrack") else null
+            val track = typed?.let { timeline ->
+                require(timeline.length() == 3 && clip == null && obj.get("version") == 6)
+                val frames = timeline.getJSONArray("frames")
+                require(frames.length() in 2..GifMath.MAX_FRAMES)
+                GifPhotoTrack(List(frames.length()) { index ->
+                    val frame = frames.getJSONObject(index)
+                    require(frame.length() == 3)
+                    GifPhotoFrame(frame.get("id") as String, frame.get("uri") as String, frame.get("holdMs") as Int)
+                })
+            }
             val document = GifDocument(
                 frames = list, delayMs = obj.optInt("delayMs", 350),
                 size = find(GifSize.entries.toTypedArray(), "size", GifSize.MEDIUM),
@@ -100,8 +122,13 @@ object GifStore {
                 } else null,
                 edits = if (obj.has("edits")) EditDocumentCodec.decode(obj.getString("edits")) ?: return null
                     else EditDocument(),
-                video = clip
+                video = clip,
+                photoTrack = track,
+                photoDirection = typed?.let { GifPhotoDirection.valueOf(it.get("direction") as String) }
+                    ?: GifPhotoDirection.FORWARD,
+                photoSpeedPercent = typed?.let { it.get("speed") as Int } ?: 100
             ).takeIf { GifMath.valid(it) } ?: return null
+            if (version == 6 && encode(document) != data) return null
             if (context == null || clip == null) document else restoreTimeline(context, document, clip, version)
         } catch (_: Exception) { null }
     }

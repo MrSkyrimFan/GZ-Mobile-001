@@ -156,7 +156,16 @@ object GifEncoder {
         loader: (position: Int) -> Bitmap
     ) {
         require(doc.video == null && GifMath.valid(doc))
-        writeFrames(output, doc, doc.frames.size, doc.delayMs, cancel, loader = loader)
+        val plan = doc.photoPlayback()
+        if (plan == null) {
+            writeFrames(output, doc, doc.frames.size, doc.delayMs, cancel, loader = loader)
+        } else {
+            val positions = requireNotNull(doc.photoTrack).frames.mapIndexed { index, frame -> frame.id to index }.toMap()
+            writeFrames(output, doc, plan.size, doc.delayMs, cancel,
+                delayAt = { plan[it].delayCentiseconds * 10 }) { index ->
+                loader(positions.getValue(plan[index].frame.id))
+            }
+        }
     }
 
     /** Stream frames from either a photo sequence or a timestamped native video decoder. */
