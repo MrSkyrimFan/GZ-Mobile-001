@@ -225,6 +225,21 @@ object ProMath {
     private fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
 
     fun validSourceAspect(ratio: Float): Boolean = ratio in MIN_SOURCE_ASPECT..MAX_SOURCE_ASPECT
+    private fun validHierarchy(document: ProDocument): Boolean {
+        val tree = document.layerTree ?: return true
+        if (tree.paintOrder != document.layers.map { it.layerId }) return false
+        val adjustments = document.layers.filter { it.kind == ProLayerKind.ADJUSTMENT }
+            .mapNotNull { it.layerId }.toSet()
+        fun valid(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
+            when (node) {
+                is ProLayerNode.Layer -> node.clippingBase == null ||
+                    (node.id !in adjustments && node.clippingBase !in adjustments)
+                is ProLayerNode.Group -> valid(node.children)
+            }
+        }
+        return valid(tree.roots)
+    }
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -233,7 +248,7 @@ object ProMath {
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
             document.layers.size in 1..MAX_LAYERS &&
-            (document.layerTree == null || document.layerTree.paintOrder == document.layers.map { it.layerId }) &&
+            validHierarchy(document) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
                 ids.size == ids.toSet().size && ids.all(::validId)

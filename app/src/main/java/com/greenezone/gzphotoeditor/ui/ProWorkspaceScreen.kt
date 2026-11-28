@@ -783,17 +783,33 @@ internal fun ProWorkspaceScreenContent(
         return true
     }
 
+    fun editableHierarchy(source: ProDocument): ProDocument {
+        if (source.layerTree != null) return source
+        val identified = source.copy(layers = source.layers.map { layer ->
+            if (layer.layerId == null) layer.withNewLayerId() else layer
+        })
+        val tree = ProLayerTree(identified.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+        return identified.withLayerTree(tree)
+    }
+
     fun startGrouping() {
         if (!ownsDocumentDeck() || grouping != null || document.layers.size < 2) return
         cancelGesture()
-        val editable = if (document.layerTree != null) document else {
-            val identified = document.copy(layers = document.layers.map { layer ->
-                if (layer.layerId == null) layer.withNewLayerId() else layer
-            })
-            val tree = ProLayerTree(identified.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
-            identified.withLayerTree(tree)
-        }
-        grouping = ProHierarchySelection(document, editable)
+        grouping = ProHierarchySelection(document, editableHierarchy(document))
+    }
+
+    fun editLayerTopology(
+        layer: ProLayer,
+        amend: (ProDocument, ProLayerTree, String) -> ProLayerTree?
+    ) {
+        if (!ownsDocumentDeck() || grouping != null || activeGroupId != null ||
+            latestDocument.layers.getOrNull(selected) !== layer) return
+        cancelGesture()
+        val identified = editableHierarchy(document)
+        val layout = requireNotNull(identified.layerTree)
+        val id = requireNotNull(identified.layers[selected].layerId)
+        val next = amend(identified, layout, id) ?: return
+        if (next != layout) commit(identified.withLayerTree(next))
     }
 
     fun beginEditableMask(layer: ProLayer) {
@@ -2435,6 +2451,46 @@ internal fun ProWorkspaceScreenContent(
                                                     }
                                                 }
                                             }
+                                            if (active != null && selection == null) {
+                                                val tree = document.layerTree
+                                                val selectedId = active.layerId
+                                                val leaf = selectedId?.let { tree?.node(it) as? ProLayerNode.Layer }
+                                                val baseId = selectedId?.let { tree?.adjacentClipBase(it) }
+                                                val canClip = active.kind != ProLayerKind.ADJUSTMENT && if (tree == null) {
+                                                    document.layers.getOrNull(selected - 1)?.kind?.let {
+                                                        it != ProLayerKind.ADJUSTMENT
+                                                    } == true
+                                                } else baseId != null && document.layers.firstOrNull {
+                                                    it.layerId == baseId
+                                                }?.kind != ProLayerKind.ADJUSTMENT
+                                                val canRelease = leaf?.clippingBase != null &&
+                                                    tree?.releaseClippingFrom(leaf.id) != null
+                                                ProLayerTopologyActions(
+                                                    locked = leaf?.locked == true,
+                                                    canChangeLock = available && (tree == null ||
+                                                        selectedId?.let(tree::canChangeLock) == true),
+                                                    clipActive = leaf?.clippingBase != null,
+                                                    canChangeClip = available && (if (leaf?.clippingBase != null) canRelease else canClip),
+                                                    onLock = {
+                                                        editLayerTopology(active) { _, layout, id ->
+                                                            val current = layout.node(id) as? ProLayerNode.Layer
+                                                            current?.let { layout.lock(id, !it.locked) }
+                                                        }
+                                                    },
+                                                    onClip = {
+                                                        editLayerTopology(active) { model, layout, id ->
+                                                            val current = layout.node(id) as? ProLayerNode.Layer
+                                                            if (current?.clippingBase != null) layout.releaseClippingFrom(id)
+                                                            else {
+                                                                val base = layout.adjacentClipBase(id)
+                                                                if (base == null || active.kind == ProLayerKind.ADJUSTMENT ||
+                                                                    model.layers.firstOrNull { it.layerId == base }?.kind == ProLayerKind.ADJUSTMENT
+                                                                ) null else layout.clipTo(id, base)
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                     if (section == ProSection.CANVAS) {
@@ -3028,6 +3084,32 @@ internal fun ProWorkspaceScreenContent(
 }
 
 // A separate composable keeps the editor's tool content out of the main Compose method.
+@Composable
+private fun ProLayerTopologyActions(
+    locked: Boolean,
+    canChangeLock: Boolean,
+    clipActive: Boolean,
+    canChangeClip: Boolean,
+    onLock: () -> Unit,
+    onClip: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        TextButton(onClick = onLock, enabled = canChangeLock,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-layer-lock")) {
+            Text(if (locked) "Unlock layer" else "Lock layer")
+        }
+        if (clipActive || canChangeClip) {
+            TextButton(onClick = onClip, enabled = canChangeClip,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-layer-clip")) {
+                Text(if (clipActive) "Release clipping" else "Clip to layer below")
+            }
+        }
+    }
+}
+
 @Composable
 private fun ProActiveToolDeck(panelHeight: Dp, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth()

@@ -74,15 +74,18 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
 
     fun canChangeLock(id: String): Boolean = id in parentsUnlocked
 
-    fun node(id: String): ProLayerNode? {
-        fun visit(nodes: List<ProLayerNode>): ProLayerNode? {
-            for (node in nodes) {
-                if (node.id == id) return node
-                if (node is ProLayerNode.Group) visit(node.children)?.let { return it }
-            }
-            return null
+    fun node(id: String): ProLayerNode? = findInSiblings(id)?.let { (siblings, index) -> siblings[index] }
+
+    private fun findInSiblings(
+        id: String,
+        siblings: List<ProLayerNode> = roots
+    ): Pair<List<ProLayerNode>, Int>? {
+        val index = siblings.indexOfFirst { it.id == id }
+        if (index >= 0) return siblings to index
+        for (node in siblings) {
+            if (node is ProLayerNode.Group) findInSiblings(id, node.children)?.let { return it }
         }
-        return visit(roots)
+        return null
     }
 
     fun renameGroup(id: String, name: String): ProLayerTree? =
@@ -172,6 +175,38 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
             val index = siblings.indexOfFirst { it.id == id }
             val layer = siblings[index] as? ProLayerNode.Layer ?: return@change null
             siblings.toMutableList().apply { set(index, layer.copy(clippingBase = base)) }
+        }
+    }
+
+    /** An editable leaf can use the stable coverage base directly below it in its own group. */
+    fun adjacentClipBase(id: String): String? {
+        if (!canEdit(id)) return null
+        val (siblings, index) = findInSiblings(id) ?: return null
+        if (siblings[index] !is ProLayerNode.Layer) return null
+        val preceding = siblings.getOrNull(index - 1) ?: return null
+        return (preceding as? ProLayerNode.Layer)?.clippingBase ?: preceding.id
+    }
+
+    /**
+     * Break this clipping run at the selected leaf. Following leaves with the same base lose
+     * their links together, so they cannot silently switch to a different base. Earlier links
+     * remain intact and every leaf being changed must be editable.
+     */
+    fun releaseClippingFrom(id: String): ProLayerTree? {
+        if (!canEdit(id)) return null
+        return change(setOf(id)) { siblings ->
+            val index = siblings.indexOfFirst { it.id == id }
+            val base = (siblings[index] as? ProLayerNode.Layer)?.clippingBase ?: return@change null
+            var end = index + 1
+            while ((siblings.getOrNull(end) as? ProLayerNode.Layer)?.clippingBase == base) end++
+            val affected = siblings.subList(index, end)
+            if (affected.any { !canEdit(it.id) }) return@change null
+            siblings.toMutableList().apply {
+                for (position in index until end) {
+                    val layer = siblings[position] as ProLayerNode.Layer
+                    set(position, layer.copy(clippingBase = null))
+                }
+            }
         }
     }
 

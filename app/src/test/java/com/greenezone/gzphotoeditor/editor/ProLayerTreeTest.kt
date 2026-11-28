@@ -47,6 +47,82 @@ class ProLayerTreeTest {
         assertNull(grouped.clipTo(id(4), id(1)))
     }
 
+    @Test fun adjacentClipBaseUsesStableSameScopeOwnershipForLeavesAndGroups() {
+        val middle = ProLayerNode.Group(id(8), "Nested", listOf(layer(4), layer(5)))
+        val initial = ProLayerTree(listOf(layer(1), layer(2).copy(clippingBase = id(1)), layer(3), middle, layer(6)))
+        assertNull(initial.adjacentClipBase(id(1)))
+        assertNull(initial.adjacentClipBase(id(4)))
+        assertNull(initial.adjacentClipBase(id(8)))
+        assertNull(initial.adjacentClipBase(id(99)))
+        assertEquals(id(1), initial.adjacentClipBase(id(2)))
+        assertEquals(id(1), initial.adjacentClipBase(id(3)))
+        assertEquals(id(4), initial.adjacentClipBase(id(5)))
+        assertEquals(id(8), initial.adjacentClipBase(id(6)))
+
+        assertNull(initial.clipTo(id(3), id(2)))
+        assertNull(initial.clipTo(id(4), id(3)))
+        val amended = requireNotNull(initial.clipTo(id(3), initial.adjacentClipBase(id(3))))
+        assertEquals(layer(3).copy(clippingBase = id(1)), amended.node(id(3)))
+        assertEquals(initial.paintOrder, amended.paintOrder)
+        assertEquals(middle, amended.node(id(8)))
+        assertEquals(layer(1), amended.node(id(1)))
+        assertNull(amended.releaseClippingFrom(id(1)))
+        assertNull(amended.releaseClippingFrom(id(8)))
+        assertNull(amended.releaseClippingFrom(id(99)))
+    }
+
+    @Test fun ownLeafLockCanBeClearedButAncestorLockBlocksBothCommands() {
+        val parent = ProLayerNode.Group(id(5), "Parent", listOf(layer(1), layer(2).copy(clippingBase = id(1))))
+        val original = ProLayerTree(listOf(parent, layer(3)))
+        val ownLock = requireNotNull(original.lock(id(2), true))
+        assertFalse(ownLock.canEdit(id(2)))
+        assertTrue(ownLock.canChangeLock(id(2)))
+        assertTrue(ownLock.canEdit(id(1)))
+        assertTrue(ownLock.canEdit(id(5)))
+        assertNull(ownLock.adjacentClipBase(id(2)))
+        assertNull(ownLock.releaseClippingFrom(id(2)))
+        assertNull(ownLock.clipTo(id(2), id(1)))
+        assertNull(ownLock.move(id(2), -1))
+        assertEquals(original.paintOrder, ownLock.paintOrder)
+        assertEquals(original, ownLock.lock(id(2), false))
+
+        val inherited = requireNotNull(ownLock.lock(id(5), true))
+        assertFalse(inherited.canEdit(id(2)))
+        assertFalse(inherited.canChangeLock(id(2)))
+        assertNull(inherited.lock(id(2), false))
+        assertNull(inherited.adjacentClipBase(id(2)))
+        assertNull(inherited.releaseClippingFrom(id(2)))
+        assertEquals(ownLock, inherited.lock(id(5), false))
+        assertEquals(layer(3), inherited.node(id(3)))
+
+        val lockedBase = requireNotNull(original.lock(id(1), true))
+        assertEquals(id(1), lockedBase.adjacentClipBase(id(2)))
+        val released = requireNotNull(lockedBase.releaseClippingFrom(id(2)))
+        assertEquals(lockedBase.node(id(1)), released.node(id(1)))
+        assertEquals(layer(2), released.node(id(2)))
+    }
+
+    @Test fun releaseClearsOnlyTheUnlockedSuffixAndKeepsOtherGroupsAndRunsExact() {
+        val edited = ProLayerNode.Group(id(8), "Edited", listOf(layer(1),
+            layer(2).copy(clippingBase = id(1)), layer(3).copy(clippingBase = id(1)),
+            layer(4).copy(clippingBase = id(1)), layer(5), layer(6).copy(clippingBase = id(5))), opacity = .5f)
+        val untouched = ProLayerNode.Group(id(10), "Other", listOf(layer(7), layer(9).copy(clippingBase = id(7))))
+        val initial = ProLayerTree(listOf(edited, untouched, layer(11).copy(clippingBase = id(10))))
+        val blocked = requireNotNull(initial.lock(id(4), true))
+        assertNull(blocked.releaseClippingFrom(id(3)))
+        assertEquals(layer(3).copy(clippingBase = id(1)), blocked.node(id(3)))
+        assertEquals(layer(4).copy(locked = true, clippingBase = id(1)), blocked.node(id(4)))
+
+        val released = requireNotNull(initial.releaseClippingFrom(id(3)))
+        assertEquals(initial.paintOrder, released.paintOrder)
+        assertEquals(edited.copy(children = listOf(layer(1), layer(2).copy(clippingBase = id(1)),
+            layer(3), layer(4), layer(5), layer(6).copy(clippingBase = id(5)))), released.node(id(8)))
+        assertEquals(untouched, released.node(id(10)))
+        assertEquals(initial.node(id(11)), released.node(id(11)))
+        assertNull(released.releaseClippingFrom(id(3)))
+        assertEquals(id(3), released.adjacentClipBase(id(4)))
+    }
+
     @Test fun rejectsInvalidIdentityAndExcessNestingBeforePublishingTree() {
         assertThrows(IllegalArgumentException::class.java) {
             ProLayerTree(listOf(layer(1), ProLayerNode.Group(id(1), "Duplicate", listOf(layer(2)))))

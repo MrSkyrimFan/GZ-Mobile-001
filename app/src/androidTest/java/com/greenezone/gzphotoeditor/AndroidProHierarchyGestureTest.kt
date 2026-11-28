@@ -195,6 +195,51 @@ class AndroidProHierarchyGestureTest {
         }
     }
 
+    @Test fun actualClipAndIndividualLockKeepTheBaseEdgeAndOneHistoryPerAction() =
+        withWork(bluePixel = Color.argb(128, 0, 0, 255)) { work, owned ->
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.blue.toString() }
+            waitForEditableCanvas()
+            rule.openProTool("Layers")
+            tapText("+ Add layer", scroll = true)
+            tapText("Add Photo", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+            waitForEditableCanvas()
+            tapTag("pro-layer-1")
+            val original = snapshot(work)
+            val lowerId = requireNotNull(original.document.layers.first().layerId)
+            val upperId = requireNotNull(original.document.layers.last().layerId)
+            fun upper() = work.document.value.layerTree?.node(upperId) as? ProLayerNode.Layer
+
+            tapTag("pro-layer-clip")
+            rule.waitUntil(15_000) { upper()?.clippingBase == lowerId }
+            val clipped = snapshot(work)
+            assertCheckpoint(original, clipped)
+            assertEquals(original.document.layers, clipped.document.layers)
+            assertAllPixels(Color.argb(128, 255, 0, 0), exportPng(work, owned, chooseFormat = true))
+
+            tapTag("pro-layer-lock")
+            rule.waitUntil(15_000) { upper()?.locked == true }
+            val locked = snapshot(work)
+            assertCheckpoint(clipped, locked)
+            val release = rule.onNodeWithTag("pro-layer-clip").performScrollTo()
+                .assertIsDisplayed().assertIsNotEnabled()
+            release.performTouchInput { click(center) }
+            assertEquals(locked.document, snapshot(work).document)
+            assertEquals(locked.session.history, snapshot(work).session.history)
+
+            tapTag("pro-layer-lock")
+            rule.waitUntil(15_000) { upper()?.locked == false }
+            val unlocked = snapshot(work)
+            assertCheckpoint(locked, unlocked)
+            tapTag("pro-layer-clip")
+            rule.waitUntil(15_000) { upper() != null && upper()?.clippingBase == null }
+            val released = snapshot(work)
+            assertCheckpoint(unlocked, released)
+            assertEquals(original.document.layers, released.document.layers)
+            assertAllPixels(Color.RED, exportPng(work, owned, chooseFormat = false))
+        }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
@@ -275,7 +320,7 @@ class AndroidProHierarchyGestureTest {
         assertArrayEquals(IntArray(64 * 64) { expected }, actual)
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(bluePixel: Int = Color.BLUE, test: (Work, MutableList<Uri>) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-group-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -286,7 +331,7 @@ class AndroidProHierarchyGestureTest {
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
         try {
-            val blue = photo("blue", Color.BLUE).also { owned += it }
+            val blue = photo("blue", bluePixel).also { owned += it }
             val red = photo("red", Color.RED).also { owned += it }
             val current = Work(context, blue, red, "Groups " + System.nanoTime().toString().takeLast(12))
             val picker = picker(current)
