@@ -1,5 +1,7 @@
 # Codex Pro engineering handoff — November 28, 2026
 
+> **Execution update — November 28, 2026.** PR #68 completed the PRO-01 engineering dispatch recorded below. Preserve the requirements and evidence in this original handoff. Use the [exact receipt](PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) and [live PRO-02 dispatch](../WORK_LEDGER.md#next-engineering-action--pro-02) for current status and execution.
+
 **Active dispatch: implement PRO-01, then continue the unblocked professional Pro program.** Lance has made Pro the immediate priority, reports that the supplied GIF functional check works, and requests coherent professional editing rather than more isolated labels. The broader roadmap and safety obligations remain. This documentation package does not implement application changes.
 
 ## 1. Read and reconcile once

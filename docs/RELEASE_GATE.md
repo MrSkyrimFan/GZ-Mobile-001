@@ -1,22 +1,22 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
+> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
 
 ## Current Pro gate — PRO-01 and the full professional scope
 
 [November 28 owner findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) make Pro the immediate priority. [PRO_WORKSPACE_BLUEPRINT](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) defines the complete first-batch exits.
 
 - [x] Supplied focused v27 GIF functional phone check credited from the owner's report. No numerical timing, PR #64 recovery, wider device or formal workspace acceptance is inferred.
-- [ ] PRO-01 direct New Photo/flat supported source commands with correct existing owners, guarded departure and no duplicate command IDs.
-- [ ] Actual common header/tool/context anchors and gutters; optional Back does not shift workspace selection; narrow/large-text/inset/pointer/accessibility coverage.
-- [ ] Add layer → Shape layer → immediate body drag, usable uniform resize/rotation/precise values, visible target, complete cancellation and one-gesture history.
-- [ ] One canonical Layer opacity/Blend editor, independent values on separate layers, no invented per-mode opacity; Normal and zero-opacity recovery remain reachable.
-- [ ] Native Save/Open, linked lineage, actual new-process recovery at its declared boundary and independently decoded output preserve target geometry and unrelated work.
-- [ ] Final candidate/exact merge JVM/build/signing/API29/API35, all 313 inherited identities and substantive assertions/limits, justified new regressions and independent review.
+- [x] PRO-01 direct New Photo/flat supported source commands with correct existing owners, guarded departure and no duplicate command IDs.
+- [x] Actual common header/tool/context anchors and gutters; optional Back does not shift workspace selection; narrow/large-text/inset/pointer/accessibility coverage.
+- [x] Add layer → Shape layer → immediate body drag, usable uniform resize/rotation/precise values, visible target, complete cancellation and one-gesture history.
+- [x] One canonical Layer opacity/Blend editor, independent values on separate layers, no invented per-mode opacity; Normal and zero-opacity recovery remain reachable.
+- [x] Native Save/Open, linked lineage, actual new-process recovery at its declared boundary and independently decoded output preserve target geometry and unrelated work.
+- [x] Final candidate/exact merge JVM/build/signing/API29/API35, all 313 inherited identities and substantive assertions/limits, justified new regressions and independent review.
 - [ ] Focused owner check of the newly qualified Pro behavior; no repeat of the earlier successful full phone script.
 - [ ] Complete all P01–P16 required children under R2–R4 and necessary R1, with device evidence and explicit owner Pro acceptance. PRO-01 does not close a family or establish AAA parity.
 
-Earlier U1 checked engineering items below retain the evidence for their executed contracts. O28 exposes additional usability/anchor gaps; those old checked boxes do not close the new Pro gate.
+The checked PRO-01 items apply to their exact engineering run and demonstrated boundaries. Earlier U1 evidence keeps its previous scope. The focused owner check, the wider family exits and formal acceptance remain open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
 ## U1 independent review — corrections engineering-qualified
 
@@ -70,7 +70,11 @@ Historical tests using removed File/More/Histogram, old Yes/No/Resume or reset-a
 A missing owner clip/settings/physical observation holds only that F03 reproduction or closure. The active ledger records the U1 qualification dependency. Do not infer F03 fixed from the small fixture or issue a 'fully fixed' claim with a known reproduced high-impact regression. If a candidate is needed to collect the outstanding phone evidence, state F03's open status and its focused purpose. One coherent wave is the delivery unit; no serial partial APKs or repeated historical phone scripts.
 
 
-## Current engineering qualification — PR #64
+## Current engineering qualification — PR #68
+
+PRO-01 candidate and exact merge passed the complete engineering gate. [Qualified application and focused v28 handset package](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+
+## Retained engineering qualification — PR #64
 
 The exact engineering application merge `ed0f21af028090839135a39d5b502020d78d8b8f` passed the full device lanes, JVM/build/signing and the separate linked and standalone process checks on both APIs. The focused U1/GIF handset artifact below keeps its separate scope. [Regular recovery receipt](WORK_LEDGER.md#qualified-standalone-regular-recovery).
 
@@ -96,7 +100,7 @@ Regular saved-project migration, metadata listing, selected Open and Pro unreada
 
 Common Options/header/history, Collage single tap, captured Save/Discard/Cancel, selected-tile/parent transactions, stable named-save identity, gesture cancellation and native/export recovery received bounded source and runtime verification. These results do not lock a workspace or complete its full capability family. B2's two measured reader optimizations preserve tested output; the prospective 10-second /50% preparation targets remain unmet, and the earlier acknowledgement miss and individual-sample limits remain recorded. F03's actual phone workload, matched cold/warm measurement and owner confirmation remain open. See the receipt for every observation, including the misses.
 
-**Next is PRO-01 and continuing Pro development with necessary R1 dependencies; wider R1.2 remains required.** Four owner locks precede Video. All five workspace acceptances precede final bilingual onboarding. The qualified app and finished website precede Play Console setup.
+**Next is [PRO-02](WORK_LEDGER.md#next-engineering-action--pro-02) and continuing Pro development with necessary R1 dependencies.** Wider R1.2 remains required. Four owner locks precede Video. All five workspace acceptances precede final bilingual onboarding. The qualified app and finished website precede Play Console setup.
 
 The detailed B1 checklist above retains its complete product/owner scope. Executed fixture results support the bounded engineering claims in the receipt. In particular, 320dp/200% font and touch tests do not replace real TalkBack/keyboard or broader device acceptance. B2 numerical misses are not waived by B1 delivery.
 

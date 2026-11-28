@@ -2,9 +2,9 @@
 
 Updated November 28, 2026 (America/Denver).
 
-**Status: implementation contract; the work below is not implemented by this documentation change.** The owner has made Pro the immediate engineering priority and reports that the supplied GIF check works. Current Pro remains unfinished and unaccepted. This document makes existing R2–R4 and their necessary R1 dependencies executable; it is not another master roadmap or a claim of Photoshop parity.
+**Status: controlling implementation contract.** The owner has made Pro the immediate engineering priority and reports that the supplied GIF check works. PRO-01 engineering is qualified in PR #68. Focused v28 handset confirmation and full professional acceptance remain open. This document makes existing R2–R4 and their necessary R1 dependencies executable. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
-Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pro-01), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the Codex dispatch](coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
+Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pro-02), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the Codex dispatch](coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
 
 ## 1. Product result and evidence boundary
 
@@ -19,7 +19,7 @@ The owner specifically reports:
 
 The screenshots establish the menu wording and hierarchy. The written report establishes the attempted shape and blend workflows. They do not provide an app manifest, timings, touch trace, or a new performance benchmark. Source inspection confirms the shape routing problem and menu/opacity duplication; runtime regression reproductions remain Codex's implementation evidence. [Pinned findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#source-findings).
 
-The reviewed main is **cf6d029f3e2c325a97909232db262e827ab6f939**. Current engineering application is PR #64 **ed0f21af028090839135a39d5b502020d78d8b8f**. The delivered v27 APK is PR #62 **4114238397a2bb8c27a302082b68aec35eb0bdae**, not PR #64. The five relevant Pro/header/model files are byte-identical between that delivered source and reviewed main. Preserve PR #62 qualification and PR #64's separately scoped recovery credit; do not make the phone report evidence for later recovery code.
+At November 28 blueprint intake, the reviewed main was **cf6d029f3e2c325a97909232db262e827ab6f939** and the qualified application was PR #64 **ed0f21af028090839135a39d5b502020d78d8b8f**. The v27 GIF phone artifact came from PR #62 **4114238397a2bb8c27a302082b68aec35eb0bdae**. The five relevant Pro/header/model files were byte-identical between the v27 source and the reviewed main. Those earlier results keep their scope. The newest engineering baseline and v28 handset artifact are pinned in the [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
 ### Authority classification
 
@@ -234,7 +234,7 @@ Keep the existing Regular Open limits, GIF 6-second sampled-motion and 15-second
 
 ## 9. Focused handset delivery and engineering autonomy
 
-Deliver one coherent qualified Pro candidate after PRO-01's exits, with exact source/run/package/version/hash/signature, limitations and a short script for:
+The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) pins the delivered v28 APK, exact source/runs, hash and signature. The focused owner check covers:
 1. New Photo and consistent Options/Tools/history locations.
 2. Add shape, immediately drag, resize and rotate; Undo/Redo.
 3. Two independent layers with different blend/opacity settings.

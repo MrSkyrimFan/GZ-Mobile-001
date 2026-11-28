@@ -1,12 +1,12 @@
 # GZ Editor Pro
 
-> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](docs/WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](docs/PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
+> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](docs/WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](docs/coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
 
 **Greenezone Software LLC** · Android photo editing · Target **$2.99 one-time** purchase
 
-**Current engineering and phone status** — PR #64 application `ed0f21af028090839135a39d5b502020d78d8b8f` passed exact candidate/merge qualification: JVM/build/signing, 313/313 per API29/API35 and separate recovery lanes. The delivered **0.12.15 Test/code27** remains PR #62. The owner reports the supplied GIF functional check works; Pro remains unfinished and unaccepted, with new shape/menu/property findings.
+**Current engineering and phone status** — PR #68 qualifies PRO-01 with 319 cases on each API at candidate and exact merge. GZ Editor Pro 0.12.16 Test/code28 is scoped to the new Pro handset check. The owner-reported v27 GIF result retains its earlier scope. [Qualification and handset download](docs/coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
-**Next engineering action** — [PRO-01: coherent basic Pro composition](docs/WORK_LEDGER.md#next-engineering-action--pro-01), then the unblocked professional R2–R4 program. Necessary R1 dependencies remain; broader recovery, all 77 families and release gates are retained.
+**Next engineering action** — [PRO-02 stable native target ownership](docs/WORK_LEDGER.md#next-engineering-action--pro-02), followed by its dependent Pro editing work. All 77 families and release gates remain.
 
 [Product requirements](docs/PRODUCT_SPEC.md) · [Shared workspace blueprint](docs/WORKSPACE_UX_BLUEPRINT.md) · [Pro blueprint](docs/PRO_WORKSPACE_BLUEPRINT.md) · [Codex Pro handoff](docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) · [Single roadmap](docs/GZ_ENGINEERING_ROADMAP.md) · [77-family inventory](docs/CAPABILITY_MATRIX.md) · [Work ledger](docs/WORK_LEDGER.md) · [Release gates](docs/RELEASE_GATE.md).
 
@@ -88,7 +88,7 @@ The emulator job produces `gz-editor-pro-phone-test`. This versioned debug insta
 
 ## Build and test
 
-The [qualified application commit ed0f21af](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/ed0f21af028090839135a39d5b502020d78d8b8f) is PR #64. [Exact merged verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46119442817) passed JVM/build/signing, 313/313 on each Android API and separate linked/standalone recovery lanes. [Scoped qualification](docs/WORK_LEDGER.md#qualified-standalone-regular-recovery).
+The qualified application is PR #68, merge `9fbd563acd7b37bf78adcecf04a05c26e4c40b14`. JVM/build/signing, 319 ordinary cases on each Android API and all three recovery lanes passed on the exact candidate and merge. [Merged verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46168172293) · [Exact receipt and focused v28 handset build](docs/coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
 The retained [0.12.15 Test/code27 APK evidence ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773/artifacts/15252211361) is the exact PR #62 API35 handset artifact, `com.greenezone.gzphotoeditor.phonetest.v27`, with separate project storage. It precedes PR #64's recovery slice and the new Pro corrections; it is not a newly fixed Pro candidate. [Exact artifact and evidence boundary](docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#exact-source-and-qualification-boundary).
 
