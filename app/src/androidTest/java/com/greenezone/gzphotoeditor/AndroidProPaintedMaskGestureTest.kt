@@ -32,6 +32,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -50,11 +51,15 @@ class AndroidProPaintedMaskGestureTest {
     private val canvas get() = rule.onNodeWithTag("pro-canvas")
     private val resolver get() = rule.activity.contentResolver
 
-    private class Fixture(val context: Context, val source: Uri, val output: Uri, val name: String) {
+    private class Fixture(val context: Context, val source: Uri, output: Uri, val name: String) {
         val mounted = mutableStateOf(true)
         val generation = mutableIntStateOf(0)
         val document = mutableStateOf(ProDocument())
         val session = mutableStateOf(ProWorkspaceSession())
+        val additionalMedia = mutableListOf<Uri>()
+        val chosenPhotos = mutableListOf<Uri>()
+        var nextPhoto = source
+        var nextOutput = output
     }
 
     @Test fun realContentAndMaskTapsAndDragExportAndUndoTheCorrectPixels() = withFixture { fixture ->
@@ -184,6 +189,104 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
+    @Test fun replacePaintedPhotoRejectsDifferentBytesAndRebindsAnExactCopy() = withFixture { fixture ->
+        val originalBytes = bytes(fixture.source)
+        val changed = media("gz-mask-painted-changed") { stream ->
+            val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(Color.GREEN)
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            } finally {
+                image.recycle()
+            }
+        }.also { fixture.additionalMedia += it }
+        val changedBytes = bytes(changed)
+        assertFalse(originalBytes.contentEquals(changedBytes))
+        val changedSize = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(changedBytes, 0, changedBytes.size, changedSize)
+        assertEquals(64 to 64, changedSize.outWidth to changedSize.outHeight)
+        val exactCopy = media("gz-mask-painted-identical") { it.write(originalBytes) }
+            .also { fixture.additionalMedia += it }
+        assertNotEquals(fixture.source, exactCopy)
+        assertArrayEquals(originalBytes, bytes(exactCopy))
+        val reboundOutput = media("gz-mask-painted-rebound-output") { it.write(byteArrayOf(53, 59, 61)) }
+            .also { fixture.additionalMedia += it }
+
+        val created = createMask(fixture)
+        dab(.5f, .5f)
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput(fixture.name)
+        tapText("Save")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+        val (before, session) = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        val layer = before.layers.single()
+        val placement = requireNotNull(layer.sourcePlacement)
+        val painted = requireNotNull(layer.paintedMask)
+        assertEquals(created.id, painted.id)
+        assertEquals(1, painted.coverage.strokes.size)
+        assertEquals(before, named.content.document)
+        assertEquals(named.project, session.saveTarget.savedRef)
+
+        var beforePixels = IntArray(0)
+        exportPng(fixture) { bitmap ->
+            assertEquals(0, Color.alpha(bitmap.getPixel(32, 32)))
+            assertEquals(Color.BLUE, bitmap.getPixel(13, 47))
+            beforePixels = bitmapPixels(bitmap)
+        }
+        rule.openProTool("Layers")
+        rule.runOnIdle { fixture.nextPhoto = changed }
+        tapText("Replace image", scroll = true)
+        waitText("This mask belongs to the original photo. Add a new image layer for a different photo.")
+        rule.runOnIdle {
+            val after = fixture.session.value
+            assertEquals(before, fixture.document.value)
+            assertEquals(session.history, after.history)
+            assertEquals(session.saveTarget, after.saveTarget)
+            assertEquals(session.contentRevision, after.contentRevision)
+            assertEquals(session.sourceRevision, after.sourceRevision)
+            assertEquals(listOf(fixture.source, changed), fixture.chosenPhotos)
+        }
+        assertArrayEquals(originalBytes, bytes(fixture.source))
+
+        rule.runOnIdle { fixture.nextPhoto = exactCopy }
+        tapText("Replace image", scroll = true)
+        waitText("Source replaced. Layer edits preserved.")
+        rule.runOnIdle {
+            val document = fixture.document.value
+            val rebound = document.layers.single()
+            val newPlacement = requireNotNull(rebound.sourcePlacement)
+            assertNotEquals(placement.id, newPlacement.id)
+            val expectedLayer = layer.copy(
+                uri = exactCopy.toString(), sourcePlacement = placement.copy(id = newPlacement.id),
+                paintedMask = painted.copy(placementId = newPlacement.id)
+            )
+            assertEquals(before.copy(layers = listOf(expectedLayer)), document)
+            val updated = fixture.session.value
+            assertEquals(session.saveTarget, updated.saveTarget)
+            assertEquals(session.contentRevision + 1L, updated.contentRevision)
+            assertEquals(session.sourceRevision + 1L, updated.sourceRevision)
+            assertEquals(session.selectedLayer, updated.selectedLayer)
+            assertEquals(session.resetDocument, updated.resetDocument)
+            val prior = ProHistoryEntry(before, session.resetDocument, session.selectedLayer, session.saveTarget)
+            assertEquals(session.history.undo + prior, updated.history.undo)
+            assertTrue(updated.history.redo.isEmpty())
+            assertEquals(listOf(fixture.source, changed, exactCopy), fixture.chosenPhotos)
+            fixture.nextOutput = reboundOutput
+        }
+        assertEquals(named, ProStore.loadNamed(fixture.context, fixture.name))
+        exportPng(fixture, choosePng = false) { bitmap ->
+            assertArrayEquals("An exact source rebind must preserve every decoded PNG pixel", beforePixels, bitmapPixels(bitmap))
+        }
+        assertArrayEquals(originalBytes, bytes(fixture.source))
+        assertArrayEquals(originalBytes, bytes(exactCopy))
+        assertArrayEquals(changedBytes, bytes(changed))
+    }
+
+    private fun bitmapPixels(bitmap: Bitmap) = IntArray(bitmap.width * bitmap.height).also {
+        bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    }
+
     private fun createMask(fixture: Fixture): ProPaintedMask {
         option("New Photo")
         rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
@@ -267,13 +370,16 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
-    private fun exportPng(fixture: Fixture, verify: (Bitmap) -> Unit) {
+    private fun exportPng(fixture: Fixture, choosePng: Boolean = true, verify: (Bitmap) -> Unit) {
+        val output = rule.runOnIdle { fixture.nextOutput }
         option("Export image…")
-        tapText("JPEG · JPG  ▾")
-        tapText("PNG · Lossless")
+        if (choosePng) {
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+        }
         tapText("Save PNG")
         waitText("Exported 64 × 64.", substring = true)
-        val bitmap = requireNotNull(resolver.openInputStream(fixture.output)?.use(BitmapFactory::decodeStream))
+        val bitmap = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
             assertEquals(64, bitmap.width)
             assertEquals(64, bitmap.height)
@@ -307,7 +413,7 @@ class AndroidProPaintedMaskGestureTest {
             val destination = media("gz-mask-painted-output") { it.write(byteArrayOf(31, 47, 59, 71)) }
             output = destination
             val current = Fixture(context, source, destination, "Painted mask " + System.nanoTime().toString().takeLast(12))
-            val picker = imageRoutes(source, destination)
+            val picker = imageRoutes(current)
             fixture = current
             rule.setContent {
                 if (current.mounted.value) key(current.generation.intValue) {
@@ -329,6 +435,7 @@ class AndroidProPaintedMaskGestureTest {
                 rule.runOnIdle { owned.mounted.value = false }
                 rule.waitForIdle()
                 ProStore.delete(context, owned.name)
+                owned.additionalMedia.forEach { resolver.delete(it, null, null) }
             }
             output?.let { resolver.delete(it, null, null) }
             resolver.delete(source, null, null)
@@ -356,7 +463,7 @@ class AndroidProPaintedMaskGestureTest {
 
     private fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
-    private fun imageRoutes(source: Uri, output: Uri): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+    private fun imageRoutes(fixture: Fixture): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
@@ -364,12 +471,12 @@ class AndroidProPaintedMaskGestureTest {
                 val result = when (contract) {
                     is ActivityResultContracts.PickVisualMedia -> {
                         check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        source
+                        fixture.nextPhoto.also { fixture.chosenPhotos += it }
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
                         check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png")
-                        output
+                        fixture.nextOutput
                     }
                     else -> error("Unexpected picker contract: $contract")
                 }
