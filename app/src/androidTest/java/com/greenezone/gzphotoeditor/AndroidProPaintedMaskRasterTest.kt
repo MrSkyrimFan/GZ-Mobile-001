@@ -44,7 +44,7 @@ class AndroidProPaintedMaskRasterTest {
         val name = "Mask " + UUID.randomUUID().toString().take(12)
         try {
             assertTrue(ProStore.save(context, name, document))
-            val reopened = requireNotNull(ProStore.loadNamed(context, name)).value.document
+            val reopened = requireNotNull(ProStore.loadNamed(context, name)).content.document
             assertEquals(document, reopened)
             val output = ProRaster.renderOutput(context, reopened, extent, preview = false)
             try {
