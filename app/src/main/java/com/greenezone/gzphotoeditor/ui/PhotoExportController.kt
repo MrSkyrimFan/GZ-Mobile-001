@@ -38,6 +38,10 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularLensEdits
+import com.greenezone.gzphotoeditor.editor.supportsPrecisionRecipe
+import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
+import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.SocialPreset
@@ -72,17 +76,14 @@ internal data class PhotoExportRequest(
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
 
     init {
-        require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 && tiffColorSpace == null))
+        require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
+            tiffColorSpace == null && edits.precisionLens.isNeutral))
         if (precision != null) {
             require(source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "A content source is required for 16-bit PNG export."
             }
             require(settings == precisionExportSettings) { "16-bit PNG export requires the original dimensions." }
-            val exposure = edits.grade.exposure
-            require(exposure.isFinite() && exposure in -2f..2f &&
-                edits == EditDocument(grade = Grade(exposure = exposure))) {
-                "16-bit PNG export currently supports only Exposure edits."
-            }
+            require(edits.supportsPrecisionRecipe()) { "This 16-bit export recipe contains unsupported edits." }
         }
     }
 
@@ -109,6 +110,7 @@ internal data class PhotoExportRequest(
                 put("height", precision.height)
             })
             put("exposureBits", edits.grade.exposure.toRawBits())
+            if (!edits.precisionLens.isNeutral) put("lens", edits.precisionLens.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -134,7 +136,11 @@ internal data class PhotoExportRequest(
         private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
             val schema = photo.get("precisionSchema")
             val isTiff = schema == TIFF_PRECISION_SCHEMA
-            if (photo.length() != if (isTiff) 5 else 3) return null
+            val lens = if (photo.has("lens")) {
+                RegularLensEdits.read(photo.get("lens") as String) ?: return null
+            } else RegularLensEdits()
+            val schemaFields = if (isTiff) 5 else 3
+            if (photo.length() != schemaFields + (if (lens.isNeutral) 0 else 1)) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
@@ -160,7 +166,7 @@ internal data class PhotoExportRequest(
             return PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
-                EditDocument(grade = Grade(exposure = exposure)),
+                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens),
                 identity,
                 format,
                 tiffSpace
@@ -397,10 +403,9 @@ internal class PhotoExportController(
                     resolver.openOutputStream(output, "wt")
                 },
                 checkActive = { ensureActive() }) { stream ->
-                val exposure = request.edits.grade.exposure
                 val space = request.tiffColorSpace
-                if (space == null) source.writePng(stream, exposure) { ensureActive() }
-                else source.writeTiff(stream, space, exposure) { ensureActive() }
+                if (space == null) source.writeDevelopedPng(stream, request.edits) { ensureActive() }
+                else source.writeDevelopedTiff(stream, space, request.edits) { ensureActive() }
                 true
             }
             val format = when (request.tiffColorSpace) {

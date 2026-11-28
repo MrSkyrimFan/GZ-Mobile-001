@@ -152,10 +152,9 @@ internal class NativeWorkCodec(
         }
         val documents = sequenceOf(state.document, state.entry, state.clean, state.reset) +
             state.history.undo.asSequence() + state.history.redo.asSequence()
-        require(documents.all { recipe ->
-            val exposure = recipe.grade.exposure
-            exposure in -2f..2f && recipe == EditDocument(grade = Grade(exposure = exposure))
-        }) { "This precision source can only reopen supported exposure edits." }
+        require(documents.all(EditDocument::supportsPrecisionRecipe)) {
+            "This precision source can only reopen supported development edits."
+        }
     }
 
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {

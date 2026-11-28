@@ -174,10 +174,9 @@ internal fun RenderRegularPrecisionPreview(
         if (state.processedStamp == stamp) return@LaunchedEffect
         var unowned: Bitmap? = null
         try {
-            val exposure = document.grade.exposure
-            val result = if (exposure == 0f) original else withContext(Dispatchers.Default) {
+            val result = if (document == EditDocument()) original else withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                precisionDisplay(source, exposure) { job.ensureActive() }.also { unowned = it }
+                precisionDisplay(source, document) { job.ensureActive() }.also { unowned = it }
             }
             currentCoroutineContext().ensureActive()
             state.processed = result

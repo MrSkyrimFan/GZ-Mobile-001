@@ -17,6 +17,12 @@ internal class RegularTiffSource private constructor(
 
     class SourceChanged : IOException("The TIFF16 source no longer matches the opened photo.")
 
+    override fun linearRows(
+        colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
+    ): RegularLinearRows = RegularLinearRows(frame.info.hasAlpha) { y, row ->
+        writeWorkingRow(y, row, colorSpace, checkActive)
+    }
+
     override fun writeTiff(
         destination: OutputStream,
         colorSpace: PrecisionTiff16.ColorSpace,

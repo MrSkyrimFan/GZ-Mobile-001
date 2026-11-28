@@ -2547,15 +2547,10 @@ fun PhotoEditorScreen(
                     .background(Color(0xE5090C13))
             ) {
                 if (original != null && photoToolsExpanded && precisionSource != null) {
-                    SingleAdjustment(
-                        title = "Exposure",
-                        value = document.grade.exposure,
-                        low = -2f,
-                        high = 2f,
-                        enabled = !busy && !exporting,
-                        onReset = { commit(document.copy(grade = Grade())) },
-                        onChange = { slide(document.copy(grade = Grade(exposure = it))) },
-                        onFinished = ::finishSlide
+                    RegularDevelopDock(
+                        document = document, enabled = !busy && !exporting,
+                        onCancel = { cancelDraft() },
+                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide
                     )
                 } else if (original != null && photoToolsExpanded) {
                     RegularPhotoDock(

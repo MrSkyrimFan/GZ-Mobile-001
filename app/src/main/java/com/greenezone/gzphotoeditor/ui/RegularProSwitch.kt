@@ -74,12 +74,13 @@ internal suspend fun preparePrecisionPhoto(
             val stream = resolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
             stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
         }
-        val exposure = edits?.grade?.exposure ?: 0f
-        require(edits == null || edits == EditDocument(grade = Grade(exposure = exposure)))
+        val recipe = edits ?: EditDocument()
+        require(recipe.supportsPrecisionRecipe())
         withContext(Dispatchers.Default) {
             val job = currentCoroutineContext()
             original = precisionDisplay(source, 0f) { job.ensureActive() }
-            preview = if (exposure == 0f) original else precisionDisplay(source, exposure) { job.ensureActive() }
+            preview = if (recipe == EditDocument()) original
+                else precisionDisplay(source, recipe) { job.ensureActive() }
         }
         currentCoroutineContext().ensureActive()
         val prepared = PreparedRegularPhoto(checkNotNull(original),
@@ -97,7 +98,13 @@ internal suspend fun preparePrecisionPhoto(
 internal fun precisionDisplay(
     source: RegularDevelopSource, exposure: Float, checkActive: () -> Unit
 ): Bitmap {
-    val proxy = source.displayProxy(ImagePipeline.PREVIEW_MAX_EDGE, exposure, checkActive)
+    return precisionDisplay(source, EditDocument(grade = Grade(exposure = exposure)), checkActive)
+}
+
+internal fun precisionDisplay(
+    source: RegularDevelopSource, document: EditDocument, checkActive: () -> Unit
+): Bitmap {
+    val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, checkActive)
     return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
 }
 

@@ -9,6 +9,7 @@ import java.security.MessageDigest
 internal sealed interface RegularDevelopSource {
     val identity: RegularPrecisionSource.Identity
     val format: RegularPrecisionFormat
+    fun linearRows(colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit): RegularLinearRows
 
     fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit = {}): PrecisionPng16.DisplayProxy
     fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit = {}): PrecisionPng16.Info
@@ -40,6 +41,14 @@ internal class RegularPrecisionSource private constructor(
     val frame: PrecisionPng16.Frame
 ) : RegularDevelopSource {
     override val format = RegularPrecisionFormat.PNG16
+
+    override fun linearRows(
+        colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
+    ): RegularLinearRows = RegularLinearRows(frame.info.hasAlpha) { y, row ->
+        frame.writeLinearSrgbRow(y, row, checkActive)
+        convertLinearWorkingRgbRow(row, if (frame.info.hasAlpha) 4 else 3,
+            PrecisionTiff16.ColorSpace.SRGB, colorSpace, checkActive)
+    }
 
     override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy =
         frame.displayProxy(maxEdge, exposureEv, cancelCheck)
