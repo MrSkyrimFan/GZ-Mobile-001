@@ -13,6 +13,7 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import kotlinx.coroutines.CancellationException
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -154,6 +155,42 @@ internal fun RenderRegularPhotoPreview(
             throw cancelled
         } catch (_: Exception) {
             state.filterThumbs = emptyList()
+        }
+    }
+}
+
+/** This explicitly 8-bit proxy is regenerated from the native precision samples. */
+@Composable
+internal fun RenderRegularPrecisionPreview(
+    state: RegularPhotoPreviewState,
+    original: Bitmap,
+    source: RegularPrecisionSource,
+    document: EditDocument,
+    onError: (String) -> Unit
+) {
+    val report by rememberUpdatedState(onError)
+    LaunchedEffect(original, source, document) {
+        val stamp = PreviewStamp(original, document)
+        if (state.processedStamp == stamp) return@LaunchedEffect
+        var unowned: Bitmap? = null
+        try {
+            val exposure = document.grade.exposure
+            val result = if (exposure == 0f) original else withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                precisionDisplay(source, exposure) { job.ensureActive() }.also { unowned = it }
+            }
+            currentCoroutineContext().ensureActive()
+            state.processed = result
+            state.processedStamp = stamp
+            unowned = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            report("There is not enough memory to show the precision preview.")
+        } catch (error: Exception) {
+            report(error.message ?: "The precision preview could not be updated.")
+        } finally {
+            unowned?.recycle()
         }
     }
 }
