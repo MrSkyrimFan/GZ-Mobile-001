@@ -1,0 +1,39 @@
+name: Regular verified DNG calibration and linear PNG16 fixtures
+on:
+  push:
+    branches: ["diag/regular-dng-calibrated-encoding"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify the exact native sensor candidate
+        run: |
+          mkdir -p dng-provenance
+          git rev-parse HEAD | tee dng-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee dng-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee dng-provenance/application-tree.txt
+          grep -Fx '4ee5468a71d84f43b365495e08bca9489e2588ce' dng-provenance/application-commit.txt
+          grep -Fx '98e381f01ff3cff9c86e6ef5e118340dbcf234d4' dng-provenance/application-tree.txt
+      - name: Run independent DNG sensor and corruption fixtures
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*DngSensorTest' --tests '*DngColorTransformTest' --tests '*PrecisionPng16Test' --tests '*RegularPrecisionSourceTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-dng-calibrated-encoding
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            dng-provenance/
+          if-no-files-found: error
