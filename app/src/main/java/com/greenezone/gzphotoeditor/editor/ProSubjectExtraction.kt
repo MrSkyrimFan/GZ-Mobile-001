@@ -109,6 +109,12 @@ class ProSubjectMask private constructor(
 ) {
     fun copySamples(): ByteArray = samples.copyOf()
 
+    /** An exact-source duplicate keeps immutable coverage under its new editing owner. */
+    internal fun rebound(owner: ProSubjectBasis): ProSubjectMask {
+        require(owner.source == basis.source)
+        return if (owner == basis) this else ProSubjectMask(owner, sampleSize, samples)
+    }
+
     fun coverageAt(column: Int, row: Int): Int {
         require(column in 0 until sampleSize.width && row in 0 until sampleSize.height)
         return samples[row * sampleSize.width + column].toInt() and 255

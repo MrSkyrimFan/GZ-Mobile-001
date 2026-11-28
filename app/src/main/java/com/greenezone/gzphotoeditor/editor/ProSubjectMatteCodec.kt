@@ -13,6 +13,15 @@ data class ProSubjectMatte(val mask: ProSubjectMask, val guidance: ProSubjectGui
     }
 }
 
+/** A mask can follow an exact source copy to a new layer or placement without changing guide geometry. */
+internal fun ProPaintedMask.rebound(newId: String, newLayer: String, newPlacement: String): ProPaintedMask {
+    val matte = subject?.let {
+        val basis = ProSubjectBasis(newLayer, newPlacement, source)
+        ProSubjectMatte(it.mask.rebound(basis), ProSubjectGuidance(basis, it.guidance.hints, it.guidance.settings))
+    }
+    return copy(id = newId, layerId = newLayer, placementId = newPlacement, subject = matte)
+}
+
 /** Canonical grayscale and exact Float bits for original-source guide geometry. */
 internal object ProSubjectMatteCodec {
     const val FIELD = "subject"

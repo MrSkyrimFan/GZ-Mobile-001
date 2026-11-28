@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -199,6 +200,26 @@ class AndroidProSubjectMatteTest {
             .put("alpha", java.util.Base64.getEncoder().encodeToString(ByteArray(16)))
         assertNull(ProStore.decode(json.toString()))
         assertEquals(matte, ProStore.decode(ProStore.encode(image))?.layers?.single()?.paintedMask?.subject)
+    }
+
+    @Test
+    fun copiedSubjectMaskRebindsCoverageAndGuidesToNewStableOwners() {
+        val source = photo(2, size, ByteArray(size.pixelCount.toInt()) { ((it * 37) % 256).toByte() })
+        val original = requireNotNull(source.paintedMask)
+        val matte = requireNotNull(original.subject)
+        val next = original.rebound(id(44), id(45), id(46))
+        val copied = requireNotNull(next.subject)
+        assertEquals(id(44), next.id)
+        assertEquals(id(45), next.layerId)
+        assertEquals(id(46), next.placementId)
+        assertEquals(original.source, next.source)
+        assertEquals(copied.mask.basis, copied.guidance.basis)
+        assertEquals(next.layerId, copied.mask.basis.layerId)
+        assertEquals(next.placementId, copied.mask.basis.placementId)
+        assertEquals(matte.guidance.hints, copied.guidance.hints)
+        assertArrayEquals(matte.mask.copySamples(), copied.mask.copySamples())
+        assertEquals(original.layerId, matte.mask.basis.layerId)
+        assertEquals(original.placementId, matte.mask.basis.placementId)
     }
 
     private fun render(document: ProDocument): Bitmap =

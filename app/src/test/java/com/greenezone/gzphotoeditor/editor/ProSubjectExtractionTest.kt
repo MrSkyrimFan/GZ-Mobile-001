@@ -173,7 +173,9 @@ class ProSubjectExtractionTest {
         assertArrayEquals(full.copyOfRange(10, 14) + full.copyOfRange(17, 21), cut)
         val out = IntArray(21) { 999 }
         var checks = 0
-        assertCancelled { mask.write(region(7, 3), out) { if (++checks == 3) throw CancellationException() } }
+        assertCancelled {
+            mask.write(region(7, 3), out, checkActive = { if (++checks == 3) throw CancellationException() })
+        }
         assertArrayEquals(IntArray(21) { 999 }, out)
     }
 

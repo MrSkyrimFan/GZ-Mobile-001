@@ -611,11 +611,8 @@ internal fun ProWorkspaceScreenContent(
             renamed.copy(sourcePlacement = placement)
         }
         val duplicate = layer.paintedMask?.let { mask ->
-            copy.copy(paintedMask = mask.copy(
-                id = java.util.UUID.randomUUID().toString(),
-                layerId = requireNotNull(copy.layerId),
-                placementId = requireNotNull(copy.nativePlacementId)
-            ))
+            copy.copy(paintedMask = mask.rebound(java.util.UUID.randomUUID().toString(),
+                requireNotNull(copy.layerId), requireNotNull(copy.nativePlacementId)))
         } ?: layer.compoundMask?.let { compound ->
             copy.copy(compoundMask = compound.copy(attachment = compound.attachment.copy(
                 layerId = requireNotNull(copy.layerId), placementId = copy.nativePlacementId,
@@ -1810,7 +1807,8 @@ internal fun ProWorkspaceScreenContent(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
                                         placement = previous.sourcePlacement)
                                     val layer = if (mask == null) imported else imported.copy(
-                                        paintedMask = mask.copy(placementId = requireNotNull(imported.nativePlacementId))
+                                        paintedMask = mask.rebound(mask.id, requireNotNull(imported.layerId),
+                                            requireNotNull(imported.nativePlacementId))
                                     )
                                     val replacement = retained.copy(
                                         layers = retained.layers.toMutableList().also { it[index] = layer }
