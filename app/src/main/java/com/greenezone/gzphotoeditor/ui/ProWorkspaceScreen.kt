@@ -349,6 +349,10 @@ internal fun ProWorkspaceScreenContent(
 
     val active = document.layers.getOrNull(selected)
     val composedSection = section
+    val composedMaskTarget = maskTarget
+    val maskGestureOwner = if (section == ProSection.MASK) remember(
+        maskTarget, selected, active?.layerId, active?.paintedMask?.id, contentRevision, ownerId, saveTarget.workId
+    ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
     val composedLayerProperties = showLayerProperties
@@ -715,22 +719,25 @@ internal fun ProWorkspaceScreenContent(
         it.paintedMask?.coverage?.strokes?.sumOf { stroke -> stroke.points.size } ?: 0
     }
 
-    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int) {
-        if (maskTarget != ProEditableMaskTarget.MASK || maskStroke != null ||
-            layerEditDraft != null || layer == null || !layer.visible || layer.opacity == 0f) return
-        val mask = layer.paintedMask?.takeIf { it.enabled } ?: return
-        val owner = layerEditOwner(layer) ?: return
+    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+        if (composedSection != ProSection.MASK || section != composedSection ||
+            composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
+            maskStroke != null ||
+            layerEditDraft != null || layer == null || !layer.visible || layer.opacity == 0f) return false
+        val mask = layer.paintedMask?.takeIf { it.enabled } ?: return false
+        val owner = layerEditOwner(layer) ?: return false
         if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
             mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
             paintedPointCount(owner.document) >= ProMath.MAX_PAINTED_POINTS) {
             notice = "This mask is full. Undo a stroke before painting again."
-            return
+            return false
         }
         val projection = ProRaster.maskPreviewProjection(layer, width, height)
-        val sample = projection.pointAt(point.x * width, point.y * height) ?: return
+        val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
         val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample))
         maskStroke = next
         publishMaskStroke(next)
+        return true
     }
 
     fun extendMaskStroke(point: BrushPoint) {
@@ -2046,16 +2053,13 @@ internal fun ProWorkspaceScreenContent(
                                     changeView = { viewport = it },
                                     beginObject = ::beginObjectEdit,
                                     tapTool = { point ->
-                                        val paintsMask = section == ProSection.MASK &&
-                                            maskTarget == ProEditableMaskTarget.MASK
-                                        if (paintsMask) {
-                                            beginMaskStroke(active, point, canvasW, canvasH)
-                                            finishMaskStroke(cancel = false)
-                                        }
-                                        paintsMask
+                                        val painted = beginMaskStroke(active, point, canvasW, canvasH)
+                                        if (painted) finishMaskStroke(cancel = false)
+                                        painted
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
-                                draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer)
+                                draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
+                                toolGestureOwner = maskGestureOwner)
                         }
                     }
                     if (chrome) {

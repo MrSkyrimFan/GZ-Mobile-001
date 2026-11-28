@@ -67,7 +67,8 @@ internal fun ProCanvasSurface(
     source: BrushPoint?,
     actions: ProCanvasActions,
     modifier: Modifier = Modifier,
-    draftLayer: ProLayer? = null
+    draftLayer: ProLayer? = null,
+    toolGestureOwner: Any? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -85,7 +86,7 @@ internal fun ProCanvasSurface(
             stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
         }
         if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
-    }.pointerInput(section, enabled) {
+    }.pointerInput(section, enabled, toolGestureOwner) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown()
