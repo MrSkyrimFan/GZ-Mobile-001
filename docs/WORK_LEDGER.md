@@ -14,6 +14,8 @@ Read-only source inspection at **cf6d029f3e2c325a97909232db262e827ab6f939** conf
 
 This documentation change preserves all 77 rows/unique IDs and seven PARTIAL/nine OPEN Pro statuses; it does not implement app changes, rebuild an APK, rerun application suites, grant acceptance or estimate completion. Existing failures and qualifications below remain intact. The active ordered-work table's stale API35 hold wording is corrected to the later PR #62 qualification.
 
+**Documentation verification:** independent source/interaction, roadmap/scope and primary-research reviews read the new blueprint, owner/source record and handoff. The source/research review identified ambiguous stale-gesture rollback wording, corrected to discard only the revoked gesture's draft and preserve newer authoritative work. The retained Restore Normal clause now routes through the single selector. Actual diff checks retain all 77 IDs/statuses and the complete R1–R11 child block, while the historical qualification-receipt block remains byte-identical. README's stale qualification hold and AGENTS' consumed repair wording are reconciled. All changed files are repository Markdown; no application/test/build/CI input is changed.
+
 ## Qualified standalone Regular recovery
 
 PR #64 publishes an ordinary unlinked Regular photo and its completed edits as acknowledged, atomic working generations. The real MainActivity owns the checkpoint. Recovery preserves the source URI and logical owner identity, entry/clean/reset recipes and both Undo/Redo branches. The owning catalog and completed revision guard replacement, ordinary Close and explicit Delete. Linked and child work retain their existing paths and independent export retry records remain available.

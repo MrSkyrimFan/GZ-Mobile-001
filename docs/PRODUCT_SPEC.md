@@ -48,7 +48,7 @@ Top-level Regular↔Pro uses the single four-choice contract for nonempty work. 
 
 Other ordinary dirty Back/app-exit/workspace/New/Open/replace routes keep Save / Discard / Cancel. Clean transitions do not prompt falsely. Picker/loader/save failure or cancellation retains work and route; stage destructive disposition until a usable target and acknowledged custody exist. An explicitly completed named Save remains recorded even if a subsequent step is canceled.
 
-Resolve frontmost menu/IME/dialog/tool context first; one Back cannot also leave the document. Canceled predictive Back commits nothing. Completed gestures commit once; pointer cancel/interrupted multitouch/target invalidation restores full pre-gesture document/history. Back cancels a draft, not Undo.
+Resolve frontmost menu/IME/dialog/tool context first; one Back cannot also leave the document. Canceled predictive Back commits nothing. Completed gestures commit once. Pointer cancel/interrupted multitouch restores the captured state only while the gesture still owns the target/revision. If another authorized revision or target replacement invalidates that ownership, discard only the gesture-owned draft/preview and preserve the new authoritative document/history; never publish a stale whole-document rollback. Back cancels a draft, not Undo.
 
 Bind pending intents and results to workspace/document/source revision, target and child identity, plus one execution token. Deduplicate Save/Back/Done; canceled naming/save cannot be revived by an unrelated later save. Stale successful save cannot mark newer content clean or authorize departure. Late results may clean only their own resources.
 

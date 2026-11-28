@@ -76,7 +76,7 @@ Implement the blueprint's [E01–E07 exits](../PRO_WORKSPACE_BLUEPRINT.md#8-pro-
 
 Capture the owner-path baseline failure with actual input. For the layer-opacity report, verify and preserve correct same-layer semantics; do not create a false red expectation that every mode has its own opacity. Separately reproduce the duplicate UI/unclear-target condition and verify independent layers.
 
-The decisive composition uses a photo and two overlapping native shapes/layers with distinguishable colors. Exercise the exact Add → drag path, resize/rotate, a second-pointer/cancel case, different layer modes/opacities, one-step history, Save/Open and decoded PNG. Include non-default zoom/pan and rotated targets so coordinate errors cannot hide behind a centered fixture.
+The decisive composition uses a photo and two overlapping native shapes/layers with distinguishable colors. Exercise the exact Add → drag path, resize/rotate, a second-pointer/cancel case, different layer modes/opacities, one-step history, Save/Open and decoded PNG. Include non-default zoom/pan and rotated targets so coordinate errors cannot hide behind a centered fixture. Inject a newer authoritative revision during a held gesture: its later cancellation must discard only the stale draft/preview, preserving the new document/history. Restoring a pre-gesture snapshot is allowed only while the original target/revision ownership still matches.
 
 Existing gates remain:
 - All 313 inherited Android identities and substantive assertions, with new tests justified by the changed workflows.
