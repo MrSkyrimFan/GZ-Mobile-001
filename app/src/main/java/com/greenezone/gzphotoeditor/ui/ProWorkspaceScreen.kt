@@ -1940,34 +1940,37 @@ internal fun ProWorkspaceScreenContent(
                                             if (actionsOwner != null && ownsActiveDeck() && !showAdd &&
                                                 ownsLayerEdit(actionsOwner)) action(actionsOwner)
                                         }
-                                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            TextButton(enabled = available, onClick = {
-                                                withListTarget { rename = it to it.layer.name }
-                                            }) { Text("Rename") }
-                                            if (active.kind == ProLayerKind.IMAGE) {
+                                        val actionsScroll = rememberScrollState()
+                                        key(sliderControl) {
+                                            Row(Modifier.horizontalScroll(actionsScroll).padding(horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 TextButton(enabled = available, onClick = {
-                                                    withListTarget {
-                                                        requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
-                                                    }
-                                                }) { Text("Replace image", color = EditorWhite) }
-                                            }
-                                            TextButton(enabled = available && selected > 0,
-                                                onClick = { withListTarget { moveSelectedLayer(-1) } }) {
-                                                Text("↓ Behind", color = EditorWhite)
-                                            }
-                                            TextButton(enabled = available && selected < document.layers.lastIndex,
-                                                onClick = { withListTarget { moveSelectedLayer(1) } }) {
-                                                Text("↑ Above", color = EditorWhite)
-                                            }
-                                            if (active.kind != ProLayerKind.TEXT) TextButton(
-                                                enabled = available && document.layers.size < ProMath.MAX_LAYERS,
-                                                onClick = { withListTarget { duplicateSelectedLayer() } }) {
-                                                Text("Duplicate", color = EditorWhite)
-                                            }
-                                            TextButton(enabled = available,
-                                                onClick = { withListTarget { deleteSelectedLayer() } }) {
-                                                Text("Remove layer", color = Color(0xFFFF9D9D))
+                                                    withListTarget { rename = it to it.layer.name }
+                                                }) { Text("Rename") }
+                                                if (active.kind == ProLayerKind.IMAGE) {
+                                                    TextButton(enabled = available, onClick = {
+                                                        withListTarget {
+                                                            requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
+                                                        }
+                                                    }) { Text("Replace image", color = EditorWhite) }
+                                                }
+                                                TextButton(enabled = available && selected > 0,
+                                                    onClick = { withListTarget { moveSelectedLayer(-1) } }) {
+                                                    Text("↓ Behind", color = EditorWhite)
+                                                }
+                                                TextButton(enabled = available && selected < document.layers.lastIndex,
+                                                    onClick = { withListTarget { moveSelectedLayer(1) } }) {
+                                                    Text("↑ Above", color = EditorWhite)
+                                                }
+                                                if (active.kind != ProLayerKind.TEXT) TextButton(
+                                                    enabled = available && document.layers.size < ProMath.MAX_LAYERS,
+                                                    onClick = { withListTarget { duplicateSelectedLayer() } }) {
+                                                    Text("Duplicate", color = EditorWhite)
+                                                }
+                                                TextButton(enabled = available,
+                                                    onClick = { withListTarget { deleteSelectedLayer() } }) {
+                                                    Text("Remove layer", color = Color(0xFFFF9D9D))
+                                                }
                                             }
                                         }
                                     }
