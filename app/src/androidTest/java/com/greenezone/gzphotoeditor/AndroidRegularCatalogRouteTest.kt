@@ -1,0 +1,382 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.UUID
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularCatalogRouteTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun catalogPreservesDirtyWorkAndReopensItsCopyAndOriginalThroughTheEditor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 32)
+            val source = fixture.createMedia(bytes)
+            val precision = fixture.createMedia(png(16, 32))
+            val pickers = PickerResults()
+            lateinit var edited: NativeRegularState
+            lateinit var copy: RegularCatalog.Item
+            lateinit var openedCopy: NativeRegularState
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, source)
+                val blank = awaitNative(fixture) { it.uri == source }
+                assertEquals(EditDocument(), blank.document)
+                tap("Golden")
+                edited = awaitNative(fixture) { it.ownerId == blank.ownerId && it.document != blank.document }
+
+                openCatalog()
+                awaitText("No photos in the catalog.")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, precision)
+                awaitText("Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular.")
+                assertTrue(fixture.catalog().query().isEmpty())
+                assertEquals(edited, fixture.native())
+
+                panelAction(Tags.ADD_CURRENT)
+                awaitText("Photo added to the catalog.")
+                val sourceItem = fixture.catalog().query().single()
+                val asset = requireNotNull(fixture.catalog().sourceAsset(sourceItem.sourceAssetId))
+                assertEquals(RegularCatalog.ItemOrigin.Original, sourceItem.origin)
+                assertEquals(edited.document, sourceItem.head.document())
+                assertEquals(source.toString(), asset.uri)
+                assertEquals(bytes.size.toLong(), asset.byteLength)
+                assertEquals(sha256(bytes), asset.sha256)
+                assertEquals(edited, fixture.native())
+
+                panelAction(Tags.COPY)
+                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Catalog edit copy")
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("Virtual copy created.")
+                copy = fixture.catalog().query().single { it.id != sourceItem.id }
+                assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(sourceItem.id), copy.origin)
+                assertEquals(sourceItem.sourceAssetId, copy.sourceAssetId)
+                assertNotEquals(sourceItem.head.id, copy.head.id)
+                assertEquals(edited.document, copy.head.document())
+                assertEquals(edited, fixture.native())
+
+                select(copy.id)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                tap("Cancel")
+                compose.onNodeWithTag(Tags.PANEL).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(copy.id)).assertIsSelected()
+                assertEquals(edited, fixture.native())
+
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                openedCopy = awaitNative(fixture) { it.ownerId != edited.ownerId && it.document == edited.document }
+                compose.onNodeWithTag(Tags.PANEL).assertDoesNotExist()
+                assertEquals("regular-catalog:" + asset.id, openedCopy.sourceId)
+                assertEquals(source, openedCopy.uri)
+                assertEquals(edited.document, openedCopy.clean)
+                assertNull(openedCopy.precision)
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                awaitText("Options")
+                compose.onNodeWithTag("photo-tools").assertIsDisplayed()
+                assertEquals(openedCopy, fixture.native())
+                openCatalog()
+                awaitText("Catalog edit copy")
+                select(copy.id)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val reopenedOriginal = awaitNative(fixture) {
+                    it.ownerId != openedCopy.ownerId && it.document == EditDocument()
+                }
+                assertEquals(openedCopy.sourceId, reopenedOriginal.sourceId)
+                assertEquals(source, reopenedOriginal.uri)
+                assertEquals(EditDocument(), reopenedOriginal.clean)
+                assertEquals(edited.document, fixture.catalog().item(copy.id)?.head?.document())
+
+                // A valid replacement with the same dimensions and encoding cannot
+                // claim the previous asset identity or replace the current work.
+                fixture.replace(source, png(8, 67))
+                openCatalog()
+                select(copy.id)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("The catalog source has changed.")
+                assertEquals(reopenedOriginal, fixture.native())
+                assertEquals(edited.document, fixture.catalog().item(copy.id)?.head?.document())
+            }
+        }
+    }
+
+    @Test fun catalogPickerRegistersOrdinaryMediaWithoutOpeningIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 65)
+            val source = fixture.createMedia(bytes)
+            val pickers = PickerResults()
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                awaitText("No photos in the catalog.")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, null)
+                awaitText("No photos in the catalog.")
+                assertTrue(fixture.catalog().query().isEmpty())
+                assertNull(fixture.native())
+
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, source)
+                awaitText("Photo added to the catalog.")
+                assertNull(fixture.native())
+                val item = fixture.catalog().query().single()
+                assertEquals(EditDocument(), item.head.document())
+                select(item.id)
+                assertNull(fixture.native())
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == source }
+                assertEquals(EditDocument(), opened.document)
+                assertEquals("regular-catalog:" + item.sourceAssetId, opened.sourceId)
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+        }
+    }
+
+    private fun mount(host: ActivityScenario<MainActivity>, fixture: Fixture, pickers: PickerResults) {
+        host.onActivity { activity ->
+            val storage = fixture.contextFor(activity)
+            activity.setContent {
+                CompositionLocalProvider(
+                    LocalContext provides storage,
+                    LocalActivityResultRegistryOwner provides pickers
+                ) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        PhotoEditorScreen(recoverStandaloneRegular = true)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openCatalog() {
+        tap("Options")
+        tap("Catalog…")
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag(Tags.PANEL).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun panelAction(tag: String) {
+        compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
+    private fun select(item: UUID) {
+        compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(item))
+        compose.onNodeWithTag(Tags.item(item)).assertIsDisplayed().performClick().assertIsSelected()
+    }
+
+    private fun tap(label: String) {
+        awaitText(label)
+        compose.onNodeWithText(label).assertIsDisplayed().performClick()
+    }
+
+    private fun awaitText(label: String) {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun deliver(pickers: PickerResults, contract: Class<*>, uri: Uri?) {
+        compose.waitUntil(15_000) { pickers.pendingContract == contract }
+        compose.runOnIdle { pickers.deliver(uri) }
+    }
+
+    private fun awaitNative(fixture: Fixture, condition: (NativeRegularState) -> Boolean): NativeRegularState {
+        var match: NativeRegularState? = null
+        compose.waitUntil(15_000) {
+            match = fixture.native()?.takeIf(condition)
+            match != null
+        }
+        return requireNotNull(match)
+    }
+
+    private class PickerResults : ActivityResultRegistryOwner {
+        @Volatile var pendingContract: Class<*>? = null
+            private set
+        private var code: Int? = null
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?
+            ) {
+                check(code == null)
+                when (contract) {
+                    is ActivityResultContracts.OpenDocument ->
+                        assertEquals(listOf("image/jpeg", "image/png"), (input as Array<*>).toList())
+                    is ActivityResultContracts.PickVisualMedia -> Unit
+                    else -> error("Unexpected picker " + contract.javaClass.name)
+                }
+                code = requestCode
+                pendingContract = contract.javaClass
+            }
+        }
+
+        fun deliver(uri: Uri?) {
+            val launch = requireNotNull(code)
+            code = null
+            pendingContract = null
+            activityResultRegistry.dispatchResult(launch, if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
+                uri?.let { Intent().setData(it) })
+        }
+    }
+
+    private class Fixture(private val target: Context) : Closeable {
+        private val root = Files.createTempDirectory(target.cacheDir.toPath(), "regular-catalog-route-").toFile()
+        private val files = File(root, "files").apply { check(mkdir()) }
+        private val cache = File(root, "cache").apply { check(mkdir()) }
+        private val preferences = Collections.synchronizedSet(mutableSetOf<String>())
+        private val owned = ArrayList<Uri>()
+        private val resolver = target.contentResolver
+        private val storage = contextFor(target)
+        private val nativeStore = NativeWorkStore(storage)
+
+        fun contextFor(base: Context): Context = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val scoped = root.name + "-" + name
+                preferences += scoped
+                return super.getSharedPreferences(scoped, mode)
+            }
+        }
+
+        fun createMedia(bytes: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-catalog-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }))
+            owned += uri
+            replace(uri, bytes)
+            return uri
+        }
+
+        fun replace(uri: Uri, bytes: ByteArray) {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+
+        fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        fun catalog(): RegularCatalog = runBlocking {
+            val result = RegularCatalogStore(storage).load()
+            (result as? RegularCatalogStore.Result.Ok)?.value?.catalog ?: error("Catalog read failed: " + result)
+        }
+
+        fun native(): NativeRegularState? = runBlocking {
+            val current = nativeStore.recover()
+            val catalog = (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
+            val ref = catalog.active?.ref ?: return@runBlocking null
+            when (val loaded = nativeStore.load(ref)) {
+                is NativeWorkResult.Ok -> loaded.value.state.regular
+                is NativeWorkResult.Failed -> {
+                    check(loaded.reason == NativeWorkFailure.STALE)
+                    null
+                }
+            }
+        }
+
+        override fun close() {
+            owned.forEach { resolver.delete(it, null, null) }
+            synchronized(preferences) { preferences.forEach { target.deleteSharedPreferences(it) } }
+            root.deleteRecursively()
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun png(depth: Int, seed: Int): ByteArray {
+        val compressed = ByteArrayOutputStream()
+        DataOutputStream(DeflaterOutputStream(compressed)).use { pixels ->
+            repeat(2) { y ->
+                pixels.writeByte(0)
+                repeat(3) { x ->
+                    repeat(3) { channel ->
+                        val value = seed + x * 11 + y * 19 + channel * 53
+                        if (depth == 8) pixels.writeByte(value) else pixels.writeShort(value * 257)
+                    }
+                }
+            }
+        }
+        val result = ByteArrayOutputStream()
+        DataOutputStream(result).use { writer ->
+            writer.write(byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10))
+            val header = ByteArrayOutputStream()
+            DataOutputStream(header).use {
+                it.writeInt(3)
+                it.writeInt(2)
+                it.write(byteArrayOf(depth.toByte(), 2, 0, 0, 0))
+            }
+            chunk(writer, "IHDR", header.toByteArray())
+            chunk(writer, "IDAT", compressed.toByteArray())
+            chunk(writer, "IEND", byteArrayOf())
+        }
+        return result.toByteArray()
+    }
+
+    private fun chunk(writer: DataOutputStream, tag: String, data: ByteArray) {
+        val bytes = tag.toByteArray(Charsets.US_ASCII)
+        writer.writeInt(data.size)
+        writer.write(bytes)
+        writer.write(data)
+        writer.writeInt(CRC32().apply { update(bytes); update(data) }.value.toInt())
+    }
+}
