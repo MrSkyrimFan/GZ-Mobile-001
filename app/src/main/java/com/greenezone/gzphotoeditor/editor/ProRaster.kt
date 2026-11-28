@@ -161,9 +161,29 @@ object ProRaster {
         override fun close() = images.close()
     }
 
-    private class PreparedImages(layerCount: Int) : AutoCloseable {
-        // Budget before decoding as well as when keeping the actual allocations.
-        val pixelsPerSource = MAX_BRUSH_SOURCE_BYTES / 4L / layerCount.coerceAtLeast(1)
+    /** Only coverage changes during a stroke; cooked image layers remain owned by this renderer. */
+    internal class MaskStrokePreview(
+        private val context: Context,
+        private val document: ProDocument,
+        private val selectedLayer: Int,
+        private val width: Int,
+        private val height: Int
+    ) : AutoCloseable {
+        private val images = PreparedImages(0, boundDecode = false)
+
+        fun render(layer: ProLayer, inspection: MaskInspection?, cancel: () -> Unit): Bitmap =
+            renderComposition(document, width, height, preview = true, cancel = cancel,
+                images = images, draftLayer = selectedLayer, draftImage = layer, inspection = inspection) { item, edge, pixels ->
+                decodeSource(context.contentResolver, item, edge, pixels, context, cancel)
+            }
+
+        override fun close() = images.close()
+    }
+
+    private class PreparedImages(layerCount: Int, boundDecode: Boolean = true) : AutoCloseable {
+        // Source-paint previews can use a smaller decode budget. Mask strokes must retain
+        // the exact geometry of the ordinary preview; only keeping decoded pixels is optional.
+        val pixelsPerSource = if (boundDecode) MAX_BRUSH_SOURCE_BYTES / 4L / layerCount.coerceAtLeast(1) else null
         private val retained = mutableMapOf<Int, PreparedImage>()
         private var bytes = 0L
 
@@ -296,6 +316,7 @@ object ProRaster {
         images: PreparedImages? = null,
         draftLayer: Int = -1,
         draftStroke: InkStroke? = null,
+        draftImage: ProLayer? = null,
         inspection: MaskInspection? = null,
         loader: (ProLayer, Int, Long) -> Bitmap
     ): Bitmap {
@@ -315,9 +336,12 @@ object ProRaster {
                 if (onlyMask && !inspectThis) continue
                 val drawable = committed.visible && committed.opacity > 0f
                 if (!drawable && !inspectThis) continue
-                val layer = if (index == draftLayer && draftStroke != null &&
-                    committed.kind == ProLayerKind.DRAWING) committed.withBrushStroke(draftStroke)
-                else committed
+                val layer = when {
+                    index != draftLayer -> committed
+                    draftImage != null -> draftImage
+                    draftStroke != null && committed.kind == ProLayerKind.DRAWING -> committed.withBrushStroke(draftStroke)
+                    else -> committed
+                }
                 if (layer.kind != ProLayerKind.IMAGE) {
                     if (layer.kind == ProLayerKind.ADJUSTMENT) {
                         renderAdjustment(output, canvas, layer, cancel)

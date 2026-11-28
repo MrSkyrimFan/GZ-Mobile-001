@@ -1654,8 +1654,9 @@ internal fun ProWorkspaceScreenContent(
     }
     val visibleLayerEdit = layerEditDraft?.takeIf { ownsLayerEdit(it.owner) && it.layer != it.owner.layer }
     val panelLayer = visibleLayerEdit?.layer ?: active
-    val renderDocument = remember(document, visibleLayerEdit) {
-        visibleLayerEdit?.let { withEditedLayer(it.owner, it.layer) } ?: document
+    val ordinaryLayerEdit = visibleLayerEdit?.takeUnless { maskStroke?.owner === it.owner }
+    val renderDocument = remember(document, ordinaryLayerEdit) {
+        ordinaryLayerEdit?.let { withEditedLayer(it.owner, it.layer) } ?: document
     }
     val pristine = remember(renderDocument) {
         renderDocument.layers.none { layer ->
@@ -1682,8 +1683,8 @@ internal fun ProWorkspaceScreenContent(
         } else "Source for image layer " + (missing.position + 1) + " is unavailable."
     }
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
-        visibleLayerEdit, maskInspection) {
-        val draft = visibleLayerEdit
+        ordinaryLayerEdit, maskInspection) {
+        val draft = ordinaryLayerEdit
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
             layerEditFrame = null
@@ -1723,6 +1724,47 @@ internal fun ProWorkspaceScreenContent(
         } catch (failure: Exception) {
             notice = "Preview failed: " + (failure.message ?: "unknown problem")
         } finally { rendering = false }
+    }
+    val maskPreviewLayer = selected.takeIf {
+        section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK && active?.paintedMask?.enabled == true
+    }
+    LaunchedEffect(maskPreviewLayer, document, artboardSize, maskInspection) {
+        val index = maskPreviewLayer ?: return@LaunchedEffect
+        val (width, height) = artboardSize
+        val renderer = ProRaster.MaskStrokePreview(context, document, index, width, height)
+        try {
+            snapshotFlow {
+                layerEditDraft?.takeIf { maskStroke?.owner === it.owner }
+            }.conflate().collect { draft ->
+                if (draft == null || !ownsLayerEdit(draft.owner)) return@collect
+                try {
+                    val bitmap = withContext(Dispatchers.Default) {
+                        val job = currentCoroutineContext()
+                        val image = renderer.render(draft.layer, maskInspection) { job.ensureActive() }
+                        try { job.ensureActive(); image }
+                        catch (cancelled: CancellationException) { image.recycle(); throw cancelled }
+                    }
+                    if (maskStroke?.owner === draft.owner && ownsLayerEdit(draft.owner)) {
+                        layerEditFrame = ProLayerEditFrame(draft, bitmap)
+                        delay(16L)
+                    } else bitmap.recycle()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (missing: ProRaster.MissingLayer) {
+                    if (ownsLayerEdit(draft.owner)) reportMissingSource(missing)
+                } catch (_: OutOfMemoryError) {
+                    if (ownsLayerEdit(draft.owner)) {
+                        finishMaskStroke(cancel = true)
+                        notice = "There is not enough memory to preview this stroke."
+                    }
+                } catch (failure: Exception) {
+                    if (ownsLayerEdit(draft.owner)) {
+                        finishMaskStroke(cancel = true)
+                        notice = failure.message ?: "The mask preview could not be updated."
+                    }
+                }
+            }
+        } finally { renderer.close() }
     }
     val brushLayer = selected.takeIf {
         !showingFinishedOutput && section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
@@ -1871,7 +1913,10 @@ internal fun ProWorkspaceScreenContent(
                             Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 11.sp,
                                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
                         } else {
-                            val draftFrame = layerEditFrame?.takeIf { it.draft === visibleLayerEdit }
+                            val draftFrame = layerEditFrame?.takeIf {
+                                it.draft === visibleLayerEdit ||
+                                    (it.draft.owner === maskStroke?.owner && it.draft.owner === visibleLayerEdit?.owner)
+                            }
                             val bitmap = draftFrame?.bitmap ?: if (pristine && !showingFinishedOutput &&
                                 maskInspection == null) null else preview
                             val live = brushFrame?.takeIf {
