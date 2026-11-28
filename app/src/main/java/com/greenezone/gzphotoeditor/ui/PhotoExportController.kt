@@ -54,6 +54,7 @@ import java.io.IOException
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
+private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
     background = ExportBackground.TRANSPARENT
@@ -93,6 +94,7 @@ internal data class PhotoExportRequest(
             put("precisionSchema", when {
                 tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
+                precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 else -> PRECISION_SCHEMA
             })
             if (tiffColorSpace != null) {
@@ -136,6 +138,7 @@ internal data class PhotoExportRequest(
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
+                TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 TIFF_PRECISION_SCHEMA -> RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
             }

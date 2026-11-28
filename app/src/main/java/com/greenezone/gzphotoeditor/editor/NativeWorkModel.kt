@@ -16,7 +16,7 @@ data class ProLinkedFinishRef(
 
 internal enum class NativeWorkMode { REGULAR, PRO }
 
-internal enum class RegularPrecisionFormat { PNG16, DNG }
+internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16 }
 
 internal data class NativeWorkRef(val id: String, val revision: Long)
 
@@ -48,7 +48,7 @@ internal data class NativeRegularState(
 ) {
     init {
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
-            "A DNG native state requires a verified precision source."
+            "A typed native state requires a verified precision source."
         }
     }
 }

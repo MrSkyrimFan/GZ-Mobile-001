@@ -159,7 +159,7 @@ private data class PhotoReplacement(
     val precisionFormat: RegularPrecisionFormat? = null
 )
 
-private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, OPEN_PROJECT, REPLACE_PHOTO }
+private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, OPEN_PROJECT, REPLACE_PHOTO }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
     val kind: PhotoDepartureKind,
@@ -487,17 +487,21 @@ fun PhotoEditorScreen(
                 if (request == loadingToken) notice = "There is not enough memory to open this photo."
             } catch (error: Exception) {
                 if (request == loadingToken && (!restoringExport || !exporting)) {
-                    notice = if (precisionFormat == RegularPrecisionFormat.DNG && expectedPrecision == null &&
-                        unownedPhoto == null) {
-                        "This DNG is unsupported or unreadable. Your current work is unchanged."
-                    } else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
+                    val sourceName = if (expectedPrecision == null && unownedPhoto == null) when (precisionFormat) {
+                        RegularPrecisionFormat.DNG -> "DNG"
+                        RegularPrecisionFormat.TIFF16 -> "TIFF"
+                        else -> null
+                    } else null
+                    notice = if (sourceName != null) "This $sourceName is unsupported or unreadable. Your current work is unchanged."
+                    else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
                 }
             } finally {
                 unownedPhoto?.discard()
                 if (request == loadingToken) {
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
-                            PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
+                            PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -1718,7 +1722,7 @@ fun PhotoEditorScreen(
                 retainRegularOnDeparture(pending) { workspaceNavigation = workspaceNavigation.open(target) }
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
-            PhotoDepartureKind.PICK_DNG -> photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -2000,16 +2004,20 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_PHOTO -> null
                     PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
                     PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
+                    PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
                 photoPickerToken = null
                 if (uri == null) cancelDeparture()
                 else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
             }
-            if (kind == PhotoDepartureKind.PICK_DNG) {
+            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
-                    picker.launch(arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream"))
+                    val mimeTypes = if (kind == PhotoDepartureKind.PICK_DNG) {
+                        arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+                    } else arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    picker.launch(mimeTypes)
                 }
             } else {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), ::accept)
@@ -2462,6 +2470,9 @@ fun PhotoEditorScreen(
                             })
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
                                 requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
+                            })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
+                                requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                             })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,

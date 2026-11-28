@@ -29,6 +29,7 @@ internal sealed interface RegularDevelopSource {
         ): RegularDevelopSource = when (format) {
             RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
         }
     }
 }
@@ -56,25 +57,8 @@ internal class RegularPrecisionSource private constructor(
         hasAlpha = frame.info.hasAlpha, exposureEv = exposureEv, cancelCheck = cancelCheck
     ) { y, row ->
         frame.writeLinearSrgbRow(y, row, cancelCheck)
-        if (colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
-            convertRowToDisplayP3(row, if (frame.info.hasAlpha) 4 else 3, cancelCheck)
-        }
-    }
-
-    private fun convertRowToDisplayP3(row: FloatArray, channels: Int, cancelCheck: () -> Unit) {
-        // W3C CSS Color 4: linear sRGB to D65 XYZ, then D65 XYZ to linear Display P3.
-        for (x in 0 until row.size / channels) {
-            if (x % 64 == 0) cancelCheck()
-            val offset = x * channels
-            val red = row[offset].toDouble()
-            val green = row[offset + 1].toDouble()
-            val blue = row[offset + 2].toDouble()
-            row[offset] = (.8224619687143624 * red + .1775380312856379 * green).toFloat()
-            row[offset + 1] = (.03319419885096157 * red + .9668058011490381 * green).toFloat()
-            row[offset + 2] = (.01708263072112004 * red + .0723974406639635 * green +
-                .9105199286149166 * blue).toFloat()
-        }
-        cancelCheck()
+        convertLinearWorkingRgbRow(row, if (frame.info.hasAlpha) 4 else 3,
+            PrecisionTiff16.ColorSpace.SRGB, colorSpace, cancelCheck)
     }
 
     data class Identity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
