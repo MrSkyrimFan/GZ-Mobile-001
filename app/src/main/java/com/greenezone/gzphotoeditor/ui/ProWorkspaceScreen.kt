@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.*
@@ -2085,25 +2087,7 @@ internal fun ProWorkspaceScreenContent(
                     if (chrome) {
                         if (hasWork && expanded) {
                             key(section, showLayerProperties, showAdd) {
-                                Column(Modifier.fillMaxWidth()
-                                    .layout { measurable, constraints ->
-                                        val deckConstraints = if (constraints.hasBoundedHeight) {
-                                            val availableHeight = constraints.maxHeight
-                                            val actionHeight = 48.dp.roundToPx()
-                                            val canvasHeight = (availableHeight - actionHeight)
-                                                .coerceIn(1, 32.dp.roundToPx())
-                                            val deckHeight = maxOf(56.dp.roundToPx(), (availableHeight * .67f).toInt())
-                                                .coerceAtMost(availableHeight - canvasHeight)
-                                                .coerceAtLeast(constraints.minHeight)
-                                            constraints.copy(maxHeight = deckHeight)
-                                        } else constraints
-                                        val deck = measurable.measure(deckConstraints)
-                                        layout(deck.width, deck.height) { deck.placeRelative(0, 0) }
-                                    }
-                                    .heightIn(max = panelHeight)
-                                    .background(EditorSurface).testTag("pro-active-deck")
-                                    .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ProActiveToolDeck(panelHeight) {
                                     if (section == ProSection.LAYERS) {
                                         if (showAdd) {
                                             Text("Add a layer", color = EditorWhite,
@@ -2472,9 +2456,13 @@ internal fun ProWorkspaceScreenContent(
                                                     }
                                                 }
                                             },
-                                            onView = { view -> if (ownsDocumentDeck()) maskView = view },
+                                            onView = { view ->
+                                                if (ownsDocumentDeck() && maskTarget == ProEditableMaskTarget.MASK) {
+                                                    maskView = view
+                                                }
+                                            },
                                             onBrush = { brush ->
-                                                if (ownsDocumentDeck()) {
+                                                if (ownsDocumentDeck() && maskTarget == ProEditableMaskTarget.MASK) {
                                                     if (maskStroke != null) finishMaskStroke(cancel = true)
                                                     maskBrush = brush
                                                 }
@@ -2825,4 +2813,28 @@ internal fun ProWorkspaceScreenContent(
         )
     }
     if (showHelp) ProHelpDialog(onDismiss = { showHelp = false })
+}
+
+// A separate composable keeps the editor's tool content out of the main Compose method.
+@Composable
+private fun ProActiveToolDeck(panelHeight: Dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth()
+        .layout { measurable, constraints ->
+            val deckConstraints = if (constraints.hasBoundedHeight) {
+                val availableHeight = constraints.maxHeight
+                val actionHeight = 48.dp.roundToPx()
+                val canvasHeight = (availableHeight - actionHeight)
+                    .coerceIn(1, 32.dp.roundToPx())
+                val deckHeight = maxOf(56.dp.roundToPx(), (availableHeight * .67f).toInt())
+                    .coerceAtMost(availableHeight - canvasHeight)
+                    .coerceAtLeast(constraints.minHeight)
+                constraints.copy(maxHeight = deckHeight)
+            } else constraints
+            val deck = measurable.measure(deckConstraints)
+            layout(deck.width, deck.height) { deck.placeRelative(0, 0) }
+        }
+        .heightIn(max = panelHeight)
+        .background(EditorSurface).testTag("pro-active-deck")
+        .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
 }
