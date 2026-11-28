@@ -25,8 +25,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkRef
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -41,8 +43,10 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -187,7 +191,77 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
-    private fun mount(host: ActivityScenario<MainActivity>, fixture: Fixture, pickers: PickerResults) {
+    @Test fun lateCatalogRevisionCannotPublishThroughAHeldNativeOpen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val currentSource = fixture.createMedia(png(8, 32))
+            val catalogSource = fixture.createMedia(png(8, 65))
+            val pickers = PickerResults()
+            val armed = AtomicBoolean(false)
+            val reached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers) {
+                    if (armed.compareAndSet(true, false)) {
+                        reached.complete(Unit)
+                        release.await()
+                    }
+                }
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, currentSource)
+                val initial = awaitNative(fixture) { it.uri == currentSource }
+                tap("Golden")
+                val dirty = awaitNative(fixture) { it.ownerId == initial.ownerId && it.document != initial.document }
+                val priorRoot = requireNotNull(fixture.nativeRef())
+
+                openCatalog()
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, catalogSource)
+                awaitText("Photo added to the catalog.")
+                val target = fixture.catalog().query().single()
+                select(target.id)
+                armed.set(true)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+
+                val changedRecipe = EditDocument(grade = Grade(exposure = .75f))
+                try {
+                    compose.waitUntil(15_000) { reached.isCompleted }
+                    fixture.changeCatalog {
+                        it.edit(target.id, target.version, UUID.randomUUID(), changedRecipe)
+                    }
+                    assertEquals(dirty, fixture.native())
+                    assertEquals(priorRoot, fixture.nativeRef())
+                } finally {
+                    release.complete(Unit)
+                }
+
+                awaitText("This catalog item changed or could not be verified. Your photo is unchanged.")
+                compose.onNodeWithTag(Tags.PANEL).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(target.id)).assertIsSelected()
+                assertEquals(dirty, fixture.native())
+                assertEquals(priorRoot, fixture.nativeRef())
+                assertEquals(changedRecipe, fixture.catalog().item(target.id)?.head?.document())
+
+                // The refreshed selection remains openable with its new exact revision.
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                val opened = awaitNative(fixture) { it.ownerId != dirty.ownerId && it.uri == catalogSource }
+                assertEquals(changedRecipe, opened.document)
+                assertEquals("regular-catalog:" + target.sourceAssetId, opened.sourceId)
+            }
+        }
+    }
+
+    private fun mount(
+        host: ActivityScenario<MainActivity>,
+        fixture: Fixture,
+        pickers: PickerResults,
+        beforeNativeOpenPublication: suspend () -> Unit = {}
+    ) {
         host.onActivity { activity ->
             val storage = fixture.contextFor(activity)
             activity.setContent {
@@ -196,7 +270,10 @@ class AndroidRegularCatalogRouteTest {
                     LocalActivityResultRegistryOwner provides pickers
                 ) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
-                        PhotoEditorScreen(recoverStandaloneRegular = true)
+                        PhotoEditorScreen(
+                            recoverStandaloneRegular = true,
+                            beforeNativeOpenPublication = beforeNativeOpenPublication
+                        )
                     }
                 }
             }
@@ -315,9 +392,24 @@ class AndroidRegularCatalogRouteTest {
 
         fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
-        fun catalog(): RegularCatalog = runBlocking {
+        fun catalog(): RegularCatalog = runBlocking { catalogSnapshot().catalog }
+
+        fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = runBlocking {
+            val current = catalogSnapshot()
+            val next = change(current.catalog) as RegularCatalog.Update.Accepted
+            val result = RegularCatalogStore(storage).commit(current.identity, next.catalog)
+            check(result is RegularCatalogStore.Result.Ok) { "Catalog CAS failed: " + result }
+        }
+
+        private suspend fun catalogSnapshot(): RegularCatalogStore.Snapshot {
             val result = RegularCatalogStore(storage).load()
-            (result as? RegularCatalogStore.Result.Ok)?.value?.catalog ?: error("Catalog read failed: " + result)
+            return (result as? RegularCatalogStore.Result.Ok)?.value ?: error("Catalog read failed: " + result)
+        }
+
+        fun nativeRef(): NativeWorkRef? = runBlocking {
+            val current = nativeStore.recover()
+            val catalog = (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
+            catalog.active?.ref
         }
 
         fun native(): NativeRegularState? = runBlocking {

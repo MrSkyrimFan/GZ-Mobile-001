@@ -1251,17 +1251,6 @@ fun PhotoEditorScreen(
             catalogSource = catalogOpen?.source,
             onCatalogFailure = { catalogStatus = it },
             publish = publication@{ photo, loadIsCurrent, install ->
-                if (catalogOpen != null) {
-                    val latest = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
-                    if (!loadIsCurrent() || !ownsDeparture()) return@publication
-                    if (latest == null || !catalogOpen.target.matches(latest.catalog.item(catalogOpen.target.itemId)) ||
-                        latest.catalog.sourceAsset(catalogOpen.source.id) != catalogOpen.source) {
-                        if (latest != null) catalogSnapshot = latest
-                        reportOpenFailure("This catalog item changed or could not be verified. Your photo is unchanged.")
-                        return@publication
-                    }
-                    catalogSnapshot = latest
-                }
                 val regular = NativeRegularState(
                     ownerId = owner,
                     sourceId = catalogOpen?.let { CATALOG_SOURCE_PREFIX + it.source.id } ?: owner,
@@ -1289,17 +1278,38 @@ fun PhotoEditorScreen(
                     beforeNativeOpenPublication()
                     fun stillOwned() = loadIsCurrent() && ownsDeparture() &&
                         workspaceNavigation.current == WorkspaceMode.PHOTO
-                    val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
-                        write = { catalog ->
-                            if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
-                                NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
-                            else nativeStore.acknowledge(catalog.revision, staged)
-                        },
-                        onCommitted = { catalog ->
-                            nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
-                            install()
-                        })
-                    if (failed != null && stillOwned()) reportOpenFailure(nativeWorkMessage(failed))
+                    suspend fun commitOpen() {
+                        val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
+                            write = { catalog ->
+                                if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
+                                    NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
+                                else nativeStore.acknowledge(catalog.revision, staged)
+                            },
+                            onCommitted = { catalog ->
+                                nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
+                                install()
+                            })
+                        if (failed != null && stillOwned()) reportOpenFailure(nativeWorkMessage(failed))
+                    }
+                    if (catalogOpen == null) {
+                        commitOpen()
+                    } else {
+                        val changed = "This catalog item changed or could not be verified. Your photo is unchanged."
+                        // Acquire the catalog before the native writer. Keep this read authoritative
+                        // across the native CAS, including its suspending recovery/journal calls.
+                        val lease = regularCatalogStore.withVerifiedSnapshot { latest ->
+                            if (!stillOwned()) return@withVerifiedSnapshot
+                            catalogSnapshot = latest
+                            val target = catalogOpen.target
+                            if (!target.matches(latest.catalog.item(target.itemId)) ||
+                                latest.catalog.sourceAsset(catalogOpen.source.id) != catalogOpen.source) {
+                                reportOpenFailure(changed)
+                            } else {
+                                commitOpen()
+                            }
+                        }
+                        if (lease is RegularCatalogStore.Result.Failed && stillOwned()) reportOpenFailure(changed)
+                    }
                 } finally {
                     withContext(NonCancellable) { nativeStore.release(staged) }
                 }
@@ -1351,7 +1361,13 @@ fun PhotoEditorScreen(
                     }
                     is RegularCatalog.Update.Accepted -> {
                         if (update.catalog === expected.catalog) {
-                            catalogStatus = success
+                            val latest = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
+                            catalogSnapshot = latest
+                            catalogStatus = when {
+                                latest == null -> "Could not verify the current catalog."
+                                latest.identity == expected.identity -> success
+                                else -> "The catalog changed. Check the refreshed entries before trying again."
+                            }
                             return@launch
                         }
                         when (val committed = regularCatalogStore.commit(expected.identity, update.catalog)) {
