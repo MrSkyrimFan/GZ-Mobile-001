@@ -94,8 +94,8 @@ class AndroidProInlineDockTest {
         screenshot("pro-inline-layers.png")
         rule.openProTool("Blend")
         rule.onAllNodesWithTag("pro-layer-opacity").assertCountEquals(1)
-        rule.onNode(hasText("Upper adjustment", substring = true) and
-            hasAnyAncestor(hasTestTag("pro-active-deck"))).assertExists()
+        rule.onNodeWithTag("pro-layer-properties-target")
+            .assertTextEquals("Upper adjustment")
         screenshot("pro-layer-properties.png")
         rule.openProTool("Canvas")
         rule.onNodeWithTag("pro-tool-canvas").assertIsSelected()
@@ -205,12 +205,15 @@ class AndroidProInlineDockTest {
         row.assertIsDisplayed().performTouchInput { click(center) }
         row.assertIsSelected()
         rule.openProTool("Canvas")
-        rule.onNodeWithTag("pro-tool-canvas").assertIsSelected()
+        val canvasTool = rule.onNodeWithTag("pro-tool-canvas")
+        canvasTool.assertIsSelected().assertIsDisplayed()
+        assertTrue(canvasTool.fetchSemanticsNode().boundsInWindow.height + 1 >= 48 * density)
         rule.onNodeWithText("Black", substring = false).performScrollTo()
             .assertIsDisplayed().performTouchInput { click(center) }
         assertEquals(ProBackground.BLACK, rule.runOnIdle { document.value.background })
         assertEquals(1, rule.runOnIdle { session.value.history.undo.size })
-        assertEquals(start, tools.fetchSemanticsNode().boundsInWindow)
         screenshot("pro-inline-landscape-large-text.png")
+        assertTrue(start.height + 1 >= 48 * density)
+        assertEquals(start, tools.fetchSemanticsNode().boundsInWindow)
     }
 }
