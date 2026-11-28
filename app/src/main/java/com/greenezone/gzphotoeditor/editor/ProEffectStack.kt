@@ -1,0 +1,215 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.graphics.Bitmap
+import java.util.Collections
+import java.util.UUID
+
+enum class ProEffectScope {
+    LAYER_CONTENT, GROUP_OUTPUT, ADJUSTMENT_LAYER
+}
+
+/** Stable identity of the content this stack filters. A layer index is never authority. */
+data class ProEffectOwner(val scope: ProEffectScope, val id: String) {
+    init {
+        require(validEffectId(id))
+    }
+}
+
+/**
+ * Settings for one independently editable point effect. Amount uses the original pixel
+ * style's controls. Strength is separate from those controls and from layer opacity.
+ */
+data class ProEffectInstance(
+    val id: String,
+    val kind: ProPixelEffect,
+    val amount: Float = .5f,
+    val strength: Int = 255,
+    val enabled: Boolean = true,
+    val maskId: String? = null
+) {
+    init {
+        require(validEffectId(id) && kind != ProPixelEffect.NONE)
+        require(amount in 0f..1f && strength in 0..255)
+        require(maskId == null || (maskId != id && validEffectId(maskId)))
+    }
+}
+
+/** Applicative order is first to last. Operations preserve existing instance IDs. */
+class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance> = emptyList()) {
+    init {
+        require(effects.size <= MAX_EFFECTS)
+        val ids = effects.flatMap { listOfNotNull(it.id, it.maskId) }
+        require(ids.size == ids.toSet().size)
+    }
+
+    val effects: List<ProEffectInstance> = Collections.unmodifiableList(ArrayList(effects))
+
+    fun append(effect: ProEffectInstance): ProEffectStack? {
+        if (effects.size == MAX_EFFECTS || !available(effect)) return null
+        return ProEffectStack(owner, effects + effect)
+    }
+
+    /** Revises the identified instance while keeping its effect kind and position. */
+    fun replace(effect: ProEffectInstance): ProEffectStack? {
+        val index = effects.indexOfFirst { it.id == effect.id }
+        if (index < 0 || effects[index].kind != effect.kind || !available(effect, effect.id)) return null
+        if (effects[index] == effect) return this
+        val next = effects.toMutableList()
+        next[index] = effect
+        return ProEffectStack(owner, next)
+    }
+
+    fun remove(id: String): ProEffectStack? {
+        if (effects.none { it.id == id }) return null
+        return ProEffectStack(owner, effects.filterNot { it.id == id })
+    }
+
+    /** Move before an identified peer. A null peer moves the instance to the end. */
+    fun moveBefore(id: String, peerId: String?): ProEffectStack? {
+        val current = effects.singleOrNull { it.id == id } ?: return null
+        if (id == peerId) return this
+        val next = effects.filterNot { it.id == id }.toMutableList()
+        val index = if (peerId == null) next.size else next.indexOfFirst { it.id == peerId }
+        if (index < 0) return null
+        next.add(index, current)
+        if (next == effects) return this
+        return ProEffectStack(owner, next)
+    }
+
+    fun samplerFor(expectedOwner: ProEffectOwner): ProEffectStackSampler? =
+        if (expectedOwner == owner) ProEffectStackSampler(this) else null
+
+    private fun available(effect: ProEffectInstance, replacingId: String? = null): Boolean =
+        effects.none { prior ->
+            prior.id != replacingId && (effect.id == prior.id || effect.id == prior.maskId ||
+                (effect.maskId != null && (effect.maskId == prior.id || effect.maskId == prior.maskId)))
+        }
+
+    override fun equals(other: Any?): Boolean = other is ProEffectStack && owner == other.owner && effects == other.effects
+    override fun hashCode(): Int = 31 * owner.hashCode() + effects.hashCode()
+
+    companion object {
+        const val MAX_EFFECTS = 16
+    }
+}
+
+/** Absolute coordinates of a bounded tile in the owning compositor's output frame. */
+data class ProEffectTile(val left: Int, val top: Int, val width: Int, val height: Int) {
+    init {
+        require(left >= 0 && top >= 0 && width > 0 && height > 0)
+        require(left <= Int.MAX_VALUE - width && top <= Int.MAX_VALUE - height)
+        require(width.toLong() * height <= MAX_PIXELS)
+    }
+
+    val pixelCount: Int get() = width * height
+
+    companion object {
+        const val MAX_PIXELS = 16_384
+    }
+}
+
+/** Resolves this exact instance's mask in global tile coordinates into straight 0–255 coverage. */
+fun interface ProEffectMaskReader {
+    fun read(
+        owner: ProEffectOwner,
+        effectId: String,
+        maskId: String,
+        tile: ProEffectTile,
+        coverage: IntArray
+    ): Boolean
+}
+
+/**
+ * Opaque scratch lets the unchanged legacy raster apply its exact RGB operators without
+ * repeated premultiplied quantization on translucent pixels. The result keeps input alpha.
+ * Only point effects are admitted here. They use no neighboring pixels or tile halos.
+ */
+class ProEffectStackSampler internal constructor(private val stack: ProEffectStack) {
+    private val active = stack.effects.filter { it.enabled && it.strength != 0 }
+    private var working = IntArray(0)
+    private var colors = IntArray(0)
+    private var coverage = IntArray(0)
+
+    /**
+     * Writes only the tile prefix of output. The two arrays may alias. A missing or
+     * malformed mask returns false, and cancellation propagates. Both leave output intact.
+     * Every active effect reads the preceding result in straight encoded sRGB.
+     */
+    fun fill(
+        tile: ProEffectTile,
+        original: IntArray,
+        output: IntArray,
+        masks: ProEffectMaskReader? = null,
+        checkActive: () -> Unit = {}
+    ): Boolean {
+        val size = tile.pixelCount
+        require(original.size >= size && output.size >= size)
+        checkActive()
+        if (active.isEmpty()) {
+            original.copyInto(output, endIndex = size)
+            return true
+        }
+        if (working.size < size) {
+            working = IntArray(size)
+            colors = IntArray(size)
+        }
+        original.copyInto(working, endIndex = size)
+        var input: Bitmap? = null
+        try {
+            for (effect in active) {
+                checkActive()
+                val maskId = effect.maskId
+                if (maskId != null) {
+                    if (coverage.size != size) coverage = IntArray(size)
+                    coverage.fill(-1)
+                    if (masks?.read(stack.owner, effect.id, maskId, tile, coverage) != true) return false
+                    checkActive()
+                    if (coverage.any { it !in 0..255 }) return false
+                    if (coverage.all { it == 0 }) continue
+                }
+
+                val opaque = input ?: Bitmap.createBitmap(tile.width, tile.height, Bitmap.Config.ARGB_8888)
+                    .also { input = it }
+                for (i in 0 until size) colors[i] = working[i] or ALPHA_BITS
+                opaque.setPixels(colors, 0, tile.width, 0, 0, tile.width, tile.height)
+                val filtered = ProEffectRaster.render(opaque, effect.kind, effect.amount, checkActive)
+                try {
+                    filtered.getPixels(colors, 0, tile.width, 0, 0, tile.width, tile.height)
+                } finally {
+                    if (filtered !== opaque) filtered.recycle()
+                }
+                for (i in 0 until size) {
+                    if ((i and 1023) == 0) checkActive()
+                    val pixel = working[i]
+                    if ((pixel and ALPHA_BITS) == 0) continue
+                    val weight = effect.strength * (if (maskId == null) 255 else coverage[i])
+                    if (weight != 0) working[i] = mixEffectRgb(pixel, colors[i], weight)
+                }
+            }
+        } finally {
+            input?.recycle()
+        }
+        checkActive()
+        working.copyInto(output, endIndex = size)
+        return true
+    }
+}
+
+private const val ALPHA_BITS = -0x1000000
+private const val FULL_WEIGHT = 255 * 255
+
+private fun mixEffectRgb(original: Int, filtered: Int, weight: Int): Int {
+    if (weight == FULL_WEIGHT) return (original and ALPHA_BITS) or (filtered and 0xffffff)
+    fun channel(shift: Int): Int {
+        val from = (original ushr shift) and 255
+        val to = (filtered ushr shift) and 255
+        return (from * (FULL_WEIGHT - weight) + to * weight + FULL_WEIGHT / 2) / FULL_WEIGHT
+    }
+    return (original and ALPHA_BITS) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+}
+
+private fun validEffectId(value: String): Boolean {
+    if (value.length != 36) return false
+    val uuid = runCatching { UUID.fromString(value) }.getOrNull() ?: return false
+    return uuid.toString() == value && (uuid.mostSignificantBits != 0L || uuid.leastSignificantBits != 0L)
+}
