@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collect
@@ -1833,7 +1834,16 @@ internal fun ProWorkspaceScreenContent(
                     if (chrome) {
                         if (hasWork && expanded) {
                             key(section, showLayerProperties, showAdd) {
-                                Column(Modifier.fillMaxWidth().heightIn(max = panelHeight)
+                                Column(Modifier.fillMaxWidth()
+                                    .layout { measurable, constraints ->
+                                        val deckConstraints = if (constraints.hasBoundedHeight) {
+                                            constraints.copy(maxHeight = (constraints.maxHeight * .67f).toInt()
+                                                .coerceAtLeast(constraints.minHeight))
+                                        } else constraints
+                                        val deck = measurable.measure(deckConstraints)
+                                        layout(deck.width, deck.height) { deck.placeRelative(0, 0) }
+                                    }
+                                    .heightIn(max = panelHeight)
                                     .background(EditorSurface).testTag("pro-active-deck")
                                     .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {

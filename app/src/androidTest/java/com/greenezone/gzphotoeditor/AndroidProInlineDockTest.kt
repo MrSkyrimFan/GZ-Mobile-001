@@ -212,6 +212,10 @@ class AndroidProInlineDockTest {
             .assertIsDisplayed().performTouchInput { click(center) }
         assertEquals(ProBackground.BLACK, rule.runOnIdle { document.value.background })
         assertEquals(1, rule.runOnIdle { session.value.history.undo.size })
+        rule.onNodeWithTag("pro-canvas").assertIsDisplayed()
+        val toggle = rule.onNodeWithContentDescription("Collapse tools")
+        toggle.assertIsDisplayed()
+        assertTrue(toggle.fetchSemanticsNode().boundsInWindow.height + 1 >= 48 * density)
         screenshot("pro-inline-landscape-large-text.png")
         assertTrue(start.height + 1 >= 48 * density)
         assertEquals(start, tools.fetchSemanticsNode().boundsInWindow)
