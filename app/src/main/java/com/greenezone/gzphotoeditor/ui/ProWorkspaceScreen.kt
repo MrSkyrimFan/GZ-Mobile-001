@@ -621,19 +621,6 @@ internal fun ProWorkspaceScreenContent(
         return next != before && commit(target.original.withLayerTree(next))
     }
 
-    fun startGrouping() {
-        if (!ownsDocumentDeck() || grouping != null || document.layers.size < 2) return
-        cancelGesture()
-        val editable = if (document.layerTree != null) document else {
-            val identified = document.copy(layers = document.layers.map { layer ->
-                if (layer.layerId == null) layer.withNewLayerId() else layer
-            })
-            val tree = ProLayerTree(identified.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
-            identified.withLayerTree(tree)
-        }
-        grouping = ProHierarchySelection(document, editable)
-    }
-
     fun toggleGrouping(target: ProHierarchyTarget) {
         val before = grouping ?: return
         if (!ownsDocumentDeck() || before.original !== latestDocument ||
@@ -794,6 +781,19 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         selectionBeforeDrag = null
         return true
+    }
+
+    fun startGrouping() {
+        if (!ownsDocumentDeck() || grouping != null || document.layers.size < 2) return
+        cancelGesture()
+        val editable = if (document.layerTree != null) document else {
+            val identified = document.copy(layers = document.layers.map { layer ->
+                if (layer.layerId == null) layer.withNewLayerId() else layer
+            })
+            val tree = ProLayerTree(identified.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+            identified.withLayerTree(tree)
+        }
+        grouping = ProHierarchySelection(document, editable)
     }
 
     fun beginEditableMask(layer: ProLayer) {

@@ -431,70 +431,64 @@ object ProRaster {
         }
 
         val tree = document.layerTree
-        data class Contribution(val bitmap: Bitmap, val opacity: Float, val blend: ProBlend)
-        fun compositeContribution(canvas: Canvas, contribution: Contribution) {
-            canvas.drawBitmap(contribution.bitmap, 0f, 0f, Paint().apply {
-                alpha = (contribution.opacity * 255).roundToInt().coerceIn(0, 255)
-                blendMode = blend(contribution.blend)
-            })
-        }
         fun renderGroups(nodes: List<ProLayerNode>, destination: Bitmap) {
             val groupCanvas = Canvas(destination)
-            var base: Contribution? = null
-            try {
-                nodes.forEachIndexed { position, node ->
-                    cancel?.invoke()
-                    val leaf = node as? ProLayerNode.Layer
-                    val clipped = leaf?.clippingBase != null
-                    if (!clipped) {
-                        base?.bitmap?.recycle()
-                        base = null
-                    }
-                    val next = nodes.getOrNull(position + 1) as? ProLayerNode.Layer
-                    val captureBase = next?.clippingBase == node.id
-                    val index = if (leaf == null) -1 else document.indexOfLayerId(leaf.id)
-                    val layer = if (index < 0) null else document.layers[index]
-                    if (!clipped && !captureBase && node !is ProLayerNode.Group) {
-                        requireNotNull(layer)
-                        renderLayer(index, layer, destination, groupCanvas)
-                        return@forEachIndexed
-                    }
-                    require(layer?.kind != ProLayerKind.ADJUSTMENT) {
-                        "An adjustment layer cannot supply standalone clipping coverage."
-                    }
-                    val rendered = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    try {
-                        if (node is ProLayerNode.Group) renderGroups(node.children, rendered)
-                        else renderLayer(index, requireNotNull(layer), rendered, Canvas(rendered), isolate = true)
-                        if (clipped) {
-                            val mask = requireNotNull(base)
-                            Canvas(rendered).drawBitmap(mask.bitmap, 0f, 0f, Paint().apply {
-                                alpha = (mask.opacity * 255).roundToInt().coerceIn(0, 255)
-                                blendMode = BlendMode.DST_IN
-                            })
-                        }
-                        val opacity = if (node is ProLayerNode.Group) node.opacity else requireNotNull(layer).opacity
-                        val contribution = Contribution(rendered, opacity, layer?.blend ?: ProBlend.NORMAL)
-                        compositeContribution(groupCanvas, contribution)
-                        if (captureBase) {
-                            require(!clipped)
-                            base = contribution
-                        }
-                    } finally {
-                        if (base?.bitmap !== rendered) rendered.recycle()
-                    }
+            var position = 0
+            while (position < nodes.size) {
+                cancel?.invoke()
+                val node = nodes[position++]
+                val firstClip = nodes.getOrNull(position) as? ProLayerNode.Layer
+                val hasRun = firstClip?.clippingBase == node.id
+                val baseIndex = if (node is ProLayerNode.Layer) document.indexOfLayerId(node.id) else -1
+                val baseLayer = document.layers.getOrNull(baseIndex)
+                if (node is ProLayerNode.Layer && !hasRun) {
+                    renderLayer(baseIndex, requireNotNull(baseLayer), destination, groupCanvas)
+                    continue
                 }
-            } finally { base?.bitmap?.recycle() }
+                require(baseLayer?.kind != ProLayerKind.ADJUSTMENT) {
+                    "An adjustment layer cannot supply standalone clipping coverage."
+                }
+                val base = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    if (node is ProLayerNode.Group) renderGroups(node.children, base)
+                    else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
+                    while (true) {
+                        val clipped = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                        if (clipped.clippingBase != node.id) break
+                        position++
+                        val index = document.indexOfLayerId(clipped.id)
+                        val layer = document.layers[index]
+                        require(layer.kind != ProLayerKind.ADJUSTMENT) {
+                            "An adjustment layer cannot use a standalone clipping mask."
+                        }
+                        if (!layer.visible || layer.opacity == 0f) continue
+                        val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        try {
+                            renderLayer(index, layer, overlay, Canvas(overlay), isolate = true)
+                            renderClippedContribution(base, overlay, layer, cancel)
+                        } finally { overlay.recycle() }
+                    }
+                    val opacity = if (node is ProLayerNode.Group) node.opacity else requireNotNull(baseLayer).opacity
+                    groupCanvas.drawBitmap(base, 0f, 0f, Paint().apply {
+                        alpha = (opacity * 255).roundToInt()
+                        blendMode = blend(baseLayer?.blend ?: ProBlend.NORMAL)
+                    })
+                } finally { base.recycle() }
+            }
         }
 
         try {
             if (tree == null || onlyMask) {
                 document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
             } else {
-                fun depth(nodes: List<ProLayerNode>): Int = nodes.maxOfOrNull {
-                    if (it is ProLayerNode.Group) 1 + depth(it.children) else 0
-                } ?: 0
-                val scratchBytes = width.toLong() * height * 4 * (depth(tree.roots) + 2)
+                fun concurrentScratch(nodes: List<ProLayerNode>): Int =
+                    nodes.indices.maxOfOrNull { index ->
+                        val node = nodes[index]
+                        val nested = if (node is ProLayerNode.Group) 1 + concurrentScratch(node.children) else 0
+                        val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
+                        if (next?.clippingBase == node.id) maxOf(nested, 2) else nested
+                    } ?: 0
+                val scratchBytes = width.toLong() * height * 4 * concurrentScratch(tree.roots)
                 require(scratchBytes <= 32L * 1024 * 1024) {
                     "This group composition exceeds the current rendering budget."
                 }
@@ -507,6 +501,50 @@ object ProRaster {
         } catch (problem: Throwable) {
             output.recycle()
             throw problem
+        }
+    }
+
+    private fun renderClippedContribution(
+        base: Bitmap, overlay: Bitmap, layer: ProLayer, cancel: (() -> Unit)?
+    ) {
+        val onBase = Canvas(base)
+        val opacity = (layer.opacity * 255).roundToInt()
+        if (layer.blend == ProBlend.NORMAL) {
+            onBase.drawBitmap(overlay, 0f, 0f, Paint().apply {
+                alpha = opacity
+                blendMode = BlendMode.SRC_ATOP
+            })
+            return
+        }
+
+        // Apply the same Android blend kernels as ordinary layers on the base's
+        // straight color. Restore its original coverage after every bounded band.
+        val width = base.width
+        val rowsPerBand = minOf(base.height, maxOf(1, 16_384 / width))
+        val colors = IntArray(width * rowsPerBand)
+        val coverage = ByteArray(colors.size)
+        val paint = Paint().apply { alpha = opacity; blendMode = blend(layer.blend) }
+        for (top in 0 until base.height step rowsPerBand) {
+            cancel?.invoke()
+            val rows = minOf(rowsPerBand, base.height - top)
+            val cells = width * rows
+            base.getPixels(colors, 0, width, 0, top, width, rows)
+            for (index in 0 until cells) {
+                coverage[index] = (colors[index] ushr 24).toByte()
+                colors[index] = colors[index] or -0x1000000
+            }
+            base.setPixels(colors, 0, width, 0, top, width, rows)
+            val clip = onBase.save()
+            try {
+                onBase.clipRect(0, top, width, top + rows)
+                onBase.drawBitmap(overlay, 0f, 0f, paint)
+            } finally { onBase.restoreToCount(clip) }
+            base.getPixels(colors, 0, width, 0, top, width, rows)
+            for (index in 0 until cells) {
+                colors[index] = (colors[index] and 0x00FFFFFF) or
+                    ((coverage[index].toInt() and 255) shl 24)
+            }
+            base.setPixels(colors, 0, width, 0, top, width, rows)
         }
     }
 

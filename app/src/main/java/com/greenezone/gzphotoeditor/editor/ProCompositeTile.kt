@@ -24,9 +24,9 @@ internal class ProCompositeTile(val width: Int, val height: Int) {
         return samples.copyOfRange(index * 4, index * 4 + 4)
     }
 
-    internal fun sourceOver(
-        source: ProCompositeTile, opacity: Float, coverage: FloatArray?, clip: FloatArray?,
-        blend: ProTileBlend, checkActive: () -> Unit
+    internal fun composite(
+        source: ProCompositeTile, opacity: Float, coverage: FloatArray?,
+        blend: ProTileBlend, checkActive: () -> Unit, preserveCoverage: Boolean = false
     ) {
         require(source.width == width && source.height == height)
         require(opacity in 0f..1f && (coverage == null || coverage.size == size))
@@ -35,24 +35,23 @@ internal class ProCompositeTile(val width: Int, val height: Int) {
             val offset = index * 4
             val mask = coverage?.get(index) ?: 1f
             require(mask in 0f..1f)
-            val amount = opacity * mask * (clip?.get(index) ?: 1f)
+            val amount = opacity * mask
             val sourceAlpha = source.samples[offset + 3] * amount
             val destinationAlpha = samples[offset + 3]
             val remaining = 1f - sourceAlpha
             for (channel in 0..2) {
                 val top = source.samples[offset + channel] * amount
                 val bottom = samples[offset + channel]
-                samples[offset + channel] = when (blend) {
-                    ProTileBlend.NORMAL -> top + bottom * remaining
-                    ProTileBlend.MULTIPLY -> top * (1f - destinationAlpha) + bottom * remaining + top * bottom
+                val overlap = when (blend) {
+                    ProTileBlend.NORMAL -> top * destinationAlpha
+                    ProTileBlend.MULTIPLY -> top * bottom
                 }
+                samples[offset + channel] = bottom * remaining + overlap +
+                    if (preserveCoverage) 0f else top * (1f - destinationAlpha)
             }
-            samples[offset + 3] = sourceAlpha + destinationAlpha * remaining
+            if (!preserveCoverage) samples[offset + 3] = sourceAlpha + destinationAlpha * remaining
         }
     }
-
-    internal fun alpha(opacity: Float, coverage: FloatArray?): FloatArray =
-        FloatArray(size) { index -> samples[index * 4 + 3] * opacity * (coverage?.get(index) ?: 1f) }
 
     companion object { const val MAX_EDGE = 128 }
 }
@@ -65,7 +64,7 @@ internal data class ProTileStyle(
     val blend: ProTileBlend = ProTileBlend.NORMAL
 )
 
-/** Reference renderer for isolated groups. Each level retains only one clipping-base alpha tile. */
+/** Reference renderer for isolated groups and clipping runs that preserve base coverage. */
 internal object ProGroupTileCompositor {
     fun composite(
         tree: ProLayerTree,
@@ -76,19 +75,35 @@ internal object ProGroupTileCompositor {
     ): ProCompositeTile {
         val result = backdrop.copy()
         fun render(nodes: List<ProLayerNode>, destination: ProCompositeTile) {
-            var clippingBase: FloatArray? = null
-            nodes.forEach { node ->
+            var position = 0
+            while (position < nodes.size) {
                 checkActive()
+                val node = nodes[position++]
                 val contribution = ProCompositeTile(result.width, result.height)
-                when (node) {
-                    is ProLayerNode.Layer -> paint(node.id, contribution)
-                    is ProLayerNode.Group -> render(node.children, contribution)
+                val groupOpacity = when (node) {
+                    is ProLayerNode.Layer -> {
+                        paint(node.id, contribution)
+                        1f
+                    }
+                    is ProLayerNode.Group -> {
+                        render(node.children, contribution)
+                        node.opacity
+                    }
+                }
+                while (true) {
+                    val clipped = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                    if (clipped.clippingBase != node.id) break
+                    position++
+                    checkActive()
+                    val overlay = ProCompositeTile(result.width, result.height)
+                    paint(clipped.id, overlay)
+                    val settings = style(clipped.id)
+                    contribution.composite(overlay, settings.opacity, settings.coverage, settings.blend,
+                        checkActive, preserveCoverage = true)
                 }
                 val settings = style(node.id)
-                val isClipped = node is ProLayerNode.Layer && node.clippingBase != null
-                val clip = if (isClipped) requireNotNull(clippingBase) else null
-                destination.sourceOver(contribution, settings.opacity, settings.coverage, clip, settings.blend, checkActive)
-                if (!isClipped) clippingBase = contribution.alpha(settings.opacity, settings.coverage)
+                destination.composite(contribution, settings.opacity * groupOpacity, settings.coverage,
+                    settings.blend, checkActive)
             }
         }
         render(tree.roots, result)

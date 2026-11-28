@@ -51,10 +51,10 @@ class AndroidProGroupRasterTest {
         }
         try {
             val covered = output.getPixel(9, 16)
-            assertChannel(176, Color.alpha(covered))
-            // Red premultiplied 80, blue premultiplied 96, alpha 176.
-            assertChannel(116, Color.red(covered))
-            assertChannel(139, Color.blue(covered))
+            assertChannel(128, Color.alpha(covered))
+            // The clip changes color inside the unchanged 50% base coverage.
+            assertChannel(64, Color.red(covered))
+            assertChannel(191, Color.blue(covered))
             assertEquals(Color.TRANSPARENT, output.getPixel(24, 16))
         } finally { output.recycle() }
     }
@@ -70,8 +70,40 @@ class AndroidProGroupRasterTest {
             } else Color.GREEN
         }
         try {
-            assertChannel(192, Color.alpha(output.getPixel(16, 8)))
+            assertChannel(128, Color.alpha(output.getPixel(16, 8)))
+            assertChannel(255, Color.green(output.getPixel(16, 8)))
             assertEquals(Color.TRANSPARENT, output.getPixel(16, 24))
+        } finally { output.recycle() }
+    }
+
+    @Test fun aClippingRunUsesEachLayerBlendWithinTheUnchangedBaseOnEveryBand() {
+        val layers = listOf(layer(1), layer(2, opacity = .5f), layer(3, opacity = .5f).copy(
+            blend = com.greenezone.gzphotoeditor.editor.ProBlend.MULTIPLY))
+        val tree = ProLayerTree(listOf(ProLayerNode.Layer(id(1)),
+            ProLayerNode.Layer(id(2), clippingBase = id(1)), ProLayerNode.Layer(id(3), clippingBase = id(1))))
+        val width = 128
+        val height = 288
+        val size = ProPixelSize(width, height)
+        val scaled = layers.map { it.copy(sourceSize = size) }
+        val output = ProRaster.renderWithLoader(document(scaled).copy(canvasSize = size).withLayerTree(tree),
+            width, height, preview = true) { photo, _, _ ->
+            Bitmap.createBitmap(IntArray(width * height) { pixel ->
+                when (photo.layerId) {
+                    id(1) -> if (pixel % width < 64) Color.argb(128, 204, 102, 0) else Color.TRANSPARENT
+                    id(2) -> Color.CYAN
+                    else -> Color.rgb(255, 255, 51)
+                }
+            }, width, height, Bitmap.Config.ARGB_8888)
+        }
+        try {
+            for (y in 0 until height) {
+                val sample = output.getPixel(35, y)
+                assertChannel(128, Color.alpha(sample))
+                assertChannel(102, Color.red(sample))
+                assertChannel(179, Color.green(sample))
+                assertChannel(77, Color.blue(sample))
+                assertEquals(Color.TRANSPARENT, output.getPixel(96, y))
+            }
         } finally { output.recycle() }
     }
 
