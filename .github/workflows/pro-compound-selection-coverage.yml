@@ -1,0 +1,39 @@
+name: Pro compound selection reference and seam checks
+on:
+  push:
+    branches: ["diag/pro-compound-projected-edges"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact Pro compound selection candidate
+        run: |
+          mkdir -p selection-provenance
+          git rev-parse HEAD | tee selection-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee selection-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee selection-provenance/application-tree.txt
+          grep -Fx 'c8a6d0812b349dfdf2559105861bd258949a13f5' selection-provenance/application-commit.txt
+          grep -Fx '2bf799f9cd3f2c69c0c6f9a0633e8d09bc988c96' selection-provenance/application-tree.txt
+      - name: Run independent projected coverage fixtures
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*ProCompoundSelectionTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pro-compound-selection-coverage
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            selection-provenance/
+          if-no-files-found: error
