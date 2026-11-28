@@ -33,7 +33,7 @@ The table below records the original intake. Its shape/source/duplicate-opacity 
 | Source findings | Shape creation selects STYLE; movement handles only MOVE; new-shape bounds are not drawn in STYLE. Pro nests its photo source action. Layer opacity is duplicated in Transform and Blend. Sixteen blend enum values each select a rule on a layer. |
 | Engineering decisions in this blueprint | Direct creation actions in one Options surface; selected-object manipulation contract; one canonical layer-properties editor; separate layer/effect instances for independent contributions; the finite PRO-01 slice followed by substantive Pro development. These are reasoned decisions, not fabricated owner quotations. |
 | Unresolved facts | Exact installed build/device from the screenshots, any additional runtime failure beyond the supplied paths, measured new interaction performance, and wider media/device acceptance. Investigate without making them a blanket stop. |
-| Owner-only decisions retained | Formal workspace locks, shipping support tiers when evidence is ready, any actual scope reduction, final release/legal/distribution decisions and publication. None blocks starting the named Pro work. |
+| Owner-only decisions retained | Formal workspace locks, actual scope reduction or gate override, final release/legal/distribution decisions and publication. Codex investigates/implements/measures support tiers within required scope autonomously; this latest authority clarification supersedes any older blanket tier-approval reading. |
 
 ## 2. The same app shell, with distinct professional tools
 

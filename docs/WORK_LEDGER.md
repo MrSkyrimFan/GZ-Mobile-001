@@ -18,7 +18,9 @@ The owner now reports that the supplied v28 functions work, while explicitly rej
 
 ### Completion-package documentation review
 
-Pending independent review of the committed documentation candidate. This status will be updated before verified merge; it is not an application qualification claim.
+Three independent scopes reviewed documentation candidate `ec8222e1146bbf4459586ce293c7c9e6251f6f9b` in PR #72: Pro interaction/target ownership; all-family source/evidence/custody; and primary research/scope/autonomy. Their findings produced concrete corrections: Tools expands as Regular does while the trailing toggle collapses; Shapes edits selected vector geometry and Layers alone creates layers; Mask alone owns mask-brush controls; optional receipt states are not expanded into new handset credit; Collage evidence is two-tile edit isolation plus twenty distinct rendered sources; slideshow maps to V04; RV5 identifies the retry-stage transfer; and routine evidence-backed support-tier engineering no longer requires an owner relay.
+
+Root integrity checks preserve all 77 matrix rows/statuses, the R1–R11 roadmap child block and the historical qualification ledger block byte for byte. All changed paths are Markdown and documentation/source links resolve to repository files. No application, test, build or CI blob changed. Exact corrected-commit verification and review disposition are recorded in the PR before merge; no new runtime qualification is claimed.
 
 ## Historical November 28 PRO-01 intake and planning receipt
 
@@ -800,7 +802,7 @@ Reuse the acknowledged Regular/Pro minimum where appropriate, without treating i
 
 - Earlier supplied v25 instructions 1–5, focused v27 GIF and now supplied v28 PRO-01 functional checks retain their owner credit. Pro tool presentation is explicitly rejected. The next owner phone request is the integrated changed-capability package, not the same old script. Broad device/process-loss/provider cases and unmeasured GIF performance remain separate.
 - Four formal pre-Video workspace locks remain open; a limited successful phone session does not close the full product inventory.
-- Shipping device/performance, RAW-camera and interchange support tiers are explicit later decisions, informed by implementation evidence.
+- Codex establishes supported device/performance/RAW-camera/interchange tiers from engineering evidence within the required scope. Only a proposed scope reduction, gate override or genuinely unresolved product/distribution choice needs owner disposition; formal workspace locks remain separate.
 - Greenezone website completion is an external dependency, not app-engineering scope. Play Console setup waits for that plus the functioning app; no account work now.
 - Exact production signing/account/listing and public release need Lance at R11. After the current pre-Video handoff is relayed and read, engineering continues through the entire authorized program without routine intermediate permission/relay cycles.
 

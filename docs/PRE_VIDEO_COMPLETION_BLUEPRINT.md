@@ -27,7 +27,7 @@ Reuse Regular's approved palette, type, spacing, DockChip/SingleAdjustment patte
 | Element | Required behavior |
 | --- | --- |
 | Header | Keep the shared title/Options row, selector and identical Undo/Redo arrows, reserved context Back space and safe insets. No new workspace-specific top toolbar. |
-| Tools | Same lower leading anchor in every current context. A tap expands or collapses the inline dock. It never opens a Pro-only tool-directory modal. |
+| Tools | Same lower leading anchor in every current context. A tap expands the inline dock, matching Regular's existing Tools action. The existing trailing expand/collapse control toggles it. Tools never opens a Pro-only tool-directory modal. |
 | Peer tool strip | Remains visible while the dock is expanded. Selecting a visible peer tool changes the active deck in one tap. Horizontal overflow follows Regular's established pattern; retain strip position and reveal the active chip. Do not reorder tools by recent use. |
 | Active deck | Exactly one task deck above the strip, using short subtool chips and focused controls. No giant scrolling list of every possible property, nested tool-directory pages, or a duplicate dock competing for the same task. |
 | Target context | Fixed location for actual layer/object name and type; content/mask/channel/effect target when applicable. A target change is explicit. Opening a panel cannot silently retarget a stroke or commit content. |
@@ -49,11 +49,11 @@ This taxonomy is an engineering decision implementing the owner's plain-language
 | --- | --- |
 | Layers | Add Photo/paint/shape/adjustment, inline tree, select/name/order/duplicate/remove, groups/clipping/locks/multiselect as implemented, one Blend/Layer opacity editor. Add layer choices remain here; shortcut code may navigate here but must not expose another duplicate mutation home. |
 | Select | Selection tools and combine mode; color/luminance range, polygon, grow/shrink/invert/feather, saved selections/channels. Creating a mask from the active selection navigates into Mask with explicit ownership. |
-| Mask | Selected content/mask distinction, reveal/conceal/partial coverage, density and edge controls where implemented, linked/unlinked behavior, overlay/mask-only/composite views, disable/restore/remove mask. |
+| Mask | Selected content/mask distinction; the single home for mask Reveal/Conceal, partial coverage and mask-brush parameters; density/edge controls, linked/unlinked behavior, overlay/mask-only/composite views, disable/restore/remove mask. |
 | Transform | Object movement/scale/rotation and precise values; nonuniform/skew/perspective/pivot/guides/snapping; the later Warp/Liquify subtools. Preserve immediate shape manipulation while its style deck is active. |
-| Paint | Paint-layer or explicitly selected mask target, brush properties, eraser, dynamics, stabilization and texture choices. No ambiguous generic Draw mode. |
+| Paint | Paint-layer content only: brush properties, eraser, dynamics, stabilization and texture choices. Mask painting uses Mask's canonical controls; share the brush engine/components, not a second editable mask-property home. No ambiguous generic Draw mode. |
 | Repair | Clone, heal, patch, conventional removal and local retouch, with donor/sampling policy and target shown. |
-| Shapes | Editable shape/path creation and geometry, nodes, fills/gradients/stroke/joins/caps/dashes/boolean operations. No new Pro Text authoring. |
+| Shapes | Edit the selected vector layer's shape/path geometry, nodes, fills/gradients/stroke/joins/caps/dashes/boolean operations. Creating a new layer routes to the single Layers → Add layer home; no duplicate layer-creation mutation. No new Pro Text authoring. |
 | Adjustments | Named adjustment operations and their focused parameters. Show selected image versus adjustment-object scope. Reuse math and control styling, not the whole untargeted Regular development deck or a flat Property dropdown of all controls. |
 | Effects | Ordered filter/style instances, their settings, masks, enable state and conditional blending. Layer mode/opacity remain in Layers; effect strength belongs to its named instance. |
 | Subject | Guided selection/extraction, background replacement and edge refinement using the same real selection/mask/transform records. It is a task workflow over existing engines, not an incompatible second mask system. |
@@ -107,7 +107,7 @@ Before exposing Reveal/Conceal, prove coverage values zero, intermediate and one
 
 Complete rectangle/ellipse/freehand/polygon; contiguous/global color and luminance selection; add/subtract/intersect/invert; grow/shrink/feather; saved selections/channels; editable layer/group/filter masks; linked/unlinked content-mask transforms. Group/filter mask tools require their actual scoped renderer, not only a new label.
 
-Mask painting supports reveal/conceal/intermediate coverage with independent brush flow/opacity/hardness as implemented. Overlay, mask-only and normal composite views are deliberate inspection modes. Users can disable/restore a mask and refine it after reopen. Strokes cannot redirect to another layer or mask after reorder, target switch, Undo, delayed decode or source replacement.
+Mask painting supports reveal/conceal/intermediate coverage with independent brush flow/opacity/hardness as implemented, edited only through the Mask deck. Paint's deck edits paint-layer content; both may reuse the same underlying brush engine. Overlay, mask-only and normal composite views are deliberate inspection modes. Users can disable/restore a mask and refine it after reopen. Strokes cannot redirect to another layer or mask after reorder, target switch, Undo, delayed decode or source replacement.
 
 Subject selection uses manual trace and conventional keep/remove guidance with editable output. Include holes, soft edges, hair/fur, glass/translucency, similar colors and difficult backgrounds. Provide manual correction and honest limits; no universal one-tap extraction or runtime inference. Replace the background with image/color/gradient without destroying the subject source. Refine edge expansion/contraction, feather and color fringe against light, dark and image backgrounds.
 
@@ -256,6 +256,6 @@ Credit each observation to its actual scope and avoid demanding repetition of th
 
 All original media and named work remain protected. No runtime AI/ML, ads, subscription, IAP, watermark, cloud/account requirement or unrelated website/repository work. No Pro Text or Regular Masks/Histogram/Create collage authoring. Maintain authentic Pro paint/vectors/adjustments and all prior functional credits.
 
-The [research register](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md) is evidence for behavior and candidate engineering methods, not authority to copy software, assets, presets or trade dress. Supported camera/interchange/device tiers and any genuine scope reduction require an explicit later owner disposition with evidence; do not repeatedly ask about routine algorithms or layouts already defined here.
+The [research register](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md) is evidence for behavior and candidate engineering methods, not authority to copy software, assets, presets or trade dress. Codex may investigate, implement, measure and declare supported camera/interchange/device tiers within the required scope without a routine approval relay. Reducing an already-required capability, weakening an established gate, or making a genuine unresolved product/distribution choice requires an explicit owner disposition with evidence. Formal workspace locks remain later owner decisions; routine algorithm and defined-layout choices proceed autonomously.
 
 The current task publishes documentation only. Codex begins application work after reading the committed [execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). Internal reviewed slices then continue without another routine relay.
