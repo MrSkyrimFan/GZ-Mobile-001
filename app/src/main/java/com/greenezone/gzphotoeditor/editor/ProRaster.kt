@@ -328,105 +328,177 @@ object ProRaster {
         val canvas = Canvas(output)
         canvas.drawColor(if (onlyMask) Color.BLACK else document.background.argb)
         var inspectProjection: Pair<ProPaintedMaskProjection, ProPaintedMask>? = null
-        try {
-            for ((index, committed) in document.layers.withIndex()) {
-                cancel?.invoke()
-                val inspectThis = inspection != null && inspection.layerId == committed.layerId &&
-                    committed.paintedMask != null
-                if (onlyMask && !inspectThis) continue
-                val drawable = committed.visible && committed.opacity > 0f
-                if (!drawable && !inspectThis) continue
-                val layer = when {
-                    index != draftLayer -> committed
-                    draftImage != null -> draftImage
-                    draftStroke != null && committed.kind == ProLayerKind.DRAWING -> committed.withBrushStroke(draftStroke)
-                    else -> committed
-                }
-                if (layer.kind != ProLayerKind.IMAGE) {
-                    if (layer.kind == ProLayerKind.ADJUSTMENT) {
-                        renderAdjustment(output, canvas, layer, cancel)
-                    } else {
-                        val creative = layer.edits.creative
-                        val overlay = when (layer.kind) {
-                            ProLayerKind.TEXT -> CreativeDocument(text = creative.text.map {
-                                it.copy(x = layer.x, y = layer.y,
-                                    width = (it.width * layer.scale).coerceIn(.07f, 1f),
-                                    height = (it.height * layer.scale).coerceIn(.04f, 1f),
-                                    size = (it.size * layer.scale).coerceIn(.012f, .24f),
-                                    rotation = layer.rotationDegrees)
-                            })
-                            ProLayerKind.SHAPE -> CreativeDocument(shapes = creative.shapes.map {
-                                it.copy(x = layer.x, y = layer.y,
-                                    width = (it.width * layer.scale).coerceIn(.018f, 1f),
-                                    height = (it.height * layer.scale).coerceIn(.018f, 1f),
-                                    rotation = layer.rotationDegrees)
-                            })
-                            ProLayerKind.DRAWING -> CreativeDocument(strokes = creative.strokes)
-                            else -> CreativeDocument()
-                        }
-                        val save = canvas.saveLayer(
-                            0f, 0f, width.toFloat(), height.toFloat(),
-                            Paint().apply {
-                                alpha = (layer.opacity * 255).roundToInt().coerceIn(0, 255)
-                                blendMode = blend(layer.blend)
-                            })
-                        try {
-                            CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
-                        } finally { canvas.restoreToCount(save) }
+        fun renderLayer(index: Int, committed: ProLayer, target: Bitmap, canvas: Canvas, isolate: Boolean = false) {
+            cancel?.invoke()
+            val inspectThis = inspection != null && inspection.layerId == committed.layerId &&
+                committed.paintedMask != null
+            if (onlyMask && !inspectThis) return
+            val drawable = committed.visible && committed.opacity > 0f
+            if (!drawable && !inspectThis) return
+            val edited = when {
+                index != draftLayer -> committed
+                draftImage != null -> draftImage
+                draftStroke != null && committed.kind == ProLayerKind.DRAWING -> committed.withBrushStroke(draftStroke)
+                else -> committed
+            }
+            val layer = if (isolate) edited.copy(opacity = 1f, blend = ProBlend.NORMAL) else edited
+            if (layer.kind != ProLayerKind.IMAGE) {
+                if (layer.kind == ProLayerKind.ADJUSTMENT) {
+                    renderAdjustment(target, canvas, layer, cancel)
+                } else {
+                    val creative = layer.edits.creative
+                    val overlay = when (layer.kind) {
+                        ProLayerKind.TEXT -> CreativeDocument(text = creative.text.map {
+                            it.copy(x = layer.x, y = layer.y,
+                                width = (it.width * layer.scale).coerceIn(.07f, 1f),
+                                height = (it.height * layer.scale).coerceIn(.04f, 1f),
+                                size = (it.size * layer.scale).coerceIn(.012f, .24f),
+                                rotation = layer.rotationDegrees)
+                        })
+                        ProLayerKind.SHAPE -> CreativeDocument(shapes = creative.shapes.map {
+                            it.copy(x = layer.x, y = layer.y,
+                                width = (it.width * layer.scale).coerceIn(.018f, 1f),
+                                height = (it.height * layer.scale).coerceIn(.018f, 1f),
+                                rotation = layer.rotationDegrees)
+                        })
+                        ProLayerKind.DRAWING -> CreativeDocument(strokes = creative.strokes)
+                        else -> CreativeDocument()
                     }
-                    continue
-                }
-                val prepared = images?.get(index)
-                val image = prepared ?: prepareImage(index, layer, width, height, preview,
-                    images?.pixelsPerSource, cancel, loader)
-                val outputImage = image.bitmap
-                var retained = prepared != null
-                try {
-                    if (!retained) retained = images?.keep(index, image) == true
-                    val projection = if (inspectThis) {
-                        ProPaintedMaskProjection(layer, width, height, image.decodedSize).also {
-                            inspectProjection = it to requireNotNull(layer.paintedMask)
-                        }
-                    } else null
-                    if (onlyMask || !drawable) continue
-                    val frame = if (layer.sourceSize != null) ProMath.bounds(layer, width, height)
-                        else ProMath.bounds(layer, width, height, outputImage.width, outputImage.height)
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                        alpha = (layer.opacity * 255).roundToInt().coerceIn(0, 255)
-                        blendMode = blend(layer.blend)
-                    }
-                    val painted = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() }
-                    if (painted != null) {
-                        val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize)
-                        val bounds = geometry.canvasBounds()
-                        if (!bounds.isEmpty) {
-                            val isolated = canvas.saveLayer(RectF(bounds), paint)
-                            try {
-                                drawPlacedImage(canvas, outputImage, frame, layer, width, height,
-                                    Paint(Paint.FILTER_BITMAP_FLAG))
-                                ProPaintedMaskRaster.apply(canvas, bounds, geometry, painted, cancel)
-                            } finally { canvas.restoreToCount(isolated) }
-                        }
-                        continue
-                    }
-                    val feather = featherMask(layer, width, height)
-                    val saved = if (feather == null) canvas.save() else
-                        canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                    val save = canvas.saveLayer(
+                        0f, 0f, width.toFloat(), height.toFloat(),
+                        Paint().apply {
+                            alpha = (layer.opacity * 255).roundToInt().coerceIn(0, 255)
+                            blendMode = blend(layer.blend)
+                        })
                     try {
-                        clipMask(canvas, layer)
-                        drawPlacedImage(canvas, outputImage, frame, layer, width, height,
-                            if (feather == null) paint else Paint(Paint.FILTER_BITMAP_FLAG))
-                        if (feather != null) {
-                            canvas.drawBitmap(feather, null, Rect(0, 0, width, height),
-                                Paint().apply { blendMode = BlendMode.DST_IN })
-                        }
-                    } finally {
-                        canvas.restoreToCount(saved)
-                        feather?.recycle()
+                        CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
+                    } finally { canvas.restoreToCount(save) }
+                }
+                return
+            }
+            val prepared = images?.get(index)
+            val image = prepared ?: prepareImage(index, layer, width, height, preview,
+                images?.pixelsPerSource, cancel, loader)
+            val outputImage = image.bitmap
+            var retained = prepared != null
+            try {
+                if (!retained) retained = images?.keep(index, image) == true
+                val projection = if (inspectThis) {
+                    ProPaintedMaskProjection(layer, width, height, image.decodedSize).also {
+                        inspectProjection = it to requireNotNull(layer.paintedMask)
+                    }
+                } else null
+                if (onlyMask || !drawable) return
+                val frame = if (layer.sourceSize != null) ProMath.bounds(layer, width, height)
+                    else ProMath.bounds(layer, width, height, outputImage.width, outputImage.height)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (layer.opacity * 255).roundToInt().coerceIn(0, 255)
+                    blendMode = blend(layer.blend)
+                }
+                val painted = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() }
+                if (painted != null) {
+                    val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize)
+                    val bounds = geometry.canvasBounds()
+                    if (!bounds.isEmpty) {
+                        val isolated = canvas.saveLayer(RectF(bounds), paint)
+                        try {
+                            drawPlacedImage(canvas, outputImage, frame, layer, width, height,
+                                Paint(Paint.FILTER_BITMAP_FLAG))
+                            ProPaintedMaskRaster.apply(canvas, bounds, geometry, painted, cancel)
+                        } finally { canvas.restoreToCount(isolated) }
+                    }
+                    return
+                }
+                val feather = featherMask(layer, width, height)
+                val saved = if (feather == null) canvas.save() else
+                    canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                try {
+                    clipMask(canvas, layer)
+                    drawPlacedImage(canvas, outputImage, frame, layer, width, height,
+                        if (feather == null) paint else Paint(Paint.FILTER_BITMAP_FLAG))
+                    if (feather != null) {
+                        canvas.drawBitmap(feather, null, Rect(0, 0, width, height),
+                            Paint().apply { blendMode = BlendMode.DST_IN })
                     }
                 } finally {
-                    if (!retained) outputImage.recycle()
+                    canvas.restoreToCount(saved)
+                    feather?.recycle()
                 }
+            } finally {
+                if (!retained) outputImage.recycle()
+            }
+
+        }
+
+        val tree = document.layerTree
+        data class Contribution(val bitmap: Bitmap, val opacity: Float, val blend: ProBlend)
+        fun compositeContribution(canvas: Canvas, contribution: Contribution) {
+            canvas.drawBitmap(contribution.bitmap, 0f, 0f, Paint().apply {
+                alpha = (contribution.opacity * 255).roundToInt().coerceIn(0, 255)
+                blendMode = blend(contribution.blend)
+            })
+        }
+        fun renderGroups(nodes: List<ProLayerNode>, destination: Bitmap) {
+            val groupCanvas = Canvas(destination)
+            var base: Contribution? = null
+            try {
+                nodes.forEachIndexed { position, node ->
+                    cancel?.invoke()
+                    val leaf = node as? ProLayerNode.Layer
+                    val clipped = leaf?.clippingBase != null
+                    if (!clipped) {
+                        base?.bitmap?.recycle()
+                        base = null
+                    }
+                    val next = nodes.getOrNull(position + 1) as? ProLayerNode.Layer
+                    val captureBase = next?.clippingBase == node.id
+                    val index = if (leaf == null) -1 else document.indexOfLayerId(leaf.id)
+                    val layer = if (index < 0) null else document.layers[index]
+                    if (!clipped && !captureBase && node !is ProLayerNode.Group) {
+                        requireNotNull(layer)
+                        renderLayer(index, layer, destination, groupCanvas)
+                        return@forEachIndexed
+                    }
+                    require(layer?.kind != ProLayerKind.ADJUSTMENT) {
+                        "An adjustment layer cannot supply standalone clipping coverage."
+                    }
+                    val rendered = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    try {
+                        if (node is ProLayerNode.Group) renderGroups(node.children, rendered)
+                        else renderLayer(index, requireNotNull(layer), rendered, Canvas(rendered), isolate = true)
+                        if (clipped) {
+                            val mask = requireNotNull(base)
+                            Canvas(rendered).drawBitmap(mask.bitmap, 0f, 0f, Paint().apply {
+                                alpha = (mask.opacity * 255).roundToInt().coerceIn(0, 255)
+                                blendMode = BlendMode.DST_IN
+                            })
+                        }
+                        val opacity = if (node is ProLayerNode.Group) node.opacity else requireNotNull(layer).opacity
+                        val contribution = Contribution(rendered, opacity, layer?.blend ?: ProBlend.NORMAL)
+                        compositeContribution(groupCanvas, contribution)
+                        if (captureBase) {
+                            require(!clipped)
+                            base = contribution
+                        }
+                    } finally {
+                        if (base?.bitmap !== rendered) rendered.recycle()
+                    }
+                }
+            } finally { base?.bitmap?.recycle() }
+        }
+
+        try {
+            if (tree == null || onlyMask) {
+                document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
+            } else {
+                fun depth(nodes: List<ProLayerNode>): Int = nodes.maxOfOrNull {
+                    if (it is ProLayerNode.Group) 1 + depth(it.children) else 0
+                } ?: 0
+                val scratchBytes = width.toLong() * height * 4 * (depth(tree.roots) + 2)
+                require(scratchBytes <= 32L * 1024 * 1024) {
+                    "This group composition exceeds the current rendering budget."
+                }
+                renderGroups(tree.roots, output)
             }
             inspectProjection?.let { (projection, mask) ->
                 ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel)
