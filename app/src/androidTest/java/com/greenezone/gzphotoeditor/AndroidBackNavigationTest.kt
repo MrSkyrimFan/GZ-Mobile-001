@@ -43,6 +43,8 @@ import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProStore
@@ -1238,6 +1240,53 @@ class AndroidBackNavigationTest {
                 }
             }
         }
+
+    @Test fun verifiedChildReplacementKeepsTheSiblingAndCommitsTheReplacementIdentity() {
+        val uris = mutableListOf<Uri>()
+        fun photo(label: String, color: Int): Uri =
+            createPhoto("gz-child-binding-$label-${System.nanoTime()}", colorAt = { _, _ -> color }).also { uris += it }
+        try {
+            val first = photo("first", Color.RED)
+            val selected = photo("selected", Color.GREEN)
+            val replacement = photo("replacement", Color.BLUE)
+            val sourceBytes = uris.associateWith { uri ->
+                requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            }
+            fun identity(uri: Uri): ProMaskSourceRef {
+                val raw = sourceBytes.getValue(uri)
+                val sha = java.security.MessageDigest.getInstance("SHA-256").digest(raw)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                return ProMaskSourceRef(sha, raw.size.toLong(), ProPixelSize(96, 64))
+            }
+            assertNotEquals(identity(selected), identity(replacement))
+            val original = CollageDocument(photos = listOf(
+                CollagePhoto(first.toString(), sourceIdentity = identity(first)),
+                CollagePhoto(selected.toString(), sourceIdentity = identity(selected))
+            ))
+            var current = original
+            var changes = 0
+            withSelectedCollageTile(original, replacement, onDocument = {
+                current = it
+                changes++
+            }) {
+                assertEquals(original, current)
+                rule.onNodeWithText("Done").performClick()
+                rule.onNodeWithText("Collage ▾").assertIsDisplayed()
+                rule.runOnIdle {
+                    assertEquals(1, changes)
+                    assertEquals(original.photos.first(), current.photos.first())
+                    assertEquals(original.photos.last().copy(uri = replacement.toString(),
+                        sourceIdentity = identity(replacement)), current.photos.last())
+                    assertEquals(original.layout, current.layout)
+                }
+            }
+            sourceBytes.forEach { (uri, saved) ->
+                assertArrayEquals(saved, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+        } finally {
+            uris.forEach { resolver.delete(it, null, null) }
+        }
+    }
 
 }
 

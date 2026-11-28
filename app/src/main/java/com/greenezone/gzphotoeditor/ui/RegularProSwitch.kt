@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import com.greenezone.gzphotoeditor.editor.*
@@ -14,7 +15,8 @@ internal class PreparedRegularPhoto(
     val bitmap: Bitmap,
     val dimensions: Pair<Int, Int>,
     val preview: Bitmap,
-    val precision: RegularPrecisionSource? = null
+    val precision: RegularPrecisionSource? = null,
+    val sourceIdentity: ProMaskSourceRef? = null
 ) {
     fun discard() {
         if (preview !== bitmap) preview.recycle()
@@ -26,13 +28,31 @@ internal class PreparedRegularPhoto(
 internal suspend fun prepareRegularPhoto(
     resolver: ContentResolver,
     uri: Uri,
-    edits: EditDocument?
+    edits: EditDocument?,
+    verifiedContext: Context? = null,
+    expectedSource: ProMaskSourceRef? = null
 ): PreparedRegularPhoto {
     var decoded: Bitmap? = null
     var rendered: Bitmap? = null
     var transferred = false
     try {
+        var sourceIdentity: ProMaskSourceRef? = null
         val (bitmap, dimensions) = withContext(Dispatchers.IO) {
+            if (verifiedContext != null) {
+                val job = currentCoroutineContext()
+                val checked = try {
+                    ProMaskSource.open(verifiedContext, uri, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L,
+                        expectedSource) { job.ensureActive() }
+                } catch (tooLarge: ProMaskSource.TooLarge) {
+                    if (expectedSource != null) throw tooLarge
+                    null
+                }
+                if (checked != null) {
+                    decoded = checked.bitmap
+                    sourceIdentity = checked.source
+                    return@withContext checked.bitmap to (checked.source.size.width to checked.source.size.height)
+                }
+            }
             var header: Pair<Int, Int>? = null
             val input = ImagePipeline.decode(resolver, uri, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L) { w, h ->
                 header = w to h
@@ -47,7 +67,7 @@ internal suspend fun prepareRegularPhoto(
             }
         } else bitmap
         currentCoroutineContext().ensureActive()
-        val prepared = PreparedRegularPhoto(bitmap, dimensions, preview)
+        val prepared = PreparedRegularPhoto(bitmap, dimensions, preview, sourceIdentity = sourceIdentity)
         transferred = true
         return prepared
     } finally {

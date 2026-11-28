@@ -112,6 +112,8 @@ import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import java.util.UUID
 
 internal enum class CollageSection(val label: String) {
@@ -185,7 +187,31 @@ private fun CollageTileSourcePicker(choice: TileSourceChoice?,
         }
     }
 }
-private data class PreparedTileSource(val choice: TileSourceChoice, val photo: CollagePhoto)
+private data class PreparedTileSource(
+    val choice: TileSourceChoice,
+    val photo: CollagePhoto,
+    val verifiedOriginal: Boolean
+)
+
+private fun prepareCollageSource(
+    context: Context,
+    uri: Uri,
+    expected: ProMaskSourceRef? = null,
+    checkActive: () -> Unit
+): ProMaskSourceRef? {
+    return try {
+        val source = ProMaskSource.open(context, uri, 256, 65_536L, expected, checkActive)
+        source.bitmap.recycle()
+        source.source
+    } catch (failure: java.io.IOException) {
+        if (expected != null) throw failure
+        // A photo outside the bounded identity reader can still use the ordinary
+        // Collage import path. Keep its later relink explicitly unverified.
+        checkActive()
+        ImagePipeline.decode(context.contentResolver, uri, 256, 65_536L).recycle()
+        null
+    }
+}
 
 private sealed interface CollageDestination {
     data object Back : CollageDestination
@@ -776,15 +802,16 @@ internal fun CollageWorkspaceScreenContent(
             try {
                 val chosen = uris.take(remaining)
                 chosen.forEach { retainReadPermission(it) }
-                withContext(Dispatchers.IO) {
-                    chosen.forEach { uri ->
-                        ImagePipeline.decode(resolver, uri, 256, 65_536L).recycle()
+                val added = withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    chosen.map { uri ->
+                        val identity = prepareCollageSource(context, uri) { job.ensureActive() }
+                        CollagePhoto(uri.toString(), sourceIdentity = identity)
                     }
                 }
                 preparingSources = false
                 if (token.ownerId != documentId || token.contentRevision != contentRevision) return@launch
                 val before = latestDocument
-                val added = chosen.map { CollagePhoto(it.toString()) }
                 commit(before.copy(photos = before.photos + added))
                 selected = before.photos.size
                 notice = if (uris.size > remaining) "Only the first twenty photos were added."
@@ -811,20 +838,37 @@ internal fun CollageWorkspaceScreenContent(
                 scope.launch {
                     try {
                         retainReadPermission(uri)
-                        withContext(Dispatchers.IO) { ImagePipeline.decode(resolver, uri, 256, 65_536L).recycle() }
+                        val prepared = withContext(Dispatchers.IO) {
+                            val job = currentCoroutineContext()
+                            val checkActive = { job.ensureActive() }
+                            val old = choice.entry.tile
+                            val expected = if (choice.keepEdits) old.sourceIdentity ?: try {
+                                val original = ProMaskSource.open(context, Uri.parse(old.uri), 256, 65_536L,
+                                    checkActive = checkActive)
+                                original.bitmap.recycle()
+                                original.source
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { null } else null
+                            val identity = prepareCollageSource(context, uri, expected, checkActive)
+                            PreparedTileSource(choice, old.copy(uri = uri.toString(),
+                                edits = if (choice.keepEdits) old.edits else EditDocument(),
+                                sourceIdentity = if (choice.keepEdits && expected == null) null else identity),
+                                verifiedOriginal = expected != null)
+                        }
                         preparingSources = false
                         if (resolveTile(choice.entry, null) == null) {
                             conflictNotice = "The selected tile changed. Its current source and edits were preserved."
                             return@launch
                         }
-                        val next = choice.entry.tile.copy(uri = uri.toString(),
-                            edits = if (choice.keepEdits) choice.entry.tile.edits else EditDocument())
-                        if (choice.keepEdits) preparedRelink = PreparedTileSource(choice, next)
-                        else resolveTile(choice.entry, next)?.let {
-                            commit(it, forceSourceId = next.id)
+                        if (choice.keepEdits) preparedRelink = prepared
+                        else resolveTile(choice.entry, prepared.photo)?.let {
+                            commit(it, forceSourceId = prepared.photo.id)
                             notice = "Photo replaced; its old adjustments were cleared."
                         }
                     } catch (canceled: CancellationException) { throw canceled }
+                    catch (_: ProMaskSource.Changed) {
+                        notice = "This file differs from the original. Use Replace for a different photo."
+                    }
                     catch (_: OutOfMemoryError) { notice = "Not enough memory to open that photo. The tile is unchanged." }
                     catch (_: Exception) { notice = "That photo could not be opened. The original tile and edits are unchanged." }
                     finally { preparingSources = false }
@@ -1371,13 +1415,16 @@ internal fun CollageWorkspaceScreenContent(
     preparedRelink?.let { prepared ->
         AlertDialog(onDismissRequest = { preparedRelink = null },
             title = { Text("Confirm original source") },
-            text = { Text("The selected file is readable. Confirm it is the same original photo with matching framing; existing tile edits will be kept. If the original is unavailable, its content cannot be independently compared.") },
+            text = { Text(if (prepared.verifiedOriginal)
+                "The file matches the original exactly. The selected tile keeps its edits."
+            else "We could not compare the original bytes. Confirm the same photo and framing to keep the tile edits.") },
             confirmButton = { TextButton(onClick = {
                 val next = resolveTile(prepared.choice.entry, prepared.photo)
                 if (next == null) conflictNotice = "The tile changed. Its existing source and edits were preserved."
                 else {
                     commit(next, forceSourceId = prepared.photo.id)
-                    notice = "Source relinked with its adjustments. Check that the photo and edit alignment match."
+                    notice = if (prepared.verifiedOriginal) "Original source relinked. Tile edits are kept."
+                        else "Source relinked with its adjustments. Check that the photo and edit alignment match."
                 }
                 preparedRelink = null
             }) { Text("Use this source") } },

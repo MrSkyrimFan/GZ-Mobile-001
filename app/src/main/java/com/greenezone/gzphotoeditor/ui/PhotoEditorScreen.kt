@@ -99,6 +99,7 @@ import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.Looks
@@ -288,6 +289,7 @@ fun PhotoEditorScreen(
     var baselineUri by remember { mutableStateOf<String?>(null) }
     var baselineDocument by remember { mutableStateOf(EditDocument()) }
     var photoEntryDocument by remember { mutableStateOf(EditDocument()) }
+    var collageSourceIdentity by remember { mutableStateOf(initialCollagePhoto?.sourceIdentity) }
     var showRegularExit by remember { mutableStateOf(false) }
     var replacement by remember { mutableStateOf<PhotoReplacement?>(null) }
     var replacementAfterSave by remember { mutableStateOf(false) }
@@ -405,6 +407,7 @@ fun PhotoEditorScreen(
         sourceUri = uri
         original = bitmap
         precisionSource = photo.precision
+        collageSourceIdentity = photo.sourceIdentity
         sourceSize = dimensions
         previewState.processed = initialPreview
         previewState.processedStamp = PreviewStamp(
@@ -453,6 +456,7 @@ fun PhotoEditorScreen(
         onLoaded: () -> Unit = {},
         precisionRequested: Boolean = false,
         expectedPrecision: RegularPrecisionSource.Identity? = null,
+        expectedCollageSource: ProMaskSourceRef? = null,
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
     ) {
@@ -469,7 +473,9 @@ fun PhotoEditorScreen(
                 }
                 val prepared = if (precisionRequested || expectedPrecision != null) {
                     preparePrecisionPhoto(resolver, uri, restored, expectedPrecision)
-                } else prepareRegularPhoto(resolver, uri, restored)
+                } else prepareRegularPhoto(resolver, uri, restored,
+                    verifiedContext = context.takeIf { initialCollagePhoto?.sourceIdentity != null },
+                    expectedSource = expectedCollageSource)
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
                 publish(prepared, { request == loadingToken }) {
@@ -514,7 +520,8 @@ fun PhotoEditorScreen(
         if (busy || exporting || cancelDraft()) return
         val image = sourceUri?.toString() ?: originalTile.uri
         showTileExit = false
-        onDoneCollagePhoto?.invoke(originalTile.copy(uri = image, edits = document))
+        onDoneCollagePhoto?.invoke(originalTile.copy(uri = image, edits = document,
+            sourceIdentity = if (sourceUri == null) originalTile.sourceIdentity else collageSourceIdentity))
     }
 
     fun isPhotoDirty(): Boolean {
@@ -546,6 +553,7 @@ fun PhotoEditorScreen(
         activePhotoProject = null
         pendingDeparture = null
         sourceUri = null
+        collageSourceIdentity = null
         original = null
         precisionSource = null
         sourceSize = null
@@ -1999,7 +2007,8 @@ fun PhotoEditorScreen(
 
     LaunchedEffect(initialCollagePhoto?.uri) {
         val photo = initialCollagePhoto
-        if (photo != null) loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true)
+        if (photo != null) loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true,
+            expectedCollageSource = photo.sourceIdentity)
     }
 
     BackHandler(enabled = onDoneCollagePhoto != null) {
@@ -2862,7 +2871,8 @@ fun PhotoEditorScreen(
                 if (entry != null) {
                     showTileExit = false
                     onRequestCollageWorkspace?.invoke(mode,
-                        entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document))
+                        entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document,
+                            sourceIdentity = if (sourceUri == null) entry.sourceIdentity else collageSourceIdentity))
                 }
             }
         },
