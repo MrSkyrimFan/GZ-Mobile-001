@@ -33,6 +33,8 @@ import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -98,6 +100,52 @@ class ProImportedGeometryTest {
                 }
                 dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
             }
+        }
+    }
+
+    @Test fun discardCannotReplaceADifferentEqualLegacyImage() {
+        val source = createPhoto(64, 64, Color.GREEN)
+        val replacement = createPhoto(64, 64, Color.BLUE)
+        try {
+            val image = ProLayer(source.toString(), name = "Repeated image")
+            val clean = ProDocument(listOf(image))
+            val initial = clean.copy(layers = listOf(image, image.copy()))
+            current = initial
+            val registry = picker(source, replacement)
+            rule.setContent {
+                var document by remember { mutableStateOf(initial) }
+                var session by remember {
+                    mutableStateOf(ProWorkspaceSession(
+                        selectedLayer = 1, entryDocument = clean, resetDocument = clean
+                    ))
+                }
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
+                    MaterialTheme {
+                        ProWorkspaceScreenContent(
+                            document = document,
+                            onDocument = { current = it; document = it },
+                            onBack = {},
+                            onSwitch = {},
+                            session = session,
+                            onSession = { session = it }
+                        )
+                    }
+                }
+            }
+            rule.onNodeWithText("Replace image").performScrollTo().performClick()
+            rule.onNodeWithText("Unsaved Pro changes").assertIsDisplayed()
+            rule.onNodeWithText("Discard").performClick()
+            rule.waitUntil(15_000) {
+                current != initial || rule.onAllNodesWithText(
+                    "The selected layer changed. Current work is kept; choose the layer again.",
+                    substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            android.util.Log.i("GzProLegacyReplace", "after Discard: layerCount=" + current.layers.size +
+                " replacementUriPresent=" + current.layers.any { it.uri == replacement.toString() })
+            assertEquals("Selected legacy occurrence is absent after Discard, so current work must stay.", initial, current)
+        } finally {
+            resolver.delete(source, null, null)
+            resolver.delete(replacement, null, null)
         }
     }
 
