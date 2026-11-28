@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -25,15 +26,23 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkRef
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -45,9 +54,11 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
+import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -256,6 +267,127 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogExportRejectsSameSizeReplacementAndColdRetryUsesFrozenBytes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val original = png(8, 32, stored = true)
+            val replacement = png(8, 67, stored = true)
+            assertEquals(original.size, replacement.size)
+            assertNotEquals(sha256(original), sha256(replacement))
+            val source = fixture.createMedia(original)
+            val sentinel = "Existing destination bytes".toByteArray(Charsets.UTF_8)
+            val destination = fixture.createMedia(sentinel)
+            val firstPicker = PickerResults()
+            lateinit var captured: PendingExport
+            lateinit var opened: NativeRegularState
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, firstPicker)
+                openCatalog()
+                panelAction(Tags.IMPORT)
+                deliver(firstPicker, ActivityResultContracts.OpenDocument::class.java, source)
+                awaitText("Photo added to the catalog.")
+                val target = fixture.catalog().query().single()
+                select(target.id)
+                panelAction(Tags.OPEN_EDITS)
+                opened = awaitNative(fixture) { it.uri == source }
+                assertEquals("regular-catalog:" + target.sourceAssetId, opened.sourceId)
+
+                tap("Options")
+                tap("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                compose.waitUntil(15_000) {
+                    firstPicker.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                }
+                captured = requireNotNull(fixture.pendingExport())
+                assertEquals(opened.ownerId, captured.nativeOwnerId)
+                assertFrozenCatalogRecipe(captured, source, original)
+
+                fixture.replace(source, replacement)
+                deliver(firstPicker, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                awaitRetry(fixture, captured.id)
+                awaitText("Export failed: The catalog source has changed.")
+                val failed = requireNotNull(fixture.pendingExport())
+                assertEquals(PendingExportPhase.RETRY, failed.phase)
+                assertEquals(captured.id, failed.id)
+                assertEquals(captured.recipe, failed.recipe)
+                assertArrayEquals(sentinel, fixture.read(destination))
+                assertEquals(opened, fixture.native())
+
+                tap("Retry export")
+                compose.waitUntil(15_000) {
+                    firstPicker.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                }
+                val firstRetry = requireNotNull(fixture.pendingExport())
+                assertNotEquals(captured.id, firstRetry.id)
+                assertEquals(captured.recipe, firstRetry.recipe)
+                deliver(firstPicker, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                awaitRetry(fixture, firstRetry.id)
+                awaitText("Export failed: The catalog source has changed.")
+                assertEquals(PendingExportPhase.RETRY, fixture.pendingExport()?.phase)
+                assertArrayEquals(sentinel, fixture.read(destination))
+                assertArrayEquals(replacement, fixture.read(source))
+            }
+
+            fixture.replace(source, original)
+            val coldPicker = PickerResults()
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, coldPicker)
+                awaitText("Retry export")
+                assertFrozenCatalogRecipe(requireNotNull(fixture.pendingExport()), source, original)
+                assertEquals(opened, fixture.native())
+                tap("Retry export")
+                compose.waitUntil(15_000) {
+                    coldPicker.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                }
+                assertEquals(captured.recipe, fixture.pendingExport()?.recipe)
+                deliver(coldPicker, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                awaitText("Saved 3 × 2 • Original unchanged")
+                assertNull(fixture.pendingExport())
+                assertArrayEquals(original, fixture.read(source))
+                val encoded = fixture.read(destination)
+                val decoded = requireNotNull(BitmapFactory.decodeByteArray(encoded, 0, encoded.size))
+                try {
+                    assertEquals(3, decoded.width)
+                    assertEquals(2, decoded.height)
+                    val actual = IntArray(6)
+                    decoded.getPixels(actual, 0, 3, 0, 0, 3, 2)
+                    assertArrayEquals(intArrayOf(0xff20558a.toInt(), 0xff2b6095.toInt(),
+                        0xff366ba0.toInt(), 0xff33689d.toInt(), 0xff3e73a8.toInt(),
+                        0xff497eb3.toInt()), actual)
+                } finally {
+                    decoded.recycle()
+                }
+            }
+        }
+    }
+
+    private fun awaitRetry(fixture: Fixture, attempt: String) {
+        compose.waitUntil(15_000) {
+            fixture.pendingExport()?.let { it.id == attempt && it.phase == PendingExportPhase.RETRY } == true
+        }
+    }
+
+    private fun assertFrozenCatalogRecipe(record: PendingExport, source: Uri, bytes: ByteArray) {
+        val request = requireNotNull(PhotoExportRequest.decode(record))
+        assertEquals(source, request.source)
+        assertEquals(EditDocument(), request.edits)
+        assertEquals(CatalogMediaIdentity(sha256(bytes), bytes.size.toLong()), request.catalogIdentity)
+        assertNull(request.precision)
+        val wrapped = requireNotNull(PendingImageRecipe.decode(record.recipe))
+        val missingIdentity = JSONObject(wrapped.payload).apply { remove("catalogSource") }
+        assertNull(PhotoExportRequest.decode(record.copy(recipe = wrapped.copy(payload = missingIdentity.toString()).encode())))
+        val legacyPayload = JSONObject().apply {
+            put("source", source.toString())
+            put("edits", EditDocumentCodec.encodeBounded(EditDocument()))
+        }.toString()
+        val legacyWire = PendingImageRecipe(request.settings, legacyPayload).encode()
+        assertEquals(legacyWire, PhotoExportRequest(source, request.settings, EditDocument()).encode())
+        assertNull(requireNotNull(PhotoExportRequest.decode(record.copy(recipe = legacyWire))).catalogIdentity)
+    }
+
     private fun mount(
         host: ActivityScenario<MainActivity>,
         fixture: Fixture,
@@ -338,6 +470,12 @@ class AndroidRegularCatalogRouteTest {
                     is ActivityResultContracts.OpenDocument ->
                         assertEquals(listOf("image/jpeg", "image/png"), (input as Array<*>).toList())
                     is ActivityResultContracts.PickVisualMedia -> Unit
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        val intent = input as Intent
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertEquals("image/png", intent.type)
+                        assertEquals("GZEditorPro_Edit.png", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    }
                     else -> error("Unexpected picker " + contract.javaClass.name)
                 }
                 code = requestCode
@@ -392,6 +530,8 @@ class AndroidRegularCatalogRouteTest {
 
         fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
+        fun pendingExport(): PendingExport? = PendingExportJournal(storage.filesDir).read(ExportWorkspace.PHOTO)
+
         fun catalog(): RegularCatalog = runBlocking { catalogSnapshot().catalog }
 
         fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = runBlocking {
@@ -435,18 +575,23 @@ class AndroidRegularCatalogRouteTest {
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
-    private fun png(depth: Int, seed: Int): ByteArray {
+    private fun png(depth: Int, seed: Int, stored: Boolean = false): ByteArray {
         val compressed = ByteArrayOutputStream()
-        DataOutputStream(DeflaterOutputStream(compressed)).use { pixels ->
-            repeat(2) { y ->
-                pixels.writeByte(0)
-                repeat(3) { x ->
-                    repeat(3) { channel ->
-                        val value = seed + x * 11 + y * 19 + channel * 53
-                        if (depth == 8) pixels.writeByte(value) else pixels.writeShort(value * 257)
+        val deflater = Deflater(if (stored) Deflater.NO_COMPRESSION else Deflater.DEFAULT_COMPRESSION)
+        try {
+            DataOutputStream(DeflaterOutputStream(compressed, deflater)).use { pixels ->
+                repeat(2) { y ->
+                    pixels.writeByte(0)
+                    repeat(3) { x ->
+                        repeat(3) { channel ->
+                            val value = seed + x * 11 + y * 19 + channel * 53
+                            if (depth == 8) pixels.writeByte(value) else pixels.writeShort(value * 257)
+                        }
                     }
                 }
             }
+        } finally {
+            deflater.end()
         }
         val result = ByteArrayOutputStream()
         DataOutputStream(result).use { writer ->

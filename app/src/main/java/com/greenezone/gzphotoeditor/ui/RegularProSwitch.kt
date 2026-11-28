@@ -14,7 +14,8 @@ internal class PreparedRegularPhoto(
     val bitmap: Bitmap,
     val dimensions: Pair<Int, Int>,
     val preview: Bitmap,
-    val precision: RegularDevelopSource? = null
+    val precision: RegularDevelopSource? = null,
+    val catalogIdentity: CatalogMediaIdentity? = null
 ) {
     fun discard() {
         if (preview !== bitmap) preview.recycle()

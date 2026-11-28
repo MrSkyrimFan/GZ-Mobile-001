@@ -172,15 +172,20 @@ private data class CatalogPhotoOpen(
     val source: RegularCatalog.SourceAsset
 )
 
-private data class CatalogMedia(
+internal data class CatalogMediaIdentity(val sha256: String, val byteLength: Long) {
+    init {
+        require(sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' } &&
+            byteLength in 1L..CATALOG_MEDIA_LIMIT) { "Invalid catalog photo identity." }
+    }
+}
+
+internal data class CatalogMedia(
     val bitmap: Bitmap,
     val dimensions: Pair<Int, Int>,
-    val sha256: String,
-    val byteLength: Long
-) {
-    fun matches(source: RegularCatalog.SourceAsset): Boolean =
-        sha256 == source.sha256 && byteLength == source.byteLength
-}
+    val identity: CatalogMediaIdentity
+)
+
+private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sha256, byteLength)
 
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
@@ -220,10 +225,12 @@ private fun isSupportedCatalogMedia(file: File, checkActive: () -> Unit): Boolea
         false
     }
 
-private suspend fun readCatalogMedia(
+internal suspend fun readCatalogMedia(
     context: Context,
     uri: Uri,
-    expected: RegularCatalog.SourceAsset? = null
+    expected: CatalogMediaIdentity? = null,
+    maxEdge: Int = ImagePipeline.PREVIEW_MAX_EDGE,
+    maxPixels: Long = 2_000_000L
 ): CatalogMedia {
     var unowned: Bitmap? = null
     var transferred = false
@@ -265,10 +272,10 @@ private suspend fun readCatalogMedia(
                 )
                 var dimensions: Pair<Int, Int>? = null
                 val bitmap = ImagePipeline.decodeSource(
-                    ImageDecoder.createSource(stage), ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L
+                    ImageDecoder.createSource(stage), maxEdge, maxPixels
                 ) { w, h -> dimensions = w to h }.also { unowned = it }
                 check()
-                CatalogMedia(bitmap, checkNotNull(dimensions), sha, byteLength)
+                CatalogMedia(bitmap, checkNotNull(dimensions), CatalogMediaIdentity(sha, byteLength))
             } finally {
                 stage.delete()
             }
@@ -283,10 +290,11 @@ private suspend fun readCatalogMedia(
 
 private suspend fun prepareCatalogPhoto(
     context: Context,
-    source: RegularCatalog.SourceAsset,
+    uri: Uri,
+    identity: CatalogMediaIdentity,
     edits: EditDocument?
 ): PreparedRegularPhoto {
-    val media = readCatalogMedia(context, Uri.parse(source.uri), source)
+    val media = readCatalogMedia(context, uri, identity)
     var rendered: Bitmap? = null
     var transferred = false
     try {
@@ -297,7 +305,9 @@ private suspend fun prepareCatalogPhoto(
             }
         } else media.bitmap
         currentCoroutineContext().ensureActive()
-        return PreparedRegularPhoto(media.bitmap, media.dimensions, preview).also { transferred = true }
+        val prepared = PreparedRegularPhoto(media.bitmap, media.dimensions, preview, catalogIdentity = media.identity)
+        transferred = true
+        return prepared
     } finally {
         if (!transferred) {
             if (rendered !== media.bitmap) rendered?.recycle()
@@ -412,6 +422,7 @@ fun PhotoEditorScreen(
     var sourceUri by remember { mutableStateOf<Uri?>(null) }
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
+    var catalogIdentity by remember { mutableStateOf<CatalogMediaIdentity?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
     var liveGesture by remember { mutableStateOf(false) }
@@ -564,6 +575,7 @@ fun PhotoEditorScreen(
         sourceUri = uri
         original = bitmap
         precisionSource = photo.precision
+        catalogIdentity = photo.catalogIdentity
         sourceSize = dimensions
         previewState.processed = initialPreview
         previewState.processedStamp = PreviewStamp(
@@ -612,7 +624,7 @@ fun PhotoEditorScreen(
         onLoaded: () -> Unit = {},
         precisionFormat: RegularPrecisionFormat? = null,
         expectedPrecision: RegularPrecisionSource.Identity? = null,
-        catalogSource: RegularCatalog.SourceAsset? = null,
+        expectedCatalog: CatalogMediaIdentity? = null,
         onCatalogFailure: (String) -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
@@ -629,7 +641,7 @@ fun PhotoEditorScreen(
                     // Some pickers grant access only for this session.
                 }
                 val prepared = when {
-                    catalogSource != null -> prepareCatalogPhoto(context, catalogSource, restored)
+                    expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     precisionFormat != null ->
                         preparePrecisionPhoto(resolver, uri, restored, expectedPrecision, precisionFormat)
                     else -> prepareRegularPhoto(resolver, uri, restored)
@@ -647,10 +659,10 @@ fun PhotoEditorScreen(
             } catch (_: OutOfMemoryError) {
                 if (request == loadingToken) {
                     val message = "There is not enough memory to open this photo."
-                    if (catalogSource != null) onCatalogFailure(message) else notice = message
+                    if (expectedCatalog != null && !restoringExport) onCatalogFailure(message) else notice = message
                 }
             } catch (error: Exception) {
-                if (request == loadingToken && catalogSource != null) {
+                if (request == loadingToken && expectedCatalog != null && !restoringExport) {
                     onCatalogFailure(error.message ?: "The catalog photo could not be opened.")
                 } else if (request == loadingToken && (!restoringExport || !exporting)) {
                     notice = if (precisionFormat == RegularPrecisionFormat.DNG && expectedPrecision == null &&
@@ -719,6 +731,7 @@ fun PhotoEditorScreen(
         sourceUri = null
         original = null
         precisionSource = null
+        catalogIdentity = null
         sourceSize = null
         previewState.processed = null
         previewState.processedStamp = null
@@ -947,7 +960,8 @@ fun PhotoEditorScreen(
         if (request != null) {
             loadPhoto(request.source, request.edits, restoringExport = true,
                 restoredOwnerId = photoExport.recoveredOwnerId, expectedPrecision = request.precision,
-                precisionFormat = request.precision?.let { request.precisionFormat })
+                precisionFormat = request.precision?.let { request.precisionFormat },
+                expectedCatalog = request.catalogIdentity)
         } else {
             notice = "The previous export recipe could not be restored."
         }
@@ -1248,7 +1262,7 @@ fun PhotoEditorScreen(
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            catalogSource = catalogOpen?.source,
+            expectedCatalog = catalogOpen?.source?.mediaIdentity(),
             onCatalogFailure = { catalogStatus = it },
             publish = publication@{ photo, loadIsCurrent, install ->
                 val regular = NativeRegularState(
@@ -1427,7 +1441,7 @@ fun PhotoEditorScreen(
                 catalog.sourceAsset(it)?.takeIf { asset -> asset.uri == normalizedUri.toString() }
                     ?: throw IOException("The current catalog source is unavailable.")
             }
-            val media = readCatalogMedia(context, normalizedUri, knownAsset)
+            val media = readCatalogMedia(context, normalizedUri, knownAsset?.mediaIdentity())
             val asset = try {
                 if (current != null && (!media.bitmap.sameAs(current) || precisionSource != null ||
                         photoOwnerId != owner.ownerId || contentRevision != owner.contentRevision)) {
@@ -1435,8 +1449,10 @@ fun PhotoEditorScreen(
                 }
                 val providerUri = normalizedUri.toString()
                 catalog.query().asSequence().mapNotNull { catalog.sourceAsset(it.sourceAssetId) }
-                    .firstOrNull { it.uri == providerUri && media.matches(it) }
-                    ?: RegularCatalog.SourceAsset(UUID.randomUUID(), providerUri, media.sha256, media.byteLength)
+                    .firstOrNull { it.uri == providerUri && it.sha256 == media.identity.sha256 &&
+                        it.byteLength == media.identity.byteLength }
+                    ?: RegularCatalog.SourceAsset(UUID.randomUUID(), providerUri,
+                        media.identity.sha256, media.identity.byteLength)
             } finally {
                 media.bitmap.recycle()
             }
@@ -1461,6 +1477,10 @@ fun PhotoEditorScreen(
         val asset = catalog.sourceAsset(target.sourceAssetId)
         if (!target.matches(item) || asset == null) {
             catalogStatus = "This catalog item changed. Reopen the catalog and try again."
+            return
+        }
+        if (asset.byteLength !in 1L..CATALOG_MEDIA_LIMIT) {
+            catalogStatus = "This photo exceeds the catalog size limit."
             return
         }
         catalogStatus = null
@@ -1537,9 +1557,11 @@ fun PhotoEditorScreen(
             val snapshot = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
             val asset = snapshot?.catalog?.sourceAsset(id)?.takeIf { it.uri == regular.uri.toString() }
                 ?: throw IOException("The catalog photo is unavailable.")
-            return prepareCatalogPhoto(context, asset, regular.document)
+            return prepareCatalogPhoto(context, regular.uri, asset.mediaIdentity(), regular.document)
         }
-        if (precisionSource == null && regular.uri == sourceUri && original != null) return null
+        if (precisionSource == null && catalogIdentity == null && regular.uri == sourceUri && original != null) {
+            return null
+        }
         return prepareRegularPhoto(resolver, regular.uri, regular.document)
     }
 
@@ -3085,7 +3107,9 @@ fun PhotoEditorScreen(
         }
     }
 
-    if (onDoneCollagePhoto == null) PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId)
+    if (onDoneCollagePhoto == null) {
+        PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
+    }
     tiffExportToken?.let { token ->
         Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, onProfile = { colorSpace ->
             if (tiffExportToken == token) {

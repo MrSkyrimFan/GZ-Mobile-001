@@ -51,6 +51,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
 
+private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
@@ -65,13 +66,19 @@ internal data class PhotoExportRequest(
     val edits: EditDocument,
     val precision: RegularPrecisionSource.Identity? = null,
     val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
-    val tiffColorSpace: PrecisionTiff16.ColorSpace? = null
+    val tiffColorSpace: PrecisionTiff16.ColorSpace? = null,
+    val catalogIdentity: CatalogMediaIdentity? = null
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
 
     init {
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 && tiffColorSpace == null))
+        if (catalogIdentity != null) {
+            require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
+                "Verified catalog export requires an ordinary content source."
+            }
+        }
         if (precision != null) {
             require(source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "A content source is required for 16-bit PNG export."
@@ -89,6 +96,13 @@ internal data class PhotoExportRequest(
         val photo = if (precision == null) JSONObject().apply {
             put("source", source.toString())
             put("edits", EditDocumentCodec.encodeBounded(edits))
+            catalogIdentity?.let { identity ->
+                put("catalogSchema", CATALOG_SOURCE_SCHEMA)
+                put("catalogSource", JSONObject().apply {
+                    put("sha256", identity.sha256)
+                    put("bytes", identity.byteLength)
+                })
+            }
         } else JSONObject().apply {
             put("precisionSchema", when {
                 tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
@@ -120,6 +134,8 @@ internal data class PhotoExportRequest(
                 if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
                     photo.has("sourceFormat") || photo.has("workingSpace")) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
+                } else if (photo.has("catalogSchema") || photo.has("catalogSource")) {
+                    decodeCatalog(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else {
                     val source = Uri.parse(photo.getString("source"))
                     val edits = EditDocumentCodec.decode(photo.getString("edits")) ?: return null
@@ -127,6 +143,21 @@ internal data class PhotoExportRequest(
                     PhotoExportRequest(source, image.settings, edits)
                 }
             } catch (_: Exception) { null }
+        }
+
+        private fun decodeCatalog(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
+            if (photo.length() != 4 || photo.get("catalogSchema") != CATALOG_SOURCE_SCHEMA) return null
+            val source = photo.getJSONObject("catalogSource")
+            if (source.length() != 2) return null
+            val bytes = when (val stored = source.get("bytes")) {
+                is Int -> stored.toLong()
+                is Long -> stored
+                else -> return null
+            }
+            val identity = CatalogMediaIdentity(source.get("sha256") as String, bytes)
+            val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
+            return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
+                catalogIdentity = identity)
         }
 
         private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
@@ -237,8 +268,14 @@ internal class PhotoExportController(
         }
     }
 
-    fun request(source: Uri?, document: EditDocument, nativeOwnerId: String? = null) =
-        requestExport(source, nativeOwnerId) { PhotoExportRequest(it, settings, document) }
+    fun request(
+        source: Uri?,
+        document: EditDocument,
+        nativeOwnerId: String? = null,
+        catalogIdentity: CatalogMediaIdentity? = null
+    ) = requestExport(source, nativeOwnerId) {
+        PhotoExportRequest(it, settings, document, catalogIdentity = catalogIdentity)
+    }
 
     fun requestPrecision(
         source: Uri?,
@@ -414,8 +451,12 @@ internal class PhotoExportController(
             var rendered: Bitmap? = null
             var sized: Bitmap? = null
             try {
-                val source = ImagePipeline.decode(resolver, request.source,
-                    ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
+                val source = if (request.catalogIdentity == null) {
+                    ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
+                } else {
+                    readCatalogMedia(context, request.source, request.catalogIdentity,
+                        ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels).bitmap
+                }
                 decoded = source
                 val full = ImagePipeline.render(source, request.edits) { ensureActive() }
                 rendered = full
@@ -489,7 +530,8 @@ internal fun PhotoExportDialogs(
     document: EditDocument,
     busy: Boolean,
     notice: String,
-    nativeOwnerId: String? = null
+    nativeOwnerId: String? = null,
+    catalogIdentity: CatalogMediaIdentity? = null
 ) {
     val recovery = owner.pending
     if (owner.recoveryVisible && recovery != null && !busy && !owner.inProgress.value) {
@@ -507,7 +549,7 @@ internal fun PhotoExportDialogs(
         ExportDialog(
             settings = owner.settings,
             onSettings = owner::updateSettings,
-            onSave = { owner.request(source, document, nativeOwnerId) },
+            onSave = { owner.request(source, document, nativeOwnerId, catalogIdentity) },
             onDismiss = owner::closeDialog,
             originalOutput = owner.originalOutput(sourceSize, document)
         )
