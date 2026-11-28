@@ -805,6 +805,10 @@ Continue early into B: bind an editable image mask to an identified image and ve
 
 Continue through C/D/E/F without another routine owner relay. The [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) supplies each workflow's remaining children and exits; the ordered table above is the live schedule. Formal locks, unavailable essential external evidence and actual scope changes remain named owner boundaries, not reasons to stop all independent engineering.
 
+#### Band C — stable compositing hierarchy
+
+Root owns new `ProLayerTree.kt` and its JVM fixture for an isolated foundation. Preserve the exact legacy flat layer record and rendering route during this step. The hierarchy owns stable identifiers, sibling order, nested groups, inherited edit locks and adjacent clipping references. Group/ungroup, transfer and clipping changes must preserve valid relationships, and a rejected change leaves exact prior topology. Start within the qualified twelve-leaf limit and bound nesting. Later active document, renderer, native persistence and controls must use this same validated hierarchy, with isolated opacity applied once and separately qualified blending, clipping, group masks and pass-through. This step does not promote the capability status. [Compositing groups specification](https://www.w3.org/TR/2024/CRD-compositing-1-20240321/#compositinggroups).
+
 <a id="following-engineering-action--remaining-r12"></a>
 <a id="next-engineering-action--remaining-r12"></a>
 
