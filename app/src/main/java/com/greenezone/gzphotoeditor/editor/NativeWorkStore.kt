@@ -185,7 +185,7 @@ internal class NativeWorkStore(context: Context) {
                     when (state.mode) {
                         NativeWorkMode.REGULAR -> {
                             val photo = requireNotNull(state.regular)
-                            if (state.link == null)
+                            if (state.link == null && photo.precision == null)
                                 ProjectStore.saveNamed(context, intent, photo.uri, photo.document)
                             else ProjectStore.saveLinkedNamed(context, intent, photo.uri, photo.document, prepared.manifest)
                         }
