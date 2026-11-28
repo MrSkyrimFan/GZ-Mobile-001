@@ -206,6 +206,7 @@ data class ProRect(val left: Float, val top: Float, val right: Float, val bottom
 
 object ProMath {
     const val MAX_LAYERS = 12
+    internal const val MAX_PAINTED_POINTS = 8_192
     internal const val MAX_LINKED_FINISHES = 35
     const val MIN_SOURCE_ASPECT = 1f / 12_000f
     const val MAX_SOURCE_ASPECT = 12_000f
@@ -233,7 +234,7 @@ object ProMath {
             } &&
             document.layers.sumOf { layer ->
                 layer.paintedMask?.coverage?.strokes?.sumOf { it.points.size } ?: 0
-            } <= 8_192 &&
+            } <= MAX_PAINTED_POINTS &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

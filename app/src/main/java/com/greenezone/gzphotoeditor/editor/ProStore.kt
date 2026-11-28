@@ -74,34 +74,64 @@ object ProStore {
             }
         })
 
+    private fun exactInteger(value: Any, allowed: LongRange): Long {
+        val number = value as Number
+        val integer = number.toLong()
+        require(integer in allowed && number.toDouble() == integer.toDouble())
+        return integer
+    }
+
+    private fun unitFraction(value: Any): Float {
+        val number = (value as Number).toDouble()
+        require(number in 0.0..1.0)
+        return number.toFloat()
+    }
+
+    private fun JSONObject.readPaintedSourceSize(): ProPixelSize {
+        val allowed = 1L..Int.MAX_VALUE.toLong()
+        return ProPixelSize(
+            exactInteger(get("width"), allowed).toInt(),
+            exactInteger(get("height"), allowed).toInt()
+        )
+    }
+
+    /** Reserve native record limits before creating any typed stroke or point lists. */
+    private fun validatePaintedMaskBudgets(layers: JSONArray) {
+        var documentPoints = 0
+        for (index in 0 until layers.length()) {
+            val layer = layers.getJSONObject(index)
+            if (!layer.has(PAINTED_MASK)) continue
+            val strokes = layer.getJSONObject(PAINTED_MASK).getJSONArray("strokes")
+            require(strokes.length() <= ProMaskCoverage.MAX_STROKES)
+            var maskPoints = 0
+            for (stroke in 0 until strokes.length()) {
+                val count = strokes.getJSONObject(stroke).getJSONArray("points").length()
+                require(count in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
+                maskPoints += count
+                documentPoints += count
+                require(maskPoints <= ProMaskCoverage.MAX_POINTS && documentPoints <= ProMath.MAX_PAINTED_POINTS)
+            }
+        }
+    }
+
     private fun JSONObject.readPaintedMask(): ProPaintedMask {
         val encodedSource = getJSONObject("source")
         val source = ProMaskSourceRef(
             encodedSource.get("sha256") as String,
-            (encodedSource.get("bytes") as Number).let { value ->
-                require(value.toDouble() == value.toLong().toDouble())
-                value.toLong()
-            },
-            ProPixelSize(encodedSource.getInt("width"), encodedSource.getInt("height"))
+            exactInteger(encodedSource.get("bytes"), 1L..ProMaskSource.MAX_BYTES),
+            encodedSource.readPaintedSourceSize()
         )
         val encodedStrokes = getJSONArray("strokes")
-        require(encodedStrokes.length() <= ProMaskCoverage.MAX_STROKES)
-        var total = 0
         val strokes = List(encodedStrokes.length()) { index ->
             val stroke = encodedStrokes.getJSONObject(index)
             val encodedPoints = stroke.getJSONArray("points")
-            require(encodedPoints.length() in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
-            total += encodedPoints.length()
-            require(total <= ProMaskCoverage.MAX_POINTS)
             val points = List(encodedPoints.length()) { i ->
                 val point = encodedPoints.getJSONArray(i)
                 require(point.length() == 2)
-                ProMaskPoint((point.get(0) as Number).toFloat(), (point.get(1) as Number).toFloat())
+                ProMaskPoint(unitFraction(point.get(0)), unitFraction(point.get(1)))
             }
-            val target = stroke.get("target") as Number
-            require(target.toDouble() == target.toInt().toDouble())
-            ProMaskStroke(points, (stroke.get("radius") as Number).toFloat(), target.toInt(),
-                (stroke.get("hardness") as Number).toFloat())
+            ProMaskStroke(points, unitFraction(stroke.get("radius")),
+                exactInteger(stroke.get("target"), 0L..255L).toInt(), unitFraction(stroke.get("hardness")))
         }
         return ProPaintedMask(get("id") as String, get("layer") as String, get("placement") as String,
             source, ProMaskCoverage(strokes), get("enabled") as Boolean)
@@ -223,6 +253,7 @@ object ProStore {
             if (version !in 1..PAINTED_MASK_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
+            if (version == PAINTED_MASK_VERSION) validatePaintedMaskBudgets(array)
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
                 val raw = o.optDouble(key, default).toFloat()
                 if (!raw.isFinite() || raw < lo || raw > hi) throw IllegalArgumentException(key)
@@ -283,6 +314,10 @@ object ProStore {
                         strength = unit(item, "strength", .85, .1f, 1f)
                     ).takeIf(ProToolMath::valid) ?: return null
                 }
+                val paintedMask = if (o.has(PAINTED_MASK)) {
+                    if (version != PAINTED_MASK_VERSION) return null
+                    o.getJSONObject(PAINTED_MASK).readPaintedMask()
+                } else null
                 ProLayer(
                     uri = uri, edits = edits, name = o.optString("name", "").take(42),
                     x = unit(o, "x", .5, 0f, 1f), y = unit(o, "y", .5, 0f, 1f),
@@ -296,7 +331,11 @@ object ProStore {
                     mask = mask, retouches = retouches,
                     effect = value(o.optString("effect", ""), ProPixelEffect.NONE),
                     effectAmount = unit(o, "effectAmount", .5, 0f, 1f),
-                    sourceSize = if (version >= PIXEL_GEOMETRY_VERSION) o.pixelSize("sourceSize") else null,
+                    sourceSize = when {
+                        paintedMask != null -> o.getJSONObject("sourceSize").readPaintedSourceSize()
+                        version >= PIXEL_GEOMETRY_VERSION -> o.pixelSize("sourceSize")
+                        else -> null
+                    },
                     sourcePlacement = o.optJSONObject("sourcePlacement")?.let {
                         ProSourcePlacement(it.getString("id"), it.getDouble("x").toFloat(),
                             it.getDouble("y").toFloat(), it.getDouble("scale").toFloat())
@@ -304,10 +343,7 @@ object ProStore {
                     layerId = if (version >= LAYER_ID_VERSION && o.has(LAYER_ID)) {
                         o.get(LAYER_ID) as? String ?: return null
                     } else null,
-                    paintedMask = if (o.has(PAINTED_MASK)) {
-                        if (version != PAINTED_MASK_VERSION) return null
-                        o.getJSONObject(PAINTED_MASK).readPaintedMask()
-                    } else null
+                    paintedMask = paintedMask
                 )
             }
             if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
