@@ -33,6 +33,8 @@ import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +103,49 @@ class ProImportedGeometryTest {
         }
     }
 
+    @Test fun discardCannotReplaceADifferentEqualLegacyImage() {
+        val source = createPhoto(64, 64, Color.GREEN)
+        val replacement = createPhoto(64, 64, Color.BLUE)
+        try {
+            val image = ProLayer(source.toString(), name = "Repeated image")
+            val clean = ProDocument(listOf(image))
+            val initial = clean.copy(layers = listOf(image, image.copy()))
+            current = initial
+            val registry = picker(source, replacement)
+            rule.setContent {
+                var document by remember { mutableStateOf(initial) }
+                var session by remember {
+                    mutableStateOf(ProWorkspaceSession(
+                        selectedLayer = 1, entryDocument = clean, resetDocument = clean
+                    ))
+                }
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
+                    MaterialTheme {
+                        ProWorkspaceScreenContent(
+                            document = document,
+                            onDocument = { current = it; document = it },
+                            onBack = {},
+                            onSwitch = {},
+                            session = session,
+                            onSession = { session = it }
+                        )
+                    }
+                }
+            }
+            rule.onNodeWithText("Replace image").performScrollTo().performClick()
+            rule.onNodeWithText("Unsaved Pro changes").assertIsDisplayed()
+            rule.onNodeWithText("Discard").performClick()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("The selected layer changed. Current work is kept; choose the layer again.",
+                    substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(initial, current)
+        } finally {
+            resolver.delete(source, null, null)
+            resolver.delete(replacement, null, null)
+        }
+    }
+
     @Test fun directPanoramaAndExifRotatedReplacementShareRenderAndHitGeometry() {
         val backing = createPhoto(64, 64, Color.GREEN)
         val wide = createPhoto(4000, 100, Color.RED)
@@ -124,6 +169,8 @@ class ProImportedGeometryTest {
             val imported = current
             assertEquals(40f, imported.layers.last().aspect, .0001f)
             assertNotNull(imported.layers.last().sourcePlacement)
+            val selectedLayerId = requireNotNull(imported.layers.last().layerId)
+            assertNull(imported.layers.first().layerId)
             assertEquals(1, ProHitMath.pick(imported, .5f, .5f, 400, 400))
             assertEquals(0, ProHitMath.pick(imported, .5f, .55f, 400, 400))
             val source = requireNotNull(ProMath.canvasToImageNormalized(imported.layers.last(), 400, 400,
@@ -137,12 +184,23 @@ class ProImportedGeometryTest {
 
             rule.onNodeWithText("Replace image").performScrollTo().performClick()
             rule.onNodeWithText("Unsaved Pro changes").assertIsDisplayed()
+            rule.onNodeWithText("Discard").performClick()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("The selected layer changed. Current work is kept; choose the layer again.",
+                    substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(imported, current)
+
+            rule.onNodeWithText("Replace image").performScrollTo().performClick()
+            rule.onNodeWithText("Unsaved Pro changes").assertIsDisplayed()
             rule.onNodeWithText("Save").performClick()
             rule.onNode(hasSetTextAction()).performTextInput(name)
             rule.onNodeWithText("Save").performClick()
             rule.waitUntil(15_000) { current.layers.last().uri == tall.toString() }
             assertEquals(imported, ProStore.load(context, name))
             val replaced = current
+            assertEquals(selectedLayerId, replaced.layers.last().layerId)
+            assertEquals(imported.layers.first(), replaced.layers.first())
             assertEquals(.025f, replaced.layers.last().aspect, .0001f)
             assertEquals(1, ProHitMath.pick(replaced, .5f, .5f, 400, 400))
             assertEquals(0, ProHitMath.pick(replaced, .55f, .5f, 400, 400))

@@ -279,10 +279,17 @@ class AndroidProDepartureContractTest {
                 rule.onNodeWithText(middle.name).performClick()
                 val historySize = rule.runOnIdle { currentSession.history.undo.size }
                 rule.onNodeWithText(label).performScrollTo().performClick()
-                rule.runOnIdle {
-                    assertEquals(expectedLayers, current.layers)
+                val expectedWithIdentity = rule.runOnIdle {
+                    val expected = if (label == "Duplicate") {
+                        val newId = requireNotNull(current.layers[selectedLayer].layerId)
+                        expectedLayers.toMutableList().apply {
+                            this[selectedLayer] = this[selectedLayer].copy(layerId = newId)
+                        }
+                    } else expectedLayers
+                    assertEquals(expected, current.layers)
                     assertEquals(selectedLayer, currentSession.selectedLayer)
                     assertEquals(historySize + 1, currentSession.history.undo.size)
+                    expected
                 }
                 rule.onNodeWithContentDescription("Undo").performClick()
                 rule.runOnIdle {
@@ -291,7 +298,7 @@ class AndroidProDepartureContractTest {
                 }
                 rule.onNodeWithContentDescription("Redo").performClick()
                 rule.runOnIdle {
-                    assertEquals(expectedLayers, current.layers)
+                    assertEquals(expectedWithIdentity, current.layers)
                     assertEquals(historySize + 1, currentSession.history.undo.size)
                 }
                 rule.onNodeWithContentDescription("Undo").performClick()
