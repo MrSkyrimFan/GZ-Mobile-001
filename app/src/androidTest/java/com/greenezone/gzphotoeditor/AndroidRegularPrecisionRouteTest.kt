@@ -1,17 +1,21 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.app.Instrumentation
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Process
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +33,10 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
+import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
@@ -41,6 +48,7 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
@@ -49,6 +57,7 @@ import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +70,12 @@ class AndroidRegularPrecisionRouteTest {
     private val target get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test fun precisionEntryExposureHistoryNamedReopenAndExportKeepTheExactSource() {
+        when (val phase = InstrumentationRegistry.getArguments().getString("precisionProcessPhase")) {
+            "seed" -> return seedPrecisionProcess()
+            "reopen" -> return reopenPrecisionProcess()
+            null -> Unit
+            else -> error("Unknown precisionProcessPhase: $phase")
+        }
         WorkspaceFixture(target).use { fixture ->
             val original = sourcePng(16)
             val regularPng = sourcePng(8)
@@ -174,6 +189,258 @@ class AndroidRegularPrecisionRouteTest {
                     assertEquals(1, pickers.destinationLaunches)
                 }
             }
+        }
+    }
+
+    private data class PrecisionCheckpoint(val catalog: NativeWorkCatalog, val work: NativeWorkLoaded) {
+        val regular: NativeRegularState get() = requireNotNull(work.state.regular)
+    }
+
+    private val processReceipt get() = File(target.filesDir, "r04-precision-process-receipt.json")
+
+    private fun seedPrecisionProcess() {
+        val store = NativeWorkStore(target)
+        assertFalse("Run the seed phase on a fresh disposable install", store.hasRecoveryRecord())
+        assertFalse(processReceipt.exists())
+        val original = sourcePng(16)
+        val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 1)
+        val uri = createProcessSource(original)
+        val seedPid = Process.myPid()
+        val clean = EditDocument()
+        val stronger = EditDocument(grade = Grade(exposure = 1.5f))
+        var seeded = false
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                host.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Choose Options → New Photo to begin.")
+                openProcessSource(uri)
+                exposureValue("+0.00")
+                val opened = awaitPrecisionCheckpoint(store, uri, identity, clean, emptyList(), emptyList())
+
+                setProcessExposure(1f, "+1.00")
+                val first = awaitPrecisionCheckpoint(store, uri, identity, EXPOSURE,
+                    listOf(clean), emptyList(), previous = opened)
+
+                setProcessExposure(1.5f, "+1.50")
+                val second = awaitPrecisionCheckpoint(store, uri, identity, stronger,
+                    listOf(clean, EXPOSURE), emptyList(), previous = first)
+
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                exposureValue("+1.00")
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+                val undone = awaitPrecisionCheckpoint(store, uri, identity, EXPOSURE,
+                    listOf(clean), listOf(stronger), previous = second)
+                assertPrecisionSourceBytes(uri, original)
+                val expected = JSONObject()
+                    .put("pid", seedPid)
+                    .put("uri", uri.toString())
+                    .put("sha256", identity.sha256)
+                    .put("bytes", identity.byteLength)
+                    .put("width", identity.width)
+                    .put("height", identity.height)
+                    .put("root", undone.work.ref.id)
+                    .put("rootRevision", undone.work.ref.revision)
+                    .put("catalogRevision", undone.catalog.revision)
+                    .put("owner", undone.regular.ownerId)
+                    .put("source", undone.regular.sourceId)
+                    .put("sourceRevision", undone.regular.sourceRevision)
+                    .put("contentRevision", undone.regular.contentRevision)
+                    .put("firstEditRevision", first.work.ref.revision)
+                    .put("secondEditRevision", second.work.ref.revision)
+                FileOutputStream(processReceipt).use {
+                    it.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    it.fd.sync()
+                }
+                Log.i(PROCESS_TAG, "seed pid=$seedPid firstRevision=${first.work.ref.revision}" +
+                    " secondRevision=${second.work.ref.revision} generation=${undone.work.ref.revision}" +
+                    " sourceSha=${identity.sha256} exposure=+1.00 undo=1 redo=1")
+            }
+            seeded = true
+        } finally {
+            if (!seeded) {
+                processReceipt.delete()
+                target.contentResolver.delete(uri, null, null)
+            }
+        }
+    }
+
+    private fun reopenPrecisionProcess() {
+        assertTrue("Run seed before the external force-stop", processReceipt.isFile &&
+            processReceipt.length() in 1L..4_096L)
+        val expected = JSONObject(processReceipt.readText(Charsets.UTF_8))
+        val seedPid = expected.getInt("pid")
+        val pid = Process.myPid()
+        assertNotEquals("Precision recovery must run in a fresh process", seedPid, pid)
+        val uri = Uri.parse(expected.getString("uri"))
+        val original = sourcePng(16)
+        val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 1)
+        assertEquals(identity, RegularPrecisionSource.Identity(
+            expected.getString("sha256"), expected.getLong("bytes"),
+            expected.getInt("width"), expected.getInt("height")
+        ))
+        val store = NativeWorkStore(target)
+        val clean = EditDocument()
+        val stronger = EditDocument(grade = Grade(exposure = 1.5f))
+        ActivityScenario.launch(MainActivity::class.java).use { host ->
+            host.onActivity { assertEquals(pid, Process.myPid()) }
+            exposureValue("+1.00")
+            compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+            compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+            val reopened = awaitPrecisionCheckpoint(store, uri, identity, EXPOSURE,
+                listOf(clean), listOf(stronger))
+            assertEquals(expected.getString("root"), reopened.work.ref.id)
+            assertEquals(expected.getLong("rootRevision"), reopened.work.ref.revision)
+            assertEquals(expected.getLong("catalogRevision"), reopened.catalog.revision)
+            assertEquals(expected.getString("owner"), reopened.regular.ownerId)
+            assertEquals(expected.getString("source"), reopened.regular.sourceId)
+            assertEquals(expected.getLong("sourceRevision"), reopened.regular.sourceRevision)
+            assertEquals(expected.getLong("contentRevision"), reopened.regular.contentRevision)
+            assertTrue(expected.getLong("firstEditRevision") < expected.getLong("secondEditRevision"))
+            assertTrue(expected.getLong("secondEditRevision") < reopened.work.ref.revision)
+            assertPrecisionSourceBytes(uri, original)
+
+            compose.onNodeWithContentDescription("Redo", substring = false).performClick()
+            exposureValue("+1.50")
+            compose.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+            val redone = awaitPrecisionCheckpoint(store, uri, identity, stronger,
+                listOf(clean, EXPOSURE), emptyList(), previous = reopened)
+            assertEquals(redone, readPrecisionCheckpoint(store))
+            assertPrecisionSourceBytes(uri, original)
+            Log.i(PROCESS_TAG, "reopen seedPid=$seedPid pid=$pid generation=${reopened.work.ref.revision}" +
+                " redoGeneration=${redone.work.ref.revision} sourceSha=${identity.sha256}" +
+                " exactRestoredRoot=true exactTypedSource=true exposure=+1.50 undo=2 redo=0")
+
+            host.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitText("Unsaved changes")
+            tap("Discard")
+            waitText("Choose Options → New Photo to begin.")
+            val closed = runBlocking { recoverCatalog(store) }
+            assertNull(closed.active)
+            assertNull(closed.route)
+            assertTrue(closed.revision > redone.catalog.revision)
+            assertEquals(redone.catalog.drafts, closed.drafts)
+            assertEquals(redone.catalog.retiredOwnerIds, closed.retiredOwnerIds)
+            assertPrecisionSourceBytes(uri, original)
+        }
+        assertEquals(1, target.contentResolver.delete(uri, null, null))
+        assertTrue(processReceipt.delete())
+    }
+
+    private fun setProcessExposure(exposure: Float, label: String) {
+        compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(exposure)) }
+        exposureValue(label)
+    }
+
+    private fun openProcessSource(uri: Uri) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val expected = ActivityResultContracts.PickVisualMedia().createIntent(
+            target, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                if (expected.filterEquals(intent)) Instrumentation.ActivityResult(
+                    Activity.RESULT_OK, Intent().setData(uri)
+                ) else null
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            tap("Options")
+            tap("Open 16-bit PNG…")
+            waitText("Media opened")
+            assertEquals("Only the actual image picker intent may be intercepted", 1, monitor.hits)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    private suspend fun recoverCatalog(store: NativeWorkStore): NativeWorkCatalog = when (val result = store.recover()) {
+        is NativeWorkResult.Ok -> result.value
+        is NativeWorkResult.Failed -> error("Native precision catalog failed: " + result.reason)
+    }
+
+    private fun readPrecisionCheckpoint(store: NativeWorkStore): PrecisionCheckpoint? = runBlocking {
+        val catalog = recoverCatalog(store)
+        val active = catalog.active ?: return@runBlocking null
+        when (val loaded = store.load(active.ref)) {
+            is NativeWorkResult.Ok -> PrecisionCheckpoint(catalog, loaded.value)
+            is NativeWorkResult.Failed -> {
+                check(loaded.reason == NativeWorkFailure.STALE) { "Native precision work failed: " + loaded.reason }
+                null
+            }
+        }
+    }
+
+    private fun awaitPrecisionCheckpoint(
+        store: NativeWorkStore, uri: Uri, identity: RegularPrecisionSource.Identity, document: EditDocument,
+        undo: List<EditDocument>, redo: List<EditDocument>, previous: PrecisionCheckpoint? = null
+    ): PrecisionCheckpoint {
+        var acknowledged: PrecisionCheckpoint? = null
+        compose.waitUntil(15_000) {
+            val current = readPrecisionCheckpoint(store)
+            val photo = current?.work?.state?.regular
+            if (current != null && photo != null && photo.uri == uri && photo.document == document &&
+                photo.history.undo == undo && photo.history.redo == redo &&
+                current.work.ref.revision > (previous?.work?.ref?.revision ?: 0L)) {
+                acknowledged = current
+            }
+            acknowledged != null
+        }
+        val checkpoint = requireNotNull(acknowledged)
+        val state = checkpoint.work.state
+        val photo = checkpoint.regular
+        assertEquals(NativeWorkMode.REGULAR, checkpoint.catalog.route)
+        assertEquals(NativeWorkMode.REGULAR, state.mode)
+        assertEquals(checkpoint.work.ref, checkpoint.catalog.active?.ref)
+        assertEquals(checkpoint.work.ref.revision, checkpoint.catalog.revision)
+        assertEquals(checkpoint.work.ref.id, state.id)
+        assertTrue(checkpoint.catalog.drafts.isEmpty())
+        assertNull(state.pro)
+        assertNull(state.link)
+        assertTrue(photo.ownerId.isNotBlank())
+        assertTrue(photo.sourceId.isNotBlank())
+        assertEquals(identity, photo.precision)
+        assertEquals(EditDocument(), photo.entry)
+        assertEquals(EditDocument(), photo.clean)
+        assertEquals(EditDocument(), photo.reset)
+        assertNull(photo.savedRef)
+        if (previous != null) {
+            assertEquals(previous.work.ref.id, checkpoint.work.ref.id)
+            assertEquals(previous.regular.ownerId, photo.ownerId)
+            assertEquals(previous.regular.sourceId, photo.sourceId)
+            assertEquals(previous.regular.sourceRevision, photo.sourceRevision)
+            assertEquals(previous.regular.contentRevision + 1L, photo.contentRevision)
+        }
+        return checkpoint
+    }
+
+    private fun createProcessSource(original: ByteArray): Uri {
+        val resolver = target.contentResolver
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-r04-process-" + UUID.randomUUID() + ".png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        try {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(original) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    private fun assertPrecisionSourceBytes(uri: Uri, expected: ByteArray) {
+        DataInputStream(requireNotNull(target.contentResolver.openInputStream(uri))).use { source ->
+            val actual = ByteArray(expected.size)
+            source.readFully(actual)
+            assertEquals(-1, source.read())
+            assertArrayEquals(expected, actual)
         }
     }
 
@@ -401,6 +668,7 @@ class AndroidRegularPrecisionRouteTest {
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private companion object {
+        const val PROCESS_TAG = "GzR04PrecisionProcess"
         const val PROJECT = "Precision route fixture"
         val EXPOSURE = EditDocument(grade = Grade(exposure = 1f))
         val SENTINEL = byteArrayOf(11, 21, 31, 41)
