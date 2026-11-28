@@ -126,7 +126,7 @@ class AndroidRegularEraseInteractionTest {
                 waitForCollage()
                 editSelectedTile()
             } else {
-                command("New photo…")
+                command("New Photo")
                 waitForPhoto()
                 reopenPhoto(projectName)
             }

@@ -37,8 +37,7 @@ class AndroidBackRotationTest {
                 rule.onAllNodesWithText("Photo Pro ▾").fetchSemanticsNodes().isNotEmpty()
             }
             rule.onNodeWithText("Options").performClick()
-            rule.onNodeWithText("New / Open media…").performClick()
-            rule.onNodeWithText("New canvas…").performClick()
+            rule.onNodeWithText("New Canvas").performClick()
             rule.onNodeWithText("+ Add layer").performClick()
             rule.onNodeWithText("Paint layer", substring = false).performClick()
             rule.onNodeWithTag("workspace-tools").performClick()

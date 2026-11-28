@@ -13,7 +13,7 @@ data class WorkspaceCommand(
     val onInvoke: () -> Unit
 )
 
-/** Source variants share the first Options slot. All other positions are stable. */
+/** Source actions precede common commands and retain the caller's order. */
 internal fun WorkspaceCommandId.optionsPosition(): Int = when (this) {
     WorkspaceCommandId.NEW, WorkspaceCommandId.OPEN_MEDIA, WorkspaceCommandId.OPEN_SECONDARY_MEDIA,
     WorkspaceCommandId.ADD_PHOTOS -> 0

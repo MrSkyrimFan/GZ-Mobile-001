@@ -226,7 +226,8 @@ class ProBlendRasterTest {
         }
         rule.waitUntil(15_000) { centerIs(Color.WHITE) }
         rule.runOnIdle { assertEquals(ProBlend.SCREEN, current.layers.single().blend) }
-        rule.onNodeWithText("Restore Normal").performScrollTo().performTouchInput { click(center) }
+        rule.onNodeWithText("Blend mode: Screen").performScrollTo().performTouchInput { click(center) }
+        rule.onNodeWithText("Normal", substring = false).performScrollTo().performTouchInput { click(center) }
         rule.waitUntil(15_000) { centerIs(Color.BLUE) }
         rule.runOnIdle { assertEquals(ProBlend.NORMAL, current.layers.single().blend) }
         rule.onNodeWithContentDescription("Undo").assertIsEnabled()

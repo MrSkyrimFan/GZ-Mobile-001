@@ -131,7 +131,7 @@ class AndroidExportRecoveryTest {
             rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
             rule.onNodeWithText("Unsaved changes").assertIsDisplayed()
             rule.onNodeWithText("Discard").performClick()
-            rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+            rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
             rule.onNodeWithContentDescription("Choose editing workspace").performClick()
             rule.onNodeWithText("Photo editing Pro").performClick()
             rule.waitUntil(15_000) {
@@ -139,7 +139,7 @@ class AndroidExportRecoveryTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-            rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+            rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
             rule.waitForIdle()
             rule.onNodeWithTag("photo-tools").assertDoesNotExist()
         }
@@ -273,7 +273,7 @@ class AndroidExportRecoveryTest {
             val registry = DelayedPicker(source)
             rule.setContent { Workspace(registry) }
             rule.onNodeWithText("Options").performClick()
-            rule.onNodeWithText("New photo…").performClick()
+            rule.onNodeWithText("New Photo").performClick()
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
             }

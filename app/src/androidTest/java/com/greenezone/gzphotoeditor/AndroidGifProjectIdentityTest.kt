@@ -369,9 +369,6 @@ class AndroidGifProjectIdentityTest {
 
     private fun videoFile(item: String) {
         rule.onNodeWithText("Options").performClick()
-        if (item == "Open video…" || item == "Open GIF…" || item == "Add photos…") {
-            rule.onNodeWithText("New / Open media…").performClick()
-        }
         rule.onNodeWithText(item).performClick()
     }
 

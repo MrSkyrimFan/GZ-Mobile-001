@@ -54,8 +54,10 @@ class PhotoFirstUiTest {
             rule.onAllNodesWithText("Open a photo or create a canvas from Options.").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Options").performClick()
-        rule.onNodeWithText("New / Open media…").performClick()
-        rule.onNodeWithText("Open photo as new document…").assertExists()
+        rule.onNodeWithText("New Photo", substring = false).assertExists()
+        rule.onNodeWithText("New Canvas", substring = false).assertExists()
+        rule.onNodeWithText("New / Open media…").assertDoesNotExist()
+        rule.onNodeWithText("Back to Options").assertDoesNotExist()
     }
 
     @Test fun proCreatesShapesWithoutOfferingTextFromCleanCanvas() {
@@ -75,8 +77,7 @@ class PhotoFirstUiTest {
             }
         }
         rule.onNodeWithText("Options").performClick()
-        rule.onNodeWithText("New / Open media…").performClick()
-        rule.onNodeWithText("New canvas…").performClick()
+        rule.onNodeWithText("New Canvas", substring = false).performClick()
         rule.onNodeWithText("+ Add layer").performClick()
         rule.onNodeWithText("Paint layer", substring = false).performClick()
         rule.onNodeWithTag("workspace-tools").performClick()
@@ -152,14 +153,16 @@ class PhotoFirstUiTest {
         rule.onNodeWithText("Select one video to turn into a GIF").assertIsDisplayed()
         rule.onNodeWithText("Options").performClick()
         rule.onNodeWithText("Open project…").assertExists()
-        rule.onNodeWithText("New / Open media…").performClick()
         rule.onNodeWithText("Open video…").assertIsDisplayed()
+        rule.onNodeWithText("Open GIF…").assertExists()
+        rule.onNodeWithText("Add photos…").assertDoesNotExist()
+        rule.onNodeWithText("Back to Options").assertDoesNotExist()
         rule.onNodeWithText("Instead: animate multiple photos").assertDoesNotExist()
     }
 
     @Test fun firstOpenExplainsHowToStartWithoutTinyPreview() {
         rule.setContent { MaterialTheme(colorScheme = darkColorScheme()) { PhotoEditorScreen() } }
-        rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+        rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
         rule.onNodeWithText("© 2026 Greenezone Software LLC").assertExists()
     }
 
@@ -343,13 +346,13 @@ class PhotoFirstUiTest {
                 PhotoEditorScreen()
             }
         }
-        rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+        rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
         rule.onNodeWithText("Create collage").assertDoesNotExist()
         rule.onNodeWithContentDescription("Choose editing workspace").performClick()
         rule.onNodeWithText("Collage maker").performClick()
         rule.onNodeWithText("Collage").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+        rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
     }
 
     @Test fun selectingLightToolShowsOneSliderAtATime() {

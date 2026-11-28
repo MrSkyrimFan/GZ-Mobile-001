@@ -10,8 +10,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,8 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProAspect
@@ -40,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.ProRetouchKind
 import com.greenezone.gzphotoeditor.editor.ProSelection
 import com.greenezone.gzphotoeditor.editor.ProSelectionKind
 import com.greenezone.gzphotoeditor.editor.ProToolMath
+import kotlin.math.roundToInt
 
 /** Actual selection-mask controls. No photographic Light/Color sliders in Pro. */
 @Composable
@@ -187,6 +195,7 @@ internal fun ProPixelEffectPanel(
     }
 }
 
+
 /** The selected layer owns its blend property even when it contributes no visible pixels. */
 @Composable
 internal fun ProBlendPanel(
@@ -232,16 +241,85 @@ internal fun ProBlendPanel(
                 }
             }
         }
-        TextButton(
-            onClick = { onMode(ProBlend.NORMAL) },
-            enabled = enabled && layer.blend != ProBlend.NORMAL,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) { Text("Restore Normal") }
-        Text("Opacity · " + (layer.opacity * 100).toInt() + "%",
-            color = EditorMuted, fontSize = 12.sp)
+        val percentage = (layer.opacity * 100).roundToInt().toString() + "%"
+        Text("Layer opacity · " + percentage, color = EditorMuted, fontSize = 12.sp)
         Slider(value = layer.opacity, enabled = enabled, onValueChange = onOpacity,
-            onValueChangeFinished = onOpacityDone, modifier = Modifier.fillMaxWidth())
+            onValueChangeFinished = onOpacityDone,
+            modifier = Modifier.fillMaxWidth().testTag("pro-layer-opacity").semantics {
+                contentDescription = "Layer opacity"
+                stateDescription = percentage
+            })
     }
+}
+
+@Composable
+internal fun ProPreciseTransformDialog(
+    layer: ProLayer,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (x: Float, y: Float, scale: Float, rotation: Float) -> Unit
+) {
+    fun display(value: Float): String = String.format(java.util.Locale.ROOT, "%.3f", value)
+        .trimEnd('0').trimEnd('.')
+
+    val initialX = display(layer.x * 100f)
+    val initialY = display(layer.y * 100f)
+    val initialScale = display(layer.scale * 100f)
+    val initialRotation = display(layer.rotationDegrees)
+    var x by remember { mutableStateOf(initialX) }
+    var y by remember { mutableStateOf(initialY) }
+    var scale by remember { mutableStateOf(initialScale) }
+    var rotation by remember { mutableStateOf(initialRotation) }
+    fun number(text: String, range: ClosedFloatingPointRange<Float>): Float? =
+        text.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it in range }
+
+    val xValue = number(x, 0f..100f)
+    val yValue = number(y, 0f..100f)
+    val scaleValue = number(scale, 10f..200f)
+    val rotationValue = number(rotation, -180f..180f)
+    val valid = enabled && xValue != null && yValue != null && scaleValue != null && rotationValue != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Precise transform") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(layer.name + " · " + layer.kind.label)
+                Text("X and Y position the layer center on the canvas. Scale is uniform.")
+                OutlinedTextField(value = x, onValueChange = { x = it }, singleLine = true,
+                    label = { Text("X position (%)") }, isError = xValue == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(value = y, onValueChange = { y = it }, singleLine = true,
+                    label = { Text("Y position (%)") }, isError = yValue == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(value = scale, onValueChange = { scale = it }, singleLine = true,
+                    label = { Text("Scale (%)") }, isError = scaleValue == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(value = rotation, onValueChange = { rotation = it }, singleLine = true,
+                    label = { Text("Rotation (°)") }, isError = rotationValue == null,
+                    modifier = Modifier.fillMaxWidth())
+                Text("Position 0–100%. Scale 10–200%. Rotation −180 to 180°.")
+                if (!enabled) Text("The selected layer changed.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = {
+                if (enabled && xValue != null && yValue != null && scaleValue != null && rotationValue != null) {
+                    onApply(
+                        if (x == initialX) layer.x else xValue / 100f,
+                        if (y == initialY) layer.y else yValue / 100f,
+                        if (scale == initialScale) layer.scale else scaleValue / 100f,
+                        if (rotation == initialRotation) layer.rotationDegrees else rotationValue
+                    )
+                }
+            }) { Text("Apply") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable

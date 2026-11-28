@@ -119,7 +119,7 @@ class ProImportedGeometryTest {
                 }
             }
             rule.onNodeWithText("+ Add layer").performClick()
-            rule.onNodeWithText("Photo or image").performClick()
+            rule.onNodeWithText("Add Photo", substring = false).performClick()
             rule.waitUntil(15_000) { current.layers.size == 2 }
             val imported = current
             assertEquals(40f, imported.layers.last().aspect, .0001f)
