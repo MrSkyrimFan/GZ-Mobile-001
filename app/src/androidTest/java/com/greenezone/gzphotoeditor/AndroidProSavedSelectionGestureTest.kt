@@ -228,8 +228,9 @@ class AndroidProSavedSelectionGestureTest {
     }
 
     private fun enterNameAndSave(name: String) {
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
-            .performTextClearance().performTextInput(name)
+        val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        field.performTextClearance()
+        field.performTextInput(name)
         rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
     }
