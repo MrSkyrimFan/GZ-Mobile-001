@@ -136,7 +136,8 @@ class AndroidCollagePickerOwnershipTest {
         assertArrayEquals(sourceBytes.getValue(original), sourceBytes.getValue(exact))
         assertFalse(sourceBytes.getValue(original).contentEquals(sourceBytes.getValue(different)))
 
-        val tile = CollagePhoto(original.toString(), EditDocument(mirrored = true),
+        val unavailable = Uri.withAppendedPath(original, "unavailable")
+        val tile = CollagePhoto(unavailable.toString(), EditDocument(mirrored = true),
             sourceIdentity = identity(sourceBytes.getValue(original)))
         val other = CollagePhoto(sibling.toString(), EditDocument(quarterTurns = 1))
         val initial = CollageDocument(photos = listOf(tile, other))
@@ -146,6 +147,9 @@ class AndroidCollagePickerOwnershipTest {
         assertNull(CollageStore.decode(wire.replaceFirst("\"version\":2", "\"version\":1")))
         val picker = DelayedPicker()
         mount(storage.filesDir, initial, picker)
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Photo 1 is inaccessible", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
 
         rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
         fun relink() {
