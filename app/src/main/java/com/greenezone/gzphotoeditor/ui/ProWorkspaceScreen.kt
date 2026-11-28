@@ -1332,7 +1332,6 @@ internal fun ProWorkspaceScreenContent(
                             try {
                                 resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             } catch (_: SecurityException) {}
-                            val size = ProImageGeometry.sourceSize(resolver, uri)
                             val (retained, _) = resolved(request)
                             when (val action = request.destination) {
                                 is ProDestination.ReplaceImage -> {
@@ -1350,13 +1349,34 @@ internal fun ProWorkspaceScreenContent(
                                         retained.layers[index].kind == ProLayerKind.IMAGE) {
                                         "The selected layer changed. Current work is kept; choose the layer again."
                                     }
-                                    val previousLayer = retained.layers[index]
-                                    val layer = ProImageGeometry.recordImport(
-                                        previousLayer.copy(uri = uri.toString()), size,
-                                        placement = previousLayer.sourcePlacement)
-                                    retained.copy(layers = retained.layers.toMutableList().also { it[index] = layer }) to index
+                                    val previous = retained.layers[index]
+                                    val mask = previous.paintedMask
+                                    val size = if (mask == null) ProImageGeometry.sourceSize(resolver, uri)
+                                    else {
+                                        val job = currentCoroutineContext()
+                                        val verified = try {
+                                            ProMaskSource.open(context, uri, 1, 1, mask.source) { job.ensureActive() }
+                                        } catch (_: ProMaskSource.Changed) {
+                                            throw IllegalArgumentException(
+                                                "This mask belongs to the original photo. Add a new image layer for a different photo."
+                                            )
+                                        }
+                                        try { verified.source.size } finally { verified.bitmap.recycle() }
+                                    }
+                                    val imported = ProImageGeometry.recordImport(
+                                        previous.copy(uri = uri.toString(), paintedMask = null), size,
+                                        placement = previous.sourcePlacement)
+                                    val layer = if (mask == null) imported else imported.copy(
+                                        paintedMask = mask.copy(placementId = requireNotNull(imported.nativePlacementId))
+                                    )
+                                    val replacement = retained.copy(
+                                        layers = retained.layers.toMutableList().also { it[index] = layer }
+                                    )
+                                    require(ProMath.valid(replacement)) { "The replacement cannot retain the existing layer." }
+                                    replacement to index
                                 }
                                 ProDestination.OpenPhoto -> {
+                                    val size = ProImageGeometry.sourceSize(resolver, uri)
                                     val layer = ProImageGeometry.recordImport(
                                         ProLayer(uri.toString(), name = "Original photo").withNewLayerId(), size)
                                     val opened = ProDocument(layers = listOf(layer), background = ProBackground.TRANSPARENT,
