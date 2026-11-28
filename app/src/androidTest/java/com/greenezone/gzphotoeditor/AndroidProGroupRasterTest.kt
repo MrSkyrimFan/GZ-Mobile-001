@@ -84,7 +84,7 @@ class AndroidProGroupRasterTest {
         val width = 128
         val height = 288
         val size = ProPixelSize(width, height)
-        val scaled = layers.map { it.copy(sourceSize = size) }
+        val scaled = layers.map { it.copy(sourceSize = size, aspect = size.aspect) }
         val output = ProRaster.renderWithLoader(document(scaled).copy(canvasSize = size).withLayerTree(tree),
             width, height, preview = true) { photo, _, _ ->
             Bitmap.createBitmap(IntArray(width * height) { pixel ->
@@ -104,6 +104,26 @@ class AndroidProGroupRasterTest {
                 assertChannel(77, Color.blue(sample))
                 assertEquals(Color.TRANSPARENT, output.getPixel(96, y))
             }
+        } finally { output.recycle() }
+    }
+
+    @Test fun unavailableInvisibleGroupAndClipMediaCannotBlockVisibleSiblings() {
+        val hidden = layer(1)
+        val invisibleBase = layer(2).copy(visible = false)
+        val invisibleClip = layer(3)
+        val visible = layer(4)
+        val tree = ProLayerTree(listOf(
+            ProLayerNode.Group(id(5), "Hidden", listOf(ProLayerNode.Layer(id(1))), opacity = 0f),
+            ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3), clippingBase = id(2)),
+            ProLayerNode.Layer(id(4))
+        ))
+        val output = render(document(listOf(hidden, invisibleBase, invisibleClip, visible)).withLayerTree(tree)) {
+            photo, _, _ ->
+            check(photo.layerId == id(4)) { "An invisible source must not be decoded." }
+            Color.BLUE
+        }
+        try {
+            assertEquals(Color.BLUE, output.getPixel(16, 16))
         } finally { output.recycle() }
     }
 
