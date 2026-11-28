@@ -1,7 +1,7 @@
 name: PRO-01 owner shape path
 on:
   push:
-    branches: ["diag/pro-01-owner-shape-baseline"]
+    branches: ["diag/pro-01-owner-shape-corrected"]
 jobs:
   owner-path:
     runs-on: ubuntu-latest

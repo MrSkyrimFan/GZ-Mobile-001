@@ -72,8 +72,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class ProTransform(val title: String) {
-    SIZE("Size"), OPACITY("Opacity"), HORIZONTAL("X"), VERTICAL("Y"), ROTATE("Rotate")
+    SIZE("Size"), HORIZONTAL("X"), VERTICAL("Y"), ROTATE("Rotate")
 }
+
+private class ProLayerEditOwner(
+    val document: ProDocument,
+    val history: ProHistory,
+    val index: Int,
+    val layer: ProLayer,
+    val workId: Long,
+    val revision: Long
+)
+
+private data class ProLayerEditDraft(
+    val owner: ProLayerEditOwner,
+    val layer: ProLayer,
+    val sliderControl: Any? = null
+)
+
+private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
 private data class ProBrushDraft(val id: Long, val layer: Int, val stroke: InkStroke)
 private data class ProBrushFrame(val draftId: Long, val bitmap: Bitmap)
@@ -255,9 +272,9 @@ internal fun ProWorkspaceScreenContent(
     var pendingDeparture by remember { mutableStateOf<ProDepartureRequest?>(null) }
     var departureStage by remember { mutableStateOf(ProDepartureStage.PROMPT) }
     var retrySave by remember { mutableStateOf<ProSaveRequest?>(null) }
-    var sliderStart by remember { mutableStateOf<ProHistoryEntry?>(null) }
-    var lastSliderValue by remember { mutableStateOf<ProDocument?>(null) }
-    var lastDragValue by remember { mutableStateOf<ProDocument?>(null) }
+    var layerEditDraft by remember { mutableStateOf<ProLayerEditDraft?>(null) }
+    var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
+    var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var dragStart by remember { mutableStateOf<ProHistoryEntry?>(null) }
     var activeStroke by remember { mutableStateOf<ProBrushDraft?>(null) }
     var nextBrushId by remember { mutableLongStateOf(0L) }
@@ -276,6 +293,7 @@ internal fun ProWorkspaceScreenContent(
     var retouchRadius by remember { mutableFloatStateOf(session.retouchRadius) }
     var retouchStrength by remember { mutableFloatStateOf(session.retouchStrength) }
     val latestDocument by rememberUpdatedState(document)
+    val latestSession by rememberUpdatedState(session)
     var showAdd by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     val showingFinishedOutput = finishedOutput && document.linkedFinishes.isNotEmpty()
@@ -307,8 +325,13 @@ internal fun ProWorkspaceScreenContent(
     var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
 
     val active = document.layers.getOrNull(selected)
+    val sliderControl = remember(document, contentRevision, selected, section, transform, saveTarget.workId) { Any() }
+    val latestSliderControl by rememberUpdatedState(sliderControl)
 
     fun clearToolDrafts() {
+        layerEditDraft = null
+        preciseTarget = null
+        dragStart = null
         selectionBeforeDrag = null
         selectionStart = null
         draftSelection = null
@@ -324,6 +347,9 @@ internal fun ProWorkspaceScreenContent(
     fun selectTool(tool: ProSection) {
         if (busy || exporting || pendingDeparture != null) return
         if (tool != section) {
+            layerEditDraft = null
+            preciseTarget = null
+            dragStart = null
             selectionBeforeDrag = null
             selectionStart = null
             retouchSource = null
@@ -358,11 +384,10 @@ internal fun ProWorkspaceScreenContent(
         allowBusy: Boolean = false
     ): Boolean {
         if (!allowBusy && !canEditDocument()) return false
-        history = history.checkpoint(historyEntry(), ProHistoryEntry(next, nextReset, selected, nextTarget))
+        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
         saveTarget = nextTarget
-        sliderStart = null
-        lastSliderValue = null
+        layerEditDraft = null
         publishDocument(next)
         return true
     }
@@ -408,26 +433,81 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
-        if (!canEditDocument() || selected !in document.layers.indices) return
-        val next = document.copy(layers = document.layers.toMutableList().also {
-            it[selected] = transformer(it[selected])
-        })
-        if (sliding) {
-            if (sliderStart == null) sliderStart = historyEntry()
-            lastSliderValue = next
-            publishDocument(next)
-        } else commit(next)
+    fun layerEditOwner(layer: ProLayer): ProLayerEditOwner? {
+        val current = latestDocument
+        if (!canEditDocument() || latestSession.contentRevision > contentRevision ||
+            current.layers.getOrNull(selected) !== layer) return null
+        return ProLayerEditOwner(current, history, selected, layer, saveTarget.workId, contentRevision)
     }
-    /** Trailing lambda convenience preserves one straightforward tool action per click. */
+
+    fun ownsLayerEdit(owner: ProLayerEditOwner): Boolean =
+        canEditDocument() && owner.workId == saveTarget.workId && owner.revision == contentRevision &&
+            latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision &&
+            owner.document === latestDocument && owner.history === history && owner.index == selected &&
+            latestDocument.layers.getOrNull(owner.index) === owner.layer
+
+    fun withEditedLayer(owner: ProLayerEditOwner, updated: ProLayer): ProDocument =
+        owner.document.copy(layers = owner.document.layers.toMutableList().also { it[owner.index] = updated })
+
+    fun finishLayerEdit(draft: ProLayerEditDraft, cancel: Boolean) {
+        if (layerEditDraft?.owner !== draft.owner) return
+        layerEditDraft = null
+        if (cancel || !ownsLayerEdit(draft.owner) || draft.layer == draft.owner.layer) return
+        val frame = layerEditFrame?.takeIf { it.draft === draft }
+        commit(withEditedLayer(draft.owner, draft.layer))
+        if (frame != null) preview = frame.bitmap
+    }
+
+    fun beginObjectEdit(layer: ProLayer): ProObjectDrag? {
+        if (layerEditDraft != null || preciseTarget != null) return null
+        val owner = layerEditOwner(layer) ?: return null
+        layerEditDraft = ProLayerEditDraft(owner, layer)
+        return ProObjectDrag(
+            update = update@{ value ->
+                val draft = layerEditDraft?.takeIf { it.owner === owner } ?: return@update
+                if (!ownsLayerEdit(owner)) return@update
+                val updated = layer.copy(x = value.x, y = value.y, scale = value.scale,
+                    rotationDegrees = value.rotationDegrees)
+                if (draft.layer != updated) layerEditDraft = draft.copy(layer = updated)
+            },
+            finish = { cancel ->
+                layerEditDraft?.takeIf { it.owner === owner }?.let { finishLayerEdit(it, cancel) }
+            }
+        )
+    }
+
+    fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
+        val current = latestDocument.layers.getOrNull(selected) ?: return
+        if (sliding) {
+            if (sliderControl !== latestSliderControl) return
+            val existing = layerEditDraft
+            if (existing != null) {
+                if (existing.sliderControl !== sliderControl || !ownsLayerEdit(existing.owner)) return
+                val updated = transformer(existing.layer)
+                if (updated != existing.layer) layerEditDraft = existing.copy(layer = updated)
+            } else {
+                if (current !== active) return
+                val owner = layerEditOwner(current) ?: return
+                val updated = transformer(current)
+                if (updated != current) layerEditDraft = ProLayerEditDraft(owner, updated, sliderControl)
+            }
+        } else {
+            if (current !== active) return
+            val owner = layerEditOwner(current) ?: return
+            val updated = transformer(current)
+            if (updated != current) commit(withEditedLayer(owner, updated))
+        }
+    }
+
     fun changeLayer(transformer: (ProLayer) -> ProLayer) {
         changeLayer(transformer, false)
     }
+
     fun finishSlider() {
-        sliderStart?.let { history = history.checkpoint(it, historyEntry(lastSliderValue ?: document)) }
-        lastSliderValue = null
-        sliderStart = null
+        layerEditDraft?.takeIf { it.sliderControl === sliderControl }
+            ?.let { finishLayerEdit(it, cancel = false) }
     }
+
     fun addLayer(layer: ProLayer) {
         if (!canEditDocument()) return
         val next = ProMath.insert(document, layer)
@@ -486,34 +566,24 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun cancelGesture(): Boolean {
-        val before = dragStart ?: sliderStart
-        val hadDraft = before != null || activeStroke != null || selectionStart != null
+        val before = dragStart
+        val hadDraft = layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
-        before?.let { publishDocument(it.document) }
+        layerEditDraft = null
         dragStart = null
-        lastDragValue = null
-        sliderStart = null
-        lastSliderValue = null
         activeStroke = null
         brushFrame = null
-        if (selectionStart != null) draftSelection = selectionBeforeDrag
+        if (selectionStart != null) {
+            draftSelection = if (before?.document === latestDocument) selectionBeforeDrag else null
+        }
         selectionStart = null
         selectionBeforeDrag = null
         return true
     }
 
-    fun finishPendingHistory() {
-        finishSlider()
-        dragStart?.let { before ->
-            history = history.checkpoint(before, historyEntry(lastDragValue ?: document))
-        }
-        dragStart = null
-        lastDragValue = null
-    }
-
     fun restoreHistory(undo: Boolean) {
-        val current = historyEntry(lastDragValue ?: lastSliderValue ?: document)
-        finishPendingHistory()
+        if (cancelGesture()) return
+        val current = historyEntry(latestDocument)
         val (restored, nextHistory) = (if (undo) history.undo(current) else history.redo(current))
             ?: return
         clearToolDrafts()
@@ -586,6 +656,7 @@ internal fun ProWorkspaceScreenContent(
             showStack -> showStack = false
             showTools -> showTools = false
             rename != null -> rename = null
+            preciseTarget != null -> preciseTarget = null
             confirmDelete -> confirmDelete = false
             pendingSavedDelete != null -> pendingSavedDelete = null
             showProjects -> showProjects = false
@@ -666,10 +737,9 @@ internal fun ProWorkspaceScreenContent(
                 addPickerOwner = null
                 cancelDeparture()
                 clearToolDrafts()
-                sliderStart = null
-                lastSliderValue = null
+                layerEditDraft = null
+                preciseTarget = null
                 dragStart = null
-                lastDragValue = null
                 history = ProHistory()
                 saveTarget = ProSaveTarget(nextWorkId++)
                 entryDocument = clean
@@ -951,8 +1021,16 @@ internal fun ProWorkspaceScreenContent(
     }
 
     // A tracked gesture still holds a history entry with the previous save target.
-    val inlineSaveReady = inlineSaveAcknowledgement != null && dragStart == null && sliderStart == null
+    val inlineSaveReady = inlineSaveAcknowledgement != null && dragStart == null && layerEditDraft == null
     SideEffect {
+        // A same-owner replacement can arrive while pointer input still owns its old draft.
+        if (session.ownerId == ownerId && session.contentRevision > contentRevision) {
+            clearToolDrafts()
+            installMetadata(session)
+            documentEstablished = session.documentEstablished
+            contentRevision = session.contentRevision
+            sourceRevision = session.sourceRevision
+        }
         val acknowledgement = inlineSaveAcknowledgement
         var settled = false
         if (acknowledgement != null) {
@@ -1386,8 +1464,13 @@ internal fun ProWorkspaceScreenContent(
             }
         }
     }
-    val pristine = remember(document) {
-        document.layers.none { layer ->
+    val visibleLayerEdit = layerEditDraft?.takeIf { ownsLayerEdit(it.owner) && it.layer != it.owner.layer }
+    val panelLayer = visibleLayerEdit?.layer ?: active
+    val renderDocument = remember(document, visibleLayerEdit) {
+        visibleLayerEdit?.let { withEditedLayer(it.owner, it.layer) } ?: document
+    }
+    val pristine = remember(renderDocument) {
+        renderDocument.layers.none { layer ->
             layer.visible && layer.opacity > 0f && when (layer.kind) {
                 ProLayerKind.DRAWING -> layer.edits.creative.strokes.isNotEmpty()
                 ProLayerKind.ADJUSTMENT -> layer.effect != ProPixelEffect.NONE || layer.edits.grade != Grade()
@@ -1404,9 +1487,11 @@ internal fun ProWorkspaceScreenContent(
         preview = null
         notice = "Source for image layer " + (missing.position + 1) + " is unavailable."
     }
-    LaunchedEffect(document, artboardSize, resolver, resetGeneration, showingFinishedOutput) {
-        if (pristine && !showingFinishedOutput) {
+    LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput, visibleLayerEdit) {
+        val draft = visibleLayerEdit
+        if (pristine && !showingFinishedOutput && draft == null) {
             preview = null
+            layerEditFrame = null
             rendering = false
             if (document.layers.isEmpty()) chrome = true
             return@LaunchedEffect
@@ -1419,7 +1504,7 @@ internal fun ProWorkspaceScreenContent(
                 val rendered = if (showingFinishedOutput) {
                     ProRaster.renderOutput(context, document, ProPixelSize(w, h), preview = true) { job.ensureActive() }
                 } else {
-                    ProRaster.render(resolver, document, w, h, true) { job.ensureActive() }
+                    ProRaster.render(resolver, renderDocument, w, h, true) { job.ensureActive() }
                 }
                 try { job.ensureActive(); rendered }
                 catch (cancelled: CancellationException) {
@@ -1427,7 +1512,12 @@ internal fun ProWorkspaceScreenContent(
                     throw cancelled
                 }
             }
-            preview = bitmap
+            if (draft == null) {
+                preview = bitmap
+                layerEditFrame = null
+            } else if (layerEditDraft === draft && ownsLayerEdit(draft.owner)) {
+                layerEditFrame = ProLayerEditFrame(draft, bitmap)
+            } else bitmap.recycle()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (missing: ProRaster.MissingLayer) {
@@ -1516,8 +1606,14 @@ internal fun ProWorkspaceScreenContent(
                 EditorWorkspaceHeader(
                     workspace = WorkspaceMode.PRO,
                     commands = listOf(
-                        WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "New / Open media…", available,
-                            if (!available) operationUnavailable else null) { },
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "New Photo", available,
+                            if (!available) operationUnavailable else null) {
+                            requestDeparture(ProDestination.OpenPhoto)
+                        },
+                        WorkspaceCommand(WorkspaceCommandId.NEW, "New Canvas", available,
+                            if (!available) operationUnavailable else null) {
+                            requestDeparture(ProDestination.NewCanvas)
+                        },
                         WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", available,
                             if (!available) operationUnavailable else null, onInvoke = ::openProjects),
                         WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
@@ -1552,14 +1648,6 @@ internal fun ProWorkspaceScreenContent(
                         },
                         WorkspaceCommand(WorkspaceCommandId.HELP, "Help", available) { showHelp = true }
                     ),
-                    mediaChoices = listOf(
-                        WorkspaceCommand(WorkspaceCommandId.NEW, "New canvas…", available) {
-                            requestDeparture(ProDestination.NewCanvas)
-                        },
-                        WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open photo as new document…", available) {
-                            requestDeparture(ProDestination.OpenPhoto)
-                        }
-                    ),
                     canUndo = available && history.undo.isNotEmpty(),
                     canRedo = available && history.redo.isNotEmpty(),
                     onUndo = { restoreHistory(undo = true) },
@@ -1584,7 +1672,8 @@ internal fun ProWorkspaceScreenContent(
                     Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 11.sp,
                         modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
                 } else {
-                    val bitmap = if (pristine && !showingFinishedOutput) null else preview
+                    val draftFrame = layerEditFrame?.takeIf { it.draft === visibleLayerEdit }
+                    val bitmap = draftFrame?.bitmap ?: if (pristine && !showingFinishedOutput) null else preview
                     val live = brushFrame?.takeIf {
                         it.draftId == activeStroke?.id && selected == brushLayer &&
                             dragStart?.document == document
@@ -1632,8 +1721,7 @@ internal fun ProWorkspaceScreenContent(
                                 }
                             },
                             dragStart = { point ->
-                                lastDragValue = null
-                                dragStart = historyEntry()
+                                dragStart = historyEntry(latestDocument)
                                 if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                     active.visible && active.opacity > 0f) {
                                     if (active.edits.creative.strokes.size >= CreativeRaster.MAX_INK) {
@@ -1657,17 +1745,7 @@ internal fun ProWorkspaceScreenContent(
                             drag = { start, point ->
                                 val before = dragStart?.document
                                 val item = before?.layers?.getOrNull(selected)
-                                if (before != null && item != null) when (section) {
-                                    ProSection.MOVE -> if (item.visible && item.opacity > 0f && item.kind in listOf(
-                                        ProLayerKind.IMAGE, ProLayerKind.TEXT, ProLayerKind.SHAPE)) {
-                                        val moved = item.copy(x = (item.x + point.x - start.x).coerceIn(0f, 1f),
-                                            y = (item.y + point.y - start.y).coerceIn(0f, 1f))
-                                        val next = before.copy(layers = before.layers.toMutableList().also {
-                                            it[selected] = moved
-                                        })
-                                        lastDragValue = next
-                                        publishDocument(next)
-                                    }
+                                if (before != null && before === latestDocument && item != null) when (section) {
                                     ProSection.PAINT -> activeStroke?.let { draft ->
                                         val stroke = draft.stroke
                                         if (draft.layer == selected && stroke.points.last() != point) {
@@ -1687,12 +1765,11 @@ internal fun ProWorkspaceScreenContent(
                             },
                             dragEnd = { cancel ->
                                 val before = dragStart
-                                if (cancel) {
-                                    if (section == ProSection.MOVE && before != null) publishDocument(before.document)
-                                    if (selectionStart != null) draftSelection = selectionBeforeDrag
-                                } else if (before != null && section == ProSection.MOVE) {
-                                    history = history.checkpoint(before, historyEntry(lastDragValue ?: before.document))
-                                } else if (section == ProSection.PAINT && before?.document == document) {
+                                if (cancel || before?.document !== latestDocument) {
+                                    if (selectionStart != null) {
+                                        draftSelection = if (before?.document === latestDocument) selectionBeforeDrag else null
+                                    }
+                                } else if (section == ProSection.PAINT) {
                                     activeStroke?.let { draft ->
                                         if (draft.layer == selected && draft.stroke.points.size > 1) {
                                             // Keep the last real draft pixels visible until the
@@ -1703,15 +1780,16 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
                                 }
-                                lastDragValue = null
                                 dragStart = null
                                 activeStroke = null
                                 brushFrame = null
                                 selectionStart = null
                                 selectionBeforeDrag = null
                             },
-                            changeView = { viewport = it }
-                        ), modifier = Modifier.fillMaxSize())
+                            changeView = { viewport = it },
+                            beginObject = ::beginObjectEdit
+                        ), modifier = Modifier.fillMaxSize(),
+                        draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer)
                 }
             }
             if (chrome) {
@@ -1814,20 +1892,22 @@ internal fun ProWorkspaceScreenContent(
                                         color = EditorMuted, fontSize = 12.sp,
                                         modifier = Modifier.padding(horizontal = 14.dp))
                                 } else {
+                                    val shown = panelLayer ?: active
                                     if (active.opacity == 0f) {
-                                        Text("Raise opacity above zero to see this layer move.",
-                                            color = EditorMuted, fontSize = 12.sp,
-                                            modifier = Modifier.padding(horizontal = 14.dp))
+                                        TextButton(enabled = available, onClick = { selectTool(ProSection.BLEND) }) {
+                                            Text("Layer properties")
+                                        }
                                     }
                                     Row(Modifier.horizontalScroll(rememberScrollState())
                                         .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         ProTransform.entries.forEach { option ->
                                             DockChip(option.title, transform == option,
-                                                enabled = active.opacity > 0f || option == ProTransform.OPACITY) {
+                                                enabled = available && active.opacity > 0f) {
                                                 transform = option
                                             }
                                         }
-                                        DockChip("Center on canvas", false, enabled = active.opacity > 0f) {
+                                        DockChip("Center on canvas", false,
+                                            enabled = available && active.opacity > 0f) {
                                             val already = active.x == .5f && active.y == .5f
                                             changeLayer { it.copy(x = .5f, y = .5f) }
                                             notice = if (already) "Layer already centered."
@@ -1835,11 +1915,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
                                     val value = when (transform) {
-                                        ProTransform.SIZE -> active.scale
-                                        ProTransform.OPACITY -> active.opacity
-                                        ProTransform.HORIZONTAL -> active.x
-                                        ProTransform.VERTICAL -> active.y
-                                        ProTransform.ROTATE -> active.rotationDegrees
+                                        ProTransform.SIZE -> shown.scale
+                                        ProTransform.HORIZONTAL -> shown.x
+                                        ProTransform.VERTICAL -> shown.y
+                                        ProTransform.ROTATE -> shown.rotationDegrees
                                     }
                                     val range = when (transform) {
                                         ProTransform.SIZE -> .1f..2f
@@ -1847,17 +1926,19 @@ internal fun ProWorkspaceScreenContent(
                                         else -> 0f..1f
                                     }
                                     Slider(value = value.coerceIn(range.start, range.endInclusive),
-                                        enabled = active.opacity > 0f || transform == ProTransform.OPACITY,
+                                        enabled = available && active.opacity > 0f,
                                         valueRange = range, onValueChange = { x ->
                                             changeLayer({ layer -> when (transform) {
                                                 ProTransform.SIZE -> layer.copy(scale = x)
-                                                ProTransform.OPACITY -> layer.copy(opacity = x)
                                                 ProTransform.HORIZONTAL -> layer.copy(x = x)
                                                 ProTransform.VERTICAL -> layer.copy(y = x)
                                                 ProTransform.ROTATE -> layer.copy(rotationDegrees = x)
                                             } }, sliding = true)
                                         }, onValueChangeFinished = ::finishSlider,
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                                    TextButton(enabled = available && active.opacity > 0f, onClick = {
+                                        preciseTarget = layerEditOwner(active)
+                                    }) { Text("Precise transform") }
                                 }
                             }
                             ProSection.STYLE -> {
@@ -1870,6 +1951,12 @@ internal fun ProWorkspaceScreenContent(
                                     )) }
                                 }
                                 if (shape != null) {
+                                    Text("Drag to move. Use the square to resize and the circle to rotate.",
+                                        color = EditorMuted, fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 13.dp))
+                                    TextButton(enabled = available && active.visible && active.opacity > 0f, onClick = {
+                                        preciseTarget = layerEditOwner(active)
+                                    }) { Text("Precise transform") }
                                     Row(Modifier.horizontalScroll(rememberScrollState())
                                         .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         ShapeKind.entries.forEach { kind ->
@@ -1933,7 +2020,7 @@ internal fun ProWorkspaceScreenContent(
                                 ) { Text("Add paint layer", color = EditorMint) }
                             }
                             ProSection.SELECT -> ProSelectionPanel(
-                                layer = active,
+                                layer = panelLayer ?: active,
                                 selectedKind = selectionKind,
                                 onKind = {
                                     selectionKind = it
@@ -1989,7 +2076,7 @@ internal fun ProWorkspaceScreenContent(
                                 }
                             )
                             ProSection.PIXEL -> ProPixelEffectPanel(
-                                layer = active,
+                                layer = panelLayer ?: active,
                                 canAdd = document.layers.size < ProMath.MAX_LAYERS,
                                 enabled = available,
                                 onAdd = {
@@ -2005,7 +2092,7 @@ internal fun ProWorkspaceScreenContent(
                                 onAmountDone = ::finishSlider
                             )
                             ProSection.GRADE -> ProGradePanel(
-                                layer = active,
+                                layer = panelLayer ?: active,
                                 enabled = available,
                                 canAdd = document.layers.size < ProMath.MAX_LAYERS,
                                 onAdd = { addCreative(ProLayerKind.ADJUSTMENT) },
@@ -2051,7 +2138,7 @@ internal fun ProWorkspaceScreenContent(
                                 }
                                 val target = selected
                                 ProBlendPanel(
-                                    layer = active,
+                                    layer = panelLayer ?: active,
                                     backdrop = backdrop,
                                     guidance = guidance,
                                     enabled = available,
@@ -2064,9 +2151,7 @@ internal fun ProWorkspaceScreenContent(
                                             changeLayer({ it.copy(opacity = opacity) }, true)
                                         }
                                     },
-                                    onOpacityDone = {
-                                        if (canEditDocument() && selected == target) finishSlider()
-                                    }
+                                    onOpacityDone = ::finishSlider
                                 )
                             }
                             ProSection.CANVAS -> Unit
@@ -2122,7 +2207,7 @@ internal fun ProWorkspaceScreenContent(
                 Text("Choose what you want to create. Each item stays separately editable.",
                     color = EditorMuted, fontSize = 12.sp)
                 TextButton(onClick = { showAdd = false; openImagePicker() }) {
-                    Text("Photo or image", color = EditorMint)
+                    Text("Add Photo", color = EditorMint)
                 }
                 TextButton(onClick = { addCreative(ProLayerKind.SHAPE) }) {
                     Text("Shape layer", color = EditorWhite)
@@ -2318,5 +2403,19 @@ internal fun ProWorkspaceScreenContent(
         busy = busy,
         error = deleteError
     )
+    preciseTarget?.let { target ->
+        ProPreciseTransformDialog(
+            layer = target.layer,
+            enabled = ownsLayerEdit(target),
+            onDismiss = { preciseTarget = null },
+            onApply = { x, y, scale, rotation ->
+                if (ownsLayerEdit(target)) {
+                    val updated = target.layer.copy(x = x, y = y, scale = scale, rotationDegrees = rotation)
+                    if (updated != target.layer) commit(withEditedLayer(target, updated))
+                }
+                preciseTarget = null
+            }
+        )
+    }
     if (showHelp) ProHelpDialog(onDismiss = { showHelp = false })
 }

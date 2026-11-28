@@ -679,7 +679,11 @@ internal fun GifMakerScreenContent(
             EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOf(
-                    WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "New / Open media…", enabled) {},
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open video…", enabled) { requestCommand(::chooseVideo) },
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
+                        WorkspaceCommand(WorkspaceCommandId.ADD_PHOTOS, "Add photos…",
+                            enabled && document.frames.size < GifMath.MAX_FRAMES,
+                            if (document.frames.size >= GifMath.MAX_FRAMES) "Twenty photos maximum." else null, ::importPhotos),
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
                         if (enabled) null else "Finish the current operation first") { openProjects() },
                     WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project", enabled && GifMath.valid(document),
@@ -695,13 +699,6 @@ internal fun GifMakerScreenContent(
                     WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", deleteUnavailable == null,
                         deleteUnavailable, ::deleteWork),
                     WorkspaceCommand(WorkspaceCommandId.HELP, "Help") { playing = false; helpOpen = true }
-                ),
-                mediaChoices = listOf(
-                    WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open video…", enabled) { requestCommand(::chooseVideo) },
-                    WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
-                    WorkspaceCommand(WorkspaceCommandId.ADD_PHOTOS, "Add photos…",
-                        enabled && document.frames.size < GifMath.MAX_FRAMES,
-                        if (document.frames.size >= GifMath.MAX_FRAMES) "Twenty photos maximum." else null, ::importPhotos)
                 ),
                 allowWhileBusy = if (deleteUnavailable == null) setOf(WorkspaceCommandId.DELETE) else emptySet(),
                 canUndo = enabled && history.undo.isNotEmpty(), canRedo = enabled && history.redo.isNotEmpty(),

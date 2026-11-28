@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -25,8 +26,8 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.greenezone.gzphotoeditor.editor.*
-import kotlin.math.min
 
 internal data class ProViewport(val zoom: Float = 1f, val x: Float = .5f, val y: Float = .5f)
 
@@ -34,16 +35,10 @@ internal val ProViewportSemanticsKey =
     SemanticsPropertyKey<ProViewport>("ProViewport")
 private var SemanticsPropertyReceiver.proViewportForTesting by ProViewportSemanticsKey
 
-private class CanvasFrame(
-    width: Float, height: Float, imageWidth: Int, imageHeight: Int, view: ProViewport
-) {
-    val scale = min(width / imageWidth, height / imageHeight) * view.zoom
-    val w = imageWidth * scale
-    val h = imageHeight * scale
-    val left = width / 2 - view.x * w
-    val top = height / 2 - view.y * h
-    fun point(position: Offset) = BrushPoint((position.x - left) / w, (position.y - top) / h)
-}
+internal data class ProObjectDrag(
+    val update: (ProObjectTransform) -> Unit,
+    val finish: (cancel: Boolean) -> Unit
+)
 
 internal data class ProCanvasActions(
     val toggleControls: () -> Unit,
@@ -51,7 +46,8 @@ internal data class ProCanvasActions(
     val dragStart: (BrushPoint) -> Unit,
     val drag: (BrushPoint, BrushPoint) -> Unit,
     val dragEnd: (cancel: Boolean) -> Unit,
-    val changeView: (ProViewport) -> Unit
+    val changeView: (ProViewport) -> Unit,
+    val beginObject: ((ProLayer) -> ProObjectDrag?)? = null
 )
 
 /** The bitmap, guides, hit targets and brush share the same document-to-screen transform. */
@@ -68,17 +64,24 @@ internal fun ProCanvasSurface(
     draft: ProSelection?,
     source: BrushPoint?,
     actions: ProCanvasActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    draftLayer: ProLayer? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
     val currentView by rememberUpdatedState(view)
+    val currentLayer by rememberUpdatedState(layer)
     val bitmapPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     val toggleLabel = if (controlsVisible) "Hide controls" else "Show controls"
     val (width, height) = artboardSize
+    val displayedLayer = draftLayer ?: layer
+    val objectContext = hasObjectControls(section, layer)
     Canvas(modifier.testTag("pro-canvas").semantics {
         contentDescription = if (enabled) "Pro editable composition" else "Pro composition preview"
         proViewportForTesting = view
+        if (objectContext && displayedLayer != null) {
+            stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
+        }
         if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
     }.pointerInput(section, enabled) {
         if (!enabled) return@pointerInput
@@ -88,28 +91,46 @@ internal fun ProCanvasSurface(
             val screenW = size.width.toFloat()
             val screenH = size.height.toFloat()
             var viewport = currentView
-            val initial = CanvasFrame(screenW, screenH, documentW, documentH, viewport)
+            val initial = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
             val start = initial.point(down.position)
             val startsInside = start.x in 0f..1f && start.y in 0f..1f
+            val selected = currentLayer
+            val beginObject = events.beginObject
+            val objectContext = hasObjectControls(section, selected) && beginObject != null
+            val target = if (objectContext && selected != null) {
+                ProObjectGeometry.project(selected, initial, 24.dp.toPx())
+            } else null
+            val role = target?.hit(down.position)
+            var objectDrag = if (role != null && selected != null) beginObject?.invoke(selected) else null
             var navigating = false
             var dragging = false
+            var toolDrag = false
+            fun finishObject(cancel: Boolean) {
+                val claimed = objectDrag ?: return
+                objectDrag = null
+                claimed.finish(cancel)
+            }
+            fun finishToolDrag(cancel: Boolean) {
+                if (!toolDrag) return
+                toolDrag = false
+                events.dragEnd(cancel)
+            }
             down.consume()
             try {
                 do {
                     val event = awaitPointerEvent()
                     if (event.changes.size > 1) {
                         navigating = true
-                        if (dragging) {
-                            events.dragEnd(true)
-                            dragging = false
-                        }
+                        finishObject(true)
+                        finishToolDrag(true)
+                        dragging = false
                         if (event.changes.count { it.previousPressed && it.pressed } >= 2) {
                             val centroid = event.calculateCentroid()
                             val previous = centroid - event.calculatePan()
-                            val oldFrame = CanvasFrame(screenW, screenH, documentW, documentH, viewport)
+                            val oldFrame = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
                             val anchor = oldFrame.point(previous)
                             val zoom = (viewport.zoom * event.calculateZoom()).coerceIn(1f, 12f)
-                            val frame = CanvasFrame(screenW, screenH, documentW, documentH, ProViewport(zoom))
+                            val frame = ProCanvasFrame(screenW, screenH, documentW, documentH, ProViewport(zoom))
                             fun center(anchorValue: Float, pos: Float, screen: Float, extent: Float): Float {
                                 val margin = (.5f * screen / extent).coerceAtMost(.5f)
                                 return (anchorValue - (pos - screen / 2) / extent)
@@ -125,30 +146,42 @@ internal fun ProCanvasSurface(
                         val moved = (change.position - down.position).getDistance()
                         if (!dragging && moved > viewConfiguration.touchSlop) {
                             dragging = true
-                            if (startsInside) events.dragStart(start)
+                            if (startsInside && !objectContext) {
+                                toolDrag = true
+                                events.dragStart(start)
+                            }
                         }
-                        if (dragging && startsInside) {
-                            val point = initial.point(change.position)
-                            events.drag(start, BrushPoint(point.x.coerceIn(0f, 1f),
-                                point.y.coerceIn(0f, 1f)))
-                        } else if (!dragging && !change.pressed) {
-                            if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
-                                if (startsInside) events.hold(start)
-                            } else events.toggleControls()
+                        if (dragging) {
+                            val claimed = objectDrag
+                            if (claimed != null && target != null && role != null) {
+                                target.transform(role, down.position, change.position)?.let(claimed.update)
+                            } else if (toolDrag) {
+                                val point = initial.point(change.position)
+                                events.drag(start, BrushPoint(point.x.coerceIn(0f, 1f),
+                                    point.y.coerceIn(0f, 1f)))
+                            }
+                        } else if (!change.pressed) {
+                            val handleClaimed = objectDrag != null &&
+                                (role == ProObjectRole.RESIZE || role == ProObjectRole.ROTATE)
+                            finishObject(true)
+                            if (!handleClaimed) {
+                                if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
+                                    if (startsInside) events.hold(start)
+                                } else events.toggleControls()
+                            }
                         }
                     }
                     event.changes.forEach { it.consume() }
                 } while (event.changes.any { it.pressed })
-                if (dragging && startsInside) {
-                    dragging = false
-                    events.dragEnd(false)
-                }
+                finishObject(!dragging)
+                finishToolDrag(false)
             } finally {
-                if (dragging && startsInside) events.dragEnd(true)
+                finishObject(true)
+                finishToolDrag(true)
             }
         }
     }) {
-        val frame = CanvasFrame(size.width, size.height, width, height, view)
+        val frame = ProCanvasFrame(size.width, size.height, width, height, view)
         val canvas = drawContext.canvas.nativeCanvas
         val save = canvas.save()
         try {
@@ -165,8 +198,6 @@ internal fun ProCanvasSurface(
                 strokeWidth = 2.dp.toPx() / frame.scale
                 color = 0xFF96E5C2.toInt()
             }
-            if ((section == ProSection.LAYERS || section == ProSection.MOVE) && layer?.visible == true)
-                drawLayerBounds(canvas, layer, width, height, guide)
             if (section == ProSection.SELECT && layer?.visible == true && layer.opacity > 0f) {
                 layer?.mask?.let { canvas.drawPath(ProToolMath.projectedPath(it, layer, width, height), guide) }
                 if (draft != null && ProToolMath.valid(draft)) {
@@ -184,26 +215,49 @@ internal fun ProCanvasSurface(
                 canvas.drawLine(x, y - r * 1.5f, x, y + r * 1.5f, guide)
             }
         } finally { canvas.restoreToCount(save) }
+        // Draw interactive controls outside the artboard clip. The viewport
+        // still clips the overlay and the same projected targets handle input.
+        if (objectContext && displayedLayer != null) {
+            ProObjectGeometry.project(displayedLayer, frame, 24.dp.toPx())?.let {
+                val overlay = canvas.save()
+                try {
+                    canvas.clipRect(0f, 0f, size.width, size.height)
+                    drawObjectControls(canvas, it, 2.dp.toPx(), 6.dp.toPx(),
+                        handlesEnabled = enabled && actions.beginObject != null)
+                } finally { canvas.restoreToCount(overlay) }
+            }
+        }
     }
 }
 
-private fun drawLayerBounds(canvas: Canvas, layer: ProLayer, w: Int, h: Int, paint: Paint) {
-    val cx = layer.x * w
-    val cy = layer.y * h
-    val rect = when (layer.kind) {
-        ProLayerKind.IMAGE -> ProMath.bounds(layer, w, h)
-            .let { RectF(it.left, it.top, it.right, it.bottom) }
-        ProLayerKind.TEXT, ProLayerKind.SHAPE -> {
-            val text = layer.edits.creative.text.firstOrNull()
-            val shape = layer.edits.creative.shapes.firstOrNull()
-            val halfW = ((text?.width ?: shape?.width ?: return) * layer.scale).coerceAtMost(1f) * w / 2
-            val halfH = ((text?.height ?: shape?.height ?: return) * layer.scale).coerceAtMost(1f) * h / 2
-            RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
-        }
-        else -> return
+private fun hasObjectControls(section: ProSection, layer: ProLayer?): Boolean =
+    section == ProSection.LAYERS || section == ProSection.MOVE ||
+        section == ProSection.STYLE && layer?.kind == ProLayerKind.SHAPE
+
+private fun drawObjectControls(
+    canvas: Canvas, objectFrame: ProObjectGeometry, stroke: Float, radius: Float, handlesEnabled: Boolean
+) {
+    val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = stroke
+        color = 0xFF96E5C2.toInt()
     }
-    val save = canvas.save()
-    canvas.rotate(layer.rotationDegrees, cx, cy)
-    canvas.drawRect(rect, paint)
-    canvas.restoreToCount(save)
+    val corners = objectFrame.corners
+    val outline = Path().apply {
+        moveTo(corners[0].x, corners[0].y)
+        for (corner in corners.drop(1)) lineTo(corner.x, corner.y)
+        close()
+    }
+    canvas.drawPath(outline, guide)
+    if (!handlesEnabled) return
+    for (handle in listOfNotNull(objectFrame.resize, objectFrame.rotate)) {
+        canvas.drawLine(handle.anchor.x, handle.anchor.y, handle.position.x, handle.position.y, guide)
+    }
+    guide.style = Paint.Style.FILL
+    objectFrame.resize?.position?.let { center ->
+        canvas.drawRect(center.x - radius, center.y - radius, center.x + radius, center.y + radius, guide)
+    }
+    objectFrame.rotate?.position?.let { center ->
+        canvas.drawCircle(center.x, center.y, radius, guide)
+    }
 }

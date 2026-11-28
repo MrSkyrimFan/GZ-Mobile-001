@@ -17,13 +17,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -2366,7 +2371,7 @@ fun PhotoEditorScreen(
                 }
             }
         } else {
-            Text("Choose Options → New photo… to begin.", color = EditorMuted,
+            Text("Choose Options → New Photo to begin.", color = EditorMuted,
                 modifier = Modifier.padding(28.dp))
         }
 
@@ -2381,14 +2386,16 @@ fun PhotoEditorScreen(
                 .onSizeChanged { topChromeHeight = it.height }
                 .background(Brush.verticalGradient(
                     listOf(Color(0xE5090C13), Color(0xC5090C13), Color.Transparent)))
-                .statusBarsPadding().padding(horizontal = 7.dp, vertical = 3.dp)) {
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                ))) {
                 val hasPhoto = original != null && sourceUri != null
                 val photoReason = "Open a photo first."
                 val child = onDoneCollagePhoto != null
                 EditorWorkspaceHeader(
                     workspace = WorkspaceMode.PHOTO,
                     commands = buildList {
-                        add(WorkspaceCommand(WorkspaceCommandId.NEW, "New photo…", onInvoke = ::openPicker))
+                        add(WorkspaceCommand(WorkspaceCommandId.NEW, "New Photo", onInvoke = ::openPicker))
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
                         add(WorkspaceCommand(WorkspaceCommandId.SAVE,
@@ -2434,7 +2441,7 @@ fun PhotoEditorScreen(
                     workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
                 )
                 if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp))
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             }
 
             Column(
@@ -2442,7 +2449,9 @@ fun PhotoEditorScreen(
                     .then(if (controlsInsetCanvas) {
                         Modifier.onSizeChanged { bottomChromeHeight = it.height }
                     } else Modifier)
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    ))
                     .background(Color(0xE5090C13))
             ) {
                 if (original != null && photoToolsExpanded) {
