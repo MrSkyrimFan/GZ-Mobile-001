@@ -1,0 +1,39 @@
+name: Regular direct linear RGB to native PNG16
+on:
+  push:
+    branches: ["diag/regular-linear-rgb-png16"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact typed source candidate
+        run: |
+          mkdir -p precision-provenance
+          git rev-parse HEAD | tee precision-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee precision-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee precision-provenance/application-tree.txt
+          grep -Fx '31f3c5675731bea72d43e6435dac68a158a810ae' precision-provenance/application-commit.txt
+          grep -Fx '4dd2e27ff4ade29abb97bc06b3607d2aa5c0f4d2' precision-provenance/application-tree.txt
+      - name: Run real independent PNG16 JVM cases
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*PrecisionPng16Test' --tests '*RegularPrecisionSourceTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-linear-rgb-png16
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            precision-provenance/
+          if-no-files-found: error
