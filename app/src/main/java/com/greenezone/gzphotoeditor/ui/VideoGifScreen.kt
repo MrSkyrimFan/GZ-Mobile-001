@@ -396,8 +396,9 @@ internal fun VideoGifScreenContent(
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF080B10))
         .windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val deckHeight = maxHeight * .38f
-        Column(Modifier.fillMaxSize()) {
+        val compactHeight = maxHeight < 420.dp
+        val deckHeight = maxHeight * if (compactHeight) .42f else .38f
+        VideoGifWorkspaceLayout(content = {
             if (chromeVisible || clip == null) EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOf(
@@ -466,106 +467,113 @@ internal fun VideoGifScreenContent(
                                 })
                             })
                 }
-                if (chromeVisible) Column(Modifier.fillMaxWidth().background(EditorSurface),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = enabled && count > 1, onClick = {
-                            if (playing) pauseAt(position) else {
-                                seek = if (activeFrame == count - 1) 0 else activeFrame
-                                playing = true
-                            }
-                        }) { Text(if (playing) "Pause" else "Play", color = EditorMint) }
-                        FilterChip(selected = clip.reverse, enabled = enabled && count > 1,
-                            onClick = {
-                                val resume = playing
-                                val index = if (resume && activeFrame > 0) count - 1 - activeFrame else 0
-                                commit(document.copy(video = clip.copy(reverse = !clip.reverse)), index)
-                                playing = resume
-                            },
-                            label = { Text("Reverse") })
-                    }
-                    if (!collapsed) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                if (chromeVisible) {
+                    val controls = Modifier.fillMaxWidth().background(EditorSurface)
+                    val controlsViewport = if (compactHeight) {
+                        controls.heightIn(max = deckHeight).verticalScroll(rememberScrollState())
+                    } else controls
+                    Column(controlsViewport, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            val (w, h) = GifMath.dimensions(document)
-                            Text("${w} × ${h}  ·  ${timeLabel(time.getOrElse(activeFrame) { 0L })}",
-                                fontSize = 12.sp, color = EditorMuted, modifier = Modifier.weight(1f))
-
-                        }
-                        GifOptions {
-                            VideoGifTab.entries.forEach { item ->
-                                DockChip(item.title, tab == item, enabled) { tab = item }
-                            }
-                        }
-                        Column(Modifier.fillMaxWidth().heightIn(max = deckHeight)
-                            .verticalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            when (tab) {
-                                VideoGifTab.TIMELINE -> GifTimeline(clip, activeFrame, count, enabled,
-                                    onSeek = ::pauseAt, onTrim = { next, end ->
-                                        val index = if (end != next.reverse) GifVideoMath.frameCount(next) - 1 else 0
-                                        slide(document.copy(video = next), index)
-                                    }, onFinish = ::finishSlide)
-                                VideoGifTab.PLAYBACK -> {
-                                    GifOptions {
-                                        GifVideoMath.FRAME_RATES.forEach { fps ->
-                                            DockChip(
-                                                if (fps == 0) "Source timing" else "$fps FPS",
-                                                clip.fps == fps,
-                                                enabled && GifVideoMath.fitsFrameBudget(clip, fps)
-                                            ) {
-                                                commit(document.copy(video = clip.copy(fps = fps)), 0)
-                                            }
-                                        }
-                                    }
-                                    GifOptions {
-                                        GifVideoMath.SPEEDS.forEach { speed ->
-                                            DockChip("${speed}%", clip.speedPercent == speed, enabled) {
-                                                commit(document.copy(video = clip.copy(speedPercent = speed)))
-                                            }
-                                        }
-                                    }
-                                    GifOptions {
-                                        DockChip("Play once", document.loopCount == -1, enabled) {
-                                            commit(document.copy(forever = false, repeatCount = null))
-                                        }
-                                        DockChip("Loop forever", document.loopCount == 0, enabled) {
-                                            commit(document.copy(forever = true, repeatCount = null))
-                                        }
-                                        if (clip.loopCount > 0) DockChip("Repeat ${clip.loopCount}×",
-                                            document.loopCount == clip.loopCount, enabled) {
-                                            commit(document.copy(forever = false, repeatCount = clip.loopCount))
-                                        }
-                                    }
+                            TextButton(enabled = enabled && count > 1, onClick = {
+                                if (playing) pauseAt(position) else {
+                                    seek = if (activeFrame == count - 1) 0 else activeFrame
+                                    playing = true
                                 }
-                                VideoGifTab.ADJUST -> GradeAdjustmentDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
-                                VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
-                                VideoGifTab.CAPTION -> GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
-                                VideoGifTab.CANVAS -> {
-                                    GifOptions {
-                                        GifSize.entries.forEach { size ->
-                                            DockChip(size.label, document.size == size, enabled) { commit(document.copy(size = size)) }
+                            }) { Text(if (playing) "Pause" else "Play", color = EditorMint) }
+                            FilterChip(selected = clip.reverse, enabled = enabled && count > 1,
+                                onClick = {
+                                    val resume = playing
+                                    val index = if (resume && activeFrame > 0) count - 1 - activeFrame else 0
+                                    commit(document.copy(video = clip.copy(reverse = !clip.reverse)), index)
+                                    playing = resume
+                                },
+                                label = { Text("Reverse") })
+                        }
+                        if (!collapsed) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                val (w, h) = GifMath.dimensions(document)
+                                Text("${w} × ${h}  ·  ${timeLabel(time.getOrElse(activeFrame) { 0L })}",
+                                    fontSize = 12.sp, color = EditorMuted, modifier = Modifier.weight(1f))
+
+                            }
+                            GifOptions {
+                                VideoGifTab.entries.forEach { item ->
+                                    DockChip(item.title, tab == item, enabled) { tab = item }
+                                }
+                            }
+                            val panel = Modifier.fillMaxWidth()
+                            val panelViewport = if (compactHeight) panel
+                                else panel.heightIn(max = deckHeight).verticalScroll(rememberScrollState())
+                            Column(panelViewport.padding(vertical = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                when (tab) {
+                                    VideoGifTab.TIMELINE -> GifTimeline(clip, activeFrame, count, enabled,
+                                        onSeek = ::pauseAt, onTrim = { next, end ->
+                                            val index = if (end != next.reverse) GifVideoMath.frameCount(next) - 1 else 0
+                                            slide(document.copy(video = next), index)
+                                        }, onFinish = ::finishSlide)
+                                    VideoGifTab.PLAYBACK -> {
+                                        GifOptions {
+                                            GifVideoMath.FRAME_RATES.forEach { fps ->
+                                                DockChip(
+                                                    if (fps == 0) "Source timing" else "$fps FPS",
+                                                    clip.fps == fps,
+                                                    enabled && GifVideoMath.fitsFrameBudget(clip, fps)
+                                                ) {
+                                                    commit(document.copy(video = clip.copy(fps = fps)), 0)
+                                                }
+                                            }
+                                        }
+                                        GifOptions {
+                                            GifVideoMath.SPEEDS.forEach { speed ->
+                                                DockChip("${speed}%", clip.speedPercent == speed, enabled) {
+                                                    commit(document.copy(video = clip.copy(speedPercent = speed)))
+                                                }
+                                            }
+                                        }
+                                        GifOptions {
+                                            DockChip("Play once", document.loopCount == -1, enabled) {
+                                                commit(document.copy(forever = false, repeatCount = null))
+                                            }
+                                            DockChip("Loop forever", document.loopCount == 0, enabled) {
+                                                commit(document.copy(forever = true, repeatCount = null))
+                                            }
+                                            if (clip.loopCount > 0) DockChip("Repeat ${clip.loopCount}×",
+                                                document.loopCount == clip.loopCount, enabled) {
+                                                commit(document.copy(forever = false, repeatCount = clip.loopCount))
+                                            }
                                         }
                                     }
-                                    GifOptions {
-                                        GifAspect.entries.forEach { aspect ->
-                                            DockChip(aspect.label, document.aspect == aspect, enabled) { commit(document.copy(aspect = aspect)) }
+                                    VideoGifTab.ADJUST -> GradeAdjustmentDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
+                                    VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
+                                    VideoGifTab.CAPTION -> GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
+                                    VideoGifTab.CANVAS -> {
+                                        GifOptions {
+                                            GifSize.entries.forEach { size ->
+                                                DockChip(size.label, document.size == size, enabled) { commit(document.copy(size = size)) }
+                                            }
                                         }
-                                    }
-                                    GifOptions {
-                                        GifFit.entries.forEach { fit ->
-                                            DockChip(fit.label, document.fit == fit, enabled) { commit(document.copy(fit = fit)) }
+                                        GifOptions {
+                                            GifAspect.entries.forEach { aspect ->
+                                                DockChip(aspect.label, document.aspect == aspect, enabled) { commit(document.copy(aspect = aspect)) }
+                                            }
                                         }
-                                    }
-                                    val edits = document.edits
-                                    GifOptions {
-                                        DockChip("Rotate 90°", false, enabled) {
-                                            setEdits(edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4))
+                                        GifOptions {
+                                            GifFit.entries.forEach { fit ->
+                                                DockChip(fit.label, document.fit == fit, enabled) { commit(document.copy(fit = fit)) }
+                                            }
                                         }
-                                        DockChip("Mirror", edits.mirrored, enabled) { setEdits(edits.copy(mirrored = !edits.mirrored)) }
-                                        DockChip("Flip vertical", edits.flipVertical, enabled) { setEdits(edits.copy(flipVertical = !edits.flipVertical)) }
+                                        val edits = document.edits
+                                        GifOptions {
+                                            DockChip("Rotate 90°", false, enabled) {
+                                                setEdits(edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4))
+                                            }
+                                            DockChip("Mirror", edits.mirrored, enabled) { setEdits(edits.copy(mirrored = !edits.mirrored)) }
+                                            DockChip("Flip vertical", edits.flipVertical, enabled) { setEdits(edits.copy(flipVertical = !edits.flipVertical)) }
+                                        }
                                     }
                                 }
                             }
@@ -573,6 +581,7 @@ internal fun VideoGifScreenContent(
                     }
                 }
             }
+        }, footer = {
             if (chromeVisible || clip == null) Box(Modifier.fillMaxWidth().background(EditorSurface)) {
                 WorkspaceToolsBar(expanded = clip != null && !collapsed,
                     onOpenTools = { toolsMenuOpen = true },
@@ -589,7 +598,7 @@ internal fun VideoGifScreenContent(
                     }
                 }
             }
-        }
+        })
         if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = EditorMint)
@@ -677,6 +686,15 @@ internal fun VideoGifScreenContent(
         onDismiss = { showSaved = false; departure.cancel() }
     )
 
+}
+
+/** Reserve the measured footer before the editor can use the remaining space. */
+@Composable
+private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit, footer: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+        footer()
+    }
 }
 
 @Composable

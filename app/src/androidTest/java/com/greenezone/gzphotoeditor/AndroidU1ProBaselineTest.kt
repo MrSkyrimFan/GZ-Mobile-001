@@ -454,9 +454,9 @@ class AndroidU1ProBaselineTest {
             val originalSource = sourceBytes(source)
             val image = ProLayer(source.toString(), name = "Original photo", sourceSize = ProPixelSize(16, 16))
             val first = shape("Layer A").copy(edits = EditDocument(creative = CreativeDocument(
-                shapes = listOf(ShapeOverlay(color = Color.rgb(180, 70, 140), filled = true)))))
+                shapes = listOf(ShapeOverlay(width = .40f, height = .24f, color = Color.rgb(180, 70, 140), filled = true)))))
             val second = shape("Layer B").copy(edits = EditDocument(creative = CreativeDocument(
-                shapes = listOf(ShapeOverlay(color = Color.rgb(40, 190, 220), filled = true)))))
+                shapes = listOf(ShapeOverlay(width = .30f, height = .24f, color = Color.rgb(40, 190, 220), filled = true)))))
             val initial = ProDocument(listOf(image, first, second), canvasSize = ProPixelSize(32, 32))
             assertTrue(ProStore.save(context, name, initial))
             val saved = requireNotNull(ProStore.loadNamed(context, name)).project
@@ -515,11 +515,22 @@ class AndroidU1ProBaselineTest {
             display(0)
             opacity(.75f)
             display(75)
+            select("Layer A")
             tool("Transform")
             rule.onNodeWithTag("pro-layer-opacity").assertDoesNotExist()
+            tapText("Precise transform", scroll = true)
+            fun precise(label: String, value: String) {
+                rule.onNode(hasText(label, substring = false) and hasSetTextAction())
+                    .performScrollTo().performTextReplacement(value)
+            }
+            precise("X position (%)", "64")
+            precise("Scale (%)", "125")
+            precise("Rotation (°)", "30")
+            tapText("Apply")
             val expected = rule.runOnIdle {
                 assertEquals(image, document.layers.first())
-                assertEquals(first.copy(blend = ProBlend.NORMAL, opacity = .55f), document.layers[1])
+                assertEquals(first.copy(blend = ProBlend.NORMAL, opacity = .55f,
+                    x = .64f, scale = 1.25f, rotationDegrees = 30f), document.layers[1])
                 assertEquals(second.copy(blend = ProBlend.LIGHTEN, opacity = .75f), document.layers[2])
                 document
             }
@@ -557,6 +568,9 @@ class AndroidU1ProBaselineTest {
                 // A Normal (55%) over RGB(80, 120, 160) gives (135, 92.5, 149).
                 // B Lighten (75%) then leaves red and moves green/blue towards 190/220.
                 assertTrue(nearColor(Color.rgb(135, 166, 202), decoded.getPixel(16, 16)))
+                // This pixel lies in the rotated, resized A only. The original and
+                // moved-but-unrotated A both miss it; B's narrower bounds miss it too.
+                assertTrue(nearColor(Color.rgb(135, 93, 149), decoded.getPixel(24, 22)))
                 assertTrue(nearColor(Color.rgb(80, 120, 160), decoded.getPixel(1, 1)))
             } finally { decoded.recycle() }
             assertArrayEquals(originalSource, sourceBytes(source))

@@ -248,14 +248,15 @@ class AndroidPro01SharedAnchorsTest {
                                 }
                             }
                         }
-                        val common = anchors()
+                        val common = anchors(Scene.REGULAR, "empty before scene changes")
                         Scene.entries.forEach { target ->
                             rule.runOnIdle {
                                 scene.value = target
                                 populated.value = false
                             }
                             if (target == Scene.CHILD) waitForRegularPixels()
-                            checkAnchors(target, common, anchors())
+                            checkAnchors(target, common, anchors(target,
+                                if (target == Scene.CHILD) "loaded child on entry" else "empty"))
                             if (verifyPickers) {
                                 verifySourceActions(target, picker, common)
                                 if (target in photoDecodeScenes) verifyBusyPhotoDecode(target, picker, heldSource, common)
@@ -270,7 +271,16 @@ class AndroidPro01SharedAnchorsTest {
                                 rule.runOnIdle { populated.value = true }
                                 rule.onNodeWithTag("workspace-tools").assertIsEnabled()
                             }
-                            checkAnchors(target, common, anchors())
+                            val loaded = anchors(target, "loaded")
+                            checkAnchors(target, common, loaded)
+                            if (!verifyPickers && target == Scene.GIF_VIDEO) {
+                                rule.onNodeWithText("Play", substring = false).assertIsDisplayed().assertIsEnabled()
+                                rule.onNodeWithContentDescription("Scrub GIF frames", substring = false)
+                                    .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                                rule.onNodeWithContentDescription("Trim start and end", substring = false)
+                                    .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                                checkAnchors(target, loaded, anchors(target, "loaded after scrolling preview controls"))
+                            }
                             rule.onNodeWithTag("workspace-options").performTouchInput { click(center) }
                             rule.onNodeWithTag("workspace-command-open_project")
                                 .performScrollTo().assertIsDisplayed().assertIsEnabled()
@@ -303,7 +313,7 @@ class AndroidPro01SharedAnchorsTest {
             rule.waitUntil(10_000) { hold.entered.count == 0L }
             rule.onNodeWithText(if (scene == Scene.COLLAGE) " Opening…" else "Processing…",
                 substring = false).assertIsDisplayed()
-            checkAnchors(scene, common, anchors())
+            checkAnchors(scene, common, anchors(scene, "decoding picked photo"))
             rule.onNodeWithContentDescription("Choose editing workspace").assertIsNotEnabled()
             rule.onNodeWithTag("workspace-options").performTouchInput { click(center) }
             rule.onNodeWithTag("workspace-command-" + command.tag).assertIsNotEnabled()
@@ -350,7 +360,7 @@ class AndroidPro01SharedAnchorsTest {
             } else {
                 waitForPick(picker, kind)
                 if (index == 0 && scene in setOf(Scene.PRO, Scene.GIF_VIDEO, Scene.GIF_PHOTOS)) {
-                    checkAnchors(scene, common, anchors())
+                    checkAnchors(scene, common, anchors(scene, "source picker pending"))
                     rule.onNodeWithContentDescription("Choose editing workspace").assertIsNotEnabled()
                     rule.onNodeWithTag("workspace-options").performTouchInput { click(center) }
                     rule.onNodeWithTag("workspace-command-" + command.tag).assertIsNotEnabled()
@@ -384,17 +394,28 @@ class AndroidPro01SharedAnchorsTest {
         }
     }
 
-    private fun bounds(node: SemanticsNodeInteraction): Rect = node.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
-
-    private fun anchors(): Anchors {
+    private fun anchors(scene: Scene, stage: String): Anchors {
         val safeArea = viewport()
+        fun bounds(control: String, node: SemanticsNodeInteraction): Rect {
+            var geometry = "no semantics node"
+            try {
+                val found = node.fetchSemanticsNode()
+                geometry = "visible bounds " + found.boundsInWindow + " and measured size " + found.size
+                node.assertIsDisplayed()
+                return found.boundsInWindow
+            } catch (missing: AssertionError) {
+                throw AssertionError(scene.name + " " + stage + " " + control + " in safe area " +
+                    safeArea + " (" + geometry + ")", missing)
+            }
+        }
         val values = Anchors(
-            options = bounds(rule.onNodeWithTag("workspace-options")),
-            selector = bounds(rule.onNodeWithContentDescription("Choose editing workspace")),
-            undo = bounds(rule.onNodeWithContentDescription("Undo")),
-            redo = bounds(rule.onNodeWithContentDescription("Redo")),
-            tools = bounds(rule.onNodeWithTag("workspace-tools")),
-            expansion = bounds(rule.onNode(hasContentDescription("Collapse tools") or hasContentDescription("Expand tools")))
+            options = bounds("Options", rule.onNodeWithTag("workspace-options")),
+            selector = bounds("workspace selector", rule.onNodeWithContentDescription("Choose editing workspace")),
+            undo = bounds("Undo", rule.onNodeWithContentDescription("Undo")),
+            redo = bounds("Redo", rule.onNodeWithContentDescription("Redo")),
+            tools = bounds("Tools", rule.onNodeWithTag("workspace-tools")),
+            expansion = bounds("Tools expand/collapse",
+                rule.onNode(hasContentDescription("Collapse tools") or hasContentDescription("Expand tools")))
         )
         assertEquals("Window geometry changed during anchor sampling", safeArea, viewport())
         val min = rule.runOnIdle { 48f * rule.activity.resources.displayMetrics.density }

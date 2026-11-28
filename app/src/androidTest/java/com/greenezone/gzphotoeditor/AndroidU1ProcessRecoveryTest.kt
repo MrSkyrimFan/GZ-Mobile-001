@@ -199,9 +199,17 @@ class AndroidU1ProcessRecoveryTest {
                 proTool("Blend")
                 waitText("Layer opacity · 40%")
                 assertEquals(reopened.pro?.document?.layers?.last(), shape)
+                compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.52f)) }
+                val edited = awaitActiveWork(store, "A recovered Pro shape must accept another actual edit") {
+                    it.id == reopened.id && it.pro?.document?.layers?.lastOrNull() == shape.copy(opacity = .52f)
+                }
+                assertEquals(reopened.pro?.document?.layers?.dropLast(1), edited.pro?.document?.layers?.dropLast(1))
+                assertEquals(saved, ProStore.loadNamed(target, name))
                 assertEquals(expected.getString("sha"), bytesAt(source))
                 Log.i("GzPro01Process", "reopen seedPid=" + seedPid + " pid=" + pid +
-                    " nativeShape=true actualNamedOpen=true opacity=40 blend=HARD_LIGHT originalSource=true")
+                    " nativeShape=true actualNamedOpen=true durableReopenEdit=true opacity=52" +
+                    " blend=HARD_LIGHT originalSource=true")
             }
         } finally {
             target.contentResolver.delete(source, null, null)
