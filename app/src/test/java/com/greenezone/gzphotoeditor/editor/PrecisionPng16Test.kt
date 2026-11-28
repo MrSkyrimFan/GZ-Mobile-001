@@ -1,0 +1,302 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.Random
+import java.util.concurrent.CancellationException
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PrecisionPng16Test {
+    @Test fun exposurePreservesAdjacentHighBitInputsAndStraightAlpha() {
+        // The three red input codes all round to the same 8-bit code, 128.
+        val samples = intArrayOf(
+            32_768, 0, 65_535, 0,
+            32_769, 1, 2_047, 32_769,
+            32_770, 2_048, 65_535, 65_535
+        )
+        val input = fixture(header(width = 3, height = 1), unfiltered(3, 1, 4, samples), intent = 2)
+        val (info, bytes) = develop(input, ev = 1f)
+        assertEquals(PrecisionPng16.Info(3, 1, true, 2), info)
+        val decoded = readOutput(bytes)
+        assertEquals(3, decoded.width)
+        assertEquals(1, decoded.height)
+        assertEquals(16, decoded.depth)
+        assertEquals(6, decoded.colorType)
+        assertEquals(2, decoded.intent)
+        // Independent sRGB transfer and 2x linear-light calculation, rounded once at 65535.
+        assertArrayEquals(intArrayOf(
+            44_947, 0, 65_535, 0,
+            44_948, 2, 3_893, 32_769,
+            44_950, 3_894, 65_535, 65_535
+        ), decoded.samples)
+    }
+
+    @Test fun allFiltersAndSplitIdatRoundTripOpaqueSamplesExactly() {
+        // Hand-encoded byte filters 0, 1, 2, 3 and 4, two 16-bit RGB pixels per row.
+        val scanlines = hex("""
+            00 00 ff 80 aa ff ff 80 01 02 00 00 10
+            01 11 22 cc b0 01 02 df 4e 44 60 0e 38
+            02 11 bf 34 fa 11 32 19 29 f5 10 bd c7
+            03 9a 5d 12 df 4b 18 b9 92 15 d5 7e e7
+            04 55 b2 10 cc 57 56 33 b9 de d1 2b bd
+        """)
+        val compressed = compress(scanlines)
+        val input = assemble(listOf(
+            header(width = 2, height = 5, colorType = 2),
+            Chunk("cHRM", ints(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)),
+            Chunk("gAMA", ints(45_455)),
+            srgb(3),
+            Chunk("IDAT", compressed.copyOfRange(0, 1)),
+            Chunk("IDAT", ByteArray(0)),
+            Chunk("IDAT", compressed.copyOfRange(1, 5)),
+            Chunk("IDAT", compressed.copyOfRange(5, compressed.size)),
+            end
+        ))
+        val (info, output) = develop(input)
+        assertEquals(PrecisionPng16.Info(2, 5, false, 3), info)
+        val decoded = readOutput(output)
+        assertEquals(2, decoded.colorType)
+        assertArrayEquals(intArrayOf(
+            0x00ff, 0x80aa, 0xffff, 0x8001, 0x0200, 0x0010,
+            0x1122, 0xccb0, 0x0102, 0xf070, 0x1010, 0x0f3a,
+            0x22e1, 0x00aa, 0x1234, 0x0999, 0x0520, 0xcc01,
+            0xabcd, 0x1234, 0x5432, 0x1345, 0x20ff, 0x0e00,
+            0x007f, 0x2200, 0xab88, 0x33fe, 0x00d0, 0x7fef
+        ), decoded.samples)
+    }
+
+    @Test fun negativeExposureAndMultiChunkOutputRetainIndependentSamples() {
+        val white = fixture(header(colorType = 2), unfiltered(1, 1, 3, intArrayOf(65_535, 0, 1)))
+        val (_, dark) = develop(white, ev = -1f)
+        assertArrayEquals(intArrayOf(48_192, 0, 1), readOutput(dark).samples)
+
+        val width = 193
+        val height = 127
+        val random = Random(197L)
+        val samples = IntArray(width * height * 4) { random.nextInt(65_536) }
+        val input = fixture(header(width, height), unfiltered(width, height, 4, samples))
+        val (_, output) = develop(input)
+        val decoded = readOutput(output)
+        assertTrue("High-entropy image must use more than one emitted IDAT chunk", decoded.idatCount > 1)
+        assertArrayEquals(samples, decoded.samples)
+    }
+
+    @Test fun rejectsUnsupportedMetadataAndDimensionsBeforeWritingAnyOutput() {
+        val row = unfiltered(1, 1, 4, intArrayOf(0x2222, 0x8000, 0x7fff, 65_535))
+        val data = Chunk("IDAT", compress(row))
+        val basic = header()
+        fun input(vararg chunks: Chunk) = assemble(chunks.toList())
+        val cases = mapOf(
+            "missing sRGB" to input(basic, data, end),
+            "duplicate sRGB" to input(basic, srgb(), srgb(), data, end),
+            "sRGB intent out of range" to input(basic, srgb(4), data, end),
+            "sRGB after IDAT" to input(basic, srgb(), data, srgb(), end),
+            "gAMA after IDAT" to input(basic, srgb(), data, Chunk("gAMA", ints(45_455)), end),
+            "conflicting gamma" to input(basic, srgb(), Chunk("gAMA", ints(100_000)), data, end),
+            "conflicting chromaticities" to input(basic, srgb(), Chunk("cHRM", ByteArray(32)), data, end),
+            "embedded profile" to input(basic, srgb(), Chunk("iCCP", ByteArray(0)), data, end),
+            "HDR profile" to input(basic, srgb(), Chunk("cICP", byteArrayOf(9, 16, 0, 1)), data, end),
+            "orientation metadata" to input(basic, srgb(), Chunk("eXIf", ByteArray(0)), data, end),
+            "color key transparency" to input(basic, srgb(), Chunk("tRNS", ByteArray(6)), data, end),
+            "animation" to input(basic, srgb(), Chunk("acTL", ints(1, 0)), data, end),
+            "grayscale" to input(header(colorType = 0), srgb(), data, end),
+            "8-bit" to input(header(depth = 8), srgb(), data, end),
+            "Adam7" to input(header(interlace = 1), srgb(), data, end),
+            "excessive dimensions" to input(header(width = 1_401), srgb(), data, end),
+            "wrong first chunk" to input(srgb(), basic, data, end),
+            "bad IHDR length" to input(Chunk("IHDR", ByteArray(12)), srgb(), data, end),
+            "missing data" to input(basic, srgb(), end),
+            "nonempty IEND" to input(basic, srgb(), data, Chunk("IEND", byteArrayOf(0)))
+        )
+        cases.forEach { (name, bytes) -> assertRejected(name, bytes) }
+    }
+
+    @Test fun rejectsTruncationCrcMalformedFilterAndExtraZlibData() {
+        val row = unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 65_535))
+        val compressed = compress(row)
+        val valid = fixture(header(), row)
+        val corruptIdatCrc = valid.copyOf().also { bytes ->
+            // IEND occupies the final 12 bytes. The preceding byte belongs to the IDAT CRC.
+            bytes[bytes.size - 13] = (bytes[bytes.size - 13].toInt() xor 1).toByte()
+        }
+        fun withData(bytes: ByteArray, width: Int = 1): ByteArray = assemble(listOf(
+            header(width = width), srgb(), Chunk("IDAT", bytes), end
+        ))
+        val overBudgetChunk = assemble(listOf(header(), srgb())) +
+            ints(PrecisionPng16.MAX_SOURCE_BYTES) + "IDAT".toByteArray(Charsets.US_ASCII)
+        val tooManyChunks = assemble(listOf(header(), srgb()) +
+            List(4_096) { Chunk("IDAT", ByteArray(0)) } + end)
+        val cases = mapOf(
+            "truncated chunk" to valid.copyOf(valid.size - 1),
+            "CRC mismatch" to corruptIdatCrc,
+            "invalid filter" to withData(compress(row.copyOf().also { it[0] = 5 })),
+            "too many decompressed rows" to withData(compress(row + row)),
+            "too few decompressed samples" to withData(compressed, width = 2),
+            "missing zlib trailer" to withData(compressed.copyOf(compressed.size - 2)),
+            "trailing zlib bytes" to withData(compressed + byteArrayOf(123)),
+            "trailing PNG bytes" to (valid + byteArrayOf(0)),
+            "chunk exceeds byte cap" to overBudgetChunk,
+            "excessive chunk count" to tooManyChunks
+        )
+        cases.forEach { (name, bytes) -> assertRejected(name, bytes) }
+    }
+
+    @Test fun cancellationBeforeEncodeDoesNotWriteToDestination() {
+        val valid = fixture(header(), unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 4)))
+        var endRead = false
+        val source = object : java.io.ByteArrayInputStream(valid) {
+            override fun read(): Int = super.read().also { if (it == -1) endRead = true }
+        }
+        val destination = ByteArrayOutputStream()
+        val cancel = CancellationException("Superseded precision request")
+        val thrown = assertThrows(CancellationException::class.java) {
+            PrecisionPng16.develop(source, destination, exposureEv = 0f) {
+                if (endRead) throw cancel
+            }
+        }
+        assertSame(cancel, thrown)
+        assertEquals(0, destination.size())
+    }
+
+    private data class Chunk(val type: String, val data: ByteArray)
+
+    private data class Output(
+        val width: Int, val height: Int, val depth: Int, val colorType: Int,
+        val intent: Int, val idatCount: Int, val samples: IntArray
+    )
+
+    private val signature = hex("89 50 4e 47 0d 0a 1a 0a")
+    private val end = Chunk("IEND", byteArrayOf())
+
+    private fun header(
+        width: Int = 1, height: Int = 1, depth: Int = 16, colorType: Int = 6, interlace: Int = 0
+    ) = Chunk("IHDR", ints(width, height) + byteArrayOf(depth.toByte(), colorType.toByte(), 0, 0,
+        interlace.toByte()))
+
+    private fun srgb(intent: Int = 0) = Chunk("sRGB", byteArrayOf(intent.toByte()))
+
+    private fun fixture(header: Chunk, scanlines: ByteArray, intent: Int = 0): ByteArray = assemble(
+        listOf(header, srgb(intent), Chunk("IDAT", compress(scanlines)), end)
+    )
+
+    private fun assemble(chunks: List<Chunk>): ByteArray {
+        val sink = ByteArrayOutputStream()
+        DataOutputStream(sink).use { writer ->
+            writer.write(signature)
+            for (chunk in chunks) {
+                val type = chunk.type.toByteArray(Charsets.US_ASCII)
+                writer.writeInt(chunk.data.size)
+                writer.write(type)
+                writer.write(chunk.data)
+                writer.writeInt(CRC32().apply { update(type); update(chunk.data) }.value.toInt())
+            }
+        }
+        return sink.toByteArray()
+    }
+
+    private fun unfiltered(width: Int, height: Int, channels: Int, samples: IntArray): ByteArray {
+        val bytes = ByteBuffer.allocate(height * (1 + width * channels * 2))
+        var offset = 0
+        repeat(height) {
+            bytes.put(0)
+            repeat(width * channels) { bytes.putShort(samples[offset++].toShort()) }
+        }
+        assertEquals(samples.size, offset)
+        return bytes.array()
+    }
+
+    private fun compress(scanlines: ByteArray): ByteArray {
+        val sink = ByteArrayOutputStream()
+        DeflaterOutputStream(sink).use { it.write(scanlines) }
+        return sink.toByteArray()
+    }
+
+    private fun develop(input: ByteArray, ev: Float = 0f): Pair<PrecisionPng16.Info, ByteArray> {
+        val destination = ByteArrayOutputStream()
+        val info = PrecisionPng16.develop(input.inputStream(), destination, ev)
+        return info to destination.toByteArray()
+    }
+
+    private fun assertRejected(name: String, input: ByteArray) {
+        val output = ByteArrayOutputStream()
+        assertThrows(name, IOException::class.java) { PrecisionPng16.develop(input.inputStream(), output, 1f) }
+        assertEquals("Rejected source started output for $name", 0, output.size())
+    }
+
+    /** Minimal independent reader for the writer's specified unfiltered output. */
+    private fun readOutput(bytes: ByteArray): Output {
+        val input = DataInputStream(bytes.inputStream())
+        assertArrayEquals(signature, input.readNBytes(8))
+        val compressed = ByteArrayOutputStream()
+        var width = 0
+        var height = 0
+        var depth = 0
+        var colorType = 0
+        var intent = -1
+        var idatCount = 0
+        val chunks = mutableListOf<String>()
+        while (true) {
+            val length = input.readInt()
+            val typeBytes = input.readNBytes(4)
+            val name = String(typeBytes, Charsets.US_ASCII)
+            val body = input.readNBytes(length)
+            assertEquals(length, body.size)
+            val crc = CRC32().apply { update(typeBytes); update(body) }.value.toInt()
+            assertEquals("Valid $name CRC", crc, input.readInt())
+            chunks += name
+            when (name) {
+                "IHDR" -> DataInputStream(body.inputStream()).use {
+                    width = it.readInt()
+                    height = it.readInt()
+                    depth = it.readUnsignedByte()
+                    colorType = it.readUnsignedByte()
+                    assertArrayEquals(byteArrayOf(0, 0, 0), it.readNBytes(3))
+                    assertEquals(-1, it.read())
+                }
+                "sRGB" -> intent = body.single().toInt()
+                "gAMA" -> assertEquals(45_455, DataInputStream(body.inputStream()).readInt())
+                "IDAT" -> {
+                    compressed.write(body)
+                    idatCount++
+                }
+                "IEND" -> {
+                    assertEquals(0, body.size)
+                    break
+                }
+                else -> error("Unexpected output chunk: $name")
+            }
+        }
+        assertEquals(listOf("IHDR", "sRGB", "gAMA") + List(idatCount) { "IDAT" } + "IEND", chunks)
+        assertEquals(-1, input.read())
+        val channels = if (colorType == 6) 4 else 3
+        val samples = IntArray(width * height * channels)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { raw ->
+            var offset = 0
+            repeat(height) {
+                assertEquals(0, raw.readUnsignedByte())
+                repeat(width * channels) { samples[offset++] = raw.readUnsignedShort() }
+            }
+            assertEquals(-1, raw.read())
+        }
+        return Output(width, height, depth, colorType, intent, idatCount, samples)
+    }
+
+    private fun ints(vararg values: Int): ByteArray = ByteBuffer.allocate(values.size * 4).let { buffer ->
+        values.forEach { buffer.putInt(it) }
+        buffer.array()
+    }
+
+    private fun hex(value: String): ByteArray = value.trim().split(Regex("\\s+"))
+        .map { it.toInt(16).toByte() }.toByteArray()
+}
