@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -22,6 +23,7 @@ import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.ui.isDirty
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -241,7 +243,8 @@ class AndroidProDepartureContractTest {
             check(ProStore.save(context, name, clean))
             val ref = requireNotNull(ProStore.loadNamed(context, name)).project
             mount(clean, ProWorkspaceSession(resetDocument = clean, selectedLayer = 1).saved(clean, ref))
-            rule.onNodeWithText("Hide").performScrollTo().performClick()
+            rule.openProTool("Layers")
+            rule.onNodeWithTag("pro-layer-visibility-1").performScrollTo().performClick()
             val busyBaseline = rule.runOnIdle {
                 assertEquals(dirty, current)
                 Triple(current, currentSession.selectedLayer, currentSession.history)
@@ -251,11 +254,22 @@ class AndroidProDepartureContractTest {
                 label to requireNotNull(node.config[SemanticsActions.OnClick].action)
             }
 
+            val tools = rule.onNodeWithTag("workspace-tools")
+            val strip = rule.onNodeWithTag("pro-tool-strip")
+            val selectPeer = rule.onNodeWithTag("pro-tool-select")
+            val toolsBounds = tools.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            val stripBounds = strip.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            selectPeer.assertIsDisplayed().assertIsEnabled()
+
             // Hold the store's synchronized publication so the real named Save stays in flight.
             val (blockedStates, disabledWhileSaving) = synchronized(ProStore) {
                 rule.onNodeWithText("Options").performClick()
                 rule.onNodeWithText("Save project").performClick()
                 rule.onNodeWithText("Opening images…").assertIsDisplayed()
+                assertEquals(toolsBounds, tools.assertIsDisplayed().fetchSemanticsNode().boundsInWindow)
+                assertEquals(stripBounds, strip.assertIsDisplayed().fetchSemanticsNode().boundsInWindow)
+                tools.assertIsNotEnabled()
+                selectPeer.assertIsDisplayed().assertIsNotEnabled()
                 val states = queuedClicks.mapValues { (_, click) ->
                     rule.runOnIdle { click() }
                     rule.runOnIdle { Triple(current, currentSession.selectedLayer, currentSession.history) }
@@ -275,8 +289,7 @@ class AndroidProDepartureContractTest {
             assertEquals(dirty, ProStore.load(context, name))
 
             for ((label, expectedLayers, selectedLayer) in outcomes) {
-                rule.onNodeWithText("Stack (3)").performClick()
-                rule.onNodeWithText(middle.name).performClick()
+                rule.selectProLayer(middle.name)
                 val historySize = rule.runOnIdle { currentSession.history.undo.size }
                 rule.onNodeWithText(label).performScrollTo().performClick()
                 val expectedWithIdentity = rule.runOnIdle {

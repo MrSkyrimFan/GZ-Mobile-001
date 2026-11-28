@@ -1,77 +1,275 @@
 package com.greenezone.gzphotoeditor.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import android.content.ContentResolver
+import android.net.Uri
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
+import android.util.Size
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
+import com.greenezone.gzphotoeditor.editor.CreativeRaster
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProLayerKind
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
-internal enum class ProSection(val title: String, val group: String) {
-    LAYERS("Layers", "Composition"), MOVE("Transform", "Composition"),
-    BLEND("Blend", "Composition"), CANVAS("Canvas", "Composition"),
-    SELECT("Select & mask", "Selection and retouch"), RETOUCH("Clone & repair", "Selection and retouch"),
-    PAINT("Paint", "Create"), STYLE("Vector shapes", "Create"),
-    GRADE("Adjustments", "Adjust"), PIXEL("Layer effects", "Adjust")
+internal enum class ProSection(val title: String) {
+    LAYERS("Layers"), MOVE("Transform"), BLEND("Blend"), CANVAS("Canvas"),
+    SELECT("Select"), RETOUCH("Repair"), PAINT("Paint"), STYLE("Shapes"),
+    GRADE("Adjustments"), PIXEL("Effects"), MASK("Mask")
 }
 
+private val proToolPeers = listOf(
+    ProSection.LAYERS, ProSection.SELECT, ProSection.MASK, ProSection.MOVE,
+    ProSection.PAINT, ProSection.RETOUCH, ProSection.STYLE, ProSection.GRADE,
+    ProSection.PIXEL, ProSection.CANVAS
+)
+
 @Composable
-internal fun ProToolChooser(selected: ProSection, onTool: (ProSection) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Tools") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            ProSection.entries.groupBy { it.group }.forEach { (group, tools) ->
-                Text(group, fontSize = 12.sp, color = EditorMuted,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 3.dp))
-                tools.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth()) {
-                        pair.forEach { tool ->
-                            Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                                .clickable { onTool(tool) }.padding(vertical = 12.dp)) {
-                                Text(tool.title, fontSize = 14.sp,
-                                    color = if (tool == selected) EditorMint else EditorWhite)
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
+internal fun ProToolStrip(
+    section: ProSection,
+    onTool: (ProSection) -> Unit,
+    enabled: Boolean,
+    state: LazyListState = rememberLazyListState()
+) {
+    val active = if (section == ProSection.BLEND) ProSection.LAYERS else section
+    LaunchedEffect(active, state) {
+        val index = proToolPeers.indexOf(active)
+        val layout = snapshotFlow { state.layoutInfo }.first { it.totalItemsCount == proToolPeers.size }
+        val chip = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        if (chip == null || chip.offset < layout.viewportStartOffset ||
+            chip.offset + chip.size > layout.viewportEndOffset) {
+            state.animateScrollToItem(index)
+        }
+    }
+
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .testTag("pro-tool-strip").selectableGroup()
+    ) {
+        items(proToolPeers, key = { it.name }) { tool ->
+            val selected = tool == active
+            val shape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                    .testTag("pro-tool-" + tool.name.lowercase())
+                    .clip(shape)
+                    .background(if (selected) Color(0xFF345548) else Color(0xFF292F3C))
+                    .border(
+                        if (selected) 1.5.dp else 1.dp,
+                        if (selected) EditorMint else Color(0xFF414B5B),
+                        shape
+                    )
+                    .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onTool(tool) })
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    tool.title,
+                    color = if (selected) EditorWhite else EditorMuted,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
             }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+    }
 }
 
 @Composable
-internal fun ProLayerStack(
-    document: ProDocument, selected: Int, enabled: Boolean, onSelect: (Int) -> Unit,
-    onVisibility: (Int) -> Unit, onDismiss: () -> Unit
+internal fun ProLayerList(
+    document: ProDocument,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+    onVisibility: (Int) -> Unit,
+    thumbnailWorkKey: Any? = null
 ) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Layer stack") }, text = {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            document.layers.indices.reversed().forEach { index ->
-                val layer = document.layers[index]
+    Column(Modifier.fillMaxWidth().testTag("pro-layer-list").selectableGroup().padding(horizontal = 10.dp)) {
+        document.layers.indices.reversed().forEach { index ->
+            val layer = document.layers[index]
+            key(layer.layerId, layer.nativePlacementId, index.takeIf {
+                layer.layerId == null && layer.nativePlacementId == null
+            }) {
+                val isSelected = index == selected
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clickable(enabled = enabled) { onSelect(index) }.padding(vertical = 8.dp)) {
-                        Text(layer.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (index == selected) EditorMint else EditorWhite)
-                        Text(listOfNotNull(layer.kind.label, layer.blend.label,
-                            "${(100 * layer.opacity).toInt()}%", if (layer.mask != null) "Mask" else null)
-                            .joinToString(" · "), fontSize = 11.sp, color = EditorMuted)
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-layer-" + index)
+                            .selectable(isSelected, enabled = enabled, role = Role.RadioButton,
+                                onClick = { onSelect(index) })
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ProLayerThumbnail(layer, enabled, thumbnailWorkKey)
+                        Column(Modifier.weight(1f)) {
+                            Text(layer.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold, color = if (isSelected) EditorMint else EditorWhite)
+                            Text(
+                                listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null },
+                                    layer.blend.label, "${(100 * layer.opacity).toInt()}%").joinToString(" · "),
+                                fontSize = 11.sp, color = EditorMuted
+                            )
+                        }
                     }
-                    TextButton(onClick = { onVisibility(index) }, enabled = enabled, modifier = Modifier.semantics {
-                        contentDescription = (if (layer.visible) "Hide " else "Show ") + layer.name
-                    }) { Text(if (layer.visible) "Visible" else "Hidden", color = EditorMuted) }
+                    TextButton(
+                        onClick = { onVisibility(index) },
+                        enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                            .testTag("pro-layer-visibility-" + index)
+                            .semantics { contentDescription = (if (layer.visible) "Hide " else "Show ") + layer.name },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(if (layer.visible) "Visible" else "Hidden", color = EditorMuted)
+                    }
                 }
                 HorizontalDivider()
             }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } })
+    }
+}
+
+@Composable
+private fun ProLayerThumbnail(layer: ProLayer, enabled: Boolean, workKey: Any?) {
+    val source = if (layer.kind == ProLayerKind.IMAGE) {
+        rememberProSourceThumbnail(layer, enabled, workKey)
+    } else null
+    val shape = layer.edits.creative.shapes.firstOrNull().takeIf { layer.kind == ProLayerKind.SHAPE }
+    val preview = remember(shape) {
+        shape?.let {
+            val scale = .68f / maxOf(it.width, it.height, .018f)
+            CreativeDocument(shapes = listOf(it.copy(
+                x = .5f, y = .5f, width = it.width * scale, height = it.height * scale,
+                thickness = it.thickness.coerceAtLeast(.045f)
+            )))
+        }
+    }
+    Box(
+        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFF292F3C)).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center
+    ) {
+        if (source != null) {
+            Image(source, contentDescription = null, modifier = Modifier.size(32.dp),
+                contentScale = ContentScale.Fit)
+        } else if (preview == null) {
+            val glyph = when (layer.kind) {
+                ProLayerKind.IMAGE -> "▧"
+                ProLayerKind.TEXT -> "Aa"
+                ProLayerKind.SHAPE -> "◇"
+                ProLayerKind.DRAWING -> "✎"
+                ProLayerKind.ADJUSTMENT -> "◐"
+            }
+            Text(glyph, color = EditorMuted, fontSize = 13.sp, maxLines = 1)
+        } else {
+            Canvas(Modifier.size(32.dp)) {
+                val edge = size.minDimension.toInt()
+                drawIntoCanvas { CreativeRaster.drawIntoCanvas(it.nativeCanvas, preview, edge, edge) }
+            }
+        }
+    }
+}
+
+private val proThumbnailDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+// A result with no bitmap remembers an unavailable thumbnail for this source and working owner.
+private data class ProSourceThumbnail(val bitmap: ImageBitmap?)
+
+@Composable
+private fun rememberProSourceThumbnail(layer: ProLayer, enabled: Boolean, workKey: Any?): ImageBitmap? {
+    val resolver = LocalContext.current.contentResolver
+    val uri = remember(layer.uri) { Uri.parse(layer.uri).takeIf { it.scheme == "content" } }
+    val edge = with(LocalDensity.current) { 36.dp.roundToPx() }.coerceIn(32, 96)
+    var thumbnail by remember(resolver, workKey, uri, layer.nativePlacementId, edge) {
+        mutableStateOf<ProSourceThumbnail?>(null)
+    }
+    LaunchedEffect(resolver, workKey, uri, layer.nativePlacementId, edge, enabled) {
+        if (enabled && uri != null && thumbnail == null) {
+            val result = ProSourceThumbnail(loadProSourceThumbnail(resolver, uri, edge))
+            withContext(Dispatchers.Main.immediate) { thumbnail = result }
+        }
+    }
+    return thumbnail?.bitmap
+}
+
+private suspend fun loadProSourceThumbnail(
+    resolver: ContentResolver, uri: Uri, edge: Int
+): ImageBitmap? = withContext(proThumbnailDispatcher) {
+    suspendCancellableCoroutine { continuation ->
+        val signal = CancellationSignal()
+        continuation.invokeOnCancellation { signal.cancel() }
+        val bitmap = try {
+            resolver.loadThumbnail(uri, Size(edge, edge), signal).asImageBitmap()
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: OperationCanceledException) {
+            null
+        }
+        continuation.resume(bitmap)
+    }
 }

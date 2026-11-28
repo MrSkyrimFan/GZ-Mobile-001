@@ -7,13 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
@@ -78,14 +81,14 @@ class PhotoFirstUiTest {
         }
         rule.onNodeWithText("Options").performClick()
         rule.onNodeWithText("New Canvas", substring = false).performClick()
-        rule.onNodeWithText("+ Add layer").performClick()
+        rule.openProTool("Layers")
+        rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Paint layer", substring = false).performClick()
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText("Layers", substring = false).performClick()
-        rule.onNodeWithText("+ Add layer").performClick()
+        rule.openProTool("Layers")
+        rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Words / Text").assertDoesNotExist()
         rule.onNodeWithText("Shape layer", substring = false).performClick()
-        rule.onNodeWithText("Vector shapes · Shape layer 2", substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
         rule.runOnIdle {
             assertEquals(2, lastDocument.layers.size)
             assertEquals(com.greenezone.gzphotoeditor.editor.ProLayerKind.DRAWING,
@@ -124,11 +127,14 @@ class PhotoFirstUiTest {
                 )
             }
         }
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText("Select & mask").assertExists()
-        rule.onNodeWithText("Clone & repair").assertExists()
-        rule.onNodeWithText("Transform").performClick()
-        rule.onNodeWithText("Center on canvas").performClick()
+        rule.openProTool("Select & mask")
+        rule.onNodeWithTag("pro-tool-strip").assertIsDisplayed()
+        rule.onNodeWithText("Select", substring = false).assertIsDisplayed()
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        rule.openProTool("Clone & repair")
+        rule.onNodeWithText("Repair", substring = false).assertIsDisplayed()
+        rule.openProTool("Transform")
+        rule.onNodeWithText("Center on canvas", substring = false).performScrollTo().performClick()
         rule.runOnIdle {
             assertEquals(.5f, last.layers[0].x, .001f)
             assertEquals(.5f, last.layers[0].y, .001f)

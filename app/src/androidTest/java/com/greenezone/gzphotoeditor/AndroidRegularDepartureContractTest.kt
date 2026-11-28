@@ -283,7 +283,7 @@ class AndroidRegularDepartureContractTest {
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithText("Original photo", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
-            rule.onNodeWithText("+ Add layer", substring = false).performTouchInput { click(center) }
+            rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performTouchInput { click(center) }
             rule.onNodeWithText("Shape layer", substring = false).performTouchInput { click(center) }
             rule.onNodeWithText("Shape layer 2 · Shape", substring = false).assertIsDisplayed()
 
@@ -300,9 +300,8 @@ class AndroidRegularDepartureContractTest {
             assertEquals(namedPhotoBefore, requireNotNull(ProjectStore.listMetadata(fixture.context)).map { it.project })
             assertEquals(namedProBefore, ProStore.names(fixture.context))
 
-            rule.onNodeWithTag("workspace-tools").performTouchInput { click(center) }
-            rule.onNodeWithText("Layers", substring = false).performTouchInput { click(center) }
-            rule.onNodeWithText("+ Add layer", substring = false).performTouchInput { click(center) }
+            rule.openProTool("Layers")
+            rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performTouchInput { click(center) }
             rule.onNodeWithText("Shape layer", substring = false).performTouchInput { click(center) }
 
             workspace("Photo editing")
@@ -350,7 +349,7 @@ class AndroidRegularDepartureContractTest {
                 rule.waitUntil(15_000) {
                     rule.onAllNodesWithText("+ Add layer", substring = false).fetchSemanticsNodes().isNotEmpty()
                 }
-                rule.onNodeWithText("+ Add layer", substring = false).performTouchInput { click(center) }
+                rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performTouchInput { click(center) }
                 rule.onNodeWithText("Shape layer", substring = false).performTouchInput { click(center) }
 
                 workspace("Photo editing")
@@ -363,9 +362,8 @@ class AndroidRegularDepartureContractTest {
                     rule.onAllNodesWithText("Shape layer 2 · Shape", substring = false)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
-                rule.onNodeWithTag("workspace-tools").performTouchInput { click(center) }
-                rule.onNodeWithText("Layers", substring = false).performTouchInput { click(center) }
-                rule.onNodeWithText("+ Add layer", substring = false).performTouchInput { click(center) }
+                rule.openProTool("Layers")
+                rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performTouchInput { click(center) }
                 rule.onNodeWithText("Shape layer", substring = false).performTouchInput { click(center) }
 
                 workspace("Photo editing")

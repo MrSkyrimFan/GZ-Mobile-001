@@ -117,7 +117,9 @@ class AndroidU1ProBaselineTest {
         try {
             assertTrue(ProStore.save(context, name, saved))
             open(original)
-            tapText("Hide", scroll = true)
+            rule.openProTool("Layers")
+            rule.onNodeWithContentDescription("Hide " + layer.name, substring = false)
+                .performScrollTo().performTouchInput { click(center) }
             rule.runOnIdle { assertFalse(document.layers.single().visible) }
 
             tapText("Options")
@@ -152,7 +154,8 @@ class AndroidU1ProBaselineTest {
             val top = ProLayer(topUri.toString(), name = "Selected upper image")
             open(ProDocument(listOf(lower, top), background = ProBackground.TRANSPARENT), selected = 1)
             tool("Blend")
-            rule.onNodeWithText("Selected upper image · Image").assertIsDisplayed()
+            rule.onNodeWithText("Selected upper image · Image", substring = false)
+                .performScrollTo().assertIsDisplayed()
             tapText("Blend mode: Normal", scroll = true)
             rule.onNodeWithTag("pro-blend-menu").performTouchInput { swipeUp() }
             rule.runOnIdle {
@@ -361,6 +364,7 @@ class AndroidU1ProBaselineTest {
         open(ProDocument(listOf(vector)))
         tool("Paint")
         tapText("Add paint layer", scroll = true)
+        tapText("Paint layer")
         rule.runOnIdle {
             assertEquals(ProLayerKind.DRAWING, document.layers.last().kind)
             assertEquals(1, session.selectedLayer)
@@ -522,11 +526,10 @@ class AndroidU1ProBaselineTest {
             open(initial, selected = 1, saved = saved, registry = exportDestination(destination))
 
             fun select(name: String) {
-                tool("Layers")
-                tapText("Stack (3)", scroll = true)
-                tapText(name, scroll = true)
+                rule.selectProLayer(name)
                 tool("Blend")
-                rule.onNodeWithText(name + " · Shape", substring = false).assertIsDisplayed()
+                rule.onNodeWithText(name + " · Shape", substring = false)
+                    .performScrollTo().assertIsDisplayed()
             }
             fun opacity(value: Float) {
                 rule.onNodeWithTag("pro-layer-opacity").performScrollTo()
@@ -555,7 +558,8 @@ class AndroidU1ProBaselineTest {
             display(75)
             select("Layer A")
             display(40)
-            rule.onNodeWithText("Blend mode: Hard light", substring = false).assertIsDisplayed()
+            rule.onNodeWithText("Blend mode: Hard light", substring = false)
+                .performScrollTo().assertIsDisplayed()
             opacity(.55f)
             display(55)
             chooseMode(ProBlend.HARD_LIGHT, ProBlend.NORMAL)
@@ -732,16 +736,13 @@ class AndroidU1ProBaselineTest {
         chooseMode(ProBlend.NORMAL, ProBlend.MULTIPLY)
     }
 
-    private fun tool(name: String) {
-        rule.onNodeWithTag("workspace-tools").performTouchInput { click(center) }
-        rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
-            .performScrollTo().performTouchInput { click(center) }
-    }
+    private fun tool(name: String) = rule.openProTool(name)
 
     private fun chooseMode(current: ProBlend, next: ProBlend) {
         tapText("Blend mode: " + current.label, scroll = true)
         tapText(next.label, scroll = true)
-        rule.onNodeWithText("Blend mode: " + next.label, substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Blend mode: " + next.label, substring = false)
+            .performScrollTo().assertIsDisplayed()
     }
 
     private fun tapText(label: String, scroll: Boolean = false) {

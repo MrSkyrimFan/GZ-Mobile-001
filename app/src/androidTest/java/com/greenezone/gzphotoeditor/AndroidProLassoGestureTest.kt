@@ -47,8 +47,7 @@ class AndroidProLassoGestureTest {
     }
 
     private fun selectFreehand() {
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText("Select & mask").performScrollTo().performClick()
+        rule.openProTool("Select")
         rule.onNodeWithText("Freehand").performScrollTo().performClick()
     }
 

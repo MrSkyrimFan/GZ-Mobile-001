@@ -402,11 +402,11 @@ class AndroidBackNavigationTest {
         acceptProHandoff()
         rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
 
-        rule.onNodeWithText("+ Add layer").performClick()
+        rule.openProTool("Layers")
+        rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
         rule.onNodeWithText("Shape layer", substring = false).performClick()
         rule.onNodeWithText("Shape layer 2 · Shape").assertIsDisplayed()
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText("Transform").performClick()
+        rule.openProTool("Transform")
         rule.onNodeWithText("Transform · Shape layer 2", substring = false).assertIsDisplayed()
         rule.onNodeWithContentDescription("Undo").assertIsEnabled()
         rule.waitUntil(15_000) {
@@ -451,17 +451,14 @@ class AndroidBackNavigationTest {
                 .config[ProViewportSemanticsKey]
         )
         rule.onNodeWithContentDescription("Undo").performClick()
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNode(hasText("Layers", substring = false) and hasClickAction()).performClick()
-        rule.onNodeWithText("Stack (1)").assertIsDisplayed()
+        rule.openProTool("Layers")
+        rule.onNodeWithTag("pro-layer-0").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("pro-layer-1").assertDoesNotExist()
         rule.onNodeWithContentDescription("Redo").performClick()
-        rule.onNodeWithText("Stack (2)").assertIsDisplayed()
-        rule.onNodeWithText("Stack (2)").performClick()
-        rule.onNodeWithText("Shape layer 2").assertIsDisplayed()
-        rule.onNodeWithText("Done").performClick()
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("Layer stack").fetchSemanticsNodes().isEmpty()
-        }
+        rule.onNodeWithTag("pro-layer-0").assertExists()
+        rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed()
+            .assert(hasText("Shape layer 2", substring = false))
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
         rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
 
         pressBackThroughDispatcher()

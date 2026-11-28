@@ -62,12 +62,14 @@ class AndroidU1ReviewProSaveTest {
             waitForText("Photo Pro ▾")
             tapText("Options")
             tapText("New Canvas")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("workspace-tools") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.openProTool("Layers")
             waitForText("+ Add layer")
             tapText("+ Add layer", scroll = true)
             tapText("Shape layer")
-            rule.onNodeWithTag("workspace-tools").performTouchInput { click(center) }
-            rule.onNode(hasText("Layers", substring = false) and hasAnyAncestor(isDialog()))
-                .performScrollTo().performTouchInput { click(center) }
+            rule.openProTool("Layers")
             rule.onNodeWithText("Shape layer 1 · Shape", substring = false).assertIsDisplayed()
 
             val leasesBefore = runBlocking { nativeStore.outstandingStageLeasesForTest() }

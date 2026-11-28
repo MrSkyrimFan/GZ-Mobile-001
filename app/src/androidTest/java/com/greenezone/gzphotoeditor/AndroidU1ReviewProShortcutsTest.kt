@@ -45,7 +45,7 @@ class AndroidU1ReviewProShortcutsTest {
     private lateinit var session: ProWorkspaceSession
 
     @Test fun layersMaskShortcutEditsTheNativeTargetFromFinishedOutput() = withLinkedProject { initial, name ->
-        tapText("Select / mask", scroll = true)
+        rule.openProTool("Select")
         waitForPreview()
         rule.onNodeWithText("Apply layer mask").assertIsNotEnabled()
         assertState(initial, undo = 0, redo = 0)
@@ -73,7 +73,7 @@ class AndroidU1ReviewProShortcutsTest {
     }
 
     @Test fun layersRetouchShortcutEditsTheNativeTargetFromFinishedOutput() = withLinkedProject { initial, name ->
-        tapText("Clone / repair", scroll = true)
+        rule.openProTool("Repair")
         waitForPreview()
         rule.onNodeWithText("Reset source").assertIsNotEnabled()
         assertState(initial, undo = 0, redo = 0)

@@ -44,10 +44,7 @@ class ProCanvasInteractionTest {
         }
     }
 
-    private fun tool(name: String) {
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText(name).performScrollTo().performClick()
-    }
+    private fun tool(name: String) = rule.openProTool(name)
 
     @Test fun hiddenBrushDrawsAndPinchNeverPaintsOrRestoresTheControls() {
         open(ProDocument(listOf(ProLayer(uri = "", name = "Ink", kind = ProLayerKind.DRAWING))))
@@ -275,7 +272,8 @@ class ProCanvasInteractionTest {
         }
         rule.runOnIdle { assertNull(result.layers.single().mask) }
         canvas.performTouchInput { click(center) }
-        rule.onNodeWithText("Apply layer mask").performClick()
+        rule.onNodeWithText("Apply layer mask").performScrollTo().performClick()
+        rule.onNodeWithText("Invert mask").performScrollTo().assertIsDisplayed()
         rule.runOnIdle {
             val mask = requireNotNull(result.layers.single().mask)
             assertEquals(.4f, mask.width, .025f)

@@ -72,10 +72,7 @@ class ProToolOwnershipTest {
         }
     }
 
-    private fun tool(name: String) {
-        rule.onNodeWithTag("workspace-tools").performClick()
-        rule.onNodeWithText(name).performScrollTo().performClick()
-    }
+    private fun tool(name: String) = rule.openProTool(name)
 
     @Test fun deletingSelectedLayerDoesNotApplyItsDraftToTheNextLayer() {
         val first = ProLayer("", name = "First adjustment", kind = ProLayerKind.ADJUSTMENT)
@@ -90,7 +87,7 @@ class ProToolOwnershipTest {
         tool("Layers")
         rule.onNodeWithText("Remove layer").performScrollTo().performClick()
         tool("Select & mask")
-        rule.onNodeWithText("Second adjustment · Adjustment").assertIsDisplayed()
+        rule.onNodeWithText("Second adjustment · Adjustment").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Apply layer mask").assertIsNotEnabled()
         rule.runOnIdle { assertEquals(second, current.layers.single()) }
     }
@@ -99,21 +96,21 @@ class ProToolOwnershipTest {
         val first = ProLayer("", name = "First adjustment", kind = ProLayerKind.ADJUSTMENT)
         val second = ProLayer("", name = "Second adjustment", kind = ProLayerKind.ADJUSTMENT)
         open(ProDocument(listOf(first, second)))
-        rule.onNodeWithText("Stack (2)").performClick()
-        rule.onNodeWithText(second.name).performScrollTo().performClick()
+        rule.selectProLayer(second.name)
         rule.onNodeWithText("↓ Behind").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(listOf(second, first), current.layers) }
 
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.runOnIdle { assertEquals(listOf(first, second), current.layers) }
-        rule.onNodeWithText("Second adjustment · Adjustment").assertIsDisplayed()
+        rule.onNodeWithText("Second adjustment · Adjustment").performScrollTo().assertIsDisplayed()
 
         rule.onNodeWithContentDescription("Redo").performClick()
         rule.runOnIdle { assertEquals(listOf(second, first), current.layers) }
-        rule.onNodeWithText("Second adjustment · Adjustment").assertIsDisplayed()
+        rule.onNodeWithText("Second adjustment · Adjustment").performScrollTo().assertIsDisplayed()
 
         rule.onNodeWithContentDescription("Undo").performClick()
-        rule.onNodeWithText("Hide").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Hide " + second.name, substring = false)
+            .performScrollTo().performClick()
         rule.runOnIdle { assertEquals(listOf(first, second.copy(visible = false)), current.layers) }
     }
 
@@ -144,7 +141,7 @@ class ProToolOwnershipTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             tool("Select & mask")
-            rule.onNodeWithText("Mask owner · Adjustment").assertIsDisplayed()
+            rule.onNodeWithText("Mask owner · Adjustment").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Apply layer mask").assertIsNotEnabled()
             rule.runOnIdle { assertTrue(current.layers.all { it.mask == null }) }
         } finally {
