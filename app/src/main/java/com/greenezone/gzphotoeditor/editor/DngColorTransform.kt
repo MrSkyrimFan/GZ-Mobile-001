@@ -1,0 +1,165 @@
+package com.greenezone.gzphotoeditor.editor
+
+import kotlin.math.abs
+
+/**
+ * Converts white-balanced camera rows to linear D65 RGB. The caller establishes the
+ * single-ColorMatrix1 DNG subset with identity AnalogBalance and CameraCalibration,
+ * no ForwardMatrix, and AsShotNeutral for the same source as the row.
+ */
+internal class DngColorTransform private constructor(
+    val space: Space,
+    val sourceWhite: Chromaticity,
+    private val cameraToOutput: DoubleArray
+) {
+    enum class Space { LINEAR_SRGB, LINEAR_DISPLAY_P3 }
+
+    data class Chromaticity(val x: Double, val y: Double)
+
+    /**
+     * Accepts the green-normalized camera values produced by DngSensor.Frame.
+     * The output retains finite negative and greater-than-one channel values.
+     */
+    fun writeLinearRgbRow(
+        balancedCameraRgb: FloatArray,
+        destination: FloatArray,
+        checkActive: () -> Unit = {}
+    ) {
+        require(balancedCameraRgb.size in 3..DngSensor.MAX_EDGE * 3 && balancedCameraRgb.size % 3 == 0 &&
+            destination.size >= balancedCameraRgb.size) { "Invalid DNG color row size." }
+        checkActive()
+        val row = FloatArray(balancedCameraRgb.size)
+        for (pixel in 0 until balancedCameraRgb.size / 3) {
+            if (pixel % 64 == 0) checkActive()
+            val offset = pixel * 3
+            val red = balancedCameraRgb[offset].toDouble()
+            val green = balancedCameraRgb[offset + 1].toDouble()
+            val blue = balancedCameraRgb[offset + 2].toDouble()
+            require(red.isFinite() && green.isFinite() && blue.isFinite()) { "Nonfinite camera sample." }
+            for (channel in 0..2) {
+                val i = channel * 3
+                val value = (cameraToOutput[i] * red + cameraToOutput[i + 1] * green +
+                    cameraToOutput[i + 2] * blue).toFloat()
+                require(value.isFinite()) { "Camera sample exceeds the supported linear RGB range." }
+                row[offset + channel] = value
+            }
+        }
+        checkActive()
+        row.copyInto(destination)
+    }
+
+    companion object {
+        // Bound matrices whose inverse would severely amplify sensor and Float32 rounding.
+        private const val MAX_CONDITION = 1_000_000.0
+
+        // ICC.1:2022 Annex E linear Bradford cone-response matrix.
+        private val bradford = doubleArrayOf(
+            .8951, .2664, -.1614,
+            -.7502, 1.7135, .0367,
+            .0389, -.0685, 1.0296
+        )
+        private val inverseBradford = inverse(bradford)
+        private val d65 = doubleArrayOf(.3127 / .3290, 1.0, (1.0 - .3127 - .3290) / .3290)
+        private val d65Cones = apply(bradford, d65)
+
+        // W3C CSS Color 4 XYZ D65 to linear-light RGB matrices.
+        private val xyzToSrgb = doubleArrayOf(
+            12_831.0 / 3_959, -329.0 / 214, -1_974.0 / 3_959,
+            -851_781.0 / 878_810, 1_648_619.0 / 878_810, 36_519.0 / 878_810,
+            705.0 / 12_673, -2_585.0 / 12_673, 705.0 / 667
+        )
+        private val xyzToP3 = doubleArrayOf(
+            446_124.0 / 178_915, -333_277.0 / 357_830, -72_051.0 / 178_915,
+            -14_852.0 / 17_905, 63_121.0 / 35_810, 423.0 / 17_905,
+            11_844.0 / 330_415, -50_337.0 / 660_830, 316_169.0 / 330_415
+        )
+
+        fun fromSingleCalibration(
+            colorMatrix1: List<Double>,
+            asShotNeutral: List<Double>,
+            space: Space
+        ): DngColorTransform {
+            require(colorMatrix1.size == 9 && colorMatrix1.all(Double::isFinite)) {
+                "ColorMatrix1 must contain nine finite values."
+            }
+            require(asShotNeutral.size == 3 && asShotNeutral.all { it.isFinite() && it > 0.0 }) {
+                "AsShotNeutral must contain three positive finite values."
+            }
+            val neutral = asShotNeutral.toDoubleArray()
+            val cameraToXyz = inverse(colorMatrix1.toDoubleArray())
+            val white = apply(cameraToXyz, neutral)
+            require(white.all { it.isFinite() && it > 0.0 }) { "Invalid inferred DNG white point." }
+            val unitWhite = doubleArrayOf(white[0] / white[1], 1.0, white[2] / white[1])
+            val sum = unitWhite.sum()
+            require(sum.isFinite() && unitWhite.all { it > 0.0 }) { "Invalid normalized DNG white point." }
+
+            // Each row has already received gains nGreen / nChannel. Recover its
+            // native reference values before applying the inverse of ColorMatrix1.
+            val undoBalance = DoubleArray(3) { neutral[it] / neutral[1] }
+            require(undoBalance.all { it.isFinite() && it > 0.0 }) { "Invalid DNG white-balance gains." }
+            val nativeXyz = product(cameraToXyz, diagonal(undoBalance))
+
+            // In the linear Bradford model the intermediate D50 gains cancel for a D65 output.
+            val sourceCones = apply(bradford, unitWhite)
+            require(sourceCones.all { it.isFinite() && it > 0.0 }) { "Invalid Bradford source white." }
+            val coneGains = DoubleArray(3) { d65Cones[it] / sourceCones[it] }
+            require(coneGains.all { it.isFinite() && it > 0.0 }) { "Invalid Bradford adaptation gains." }
+            val adaptation = product(inverseBradford, product(diagonal(coneGains), bradford))
+            val xyzToOutput = when (space) {
+                Space.LINEAR_SRGB -> xyzToSrgb
+                Space.LINEAR_DISPLAY_P3 -> xyzToP3
+            }
+            val transform = product(xyzToOutput, product(adaptation, nativeXyz))
+            require(transform.all(Double::isFinite)) { "DNG color transform is not finite." }
+            return DngColorTransform(space, Chromaticity(unitWhite[0] / sum, unitWhite[1] / sum), transform)
+        }
+
+        private fun diagonal(values: DoubleArray): DoubleArray = doubleArrayOf(
+            values[0], 0.0, 0.0,
+            0.0, values[1], 0.0,
+            0.0, 0.0, values[2]
+        )
+
+        private fun apply(matrix: DoubleArray, vector: DoubleArray): DoubleArray = DoubleArray(3) { row ->
+            val i = row * 3
+            matrix[i] * vector[0] + matrix[i + 1] * vector[1] + matrix[i + 2] * vector[2]
+        }
+
+        private fun product(left: DoubleArray, right: DoubleArray): DoubleArray = DoubleArray(9) { i ->
+            val row = (i / 3) * 3
+            val column = i % 3
+            left[row] * right[column] + left[row + 1] * right[column + 3] + left[row + 2] * right[column + 6]
+        }
+
+        private fun inverse(matrix: DoubleArray): DoubleArray {
+            val scale = matrix.maxOf { abs(it) }
+            require(scale.isFinite() && scale > 0.0) { "The DNG color matrix is singular." }
+            val normalized = DoubleArray(9) { matrix[it] / scale }
+            val (a, b, c, d, e) = normalized
+            val f = normalized[5]
+            val g = normalized[6]
+            val h = normalized[7]
+            val i = normalized[8]
+            val adjugate = doubleArrayOf(
+                e * i - f * h, c * h - b * i, b * f - c * e,
+                f * g - d * i, a * i - c * g, c * d - a * f,
+                d * h - e * g, b * g - a * h, a * e - b * d
+            )
+            val determinant = a * adjugate[0] + b * adjugate[3] + c * adjugate[6]
+            require(determinant.isFinite() && determinant != 0.0) { "The DNG color matrix is singular." }
+            val inverseNormalized = DoubleArray(9) { adjugate[it] / determinant }
+            val condition = rowSumNorm(normalized) * rowSumNorm(inverseNormalized)
+            require(condition.isFinite() && condition <= MAX_CONDITION) {
+                "The DNG color matrix is too close to singular."
+            }
+            return DoubleArray(9) { inverseNormalized[it] / scale }.also {
+                require(it.all(Double::isFinite)) { "The inverse DNG color matrix is not finite." }
+            }
+        }
+
+        private fun rowSumNorm(matrix: DoubleArray): Double = (0..2).maxOf { row ->
+            val i = row * 3
+            abs(matrix[i]) + abs(matrix[i + 1]) + abs(matrix[i + 2])
+        }
+    }
+}
