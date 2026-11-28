@@ -68,7 +68,8 @@ internal fun ProCanvasSurface(
     actions: ProCanvasActions,
     modifier: Modifier = Modifier,
     draftLayer: ProLayer? = null,
-    toolGestureOwner: Any? = null
+    toolGestureOwner: Any? = null,
+    compoundCoverage: Bitmap? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -200,6 +201,9 @@ internal fun ProCanvasSurface(
                 canvas.drawColor(background)
             } else {
                 canvas.drawBitmap(bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), bitmapPaint)
+            }
+            compoundCoverage?.let { coverage ->
+                canvas.drawBitmap(coverage, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), bitmapPaint)
             }
             val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE

@@ -342,6 +342,11 @@ object ProRaster {
                 else -> committed
             }
             val layer = if (isolate) edited.copy(opacity = 1f, blend = ProBlend.NORMAL) else edited
+            val compoundProjection = layer.compoundMask?.let { mask ->
+                requireNotNull(mask.projectionFor(layer, width, height)) {
+                    "The linked mask no longer matches its layer."
+                }
+            }
             if (layer.kind != ProLayerKind.IMAGE) {
                 if (layer.kind == ProLayerKind.ADJUSTMENT) {
                     renderAdjustment(target, canvas, layer, cancel)
@@ -372,6 +377,10 @@ object ProRaster {
                         })
                     try {
                         CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
+                        if (compoundProjection != null) {
+                            ProCompoundMaskRaster.apply(canvas, width, height, compoundProjection,
+                                requireNotNull(layer.compoundMask).selection, cancel)
+                        }
                     } finally { canvas.restoreToCount(save) }
                 }
                 return
@@ -394,6 +403,15 @@ object ProRaster {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     alpha = (layer.opacity * 255).roundToInt().coerceIn(0, 255)
                     blendMode = blend(layer.blend)
+                }
+                if (compoundProjection != null) {
+                    val saved = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                    try {
+                        drawPlacedImage(canvas, outputImage, frame, layer, width, height, Paint(Paint.FILTER_BITMAP_FLAG))
+                        ProCompoundMaskRaster.apply(canvas, width, height, compoundProjection,
+                            requireNotNull(layer.compoundMask).selection, cancel)
+                    } finally { canvas.restoreToCount(saved) }
+                    return
                 }
                 val painted = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() }
                 if (painted != null) {

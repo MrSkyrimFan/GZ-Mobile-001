@@ -328,6 +328,8 @@ internal fun ProWorkspaceScreenContent(
     var selectionKind by remember { mutableStateOf(session.selectionKind) }
     var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
     var draftSelection by remember { mutableStateOf<ProSelection?>(null) }
+    var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
+    var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
     var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
     var retouchSourceImage by remember { mutableStateOf<BrushPoint?>(null) }
@@ -401,6 +403,8 @@ internal fun ProWorkspaceScreenContent(
         selectionBeforeDrag = null
         selectionStart = null
         draftSelection = null
+        compoundSelection = null
+        selectionCombine = ProSelectionCombine.REPLACE
         retouchSource = null
         retouchSourceImage = null
         activeStroke = null
@@ -458,7 +462,8 @@ internal fun ProWorkspaceScreenContent(
         nextTarget: ProSaveTarget = saveTarget,
         allowBusy: Boolean = false
     ): Boolean {
-        if ((!allowBusy && !canEditDocument()) || (next.layerTree != null && !ProMath.valid(next))) return false
+        if (!allowBusy && !canEditDocument()) return false
+        if ((next.layerTree != null || next.layers.any { it.compoundMask != null }) && !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
         saveTarget = nextTarget
@@ -489,7 +494,8 @@ internal fun ProWorkspaceScreenContent(
         val index = selected
         val layer = document.layers.getOrNull(index) ?: return
         if (!canEditLayer(index) || layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
-        val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null).withNewLayerId()
+        val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null, compoundMask = null)
+            .withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement)
@@ -503,6 +509,11 @@ internal fun ProWorkspaceScreenContent(
                 layerId = requireNotNull(copy.layerId),
                 placementId = requireNotNull(copy.nativePlacementId)
             ))
+        } ?: layer.compoundMask?.let { compound ->
+            copy.copy(compoundMask = compound.copy(attachment = compound.attachment.copy(
+                layerId = requireNotNull(copy.layerId), placementId = copy.nativePlacementId,
+                orientedSourceSize = copy.sourceSize
+            )))
         } ?: copy
         val duplicateId = requireNotNull(duplicate.layerId)
         val tree = document.layerTree
@@ -510,7 +521,7 @@ internal fun ProWorkspaceScreenContent(
             val amended = tree.duplicateAfter(requireNotNull(layer.layerId), duplicateId) ?: return
             document.copy(layers = document.layers + duplicate).withLayerTree(amended)
         } else document.copy(layers = document.layers.toMutableList().apply { add(index + 1, duplicate) })
-        if (layer.paintedMask != null && !ProMath.valid(next)) {
+        if ((layer.paintedMask != null || layer.compoundMask != null) && !ProMath.valid(next)) {
             notice = "This project cannot hold another copy of the selected layer."
             return
         }
@@ -608,6 +619,61 @@ internal fun ProWorkspaceScreenContent(
             target.original === latestDocument && target.workId == saveTarget.workId &&
             target.revision == contentRevision && latestSession.ownerId == ownerId &&
             latestSession.contentRevision <= contentRevision && activeGroupId == target.id
+
+    fun selectionShape(draft: ProSelection): ProSelectionShape? {
+        if (!ProToolMath.valid(draft)) return null
+        if (draft.kind == ProSelectionKind.LASSO) {
+            return ProSelectionShape.Lasso(draft.points.map { ProSelectionPoint(it.x.toDouble(), it.y.toDouble()) })
+        }
+        val horizontal = draft.width.toDouble() / 2
+        val vertical = draft.height.toDouble() / 2
+        val left = (draft.centerX - horizontal).coerceAtLeast(0.0)
+        val right = (draft.centerX + horizontal).coerceAtMost(1.0)
+        val top = (draft.centerY - vertical).coerceAtLeast(0.0)
+        val bottom = (draft.centerY + vertical).coerceAtMost(1.0)
+        return if (draft.kind == ProSelectionKind.RECTANGLE) ProSelectionShape.Rectangle(left, top, right, bottom)
+        else ProSelectionShape.Ellipse(left, top, right, bottom)
+    }
+
+    fun startCompoundSelection() {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT || compoundSelection != null) return
+        val shape = draftSelection?.let(::selectionShape)
+        compoundSelection = if (shape == null) ProCompoundSelection()
+            else ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape)))
+        selectionCombine = ProSelectionCombine.REPLACE
+        draftSelection = null
+    }
+
+    fun appendCompoundShape(selection: ProCompoundSelection, draft: ProSelection?) {
+        val shape = draft?.let(::selectionShape)
+        draftSelection = null
+        if (shape == null) return
+        val operations = selection.operations + ProSelectionOperation(selectionCombine, shape)
+        try {
+            compoundSelection = ProCompoundSelection(operations)
+        } catch (_: IllegalArgumentException) {
+            notice = "Undo a selection step before adding another shape."
+        }
+    }
+
+    fun applyCompoundSelection(layer: ProLayer, width: Int, height: Int) {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT || layer.paintedMask != null) return
+        val owner = layerEditOwner(layer) ?: return
+        val selection = compoundSelection?.takeIf { it.operations.isNotEmpty() } ?: return
+        val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
+        val mask = ProCompoundMask.attach(selection, identified, width, height)
+        if (mask == null) {
+            notice = "This layer geometry cannot keep a linked selection. Your draft is still available."
+            return
+        }
+        val updated = identified.copy(mask = null, compoundMask = mask)
+        if (ownsLayerEdit(owner) && commit(withEditedLayer(owner, updated))) {
+            compoundSelection = null
+            draftSelection = null
+            selectTool(ProSection.MASK)
+            notice = "Linked layer mask applied."
+        } else notice = "This project has reached its selection limit. Your draft is still available."
+    }
 
     fun groupEdit(id: String): ProGroupEdit? {
         if (!ownsDocumentDeck() || document.layerTree?.node(id) !is ProLayerNode.Group) return null
@@ -814,7 +880,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun beginEditableMask(layer: ProLayer) {
         if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
-            layer.paintedMask != null || layer.kind != ProLayerKind.IMAGE) return
+            layer.paintedMask != null || layer.compoundMask != null || layer.kind != ProLayerKind.IMAGE) return
         val owner = layerEditOwner(layer) ?: return
         maskPreparation = owner
         scope.launch {
@@ -952,7 +1018,7 @@ internal fun ProWorkspaceScreenContent(
             notice = "Finish the current Pro gesture before leaving."
             return true
         }
-        if (draftSelection != null) {
+        if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
             notice = "Apply or clear the current selection before leaving Photo Pro."
             return true
         }
@@ -1016,7 +1082,8 @@ internal fun ProWorkspaceScreenContent(
             showExportRecovery -> showExportRecovery = false
             !chrome -> chrome = true
             cancelGesture() -> notice = "Unfinished gesture canceled."
-            draftSelection != null || retouchSource != null || retouchSourceImage != null -> {
+            draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true ||
+                retouchSource != null || retouchSourceImage != null -> {
                 clearToolDrafts()
                 notice = "Unapplied tool draft cleared."
             }
@@ -1867,6 +1934,30 @@ internal fun ProWorkspaceScreenContent(
     val artboardSize = remember(document.canvasAspectRatio, previewEdge, maxPreviewPixels) {
         ProMath.dimensions(document, previewEdge, maxPreviewPixels)
     }
+    val visibleCompound = compoundSelection?.takeIf {
+        section == ProSection.SELECT && it.operations.isNotEmpty() && !showingFinishedOutput
+    }
+    var coveragePreview by remember { mutableStateOf<Pair<ProCompoundSelection, Bitmap>?>(null) }
+    LaunchedEffect(visibleCompound, artboardSize) {
+        coveragePreview = null
+        if (visibleCompound == null) return@LaunchedEffect
+        var unowned: Bitmap? = null
+        try {
+            val image = withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                ProCompoundMaskRaster.selectionPreview(visibleCompound, artboardSize.first, artboardSize.second) {
+                    job.ensureActive()
+                }.also { unowned = it }
+            }
+            currentCoroutineContext().ensureActive()
+            coveragePreview = visibleCompound to image
+            unowned = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            notice = "There is not enough memory to preview the combined selection."
+        } finally { unowned?.recycle() }
+    }
     val maskInspection = active?.paintedMask?.takeIf {
         section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK &&
             maskView != ProEditableMaskView.COMPOSITE
@@ -2182,7 +2273,9 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         }
                                         if (section == ProSection.SELECT && active?.visible == true && active.opacity > 0f &&
-                                            (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT)) {
+                                            (if (compoundSelection == null) {
+                                                active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT
+                                            } else active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.SHAPE)) {
                                             selectionBeforeDrag = draftSelection
                                             selectionStart = point
                                             draftSelection = if (selectionKind == ProSelectionKind.LASSO)
@@ -2225,6 +2318,8 @@ internal fun ProWorkspaceScreenContent(
                                             if (selectionStart != null) {
                                                 draftSelection = if (before?.document === latestDocument) selectionBeforeDrag else null
                                             }
+                                        } else if (section == ProSection.SELECT && selectionStart != null) {
+                                            compoundSelection?.let { appendCompoundShape(it, draftSelection) }
                                         } else if (section == ProSection.PAINT) {
                                             activeStroke?.let { draft ->
                                                 if (draft.layer == selected && draft.stroke.points.size > 1) {
@@ -2251,7 +2346,8 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
-                                toolGestureOwner = maskGestureOwner)
+                                toolGestureOwner = maskGestureOwner,
+                                compoundCoverage = coveragePreview?.takeIf { it.first === visibleCompound }?.second)
                         }
                     }
                     if (chrome) {
@@ -2425,7 +2521,7 @@ internal fun ProWorkspaceScreenContent(
                                                             withListTarget { rename = it to it.layer.name }
                                                         }) { Text("Rename") }
                                                         if (active.kind == ProLayerKind.IMAGE) {
-                                                            TextButton(enabled = available, onClick = {
+                                                            TextButton(enabled = available && active.compoundMask == null, onClick = {
                                                                 withListTarget {
                                                                     requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
                                                                 }
@@ -2663,7 +2759,50 @@ internal fun ProWorkspaceScreenContent(
                                             onClick = ::openLayerCreation
                                         ) { Text("Add paint layer", color = EditorMint) }
                                     }
-                                    ProSection.SELECT -> ProSelectionPanel(
+                                    ProSection.SELECT -> {
+                                        val combined = compoundSelection
+                                        if (combined != null) {
+                                            ProCompoundSelectionPanel(combined, selectionKind, selectionCombine,
+                                                enabled = available,
+                                                onKind = { kind ->
+                                                    if (ownsActiveDeck()) {
+                                                        cancelGesture()
+                                                        selectionKind = kind
+                                                    }
+                                                },
+                                                onCombine = { mode ->
+                                                    if (ownsActiveDeck()) {
+                                                        cancelGesture()
+                                                        selectionCombine = mode
+                                                    }
+                                                },
+                                                onUndo = {
+                                                    if (ownsActiveDeck() && compoundSelection === combined) {
+                                                        cancelGesture()
+                                                        compoundSelection = ProCompoundSelection(combined.operations.dropLast(1))
+                                                    }
+                                                },
+                                                onDiscard = {
+                                                    if (ownsActiveDeck() && compoundSelection === combined) {
+                                                        cancelGesture()
+                                                        compoundSelection = ProCompoundSelection()
+                                                    }
+                                                },
+                                                onApply = { applyCompoundSelection(active, artboardSize.first, artboardSize.second) },
+                                                onLeave = {
+                                                    if (ownsActiveDeck() && compoundSelection === combined &&
+                                                        combined.operations.isEmpty()) compoundSelection = null
+                                                }
+                                            )
+                                        } else {
+                                            if (active.paintedMask == null &&
+                                                (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.SHAPE)) {
+                                                TextButton(enabled = available, onClick = ::startCompoundSelection,
+                                                    modifier = Modifier.testTag("pro-compound-selection-mode")) {
+                                                    Text("Combine shapes", color = EditorMint)
+                                                }
+                                            }
+                                            ProSelectionPanel(
                                         layer = panelLayer ?: active,
                                         enabled = available,
                                         selectedKind = selectionKind,
@@ -2681,6 +2820,8 @@ internal fun ProWorkspaceScreenContent(
                                             val owner = layerEditOwner(active)
                                             if (active.paintedMask != null && ownsActiveDeck()) {
                                                 notice = "This layer has an editable mask. Select Mask to paint it."
+                                            } else if (active.compoundMask != null && ownsActiveDeck()) {
+                                                notice = "Use Combine shapes to replace this linked mask, or remove it in Mask first."
                                             } else if (ownsActiveDeck() && selection != null && owner != null &&
                                                 ProToolMath.valid(selection) &&
                                                 active.visible && active.opacity > 0f &&
@@ -2697,7 +2838,15 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onDiscard = { if (ownsActiveDeck()) draftSelection = null }
                                     )
-                                    ProSection.MASK -> if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
+                                        }
+                                    }
+                                    ProSection.MASK -> if (active.compoundMask != null) {
+                                        Text("Linked selection mask", color = EditorWhite,
+                                            modifier = Modifier.padding(horizontal = 12.dp))
+                                        TextButton(enabled = available, onClick = {
+                                            if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
+                                        }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
+                                    } else if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
                                         ProEditableMaskPanel(
                                             layer = active, target = maskTarget, view = maskView, brush = maskBrush,
                                             enabled = available,

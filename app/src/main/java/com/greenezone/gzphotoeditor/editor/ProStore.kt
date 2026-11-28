@@ -27,6 +27,8 @@ object ProStore {
     private const val LAYER_ID_VERSION = 8
     private const val PAINTED_MASK_VERSION = 9
     private const val LAYER_TREE_VERSION = 10
+    private const val COMPOUND_MASK_VERSION = 11
+    private const val COMPOUND_MASK = "compoundMask"
     private const val LAYER_TREE = "layerTree"
     private const val PAINTED_MASK = "paintedMask"
     private const val LAYER_ID = "layerId"
@@ -258,6 +260,7 @@ object ProStore {
                     put("mask", obj)
                 }
                 layer.paintedMask?.let { put(PAINTED_MASK, it.toJson()) }
+                layer.compoundMask?.let { put(COMPOUND_MASK, ProCompoundMaskCodec.encode(it)) }
                 put("retouches", JSONArray().apply {
                     layer.retouches.forEach { mark ->
                         put(JSONObject().apply {
@@ -291,6 +294,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.compoundMask != null } -> COMPOUND_MASK_VERSION
                 document.layerTree != null -> LAYER_TREE_VERSION
                 document.layers.any { it.paintedMask != null } -> PAINTED_MASK_VERSION
                 document.layers.any { it.layerId != null } -> LAYER_ID_VERSION
@@ -333,11 +337,13 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LAYER_TREE_VERSION) return null
+            if (version !in 1..COMPOUND_MASK_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
-            val tree = if (version == LAYER_TREE_VERSION) {
-                require((obj.get("version") as? Number)?.toDouble() == LAYER_TREE_VERSION.toDouble())
+            if (version >= LAYER_TREE_VERSION) {
+                require((obj.get("version") as? Number)?.toDouble() == version.toDouble())
+            }
+            val tree = if (version == LAYER_TREE_VERSION || (version == COMPOUND_MASK_VERSION && obj.has(LAYER_TREE))) {
                 readHierarchy(obj.getJSONArray(LAYER_TREE), array)
             } else {
                 require(!obj.has(LAYER_TREE))
@@ -433,11 +439,16 @@ object ProStore {
                     layerId = if (version >= LAYER_ID_VERSION && o.has(LAYER_ID)) {
                         o.get(LAYER_ID) as? String ?: return null
                     } else null,
-                    paintedMask = paintedMask
+                    paintedMask = paintedMask,
+                    compoundMask = if (o.has(COMPOUND_MASK)) {
+                        require(version == COMPOUND_MASK_VERSION)
+                        ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK))
+                    } else null
                 )
             }
             if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
+            if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val sourceAspectRatio = if (version >= EXTENDED_ASPECT_VERSION && obj.has("sourceAspectRatio")) {
                 unit(obj, "sourceAspectRatio", Double.NaN, ProMath.MIN_SOURCE_ASPECT, ProMath.MAX_SOURCE_ASPECT)
             } else null
@@ -791,9 +802,10 @@ object ProStore {
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
-        val hierarchy = root.usesLayerHierarchy() || root.optJSONObject(RESET_DOCUMENT)?.usesLayerHierarchy() == true
-        if (hierarchy && repeatedName) return null
-        if ((hierarchy || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null
+        fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || optInt("version", -1) == COMPOUND_MASK_VERSION
+        val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
+        if (strict && repeatedName) return null
+        if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null
         return root
     }
 

@@ -70,7 +70,8 @@ data class ProLayer(
     val sourceSize: ProPixelSize? = null,
     val sourcePlacement: ProSourcePlacement? = null,
     val layerId: String? = null,
-    val paintedMask: ProPaintedMask? = null
+    val paintedMask: ProPaintedMask? = null,
+    val compoundMask: ProCompoundMask? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -215,6 +216,8 @@ data class ProRect(val left: Float, val top: Float, val right: Float, val bottom
 object ProMath {
     const val MAX_LAYERS = 12
     internal const val MAX_PAINTED_POINTS = 8_192
+    internal const val MAX_COMPOUND_OPERATIONS = 96
+    internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
     const val MIN_SOURCE_ASPECT = 1f / 12_000f
     const val MAX_SOURCE_ASPECT = 12_000f
@@ -259,6 +262,12 @@ object ProMath {
             document.layers.sumOf { layer ->
                 layer.paintedMask?.coverage?.strokes?.sumOf { it.points.size } ?: 0
             } <= MAX_PAINTED_POINTS &&
+            document.layers.sumOf { it.compoundMask?.selection?.operations?.size ?: 0 } <= MAX_COMPOUND_OPERATIONS &&
+            document.layers.sumOf { layer ->
+                layer.compoundMask?.selection?.operations?.sumOf {
+                    (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0
+                } ?: 0
+            } <= MAX_COMPOUND_POINTS &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096
@@ -287,6 +296,10 @@ object ProMath {
                         item.kind == ProLayerKind.IMAGE && item.mask == null &&
                             painted.layerId == item.layerId && painted.placementId == item.nativePlacementId &&
                             painted.source.size == item.sourceSize
+                    } != false) &&
+                    (item.compoundMask?.let { compound ->
+                        item.mask == null && item.paintedMask == null && compound.selection.operations.isNotEmpty() &&
+                            compound.projectionFor(item, 64, 64) != null
                     } != false) &&
                     item.retouches.size <= ProToolMath.MAX_RETOUCH &&
                     (item.retouches.isEmpty() || item.kind == ProLayerKind.IMAGE) &&
