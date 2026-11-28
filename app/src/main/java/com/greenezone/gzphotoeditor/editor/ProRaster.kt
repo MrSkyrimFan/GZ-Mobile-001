@@ -145,7 +145,8 @@ object ProRaster {
         private val document: ProDocument,
         private val selectedLayer: Int,
         private val width: Int,
-        private val height: Int
+        private val height: Int,
+        private val context: Context? = null
     ) : AutoCloseable {
         private val images = PreparedImages(document.layers.count {
             it.kind == ProLayerKind.IMAGE && it.visible && it.opacity > 0f
@@ -154,7 +155,7 @@ object ProRaster {
         fun render(stroke: InkStroke, cancel: () -> Unit): Bitmap =
             renderComposition(document, width, height, preview = true, cancel = cancel,
                 images = images, draftLayer = selectedLayer, draftStroke = stroke) { layer, edge, pixels ->
-                decodeSource(resolver, layer, edge, pixels)
+                decodeSource(resolver, layer, edge, pixels, context, cancel)
             }
 
         override fun close() = images.close()
@@ -163,34 +164,45 @@ object ProRaster {
     private class PreparedImages(layerCount: Int) : AutoCloseable {
         // Budget before decoding as well as when keeping the actual allocations.
         val pixelsPerSource = MAX_BRUSH_SOURCE_BYTES / 4L / layerCount.coerceAtLeast(1)
-        private val retained = mutableMapOf<Int, Bitmap>()
+        private val retained = mutableMapOf<Int, PreparedImage>()
         private var bytes = 0L
 
-        operator fun get(index: Int): Bitmap? = retained[index]
+        operator fun get(index: Int): PreparedImage? = retained[index]
 
-        fun keep(index: Int, bitmap: Bitmap): Boolean {
-            val size = bitmap.allocationByteCount.toLong()
+        fun keep(index: Int, image: PreparedImage): Boolean {
+            val size = image.bitmap.allocationByteCount.toLong()
             if (bytes + size > MAX_BRUSH_SOURCE_BYTES) return false
-            retained[index] = bitmap
+            retained[index] = image
             bytes += size
             return true
         }
 
         override fun close() {
-            retained.values.forEach { it.recycle() }
+            retained.values.forEach { it.bitmap.recycle() }
             retained.clear()
             bytes = 0L
         }
     }
 
     private const val MAX_BRUSH_SOURCE_BYTES = 8L * 1024 * 1024
+    private data class PreparedImage(val bitmap: Bitmap, val decodedSize: ProPixelSize)
 
     private fun decodeSource(
-        resolver: ContentResolver, layer: ProLayer, edge: Int, pixels: Long
+        resolver: ContentResolver, layer: ProLayer, edge: Int, pixels: Long,
+        context: Context? = null, cancel: (() -> Unit)? = null
     ): Bitmap {
         val uri = Uri.parse(layer.uri)
         require(uri.scheme == "content")
-        return ImagePipeline.decode(resolver, uri, edge, pixels)
+        val painted = layer.paintedMask
+        return if (painted == null) ImagePipeline.decode(resolver, uri, edge, pixels)
+        else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, painted.source, cancel ?: {}).bitmap
+    }
+
+    internal fun renderBoundSources(
+        context: Context, document: ProDocument, width: Int, height: Int,
+        preview: Boolean, cancel: (() -> Unit)? = null
+    ): Bitmap = renderWithLoader(document, width, height, preview, cancel) { layer, edge, pixels ->
+        decodeSource(context.contentResolver, layer, edge, pixels, context, cancel)
     }
 
     fun render(
@@ -211,7 +223,7 @@ object ProRaster {
         cancel: (() -> Unit)? = null
     ): Bitmap {
         val codec = NativeWorkCodec(NativeWorkFiles(context))
-        var bitmap = render(context.contentResolver, document, baseSize.width, baseSize.height, preview, cancel)
+        var bitmap = renderBoundSources(context, document, baseSize.width, baseSize.height, preview, cancel)
         try {
             for (reference in document.linkedFinishes) {
                 cancel?.invoke()
@@ -332,30 +344,39 @@ object ProRaster {
                     continue
                 }
                 val prepared = images?.get(index)
-                val outputImage = prepared ?: prepareImage(index, layer, width, height, preview,
+                val image = prepared ?: prepareImage(index, layer, width, height, preview,
                     images?.pixelsPerSource, cancel, loader)
+                val outputImage = image.bitmap
                 var retained = prepared != null
                 try {
-                    if (!retained) retained = images?.keep(index, outputImage) == true
+                    if (!retained) retained = images?.keep(index, image) == true
                     val frame = if (layer.sourceSize != null) ProMath.bounds(layer, width, height)
                         else ProMath.bounds(layer, width, height, outputImage.width, outputImage.height)
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                         alpha = (layer.opacity * 255).roundToInt().coerceIn(0, 255)
                         blendMode = blend(layer.blend)
                     }
+                    val painted = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() }
+                    if (painted != null) {
+                        val projection = ProPaintedMaskProjection(layer, width, height, image.decodedSize)
+                        val bounds = projection.canvasBounds()
+                        if (!bounds.isEmpty) {
+                            val isolated = canvas.saveLayer(RectF(bounds), paint)
+                            try {
+                                drawPlacedImage(canvas, outputImage, frame, layer, width, height,
+                                    Paint(Paint.FILTER_BITMAP_FLAG))
+                                ProPaintedMaskRaster.apply(canvas, bounds, projection, painted, cancel)
+                            } finally { canvas.restoreToCount(isolated) }
+                        }
+                        continue
+                    }
                     val feather = featherMask(layer, width, height)
                     val saved = if (feather == null) canvas.save() else
                         canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
                     try {
                         clipMask(canvas, layer)
-                        val transform = canvas.save()
-                        try {
-                            if (layer.rotationDegrees != 0f) canvas.rotate(layer.rotationDegrees,
-                                layer.x * width, layer.y * height)
-                            canvas.drawBitmap(outputImage, null,
-                                RectF(frame.left, frame.top, frame.right, frame.bottom),
-                                if (feather == null) paint else Paint(Paint.FILTER_BITMAP_FLAG))
-                        } finally { canvas.restoreToCount(transform) }
+                        drawPlacedImage(canvas, outputImage, frame, layer, width, height,
+                            if (feather == null) paint else Paint(Paint.FILTER_BITMAP_FLAG))
                         if (feather != null) {
                             canvas.drawBitmap(feather, null, Rect(0, 0, width, height),
                                 Paint().apply { blendMode = BlendMode.DST_IN })
@@ -375,11 +396,24 @@ object ProRaster {
         }
     }
 
+    private fun drawPlacedImage(
+        canvas: Canvas, image: Bitmap, frame: ProRect, layer: ProLayer,
+        width: Int, height: Int, paint: Paint
+    ) {
+        val transform = canvas.save()
+        try {
+            if (layer.rotationDegrees != 0f) {
+                canvas.rotate(layer.rotationDegrees, layer.x * width, layer.y * height)
+            }
+            canvas.drawBitmap(image, null, RectF(frame.left, frame.top, frame.right, frame.bottom), paint)
+        } finally { canvas.restoreToCount(transform) }
+    }
+
     private fun prepareImage(
         index: Int, layer: ProLayer, width: Int, height: Int, preview: Boolean,
         previewSourceLimit: Long?, cancel: (() -> Unit)?,
         loader: (ProLayer, Int, Long) -> Bitmap
-    ): Bitmap {
+    ): PreparedImage {
         val original = layer.sourceSize
         val editedDimensions = original?.let { ProImageGeometry.editedSize(it, layer.edits) }
         val cropFactor = if (original != null && editedDimensions != null) {
@@ -407,7 +441,7 @@ object ProRaster {
             val prepared = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)
             result = prepared
-            return prepared
+            return PreparedImage(prepared, ProPixelSize(source.width, source.height))
         } finally {
             if (source !== edited && source !== result) source.recycle()
             edited?.let { if (it !== result) it.recycle() }
