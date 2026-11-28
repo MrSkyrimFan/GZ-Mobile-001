@@ -96,14 +96,49 @@ object ProStore {
     }
 
     /** Reserve native record limits before creating any typed stroke or point lists. */
-    private fun validatePaintedMaskBudgets(layers: JSONArray) {
-        var documentPoints = 0
-        for (index in 0 until layers.length()) {
-            val painted = layers.getJSONObject(index)
-            if (!painted.has(PAINTED_MASK)) continue
-            documentPoints += ProMaskStrokeCodec.validateBudget(painted.getJSONObject(PAINTED_MASK).getJSONArray("strokes"))
-            require(documentPoints <= ProMath.MAX_PAINTED_POINTS)
+    private fun validateMaskBudgets(layers: JSONArray, roots: JSONArray?, version: Int) {
+        if (version < PAINTED_MASK_VERSION) return
+        var paintPoints = 0
+        var vectorOperations = 0
+        var vectorPoints = 0
+
+        fun countPaint(mask: JSONObject, strict: Boolean) {
+            paintPoints += ProMaskStrokeCodec.validateBudget(mask.getJSONArray("strokes"), strict)
+            require(paintPoints <= ProMath.MAX_PAINTED_POINTS)
         }
+
+        fun countVector(mask: JSONObject) {
+            val operations = mask.getJSONArray("operations")
+            vectorOperations += operations.length()
+            require(vectorOperations <= ProMath.MAX_COMPOUND_OPERATIONS)
+            vectorPoints += ProCompoundMaskCodec.validateOperationBudget(operations)
+            require(vectorPoints <= ProMath.MAX_COMPOUND_POINTS)
+        }
+
+        for (index in 0 until layers.length()) {
+            val layer = layers.getJSONObject(index)
+            if (layer.has(PAINTED_MASK)) countPaint(layer.getJSONObject(PAINTED_MASK), strict = false)
+            if (version >= COMPOUND_MASK_VERSION && layer.has(COMPOUND_MASK)) {
+                countVector(layer.getJSONObject(COMPOUND_MASK))
+            }
+        }
+
+        if (version != GROUP_MASK_VERSION) return
+        fun countGroupMasks(nodes: JSONArray, depth: Int) {
+            require(depth <= ProLayerTree.MAX_GROUP_DEPTH + 1 &&
+                nodes.length() <= ProLayerTree.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
+            for (index in 0 until nodes.length()) {
+                val node = nodes.getJSONObject(index)
+                if (node.optString("kind") != "group") continue
+                if (node.has("mask")) {
+                    val mask = node.getJSONObject("mask")
+                    countPaint(mask, strict = true)
+                    if (mask.has("operations")) countVector(mask)
+                }
+                countGroupMasks(node.getJSONArray("children"), depth + 1)
+            }
+        }
+        countGroupMasks(requireNotNull(roots), 1)
     }
 
     private fun JSONObject.readPaintedMask(): ProPaintedMask {
@@ -327,14 +362,15 @@ object ProStore {
             if (version >= LAYER_TREE_VERSION) {
                 require((obj.get("version") as? Number)?.toDouble() == version.toDouble())
             }
-            val tree = if (version == LAYER_TREE_VERSION || (version >= COMPOUND_MASK_VERSION && obj.has(LAYER_TREE))) {
-                readHierarchy(obj.getJSONArray(LAYER_TREE), array, allowGroupMask = version == GROUP_MASK_VERSION)
+            val roots = if (version == LAYER_TREE_VERSION || (version >= COMPOUND_MASK_VERSION && obj.has(LAYER_TREE))) {
+                obj.getJSONArray(LAYER_TREE)
             } else {
                 require(!obj.has(LAYER_TREE))
                 null
             }
+            validateMaskBudgets(array, roots, version)
+            val tree = roots?.let { readHierarchy(it, array, allowGroupMask = version == GROUP_MASK_VERSION) }
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
-            if (version >= PAINTED_MASK_VERSION) validatePaintedMaskBudgets(array)
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
                 val raw = o.optDouble(key, default).toFloat()
                 if (!raw.isFinite() || raw < lo || raw > hi) throw IllegalArgumentException(key)

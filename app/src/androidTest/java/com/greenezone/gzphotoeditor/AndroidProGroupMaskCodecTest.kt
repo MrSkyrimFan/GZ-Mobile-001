@@ -13,6 +13,11 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProSelectionTile
+import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -151,6 +156,31 @@ class AndroidProGroupMaskCodecTest {
         val operations = manyOperations.getJSONArray("operations")
         operations.put(operations.getJSONObject(0))
         assertThrows(IllegalArgumentException::class.java) { ProGroupMaskCodec.decode(manyOperations) }
+    }
+
+    @Test fun nativeProjectSharesThePaintBudgetAcrossSeparateGroups() {
+        fun id(value: Int) = "13000000-0000-0000-0000-" + value.toString(16).padStart(12, '0')
+        val layers = (1..3).map { ProLayer("content://fixture/paint/$it", layerId = id(it)) }
+        val groups = layers.mapIndexed { index, layer ->
+            val groupId = id(index + 10)
+            ProLayerNode.Group(groupId, "Group $index", listOf(ProLayerNode.Layer(requireNotNull(layer.layerId))),
+                mask = ProGroupMask(id(index + 20), groupId, ProPixelSize(40, 40)))
+        }
+        val document = ProDocument(layers = layers, layerTree = ProLayerTree(groups))
+        val json = JSONObject(ProStore.encode(document))
+        val roots = json.getJSONArray("layerTree")
+        val points = List(ProMaskCoverage.MAX_POINTS_PER_STROKE) { ProMaskPoint(.5f, .5f) }
+        val full = ProMaskCoverage(List(ProMaskCoverage.MAX_POINTS / points.size) {
+            ProMaskStroke(points, .05f, 0)
+        })
+        for (index in 0..1) {
+            roots.getJSONObject(index).getJSONObject("mask").put("strokes", ProMaskStrokeCodec.encode(full))
+        }
+        val atBudget = requireNotNull(ProStore.decode(json.toString()))
+        assertEquals(2 * ProMaskCoverage.MAX_POINTS, requireNotNull(atBudget.layerTree).groupMasks
+            .sumOf { mask -> mask.coverage.strokes.sumOf { it.points.size } })
+        roots.getJSONObject(2).getJSONObject("mask").put("strokes", JSONArray(LEGACY_STROKES))
+        assertNull(ProStore.decode(json.toString()))
     }
 
     private fun coverage(mask: ProGroupMask): Int {

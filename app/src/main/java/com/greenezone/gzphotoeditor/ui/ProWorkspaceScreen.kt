@@ -911,6 +911,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun cancelDeckSlider() {
         groupOpacityEdit = null
+        groupDensityEdit = null
+        groupMaskStroke = null
         layerEditDraft?.takeIf { it.sliderControl != null }?.let { finishLayerEdit(it, cancel = true) }
     }
 
@@ -2799,11 +2801,13 @@ internal fun ProWorkspaceScreenContent(
                                                 },
                                                 onDensityFinished = {
                                                     val draft = groupDensityEdit
-                                                    groupDensityEdit = null
-                                                    if (draft != null && draft.first.id == group.id) {
-                                                        applyGroupEdit(draft.first) { tree ->
-                                                            tree.groupMask(group.id, group.mask?.copy(density = draft.second))
-                                                        }
+                                                    if (draft != null && draft.first.id == group.id &&
+                                                        draft.first.original === document && ownsDocumentDeck() &&
+                                                        ownsGroupEdit(draft.first)) {
+                                                        groupDensityEdit = null
+                                                        if (applyGroupEdit(draft.first) { tree ->
+                                                                tree.groupMask(group.id, group.mask?.copy(density = draft.second))
+                                                            } && draft.second == 0) groupMaskPainting = false
                                                     }
                                                 },
                                                 onRemove = { updateGroupMask(group) { null } },
