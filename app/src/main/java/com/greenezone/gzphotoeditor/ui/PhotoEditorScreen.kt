@@ -98,6 +98,8 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
@@ -154,10 +156,10 @@ private data class PhotoReplacement(
     val edits: EditDocument? = null,
     val projectName: String? = null,
     val projectRef: NamedProjectRef? = null,
-    val precisionRequested: Boolean = false
+    val precisionFormat: RegularPrecisionFormat? = null
 )
 
-private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, OPEN_PROJECT, REPLACE_PHOTO }
+private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, OPEN_PROJECT, REPLACE_PHOTO }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
     val kind: PhotoDepartureKind,
@@ -253,7 +255,7 @@ fun PhotoEditorScreen(
 
     var sourceUri by remember { mutableStateOf<Uri?>(null) }
     var original by remember { mutableStateOf<Bitmap?>(null) }
-    var precisionSource by remember { mutableStateOf<RegularPrecisionSource?>(null) }
+    var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
     var liveGesture by remember { mutableStateOf(false) }
@@ -451,7 +453,7 @@ fun PhotoEditorScreen(
         restoredOwnerId: String? = null,
         beforePublish: () -> Boolean = { true },
         onLoaded: () -> Unit = {},
-        precisionRequested: Boolean = false,
+        precisionFormat: RegularPrecisionFormat? = null,
         expectedPrecision: RegularPrecisionSource.Identity? = null,
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
@@ -467,8 +469,8 @@ fun PhotoEditorScreen(
                 } catch (_: SecurityException) {
                     // Some pickers grant access only for this session.
                 }
-                val prepared = if (precisionRequested || expectedPrecision != null) {
-                    preparePrecisionPhoto(resolver, uri, restored, expectedPrecision)
+                val prepared = if (precisionFormat != null) {
+                    preparePrecisionPhoto(resolver, uri, restored, expectedPrecision, precisionFormat)
                 } else prepareRegularPhoto(resolver, uri, restored)
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
@@ -484,15 +486,17 @@ fun PhotoEditorScreen(
                 if (request == loadingToken) notice = "There is not enough memory to open this photo."
             } catch (error: Exception) {
                 if (request == loadingToken && (!restoringExport || !exporting)) {
-                    notice = "Could not open photo: " +
-                        (error.message ?: "file missing or permission revoked")
+                    notice = if (precisionFormat == RegularPrecisionFormat.DNG && expectedPrecision == null &&
+                        unownedPhoto == null) {
+                        "This DNG is unsupported or unreadable. Your current work is unchanged."
+                    } else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
                 }
             } finally {
                 unownedPhoto?.discard()
                 if (request == loadingToken) {
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
-                            PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -775,7 +779,8 @@ fun PhotoEditorScreen(
         val request = photoExport.recoveredRequest
         if (request != null) {
             loadPhoto(request.source, request.edits, restoringExport = true,
-                restoredOwnerId = photoExport.recoveredOwnerId, expectedPrecision = request.precision)
+                restoredOwnerId = photoExport.recoveredOwnerId, expectedPrecision = request.precision,
+                precisionFormat = request.precision?.let { request.precisionFormat })
         } else {
             notice = "The previous export recipe could not be restored."
         }
@@ -1047,9 +1052,9 @@ fun PhotoEditorScreen(
         val standaloneOpen = recoverStandaloneRegular && tileEntryBaseline == null && onDoneCollagePhoto == null &&
             (outgoing != null || knownVacant && !legacyExportOwner)
         if (!standaloneOpen) {
-            if (candidate.precisionRequested) {
+            if (candidate.precisionFormat != null) {
                 cancelDeparture()
-                notice = "Open 16-bit PNG from an independent Regular photo workspace."
+                notice = "Open precision photos from the standalone Regular workspace."
                 return
             }
             loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
@@ -1065,7 +1070,7 @@ fun PhotoEditorScreen(
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
-            precisionRequested = candidate.precisionRequested,
+            precisionFormat = candidate.precisionFormat,
             publish = publication@{ photo, loadIsCurrent, install ->
                 val regular = NativeRegularState(
                     ownerId = owner,
@@ -1079,7 +1084,8 @@ fun PhotoEditorScreen(
                     reset = EditDocument(),
                     history = EditHistory(),
                     savedRef = candidate.projectRef,
-                    precision = photo.precision?.identity
+                    precision = photo.precision?.identity,
+                    precisionFormat = photo.precision?.format ?: RegularPrecisionFormat.PNG16
                 )
                 val next = NativeWorkState(owner, NativeWorkMode.REGULAR, regular, pro = null, link = null)
                 val staged = when (val result = nativeStore.prepare(next)) {
@@ -1125,7 +1131,8 @@ fun PhotoEditorScreen(
             reset = prior?.reset ?: EditDocument(),
             history = history,
             savedRef = activePhotoProject,
-            precision = precisionSource?.identity
+            precision = precisionSource?.identity,
+            precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16
         )
     }
 
@@ -1168,7 +1175,9 @@ fun PhotoEditorScreen(
     suspend fun prepareNativePhoto(state: NativeWorkState): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
         val expected = regular.precision
-        if (expected != null) return preparePrecisionPhoto(resolver, regular.uri, regular.document, expected)
+        if (expected != null) return preparePrecisionPhoto(
+            resolver, regular.uri, regular.document, expected, regular.precisionFormat
+        )
         if (precisionSource == null && regular.uri == sourceUri && original != null) return null
         return prepareRegularPhoto(resolver, regular.uri, regular.document)
     }
@@ -1707,7 +1716,8 @@ fun PhotoEditorScreen(
                 val target = pending.workspace ?: return@continuation
                 retainRegularOnDeparture(pending) { workspaceNavigation = workspaceNavigation.open(target) }
             }
-            PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION -> photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
+            PhotoDepartureKind.PICK_DNG -> photoPickerToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -1980,19 +1990,31 @@ fun PhotoEditorScreen(
 
     photoPickerToken?.let { launchToken ->
         key(launchToken.operationId) {
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-                val pending = pendingDeparture
-                if (photoPickerToken == launchToken && pending?.token == launchToken &&
-                    pending.kind in listOf(PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION) &&
-                    departureOwned(pending)) {
-                    photoPickerToken = null
-                    if (uri == null) cancelDeparture() else openPreparedPhoto(PhotoReplacement(
-                        uri, precisionRequested = pending.kind == PhotoDepartureKind.PICK_PRECISION
-                    ))
+            val kind = pendingDeparture?.takeIf { it.token == launchToken }?.kind
+            fun accept(uri: Uri?) {
+                val pending = pendingDeparture ?: return
+                if (photoPickerToken != launchToken || pending.token != launchToken ||
+                    pending.kind != kind || !departureOwned(pending)) return
+                val format = when (pending.kind) {
+                    PhotoDepartureKind.PICK_PHOTO -> null
+                    PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
+                    PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
+                    else -> return
                 }
+                photoPickerToken = null
+                if (uri == null) cancelDeparture()
+                else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
             }
-            LaunchedEffect(launchToken.operationId) {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            if (kind == PhotoDepartureKind.PICK_DNG) {
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
+                LaunchedEffect(launchToken.operationId) {
+                    picker.launch(arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream"))
+                }
+            } else {
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), ::accept)
+                LaunchedEffect(launchToken.operationId) {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
             }
         }
     }
@@ -2437,6 +2459,9 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open 16-bit PNG…") {
                                 requestDeparture(PhotoDepartureKind.PICK_PRECISION, null, null)
                             })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
+                                requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
@@ -2454,7 +2479,9 @@ fun PhotoEditorScreen(
                             }, onInvoke = {
                                 val precision = precisionSource
                                 if (precision == null) photoExport.openDialog()
-                                else photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId)
+                                else photoExport.requestPrecision(
+                                    sourceUri, precision.identity, document, photoOwnerId, precision.format
+                                )
                             }))
                         add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                             if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))

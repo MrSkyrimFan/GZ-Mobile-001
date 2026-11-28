@@ -2,13 +2,43 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
+
+/** Native develop samples with an explicitly separate display representation. */
+internal sealed interface RegularDevelopSource {
+    val identity: RegularPrecisionSource.Identity
+    val format: RegularPrecisionFormat
+
+    fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit = {}): PrecisionPng16.DisplayProxy
+    fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit = {}): PrecisionPng16.Info
+
+    companion object {
+        fun open(
+            source: InputStream,
+            format: RegularPrecisionFormat,
+            expected: RegularPrecisionSource.Identity?,
+            cancelCheck: () -> Unit
+        ): RegularDevelopSource = when (format) {
+            RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
+        }
+    }
+}
 
 /** The decoded precision frame and the identity of the exact bytes that produced it. */
 internal class RegularPrecisionSource private constructor(
-    val identity: Identity,
+    override val identity: Identity,
     val frame: PrecisionPng16.Frame
-) {
+) : RegularDevelopSource {
+    override val format = RegularPrecisionFormat.PNG16
+
+    override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy =
+        frame.displayProxy(maxEdge, exposureEv, cancelCheck)
+
+    override fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.Info =
+        frame.writePng(destination, exposureEv, cancelCheck)
+
     data class Identity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
         init {
             require(sha256.matches(sha256Pattern)) { "A canonical SHA-256 is required." }

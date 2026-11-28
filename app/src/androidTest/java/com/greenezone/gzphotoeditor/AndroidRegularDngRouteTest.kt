@@ -1,0 +1,112 @@
+package com.greenezone.gzphotoeditor
+
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularDngRouteTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun actualDngOpenExposureHistoryAndPng16ExportSurviveNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            val sourceBytes = RegularDngTestBytes.supported()
+            val source = fixture.sensor("source", sourceBytes)
+            val ordinaryBytes = RegularDngTestBytes.regularPng()
+            val ordinary = fixture.png("ordinary", ordinaryBytes)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.png("output", sentinel)
+            val initial = EditDocument()
+            val reduced = EditDocument(grade = Grade(exposure = -1f))
+
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(source)
+                editor.exposureValue("+0.00")
+                compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+                val opened = editor.awaitRegular { it.uri == source && it.precision == RegularDngTestBytes.identity }
+                assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
+                assertEquals(initial, opened.document)
+                assertTrue(opened.history.undo.isEmpty())
+
+                editor.setExposure(-1f, "-1.00")
+                editor.undo()
+                editor.exposureValue("+0.00")
+                editor.redo()
+                editor.exposureValue("-1.00")
+                val edited = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == reduced }
+                assertEquals(listOf(initial), edited.history.undo)
+                assertTrue(edited.history.redo.isEmpty())
+                assertEquals(RegularDngTestBytes.identity, edited.precision)
+
+                editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                val nativePng = fixture.read(output)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng)
+                assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
+                assertArrayEquals(sourceBytes, fixture.read(source))
+
+                editor.saveProject(PROJECT)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                assertEquals(source, saved.content.image)
+                assertEquals(reduced, saved.content.document)
+                val manifest = requireNotNull(saved.content.linkedWork)
+                val savedState = runBlocking {
+                    when (val result = fixture.store.loadNamed(manifest, saved.project)) {
+                        is NativeWorkResult.Ok -> requireNotNull(result.value.regular)
+                        is NativeWorkResult.Failed -> error("Named DNG manifest could not be loaded: " + result.reason)
+                    }
+                }
+                assertEquals(RegularPrecisionFormat.DNG, savedState.precisionFormat)
+                assertEquals(RegularDngTestBytes.identity, savedState.precision)
+                assertEquals(saved.project, savedState.savedRef)
+                assertEquals(reduced, savedState.clean)
+                assertEquals(listOf(initial), savedState.history.undo)
+                val savedWorking = editor.awaitRegular { it.savedRef == saved.project && it.clean == reduced }
+
+                editor.openOrdinary(ordinary)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                }
+                val other = editor.awaitRegular { it.uri == ordinary }
+                assertNull(other.precision)
+                assertEquals(initial, other.document)
+                editor.openProject(PROJECT)
+                editor.exposureValue("-1.00")
+                compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+                val reopened = editor.awaitRegular {
+                    it.savedRef == saved.project && it.uri == source && it.precision == RegularDngTestBytes.identity
+                }
+                assertEquals(RegularPrecisionFormat.DNG, reopened.precisionFormat)
+                assertNotEquals(savedWorking.ownerId, reopened.ownerId)
+                assertNotEquals(other.ownerId, reopened.ownerId)
+                assertEquals(reduced, reopened.document)
+                assertEquals(reduced, reopened.clean)
+                assertEquals(listOf(initial), reopened.history.undo)
+                assertTrue(reopened.history.redo.isEmpty())
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                assertArrayEquals(ordinaryBytes, fixture.read(ordinary))
+                assertArrayEquals(nativePng, fixture.read(output))
+                editor.assertLaunchCounts(dng = 1, ordinary = 1, destination = 1)
+            }
+        }
+    }
+
+    private companion object {
+        const val PROJECT = "Named calibrated DNG fixture"
+    }
+}

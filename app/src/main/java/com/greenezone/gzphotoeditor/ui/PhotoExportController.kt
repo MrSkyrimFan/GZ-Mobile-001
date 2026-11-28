@@ -32,6 +32,8 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
@@ -45,6 +47,7 @@ import org.json.JSONObject
 import java.io.IOException
 
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
+private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
     background = ExportBackground.TRANSPARENT
@@ -54,9 +57,11 @@ internal data class PhotoExportRequest(
     val source: Uri,
     val settings: ExportSettings,
     val edits: EditDocument,
-    val precision: RegularPrecisionSource.Identity? = null
+    val precision: RegularPrecisionSource.Identity? = null,
+    val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
 ) {
     init {
+        require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16)
         if (precision != null) {
             require(source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "A content source is required for 16-bit PNG export."
@@ -75,7 +80,10 @@ internal data class PhotoExportRequest(
             put("source", source.toString())
             put("edits", EditDocumentCodec.encodeBounded(edits))
         } else JSONObject().apply {
-            put("precisionSchema", PRECISION_SCHEMA)
+            put("precisionSchema", when (precisionFormat) {
+                RegularPrecisionFormat.PNG16 -> PRECISION_SCHEMA
+                RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
+            })
             put("precisionSource", JSONObject().apply {
                 put("uri", source.toString())
                 put("sha256", precision.sha256)
@@ -106,7 +114,12 @@ internal data class PhotoExportRequest(
         }
 
         private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
-            if (photo.length() != 3 || photo.get("precisionSchema") != PRECISION_SCHEMA) return null
+            if (photo.length() != 3) return null
+            val format = when (photo.get("precisionSchema")) {
+                PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
+                DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
+                else -> return null
+            }
             val source = photo.getJSONObject("precisionSource")
             if (source.length() != 5) return null
             val bytes = when (val stored = source.get("bytes")) {
@@ -125,7 +138,8 @@ internal data class PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
                 EditDocument(grade = Grade(exposure = exposure)),
-                identity
+                identity,
+                format
             )
         }
     }
@@ -209,9 +223,10 @@ internal class PhotoExportController(
         source: Uri?,
         identity: RegularPrecisionSource.Identity,
         document: EditDocument,
-        nativeOwnerId: String? = null
+        nativeOwnerId: String? = null,
+        format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity)
+        PhotoExportRequest(it, precisionExportSettings, document, identity, format)
     }
 
     private fun requestExport(
@@ -350,15 +365,15 @@ internal class PhotoExportController(
         withContext(Dispatchers.IO) {
             val identity = requireNotNull(request.precision)
             val input = resolver.openInputStream(request.source)
-                ?: throw IOException("The 16-bit PNG source is unavailable.")
-            val source = input.use { RegularPrecisionSource.open(it, expected = identity) { ensureActive() } }
+                ?: throw IOException("The precision photo source is unavailable.")
+            val source = input.use { RegularDevelopSource.open(it, request.precisionFormat, identity) { ensureActive() } }
             writeStagedImage(context.cacheDir,
                 openDestination = {
                     journal.copying(record)
                     resolver.openOutputStream(output, "wt")
                 },
                 checkActive = { ensureActive() }) { stream ->
-                source.frame.writePng(stream, request.edits.grade.exposure) { ensureActive() }
+                source.writePng(stream, request.edits.grade.exposure) { ensureActive() }
                 true
             }
             "${identity.width} × ${identity.height} · 16-bit PNG"
