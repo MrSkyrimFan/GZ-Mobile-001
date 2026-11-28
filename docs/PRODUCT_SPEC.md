@@ -1,6 +1,6 @@
 # GZ Editor Pro product requirements
 
-> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
+> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pro-02).
 
 ## Latest owner requirements — professional workspaces and simple navigation
 
@@ -20,7 +20,7 @@ A new Shape layer is visibly selected and immediately draggable, with usable uni
 
 One canonical selected-layer properties surface identifies the layer, **Blend mode** and **Layer opacity** percentage. Changing a layer's mode preserves its opacity; different layers and later implemented effect instances provide independent contributions. Remove duplicate opacity editors rather than invent opacity-per-mode state. All sixteen blend values remain. Normalize real common control anchors and outer gutters; optional context Back must not shift the selector.
 
-PR #68 qualifies the bounded PRO-01 composition workflow. The [current ledger](WORK_LEDGER.md#next-engineering-action--pro-02) advances to R2 and dependency-ordered early editable selections and masks in R3. Actual R1 dependencies remain mandatory, along with the remaining Regular/provider and all-workspace recovery work at their scheduled gates. Current Pro remains unfinished and unaccepted.
+PR #68 qualified the first composition workflow. PR #70 qualifies the first stable-layer target slice and protects legacy files. The [current ledger](WORK_LEDGER.md#next-engineering-action--pro-02) advances to the image-mask target and rendering contract while retaining all R2–R4, broader R1 and device requirements. Pro remains unfinished and unaccepted.
 
 ## Agreed interaction contract — Stage 3
 

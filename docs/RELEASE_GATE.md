@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
+> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pro-02).
 
 ## Current Pro gate — PRO-01 and the full professional scope
 
@@ -70,7 +70,11 @@ Historical tests using removed File/More/Histogram, old Yes/No/Resume or reset-a
 A missing owner clip/settings/physical observation holds only that F03 reproduction or closure. The active ledger records the U1 qualification dependency. Do not infer F03 fixed from the small fixture or issue a 'fully fixed' claim with a known reproduced high-impact regression. If a candidate is needed to collect the outstanding phone evidence, state F03's open status and its focused purpose. One coherent wave is the delivery unit; no serial partial APKs or repeated historical phone scripts.
 
 
-## Current engineering qualification — PR #68
+## Current engineering qualification — PR #70
+
+The stable-layer target slice passed its exact candidate and merge gates while preserving the v5–v7 file records and layered native custody. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md). The focused v28 handset gate remains open on PR #68.
+
+## Retained PRO-01 engineering qualification — PR #68
 
 PRO-01 candidate and exact merge passed the complete engineering gate. [Qualified application and focused v28 handset package](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
