@@ -1,0 +1,150 @@
+package com.greenezone.gzphotoeditor.editor
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProLayerTreeTest {
+    private fun id(index: Int) = "00000000-0000-0000-0000-" + index.toString(16).padStart(12, '0')
+    private fun layer(index: Int) = ProLayerNode.Layer(id(index))
+
+    @Test fun adjacentGroupingAndUngroupingRetainOrderAndIds() {
+        val original = ProLayerTree(listOf(layer(1), layer(2), layer(3), layer(4)))
+        val grouped = requireNotNull(original.group(setOf(id(3), id(2)), id(5), "Portrait"))
+        val detached = grouped.roots[1] as ProLayerNode.Group
+        assertEquals(listOf(id(2), id(3)), detached.children.map(ProLayerNode::id))
+        assertEquals(original.paintOrder, grouped.paintOrder)
+        assertEquals(original.roots, requireNotNull(grouped.ungroup(id(5))).roots)
+        assertNull(original.group(setOf(id(1), id(3)), id(5), "Nonadjacent"))
+    }
+
+    @Test fun editsStayInOneSiblingListAndInheritGroupLock() {
+        val locked = ProLayerNode.Group(id(4), "Locked",
+            listOf(ProLayerNode.Group(id(5), "Inner", listOf(layer(1), layer(2)))), locked = true)
+        val tree = ProLayerTree(listOf(locked, layer(3)))
+        assertFalse(tree.canEdit(id(1)))
+        assertFalse(tree.canEdit(id(5)))
+        assertTrue(tree.canEdit(id(3)))
+        assertNull(tree.group(setOf(id(1), id(3)), id(6), "Moved"))
+        assertNull(tree.move(id(2), -1))
+        assertNull(tree.ungroup(id(4)))
+    }
+
+    @Test fun clippingStaysWithItsExactAdjacentBaseThroughValidMoves() {
+        val initial = ProLayerTree((1..4).map(::layer))
+        val clipped = requireNotNull(requireNotNull(initial.clipTo(id(2), id(1))).clipTo(id(3), id(1)))
+        assertNull(clipped.move(id(1), 1))
+        assertNull(clipped.move(id(4), -1))
+        assertNull(clipped.group(setOf(id(2), id(3)), id(5), "Without base"))
+        val reordered = requireNotNull(clipped.move(id(3), -1))
+        assertEquals(listOf(id(1), id(3), id(2), id(4)), reordered.paintOrder)
+        assertEquals(id(1), (reordered.roots[1] as ProLayerNode.Layer).clippingBase)
+        val grouped = requireNotNull(clipped.group(setOf(id(1), id(2), id(3)), id(5), "With base"))
+        assertEquals(clipped.paintOrder, grouped.paintOrder)
+        assertNull(grouped.clipTo(id(4), id(1)))
+    }
+
+    @Test fun adjacentClipBaseUsesStableSameScopeOwnershipForLeavesAndGroups() {
+        val middle = ProLayerNode.Group(id(8), "Nested", listOf(layer(4), layer(5)))
+        val initial = ProLayerTree(listOf(layer(1), layer(2).copy(clippingBase = id(1)), layer(3), middle, layer(6)))
+        assertNull(initial.adjacentClipBase(id(1)))
+        assertNull(initial.adjacentClipBase(id(4)))
+        assertNull(initial.adjacentClipBase(id(8)))
+        assertNull(initial.adjacentClipBase(id(99)))
+        assertEquals(id(1), initial.adjacentClipBase(id(2)))
+        assertEquals(id(1), initial.adjacentClipBase(id(3)))
+        assertEquals(id(4), initial.adjacentClipBase(id(5)))
+        assertEquals(id(8), initial.adjacentClipBase(id(6)))
+
+        assertNull(initial.clipTo(id(3), id(2)))
+        assertNull(initial.clipTo(id(4), id(3)))
+        val amended = requireNotNull(initial.clipTo(id(3), initial.adjacentClipBase(id(3))))
+        assertEquals(layer(3).copy(clippingBase = id(1)), amended.node(id(3)))
+        assertEquals(initial.paintOrder, amended.paintOrder)
+        assertEquals(middle, amended.node(id(8)))
+        assertEquals(layer(1), amended.node(id(1)))
+        assertNull(amended.releaseClippingFrom(id(1)))
+        assertNull(amended.releaseClippingFrom(id(8)))
+        assertNull(amended.releaseClippingFrom(id(99)))
+    }
+
+    @Test fun ownLeafLockCanBeClearedButAncestorLockBlocksBothCommands() {
+        val parent = ProLayerNode.Group(id(5), "Parent", listOf(layer(1), layer(2).copy(clippingBase = id(1))))
+        val original = ProLayerTree(listOf(parent, layer(3)))
+        val ownLock = requireNotNull(original.lock(id(2), true))
+        assertFalse(ownLock.canEdit(id(2)))
+        assertTrue(ownLock.canChangeLock(id(2)))
+        assertTrue(ownLock.canEdit(id(1)))
+        assertTrue(ownLock.canEdit(id(5)))
+        assertNull(ownLock.adjacentClipBase(id(2)))
+        assertNull(ownLock.releaseClippingFrom(id(2)))
+        assertNull(ownLock.clipTo(id(2), id(1)))
+        assertNull(ownLock.move(id(2), -1))
+        assertEquals(original.paintOrder, ownLock.paintOrder)
+        assertEquals(original, ownLock.lock(id(2), false))
+
+        val inherited = requireNotNull(ownLock.lock(id(5), true))
+        assertFalse(inherited.canEdit(id(2)))
+        assertFalse(inherited.canChangeLock(id(2)))
+        assertNull(inherited.lock(id(2), false))
+        assertNull(inherited.adjacentClipBase(id(2)))
+        assertNull(inherited.releaseClippingFrom(id(2)))
+        assertEquals(ownLock, inherited.lock(id(5), false))
+        assertEquals(layer(3), inherited.node(id(3)))
+
+        val lockedBase = requireNotNull(original.lock(id(1), true))
+        assertEquals(id(1), lockedBase.adjacentClipBase(id(2)))
+        val released = requireNotNull(lockedBase.releaseClippingFrom(id(2)))
+        assertEquals(lockedBase.node(id(1)), released.node(id(1)))
+        assertEquals(layer(2), released.node(id(2)))
+    }
+
+    @Test fun releaseClearsOnlyTheUnlockedSuffixAndKeepsOtherGroupsAndRunsExact() {
+        val edited = ProLayerNode.Group(id(8), "Edited", listOf(layer(1),
+            layer(2).copy(clippingBase = id(1)), layer(3).copy(clippingBase = id(1)),
+            layer(4).copy(clippingBase = id(1)), layer(5), layer(6).copy(clippingBase = id(5))), opacity = .5f)
+        val untouched = ProLayerNode.Group(id(10), "Other", listOf(layer(7), layer(9).copy(clippingBase = id(7))))
+        val initial = ProLayerTree(listOf(edited, untouched, layer(11).copy(clippingBase = id(10))))
+        val blocked = requireNotNull(initial.lock(id(4), true))
+        assertNull(blocked.releaseClippingFrom(id(3)))
+        assertEquals(layer(3).copy(clippingBase = id(1)), blocked.node(id(3)))
+        assertEquals(layer(4).copy(locked = true, clippingBase = id(1)), blocked.node(id(4)))
+
+        val released = requireNotNull(initial.releaseClippingFrom(id(3)))
+        assertEquals(initial.paintOrder, released.paintOrder)
+        assertEquals(edited.copy(children = listOf(layer(1), layer(2).copy(clippingBase = id(1)),
+            layer(3), layer(4), layer(5), layer(6).copy(clippingBase = id(5)))), released.node(id(8)))
+        assertEquals(untouched, released.node(id(10)))
+        assertEquals(initial.node(id(11)), released.node(id(11)))
+        assertNull(released.releaseClippingFrom(id(3)))
+        assertEquals(id(3), released.adjacentClipBase(id(4)))
+    }
+
+    @Test fun rejectsInvalidIdentityAndExcessNestingBeforePublishingTree() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ProLayerTree(listOf(layer(1), ProLayerNode.Group(id(1), "Duplicate", listOf(layer(2)))))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProLayerTree((1..13).map(::layer))
+        }
+        var child: ProLayerNode = layer(1)
+        repeat(5) { child = ProLayerNode.Group(id(it + 5), "Nested", listOf(child)) }
+        assertThrows(IllegalArgumentException::class.java) { ProLayerTree(listOf(child)) }
+        assertTrue(ProLayerTree(emptyList()).paintOrder.isEmpty())
+    }
+
+    @Test fun ownsInputListsAndDoesNotReorderOtherGroups() {
+        val children = mutableListOf<ProLayerNode>(layer(1), layer(2))
+        val root = mutableListOf<ProLayerNode>(ProLayerNode.Group(id(3), "First", children), layer(4))
+        val tree = ProLayerTree(root)
+        root.clear()
+        children.clear()
+        val moved = requireNotNull(tree.move(id(1), 1))
+        assertEquals(listOf(id(2), id(1), id(4)), moved.paintOrder)
+        assertEquals(listOf(id(1), id(2), id(4)), tree.paintOrder)
+        assertEquals(layer(4), moved.roots[1])
+    }
+}

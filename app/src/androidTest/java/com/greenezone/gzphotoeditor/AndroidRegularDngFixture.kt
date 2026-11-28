@@ -1,0 +1,389 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ActivityScenario
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataInputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.Collections
+import java.util.UUID
+import java.util.zip.CRC32
+import java.util.zip.InflaterInputStream
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+
+internal object RegularDngTestBytes {
+    val identity = RegularPrecisionSource.Identity(
+        "9a99a34bbe477222463334344e368e561328a2014c082a0980e54606d99565f0", 498L, 3, 4
+    )
+    val losslessJpegIdentity = RegularPrecisionSource.Identity(
+        "dd7a9fe00994a9a241ea6869afc3acc2a3ab56a46d3f7585f84e47bafcf31299", 540L, 3, 4
+    )
+    val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
+
+    fun supported(): ByteArray = Base64.decode(FIXTURE, Base64.DEFAULT)
+
+    fun losslessJpeg(): ByteArray = Base64.decode(LOSSLESS_JPEG_FIXTURE, Base64.DEFAULT)
+
+    fun unsupportedAnalogBalance(): ByteArray = supported().apply {
+        this[384] = 2 // First unsigned rational changes from 1/1 to 2/1.
+    }
+
+    fun regularPng(): ByteArray {
+        val image = Bitmap.createBitmap(3, 4, Bitmap.Config.ARGB_8888)
+        return try {
+            image.eraseColor(Color.MAGENTA)
+            val output = ByteArrayOutputStream()
+            check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+            output.toByteArray()
+        } finally {
+            image.recycle()
+        }
+    }
+
+    fun assertNativePngAtMinusOneEv(bytes: ByteArray) {
+        val compressed = ByteArrayOutputStream()
+        val chunkNames = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504E470D0A1A0AuL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                assertTrue(size in 0..1024)
+                val type = ByteArray(4).also(png::readFully)
+                val payload = ByteArray(size).also(png::readFully)
+                val crc = CRC32().apply {
+                    update(type)
+                    update(payload)
+                }
+                assertEquals(crc.value.toInt(), png.readInt())
+                val name = type.toString(Charsets.US_ASCII)
+                chunkNames += name
+                when (name) {
+                    "IHDR" -> DataInputStream(payload.inputStream()).use {
+                        assertEquals(3, it.readInt())
+                        assertEquals(4, it.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
+                    }
+                    "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
+                    "gAMA" -> assertEquals(45_455, DataInputStream(payload.inputStream()).readInt())
+                    "IDAT" -> compressed.write(payload)
+                    "IEND" -> {
+                        assertEquals(0, size)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected native PNG chunk " + name)
+                }
+            }
+        }
+        assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunkNames)
+        // Independent equal-energy Bradford, sRGB primaries and -1 EV output encoding.
+        val expected = intArrayOf(25_939, 35_834, 49_786)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            repeat(4) {
+                assertEquals(0, rows.readUnsignedByte())
+                repeat(3) { assertArrayEquals(expected, IntArray(3) { rows.readUnsignedShort() }) }
+            }
+            assertEquals(-1, rows.read())
+        }
+    }
+
+    // Independently encoded classic TIFF. Stored Bayer is 5 x 5, ActiveArea is 3 x 4.
+    private const val FIXTURE =
+        "SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAABAAAAAAQAACDG" +
+        "BAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3GBAAEAAAAsAEAAAAA" +
+        "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
+        "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//"
+
+    // The same Bayer samples independently encoded into a 92-byte SOF3 strip in TIFF.
+    private const val LOSSLESS_JPEG_FIXTURE =
+        "SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAABwAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAXAAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAABAAAAAAQAACDG" +
+        "BAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3GBAAEAAAAsAEAAAAA" +
+        "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
+        "AQAAAAEAAAAFAAAABAAAAP/Y/8QAJAABAQAAAA8AAAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODxD/wwALEAAFAAUBEREA/9oA" +
+        "CAERAAQAAPf/APg3gO8A3f8Au/m8AN3+3f5vAG8AN3//AP/Z"
+}
+
+internal class RegularDngWorkspace(private val target: Context) : Closeable {
+    private val root = Files.createTempDirectory(target.cacheDir.toPath(), "r05-dng-route-").toFile()
+    private val files = File(root, "files").apply { check(mkdir()) }
+    private val cache = File(root, "cache").apply { check(mkdir()) }
+    private val prefs = Collections.synchronizedSet(mutableSetOf<String>())
+    private val resolver = target.contentResolver
+    private val owned = mutableListOf<Uri>()
+    val storage: Context = contextFor(target)
+    val store = NativeWorkStore(storage)
+
+    fun withEditor(compose: ComposeTestRule, test: (RegularDngEditor) -> Unit) {
+        val pickers = RegularDngPickers()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(
+                        LocalContext provides contextFor(activity),
+                        LocalActivityResultRegistryOwner provides pickers
+                    ) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(recoverStandaloneRegular = true)
+                        }
+                    }
+                }
+            }
+            test(RegularDngEditor(compose, pickers, store))
+        }
+    }
+
+    private fun contextFor(base: Context): Context = object : ContextWrapper(base) {
+        override fun getFilesDir(): File = files
+        override fun getCacheDir(): File = cache
+        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+            val scoped = root.name + "-" + name
+            prefs += scoped
+            return super.getSharedPreferences(scoped, mode)
+        }
+    }
+
+    fun sensor(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "dng", "image/x-adobe-dng", bytes)
+
+    fun png(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
+
+    fun tiff(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "tif", "image/tiff", bytes)
+
+    private fun create(collection: Uri, role: String, ext: String, mime: String, bytes: ByteArray): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-r05-$role-${UUID.randomUUID()}.$ext")
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = requireNotNull(resolver.insert(collection, values))
+        owned += uri
+        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        return uri
+    }
+
+    fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    override fun close() {
+        owned.forEach { resolver.delete(it, null, null) }
+        synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
+        root.deleteRecursively()
+    }
+}
+
+internal class RegularDngEditor(
+    private val compose: ComposeTestRule,
+    private val pickers: RegularDngPickers,
+    private val store: NativeWorkStore
+) {
+    fun openDng(uri: Uri?) = openInput("Open DNG…", uri, dng = true)
+
+    fun openOrdinary(uri: Uri) = openInput("New Photo", uri, dng = false)
+
+    private fun openInput(command: String, uri: Uri?, dng: Boolean) {
+        option(command)
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, dng) }
+    }
+
+    fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
+        option("Export image…")
+        compose.waitUntil(15_000) { pickers.destinationReady }
+        beforeDelivery()
+        compose.runOnIdle { pickers.deliverDestination(destination) }
+    }
+
+    fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
+        compose.runOnIdle { pickers.expectTiffDestination = true }
+        option("Export 16-bit TIFF…")
+        tap(profile)
+        compose.waitUntil(15_000) { pickers.destinationReady }
+        beforeDelivery()
+        compose.runOnIdle { pickers.deliverDestination(destination) }
+    }
+
+    fun setExposure(exposure: Float, label: String) {
+        compose.onNodeWithContentDescription("Adjust Exposure", substring = false).assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(exposure)) }
+        exposureValue(label)
+    }
+
+    fun exposureValue(label: String) {
+        waitText(label)
+        compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+            .assertIsDisplayed().assertIsEnabled()
+    }
+
+    fun undo() = compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+
+    fun redo() = compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+
+    fun saveProject(name: String) {
+        option("Save project")
+        waitText("Save editable project")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+        tap("Save")
+        waitText("Project saved on your phone")
+    }
+
+    fun openProject(name: String) {
+        option("Open project…")
+        waitText(name)
+        compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
+        tap("Open project")
+    }
+
+    fun awaitRegular(predicate: (NativeRegularState) -> Boolean): NativeRegularState {
+        var matched: NativeRegularState? = null
+        compose.waitUntil(15_000) {
+            val state = runBlocking {
+                val catalog = when (val result = store.recover()) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed -> error("Native work catalog could not be read: " + result.reason)
+                }
+                val ref = catalog.active?.ref ?: return@runBlocking null
+                when (val result = store.load(ref)) {
+                    is NativeWorkResult.Ok -> result.value.state.regular
+                    is NativeWorkResult.Failed -> {
+                        check(result.reason == NativeWorkFailure.STALE)
+                        null // The editor published a newer exact revision after the catalog read.
+                    }
+                }
+            }
+            matched = state?.takeIf(predicate)
+            matched != null
+        }
+        return requireNotNull(matched)
+    }
+
+    fun assertLaunchCounts(dng: Int, ordinary: Int, destination: Int) {
+        compose.runOnIdle {
+            assertEquals(dng, pickers.dngLaunches)
+            assertEquals(ordinary, pickers.ordinaryLaunches)
+            assertEquals(destination, pickers.destinationLaunches)
+        }
+    }
+
+    private fun option(label: String) {
+        tap("Options")
+        tap(label)
+    }
+
+    private fun tap(label: String) {
+        waitText(label)
+        compose.onNodeWithText(label, substring = false).assertIsDisplayed().performClick()
+    }
+
+    fun waitText(label: String, substring: Boolean = false) {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+}
+
+internal class RegularDngPickers : ActivityResultRegistryOwner {
+    private data class PendingInput(val code: Int, val dng: Boolean)
+
+    @Volatile private var input: PendingInput? = null
+    @Volatile private var destinationCode: Int? = null
+    val inputReady get() = input != null
+    val destinationReady get() = destinationCode != null
+    var expectTiffDestination = false
+
+    var dngLaunches = 0
+        private set
+    var ordinaryLaunches = 0
+        private set
+    var destinationLaunches = 0
+        private set
+
+    override val activityResultRegistry = object : ActivityResultRegistry() {
+        override fun <I, O> onLaunch(
+            requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
+            options: ActivityOptionsCompat?
+        ) {
+            when (contract) {
+                is ActivityResultContracts.OpenDocument -> {
+                    check(this@RegularDngPickers.input == null)
+                    val mimeTypes = input as Array<*>
+                    assertTrue(mimeTypes.any { it in setOf("image/x-adobe-dng", "image/dng", "image/*", "*/*") })
+                    dngLaunches++
+                    this@RegularDngPickers.input = PendingInput(requestCode, dng = true)
+                }
+                is ActivityResultContracts.PickVisualMedia -> {
+                    check(this@RegularDngPickers.input == null)
+                    ordinaryLaunches++
+                    this@RegularDngPickers.input = PendingInput(requestCode, dng = false)
+                }
+                is ActivityResultContracts.StartActivityForResult -> {
+                    val intent = input as Intent
+                    assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                    assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
+                    val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
+                    val extension = if (expectTiffDestination) "tif" else "png"
+                    assertEquals(expectedMime, intent.type)
+                    assertEquals("GZEditorPro_16bit.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    expectTiffDestination = false
+                    check(destinationCode == null)
+                    destinationLaunches++
+                    destinationCode = requestCode
+                }
+                else -> error("Unexpected activity result contract: " + contract.javaClass.name)
+            }
+        }
+    }
+
+    fun deliverInput(uri: Uri?, dng: Boolean) {
+        val launch = requireNotNull(input)
+        assertEquals(dng, launch.dng)
+        input = null
+        val result = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
+        val data = uri?.let { Intent().setData(it).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        activityResultRegistry.dispatchResult(launch.code, result, data)
+    }
+
+    fun deliverDestination(uri: Uri) {
+        val code = requireNotNull(destinationCode)
+        destinationCode = null
+        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri))
+    }
+}

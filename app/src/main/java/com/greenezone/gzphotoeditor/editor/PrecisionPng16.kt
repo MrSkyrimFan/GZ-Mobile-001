@@ -49,6 +49,29 @@ internal object PrecisionPng16 {
     class Frame private constructor(private val raster: Raster) {
         val info: Info get() = raster.info
 
+        /** Supplies a full native row in linear sRGB, with straight alpha represented as coverage. */
+        fun writeLinearSrgbRow(y: Int, destination: FloatArray, cancelCheck: () -> Unit = {}) {
+            val channels = if (info.hasAlpha) 4 else 3
+            val size = info.width * channels
+            require(y in 0 until info.height && destination.size >= size) { "Invalid precision PNG frame row." }
+            cancelCheck()
+            val row = FloatArray(size)
+            var source = y * size
+            for (x in 0 until info.width) {
+                if (x % 64 == 0) cancelCheck()
+                val offset = x * channels
+                for (channel in 0..2) {
+                    val encoded = sampleAt(raster.samples, source++, null) / MAX_SAMPLE.toDouble()
+                    val linear = if (encoded <= .04045) encoded / 12.92
+                        else ((encoded + .055) / 1.055).pow(2.4)
+                    row[offset + channel] = linear.toFloat()
+                }
+                if (info.hasAlpha) row[offset + 3] = sampleAt(raster.samples, source++, null) / MAX_SAMPLE.toFloat()
+            }
+            cancelCheck()
+            row.copyInto(destination)
+        }
+
         fun writePng(
             destination: OutputStream,
             exposureEv: Float,
@@ -57,7 +80,18 @@ internal object PrecisionPng16 {
             requireExposure(exposureEv)
             val exposure = exposureTable(exposureEv, cancelCheck)
             cancelCheck()
-            encode(raster, destination, exposure, cancelCheck)
+            var source = 0
+            val channels = if (info.hasAlpha) 4 else 3
+            encode(info, destination, cancelCheck) { _, row ->
+                var offset = 1
+                repeat(info.width) {
+                    repeat(channels) { channel ->
+                        val sample = sampleAt(raster.samples, source++, if (channel < 3) exposure else null)
+                        row[offset++] = (sample ushr 8).toByte()
+                        row[offset++] = sample.toByte()
+                    }
+                }
+            }
             return info
         }
 
@@ -122,6 +156,37 @@ internal object PrecisionPng16 {
     ): Info {
         requireExposure(exposureEv)
         return read(source, cancelCheck).writePng(destination, exposureEv, cancelCheck)
+    }
+
+    /**
+     * Writes opaque managed linear sRGB to a staged PNG. The producer supplies one complete
+     * row at a time. Scene values are retained until the SDR output encoding boundary.
+     */
+    fun writeLinearSrgb(
+        width: Int, height: Int, destination: OutputStream, exposureEv: Float = 0f,
+        cancelCheck: () -> Unit = {}, fillRow: (Int, FloatArray) -> Unit
+    ): Info {
+        require(width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS)
+        requireExposure(exposureEv)
+        cancelCheck()
+        val info = Info(width, height, hasAlpha = false, renderingIntent = 0)
+        val channels = FloatArray(width * 3)
+        val factor = 2.0.pow(exposureEv.toDouble())
+        encode(info, destination, cancelCheck) { index, row ->
+            channels.fill(Float.NaN)
+            fillRow(index, channels)
+            var offset = 1
+            for (linear in channels) {
+                require(linear.isFinite()) { "The linear source did not supply a complete finite RGB row." }
+                val clipped = (linear * factor).coerceIn(0.0, 1.0)
+                val encoded = if (clipped <= .0031308) clipped * 12.92
+                    else 1.055 * clipped.pow(1.0 / 2.4) - .055
+                val sample = (encoded * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
+                row[offset++] = (sample ushr 8).toByte()
+                row[offset++] = sample.toByte()
+            }
+        }
+        return info
     }
 
     private fun requireExposure(exposureEv: Float) {
@@ -332,12 +397,11 @@ internal object PrecisionPng16 {
     }
 
     private fun encode(
-        raster: Raster,
+        info: Info,
         destination: OutputStream,
-        exposure: ShortArray?,
-        cancelCheck: () -> Unit
+        cancelCheck: () -> Unit,
+        fillRow: (Int, ByteArray) -> Unit
     ) {
-        val info = raster.info
         val output = DataOutputStream(destination)
         output.write(signature)
         val colorType = if (info.hasAlpha) RGBA else RGB
@@ -363,17 +427,9 @@ internal object PrecisionPng16 {
         }
 
         try {
-            var source = 0
-            repeat(info.height) {
+            repeat(info.height) { index ->
                 cancelCheck()
-                var offset = 1 // filter None
-                repeat(info.width) {
-                    repeat(channels) { channel ->
-                        val sample = sampleAt(raster.samples, source++, if (channel < 3) exposure else null)
-                        row[offset++] = (sample ushr 8).toByte()
-                        row[offset++] = sample.toByte()
-                    }
-                }
+                fillRow(index, row)
                 compressor.setInput(row)
                 while (!compressor.needsInput()) {
                     checked(drain() > 0 || compressor.needsInput(), "PNG zlib encoder made no progress.")
