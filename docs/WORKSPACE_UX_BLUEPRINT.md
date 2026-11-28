@@ -1,7 +1,7 @@
 # Workspace interaction and tool-ownership blueprint
 
-**Status** — Controlling workspace behavior. PR #62 passed exact candidate and merged qualification for the reviewed U1 corrections. Focused handset confirmation and wider family exits remain. [Exact qualification](WORK_LEDGER.md#qualified-gif-paused-seek-repair). The first standalone Regular recovery slice has exact engineering evidence. [Regular recovery receipt](WORK_LEDGER.md#qualified-standalone-regular-recovery).
-Updated November 26, 2026 (America/Denver), preserving the [0.12.13 owner phone report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) and all existing interaction requirements.
+**Status** — Controlling shared workspace behavior, amended by the [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md). Pro-first execution follows [PRO_WORKSPACE_BLUEPRINT](PRO_WORKSPACE_BLUEPRINT.md) and the [ledger](WORK_LEDGER.md#next-engineering-action--pro-01). PR #62 U1/GIF and PR #64 recovery retain their bounded engineering evidence; the supplied focused GIF check has owner phone pass credit. New Pro corrections and wider family/device exits remain open.
+Updated November 28, 2026 (America/Denver), preserving the [0.12.13 owner report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md), earlier passes and unaffected interaction requirements.
 
 This is the detailed interaction contract under [PRODUCT_SPEC](PRODUCT_SPEC.md), not a second roadmap. [GZ_ENGINEERING_ROADMAP](GZ_ENGINEERING_ROADMAP.md) preserves all 77 families; [WORK_LEDGER](WORK_LEDGER.md) alone orders execution. Latest direct owner instructions control. Historical blueprints, CQ answers and receipts remain evidence except for the specifically superseded interaction clauses named below.
 
@@ -32,6 +32,12 @@ For U1:
 - Keep actual shape/paint/mask/clone/blend engines and independent saved objects. Advanced path geometry, brush dynamics, groups, filters and retouch children remain explicit R2/R3 work; U1 does not pretend to complete them.
 - Existing original style and passed Regular creative tools stay intact. Do not remove required capabilities merely to eliminate repeated words such as color or brush.
 
+### Current Pro shape and property interaction
+
+The [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md#4-direct-object-manipulation-shapes-must-behave-as-objects) turns shape creation into immediate editing: a new shape is selected, outlined and directly movable, with usable uniform resize/rotation and precise existing-model values. A style/properties panel does not silently disable the selected object's manipulation. Explicit paint/selection tools retain their own target and gesture ownership. Preserve one transaction per completed gesture and full cancellation.
+
+Use one canonical selected-layer Blend mode / Layer opacity editor with target name/type and percentage. Different layers retain independent properties. Changing the same layer's mode preserves its opacity. Remove duplicate Transform opacity and the redundant Restore Normal mutation; Normal remains in the mode selector. Later effect instances have their own explicit identities and scope, not hidden per-mode opacity memories.
+
 ### Primary research and limits
 
 Official sources consulted November 25, 2026:
@@ -55,13 +61,13 @@ Reuse EditorWorkspaceHeader and existing controllers. Do not replace the applica
 | Logical slot | Contract in every workspace |
 | --- | --- |
 | Header row 1 | GZ Editor Pro at the leading edge; text **Options** at the trailing/top-right edge, outside system bars/cutouts. |
-| Header row 2 | Workspace selector at leading edge; common Undo then Redo arrow icons at trailing edge. Context Back uses the same reserved leading context position when applicable. |
+| Header row 2 | Workspace selector at the same leading anchor; common Undo then Redo arrow icons at trailing edge. Reserve the 48dp leading context Back slot even when absent, using a noninteractive spacer so the selector does not shift. |
 | Canvas | Central image-first surface, with the existing selection/crop/brush guides. No permanent header over a hidden-chrome image. |
 | Tool bar at the lower safe edge | **Tools** entry at the leading edge in every loaded workspace; selected-tool/target context in the middle; expand/collapse control at the trailing edge. Tool content opens above this bar in the same panel region. No workspace-specific top-right Tools location competing with Options. |
 | Context actions | Child Done/Cancel and playback have distinct reserved context rows adjacent to the lower panel. They never replace or relocate Options, Tools, Undo/Redo or workspace selection. |
 | Empty state | Shared header visible; same tool-bar position with an honest no-media state. Body guidance is noninteractive. No duplicate Open/Save/Export cards or fake enabled tools. |
 
-"Same location" means the same anchored slot/order for the same window class, not identical absolute pixel coordinates on every phone. Portrait/landscape, safe insets, 320dp width and 200% font must preserve reachable controls without overlap. Keep the existing dark palette, typography, spacing tokens and image-first character. Shared controls have accessible names, a minimum 48dp touch target, honest enabled state and a concise reason when unavailable.
+"Same location" means the same anchored slot/order for the same window class, not identical absolute pixel coordinates on every phone. Portrait/landscape, safe insets, 320dp width and 200% font must preserve reachable controls without overlap. Keep the existing dark palette, typography, spacing tokens and image-first character. Normalize the existing Regular outer header gutter once in shared presentation; do not retain different caller padding or double-apply safe insets. Compare actual screen-space anchors. Shared controls have accessible names, a minimum 48dp non-overlapping touch target, honest enabled state and a concise reason when unavailable.
 
 A completed unconsumed free-canvas tap hides/restores header and tool chrome once. Active guides remain usable; preserve the existing accessible reveal action. Drag/pinch/paint/crop/handle/multitouch/canceled streams must not toggle chrome. The previously qualified Collage pointer-down selection and slop repair remain protected.
 
@@ -69,7 +75,7 @@ A completed unconsumed free-canvas tap hides/restores header and tool chrome onc
 
 Use a shared ordered command model and per-workspace adapters. Major commands have one visible clickable home. Keep the following common slots/order; contextual labels may identify image/GIF/photo-project output:
 
-1. **New / Open media…** — a compact workspace-specific source chooser; one source can go straight to its existing picker.
+1. **Supported source actions, directly visible** — **New Photo** for Regular/Pro and applicable photo-child replacement; distinct **New Canvas** in Pro; the existing Collage/GIF media actions retain their correct owner.
 2. **Open project…** — one picker for named projects and clearly separated Working drafts.
 3. **Save project**.
 4. **Save project as…**.
@@ -78,7 +84,7 @@ Use a shared ordered command model and per-workspace adapters. Major commands ha
 7. **Delete**.
 8. **Help**.
 
-Source chooser choices are genuinely distinct: Regular New photo; Pro New canvas or Open photo as new document; Collage Add photos and a distinct layout-creation action only if implemented; GIF Open video/Open GIF and the currently supported photo-sequence Add photos path. A command that merely clears to the same empty state is **Delete**, not another New GIF/New collage alias. Do not expose unfinished photo-sequence creation merely to make a menu look complete. Adding a layer is a direct composition-edit action, not a duplicate Open new document action.
+Remove the New / Open media wrapper and Back to Options page. Flatten actual source choices in one Options list, with stable order and unique displayed semantic IDs. Pro shows New Photo before New Canvas. Collage keeps Add photos; GIF keeps Open video/Open GIF and Add photos only on the route that already supports it. Preserve their existing guarded callbacks and busy allowances. A command that merely clears to the same empty state is **Delete**, not another New GIF/New collage alias. Do not expose unfinished source routes to fill a menu. Add layer → Add Photo inserts into the current composition and is distinct from New Photo replacement; Replace image retains its selected-layer ownership.
 
 Keep command slots visible with an applicable reason when current state disables them; do not add nonfunctional future capabilities. The child photo context keeps its already-qualified explicit **Open photo project / Save photo project / Save photo project as** labels and does not gain a new standalone tile-export route. A child unavailable Export slot directs the user to Done and parent export without silently applying the child. Saved-record deletion stays in the project picker, named **Delete saved project** with the exact record target; it is not the current-work Delete.
 
@@ -174,9 +180,13 @@ The owner named ten unclickable modes. The current model advertises **Normal plu
 
 A valid selected layer and the shared operation-availability rule govern property editing. Allow a legitimate blend value to be selected even when the layer is hidden, has zero opacity, is at the bottom of a transparent composition or currently lacks overlapping content. Such states can explain the preview; they must not make an ordinary-looking entire list silently untappable. Locked/unsupported targets, if implemented, need an honest reason. Preserve busy/export/pending-departure mutation guards.
 
-Provide one discoverable **Blend mode** selector with the current value and selected layer visible. All sixteen choices must be reachable without hunting through an unmarked horizontal list. Restore Normal must use the same guard; selection of the existing value is not a new content edit. Opacity and all related controls reflect the same ownership/availability logic.
+Provide one discoverable **Blend mode** selector with the current value and selected layer visible. All sixteen choices must be reachable without hunting through an unmarked horizontal list. Restore Normal must use the same guard; selection of the existing value is not a new content edit. **Layer opacity** and all related controls reflect the same ownership/availability logic. One mode and opacity belong to each layer; switching modes retains that layer's opacity. Different layers retain independent values. Use one canonical properties editor and preserve a reachable zero-opacity recovery route.
 
 Distinguish input receipt, model/property change and visible pixel change. Neutral colors or absent overlap can legitimately show no image difference. Use concise context guidance, not a modal lecture or dismissal of the phone report. Preserve qualified PR #41 selection guards and blend math unless a new independent reproduction identifies a calculation defect.
+
+## Current Pro acceptance
+
+The [PRO-01 E01–E07 exits](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) require direct source commands, real common-control anchors, immediate shape manipulation, independent layer properties, history/cancellation, native custody and independently decoded output. Existing U1 receipts below retain their bounded historical credit; they do not close these newly reported gaps or any full Pro family.
 
 ## U1 acceptance — finite, observable and cumulative
 
@@ -198,6 +208,6 @@ Professional completion is broader than U1: a required operation must be findabl
 
 The latest owner protects unmentioned supplied phone checks 1–5. Preserve earlier repairs and child transactions, R1.1 listing/migration/stale-selection safety, source bytes, GIF controls/encoder fidelity and all established budgets. Necessary regression checks for these authorized changes are allowed; unrelated refactors or behavior changes are not. Record an unrelated concern and obtain the owner's direction before altering protected passed behavior.
 
-Superseded active clauses: old mandatory Resume/Start-another and Yes/No bridge; a prohibition on the fourth Regular↔Pro choice; one-way-only live transfer; reset-to-original named Delete; copied generic Pro development decks; inconsistent shared-control locations. Historical snapshots and original test receipts are retained and clearly historical. Update active tests only for those named contract changes, retaining their former safety assertions.
+Superseded active clauses: old mandatory Resume/Start-another and Yes/No bridge; a prohibition on the fourth Regular↔Pro choice; one-way-only live transfer; reset-to-original named Delete; copied generic Pro development decks; inconsistent shared-control locations. November 28 additionally supersedes the nested New / Open media → Back to Options source page, Open photo as new document wording, duplicate layer-opacity editors and a shape-created-but-not-directly-manipulable flow. Historical snapshots and original test receipts are retained and clearly historical. Update active tests only for those named contract changes, retaining their former safety assertions.
 
 No runtime AI/ML, ads, subscriptions, IAP, watermark, account/cloud dependency or source overwrite. Offline $2.99 once. Four explicit owner locks precede Video; all-five editing acceptance precedes final English/Spanish onboarding; finished app and Greenezone website precede Play Console setup; publication needs explicit owner approval. B2 numeric/F03 matched-workload gaps, RV5 and other roadmap children are not closed by this document.

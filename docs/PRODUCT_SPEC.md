@@ -1,10 +1,10 @@
 # GZ Editor Pro product requirements
 
-> **Current work — November 28, 2026.** PR #64 qualifies the first standalone Regular R1.2 recovery slice at exact application merge `ed0f21af0280`. The acknowledged Regular edit and both history branches recover in a new process on API29 and API35. The focused v27 handset APK remains the signed PR #62 build. Continue remaining R1.2 and the full professional roadmap. [Latest engineering qualification](WORK_LEDGER.md#qualified-standalone-regular-recovery)
+> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
 
 ## Latest owner requirements — professional workspaces and simple navigation
 
-The [0.12.13 phone report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) credits all unmentioned supplied instructions 1–5 and opens specific Pro blend/input, workflow ownership and navigation corrections. Preserve those passes and earlier repairs. The [WORKSPACE_UX_BLUEPRINT](WORKSPACE_UX_BLUEPRINT.md) is the detailed normative interaction contract under this specification; the single roadmap and ledger retain all 77 families.
+The [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) makes Pro the immediate priority, credits the supplied focused GIF functional check, and opens direct shape manipulation, explicit independent layer properties and common menu/anchor corrections. The earlier [0.12.13 report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) retains its protected pass scope. [WORKSPACE_UX_BLUEPRINT](WORKSPACE_UX_BLUEPRINT.md) controls shared interactions; [PRO_WORKSPACE_BLUEPRINT](PRO_WORKSPACE_BLUEPRINT.md) details professional Pro outcomes under this specification. The single roadmap and ledger retain all 77 families and required children.
 
 Regular is a professional photographic development studio. Pro is a Photoshop/GIMP-style layered composition workflow. Keep authentic Pro paint/masks/vector/adjustment capabilities with explicit layer targets; replace duplicated generic Regular panels and misleading labels. Shared numerical kernels do not require identical tool decks. Full R01–R18 and P01–P16 scope remains, including approved Regular/tile creative tools, later RAW/color/catalog/batch and deeper Pro professional features.
 
@@ -14,6 +14,14 @@ Shared Tools, Options, Undo/Redo, workspace selection and context controls occup
 
 The latest report expressly authorizes these changes and necessary dependencies. Do not modify unrelated passed behavior without owner authorization. This is a targeted correction to the active contract, not another planning cycle or authority for a wholesale rebuild.
 
+### Current Pro authoring contract
+
+A new Shape layer is visibly selected and immediately draggable, with usable uniform resize/rotation and precise values for the supported transform model. Shape properties must not silently disable object movement. Gestures resolve one target, commit once, cancel completely and retain native editability through history, Save/Open, applicable new-process recovery and export.
+
+One canonical selected-layer properties surface identifies the layer, **Blend mode** and **Layer opacity** percentage. Changing a layer's mode preserves its opacity; different layers and later implemented effect instances provide independent contributions. Remove duplicate opacity editors rather than invent opacity-per-mode state. All sixteen blend values remain. Normalize real common control anchors and outer gutters; optional context Back must not shift the selector.
+
+PRO-01 delivers that coherent composition workflow, followed by existing R2–R4 with early editable-mask work. Actual R1 dependencies remain mandatory; completing all unrelated Regular/provider/all-workspace recovery is not a prerequisite for starting Pro. Current Pro remains unfinished and unaccepted.
+
 ## Agreed interaction contract — Stage 3
 
 **Amended by the latest owner report and [workspace blueprint](WORKSPACE_UX_BLUEPRINT.md).** Keep the original [50 answers](coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md) as dated rationale/evidence. Its no-fourth-choice, Resume/Yes-No, one-way live transfer and reset-as-Delete provisions are superseded. The consumed activation hold must not return. Unaffected identity, source, cancel, child and export protections below remain required.
@@ -22,7 +30,7 @@ The latest report expressly authorizes these changes and necessary dependencies.
 
 Reuse EditorWorkspaceHeader: brand/Options first row, workspace/Undo/Redo second row, shared lower Tools anchor and context slots. Follow the blueprint's precise placement, accessibility/insets, empty/loaded/busy behavior and source-specific adapters. Hide header/tools together after a free canvas tap; never hide active editing guides.
 
-One Options menu has the fixed common sequence: New / Open media; Open project (including distinct Working drafts); Save project; Save project as; Export; Reset all edits; Delete; Help. Relevant media variants are choices within the first source action. Unsupported current-state actions explain their reason; future tools are not fabricated. Direct Add layer, object/frame editing, playback and child Done/Cancel remain editing controls. A second blank New action identical to Delete is removed. Saved-record deletion stays explicitly targeted inside the project picker.
+One flat Options surface has the common order: supported source actions; Open project (including distinct Working drafts); Save project; Save project as; Export; Reset all edits; Delete; Help. **New Photo** is the direct photo-document command in Regular/Pro and the applicable child context; Pro also has distinct **New Canvas**. Remove the New / Open media wrapper and Back to Options page. Keep existing Collage/GIF source insertion/replacement semantics and supported route-specific choices. Unsupported current-state actions explain their reason; future tools are not fabricated. Direct Add layer, object/frame editing, playback and child Done/Cancel remain editing controls. A second blank New action identical to Delete is removed. Saved-record deletion stays explicitly targeted inside the project picker.
 
 The selected Collage photo keeps explicit photo-project Save/Open ownership and its protected Reset behavior, not parent Save/Export. Global Delete explicitly identifies and clears the parent Collage; do not turn it into tile reset/removal. See the blueprint's child command exception and reset profiles. Auto tone remains in Regular Light, Auto WB in Color and Save my look once in Looks.
 
@@ -68,7 +76,7 @@ Keep the functioning GIF controls and current encoder/color semantics. A guarded
 Measure the actual 120–300-second workload with disjoint stage times and a declared device/recipe/provider. Existing 6-second sampled-motion and 15-second Save fixture gates remain. Before judging a B2 repair, set workload-specific absolute/relative/fidelity/memory/response exits from its measured baseline. The retained 250ms job/cancel-request acknowledgement target is distinct from actual worker-stop time. The B1 receipt records measured final observations and the earlier 257ms miss; neither establishes a universal device guarantee. The owner-specific case stays open until actual/equivalent workload and focused phone evidence exist. Background export/recovery and broader R7 fidelity/performance remain tracked.
 
 
-Latest unmentioned functional phone checks receive pass credit. No new timings or matched-source/provider data were supplied, so B2's recorded numeric misses and F03 quantitative closure remain open. Do not convert absent numerical data into a performance pass or describe all previously passed GIF controls as unconfirmed.
+The November 28 owner statement that GIF Maker works credits the supplied focused v27 functional phone check, alongside earlier passed controls. No new timings or matched-source/provider data were supplied, so B2's recorded numeric misses and F03 quantitative closure remain open. Do not convert absent numerical data into a performance pass or describe the credited GIF check as still pending.
 
 ## Current scope
 
@@ -89,7 +97,7 @@ The November 23 audit and PR #26 evidence record the prior application baseline.
 - **Later pre-Video scope.** Regular gets an offline sticker menu with at least 500 usable finished assets, transparent custom PNG/WebP imports, editing and persistence, and independent sticker editing on selected Collage tiles. Pro gets the offline Subject & Background tools for subject selection, background removal or replacement, object removal, edge refinement, and reshaping, with editable masks/layers and full-resolution export. See the [complete roadmap](GZ_ENGINEERING_ROADMAP.md).
 - **Complete scope.** The roadmap and capability inventory include required RAW/color/catalog/batch, full Pro/Subject & Background, GIF/Collage, Video, reliability and release families. Present buttons and narrow passing fixtures are foundations, not completion of the full professional scope.
 - **Account timing.** Play Console is not set up. Lance requires setup last, after a fully functioning app and completion of the Greenezone website. Website implementation is outside this task.
-- **Release decisions.** Regular and Collage retain their protected provisional status. GIF and Pro remain open for engineering and handset qualification. The separate Video editor stays disabled until the owner formally locks all four pre-Video workspaces. Bilingual English/Spanish welcome and legal acceptance belong to the final phase. The app stays offline with a one-time purchase and no runtime AI.
+- **Release decisions.** Regular and Collage retain their protected provisional status. GIF retains its scoped functional phone pass while broader engineering/device acceptance remains open; Pro remains unfinished and explicitly unaccepted. The separate Video editor stays disabled until the owner formally locks all four pre-Video workspaces. Bilingual English/Spanish welcome and legal acceptance belong to the final phase. The app stays offline with a one-time purchase and no runtime AI.
 
 ## Retained photo and Collage requirements from 0.8
 
