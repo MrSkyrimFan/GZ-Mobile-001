@@ -379,6 +379,10 @@ internal fun ProWorkspaceScreenContent(
     val maskGestureOwner = if (section == ProSection.MASK) remember(
         maskTarget, selected, active?.layerId, active?.paintedMask?.id, contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
+    val selectionGestureOwner = if (section == ProSection.SELECT) remember(
+        ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
+        compoundSelection != null
+    ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
     val composedLayerProperties = showLayerProperties
@@ -2319,7 +2323,9 @@ internal fun ProWorkspaceScreenContent(
                                                 draftSelection = if (before?.document === latestDocument) selectionBeforeDrag else null
                                             }
                                         } else if (section == ProSection.SELECT && selectionStart != null) {
-                                            compoundSelection?.let { appendCompoundShape(it, draftSelection) }
+                                            if (selected == before?.selectedLayer) {
+                                                compoundSelection?.let { appendCompoundShape(it, draftSelection) }
+                                            }
                                         } else if (section == ProSection.PAINT) {
                                             activeStroke?.let { draft ->
                                                 if (draft.layer == selected && draft.stroke.points.size > 1) {
@@ -2346,7 +2352,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
-                                toolGestureOwner = maskGestureOwner,
+                                toolGestureOwner = maskGestureOwner ?: selectionGestureOwner,
                                 compoundCoverage = coveragePreview?.takeIf { it.first === visibleCompound }?.second)
                         }
                     }
