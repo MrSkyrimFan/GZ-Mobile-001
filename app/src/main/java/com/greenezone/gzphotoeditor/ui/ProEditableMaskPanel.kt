@@ -135,7 +135,8 @@ internal fun ProEditableMaskPanel(
         MaskChoiceRow {
             ProEditableMaskView.entries.forEach { item ->
                 MaskChoice(item.label, "pro-mask-view-" + item.name.lowercase(),
-                    selected = item == view, enabled = enabled, onClick = { onView(item) })
+                    selected = item == view, enabled = enabled && target == ProEditableMaskTarget.MASK,
+                    onClick = { onView(item) })
             }
         }
         TextButton(onClick = { onSetMaskEnabled(!mask.enabled) }, enabled = enabled,
@@ -146,7 +147,7 @@ internal fun ProEditableMaskPanel(
         val reason = when {
             !enabled -> "Finish the current operation first."
             !mask.enabled -> "Enable the mask to paint."
-            target != ProEditableMaskTarget.MASK -> "Select Mask to paint."
+            target != ProEditableMaskTarget.MASK -> "Select Mask to inspect or paint."
             else -> paintingUnavailable
         }
         if (reason != null) Text(reason, color = EditorMuted, fontSize = 13.sp)
