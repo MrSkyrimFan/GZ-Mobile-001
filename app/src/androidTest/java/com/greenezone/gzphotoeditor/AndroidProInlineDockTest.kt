@@ -236,6 +236,33 @@ class AndroidProInlineDockTest {
         }
     }
 
+    @Test fun changingTransformAxisRevokesThePreviousSlider() {
+        val (document, session) = mount(fixture(), narrow = false)
+        rule.openProTool("Layers")
+        rule.onNodeWithText("+ Add layer", substring = false).performScrollTo()
+            .performTouchInput { click(center) }
+        rule.onNodeWithText("Shape layer", substring = false).performScrollTo()
+            .performTouchInput { click(center) }
+        rule.openProTool("Transform")
+        val slider = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and
+            hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo()
+        val previous = requireNotNull(slider.fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+        val initial = rule.runOnIdle { document.value }
+        rule.onNodeWithText("X", substring = false).performScrollTo().performTouchInput { click(center) }
+        rule.runOnIdle {
+            previous(.7f)
+            assertEquals(initial, document.value)
+            assertEquals(1, session.value.history.undo.size)
+        }
+        slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(.7f) }
+        rule.runOnIdle {
+            assertEquals(initial.layers.last().scale, document.value.layers.last().scale, 0f)
+            assertEquals(.7f, document.value.layers.last().x, .001f)
+            assertEquals(initial.layers.dropLast(1), document.value.layers.dropLast(1))
+            assertEquals(2, session.value.history.undo.size)
+        }
+    }
+
     @Test fun activeProDeckAndInlineRowsRemainReachableInNarrowLargeTextLandscape() {
         rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         rule.waitUntil(5_000) {

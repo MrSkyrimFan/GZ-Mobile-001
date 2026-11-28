@@ -334,6 +334,7 @@ internal fun ProWorkspaceScreenContent(
 
     val active = document.layers.getOrNull(selected)
     val composedSection = section
+    val composedTransform = transform
     val composedContentRevision = contentRevision
     val composedLayerProperties = showLayerProperties
     val composedAdd = showAdd
@@ -497,7 +498,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun ownsActiveDeck(): Boolean =
         chrome && expanded && canEditDocument() && composedSection == section &&
-            composedLayerProperties == showLayerProperties && composedAdd == showAdd &&
+            composedTransform == transform && composedLayerProperties == showLayerProperties &&
+            composedAdd == showAdd &&
             composedContentRevision == contentRevision && sliderControl === latestSliderControl
 
     fun ownsDocumentDeck(): Boolean = ownsActiveDeck() && latestDocument === document &&
@@ -509,6 +511,7 @@ internal fun ProWorkspaceScreenContent(
             sliderControl !== latestSliderControl) return
         val current = latestDocument.layers.getOrNull(selected) ?: return
         if (sliding) {
+            if (!ownsActiveDeck()) return
             val existing = layerEditDraft
             if (existing != null) {
                 if (existing.sliderControl !== sliderControl || !ownsLayerEdit(existing.owner)) return
@@ -533,8 +536,13 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun finishSlider() {
+        if (!ownsActiveDeck()) return
         layerEditDraft?.takeIf { it.sliderControl === sliderControl }
             ?.let { finishLayerEdit(it, cancel = false) }
+    }
+
+    fun cancelDeckSlider() {
+        layerEditDraft?.takeIf { it.sliderControl != null }?.let { finishLayerEdit(it, cancel = true) }
     }
 
     fun addLayer(layer: ProLayer) {
@@ -2057,7 +2065,10 @@ internal fun ProWorkspaceScreenContent(
                                                 ProTransform.entries.forEach { option ->
                                                     DockChip(option.title, transform == option,
                                                         enabled = available && active.opacity > 0f) {
-                                                        transform = option
+                                                        if (option != transform && ownsActiveDeck()) {
+                                                            cancelDeckSlider()
+                                                            transform = option
+                                                        }
                                                     }
                                                 }
                                                 DockChip("Center on canvas", false,
@@ -2068,28 +2079,30 @@ internal fun ProWorkspaceScreenContent(
                                                         else "Layer centered on canvas."
                                                 }
                                             }
-                                            val value = when (transform) {
+                                            val value = when (composedTransform) {
                                                 ProTransform.SIZE -> shown.scale
                                                 ProTransform.HORIZONTAL -> shown.x
                                                 ProTransform.VERTICAL -> shown.y
                                                 ProTransform.ROTATE -> shown.rotationDegrees
                                             }
-                                            val range = when (transform) {
+                                            val range = when (composedTransform) {
                                                 ProTransform.SIZE -> .1f..2f
                                                 ProTransform.ROTATE -> -180f..180f
                                                 else -> 0f..1f
                                             }
-                                            Slider(value = value.coerceIn(range.start, range.endInclusive),
-                                                enabled = available && active.opacity > 0f,
-                                                valueRange = range, onValueChange = { x ->
-                                                    changeLayer({ layer -> when (transform) {
-                                                        ProTransform.SIZE -> layer.copy(scale = x)
-                                                        ProTransform.HORIZONTAL -> layer.copy(x = x)
-                                                        ProTransform.VERTICAL -> layer.copy(y = x)
-                                                        ProTransform.ROTATE -> layer.copy(rotationDegrees = x)
-                                                    } }, sliding = true)
-                                                }, onValueChangeFinished = ::finishSlider,
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                                            key(composedTransform) {
+                                                Slider(value = value.coerceIn(range.start, range.endInclusive),
+                                                    enabled = available && active.opacity > 0f,
+                                                    valueRange = range, onValueChange = { x ->
+                                                        changeLayer({ layer -> when (composedTransform) {
+                                                            ProTransform.SIZE -> layer.copy(scale = x)
+                                                            ProTransform.HORIZONTAL -> layer.copy(x = x)
+                                                            ProTransform.VERTICAL -> layer.copy(y = x)
+                                                            ProTransform.ROTATE -> layer.copy(rotationDegrees = x)
+                                                        } }, sliding = true)
+                                                    }, onValueChangeFinished = ::finishSlider,
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                                            }
                                             TextButton(enabled = available && active.opacity > 0f, onClick = {
                                                 preciseTarget = layerEditOwner(active)
                                             }) { Text("Precise transform") }
@@ -2307,7 +2320,10 @@ internal fun ProWorkspaceScreenContent(
                 WorkspaceToolsBar(
                     expanded = expanded && hasWork,
                     onOpenTools = { expanded = true },
-                    onToggleExpanded = { expanded = !expanded },
+                    onToggleExpanded = {
+                        if (expanded) cancelDeckSlider()
+                        expanded = !expanded
+                    },
                     target = if (hasWork) listOfNotNull(
                         section.title, active?.name, active?.kind?.label
                     ).joinToString(" · ") else "No Pro work loaded",
