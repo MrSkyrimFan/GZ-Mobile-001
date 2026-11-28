@@ -368,7 +368,8 @@ internal fun ProCanvasProperties(document: ProDocument, enabled: Boolean, onEdit
             }
         }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+    Row(Modifier.testTag("pro-canvas-backgrounds")
+        .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         ProBackground.entries.forEach { background ->
             DockChip(background.label, document.background == background, enabled) {

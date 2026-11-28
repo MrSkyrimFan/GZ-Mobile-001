@@ -292,8 +292,9 @@ class AndroidProInlineDockTest {
         val canvasTool = rule.onNodeWithTag("pro-tool-canvas")
         canvasTool.assertIsSelected().assertIsDisplayed()
         assertTrue(canvasTool.fetchSemanticsNode().boundsInWindow.height + 1 >= 48 * density)
-        rule.onNodeWithText("Black", substring = false).performScrollTo()
-            .assertIsDisplayed().performTouchInput { click(center) }
+        rule.onNodeWithTag("pro-active-deck").performTouchInput { swipeUp() }
+        rule.onNodeWithTag("pro-canvas-backgrounds").performScrollTo()
+        rule.onNodeWithText("Black", substring = false).assertIsDisplayed().performTouchInput { click(center) }
         assertEquals(ProBackground.BLACK, rule.runOnIdle { document.value.background })
         assertEquals(1, rule.runOnIdle { session.value.history.undo.size })
         rule.onNodeWithTag("pro-canvas").assertIsDisplayed()
