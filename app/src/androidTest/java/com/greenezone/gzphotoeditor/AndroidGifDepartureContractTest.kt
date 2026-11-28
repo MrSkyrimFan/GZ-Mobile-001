@@ -249,7 +249,7 @@ class AndroidGifDepartureContractTest {
         val adopted = requireNotNull(current.photoTrack)
         assertEquals(initial.frames, adopted.frames.map { it.uri })
         assertEquals(3, adopted.frames.map { it.id }.toSet().size)
-        rule.onNodeWithText("Frames", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Split hold", substring = false).performScrollTo().performClick()
         rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 4 }
         val split = requireNotNull(current.photoTrack)
