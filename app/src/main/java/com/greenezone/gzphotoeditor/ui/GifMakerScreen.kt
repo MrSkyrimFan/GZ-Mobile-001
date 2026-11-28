@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -78,6 +79,8 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -275,8 +278,34 @@ internal class GifDepartureGate(private val custody: GifDocumentCustody) {
     }
 }
 
-internal enum class GifMediaPickKind { VIDEO, GIF, PHOTOS }
+internal enum class GifMediaPickKind { VIDEO, GIF, PHOTOS, NEW_PHOTO_SEQUENCE }
 internal data class GifMediaPickRequest(val token: WorkspaceOperationToken, val kind: GifMediaPickKind)
+
+/** Validate the full sequence before the departure gate can discard or replace current work. */
+internal suspend fun prepareGifPhotoSequence(resolver: ContentResolver, uris: List<Uri>): GifDocument =
+    withContext(Dispatchers.IO) {
+        require(uris.size in 2..GifMath.MAX_FRAMES) { "Choose 2–20 photos for the sequence." }
+        val job = currentCoroutineContext()
+        val frames = uris.mapIndexed { index, uri ->
+            job.ensureActive()
+            require(uri.scheme == "content") { "Choose photos from a readable media provider." }
+            try {
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+                // The Android picker may supply a temporary read grant.
+            }
+            try {
+                ImagePipeline.decode(resolver, uri, 160, 25_600L).recycle()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                throw IllegalArgumentException("Photo ${index + 1} could not be read. Your current work is unchanged.", failure)
+            }
+            uri.toString()
+        }
+        job.ensureActive()
+        GifDocument(frames = frames).also { require(GifMath.valid(it)) }
+    }
 
 /** Each request has a distinct registry key, so a late old picker result cannot satisfy a newer request. */
 @Composable
@@ -297,7 +326,7 @@ internal fun GifMediaPicker(request: GifMediaPickRequest?, onResult: (GifMediaPi
                 when (request.kind) {
                     GifMediaPickKind.VIDEO -> video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     GifMediaPickKind.GIF -> gif.launch(arrayOf("image/gif"))
-                    GifMediaPickKind.PHOTOS -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    GifMediaPickKind.PHOTOS, GifMediaPickKind.NEW_PHOTO_SEQUENCE -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
             } catch (_: Exception) { onResult(request, emptyList()) }
         }
@@ -549,6 +578,23 @@ internal fun GifMakerScreenContent(
         if (document.frames.size == GifMath.MAX_FRAMES) notice = "Maximum of 20 frames."
         else mediaPick = GifMediaPickRequest(custody.token(), GifMediaPickKind.PHOTOS)
     }
+    fun openPhotoSequence(uris: List<Uri>) {
+        openingProject = true
+        scope.launch {
+            try {
+                val fresh = prepareGifPhotoSequence(resolver, uris)
+                departure.complete(::discardWorking) {
+                    commit(fresh, null, custody.fresh(fresh))
+                    index = 0
+                    notice = "Photo sequence opened · ${fresh.frames.size} frames"
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failed: Exception) { notice = failed.message ?: "Could not open this photo sequence." }
+            catch (_: OutOfMemoryError) { notice = "There is not enough memory to open this photo sequence." }
+            finally { openingProject = false; departure.cancel() }
+        }
+    }
+
     fun openSource(uri: Uri) {
         openingProject = true
         scope.launch {
@@ -565,6 +611,9 @@ internal fun GifMakerScreenContent(
             catch (_: OutOfMemoryError) { notice = "There is not enough memory to open this source." }
             finally { openingProject = false; departure.cancel() }
         }
+    }
+    fun choosePhotoSequence() {
+        mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.NEW_PHOTO_SEQUENCE)
     }
     fun chooseVideo() { mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.VIDEO) }
     fun chooseGif() { mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.GIF) }
@@ -679,6 +728,9 @@ internal fun GifMakerScreenContent(
             EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOf(
+                        WorkspaceCommand(WorkspaceCommandId.NEW, "New photo sequence", enabled) {
+                            requestCommand(::choosePhotoSequence)
+                        },
                         WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open video…", enabled) { requestCommand(::chooseVideo) },
                         WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
                         WorkspaceCommand(WorkspaceCommandId.ADD_PHOTOS, "Add photos…",
@@ -852,9 +904,12 @@ internal fun GifMakerScreenContent(
     GifMediaPicker(mediaPick) { expected, selected ->
         if (mediaPick?.token?.operationId == expected.token.operationId && custody.matches(expected.token)) {
             mediaPick = null
-            if (expected.kind == GifMediaPickKind.PHOTOS) add(selected)
-            else if (selected.isEmpty()) departure.cancel()
-            else openSource(selected.first())
+            when {
+                expected.kind == GifMediaPickKind.PHOTOS -> add(selected)
+                selected.isEmpty() -> departure.cancel()
+                expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE -> openPhotoSequence(selected)
+                else -> openSource(selected.first())
+            }
         }
     }
     GifExportRecovery(gifExport)

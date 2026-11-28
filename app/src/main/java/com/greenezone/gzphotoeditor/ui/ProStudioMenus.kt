@@ -189,7 +189,7 @@ internal fun ProLayerList(
 }
 
 @Composable
-private fun ProLayerThumbnail(layer: ProLayer, enabled: Boolean, workKey: Any?) {
+internal fun ProLayerThumbnail(layer: ProLayer, enabled: Boolean, workKey: Any?) {
     val source = if (layer.kind == ProLayerKind.IMAGE) {
         rememberProSourceThumbnail(layer, enabled, workKey)
     } else null

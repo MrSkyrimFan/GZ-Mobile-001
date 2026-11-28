@@ -2,13 +2,81 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
+
+/** Native develop samples with an explicitly separate display representation. */
+internal sealed interface RegularDevelopSource {
+    val identity: RegularPrecisionSource.Identity
+    val format: RegularPrecisionFormat
+
+    fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit = {}): PrecisionPng16.DisplayProxy
+    fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit = {}): PrecisionPng16.Info
+
+    fun writeTiff(
+        destination: OutputStream,
+        colorSpace: PrecisionTiff16.ColorSpace,
+        exposureEv: Float,
+        cancelCheck: () -> Unit = {}
+    ): PrecisionTiff16.Info
+
+    companion object {
+        fun open(
+            source: InputStream,
+            format: RegularPrecisionFormat,
+            expected: RegularPrecisionSource.Identity?,
+            cancelCheck: () -> Unit
+        ): RegularDevelopSource = when (format) {
+            RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
+        }
+    }
+}
 
 /** The decoded precision frame and the identity of the exact bytes that produced it. */
 internal class RegularPrecisionSource private constructor(
-    val identity: Identity,
+    override val identity: Identity,
     val frame: PrecisionPng16.Frame
-) {
+) : RegularDevelopSource {
+    override val format = RegularPrecisionFormat.PNG16
+
+    override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy =
+        frame.displayProxy(maxEdge, exposureEv, cancelCheck)
+
+    override fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.Info =
+        frame.writePng(destination, exposureEv, cancelCheck)
+
+    override fun writeTiff(
+        destination: OutputStream,
+        colorSpace: PrecisionTiff16.ColorSpace,
+        exposureEv: Float,
+        cancelCheck: () -> Unit
+    ): PrecisionTiff16.Info = PrecisionTiff16.writeLinearRgb(
+        frame.info.width, frame.info.height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
+        hasAlpha = frame.info.hasAlpha, exposureEv = exposureEv, cancelCheck = cancelCheck
+    ) { y, row ->
+        frame.writeLinearSrgbRow(y, row, cancelCheck)
+        if (colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+            convertRowToDisplayP3(row, if (frame.info.hasAlpha) 4 else 3, cancelCheck)
+        }
+    }
+
+    private fun convertRowToDisplayP3(row: FloatArray, channels: Int, cancelCheck: () -> Unit) {
+        // W3C CSS Color 4: linear sRGB to D65 XYZ, then D65 XYZ to linear Display P3.
+        for (x in 0 until row.size / channels) {
+            if (x % 64 == 0) cancelCheck()
+            val offset = x * channels
+            val red = row[offset].toDouble()
+            val green = row[offset + 1].toDouble()
+            val blue = row[offset + 2].toDouble()
+            row[offset] = (.8224619687143624 * red + .1775380312856379 * green).toFloat()
+            row[offset + 1] = (.03319419885096157 * red + .9668058011490381 * green).toFloat()
+            row[offset + 2] = (.01708263072112004 * red + .0723974406639635 * green +
+                .9105199286149166 * blue).toFloat()
+        }
+        cancelCheck()
+    }
+
     data class Identity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
         init {
             require(sha256.matches(sha256Pattern)) { "A canonical SHA-256 is required." }
