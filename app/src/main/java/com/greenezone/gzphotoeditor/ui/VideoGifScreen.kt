@@ -305,6 +305,9 @@ internal fun VideoGifScreenContent(
             } finally { busy = false; departure.cancel() }
         }
     }
+    fun choosePhotoSequence() {
+        mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.NEW_PHOTO_SEQUENCE)
+    }
     fun chooseVideo() { mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.VIDEO) }
     fun chooseGif() { mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.GIF) }
     fun openProjects() {
@@ -361,6 +364,24 @@ internal fun VideoGifScreenContent(
             frameCount = frameCount)
     }
 
+    fun openPhotoSequence(uris: List<Uri>) {
+        if (busy || exporting) return
+        busy = true
+        scope.launch {
+            try {
+                val fresh = prepareGifPhotoSequence(resolver, uris)
+                departure.complete(::discardWorking) {
+                    finishVideoRouteExit()
+                    lastExport = null
+                    commit(fresh, 0, nextName = null, identity = custody.fresh(fresh))
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failed: Exception) { notice = failed.message ?: "Could not open this photo sequence." }
+            catch (_: OutOfMemoryError) { notice = "There is not enough memory to open this photo sequence." }
+            finally { busy = false; departure.cancel() }
+        }
+    }
+
     fun leave(action: () -> Unit) {
         departure.complete(::discardWorking) {
             finishVideoRouteExit()
@@ -402,6 +423,9 @@ internal fun VideoGifScreenContent(
             if (chromeVisible || clip == null) EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOf(
+                        WorkspaceCommand(WorkspaceCommandId.NEW, "New photo sequence", enabled) {
+                            requestCommand(::choosePhotoSequence)
+                        },
                         WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open video…", enabled) { requestCommand(::chooseVideo) },
                         WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
@@ -615,7 +639,11 @@ internal fun VideoGifScreenContent(
     GifMediaPicker(mediaPick) { expected, selected ->
         if (mediaPick?.token?.operationId == expected.token.operationId && custody.matches(expected.token)) {
             mediaPick = null
-            if (selected.isEmpty()) departure.cancel() else openSource(selected.first())
+            when {
+                selected.isEmpty() -> departure.cancel()
+                expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE -> openPhotoSequence(selected)
+                else -> openSource(selected.first())
+            }
         }
     }
     GifExportRecovery(gifExport)
