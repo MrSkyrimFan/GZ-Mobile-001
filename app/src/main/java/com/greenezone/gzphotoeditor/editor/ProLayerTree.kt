@@ -26,10 +26,12 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
     val roots: List<ProLayerNode>
     val paintOrder: List<String>
     private val editable: Set<String>
+    private val parentsUnlocked: Set<String>
 
     init {
         val seen = mutableSetOf<String>()
         val unlocked = mutableSetOf<String>()
+        val unblockedParents = mutableSetOf<String>()
         val leaves = mutableListOf<String>()
         var groups = 0
 
@@ -40,6 +42,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                 require(node.id != NIL_ID && ID.matches(node.id) && seen.add(node.id))
                 val locked = ancestorLocked || node.locked
                 if (!locked) unlocked += node.id
+                if (!ancestorLocked) unblockedParents += node.id
                 when (node) {
                     is ProLayerNode.Layer -> {
                         require(leaves.size < MAX_LAYERS)
@@ -61,12 +64,76 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         roots = copyAndValidate(nodes, 1, ancestorLocked = false)
         paintOrder = Collections.unmodifiableList(leaves)
         editable = unlocked
+        parentsUnlocked = unblockedParents
     }
 
     override fun equals(other: Any?): Boolean = other is ProLayerTree && roots == other.roots
     override fun hashCode(): Int = roots.hashCode()
 
     fun canEdit(id: String): Boolean = id in editable
+
+    fun canChangeLock(id: String): Boolean = id in parentsUnlocked
+
+    fun node(id: String): ProLayerNode? {
+        fun visit(nodes: List<ProLayerNode>): ProLayerNode? {
+            for (node in nodes) {
+                if (node.id == id) return node
+                if (node is ProLayerNode.Group) visit(node.children)?.let { return it }
+            }
+            return null
+        }
+        return visit(roots)
+    }
+
+    fun renameGroup(id: String, name: String): ProLayerTree? =
+        editGroup(id) { it.copy(name = name.trim()) }
+
+    fun groupOpacity(id: String, opacity: Float): ProLayerTree? =
+        editGroup(id) { it.copy(opacity = opacity) }
+
+    private fun editGroup(id: String, transform: (ProLayerNode.Group) -> ProLayerNode.Group): ProLayerTree? {
+        if (!canEdit(id)) return null
+        return change(setOf(id)) { siblings ->
+            val index = siblings.indexOfFirst { it.id == id }
+            val group = siblings[index] as? ProLayerNode.Group ?: return@change null
+            siblings.toMutableList().apply { set(index, transform(group)) }
+        }
+    }
+
+    fun lock(id: String, locked: Boolean): ProLayerTree? {
+        if (id !in parentsUnlocked) return null
+        return change(setOf(id)) { siblings ->
+            val index = siblings.indexOfFirst { it.id == id }
+            siblings.toMutableList().apply {
+                set(index, when (val node = siblings[index]) {
+                    is ProLayerNode.Group -> node.copy(locked = locked)
+                    is ProLayerNode.Layer -> node.copy(locked = locked)
+                })
+            }
+        }
+    }
+
+    fun append(id: String): ProLayerTree? = validated(roots + ProLayerNode.Layer(id))
+
+    fun duplicateAfter(id: String, newId: String): ProLayerTree? {
+        if (!canEdit(id)) return null
+        return change(setOf(id)) { siblings ->
+            val index = siblings.indexOfFirst { it.id == id }
+            val layer = siblings[index] as? ProLayerNode.Layer ?: return@change null
+            var after = index + 1
+            while ((siblings.getOrNull(after) as? ProLayerNode.Layer)?.clippingBase == layer.id) after++
+            siblings.toMutableList().apply { add(after, layer.copy(id = newId)) }
+        }
+    }
+
+    fun removeLayer(id: String): ProLayerTree? {
+        if (!canEdit(id)) return null
+        return change(setOf(id)) { siblings ->
+            val index = siblings.indexOfFirst { it.id == id }
+            if (siblings[index] !is ProLayerNode.Layer) null
+            else siblings.toMutableList().apply { removeAt(index) }
+        }
+    }
 
     /** Preserve actual paint order. Nonadjacent selections need a separate explicit reorder. */
     fun group(ids: Set<String>, id: String, name: String): ProLayerTree? {
@@ -123,8 +190,11 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
             return null
         }
         val amended = visit(roots) ?: return null
-        return try { ProLayerTree(amended) } catch (_: IllegalArgumentException) { null }
+        return validated(amended)
     }
+
+    private fun validated(nodes: List<ProLayerNode>): ProLayerTree? =
+        try { ProLayerTree(nodes) } catch (_: IllegalArgumentException) { null }
 
     companion object {
         const val MAX_LAYERS = 12
