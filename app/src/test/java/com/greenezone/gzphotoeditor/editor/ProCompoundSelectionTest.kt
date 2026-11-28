@@ -82,8 +82,8 @@ class ProCompoundSelectionTest {
         val baseline = raster(sampler, tile)
         val inverse = inverseOracle(tile, projection, base, added, removed.points, clipped)
         assertArrayEquals(inverse, baseline)
-        assertTrue(baseline.any { it == -1.toByte() })
-        assertTrue(baseline.any { it != -1.toByte() && it != 0.toByte() })
+        assertTrue(baseline.any { it.toInt() == -1 })
+        assertTrue(baseline.any { it.toInt() != -1 && it.toInt() != 0 })
 
         val assembled = ByteArray(tile.size)
         for ((top, height) in listOf(0 to 4, 4 to 11, 15 to 8)) {
