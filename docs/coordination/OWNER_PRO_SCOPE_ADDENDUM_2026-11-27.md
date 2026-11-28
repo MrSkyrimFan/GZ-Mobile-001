@@ -2,6 +2,8 @@
 
 Date: November 27, 2026 (America/Denver).
 
+> **Current routing annotation — November 28:** this addendum's Pro scope/non-acceptance remains in force. Its section 5 PR #54 paired-diagnostic / held-PR #50 dispatch is consumed historical instruction. Current execution follows the [November 28 owner report](OWNER_PRO_FEEDBACK_2026-11-28.md), [Pro blueprint](../PRO_WORKSPACE_BLUEPRINT.md), [Codex handoff](CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) and [single ledger](../WORK_LEDGER.md#next-engineering-action--pro-01). Preserve the dated dispatch below as evidence; do not reactivate its one-run/hold rules.
+
 **Authority and purpose.** Lance supplied this clarification before sending Codex the existing PR #54 continuation: he wants confirmation that the full professional roadmap remains and expressly rejects the current Pro experience, particularly selection and masking, as the finished professional product. This is direct owner feedback and a reaffirmation of the existing required scope. It supplies no new build identity, timed reproduction or numerical completion measurement.
 
 This addendum supplements the current instructions. [GZ_ENGINEERING_ROADMAP](../GZ_ENGINEERING_ROADMAP.md) remains the single active roadmap, [WORK_LEDGER](../WORK_LEDGER.md) orders execution, [CAPABILITY_MATRIX](../CAPABILITY_MATRIX.md) retains all 77 families and required children, and [PRODUCT_SPEC](../PRODUCT_SPEC.md) / [WORKSPACE_UX_BLUEPRINT](../WORKSPACE_UX_BLUEPRINT.md) govern product and interaction behavior. It does not create a second backlog.

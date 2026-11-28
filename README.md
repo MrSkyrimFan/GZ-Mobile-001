@@ -1,14 +1,14 @@
 # GZ Editor Pro
 
-> **Current work — November 26, 2026.** [PR #49](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/49) contains the U1 review corrections. Exact [PR #50](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/50) candidate is held at **717.745 ms** against the **650 ms** API35 R1.1 per-Open limit. [Current disposition](docs/WORK_LEDGER.md#u1-review-correction-and-qualification-hold). PR #46 / **0.12.14 Test, code 26** retains its recorded 303/303 engineering qualification. Focused review and a qualified replacement APK precede the next handset recommendation. Remaining R1.2 and later gates stay in scope.
+> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](docs/WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](docs/PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
 
 **Greenezone Software LLC** · Android photo editing · Target **$2.99 one-time** purchase
 
-**Current engineering and phone status** — The U1 corrections have focused runtime evidence. The exact qualification and handset recommendation await the API35 R1.1 disposition. Earlier owner passes retain their recorded scope.
+**Current engineering and phone status** — PR #64 application `ed0f21af028090839135a39d5b502020d78d8b8f` passed exact candidate/merge qualification: JVM/build/signing, 313/313 per API29/API35 and separate recovery lanes. The delivered **0.12.15 Test/code27** remains PR #62. The owner reports the supplied GIF functional check works; Pro remains unfinished and unaccepted, with new shape/menu/property findings.
 
-**Next engineering action** — Reconcile the [exact qualification hold](docs/WORK_LEDGER.md#u1-review-correction-and-qualification-hold). Remaining R1.2 follows under the single roadmap.
+**Next engineering action** — [PRO-01: coherent basic Pro composition](docs/WORK_LEDGER.md#next-engineering-action--pro-01), then the unblocked professional R2–R4 program. Necessary R1 dependencies remain; broader recovery, all 77 families and release gates are retained.
 
-[Product requirements](docs/PRODUCT_SPEC.md) · [Workspace blueprint](docs/WORKSPACE_UX_BLUEPRINT.md) · [GPT-6 Pro review handoff](docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_HANDOFF_2026-11-26.md) · [Single roadmap](docs/GZ_ENGINEERING_ROADMAP.md) · [77-family inventory](docs/CAPABILITY_MATRIX.md) · [Work ledger](docs/WORK_LEDGER.md) · [Release gates](docs/RELEASE_GATE.md).
+[Product requirements](docs/PRODUCT_SPEC.md) · [Shared workspace blueprint](docs/WORKSPACE_UX_BLUEPRINT.md) · [Pro blueprint](docs/PRO_WORKSPACE_BLUEPRINT.md) · [Codex Pro handoff](docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) · [Single roadmap](docs/GZ_ENGINEERING_ROADMAP.md) · [77-family inventory](docs/CAPABILITY_MATRIX.md) · [Work ledger](docs/WORK_LEDGER.md) · [Release gates](docs/RELEASE_GATE.md).
 
 ## Core contract
 - Fully offline. No runtime AI, subscriptions, ads, account, telemetry, in-app purchases, watermarks or network permission.
@@ -16,7 +16,7 @@
 - All edits are parameters in saved local project snapshots; previous projects remain decodable.
 - Compact image-first interface with a consistent shared header, Undo/Redo arrow icons and one top-right Options dropdown for major file/help commands. The agreed common-chrome contract has bounded B1 engineering qualification; historical UI descriptions below describe earlier builds. Keep tool-specific controls, tap-to-hide behavior and the company footer without duplicate major command locations.
 - Preserve the existing Regular photo adjustments, Looks, color, curves, Text, Blur & cover, crop and export. Regular and Collage tile editing have no Masks authoring. Older saved masks must continue to render and round-trip. Pro owns selection and masking, and preserves legacy Text layers without Text authoring.
-- Regular↔Pro uses one Discard / Save current work / Bring current work / Cancel surface. Bring carries current edits and editable native lineage without a named Save; Save succeeds then opens blank, Discard opens blank, Cancel changes nothing. PR #49 implements the linked native-edit, failed-Open ownership and held-Save acknowledgement repairs. The current engineering hold applies to full candidate qualification.
+- Regular↔Pro uses one Discard / Save current work / Bring current work / Cancel surface. Bring carries current edits and editable native lineage without a named Save; Save succeeds then opens blank, Discard opens blank, Cancel changes nothing. PR #49 implements the linked native-edit, failed-Open ownership and held-Save acknowledgement repairs; PR #62 completed exact qualification. Current Pro findings are tracked in the new blueprint.
 
 > **Historical version notes below:** descriptions of File/More, earlier tool placement, old transfer rules, limits and prior next actions are dated evidence. Current PRODUCT_SPEC/WORKSPACE_UX_BLUEPRINT and the ledger supersede conflicting directions. The completed historical stages are not new dispatch gates.
 
@@ -78,7 +78,7 @@ The emulator job produces `gz-editor-pro-phone-test`. This versioned debug insta
 - All creative layers are composited in preview/export after privacy redaction; no branding, timestamp or watermark added to the exported photo.
 
 ## Limits and safeguards
-- Android 10+ (API29), JDK17, Kotlin/Compose, Gradle9.6, compile/target API36. The production application ID is `com.greenezone.gzphotoeditor`; versioned phone-test builds use a separate suffix, currently `com.greenezone.gzphotoeditor.phonetest.v26`. Their local project storage is separate.
+- Android 10+ (API29), JDK17, Kotlin/Compose, Gradle9.6, compile/target API36. The production application ID is `com.greenezone.gzphotoeditor`; versioned phone-test builds use a separate suffix, currently `com.greenezone.gzphotoeditor.phonetest.v27`. Their local project storage is separate.
 - Renderer uses 8-bit sRGB, not a RAW/16-bit managed photo pipeline. New TIFF is uncompressed 8-bit RGB, not 16-bit.
 - Social dimensions are practical composition presets, **not guarantees of platform acceptance**, safe-area rules or uploaded file size. Platforms may change their policies.
 - Export presets may upscale lower-resolution source photos; this cannot recover missing detail. Fit can add margins; Fill can crop. The user selects explicitly.
@@ -88,9 +88,9 @@ The emulator job produces `gz-editor-pro-phone-test`. This versioned debug insta
 
 ## Build and test
 
-The [qualified application commit e6321322](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/e6321322526521ace13a45c231b25bb08f91c565) matches the PR #46 candidate tree. [Merged verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847) passed JVM/build/signing and 303/303 on each Android API. See the [U1 qualification receipt](docs/WORK_LEDGER.md#completed-u1--coherent-workspace-workflow).
+The [qualified application commit ed0f21af](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/ed0f21af028090839135a39d5b502020d78d8b8f) is PR #64. [Exact merged verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46119442817) passed JVM/build/signing, 313/313 on each Android API and separate linked/standalone recovery lanes. [Scoped qualification](docs/WORK_LEDGER.md#qualified-standalone-regular-recovery).
 
-[Retained 0.12.14 APK evidence ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847/artifacts/15085954966). This contains **GZ Editor Pro 0.12.14 Test**, code 26, `com.greenezone.gzphotoeditor.phonetest.v26`, Android 10+. Its versioned package keeps separate local project storage. The next handset recommendation is held on the exact R1.1 qualification result above.
+The retained [0.12.15 Test/code27 APK evidence ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773/artifacts/15252211361) is the exact PR #62 API35 handset artifact, `com.greenezone.gzphotoeditor.phonetest.v27`, with separate project storage. It precedes PR #64's recovery slice and the new Pro corrections; it is not a newly fixed Pro candidate. [Exact artifact and evidence boundary](docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#exact-source-and-qualification-boundary).
 
 See `docs/CONTINUITY.md`, `docs/PRODUCT_SPEC.md`, `docs/RELEASE_GATE.md`.
 
