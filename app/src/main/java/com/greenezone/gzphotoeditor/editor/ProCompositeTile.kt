@@ -16,6 +16,9 @@ internal class ProCompositeTile(val width: Int, val height: Int) {
         samples[offset + 3] = alpha
     }
 
+    internal fun copy(): ProCompositeTile =
+        ProCompositeTile(width, height).also { samples.copyInto(it.samples) }
+
     fun premultiplied(index: Int): FloatArray {
         require(index in 0 until size)
         return samples.copyOfRange(index * 4, index * 4 + 4)
@@ -66,16 +69,17 @@ internal data class ProTileStyle(
 internal object ProGroupTileCompositor {
     fun composite(
         tree: ProLayerTree,
-        output: ProCompositeTile,
+        backdrop: ProCompositeTile,
         style: (String) -> ProTileStyle,
         checkActive: () -> Unit = {},
         paint: (String, ProCompositeTile) -> Unit
-    ) {
+    ): ProCompositeTile {
+        val result = backdrop.copy()
         fun render(nodes: List<ProLayerNode>, destination: ProCompositeTile) {
             var clippingBase: FloatArray? = null
             nodes.forEach { node ->
                 checkActive()
-                val contribution = ProCompositeTile(output.width, output.height)
+                val contribution = ProCompositeTile(result.width, result.height)
                 when (node) {
                     is ProLayerNode.Layer -> paint(node.id, contribution)
                     is ProLayerNode.Group -> render(node.children, contribution)
@@ -87,6 +91,7 @@ internal object ProGroupTileCompositor {
                 if (!isClipped) clippingBase = contribution.alpha(settings.opacity, settings.coverage)
             }
         }
-        render(tree.roots, output)
+        render(tree.roots, result)
+        return result
     }
 }
