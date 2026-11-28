@@ -248,13 +248,18 @@ class AndroidProInlineDockTest {
         val start = tools.fetchSemanticsNode().boundsInWindow
         tools.performTouchInput { click(center) }
         val row = rule.onNodeWithTag("pro-layer-1").performScrollTo()
-        val visibility = rule.onNodeWithTag("pro-layer-visibility-1").performScrollTo()
+        screenshot("pro-inline-landscape-layers.png")
         val rowBounds = row.fetchSemanticsNode().boundsInWindow
+        val visibility = rule.onNodeWithTag("pro-layer-visibility-1").performScrollTo()
         val visibilityBounds = visibility.fetchSemanticsNode().boundsInWindow
-        assertTrue(rowBounds.width + 1 >= 48 * density && rowBounds.height + 1 >= 48 * density)
-        assertTrue(visibilityBounds.width + 1 >= 48 * density && visibilityBounds.height + 1 >= 48 * density)
+        val minimum = 48 * density
+        val deckBounds = rule.onNodeWithTag("pro-active-deck").fetchSemanticsNode().boundsInWindow
+        assertTrue("Layer row $rowBounds in deck $deckBounds: minimum $minimum px",
+            rowBounds.width + 1 >= minimum && rowBounds.height + 1 >= minimum)
+        assertTrue("Visibility $visibilityBounds in deck $deckBounds: minimum $minimum px",
+            visibilityBounds.width + 1 >= minimum && visibilityBounds.height + 1 >= minimum)
         assertFalse(rowBounds.overlaps(visibilityBounds))
-        row.assertIsDisplayed().performTouchInput { click(center) }
+        row.performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
         row.assertIsSelected()
         rule.openProTool("Canvas")
         val canvasTool = rule.onNodeWithTag("pro-tool-canvas")

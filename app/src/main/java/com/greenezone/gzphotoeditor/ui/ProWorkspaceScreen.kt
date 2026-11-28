@@ -1846,8 +1846,14 @@ internal fun ProWorkspaceScreenContent(
                                 Column(Modifier.fillMaxWidth()
                                     .layout { measurable, constraints ->
                                         val deckConstraints = if (constraints.hasBoundedHeight) {
-                                            constraints.copy(maxHeight = (constraints.maxHeight * .67f).toInt()
-                                                .coerceAtLeast(constraints.minHeight))
+                                            val availableHeight = constraints.maxHeight
+                                            val actionHeight = 48.dp.roundToPx()
+                                            val canvasHeight = (availableHeight - actionHeight)
+                                                .coerceIn(1, 32.dp.roundToPx())
+                                            val deckHeight = maxOf(56.dp.roundToPx(), (availableHeight * .67f).toInt())
+                                                .coerceAtMost(availableHeight - canvasHeight)
+                                                .coerceAtLeast(constraints.minHeight)
+                                            constraints.copy(maxHeight = deckHeight)
                                         } else constraints
                                         val deck = measurable.measure(deckConstraints)
                                         layout(deck.width, deck.height) { deck.placeRelative(0, 0) }
