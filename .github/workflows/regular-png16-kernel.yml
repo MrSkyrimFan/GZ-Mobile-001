@@ -1,0 +1,39 @@
+name: Regular 16-bit PNG source identity and precision fixtures
+on:
+  push:
+    branches: ["diag/regular-png16-source-identity"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact typed source candidate
+        run: |
+          mkdir -p precision-provenance
+          git rev-parse HEAD | tee precision-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee precision-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee precision-provenance/application-tree.txt
+          grep -Fx '308feffa7e516383d4bde92c2f78d2227905555d' precision-provenance/application-commit.txt
+          grep -Fx '3afd6e24a2dafc47b01515b3bc714e8ac0b40f76' precision-provenance/application-tree.txt
+      - name: Run real independent PNG16 JVM cases
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*PrecisionPng16Test' --tests '*RegularPrecisionSourceTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-png16-source-identity
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            precision-provenance/
+          if-no-files-found: error
