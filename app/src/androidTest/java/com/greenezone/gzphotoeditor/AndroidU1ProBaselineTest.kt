@@ -405,6 +405,46 @@ class AndroidU1ProBaselineTest {
         }
     }
 
+    @Test fun newShapeMovesImmediatelyFromItsStylePanel() {
+        val source = photo(Color.YELLOW)
+        try {
+            val photoLayer = ProLayer(source.toString(), name = "Original photo", sourceSize = ProPixelSize(16, 16))
+            open(ProDocument(listOf(photoLayer), canvasSize = ProPixelSize(64, 64)))
+            val canvas = rule.onNodeWithTag("pro-canvas")
+            rule.waitUntil(15_000) { canvasCenterMatches(Color.YELLOW) }
+            tool("Layers")
+            tapText("+ Add layer", scroll = true)
+            tapText("Shape layer")
+            val before = rule.runOnIdle { document.layers.last() }
+            val undoBefore = rule.runOnIdle { session.history.undo.size }
+            rule.runOnIdle {
+                assertEquals(ProLayerKind.SHAPE, before.kind)
+                assertEquals(1, session.selectedLayer)
+            }
+            val started = android.os.SystemClock.elapsedRealtime()
+            canvas.performTouchInput {
+                val distance = minOf(width, height) * .32f
+                swipe(center, center + Offset(distance, 0f), durationMillis = 240)
+            }
+            val moved = rule.runOnIdle { document.layers.last() }
+            android.util.Log.i("GzProComposition", "shape-body drag x=" + before.x + "→" + moved.x +
+                " y=" + before.y + "→" + moved.y + " elapsedMs=" +
+                (android.os.SystemClock.elapsedRealtime() - started))
+            assertTrue("Immediate body drag must move the selected native shape", moved.x > before.x + .15f)
+            assertEquals(before.y, moved.y, .015f)
+            rule.runOnIdle {
+                assertEquals(photoLayer, document.layers.first())
+                assertEquals(undoBefore + 1, session.history.undo.size)
+                assertEquals(before.edits, moved.edits)
+            }
+            rule.waitUntil(15_000) { canvasCenterMatches(Color.YELLOW) }
+            android.util.Log.i("GzProComposition", "source-color center restored after move elapsedMs=" +
+                (android.os.SystemClock.elapsedRealtime() - started))
+        } finally {
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun linkedRegularFinishKeepsItsArtboardWhenAnotherAspectIsTapped() {
         val initial = ProDocument(listOf(shape("Bridge shape")), canvasSize = ProPixelSize(48, 48))
         val store = NativeWorkStore(context)
