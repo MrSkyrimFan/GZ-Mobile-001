@@ -13,7 +13,8 @@ import java.util.UUID
 internal class PreparedRegularPhoto(
     val bitmap: Bitmap,
     val dimensions: Pair<Int, Int>,
-    val preview: Bitmap
+    val preview: Bitmap,
+    val precision: RegularPrecisionSource? = null
 ) {
     fun discard() {
         if (preview !== bitmap) preview.recycle()
@@ -55,6 +56,48 @@ internal suspend fun prepareRegularPhoto(
             decoded?.recycle()
         }
     }
+}
+
+internal suspend fun preparePrecisionPhoto(
+    resolver: ContentResolver,
+    uri: Uri,
+    edits: EditDocument?,
+    expected: RegularPrecisionSource.Identity? = null
+): PreparedRegularPhoto {
+    var original: Bitmap? = null
+    var preview: Bitmap? = null
+    var transferred = false
+    try {
+        val source = withContext(Dispatchers.IO) {
+            val job = currentCoroutineContext()
+            val stream = resolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
+            stream.use { RegularPrecisionSource.open(it, expected) { job.ensureActive() } }
+        }
+        val exposure = edits?.grade?.exposure ?: 0f
+        require(edits == null || edits == EditDocument(grade = Grade(exposure = exposure)))
+        withContext(Dispatchers.Default) {
+            val job = currentCoroutineContext()
+            original = precisionDisplay(source, 0f) { job.ensureActive() }
+            preview = if (exposure == 0f) original else precisionDisplay(source, exposure) { job.ensureActive() }
+        }
+        currentCoroutineContext().ensureActive()
+        val prepared = PreparedRegularPhoto(checkNotNull(original),
+            source.identity.width to source.identity.height, checkNotNull(preview), source)
+        transferred = true
+        return prepared
+    } finally {
+        if (!transferred) {
+            if (preview !== original) preview?.recycle()
+            original?.recycle()
+        }
+    }
+}
+
+internal fun precisionDisplay(
+    source: RegularPrecisionSource, exposure: Float, checkActive: () -> Unit
+): Bitmap {
+    val proxy = source.frame.displayProxy(ImagePipeline.PREVIEW_MAX_EDGE, exposure, checkActive)
+    return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
 }
 
 /** Only stages immutable inputs. The host acknowledges the route after rechecking both owners. */
