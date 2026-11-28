@@ -48,6 +48,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +75,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
@@ -84,6 +88,7 @@ import com.greenezone.gzphotoeditor.editor.CollageMath
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageRaster
+import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -957,8 +962,9 @@ internal fun CollageWorkspaceScreenContent(
                             budget
                         )
                         val frame = currentCoroutineContext()
-                        val rendered = CollageRaster.render(resolver, request.collage,
-                            width, height, false) { frame.ensureActive() }
+                        val rendered = CollageSourceSnapshots(context).use { sources ->
+                            sources.render(request.collage, width, height, preview = false) { frame.ensureActive() }
+                        }
                         image = rendered
                         val target = ExportSizing.layout(rendered, request.settings)
                         composed = target
@@ -1050,7 +1056,28 @@ internal fun CollageWorkspaceScreenContent(
         }
     }
 
-    LaunchedEffect(document) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var previewSourceEpoch by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycle) {
+        var paused = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) paused = true
+            if (event == Lifecycle.Event.ON_RESUME && paused) {
+                paused = false
+                previewSourceEpoch++
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val verifiedSources = document.photos.mapNotNull { photo ->
+        photo.sourceIdentity?.let { photo.uri to it }
+    }.toSet()
+    val previewSources = remember(context, documentId, verifiedSources, previewSourceEpoch) {
+        CollageSourceSnapshots(context)
+    }
+    DisposableEffect(previewSources) { onDispose { previewSources.close() } }
+    LaunchedEffect(document, previewSources) {
         renderGeneration += 1
         val generation = renderGeneration
         if (document.photos.isEmpty()) {
@@ -1066,9 +1093,7 @@ internal fun CollageWorkspaceScreenContent(
             val (width, height) = CollageMath.outputSize(document.layout, 960, 1_300_000L)
             val value = withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                CollageRaster.render(resolver, document, width, height, true) {
-                    job.ensureActive()
-                }
+                previewSources.render(document, width, height, preview = true) { job.ensureActive() }
             }
             preview = value
             missingTileId = null

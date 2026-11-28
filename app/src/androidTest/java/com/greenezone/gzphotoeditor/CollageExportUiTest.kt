@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,18 +26,23 @@ import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
+import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
@@ -166,6 +172,98 @@ class CollageExportUiTest {
             rule.onAllNodesWithText("Export failed", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         assertArrayEquals(before, resolver.openInputStream(destination)!!.use { it.readBytes() })
+    }
+
+    @Test fun verifiedPreviewReusesExactBytesWhileAFreshRenderRejectsProviderMutation() {
+        val original = source(0, Color.RED)
+        val fixture = read(original)
+        val tile = verifiedTile(original, fixture)
+        val collage = CollageDocument(listOf(tile, tile.copy(id = java.util.UUID.randomUUID().toString())))
+        runBlocking {
+            CollageSourceSnapshots(context).use { preview ->
+                val before = preview.render(collage, 128, 128, preview = true) {}
+                try { assertEquals(Color.RED, before.getPixel(32, 64)) } finally { before.recycle() }
+                rewrite(original, read(source(1, Color.BLUE)))
+                val changedLayout = collage.copy(layout = collage.layout.copy(gap = .06f))
+                val after = preview.render(changedLayout, 128, 128, preview = true) {}
+                try {
+                    assertEquals(Color.RED, after.getPixel(32, 64))
+                    assertEquals(Color.RED, after.getPixel(96, 64))
+                } finally { after.recycle() }
+                CollageSourceSnapshots(context).use { fresh ->
+                    try {
+                        fresh.render(changedLayout, 128, 128, preview = true) {}.recycle()
+                        fail("Fresh rendering accepted a changed provider file")
+                    } catch (missing: com.greenezone.gzphotoeditor.editor.CollageRaster.MissingPhoto) {
+                        assertEquals(0, missing.position)
+                    }
+                }
+            }
+        }
+        assertEquals(Color.BLUE, requireNotNull(resolver.openInputStream(original)).use { input ->
+            val bitmap = requireNotNull(BitmapFactory.decodeStream(input))
+            try { bitmap.getPixel(16, 16) } finally { bitmap.recycle() }
+        })
+    }
+
+    @Test fun verifiedExportRejectsLiveProviderReplacementAndRetriesWithTheOriginal() {
+        val original = source(0, Color.RED)
+        val fixture = read(original)
+        val sibling = source(1, Color.GREEN)
+        val siblingBytes = read(sibling)
+        val mutator = source(2, Color.BLUE)
+        val destination = source(7, Color.MAGENTA)
+        val prior = read(destination)
+        val chooser = chooseDestination(destination, ImageExportFormat.PNG)
+        val collage = CollageDocument(listOf(verifiedTile(original, fixture), verifiedTile(sibling, siblingBytes)))
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides chooser) {
+                CollageWorkspaceScreen(collage, {}, {})
+            }
+        }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        rewrite(original, read(mutator))
+        rule.onNodeWithText("Options").performClick()
+        rule.onNodeWithText("Export image…").performClick()
+        rule.onNodeWithText("JPEG · JPG  ▾").performClick()
+        rule.onNodeWithText("PNG · Lossless").performClick()
+        rule.onNodeWithText("Save PNG").performClick()
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Retry export").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertNotNull(journal.read(ExportWorkspace.COLLAGE))
+        assertArrayEquals(prior, read(destination))
+        assertArrayEquals(siblingBytes, read(sibling))
+
+        rewrite(original, fixture)
+        rule.onNodeWithText("Retry export").performClick()
+        rule.waitUntil(30_000) {
+            rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val bitmap = requireNotNull(resolver.openInputStream(destination)).use {
+            requireNotNull(BitmapFactory.decodeStream(it))
+        }
+        try {
+            assertEquals(Color.RED, bitmap.getPixel(bitmap.width / 4, bitmap.height / 2))
+            assertEquals(Color.GREEN, bitmap.getPixel(bitmap.width * 3 / 4, bitmap.height / 2))
+        } finally { bitmap.recycle() }
+        assertNull(journal.read(ExportWorkspace.COLLAGE))
+        assertArrayEquals(fixture, read(original))
+        assertArrayEquals(siblingBytes, read(sibling))
+    }
+
+    private fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun rewrite(uri: Uri, data: ByteArray) {
+        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
+    }
+
+    private fun verifiedTile(uri: Uri, bytes: ByteArray): CollagePhoto {
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        return CollagePhoto(uri.toString(), sourceIdentity = ProMaskSourceRef(sha, bytes.size.toLong(), ProPixelSize(32, 32)))
     }
 
     @Test fun cancelingCollagePickerKeepsDestinationAndAllowsAnotherExport() {

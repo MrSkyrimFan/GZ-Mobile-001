@@ -457,6 +457,7 @@ fun PhotoEditorScreen(
         precisionRequested: Boolean = false,
         expectedPrecision: RegularPrecisionSource.Identity? = null,
         expectedCollageSource: ProMaskSourceRef? = null,
+        captureCollageSource: Boolean = false,
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
     ) {
@@ -474,7 +475,7 @@ fun PhotoEditorScreen(
                 val prepared = if (precisionRequested || expectedPrecision != null) {
                     preparePrecisionPhoto(resolver, uri, restored, expectedPrecision)
                 } else prepareRegularPhoto(resolver, uri, restored,
-                    verifiedContext = context.takeIf { initialCollagePhoto?.sourceIdentity != null },
+                    verifiedContext = context.takeIf { expectedCollageSource != null || captureCollageSource },
                     expectedSource = expectedCollageSource)
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
@@ -1062,6 +1063,7 @@ fun PhotoEditorScreen(
             }
             loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
                 projectRef = candidate.projectRef,
+                captureCollageSource = initialCollagePhoto != null,
                 beforePublish = {
                     ownsDeparture() && (!pending.discard || photoExport.resolveNativeDraft(photoOwnerId))
                 }, onLoaded = ::finishOpen)
