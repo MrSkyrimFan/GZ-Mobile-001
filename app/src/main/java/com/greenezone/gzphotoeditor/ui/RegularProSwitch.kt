@@ -119,7 +119,8 @@ internal suspend fun prepareBring(
     val initial = withContext(Dispatchers.IO) {
         val source = ProImageGeometry.sourceSize(resolver, regular.uri)
         val editedSize = ProImageGeometry.editedSize(source, regular.document)
-        val input = ProImageGeometry.recordImport(ProLayer(regular.uri.toString(), name = "Original photo"), source)
+        val original = ProLayer(regular.uri.toString(), name = "Original photo").withNewLayerId()
+        val input = ProImageGeometry.recordImport(original, source)
         val placed = ProImageGeometry.bind(input.copy(edits = regular.document), source)
         val canvas = ProDocument(layers = listOf(placed), background = ProBackground.TRANSPARENT,
             sourceAspectRatio = editedSize.aspect, canvasSize = editedSize)

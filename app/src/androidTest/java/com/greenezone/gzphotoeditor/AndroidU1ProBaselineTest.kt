@@ -51,6 +51,8 @@ import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.ProSourcePlacement
+import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
@@ -440,6 +442,63 @@ class AndroidU1ProBaselineTest {
             rule.waitUntil(15_000) { canvasCenterMatches(Color.YELLOW) }
             android.util.Log.i("GzProComposition", "source-color center restored after move elapsedMs=" +
                 (android.os.SystemClock.elapsedRealtime() - started))
+        } finally {
+            resolver.delete(source, null, null)
+        }
+    }
+
+    @Test fun nativeShapeDuplicateAndReorderKeepDistinctOwnedSelection() {
+        val legacy = shape("Retained shape")
+        open(ProDocument(layers = listOf(legacy), canvasSize = ProPixelSize(64, 64)))
+        tool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Shape layer")
+        val original = rule.runOnIdle { requireNotNull(document.layers.last().layerId) }
+        tool("Layers")
+        tapText("Duplicate", scroll = true)
+        val duplicate = rule.runOnIdle {
+            assertEquals(3, document.layers.size)
+            assertEquals(2, session.selectedLayer)
+            requireNotNull(document.layers.last().layerId)
+        }
+        assertNotEquals(original, duplicate)
+        tapText("↓ Behind", scroll = true)
+        rule.runOnIdle {
+            assertEquals(listOf(null, duplicate, original), document.layers.map { it.layerId })
+            assertEquals(1, session.selectedLayer)
+        }
+        rule.onNodeWithContentDescription("Undo").performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(null, original, duplicate), document.layers.map { it.layerId })
+            assertEquals(2, session.selectedLayer)
+        }
+        rule.onNodeWithContentDescription("Redo").performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(null, duplicate, original), document.layers.map { it.layerId })
+            assertEquals(1, session.selectedLayer)
+            assertEquals(legacy, document.layers.first())
+        }
+    }
+
+    @Test fun legacyPhotoDuplicateRetainsPlacementGeometryWithNewIdentities() {
+        val source = photo(Color.YELLOW)
+        try {
+            val placement = ProSourcePlacement("older-import", .45f, .6f, 1f)
+            val legacy = ProLayer(source.toString(), name = "Older photo", sourcePlacement = placement)
+            open(ProDocument(layers = listOf(legacy), canvasSize = ProPixelSize(64, 64)))
+            tool("Layers")
+            tapText("Duplicate", scroll = true)
+            rule.runOnIdle {
+                assertEquals(2, document.layers.size)
+                assertEquals(legacy, document.layers.first())
+                assertEquals(1, session.selectedLayer)
+                val duplicate = document.layers.last()
+                assertNotNull(duplicate.layerId)
+                val duplicatedPlacement = requireNotNull(duplicate.sourcePlacement)
+                assertNotEquals(placement.id, duplicatedPlacement.id)
+                assertEquals(placement, duplicatedPlacement.copy(id = placement.id))
+                assertTrue(ProMath.valid(document))
+            }
         } finally {
             resolver.delete(source, null, null)
         }

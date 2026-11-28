@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.util.UUID
+
 /** Original bitmap files and editable vector layers coexist in one ordered stack. */
 enum class ProLayerKind(val label: String) {
     IMAGE("Image"), TEXT("Text"), SHAPE("Shape"), DRAWING("Brush"), ADJUSTMENT("Adjustment")
@@ -56,7 +58,8 @@ data class ProLayer(
     val effect: ProPixelEffect = ProPixelEffect.NONE,
     val effectAmount: Float = .5f,
     val sourceSize: ProPixelSize? = null,
-    val sourcePlacement: ProSourcePlacement? = null
+    val sourcePlacement: ProSourcePlacement? = null,
+    val layerId: String? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -72,6 +75,12 @@ data class ProDocument(
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
 }
+
+internal fun ProLayer.withNewLayerId(): ProLayer =
+    copy(layerId = UUID.randomUUID().toString())
+
+internal fun ProDocument.indexOfLayerId(id: String): Int =
+    layers.withIndex().singleOrNull { it.value.layerId == id }?.index ?: -1
 
 data class ProPixelSize(val width: Int, val height: Int) {
     init { require(width > 0 && height > 0) }
@@ -116,16 +125,19 @@ data class ProHistoryEntry(
     val saveTarget: ProSaveTarget = ProSaveTarget()
 ) {
     fun selectionAfter(current: ProHistoryEntry): Int {
-        val active = current.document.layers.getOrNull(current.selectedLayer)
-        if (active != null) {
-            // Undoing a reorder retains the very same immutable layer object. If the
-            // transaction replaced it (or opened a different project), use the saved slot.
-            val retainedIndex = document.layers.indexOfFirst {
-                it === active || (active.nativePlacementId != null && it.nativePlacementId == active.nativePlacementId)
-            }
-            if (retainedIndex >= 0) return retainedIndex
-        }
-        return selectedLayer.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0))
+        val savedSelection = selectedLayer.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0))
+        if (saveTarget.workId != current.saveTarget.workId ||
+            saveTarget.nativeOwnerId != current.saveTarget.nativeOwnerId) return savedSelection
+        val active = current.document.layers.getOrNull(current.selectedLayer) ?: return savedSelection
+        val id = active.layerId
+        if (id != null) return document.indexOfLayerId(id).takeIf { it >= 0 } ?: savedSelection
+
+        // Legacy documents may contain indistinguishable rows. Only an exact
+        // object reference or an unambiguous image placement can identify one.
+        val placement = active.nativePlacementId
+        return document.layers.withIndex().singleOrNull { (_, layer) ->
+            layer === active || (placement != null && layer.nativePlacementId == placement)
+        }?.index ?: savedSelection
     }
 }
 
@@ -187,6 +199,9 @@ object ProMath {
     const val MIN_SOURCE_ASPECT = 1f / 12_000f
     const val MAX_SOURCE_ASPECT = 12_000f
 
+    private val layerIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private const val NIL_LAYER_ID = "00000000-0000-0000-0000-000000000000"
+
     fun validSourceAspect(ratio: Float): Boolean = ratio in MIN_SOURCE_ASPECT..MAX_SOURCE_ASPECT
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
@@ -195,8 +210,11 @@ object ProMath {
             (document.sourceCanvasSetup?.sourceAspectRatio?.let(::validSourceAspect) != false) &&
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
-            document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.size in 1..MAX_LAYERS &&
+            document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
+            document.layers.mapNotNull(ProLayer::layerId).let { ids ->
+                ids.size == ids.toSet().size && ids.all { it != NIL_LAYER_ID && layerIdPattern.matches(it) }
+            } &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

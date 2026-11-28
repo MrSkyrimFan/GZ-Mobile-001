@@ -19,7 +19,11 @@ import java.util.Base64
 
 /** Versioned private JSON holding photo URIs and editable layer settings, never source image bytes. */
 object ProStore {
-    private const val VERSION = 7
+    private const val MASK_ANCHOR_VERSION = 5
+    private const val EXTENDED_ASPECT_VERSION = 6
+    private const val PIXEL_GEOMETRY_VERSION = 7
+    private const val LAYER_ID_VERSION = 8
+    private const val LAYER_ID = "layerId"
     private const val LEGACY_ASPECT_MIN = .1f
     private const val LEGACY_ASPECT_MAX = 10f
     private const val MAX_BYTES = 3_000_000
@@ -117,6 +121,7 @@ object ProStore {
                 }
                 recipeChars += edits.length
                 put("edits", edits)
+                layer.layerId?.let { put(LAYER_ID, it) }
             })
         }
         val legacyAspectRange = LEGACY_ASPECT_MIN..LEGACY_ASPECT_MAX
@@ -129,9 +134,10 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
-                pixelGeometry -> VERSION
-                extendedAspect -> 6
-                else -> 5
+                document.layers.any { it.layerId != null } -> LAYER_ID_VERSION
+                pixelGeometry -> PIXEL_GEOMETRY_VERSION
+                extendedAspect -> EXTENDED_ASPECT_VERSION
+                else -> MASK_ANCHOR_VERSION
             })
             put("aspect", document.aspect.name)
             document.sourceAspectRatio?.let { put("sourceAspectRatio", it.toDouble()) }
@@ -163,7 +169,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..VERSION) return null
+            if (version !in 1..LAYER_ID_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
@@ -171,8 +177,8 @@ object ProStore {
                 if (!raw.isFinite() || raw < lo || raw > hi) throw IllegalArgumentException(key)
                 return raw
             }
-            val aspectMin = if (version >= 6) ProMath.MIN_SOURCE_ASPECT else LEGACY_ASPECT_MIN
-            val aspectMax = if (version >= 6) ProMath.MAX_SOURCE_ASPECT else LEGACY_ASPECT_MAX
+            val aspectMin = if (version >= EXTENDED_ASPECT_VERSION) ProMath.MIN_SOURCE_ASPECT else LEGACY_ASPECT_MIN
+            val aspectMax = if (version >= EXTENDED_ASPECT_VERSION) ProMath.MAX_SOURCE_ASPECT else LEGACY_ASPECT_MAX
             val layers = (0 until array.length()).map { idx ->
                 val o = array.optJSONObject(idx) ?: return null
                 val uri = o.optString("uri", "")
@@ -199,7 +205,7 @@ object ProStore {
                         height = unit(json, "height", .6, 0f, 1f),
                         points = points, inverted = json.optBoolean("invert", false),
                         feather = unit(json, "feather", 0.0, 0f, .2f),
-                        anchor = if (version >= 5 && json.has("imageAnchor")) {
+                        anchor = if (version >= MASK_ANCHOR_VERSION && json.has("imageAnchor")) {
                             val anchor = json.getJSONObject("imageAnchor")
                             ProMaskAnchor(
                                 unit(anchor, "x", Double.NaN, 0f, 1f),
@@ -239,21 +245,25 @@ object ProStore {
                     mask = mask, retouches = retouches,
                     effect = value(o.optString("effect", ""), ProPixelEffect.NONE),
                     effectAmount = unit(o, "effectAmount", .5, 0f, 1f),
-                    sourceSize = if (version >= 7) o.pixelSize("sourceSize") else null,
+                    sourceSize = if (version >= PIXEL_GEOMETRY_VERSION) o.pixelSize("sourceSize") else null,
                     sourcePlacement = o.optJSONObject("sourcePlacement")?.let {
                         ProSourcePlacement(it.getString("id"), it.getDouble("x").toFloat(),
                             it.getDouble("y").toFloat(), it.getDouble("scale").toFloat())
-                    }
+                    },
+                    layerId = if (version >= LAYER_ID_VERSION && o.has(LAYER_ID)) {
+                        o.get(LAYER_ID) as? String ?: return null
+                    } else null
                 )
             }
-            val sourceAspectRatio = if (version >= 6 && obj.has("sourceAspectRatio")) {
+            if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
+            val sourceAspectRatio = if (version >= EXTENDED_ASPECT_VERSION && obj.has("sourceAspectRatio")) {
                 unit(obj, "sourceAspectRatio", Double.NaN, ProMath.MIN_SOURCE_ASPECT, ProMath.MAX_SOURCE_ASPECT)
             } else null
             ProDocument(layers,
                 value(obj.optString("aspect", ""), ProAspect.SQUARE),
                 value(obj.optString("background", ""), ProBackground.WHITE),
                 sourceAspectRatio,
-                if (version >= 7) obj.pixelSize("canvasSize") else null,
+                if (version >= PIXEL_GEOMETRY_VERSION) obj.pixelSize("canvasSize") else null,
                 obj.canvasSetup(),
                 obj.optJSONArray("linkedFinishes")?.let { items ->
                     require(items.length() <= ProMath.MAX_LINKED_FINISHES)
