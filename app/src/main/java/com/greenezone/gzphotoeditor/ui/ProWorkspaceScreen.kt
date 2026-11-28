@@ -490,8 +490,8 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun ownsActiveDeck(): Boolean =
-        expanded && composedSection == section && composedLayerProperties == showLayerProperties &&
-            sliderControl === latestSliderControl
+        chrome && expanded && canEditDocument() && composedSection == section &&
+            composedLayerProperties == showLayerProperties && sliderControl === latestSliderControl
 
     fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
         // Canvas edits still work when the deck is collapsed.
@@ -2287,8 +2287,9 @@ internal fun ProWorkspaceScreenContent(
     rename?.let { (target, name) ->
         SaveNameDialog("Rename layer", "Choose a name for this layer.", name,
             onName = { rename = target to it }, onSave = {
-                if (name.isNotBlank() && ownsLayerEdit(target)) {
-                    commit(withEditedLayer(target, target.layer.copy(name = name.trim())))
+                val trimmed = name.trim()
+                if (trimmed.isNotEmpty() && trimmed != target.layer.name && ownsLayerEdit(target)) {
+                    commit(withEditedLayer(target, target.layer.copy(name = trimmed)))
                 }
                 rename = null
             }, onDismiss = { rename = null })
