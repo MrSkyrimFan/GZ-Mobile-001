@@ -151,7 +151,6 @@ class AndroidCollagePickerOwnershipTest {
             rule.onAllNodesWithText("Photo 1 is inaccessible", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
-        rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
         fun relink() {
             rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Relink source"))
             rule.onNodeWithText("Relink source", substring = false).performClick()
