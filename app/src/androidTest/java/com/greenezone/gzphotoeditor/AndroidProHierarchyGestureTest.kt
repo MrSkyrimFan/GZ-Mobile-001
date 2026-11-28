@@ -107,8 +107,9 @@ class AndroidProHierarchyGestureTest {
 
         tapTag("pro-group-rename")
         rule.onNode(hasText("Rename group", substring = false) and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
-            .performTextClearance().performTextInput("Quiet stack")
+        val nameField = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        nameField.performTextClearance()
+        nameField.performTextInput("Quiet stack")
         tapDialogSave()
         waitForGroup(work) { it.name == "Quiet stack" }
         val renamed = snapshot(work)
