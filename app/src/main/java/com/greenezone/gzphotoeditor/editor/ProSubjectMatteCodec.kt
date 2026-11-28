@@ -6,6 +6,8 @@ import org.json.JSONObject
 
 /** Source-bound analysis coverage and the editable guidance that created it. */
 data class ProSubjectMatte(val mask: ProSubjectMask, val guidance: ProSubjectGuidance) {
+    internal val atNativeResolution: Boolean get() = mask.sampleSize == mask.basis.source.size
+
     init {
         require(mask.basis == guidance.basis && guidance.hints.any { it.kind == ProSubjectHintKind.KEEP })
     }
@@ -17,6 +19,7 @@ internal object ProSubjectMatteCodec {
     private const val VERSION = 1
 
     fun encode(subject: ProSubjectMatte): JSONObject {
+        require(subject.atNativeResolution) { "A reduced preview cannot be saved as a native subject mask." }
         val basis = subject.mask.basis
         val size = subject.mask.sampleSize
         val guidance = subject.guidance
@@ -99,7 +102,7 @@ internal object ProSubjectMatteCodec {
     private fun readSize(json: JSONObject, basis: ProSubjectBasis): ProPixelSize {
         val range = 1L..ProSubjectExtraction.MAX_EDGE.toLong()
         val size = ProPixelSize(integer(json.get("width"), range).toInt(), integer(json.get("height"), range).toInt())
-        require(validSubjectSampleSize(basis, size))
+        require(size == basis.source.size && validSubjectSampleSize(basis, size))
         return size
     }
 

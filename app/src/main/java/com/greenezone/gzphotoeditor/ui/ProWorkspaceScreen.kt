@@ -102,6 +102,7 @@ private class ProSubjectFrame(
 
 private data class ProSubjectGuideStroke(
     val frame: ProSubjectFrame,
+    val startingGuidance: ProSubjectGuidance,
     val projection: ProPaintedMaskProjection,
     val width: Int,
     val height: Int,
@@ -566,6 +567,7 @@ internal fun ProWorkspaceScreenContent(
         allowBusy: Boolean = false
     ): Boolean {
         if (!allowBusy && !canEditDocument()) return false
+        if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null }) &&
             !ProMath.valid(next)) return false
@@ -2163,9 +2165,13 @@ internal fun ProWorkspaceScreenContent(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OutOfMemoryError) {
-            subjectMessage = "There is not enough memory to prepare this photo."
+            if (section == ProSection.SUBJECT && ownsLayerEdit(owner)) {
+                subjectMessage = "There is not enough memory to prepare this photo."
+            }
         } catch (_: Exception) {
-            subjectMessage = "This photo could not be verified. Reopen the original photo to try again."
+            if (section == ProSection.SUBJECT && ownsLayerEdit(owner)) {
+                subjectMessage = "This photo could not be verified. Reopen the original photo to try again."
+            }
         }
     }
     val visibleSubjectFrame = subjectFrame?.takeIf { section == ProSection.SUBJECT && ownsLayerEdit(it.owner) }
@@ -2190,6 +2196,7 @@ internal fun ProWorkspaceScreenContent(
     fun mayEditSubject(layerId: String): Boolean = ownsSubjectControls(layerId) && subjectPreviewReady
 
     fun changeSubjectHints(next: ProSubjectGuidance) {
+        subjectStroke = null
         subjectGuidance = next
         subjectView = ProSubjectPreview.BEFORE
         subjectMessage = null
@@ -2207,14 +2214,15 @@ internal fun ProWorkspaceScreenContent(
         val projection = ProRaster.maskPreviewProjection(frame.owner.layer, width, height)
         val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
         subjectView = ProSubjectPreview.BEFORE
-        subjectStroke = ProSubjectGuideStroke(frame, projection, width, height, subjectHint, listOf(sample))
+        subjectStroke = ProSubjectGuideStroke(frame, current, projection, width, height, subjectHint, listOf(sample))
         return true
     }
 
     fun extendSubjectStroke(point: BrushPoint) {
         val draft = subjectStroke ?: return
         val guide = subjectGuidance ?: return
-        if (!ownsLayerEdit(draft.frame.owner) || draft.frame !== subjectFrame) {
+        if (!ownsLayerEdit(draft.frame.owner) || draft.frame !== subjectFrame ||
+            guide !== draft.startingGuidance || draft.kind != subjectHint) {
             subjectStroke = null
             return
         }
@@ -2230,11 +2238,15 @@ internal fun ProWorkspaceScreenContent(
         val draft = subjectStroke ?: return
         subjectStroke = null
         if (cancel || section != ProSection.SUBJECT || subjectFrame !== draft.frame ||
-            !ownsLayerEdit(draft.frame.owner)) return
-        val added = subjectGuidance?.append(ProSubjectHint(java.util.UUID.randomUUID().toString(),
+            !ownsLayerEdit(draft.frame.owner) || subjectGuidance !== draft.startingGuidance ||
+            draft.kind != subjectHint) return
+        val added = draft.startingGuidance.append(ProSubjectHint(java.util.UUID.randomUUID().toString(),
             draft.kind, draft.points, SUBJECT_GUIDE_RADIUS)) ?: return
         changeSubjectHints(added)
     }
+
+    fun ownsSubjectTask(frame: ProSubjectFrame, token: Any): Boolean =
+        subjectTask === token && subjectFrame === frame && section == ProSection.SUBJECT && ownsLayerEdit(frame.owner)
 
     fun runSubject(layerId: String) {
         val frame = visibleSubjectFrame ?: return
@@ -2250,8 +2262,7 @@ internal fun ProWorkspaceScreenContent(
                     val job = currentCoroutineContext()
                     ProSubjectExtraction.solve(guides, frame.basis, frame.size, frame.pixels) { job.ensureActive() }
                 }
-                if (subjectTask !== token || subjectFrame !== frame || subjectGuidance !== guides ||
-                    section != ProSection.SUBJECT || !ownsLayerEdit(frame.owner)) return@launch
+                if (!ownsSubjectTask(frame, token) || subjectGuidance !== guides) return@launch
                 when (result) {
                     is ProSubjectResult.Extracted -> {
                         subjectResult = ProSubjectMatte(result.mask, guides)
@@ -2264,9 +2275,9 @@ internal fun ProWorkspaceScreenContent(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: OutOfMemoryError) {
-                subjectMessage = "There is not enough memory to preview the cutout."
+                if (ownsSubjectTask(frame, token)) subjectMessage = "There is not enough memory to preview the cutout."
             } catch (_: Exception) {
-                subjectMessage = "The cutout could not be generated. Your guides are still here."
+                if (ownsSubjectTask(frame, token)) subjectMessage = "The cutout could not be generated. Your guides are still here."
             } finally {
                 if (subjectTask === token) {
                     subjectTask = null
@@ -2278,7 +2289,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun applySubject(layerId: String) {
         val frame = visibleSubjectFrame ?: return
-        val matte = subjectResult?.takeIf { it.guidance == subjectGuidance } ?: return
+        val matte = subjectResult?.takeIf { it.guidance == subjectGuidance && it.atNativeResolution } ?: return
         if (!mayEditSubject(layerId) || subjectTask != null || subjectStroke != null) return
         val token = Any()
         subjectTask = token
@@ -2290,8 +2301,7 @@ internal fun ProWorkspaceScreenContent(
                         frame.basis.source) { job.ensureActive() }
                     verified.bitmap.recycle()
                 }
-                if (subjectTask !== token || subjectFrame !== frame || subjectResult !== matte ||
-                    subjectGuidance != matte.guidance || section != ProSection.SUBJECT || !ownsLayerEdit(frame.owner)) {
+                if (!ownsSubjectTask(frame, token) || subjectResult !== matte || subjectGuidance != matte.guidance) {
                     return@launch
                 }
                 val next = withEditedLayer(frame.owner, subjectLayer(frame, matte))
@@ -2306,9 +2316,9 @@ internal fun ProWorkspaceScreenContent(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: OutOfMemoryError) {
-                subjectMessage = "There is not enough memory to apply the cutout."
+                if (ownsSubjectTask(frame, token)) subjectMessage = "There is not enough memory to apply the cutout."
             } catch (_: Exception) {
-                subjectMessage = "The original photo could not be verified. The current layer is unchanged."
+                if (ownsSubjectTask(frame, token)) subjectMessage = "The original photo could not be verified. The current layer is unchanged."
             } finally {
                 if (subjectTask === token) {
                     subjectTask = null
@@ -3498,8 +3508,12 @@ internal fun ProWorkspaceScreenContent(
                                             preview = subjectView,
                                             canRun = subjectPreviewReady && guides.hints.any { it.kind == ProSubjectHintKind.KEEP } &&
                                                 guides.hints.any { it.kind == ProSubjectHintKind.REMOVE },
-                                            canApply = subjectPreviewReady && progress == ProSubjectProgress.READY,
-                                            message = subjectMessage
+                                            canApply = subjectPreviewReady && progress == ProSubjectProgress.READY &&
+                                                result?.atNativeResolution == true,
+                                            message = subjectMessage ?: if (progress == ProSubjectProgress.READY &&
+                                                result?.atNativeResolution == false) {
+                                                "This preview uses a smaller copy of the photo. Use Mask to edit the full-size source."
+                                            } else null
                                         ) else null
                                         ProSubjectPanel(
                                             layer = active,
@@ -3516,12 +3530,14 @@ internal fun ProWorkspaceScreenContent(
                                             },
                                             onHint = { id, kind ->
                                                 if (mayEditSubject(id) && subjectTask == null) {
+                                                    if (kind != subjectHint) subjectStroke = null
                                                     subjectHint = kind
                                                     subjectView = ProSubjectPreview.BEFORE
                                                 }
                                             },
                                             onUndoGuide = { id ->
-                                                if (ownsSubjectControls(id) && subjectTask == null && guides != null) {
+                                                if (ownsSubjectControls(id) && subjectTask == null &&
+                                                    guides != null && subjectGuidance === guides) {
                                                     guides.hints.lastOrNull()?.let { last ->
                                                         guides.remove(last.id)?.let(::changeSubjectHints)
                                                     }

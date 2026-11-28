@@ -181,6 +181,26 @@ class AndroidProSubjectMatteTest {
         assertNull(ProStore.decode(oversized))
     }
 
+    @Test
+    fun reducedSubjectPreviewCannotBecomeANativeMaskMaster() {
+        val original = photo(1, size, ByteArray(size.pixelCount.toInt()) { 100.toByte() })
+        val full = requireNotNull(original.paintedMask)
+        val matte = requireNotNull(full.subject)
+        val small = ProPixelSize(4, 4)
+        val image = ProDocument(layers = listOf(original))
+        val reduced = ProSubjectMatte(ProSubjectMask.restore(matte.mask.basis, small, ByteArray(16)), matte.guidance)
+        assertFalse(reduced.atNativeResolution)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProStore.encode(image.copy(layers = listOf(original.copy(paintedMask = full.copy(subject = reduced)))))
+        }
+
+        val json = JSONObject(ProStore.encode(image))
+        record(json).put("width", 4).put("height", 4)
+            .put("alpha", java.util.Base64.getEncoder().encodeToString(ByteArray(16)))
+        assertNull(ProStore.decode(json.toString()))
+        assertEquals(matte, ProStore.decode(ProStore.encode(image))?.layers?.single()?.paintedMask?.subject)
+    }
+
     private fun render(document: ProDocument): Bitmap =
         ProRaster.renderWithLoader(document, 8, 8, false) { _, _, _ ->
             Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(0x80604020.toInt()) }
