@@ -40,6 +40,16 @@ data class ProCanvasSetup(
     }
 }
 
+/** Editable coverage belongs to one oriented source and one stable layer identity. */
+data class ProPaintedMask(
+    val id: String,
+    val layerId: String,
+    val placementId: String,
+    val source: ProMaskSourceRef,
+    val coverage: ProMaskCoverage = ProMaskCoverage(),
+    val enabled: Boolean = true
+)
+
 data class ProLayer(
     val uri: String,
     val edits: EditDocument = EditDocument(),
@@ -59,7 +69,8 @@ data class ProLayer(
     val effectAmount: Float = .5f,
     val sourceSize: ProPixelSize? = null,
     val sourcePlacement: ProSourcePlacement? = null,
-    val layerId: String? = null
+    val layerId: String? = null,
+    val paintedMask: ProPaintedMask? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -195,12 +206,15 @@ data class ProRect(val left: Float, val top: Float, val right: Float, val bottom
 
 object ProMath {
     const val MAX_LAYERS = 12
+    internal const val MAX_PAINTED_POINTS = 8_192
     internal const val MAX_LINKED_FINISHES = 35
     const val MIN_SOURCE_ASPECT = 1f / 12_000f
     const val MAX_SOURCE_ASPECT = 12_000f
 
     private val layerIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private const val NIL_LAYER_ID = "00000000-0000-0000-0000-000000000000"
+
+    private fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
 
     fun validSourceAspect(ratio: Float): Boolean = ratio in MIN_SOURCE_ASPECT..MAX_SOURCE_ASPECT
     fun valid(document: ProDocument): Boolean =
@@ -213,8 +227,14 @@ object ProMath {
             document.layers.size in 1..MAX_LAYERS &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
-                ids.size == ids.toSet().size && ids.all { it != NIL_LAYER_ID && layerIdPattern.matches(it) }
+                ids.size == ids.toSet().size && ids.all(::validId)
             } &&
+            document.layers.mapNotNull { it.paintedMask?.id }.let { ids ->
+                ids.size == ids.toSet().size && ids.all(::validId)
+            } &&
+            document.layers.sumOf { layer ->
+                layer.paintedMask?.coverage?.strokes?.sumOf { it.points.size } ?: 0
+            } <= MAX_PAINTED_POINTS &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096
@@ -239,6 +259,11 @@ object ProMath {
                     (item.mask == null || ((item.kind == ProLayerKind.IMAGE ||
                         (item.kind == ProLayerKind.ADJUSTMENT && item.mask.anchor == null)) &&
                         ProToolMath.valid(item.mask))) &&
+                    (item.paintedMask?.let { painted ->
+                        item.kind == ProLayerKind.IMAGE && item.mask == null &&
+                            painted.layerId == item.layerId && painted.placementId == item.nativePlacementId &&
+                            painted.source.size == item.sourceSize
+                    } != false) &&
                     item.retouches.size <= ProToolMath.MAX_RETOUCH &&
                     (item.retouches.isEmpty() || item.kind == ProLayerKind.IMAGE) &&
                     item.retouches.all(ProToolMath::valid) &&

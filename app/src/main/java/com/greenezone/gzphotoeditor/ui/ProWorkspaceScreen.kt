@@ -95,6 +95,16 @@ private data class ProLayerEditDraft(
 
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
+private data class ProMaskStrokeDraft(
+    val owner: ProLayerEditOwner,
+    val mask: ProPaintedMask,
+    val brush: ProEditableMaskBrush,
+    val projection: ProPaintedMaskProjection,
+    val width: Int,
+    val height: Int,
+    val points: List<ProMaskPoint>
+)
+
 private data class ProBrushDraft(val id: Long, val layer: Int, val stroke: InkStroke)
 private data class ProBrushFrame(val draftId: Long, val bitmap: Bitmap)
 private data class ProSaveRequest(
@@ -281,6 +291,11 @@ internal fun ProWorkspaceScreenContent(
     var departureStage by remember { mutableStateOf(ProDepartureStage.PROMPT) }
     var retrySave by remember { mutableStateOf<ProSaveRequest?>(null) }
     var layerEditDraft by remember { mutableStateOf<ProLayerEditDraft?>(null) }
+    var maskTarget by remember { mutableStateOf(ProEditableMaskTarget.CONTENT) }
+    var maskView by remember { mutableStateOf(ProEditableMaskView.COMPOSITE) }
+    var maskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
+    var maskPreparation by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
     var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var dragStart by remember { mutableStateOf<ProHistoryEntry?>(null) }
@@ -345,6 +360,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun clearToolDrafts() {
         layerEditDraft = null
+        maskStroke = null
+        maskPreparation = null
+        maskTarget = ProEditableMaskTarget.CONTENT
+        maskView = ProEditableMaskView.COMPOSITE
         preciseTarget = null
         dragStart = null
         selectionBeforeDrag = null
@@ -365,6 +384,10 @@ internal fun ProWorkspaceScreenContent(
             showAdd = false
             showLayerProperties = false
             layerEditDraft = null
+            maskStroke = null
+            maskPreparation = null
+            maskTarget = ProEditableMaskTarget.CONTENT
+            maskView = ProEditableMaskView.COMPOSITE
             preciseTarget = null
             dragStart = null
             selectionBeforeDrag = null
@@ -420,7 +443,7 @@ internal fun ProWorkspaceScreenContent(
         val index = selected
         val layer = document.layers.getOrNull(index) ?: return
         if (layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
-        val renamed = layer.copy(name = layer.name.take(32) + " copy").withNewLayerId()
+        val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null).withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement)
@@ -428,8 +451,20 @@ internal fun ProWorkspaceScreenContent(
             val placement = layer.sourcePlacement?.copy(id = java.util.UUID.randomUUID().toString())
             renamed.copy(sourcePlacement = placement)
         }
-        val layers = document.layers.toMutableList().also { it.add(index + 1, copy) }
-        if (commit(document.copy(layers = layers))) selectLayer(index + 1)
+        val duplicate = layer.paintedMask?.let { mask ->
+            copy.copy(paintedMask = mask.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                layerId = requireNotNull(copy.layerId),
+                placementId = requireNotNull(copy.nativePlacementId)
+            ))
+        } ?: copy
+        val layers = document.layers.toMutableList().also { it.add(index + 1, duplicate) }
+        val next = document.copy(layers = layers)
+        if (layer.paintedMask != null && !ProMath.valid(next)) {
+            notice = "This project cannot hold another copy of the selected layer."
+            return
+        }
+        if (commit(next)) selectLayer(index + 1)
     }
 
     fun deleteSelectedLayer() {
@@ -608,6 +643,7 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         layerEditDraft = null
+        maskStroke = null
         dragStart = null
         activeStroke = null
         brushFrame = null
@@ -617,6 +653,105 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         selectionBeforeDrag = null
         return true
+    }
+
+    fun beginEditableMask(layer: ProLayer) {
+        if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
+            layer.paintedMask != null || layer.kind != ProLayerKind.IMAGE) return
+        val owner = layerEditOwner(layer) ?: return
+        maskPreparation = owner
+        scope.launch {
+            try {
+                val reference = withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1) { job.ensureActive() }
+                    try { opened.source } finally { opened.bitmap.recycle() }
+                }
+                if (maskPreparation !== owner || section != ProSection.MASK || !expanded || !chrome ||
+                    !ownsLayerEdit(owner)) return@launch
+                if (layer.sourceSize != null && layer.sourceSize != reference.size) {
+                    notice = "This source photo changed. Replace the image before creating a mask."
+                    return@launch
+                }
+                val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
+                val bound = if (identified.nativePlacementId == null) {
+                    ProImageGeometry.recordImport(identified, reference.size)
+                } else ProImageGeometry.bind(identified, reference.size)
+                val painted = ProPaintedMask(java.util.UUID.randomUUID().toString(),
+                    requireNotNull(bound.layerId), requireNotNull(bound.nativePlacementId), reference)
+                val next = withEditedLayer(owner, bound.copy(paintedMask = painted))
+                if (ProMath.valid(next) && commit(next)) {
+                    maskTarget = ProEditableMaskTarget.MASK
+                    maskView = ProEditableMaskView.COMPOSITE
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (maskPreparation === owner && ownsLayerEdit(owner)) {
+                    notice = error.message ?: "The photo could not be prepared for masking."
+                }
+            } finally {
+                if (maskPreparation === owner) maskPreparation = null
+            }
+        }
+    }
+
+    fun publishMaskStroke(draft: ProMaskStrokeDraft) {
+        if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
+            maskTarget != ProEditableMaskTarget.MASK) return
+        val stroke = ProMaskStroke(draft.points, draft.brush.radius, draft.brush.coverage, draft.brush.hardness)
+        val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
+        layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
+    }
+
+    fun finishMaskStroke(cancel: Boolean) {
+        val stroke = maskStroke ?: return
+        maskStroke = null
+        val draft = layerEditDraft?.takeIf { it.owner === stroke.owner } ?: return
+        finishLayerEdit(draft, cancel || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK)
+    }
+
+    fun paintedPointCount(document: ProDocument): Int = document.layers.sumOf {
+        it.paintedMask?.coverage?.strokes?.sumOf { stroke -> stroke.points.size } ?: 0
+    }
+
+    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int) {
+        if (maskTarget != ProEditableMaskTarget.MASK || maskStroke != null ||
+            layerEditDraft != null || layer == null || !layer.visible || layer.opacity == 0f) return
+        val mask = layer.paintedMask?.takeIf { it.enabled } ?: return
+        val owner = layerEditOwner(layer) ?: return
+        if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
+            mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
+            paintedPointCount(owner.document) >= ProMath.MAX_PAINTED_POINTS) {
+            notice = "This mask is full. Undo a stroke before painting again."
+            return
+        }
+        val projection = ProRaster.maskPreviewProjection(layer, width, height)
+        val sample = projection.pointAt(point.x * width, point.y * height) ?: return
+        val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample))
+        maskStroke = next
+        publishMaskStroke(next)
+    }
+
+    fun extendMaskStroke(point: BrushPoint) {
+        val draft = maskStroke ?: return
+        if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK) {
+            finishMaskStroke(cancel = true)
+            return
+        }
+        val sample = draft.projection.pointAt(point.x * draft.width, point.y * draft.height) ?: return
+        if (sample == draft.points.last()) return
+        val points = draft.points + sample
+        val used = draft.mask.coverage.strokes.sumOf { it.points.size }
+        if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE || used + points.size > ProMaskCoverage.MAX_POINTS ||
+            paintedPointCount(draft.owner.document) + points.size > ProMath.MAX_PAINTED_POINTS) {
+            finishMaskStroke(cancel = true)
+            notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
+            return
+        }
+        val next = draft.copy(points = points)
+        maskStroke = next
+        publishMaskStroke(next)
     }
 
     fun openLayerCreation() {
@@ -1534,15 +1669,22 @@ internal fun ProWorkspaceScreenContent(
     val artboardSize = remember(document.canvasAspectRatio, previewEdge, maxPreviewPixels) {
         ProMath.dimensions(document, previewEdge, maxPreviewPixels)
     }
+    val maskInspection = active?.paintedMask?.takeIf {
+        section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK &&
+            maskView != ProEditableMaskView.COMPOSITE
+    }?.let { ProRaster.MaskInspection(it.layerId, overlay = maskView == ProEditableMaskView.OVERLAY) }
     fun reportMissingSource(missing: ProRaster.MissingLayer) {
         // A failed layer must not inherit another layer's selection or pending tool.
         clearToolDrafts()
         preview = null
-        notice = "Source for image layer " + (missing.position + 1) + " is unavailable."
+        notice = if (missing.cause is ProMaskSource.Changed) {
+            "This photo source changed. The editable mask has been kept."
+        } else "Source for image layer " + (missing.position + 1) + " is unavailable."
     }
-    LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput, visibleLayerEdit) {
+    LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
+        visibleLayerEdit, maskInspection) {
         val draft = visibleLayerEdit
-        if (pristine && !showingFinishedOutput && draft == null) {
+        if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
             layerEditFrame = null
             rendering = false
@@ -1557,7 +1699,8 @@ internal fun ProWorkspaceScreenContent(
                 val rendered = if (showingFinishedOutput) {
                     ProRaster.renderOutput(context, document, ProPixelSize(w, h), preview = true) { job.ensureActive() }
                 } else {
-                    ProRaster.render(resolver, renderDocument, w, h, true) { job.ensureActive() }
+                    ProRaster.renderBoundSources(context, renderDocument, w, h,
+                        preview = true, inspection = maskInspection) { job.ensureActive() }
                 }
                 try { job.ensureActive(); rendered }
                 catch (cancelled: CancellationException) {
@@ -1591,7 +1734,7 @@ internal fun ProWorkspaceScreenContent(
     LaunchedEffect(document, brushLayer, brushSizePixels, resolver, resetGeneration) {
         if (brushLayer == null) return@LaunchedEffect
         val (width, height) = brushSizePixels
-        val renderer = ProRaster.BrushPreview(resolver, document, brushLayer, width, height)
+        val renderer = ProRaster.BrushPreview(resolver, document, brushLayer, width, height, context)
         fun ownsDraft(draft: ProBrushDraft): Boolean =
             activeStroke?.id == draft.id && draft.layer == brushLayer && selected == brushLayer &&
                 section == ProSection.PAINT && latestDocument == document
@@ -1729,7 +1872,8 @@ internal fun ProWorkspaceScreenContent(
                                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
                         } else {
                             val draftFrame = layerEditFrame?.takeIf { it.draft === visibleLayerEdit }
-                            val bitmap = draftFrame?.bitmap ?: if (pristine && !showingFinishedOutput) null else preview
+                            val bitmap = draftFrame?.bitmap ?: if (pristine && !showingFinishedOutput &&
+                                maskInspection == null) null else preview
                             val live = brushFrame?.takeIf {
                                 it.draftId == activeStroke?.id && selected == brushLayer &&
                                     dragStart?.document == document
@@ -1776,7 +1920,11 @@ internal fun ProWorkspaceScreenContent(
                                             } else notice = "This image already has 80 retouch marks."
                                         }
                                     },
-                                    dragStart = { point ->
+                                    dragStart = start@{ point ->
+                                        if (section == ProSection.MASK) {
+                                            beginMaskStroke(active, point, canvasW, canvasH)
+                                            return@start
+                                        }
                                         dragStart = historyEntry(latestDocument)
                                         if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                             active.visible && active.opacity > 0f) {
@@ -1798,7 +1946,11 @@ internal fun ProWorkspaceScreenContent(
                                             else ProToolMath.rectangle(point, point, selectionKind)
                                         }
                                     },
-                                    drag = { start, point ->
+                                    drag = drag@{ start, point ->
+                                        if (section == ProSection.MASK) {
+                                            extendMaskStroke(point)
+                                            return@drag
+                                        }
                                         val before = dragStart?.document
                                         val item = before?.layers?.getOrNull(selected)
                                         if (before != null && before === latestDocument && item != null) when (section) {
@@ -1819,7 +1971,11 @@ internal fun ProWorkspaceScreenContent(
                                             else -> Unit
                                         }
                                     },
-                                    dragEnd = { cancel ->
+                                    dragEnd = end@{ cancel ->
+                                        if (section == ProSection.MASK) {
+                                            finishMaskStroke(cancel)
+                                            return@end
+                                        }
                                         val before = dragStart
                                         if (cancel || before?.document !== latestDocument) {
                                             if (selectionStart != null) {
@@ -1843,7 +1999,16 @@ internal fun ProWorkspaceScreenContent(
                                         selectionBeforeDrag = null
                                     },
                                     changeView = { viewport = it },
-                                    beginObject = ::beginObjectEdit
+                                    beginObject = ::beginObjectEdit,
+                                    tapTool = { point ->
+                                        val paintsMask = section == ProSection.MASK &&
+                                            maskTarget == ProEditableMaskTarget.MASK
+                                        if (paintsMask) {
+                                            beginMaskStroke(active, point, canvasW, canvasH)
+                                            finishMaskStroke(cancel = false)
+                                        }
+                                        paintsMask
+                                    }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer)
                         }
@@ -2202,7 +2367,9 @@ internal fun ProWorkspaceScreenContent(
                                         onApply = {
                                             val selection = draftSelection
                                             val owner = layerEditOwner(active)
-                                            if (ownsActiveDeck() && selection != null && owner != null &&
+                                            if (active.paintedMask != null && ownsActiveDeck()) {
+                                                notice = "This layer has an editable mask. Select Mask to paint it."
+                                            } else if (ownsActiveDeck() && selection != null && owner != null &&
                                                 ProToolMath.valid(selection) &&
                                                 active.visible && active.opacity > 0f &&
                                                 (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT) &&
@@ -2218,7 +2385,45 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onDiscard = { if (ownsActiveDeck()) draftSelection = null }
                                     )
-                                    ProSection.MASK -> ProAnalyticMaskPanel(
+                                    ProSection.MASK -> if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
+                                        ProEditableMaskPanel(
+                                            layer = active, target = maskTarget, view = maskView, brush = maskBrush,
+                                            enabled = available,
+                                            creationUnavailable = when {
+                                                maskPreparation != null -> "Verifying the source photo…"
+                                                !active.visible || active.opacity <= 0f -> "Show the image layer to create a mask."
+                                                else -> null
+                                            },
+                                            onTarget = { target ->
+                                                if (ownsDocumentDeck()) {
+                                                    cancelGesture()
+                                                    maskTarget = target
+                                                    if (target == ProEditableMaskTarget.CONTENT) {
+                                                        maskView = ProEditableMaskView.COMPOSITE
+                                                    }
+                                                }
+                                            },
+                                            onView = { view -> if (ownsDocumentDeck()) maskView = view },
+                                            onBrush = { brush ->
+                                                if (ownsDocumentDeck()) {
+                                                    if (maskStroke != null) finishMaskStroke(cancel = true)
+                                                    maskBrush = brush
+                                                }
+                                            },
+                                            onCreate = { beginEditableMask(active) },
+                                            onSetMaskEnabled = { enabled ->
+                                                if (ownsDocumentDeck()) {
+                                                    cancelGesture()
+                                                    changeLayer { layer ->
+                                                        layer.copy(paintedMask = layer.paintedMask?.copy(enabled = enabled))
+                                                    }
+                                                }
+                                            },
+                                            paintingUnavailable = if (!active.visible || active.opacity <= 0f) {
+                                                "Show the image layer to paint its mask."
+                                            } else null
+                                        )
+                                    } else ProAnalyticMaskPanel(
                                         layer = panelLayer ?: active,
                                         enabled = available,
                                         onOpenSelect = { if (ownsActiveDeck()) selectTool(ProSection.SELECT) },

@@ -23,6 +23,8 @@ object ProStore {
     private const val EXTENDED_ASPECT_VERSION = 6
     private const val PIXEL_GEOMETRY_VERSION = 7
     private const val LAYER_ID_VERSION = 8
+    private const val PAINTED_MASK_VERSION = 9
+    private const val PAINTED_MASK = "paintedMask"
     private const val LAYER_ID = "layerId"
     private const val LEGACY_ASPECT_MIN = .1f
     private const val LEGACY_ASPECT_MAX = 10f
@@ -56,6 +58,83 @@ object ProStore {
 
     private fun JSONObject.pixelSize(key: String): ProPixelSize? = optJSONObject(key)?.let {
         ProPixelSize(it.getInt("width"), it.getInt("height"))
+    }
+
+    private fun ProPaintedMask.toJson(): JSONObject = JSONObject()
+        .put("id", id).put("layer", layerId).put("placement", placementId).put("enabled", enabled)
+        .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
+        .put("strokes", JSONArray().also { strokes ->
+            coverage.strokes.forEach { stroke ->
+                strokes.put(JSONObject().put("radius", stroke.radius.toDouble()).put("target", stroke.target)
+                    .put("hardness", stroke.hardness.toDouble()).put("points", JSONArray().also { points ->
+                        stroke.points.forEach { point ->
+                            points.put(JSONArray().put(point.x.toDouble()).put(point.y.toDouble()))
+                        }
+                    }))
+            }
+        })
+
+    private fun exactInteger(value: Any, allowed: LongRange): Long {
+        val number = value as Number
+        val integer = number.toLong()
+        require(integer in allowed && number.toDouble() == integer.toDouble())
+        return integer
+    }
+
+    private fun unitFraction(value: Any): Float {
+        val number = (value as Number).toDouble()
+        require(number in 0.0..1.0)
+        return number.toFloat()
+    }
+
+    private fun JSONObject.readPaintedSourceSize(): ProPixelSize {
+        val allowed = 1L..Int.MAX_VALUE.toLong()
+        return ProPixelSize(
+            exactInteger(get("width"), allowed).toInt(),
+            exactInteger(get("height"), allowed).toInt()
+        )
+    }
+
+    /** Reserve native record limits before creating any typed stroke or point lists. */
+    private fun validatePaintedMaskBudgets(layers: JSONArray) {
+        var documentPoints = 0
+        for (index in 0 until layers.length()) {
+            val layer = layers.getJSONObject(index)
+            if (!layer.has(PAINTED_MASK)) continue
+            val strokes = layer.getJSONObject(PAINTED_MASK).getJSONArray("strokes")
+            require(strokes.length() <= ProMaskCoverage.MAX_STROKES)
+            var maskPoints = 0
+            for (stroke in 0 until strokes.length()) {
+                val count = strokes.getJSONObject(stroke).getJSONArray("points").length()
+                require(count in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
+                maskPoints += count
+                documentPoints += count
+                require(maskPoints <= ProMaskCoverage.MAX_POINTS && documentPoints <= ProMath.MAX_PAINTED_POINTS)
+            }
+        }
+    }
+
+    private fun JSONObject.readPaintedMask(): ProPaintedMask {
+        val encodedSource = getJSONObject("source")
+        val source = ProMaskSourceRef(
+            encodedSource.get("sha256") as String,
+            exactInteger(encodedSource.get("bytes"), 1L..ProMaskSource.MAX_BYTES),
+            encodedSource.readPaintedSourceSize()
+        )
+        val encodedStrokes = getJSONArray("strokes")
+        val strokes = List(encodedStrokes.length()) { index ->
+            val stroke = encodedStrokes.getJSONObject(index)
+            val encodedPoints = stroke.getJSONArray("points")
+            val points = List(encodedPoints.length()) { i ->
+                val point = encodedPoints.getJSONArray(i)
+                require(point.length() == 2)
+                ProMaskPoint(unitFraction(point.get(0)), unitFraction(point.get(1)))
+            }
+            ProMaskStroke(points, unitFraction(stroke.get("radius")),
+                exactInteger(stroke.get("target"), 0L..255L).toInt(), unitFraction(stroke.get("hardness")))
+        }
+        return ProPaintedMask(get("id") as String, get("layer") as String, get("placement") as String,
+            source, ProMaskCoverage(strokes), get("enabled") as Boolean)
     }
 
     fun encode(document: ProDocument): String {
@@ -101,6 +180,7 @@ object ProStore {
                     }
                     put("mask", obj)
                 }
+                layer.paintedMask?.let { put(PAINTED_MASK, it.toJson()) }
                 put("retouches", JSONArray().apply {
                     layer.retouches.forEach { mark ->
                         put(JSONObject().apply {
@@ -134,6 +214,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask != null } -> PAINTED_MASK_VERSION
                 document.layers.any { it.layerId != null } -> LAYER_ID_VERSION
                 pixelGeometry -> PIXEL_GEOMETRY_VERSION
                 extendedAspect -> EXTENDED_ASPECT_VERSION
@@ -169,9 +250,10 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LAYER_ID_VERSION) return null
+            if (version !in 1..PAINTED_MASK_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
+            if (version == PAINTED_MASK_VERSION) validatePaintedMaskBudgets(array)
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
                 val raw = o.optDouble(key, default).toFloat()
                 if (!raw.isFinite() || raw < lo || raw > hi) throw IllegalArgumentException(key)
@@ -232,6 +314,10 @@ object ProStore {
                         strength = unit(item, "strength", .85, .1f, 1f)
                     ).takeIf(ProToolMath::valid) ?: return null
                 }
+                val paintedMask = if (o.has(PAINTED_MASK)) {
+                    if (version != PAINTED_MASK_VERSION) return null
+                    o.getJSONObject(PAINTED_MASK).readPaintedMask()
+                } else null
                 ProLayer(
                     uri = uri, edits = edits, name = o.optString("name", "").take(42),
                     x = unit(o, "x", .5, 0f, 1f), y = unit(o, "y", .5, 0f, 1f),
@@ -245,17 +331,23 @@ object ProStore {
                     mask = mask, retouches = retouches,
                     effect = value(o.optString("effect", ""), ProPixelEffect.NONE),
                     effectAmount = unit(o, "effectAmount", .5, 0f, 1f),
-                    sourceSize = if (version >= PIXEL_GEOMETRY_VERSION) o.pixelSize("sourceSize") else null,
+                    sourceSize = when {
+                        paintedMask != null -> o.getJSONObject("sourceSize").readPaintedSourceSize()
+                        version >= PIXEL_GEOMETRY_VERSION -> o.pixelSize("sourceSize")
+                        else -> null
+                    },
                     sourcePlacement = o.optJSONObject("sourcePlacement")?.let {
                         ProSourcePlacement(it.getString("id"), it.getDouble("x").toFloat(),
                             it.getDouble("y").toFloat(), it.getDouble("scale").toFloat())
                     },
                     layerId = if (version >= LAYER_ID_VERSION && o.has(LAYER_ID)) {
                         o.get(LAYER_ID) as? String ?: return null
-                    } else null
+                    } else null,
+                    paintedMask = paintedMask
                 )
             }
             if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
+            if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             val sourceAspectRatio = if (version >= EXTENDED_ASPECT_VERSION && obj.has("sourceAspectRatio")) {
                 unit(obj, "sourceAspectRatio", Double.NaN, ProMath.MIN_SOURCE_ASPECT, ProMath.MAX_SOURCE_ASPECT)
             } else null

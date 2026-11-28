@@ -1,0 +1,296 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.util.Collections
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/** A point in the original image after its decoder orientation, before recipe edits. */
+data class ProMaskPoint(val x: Float, val y: Float) {
+    init {
+        require(x in 0f..1f && y in 0f..1f)
+    }
+}
+
+/** Radius is a fraction of the source's shorter edge, including for nonsquare images. */
+class ProMaskStroke(
+    points: List<ProMaskPoint>,
+    val radius: Float,
+    val target: Int,
+    val hardness: Float = 1f
+) {
+    init {
+        require(points.size in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
+        require(radius > 0f && radius <= 1f)
+        require(target in 0..255 && hardness in 0f..1f)
+    }
+
+    val points: List<ProMaskPoint> = Collections.unmodifiableList(ArrayList(points))
+
+    override fun equals(other: Any?): Boolean =
+        other is ProMaskStroke && points == other.points && target == other.target &&
+            radius.toBits() == other.radius.toBits() && hardness.toBits() == other.hardness.toBits()
+
+    override fun hashCode(): Int {
+        var result = points.hashCode()
+        result = 31 * result + radius.hashCode()
+        result = 31 * result + target
+        return 31 * result + hardness.hashCode()
+    }
+}
+
+/** A replay recipe. An empty recipe preserves neutral, fully revealing coverage. */
+class ProMaskCoverage(strokes: List<ProMaskStroke> = emptyList()) {
+    init {
+        require(strokes.size <= MAX_STROKES && strokes.sumOf { it.points.size } <= MAX_POINTS)
+    }
+
+    val strokes: List<ProMaskStroke> = Collections.unmodifiableList(ArrayList(strokes))
+
+    internal fun sampler(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        checkActive: () -> Unit = {}
+    ): ProMaskCoverageSampler = ProMaskCoverageSampler(strokes, sourceWidth, sourceHeight, checkActive)
+
+    override fun equals(other: Any?): Boolean = other is ProMaskCoverage && strokes == other.strokes
+    override fun hashCode(): Int = strokes.hashCode()
+
+    companion object {
+        const val MAX_STROKES = 64
+        const val MAX_POINTS_PER_STROKE = 512
+        const val MAX_POINTS = 4096
+    }
+}
+
+/**
+ * A bounded block of output pixel centers mapped into normalized original source coordinates.
+ * firstX and firstY locate canvas pixel (0, 0) when tiles share an origin. A standalone block
+ * can use its own first center and omit the offsets.
+ */
+internal data class ProMaskRegion(
+    val width: Int,
+    val height: Int,
+    val firstX: Double,
+    val firstY: Double,
+    val columnX: Double,
+    val columnY: Double,
+    val rowX: Double,
+    val rowY: Double,
+    val columnOffset: Int = 0,
+    val rowOffset: Int = 0
+) {
+    init {
+        require(width > 0 && height > 0 && width.toLong() * height <= MAX_PIXELS)
+        require(columnOffset <= Int.MAX_VALUE - (width - 1) &&
+            rowOffset <= Int.MAX_VALUE - (height - 1))
+        require(firstX.isFinite() && firstY.isFinite() && columnX.isFinite() &&
+            columnY.isFinite() && rowX.isFinite() && rowY.isFinite())
+        val determinant = columnX * rowY - columnY * rowX
+        require(determinant.isFinite() && determinant != 0.0)
+    }
+
+    val size: Int get() = width * height
+
+    companion object {
+        const val MAX_PIXELS = 16_384
+    }
+}
+
+/** One sampler per source and render worker. Its bounded scratch is reused across regions. */
+internal class ProMaskCoverageSampler(
+    strokes: List<ProMaskStroke>,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    checkActive: () -> Unit
+) {
+    init {
+        require(sourceWidth > 0 && sourceHeight > 0)
+    }
+
+    private val shortEdge = minOf(sourceWidth, sourceHeight).toDouble()
+    private val scaleX = sourceWidth / shortEdge
+    private val scaleY = sourceHeight / shortEdge
+    private val strokes = strokes.map {
+        checkActive()
+        PreparedStroke(it, scaleX, scaleY)
+    }
+    private var nearest = DoubleArray(0)
+
+    /** Writes straight grayscale coverage with a neutral 255 base. Extra buffer space is untouched. */
+    fun write(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit = {}) {
+        require(output.size >= region.size)
+        checkActive()
+        output.fill(255, toIndex = region.size)
+        rasterize(region, output, checkActive)
+    }
+
+    /** Blends onto a caller-supplied straight grayscale base, without changing the recipe. */
+    fun apply(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit = {}) {
+        require(output.size >= region.size)
+        checkActive()
+        require((0 until region.size).all { output[it] in 0..255 })
+        rasterize(region, output, checkActive)
+    }
+
+    private fun rasterize(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit) {
+        if (strokes.isEmpty()) return
+        val geometry = PhysicalRegion(region, scaleX, scaleY)
+        if (nearest.size < region.size) nearest = DoubleArray(region.size)
+        for (stroke in strokes) {
+            checkActive()
+            val area = geometry.clip(stroke.bounds) ?: continue
+            // One nearest distance per pixel for the entire stroke. Sample and
+            // segment overlaps cannot build up the target value within a gesture.
+            nearest.fill(Double.POSITIVE_INFINITY, toIndex = region.size)
+            for (segment in stroke.segments) {
+                checkActive()
+                val support = geometry.clip(segment.bounds) ?: continue
+                for (row in support.top..support.bottom) {
+                    checkActive()
+                    val rowStart = row * region.width
+                    for (column in support.left..support.right) {
+                        val index = rowStart + column
+                        if (output[index] == stroke.target || nearest[index] <= stroke.innerSquared) continue
+                        val distance = segment.distanceSquared(geometry.x(column, row), geometry.y(column, row))
+                        if (distance <= stroke.radiusSquared && distance < nearest[index]) nearest[index] = distance
+                    }
+                }
+            }
+            for (row in area.top..area.bottom) {
+                checkActive()
+                val rowStart = row * region.width
+                for (column in area.left..area.right) {
+                    val index = rowStart + column
+                    val influence = stroke.influence(nearest[index])
+                    if (influence > 0.0) {
+                        val prior = output[index]
+                        output[index] = (prior + (stroke.target - prior) * influence).roundToInt()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class MaskBounds(val left: Double, val top: Double, val right: Double, val bottom: Double) {
+    fun intersects(other: MaskBounds): Boolean =
+        left <= other.right && right >= other.left && top <= other.bottom && bottom >= other.top
+}
+
+private data class RegionBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, scaleY: Double) {
+    private val originX = region.firstX * scaleX
+    private val originY = region.firstY * scaleY
+    private val columnX = region.columnX * scaleX
+    private val columnY = region.columnY * scaleY
+    private val rowX = region.rowX * scaleX
+    private val rowY = region.rowY * scaleY
+    private val determinant = columnX * rowY - columnY * rowX
+    private val lastColumn = region.width - 1
+    private val lastRow = region.height - 1
+
+    // Use the same integer canvas coordinates and operation order for a pixel in every tile.
+    fun x(column: Int, row: Int): Double =
+        originX + ((region.columnOffset + column) * columnX + (region.rowOffset + row) * rowX)
+
+    fun y(column: Int, row: Int): Double =
+        originY + ((region.columnOffset + column) * columnY + (region.rowOffset + row) * rowY)
+
+    private val bounds = MaskBounds(
+        minOf(x(0, 0), x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
+        minOf(y(0, 0), y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow)),
+        maxOf(x(0, 0), x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
+        maxOf(y(0, 0), y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow))
+    )
+
+    init {
+        require(determinant.isFinite() && determinant != 0.0 && (1.0 / determinant).isFinite())
+        require(bounds.left.isFinite() && bounds.top.isFinite() &&
+            bounds.right.isFinite() && bounds.bottom.isFinite())
+    }
+
+    private fun column(x: Double, y: Double): Double =
+        ((x - originX) * rowY - (y - originY) * rowX) / determinant - region.columnOffset
+
+    private fun row(x: Double, y: Double): Double =
+        (columnX * (y - originY) - columnY * (x - originX)) / determinant - region.rowOffset
+
+    fun clip(support: MaskBounds): RegionBounds? {
+        if (!support.intersects(bounds)) return null
+        // Conservatively round outward. The actual capsule test filters all
+        // excess pixels, including those added by projecting a rotated extent.
+        val left = floor(minOf(
+            column(support.left, support.top), column(support.left, support.bottom),
+            column(support.right, support.top), column(support.right, support.bottom)
+        )).toInt().coerceIn(0, lastColumn)
+        val right = ceil(maxOf(
+            column(support.left, support.top), column(support.left, support.bottom),
+            column(support.right, support.top), column(support.right, support.bottom)
+        )).toInt().coerceIn(0, lastColumn)
+        val top = floor(minOf(
+            row(support.left, support.top), row(support.left, support.bottom),
+            row(support.right, support.top), row(support.right, support.bottom)
+        )).toInt().coerceIn(0, lastRow)
+        val bottom = ceil(maxOf(
+            row(support.left, support.top), row(support.left, support.bottom),
+            row(support.right, support.top), row(support.right, support.bottom)
+        )).toInt().coerceIn(0, lastRow)
+        return RegionBounds(left, top, right, bottom)
+    }
+}
+
+private class PreparedStroke(stroke: ProMaskStroke, scaleX: Double, scaleY: Double) {
+    private val radius = stroke.radius.toDouble()
+    private val inner = radius * stroke.hardness
+    val innerSquared = inner * inner
+    val radiusSquared = radius * radius
+    val target = stroke.target
+
+    val bounds = MaskBounds(
+        stroke.points.minOf { it.x } * scaleX - radius,
+        stroke.points.minOf { it.y } * scaleY - radius,
+        stroke.points.maxOf { it.x } * scaleX + radius,
+        stroke.points.maxOf { it.y } * scaleY + radius
+    )
+
+    val segments = List(maxOf(1, stroke.points.lastIndex)) { index ->
+        val start = stroke.points[index]
+        val end = stroke.points[minOf(stroke.points.lastIndex, index + 1)]
+        MaskSegment(start.x * scaleX, start.y * scaleY, end.x * scaleX, end.y * scaleY, radius)
+    }
+
+    fun influence(distanceSquared: Double): Double = when {
+        distanceSquared <= innerSquared -> 1.0
+        distanceSquared >= radiusSquared -> 0.0
+        else -> (radius - sqrt(distanceSquared)) / (radius - inner)
+    }
+}
+
+private class MaskSegment(
+    private val startX: Double,
+    private val startY: Double,
+    endX: Double,
+    endY: Double,
+    radius: Double
+) {
+    private val dx = endX - startX
+    private val dy = endY - startY
+    private val lengthSquared = dx * dx + dy * dy
+    val bounds = MaskBounds(
+        minOf(startX, endX) - radius, minOf(startY, endY) - radius,
+        maxOf(startX, endX) + radius, maxOf(startY, endY) + radius
+    )
+
+    fun distanceSquared(x: Double, y: Double): Double {
+        val relativeX = x - startX
+        val relativeY = y - startY
+        val along = if (lengthSquared == 0.0) 0.0
+            else ((relativeX * dx + relativeY * dy) / lengthSquared).coerceIn(0.0, 1.0)
+        val deltaX = relativeX - along * dx
+        val deltaY = relativeY - along * dy
+        return deltaX * deltaX + deltaY * deltaY
+    }
+}
