@@ -14,6 +14,9 @@ import android.content.res.Configuration
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -41,6 +44,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.GifDocument
@@ -58,6 +63,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -298,7 +304,10 @@ class AndroidPro01SharedAnchorsTest {
             val restore = if (previousOrientation == Configuration.ORIENTATION_LANDSCAPE)
                 ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             rotate(restore, previousOrientation)
-            rule.runOnIdle { rule.activity.requestedOrientation = previous }
+            check(readResumedHost {
+                it.requestedOrientation = previous
+                true
+            } == true) { "No resumed host to restore the original orientation request." }
         }
     }
 
@@ -458,28 +467,64 @@ class AndroidPro01SharedAnchorsTest {
     }
 
     private fun rotate(request: Int, expected: Int) {
-        rule.runOnIdle { rule.activity.requestedOrientation = request }
-        rule.waitUntil(15_000) {
-            rule.runOnIdle {
-                val activity = rule.activity
-                val decor = activity.window.decorView
-                activity.resources.configuration.orientation == expected && decor.isLaidOut && !decor.isLayoutRequested &&
-                    ViewCompat.getRootWindowInsets(decor) != null &&
-                    (if (expected == Configuration.ORIENTATION_LANDSCAPE) decor.width > decor.height
-                    else decor.height >= decor.width)
-            }
+        check(readResumedHost {
+            it.requestedOrientation = request
+            true
+        } == true) { "No resumed host to rotate." }
+        awaitHostWindow(15_000, "requested orientation and stable layout") { activity ->
+            val decor = activity.window.decorView
+            activity.resources.configuration.orientation == expected && decor.isLaidOut && !decor.isLayoutRequested &&
+                ViewCompat.getRootWindowInsets(decor) != null &&
+                (if (expected == Configuration.ORIENTATION_LANDSCAPE) decor.width > decor.height
+                else decor.height >= decor.width)
         }
-        rule.runOnIdle {
-            val window = rule.activity.window
+        check(readResumedHost { activity ->
+            val window = activity.window
             WindowCompat.setDecorFitsSystemWindows(window, false)
             WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.statusBars())
             ViewCompat.requestApplyInsets(window.decorView)
+            true
+        } == true) { "No resumed host for the inset setup." }
+        awaitHostWindow(5_000, "stable layout and applied insets") { activity ->
+            val decor = activity.window.decorView
+            decor.isLaidOut && !decor.isLayoutRequested && ViewCompat.getRootWindowInsets(decor) != null
         }
-        rule.waitUntil(5_000) {
-            rule.runOnIdle {
-                val decor = rule.activity.window.decorView
-                decor.isLaidOut && !decor.isLayoutRequested && ViewCompat.getRootWindowInsets(decor) != null
-            }
+    }
+
+    // Activity replacement can leave Compose's idling resource attached to an old
+    // window. Query the current resumed Android host without waiting on that resource.
+    private fun <T> readResumedHost(
+        timeoutMs: Long = 2_000L,
+        query: (ComponentActivity) -> T
+    ): T? {
+        val handler = Handler(Looper.getMainLooper())
+        val complete = CountDownLatch(1)
+        val outcome = AtomicReference<Result<T?>?>()
+        val task = Runnable {
+            try {
+                outcome.set(runCatching {
+                    ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<ComponentActivity>()
+                        .firstOrNull { it.javaClass == ComponentActivity::class.java && !it.isFinishing }
+                        ?.let(query)
+                })
+            } finally { complete.countDown() }
+        }
+        check(handler.post(task)) { "The host main looper did not accept an orientation query." }
+        if (!complete.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            handler.removeCallbacks(task)
+            throw AssertionError("The host main looper did not answer the orientation query.")
+        }
+        return requireNotNull(outcome.get()).getOrThrow()
+    }
+
+    private fun awaitHostWindow(timeoutMs: Long, condition: String, query: (ComponentActivity) -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0L) throw AssertionError("Timed out waiting for $condition.")
+            if (readResumedHost(minOf(2_000L, remaining), query) == true) return
+            Thread.sleep(minOf(40L, remaining))
         }
     }
 
