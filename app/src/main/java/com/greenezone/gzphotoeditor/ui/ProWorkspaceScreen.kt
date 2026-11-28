@@ -404,11 +404,14 @@ internal fun ProWorkspaceScreenContent(
         val index = selected
         val layer = document.layers.getOrNull(index) ?: return
         if (layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
-        val renamed = layer.copy(name = layer.name.take(32) + " copy")
+        val renamed = layer.copy(name = layer.name.take(32) + " copy").withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement)
-        } else renamed
+        } else {
+            val placement = layer.sourcePlacement?.copy(id = java.util.UUID.randomUUID().toString())
+            renamed.copy(sourcePlacement = placement)
+        }
         val layers = document.layers.toMutableList().also { it.add(index + 1, copy) }
         if (commit(document.copy(layers = layers))) selectLayer(index + 1)
     }
@@ -535,7 +538,7 @@ internal fun ProWorkspaceScreenContent(
             EditDocument(creative = CreativeDocument(
                 shapes = listOf(ShapeOverlay(kind = ShapeKind.RECTANGLE, color = 0xFF111111.toInt()))))
         } else EditDocument()
-        addLayer(ProLayer(uri = "", kind = kind, edits = edits, name = label))
+        addLayer(ProLayer(uri = "", kind = kind, edits = edits, name = label).withNewLayerId())
         showAdd = false
     }
 
@@ -1076,7 +1079,7 @@ internal fun ProWorkspaceScreenContent(
                             } catch (_: SecurityException) {}
                             ProImageGeometry.recordImport(ProLayer(
                                 uri = uri.toString(), name = "Image " + (document.layers.size + index + 1)
-                            ), ProImageGeometry.sourceSize(resolver, uri))
+                            ).withNewLayerId(), ProImageGeometry.sourceSize(resolver, uri))
                         }
                     }
                     if (!owns(owner.first) || latestDocument != owner.second) {
@@ -1140,16 +1143,15 @@ internal fun ProWorkspaceScreenContent(
                             val (retained, _) = resolved(request)
                             when (val action = request.destination) {
                                 is ProDestination.ReplaceImage -> {
-                                    val same = retained.layers.indexOfFirst { it === action.layer }
-                                    val candidates = retained.layers.withIndex().filter {
-                                        it.value.uri == action.layer.uri && it.value.name == action.layer.name &&
-                                            it.value.kind == action.layer.kind
-                                    }
+                                    val targetId = action.layer.layerId
+                                    val placementId = action.layer.nativePlacementId
                                     val index = when {
-                                        retained == request.document -> action.index
-                                        same >= 0 -> same
-                                        candidates.size == 1 -> candidates.single().index
-                                        else -> -1
+                                        targetId != null -> retained.indexOfLayerId(targetId)
+                                        retained === request.document -> action.index
+                                        else -> retained.layers.withIndex().singleOrNull { candidate ->
+                                            candidate.value === action.layer ||
+                                                (placementId != null && candidate.value.nativePlacementId == placementId)
+                                        }?.index ?: -1
                                     }
                                     require(index in retained.layers.indices &&
                                         retained.layers[index].kind == ProLayerKind.IMAGE) {
@@ -1163,7 +1165,7 @@ internal fun ProWorkspaceScreenContent(
                                 }
                                 ProDestination.OpenPhoto -> {
                                     val layer = ProImageGeometry.recordImport(
-                                        ProLayer(uri.toString(), name = "Original photo"), size)
+                                        ProLayer(uri.toString(), name = "Original photo").withNewLayerId(), size)
                                     val opened = ProDocument(layers = listOf(layer), background = ProBackground.TRANSPARENT,
                                         sourceAspectRatio = size.aspect, canvasSize = size)
                                     opened.copy(sourceCanvasSetup = ProCanvasSetup.from(opened)) to 0

@@ -1,9 +1,14 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentValues
 import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +79,155 @@ class AndroidProAtomicStoreTest {
     private fun projectFile(root: File, name: String): File {
         val id = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
         return File(root, "gz_pro_projects/$id.gzpro")
+    }
+
+    @Test fun legacyCanonicalWriterBytesAndAmbiguousShapeSelectionSurvive() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        for (version in 5..7) {
+            val expected = assets.open("pro02-legacy/prostore-v$version.json").use { it.readBytes() }
+            val text = expected.toString(Charsets.UTF_8)
+            assertEquals(version, JSONObject(text).getInt("version"))
+            val recovered = requireNotNull(ProStore.decode(text))
+            assertTrue(recovered.layers.all { it.layerId == null })
+            assertArrayEquals(expected, ProStore.encode(recovered).toByteArray(Charsets.UTF_8))
+            when (version) {
+                5 -> {
+                    val reopened = requireNotNull(ProStore.decode(text))
+                    assertEquals(recovered.layers[0], recovered.layers[1])
+                    assertNotSame(recovered.layers[0], recovered.layers[1])
+                    assertEquals(1, ProHistoryEntry(recovered, selectedLayer = 1)
+                        .selectionAfter(ProHistoryEntry(reopened, selectedLayer = 1)))
+                }
+                6 -> {
+                    assertEquals(12f, requireNotNull(recovered.sourceAspectRatio), 0f)
+                    assertNull(recovered.canvasSize)
+                    assertNull(recovered.layers.single().sourceSize)
+                }
+                7 -> {
+                    assertEquals(ProPixelSize(320, 240), recovered.canvasSize)
+                    assertEquals(ProPixelSize(320, 240), recovered.layers.single().sourceSize)
+                    assertEquals("golden-v7-placement", recovered.layers.single().nativePlacementId)
+                }
+            }
+        }
+    }
+
+    @Test fun identifiedAndLegacyLayersKeepTheirExactIdentityThroughNamedSave() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "Layer identity " + System.nanoTime().toString().takeLast(10)
+        val legacy = ProLayer("", name = "Same paint", kind = ProLayerKind.DRAWING)
+        val first = legacy.withNewLayerId()
+        val second = legacy.withNewLayerId()
+        val document = ProDocument(listOf(first, legacy, second))
+        val reset = document.copy(layers = listOf(first))
+        assertNotEquals(first.layerId, second.layerId)
+
+        val encoded = ProStore.encode(document)
+        assertEquals(8, JSONObject(encoded).getInt("version"))
+        assertEquals(document, ProStore.decode(encoded))
+        assertEquals(encoded, ProStore.encode(requireNotNull(ProStore.decode(encoded))))
+        try {
+            assertTrue(ProStore.save(context, name, document, reset))
+            val bytes = projectFile(context.filesDir, name).readBytes()
+            val reopened = requireNotNull(ProStore.loadProject(context, name))
+            assertEquals(document, reopened.document)
+            assertEquals(reset, reopened.resetDocument)
+            assertFalse(ProStore.save(context, name, document.copy(layers = listOf(first, first)), reset))
+            assertArrayEquals(bytes, projectFile(context.filesDir, name).readBytes())
+        } finally {
+            ProStore.delete(context, name)
+        }
+    }
+
+    @Test fun v8RejectsInvalidLayerIdentityWithoutChangingLegacyRows() {
+        val legacy = ProLayer("", name = "Paint", kind = ProLayerKind.DRAWING)
+        val first = legacy.withNewLayerId()
+        val second = legacy.withNewLayerId()
+        val encoded = ProStore.encode(ProDocument(listOf(first, second)))
+        for (badId in listOf(JSONObject.NULL, 12, "broken", "00000000-0000-0000-0000-000000000000", first.layerId)) {
+            val invalid = JSONObject(encoded)
+            invalid.getJSONArray("layers").getJSONObject(1).put("layerId", badId)
+            assertNull(ProStore.decode(invalid.toString()))
+        }
+        val identityless = JSONObject(encoded)
+        identityless.getJSONArray("layers").getJSONObject(0).remove("layerId")
+        identityless.getJSONArray("layers").getJSONObject(1).remove("layerId")
+        assertNull(ProStore.decode(identityless.toString()))
+
+        val v5 = ProDocument(listOf(legacy))
+        val legacyWithUnknownKey = JSONObject(ProStore.encode(v5))
+        legacyWithUnknownKey.getJSONArray("layers").getJSONObject(0).put("layerId", first.layerId)
+        assertEquals(v5, ProStore.decode(legacyWithUnknownKey.toString()))
+    }
+
+    @Test fun legacyV7ParentStagesRegularFinishOnlyForExactPinnedRevision() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        val store = NativeWorkStore(context)
+        val earlierLeases = store.outstandingStageLeasesForTest()
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "gz-layer-identity-" + System.nanoTime() + ".png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }))
+        try {
+            val image = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(Color.GREEN)
+                requireNotNull(resolver.openOutputStream(uri)).use {
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally {
+                image.recycle()
+            }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+
+            val golden = instrumentation.context.assets.open("pro02-legacy/prostore-v7.json")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val fixtureUri = JSONObject.quote("content://fixture/legacy/pixel")
+            assertEquals(2, golden.split(fixtureUri).size)
+            val exact = golden.replace(fixtureUri, JSONObject.quote(uri.toString()))
+            val parent = requireNotNull(ProStore.decode(exact))
+            assertEquals("golden-v7-placement", parent.layers.single().nativePlacementId)
+            assertNull(parent.layers.single().layerId)
+            assertEquals(exact, ProStore.encode(parent))
+            val bytes = exact.toByteArray(Charsets.UTF_8)
+
+            val derivative = when (val result = store.stageDerivative(parent)) {
+                is NativeWorkResult.Ok -> result.value
+                is NativeWorkResult.Failed -> error("Legacy derivative preparation failed: " + result.reason)
+            }
+            try {
+                assertEquals(NativeWorkFiles.digest(bytes), derivative.parent.sha)
+                assertEquals(bytes.size.toLong(), derivative.parent.bytes)
+                val regular = EditDocument(grade = Grade(exposure = .1f))
+                val returned = when (val result = store.stageFinish(parent, derivative, regular)) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed -> error("Legacy linked return failed: " + result.reason)
+                }
+                try {
+                    assertEquals(derivative.parent.sha, returned.proParentSha)
+                    val wrong = parent.copy(layers = listOf(parent.layers.single().withNewLayerId()))
+                    val reset = requireNotNull(ProImageGeometry.reset(wrong)).layers.single()
+                    assertEquals(wrong.layers.single().layerId, reset.layerId)
+                    assertEquals(wrong.layers.single().sourcePlacement, reset.sourcePlacement)
+                    val rejected = store.stageFinish(wrong, derivative, regular)
+                    if (rejected is NativeWorkResult.Ok) store.release(rejected.value)
+                    assertEquals(NativeWorkResult.Failed(NativeWorkFailure.STALE), rejected)
+                } finally {
+                    store.release(returned)
+                }
+            } finally {
+                store.release(derivative)
+            }
+            assertEquals(earlierLeases, store.outstandingStageLeasesForTest())
+        } finally {
+            resolver.delete(uri, null, null)
+        }
     }
 
     @Test fun oversizedCurrentOrResetRecipeCannotReplaceAHealthyNamedProject() {
