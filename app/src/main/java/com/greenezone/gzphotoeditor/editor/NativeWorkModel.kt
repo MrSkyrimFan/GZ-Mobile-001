@@ -40,7 +40,8 @@ internal data class NativeRegularState(
     val clean: EditDocument,
     val reset: EditDocument,
     val history: EditHistory,
-    val savedRef: NamedProjectRef?
+    val savedRef: NamedProjectRef?,
+    val precision: RegularPrecisionSource.Identity? = null
 )
 
 internal data class NativeProState(
