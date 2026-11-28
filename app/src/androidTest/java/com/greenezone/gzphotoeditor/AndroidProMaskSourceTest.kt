@@ -10,8 +10,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.CRC32
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -32,8 +34,12 @@ class AndroidProMaskSourceTest {
             }
         ))
         try {
-            val first = png(Color.RED)
-            val second = png(Color.BLUE)
+            val red = png(Color.RED)
+            val blue = png(Color.BLUE)
+            val length = maxOf(red.size, blue.size)
+            val first = padPng(red, length - red.size)
+            val second = padPng(blue, length - blue.size)
+            assertEquals(first.size, second.size)
             write(uri, first)
             val original = ProMaskSource.open(context, uri, 80, 3_200)
             try {
@@ -73,6 +79,24 @@ class AndroidProMaskSourceTest {
             }
         } finally { bitmap.recycle() }
     }
+
+    private fun padPng(source: ByteArray, extra: Int): ByteArray =
+        ByteArrayOutputStream().use { bytes ->
+            DataOutputStream(bytes).use { out ->
+                val tag = "tEXt".toByteArray(Charsets.US_ASCII)
+                val value = "Note\u0000".toByteArray(Charsets.US_ASCII) + ByteArray(16 + extra) { 'x'.code.toByte() }
+                val check = CRC32().apply { update(tag); update(value) }
+                val end = source.size - 12
+                out.write(source, 0, end)
+                out.writeInt(value.size)
+                out.write(tag)
+                out.write(value)
+                out.writeInt(check.value.toInt())
+                out.write(source, end, 12)
+                out.flush()
+                bytes.toByteArray()
+            }
+        }
 
     private fun write(uri: Uri, value: ByteArray) {
         requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(value) }
