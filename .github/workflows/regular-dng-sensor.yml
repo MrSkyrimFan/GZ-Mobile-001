@@ -1,0 +1,39 @@
+name: Regular calibrated DNG color and Bayer sensor fixtures
+on:
+  push:
+    branches: ["diag/regular-dng-color"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify the exact native sensor candidate
+        run: |
+          mkdir -p dng-provenance
+          git rev-parse HEAD | tee dng-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee dng-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee dng-provenance/application-tree.txt
+          grep -Fx '02dd64353f3d526f177546337f177f41ce082730' dng-provenance/application-commit.txt
+          grep -Fx '313d55b8ff06053cada9686dad70afdb8ffc1f51' dng-provenance/application-tree.txt
+      - name: Run independent DNG sensor and corruption fixtures
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*DngSensorTest' --tests '*DngColorTransformTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-dng-color
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            dng-provenance/
+          if-no-files-found: error
