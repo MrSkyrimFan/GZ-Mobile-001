@@ -241,6 +241,65 @@ class AndroidProHierarchyGestureTest {
             assertAllPixels(Color.RED, exportPng(work, owned, chooseFormat = false))
         }
 
+    @Test fun groupMaskPaintsThroughTheCanvasAndPersistsIndependentExportPixels() = withWork { work, owned ->
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.size == 1 }
+        waitForEditableCanvas()
+        rule.openProTool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Add Photo", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+        waitForEditableCanvas()
+        tapTag("pro-group-select")
+        tapTag("pro-layer-1")
+        tapTag("pro-layer-0")
+        tapTag("pro-group-create")
+        waitForGroup(work) { it.name == "Group" }
+        val before = snapshot(work)
+
+        rule.openProTool("Mask")
+        tapTag("pro-group-mask-create")
+        waitForGroup(work) { it.mask != null }
+        val created = snapshot(work)
+        assertCheckpoint(before, created)
+        tapTag("pro-group-mask-paint")
+        rule.onNodeWithTag("pro-canvas").performTouchInput {
+            val distance = minOf(width, height) * .20f
+            swipe(center.copy(x = center.x - distance), center.copy(x = center.x + distance), 350)
+        }
+        waitForGroup(work) { it.mask?.coverage?.strokes?.size == 1 }
+        val painted = snapshot(work)
+        assertCheckpoint(created, painted)
+        assertEquals(created.document.layers, painted.document.layers)
+        assertEquals(created.group.mask?.id, painted.group.mask?.id)
+
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(0, Color.alpha(pixels[32 * 64 + 32]))
+        assertEquals(Color.RED, pixels[9 * 64 + 32])
+        assertArrayEquals(blueBytes, bytes(work.blue))
+        assertArrayEquals(redBytes, bytes(work.red))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        tapDialogSave()
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(painted.document, saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == painted.document }
+        waitForEditableCanvas()
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+    }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {

@@ -118,6 +118,16 @@ private data class ProGroupEdit(
     val revision: Long
 )
 
+private data class ProGroupMaskStroke(
+    val owner: ProGroupEdit,
+    val mask: ProGroupMask,
+    val brush: ProEditableMaskBrush,
+    val points: List<ProMaskPoint>
+) {
+    fun maskedGroup(): ProGroupMask? =
+        mask.append(ProMaskStroke(points, brush.radius, brush.coverage, brush.hardness))
+}
+
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
 private data class ProMaskStrokeDraft(
@@ -292,6 +302,10 @@ internal fun ProWorkspaceScreenContent(
     var activeGroupId by remember { mutableStateOf<String?>(null) }
     var renameGroup by remember { mutableStateOf<Pair<ProGroupEdit, String>?>(null) }
     var groupOpacityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Float>?>(null) }
+    var groupDensityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Int>?>(null) }
+    var groupMaskStroke by remember { mutableStateOf<ProGroupMaskStroke?>(null) }
+    var groupMaskPainting by remember { mutableStateOf(false) }
+    var groupMaskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var resetGeneration by remember { mutableIntStateOf(0) }
     var viewport by remember(document.canvasAspectRatio, resetGeneration) {
         mutableStateOf(
@@ -388,8 +402,10 @@ internal fun ProWorkspaceScreenContent(
     }
     val composedSection = section
     val composedMaskTarget = maskTarget
+    val composedGroupMaskPainting = groupMaskPainting
     val maskGestureOwner = if (section == ProSection.MASK) remember(
-        maskTarget, selected, active?.layerId, active?.paintedMask?.id, contentRevision, ownerId, saveTarget.workId
+        maskTarget, selected, active?.layerId, active?.paintedMask?.id, activeGroup?.id,
+        activeGroup?.mask?.id, groupMaskPainting, contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
         ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
@@ -410,6 +426,9 @@ internal fun ProWorkspaceScreenContent(
         activeGroupId = null
         renameGroup = null
         groupOpacityEdit = null
+        groupDensityEdit = null
+        groupMaskStroke = null
+        groupMaskPainting = false
         layerEditDraft = null
         maskStroke = null
         maskPreparation = null
@@ -437,9 +456,13 @@ internal fun ProWorkspaceScreenContent(
         if (busy || exporting || pendingDeparture != null) return
         if (tool != section) {
             grouping = null
-            activeGroupId = null
+            val groupTools = setOf(ProSection.LAYERS, ProSection.MASK)
+            if (section !in groupTools || tool !in groupTools) activeGroupId = null
             renameGroup = null
             groupOpacityEdit = null
+            groupDensityEdit = null
+            groupMaskStroke = null
+            groupMaskPainting = false
             showSavedSelections = false
             channelEdit = null
             showAdd = false
@@ -641,7 +664,8 @@ internal fun ProWorkspaceScreenContent(
         latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
 
     fun ownsGroupEdit(target: ProGroupEdit): Boolean =
-        canEditDocument() && section == ProSection.LAYERS && !showAdd && !showLayerProperties &&
+        canEditDocument() && composedSection == section &&
+            (section == ProSection.LAYERS || section == ProSection.MASK) && !showAdd && !showLayerProperties &&
             target.original === latestDocument && target.workId == saveTarget.workId &&
             target.revision == contentRevision && latestSession.ownerId == ownerId &&
             latestSession.contentRevision <= contentRevision && activeGroupId == target.id
@@ -746,6 +770,63 @@ internal fun ProWorkspaceScreenContent(
         val before = target.original.layerTree ?: return false
         val next = edit(before) ?: return false
         return next != before && commit(target.original.withLayerTree(next))
+    }
+
+    fun updateGroupMask(group: ProLayerNode.Group, transform: (ProGroupMask?) -> ProGroupMask?) {
+        if (section != ProSection.MASK || activeGroup !== group) return
+        val target = groupEdit(group.id) ?: return
+        groupDensityEdit = null
+        groupMaskStroke = null
+        val mask = transform(group.mask)
+        if (mask == group.mask) return
+        if (applyGroupEdit(target) { it.groupMask(group.id, mask) }) {
+            if (mask?.enabled != true || mask.density == 0) groupMaskPainting = false
+        } else notice = "This project cannot store another group mask edit."
+    }
+
+    fun startGroupMaskStroke(group: ProLayerNode.Group?, point: BrushPoint): Boolean {
+        if (section != ProSection.MASK || !composedGroupMaskPainting || !groupMaskPainting ||
+            group == null || groupMaskStroke != null || group.opacity == 0f) return false
+        val mask = group.mask?.takeIf { it.enabled && it.density > 0 } ?: return false
+        val owner = groupEdit(group.id) ?: return false
+        if (owner.original.layerTree?.canEdit(group.id) != true) return false
+        if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
+            mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
+            ProMath.paintedPointCount(document) >= ProMath.MAX_PAINTED_POINTS) {
+            notice = "This mask is full. Undo a stroke before painting again."
+            return false
+        }
+        groupDensityEdit = null
+        groupMaskStroke = ProGroupMaskStroke(
+            owner, mask, groupMaskBrush, listOf(ProMaskPoint(point.x, point.y)))
+        return true
+    }
+
+    fun extendGroupMaskStroke(point: BrushPoint) {
+        val draft = groupMaskStroke ?: return
+        val sample = ProMaskPoint(point.x, point.y)
+        if (sample == draft.points.last()) return
+        val points = draft.points + sample
+        if (!ownsGroupEdit(draft.owner) || section != ProSection.MASK || !groupMaskPainting) {
+            groupMaskStroke = null
+            return
+        }
+        if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE ||
+            draft.mask.coverage.strokes.sumOf { it.points.size } + points.size > ProMaskCoverage.MAX_POINTS ||
+            ProMath.paintedPointCount(draft.owner.original) + points.size > ProMath.MAX_PAINTED_POINTS) {
+            groupMaskStroke = null
+            notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
+            return
+        }
+        groupMaskStroke = draft.copy(points = points)
+    }
+
+    fun finishGroupMaskStroke(cancel: Boolean) {
+        val draft = groupMaskStroke ?: return
+        groupMaskStroke = null
+        if (cancel || section != ProSection.MASK || !groupMaskPainting) return
+        val mask = draft.maskedGroup() ?: return
+        applyGroupEdit(draft.owner) { it.groupMask(draft.owner.id, mask) }
     }
 
     fun toggleGrouping(target: ProHierarchyTarget) {
@@ -894,9 +975,12 @@ internal fun ProWorkspaceScreenContent(
 
     fun cancelGesture(): Boolean {
         val before = dragStart
-        val hadDraft = groupOpacityEdit != null || layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
+        val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
+            layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         groupOpacityEdit = null
+        groupDensityEdit = null
+        groupMaskStroke = null
         layerEditDraft = null
         maskStroke = null
         dragStart = null
@@ -995,10 +1079,6 @@ internal fun ProWorkspaceScreenContent(
         finishLayerEdit(draft, cancel || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK)
     }
 
-    fun paintedPointCount(document: ProDocument): Int = document.layers.sumOf {
-        it.paintedMask?.coverage?.strokes?.sumOf { stroke -> stroke.points.size } ?: 0
-    }
-
     fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (composedSection != ProSection.MASK || section != composedSection ||
             composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
@@ -1008,7 +1088,7 @@ internal fun ProWorkspaceScreenContent(
         val owner = layerEditOwner(layer) ?: return false
         if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
             mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
-            paintedPointCount(owner.document) >= ProMath.MAX_PAINTED_POINTS) {
+            ProMath.paintedPointCount(owner.document) >= ProMath.MAX_PAINTED_POINTS) {
             notice = "This mask is full. Undo a stroke before painting again."
             return false
         }
@@ -1031,7 +1111,7 @@ internal fun ProWorkspaceScreenContent(
         val points = draft.points + sample
         val used = draft.mask.coverage.strokes.sumOf { it.points.size }
         if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE || used + points.size > ProMaskCoverage.MAX_POINTS ||
-            paintedPointCount(draft.owner.document) + points.size > ProMath.MAX_PAINTED_POINTS) {
+            ProMath.paintedPointCount(draft.owner.document) + points.size > ProMath.MAX_PAINTED_POINTS) {
             finishMaskStroke(cancel = true)
             notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
             return
@@ -1975,9 +2055,23 @@ internal fun ProWorkspaceScreenContent(
     val panelLayer = visibleLayerEdit?.layer ?: active
     val ordinaryLayerEdit = visibleLayerEdit?.takeUnless { maskStroke?.owner === it.owner }
     val visibleGroupEdit = groupOpacityEdit?.takeIf { ownsGroupEdit(it.first) }
-    val renderDocument = remember(document, ordinaryLayerEdit, visibleGroupEdit) {
-        val tree = visibleGroupEdit?.let { (target, opacity) ->
-            document.layerTree?.groupOpacity(target.id, opacity)
+    val visibleGroupDensity = groupDensityEdit?.takeIf { ownsGroupEdit(it.first) }
+    val visibleGroupStroke = groupMaskStroke?.takeIf { ownsGroupEdit(it.owner) }
+    val renderDocument = remember(document, ordinaryLayerEdit, visibleGroupEdit, visibleGroupDensity, visibleGroupStroke) {
+        val tree = when {
+            visibleGroupEdit != null -> {
+                val (target, opacity) = visibleGroupEdit
+                document.layerTree?.groupOpacity(target.id, opacity)
+            }
+            visibleGroupStroke != null -> visibleGroupStroke.maskedGroup()?.let { mask ->
+                document.layerTree?.groupMask(visibleGroupStroke.owner.id, mask)
+            }
+            visibleGroupDensity != null -> {
+                val (target, density) = visibleGroupDensity
+                val group = document.layerTree?.node(target.id) as? ProLayerNode.Group
+                group?.mask?.let { document.layerTree?.groupMask(target.id, it.copy(density = density)) }
+            }
+            else -> null
         }
         when {
             tree != null -> document.withLayerTree(tree)
@@ -2275,8 +2369,10 @@ internal fun ProWorkspaceScreenContent(
                                     dragStart?.document == document
                             }?.bitmap
                             val (canvasW, canvasH) = artboardSize
+                            val canEditTarget = if (activeGroup == null) canEditLayer(selected)
+                                else section == ProSection.MASK && document.layerTree?.canEdit(activeGroup.id) == true
                             val canEdit = available && grouping == null && !showingFinishedOutput &&
-                                (section == ProSection.LAYERS || canEditLayer(selected)) && (pristine || bitmap != null ||
+                                (section == ProSection.LAYERS || canEditTarget) && (pristine || bitmap != null ||
                                 document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
                             val displaySize = if (showingFinishedOutput && bitmap != null) {
                                 bitmap.width to bitmap.height
@@ -2319,7 +2415,8 @@ internal fun ProWorkspaceScreenContent(
                                     },
                                     dragStart = start@{ point ->
                                         if (section == ProSection.MASK) {
-                                            beginMaskStroke(active, point, canvasW, canvasH)
+                                            if (activeGroup != null) startGroupMaskStroke(activeGroup, point)
+                                            else beginMaskStroke(active, point, canvasW, canvasH)
                                             return@start
                                         }
                                         if (grouping != null || !canEditLayer(selected)) return@start
@@ -2348,7 +2445,7 @@ internal fun ProWorkspaceScreenContent(
                                     },
                                     drag = drag@{ start, point ->
                                         if (section == ProSection.MASK) {
-                                            extendMaskStroke(point)
+                                            if (activeGroup != null) extendGroupMaskStroke(point) else extendMaskStroke(point)
                                             return@drag
                                         }
                                         val before = dragStart?.document
@@ -2373,7 +2470,7 @@ internal fun ProWorkspaceScreenContent(
                                     },
                                     dragEnd = end@{ cancel ->
                                         if (section == ProSection.MASK) {
-                                            finishMaskStroke(cancel)
+                                            if (activeGroup != null) finishGroupMaskStroke(cancel) else finishMaskStroke(cancel)
                                             return@end
                                         }
                                         val before = dragStart
@@ -2405,9 +2502,13 @@ internal fun ProWorkspaceScreenContent(
                                     changeView = { viewport = it },
                                     beginObject = ::beginObjectEdit,
                                     tapTool = { point ->
-                                        val painted = beginMaskStroke(active, point, canvasW, canvasH)
-                                        if (painted) finishMaskStroke(cancel = false)
-                                        painted
+                                        if (activeGroup != null) {
+                                            startGroupMaskStroke(activeGroup, point).also {
+                                                if (it) finishGroupMaskStroke(cancel = false)
+                                            }
+                                        } else beginMaskStroke(active, point, canvasW, canvasH).also {
+                                            if (it) finishMaskStroke(cancel = false)
+                                        }
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
@@ -2672,7 +2773,60 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
                                     if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
-                                        Text("Choose or add a layer in Layers.", color = EditorMuted,
+                                        if (activeGroup != null && section == ProSection.MASK) {
+                                            val group = activeGroup
+                                            val unlocked = document.layerTree?.canEdit(group.id) == true
+                                            fun newGroupMask() = ProGroupMask(
+                                                java.util.UUID.randomUUID().toString(), group.id,
+                                                document.canvasSize ?: ProPixelSize(artboardSize.first, artboardSize.second))
+                                            ProGroupMaskPanel(
+                                                groupId = group.id, groupName = group.name, mask = group.mask,
+                                                savedSelections = document.savedSelections,
+                                                enabled = available && unlocked,
+                                                onCreateRevealed = { updateGroupMask(group) { it ?: newGroupMask() } },
+                                                onApplySelection = { id ->
+                                                    val recipe = document.savedSelections.channels.firstOrNull { it.id == id }?.selection
+                                                    if (recipe != null) updateGroupMask(group) {
+                                                        (it ?: newGroupMask()).copy(selection = recipe)
+                                                    }
+                                                },
+                                                onSetEnabled = { enabled -> updateGroupMask(group) { it?.copy(enabled = enabled) } },
+                                                onInvert = { updateGroupMask(group) { it?.copy(inverted = !it.inverted) } },
+                                                onDensityChange = { density ->
+                                                    groupEdit(group.id)?.let { target ->
+                                                        if (unlocked && groupMaskStroke == null) groupDensityEdit = target to density
+                                                    }
+                                                },
+                                                onDensityFinished = {
+                                                    val draft = groupDensityEdit
+                                                    groupDensityEdit = null
+                                                    if (draft != null && draft.first.id == group.id) {
+                                                        applyGroupEdit(draft.first) { tree ->
+                                                            tree.groupMask(group.id, group.mask?.copy(density = draft.second))
+                                                        }
+                                                    }
+                                                },
+                                                onRemove = { updateGroupMask(group) { null } },
+                                                densityDraft = visibleGroupDensity?.second,
+                                                painting = groupMaskPainting,
+                                                canPaint = group.opacity > 0f,
+                                                brush = groupMaskBrush,
+                                                onTogglePainting = {
+                                                    if (unlocked && group.mask?.enabled == true && group.mask.density > 0 && ownsDocumentDeck()) {
+                                                        cancelGesture()
+                                                        groupMaskPainting = !groupMaskPainting
+                                                    }
+                                                },
+                                                onBrushChange = { brush ->
+                                                    if (unlocked && groupMaskPainting && ownsDocumentDeck()) {
+                                                        groupMaskStroke = null
+                                                        groupMaskBrush = brush
+                                                    }
+                                                }
+                                            )
+                                            if (!unlocked) Text("Unlock this group in Layers to edit its mask.",
+                                                color = EditorMuted, modifier = Modifier.padding(horizontal = 12.dp))
+                                        } else Text("Choose or add a layer in Layers.", color = EditorMuted,
                                             modifier = Modifier.padding(horizontal = 12.dp))
                                     }
                                     if (active != null && section != ProSection.LAYERS &&

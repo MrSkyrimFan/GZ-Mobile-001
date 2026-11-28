@@ -244,6 +244,26 @@ object ProMath {
         return valid(tree.roots)
     }
 
+    internal fun paintedPointCount(document: ProDocument): Int {
+        val layerMasks = document.layers.mapNotNull { it.paintedMask?.coverage }
+        val groupMasks = document.layerTree?.groupMasks.orEmpty().map { it.coverage }
+        return (layerMasks + groupMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
+    }
+
+    private fun validMaskBudgets(document: ProDocument): Boolean {
+        val groups = document.layerTree?.groupMasks.orEmpty()
+        val ids = document.layers.mapNotNull { it.paintedMask?.id } + groups.map { it.id }
+        if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
+            return false
+        }
+        val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
+        val recipes = layerRecipes + groups.mapNotNull { it.selection }
+        return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
+            recipes.sumOf { recipe ->
+                recipe.operations.sumOf { (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0 }
+            } <= MAX_COMPOUND_POINTS
+    }
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -257,18 +277,7 @@ object ProMath {
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
                 ids.size == ids.toSet().size && ids.all(::validId)
             } &&
-            document.layers.mapNotNull { it.paintedMask?.id }.let { ids ->
-                ids.size == ids.toSet().size && ids.all(::validId)
-            } &&
-            document.layers.sumOf { layer ->
-                layer.paintedMask?.coverage?.strokes?.sumOf { it.points.size } ?: 0
-            } <= MAX_PAINTED_POINTS &&
-            document.layers.sumOf { it.compoundMask?.selection?.operations?.size ?: 0 } <= MAX_COMPOUND_OPERATIONS &&
-            document.layers.sumOf { layer ->
-                layer.compoundMask?.selection?.operations?.sumOf {
-                    (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0
-                } ?: 0
-            } <= MAX_COMPOUND_POINTS &&
+            validMaskBudgets(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

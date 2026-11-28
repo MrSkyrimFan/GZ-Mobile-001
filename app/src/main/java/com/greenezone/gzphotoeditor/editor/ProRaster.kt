@@ -476,8 +476,10 @@ object ProRaster {
                 }
                 val base = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
-                    if (node is ProLayerNode.Group) renderGroups(node.children, base)
-                    else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
+                    if (node is ProLayerNode.Group) {
+                        renderGroups(node.children, base)
+                        node.mask?.let { ProCompoundMaskRaster.applyGroup(Canvas(base), width, height, it, cancel) }
+                    } else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
                     while (true) {
                         val clipped = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
                         if (clipped.clippingBase != node.id) break

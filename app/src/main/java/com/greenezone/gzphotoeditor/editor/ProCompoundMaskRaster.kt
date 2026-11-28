@@ -14,7 +14,17 @@ internal object ProCompoundMaskRaster {
     ) {
         val bounds = canvas.clipBounds
         if (!bounds.intersect(0, 0, width, height)) return
-        draw(canvas, bounds, projection, selection, forMask = true, cancel = cancel)
+        val sampler = selection.sampler(projection)
+        draw(canvas, bounds, forMask = true, cancel = cancel, fill = sampler::fill)
+    }
+
+    fun applyGroup(canvas: Canvas, width: Int, height: Int, mask: ProGroupMask, cancel: (() -> Unit)?) {
+        if (!mask.enabled || mask.density == 0 ||
+            (!mask.inverted && mask.selection == null && mask.coverage.strokes.isEmpty())) return
+        val bounds = canvas.clipBounds
+        if (!bounds.intersect(0, 0, width, height)) return
+        val sampler = requireNotNull(mask.samplerFor(mask.groupId, ProPixelSize(width, height), cancel ?: {}))
+        draw(canvas, bounds, forMask = true, cancel = cancel, fill = sampler::fill)
     }
 
     fun selectionPreview(
@@ -22,8 +32,8 @@ internal object ProCompoundMaskRaster {
     ): Bitmap {
         val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            draw(Canvas(overlay), Rect(0, 0, width, height),
-                ProSelectionProjection.canvas(width, height), selection, forMask = false, cancel = checkActive)
+            val sampler = selection.sampler(ProSelectionProjection.canvas(width, height))
+            draw(Canvas(overlay), Rect(0, 0, width, height), forMask = false, cancel = checkActive, fill = sampler::fill)
             return overlay
         } catch (failure: Throwable) {
             overlay.recycle()
@@ -32,11 +42,10 @@ internal object ProCompoundMaskRaster {
     }
 
     private fun draw(
-        canvas: Canvas, bounds: Rect, projection: ProSelectionProjection,
-        selection: ProCompoundSelection, forMask: Boolean, cancel: (() -> Unit)?
+        canvas: Canvas, bounds: Rect, forMask: Boolean, cancel: (() -> Unit)?,
+        fill: (ProSelectionTile, ByteArray, () -> Unit) -> Unit
     ) {
         val checkActive = cancel ?: {}
-        val sampler = selection.sampler(projection)
         val tileWidth = minOf(512, bounds.width())
         val tileHeight = minOf(32, bounds.height())
         val coverage = ByteArray(tileWidth * tileHeight)
@@ -54,7 +63,7 @@ internal object ProCompoundMaskRaster {
                     checkActive()
                     val width = minOf(tileWidth, bounds.right - x)
                     val tile = ProSelectionTile(width, height, x, y)
-                    sampler.fill(tile, coverage, checkActive)
+                    fill(tile, coverage, checkActive)
                     var visible = false
                     for (index in 0 until tile.size) {
                         val alpha = coverage[index].toInt() and 255
