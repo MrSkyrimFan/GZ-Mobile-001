@@ -1,5 +1,7 @@
 # Owner Pro findings and priority — November 28, 2026
 
+> **Evidence update — November 28, 2026.** This records the original owner report and source at intake. The [PRO-01 engineering receipt](PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) supplies the later correction and exact qualification. Owner-reported v27 GIF credit and full Pro non-acceptance keep their scope.
+
 Date: November 28, 2026 (America/Denver). Owner: Lance / Greenezone Software LLC.
 
 **Result: Pro is the immediate engineering priority.** The owner reports that GIF Maker works, rejects the current Pro experience as professionally usable, and requests an implementation-ready blueprint and Codex handoff in this repository. This record changes documentation only. It does not claim that the new Pro corrections are implemented or tested.

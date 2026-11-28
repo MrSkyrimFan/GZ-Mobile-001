@@ -1,6 +1,6 @@
 # GZ Editor Pro product requirements
 
-> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
+> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
 
 ## Latest owner requirements — professional workspaces and simple navigation
 
@@ -20,7 +20,7 @@ A new Shape layer is visibly selected and immediately draggable, with usable uni
 
 One canonical selected-layer properties surface identifies the layer, **Blend mode** and **Layer opacity** percentage. Changing a layer's mode preserves its opacity; different layers and later implemented effect instances provide independent contributions. Remove duplicate opacity editors rather than invent opacity-per-mode state. All sixteen blend values remain. Normalize real common control anchors and outer gutters; optional context Back must not shift the selector.
 
-PRO-01 delivers that coherent composition workflow, followed by existing R2–R4 with early editable-mask work. Actual R1 dependencies remain mandatory; completing all unrelated Regular/provider/all-workspace recovery is not a prerequisite for starting Pro. Current Pro remains unfinished and unaccepted.
+PR #68 qualifies the bounded PRO-01 composition workflow. The [current ledger](WORK_LEDGER.md#next-engineering-action--pro-02) advances to R2 and dependency-ordered early editable selections and masks in R3. Actual R1 dependencies remain mandatory, along with the remaining Regular/provider and all-workspace recovery work at their scheduled gates. Current Pro remains unfinished and unaccepted.
 
 ## Agreed interaction contract — Stage 3
 
@@ -80,7 +80,7 @@ The November 28 owner statement that GIF Maker works credits the supplied focuse
 
 ## Current scope
 
-**Current engineering result.** [PR #43](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/43) qualifies the Regular saved-project metadata index and selected-only decode, legacy migration and rollback, and safe Pro deletion of unreadable records. The application merge is `b0f0d0e5e2d879ddddedede442ba92ef30b69a78`. See the [exact R1.1 receipt](WORK_LEDGER.md#completed-r11--bounded-saved-projects-and-pro-rv4).
+**Retained R1.1 engineering result.** [PR #43](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/43) qualifies the Regular saved-project metadata index and selected-only decode, legacy migration and rollback, and safe Pro deletion of unreadable records. The application merge is `b0f0d0e5e2d879ddddedede442ba92ef30b69a78`. See the [exact R1.1 receipt](WORK_LEDGER.md#completed-r11--bounded-saved-projects-and-pro-rv4).
 
 **Retained PR #31 result (historical):** PR #31 corrected the independent PR #29 Eraser findings and the earlier observed GIF Save failure. Its app merge `3ad65c533f7667a136d4fa1838afcc06d3f484da`, 0.12.10 Test/code22, passed 193/193 per API29/API35 at candidate and merge. Lance subsequently supplied scoped phone passes and named exceptions. [Retained evidence](ERASER_REPAIR_VERIFICATION.md).
 

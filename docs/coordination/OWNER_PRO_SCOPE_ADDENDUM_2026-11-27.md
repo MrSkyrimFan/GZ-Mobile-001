@@ -2,7 +2,7 @@
 
 Date: November 27, 2026 (America/Denver).
 
-> **Current routing annotation — November 28:** this addendum's Pro scope/non-acceptance remains in force. Its section 5 PR #54 paired-diagnostic / held-PR #50 dispatch is consumed historical instruction. Current execution follows the [November 28 owner report](OWNER_PRO_FEEDBACK_2026-11-28.md), [Pro blueprint](../PRO_WORKSPACE_BLUEPRINT.md), [Codex handoff](CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) and [single ledger](../WORK_LEDGER.md#next-engineering-action--pro-01). Preserve the dated dispatch below as evidence; do not reactivate its one-run/hold rules.
+> **Current routing annotation — November 28:** this addendum's Pro scope/non-acceptance remains in force. Its section 5 PR #54 paired-diagnostic / held-PR #50 dispatch is consumed historical instruction. Current execution follows the [November 28 owner report](OWNER_PRO_FEEDBACK_2026-11-28.md), [Pro blueprint](../PRO_WORKSPACE_BLUEPRINT.md), [Codex handoff](CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) and [single ledger](../WORK_LEDGER.md#next-engineering-action--pro-02). Preserve the dated dispatch below as evidence; do not reactivate its one-run/hold rules.
 
 **Authority and purpose.** Lance supplied this clarification before sending Codex the existing PR #54 continuation: he wants confirmation that the full professional roadmap remains and expressly rejects the current Pro experience, particularly selection and masking, as the finished professional product. This is direct owner feedback and a reaffirmation of the existing required scope. It supplies no new build identity, timed reproduction or numerical completion measurement.
 

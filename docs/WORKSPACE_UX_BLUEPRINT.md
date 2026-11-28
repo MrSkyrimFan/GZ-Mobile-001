@@ -1,6 +1,6 @@
 # Workspace interaction and tool-ownership blueprint
 
-**Status** — Controlling shared workspace behavior, amended by the [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md). Pro-first execution follows [PRO_WORKSPACE_BLUEPRINT](PRO_WORKSPACE_BLUEPRINT.md) and the [ledger](WORK_LEDGER.md#next-engineering-action--pro-01). PR #62 U1/GIF and PR #64 recovery retain their bounded engineering evidence; the supplied focused GIF check has owner phone pass credit. New Pro corrections and wider family/device exits remain open.
+**Status** — Controlling shared workspace behavior, amended by the [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md). Pro-first execution follows the [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) and [ledger](WORK_LEDGER.md#next-engineering-action--pro-02). PR #68 qualifies the bounded PRO-01 navigation and composition fixes. The scoped v27 GIF phone pass retains its credit. Focused v28 Pro confirmation and the wider family and device exits remain open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 Updated November 28, 2026 (America/Denver), preserving the [0.12.13 owner report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md), earlier passes and unaffected interaction requirements.
 
 This is the detailed interaction contract under [PRODUCT_SPEC](PRODUCT_SPEC.md), not a second roadmap. [GZ_ENGINEERING_ROADMAP](GZ_ENGINEERING_ROADMAP.md) preserves all 77 families; [WORK_LEDGER](WORK_LEDGER.md) alone orders execution. Latest direct owner instructions control. Historical blueprints, CQ answers and receipts remain evidence except for the specifically superseded interaction clauses named below.
@@ -186,7 +186,7 @@ Distinguish input receipt, model/property change and visible pixel change. Neutr
 
 ## Current Pro acceptance
 
-The [PRO-01 E01–E07 exits](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) require direct source commands, real common-control anchors, immediate shape manipulation, independent layer properties, history/cancellation, native custody and independently decoded output. Existing U1 receipts below retain their bounded historical credit; they do not close these newly reported gaps or any full Pro family.
+The [PRO-01 E01–E07 exits](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) define the qualified direct commands, real common anchors, immediate shape manipulation, independent layer properties, history/cancellation, native custody and independently decoded output. Earlier U1 evidence retains its bounded credit. Full Pro family exits remain open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
 ## U1 acceptance — finite, observable and cumulative
 

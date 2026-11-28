@@ -1,6 +1,6 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
+> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
 
 ## Latest owner direction — Pro-first professional editing
 
@@ -12,7 +12,7 @@ Prior qualified U1 application **e6321322526521ace13a45c231b25bb08f91c565** uses
 
 A1's 25 answers/50 questions/50 answers and activation are complete historical records. U1 expressly supersedes old mandatory Yes/No/Resume and fourth-choice prohibition, reset-as-Delete, one-way-only live transfer and copied generic Pro tool presentation. Preserve unaffected child/save/cancel/async/source protections. Do not repeat intake or re-read all frozen appendices merely to dispatch a correction.
 
-**Execute PRO-01, then continue the unblocked R2–R4 Pro program, prioritizing editable selections/masks early within R3.** PR #62 and PR #64 retain their scoped qualifications. Take actual R1 dependencies within the selected Pro work; wider Regular source/provider custody, all-workspace recovery, history, RV5 and bundles remain required without a blanket R1-before-Pro hold. [Current execution order](WORK_LEDGER.md#next-engineering-action--pro-01).
+**Continue PRO-02, then the dependent R2–R4 Pro program with early editable mask work.** PR #62 and PR #64 retain their scoped qualifications. The PRO-01 engineering receipt covers the first composition workflow. [Current execution order](WORK_LEDGER.md#next-engineering-action--pro-02).
 
 GIF controls and the supplied focused v27 play/pause/scrub check receive their stated bounded phone pass credit. B2's recorded numeric misses and F03 quantitative/matched-workload evidence remain open because no new measurements were supplied. RV5 stage/retry recovery and broader device evidence are separate. Four explicit locks still precede Video; all-five editing acceptance precedes final bilingual onboarding; app and Greenezone website precede Console. Publication requires explicit owner approval.
 

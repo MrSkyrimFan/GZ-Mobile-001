@@ -1,6 +1,6 @@
 # GZ Editor Pro — complete product roadmap
 
-> **Current owner direction — November 28, 2026.** Pro is the immediate engineering priority: [PRO-01 and the continuing professional program](WORK_LEDGER.md#next-engineering-action--pro-01). [New owner/source findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) and [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) govern the next work. The supplied focused GIF check has owner-reported pass credit. PR #64 application `ed0f21af0280` remains engineering-qualified; the delivered v27 APK remains PR #62. All 77 families, necessary R1 dependencies and wider release gates stay in scope.
+> **Current engineering status — November 28, 2026.** PRO-01 is engineering-qualified at exact merge `9fbd563acd7b`. Focused owner confirmation of the separate v28 handset build remains open. Continue [PRO-02 stable native layer targets](WORK_LEDGER.md#next-engineering-action--pro-02) and the dependent professional work. Earlier handset credit, all 77 families and wider gates remain. [Exact proof and APK](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
 
 <a id="current-sequence--exact-u1-qualification-then-remaining-r12"></a>
 
@@ -8,7 +8,7 @@
 
 The [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) makes Pro the priority, credits the focused GIF functional check and requires direct New Photo, usable shape manipulation, independent layer-property clarity and actual shared-control alignment. Earlier supplied phone passes remain protected. The [shared blueprint](WORKSPACE_UX_BLUEPRINT.md) and [Pro implementation blueprint](PRO_WORKSPACE_BLUEPRINT.md) define the current interaction contract while preserving source/history/cancel/child safety.
 
-**Execute PRO-01, then the unblocked R2–R4 Pro program.** The first package delivers coherent entry, direct shape manipulation and independent layer properties. Prioritize useful editable selections and masks inside R3 as soon as their actual foundation dependencies are ready. PR #62 qualification and PR #64 standalone recovery remain credited. Bring forward necessary R1 custody/history dependencies; wider Regular source custody and all-workspace recovery remain required but no longer automatically precede unrelated Pro work. [Current dispatch](WORK_LEDGER.md#next-engineering-action--pro-01)
+**Continue PRO-02 and the unblocked R2–R4 Pro program.** Direct editing and independent layer properties have PRO-01 engineering evidence. Prioritize editable selections and masks after their actual target, representation and rendering dependencies. [Current dispatch](WORK_LEDGER.md#next-engineering-action--pro-02).
 
 A1's 25/50 exchange is complete and its activation consumed. Frozen historical roadmaps and CQ answers retain evidence, not superseded execution rules. This remains the single active R0–R11 roadmap. The [ledger](WORK_LEDGER.md) owns exact dispatch and qualifications.
 
@@ -24,7 +24,7 @@ Read this roadmap with [product requirements](PRODUCT_SPEC.md), [work ledger](WO
 
 ## Current engineering state
 
-Qualified application **ed0f21af028090839135a39d5b502020d78d8b8f** passed JVM/build/signing, 313/313 per API at candidate and exact merge and both separate new-process lanes. PR #62 remains the focused v27 handset build. [Current engineering qualification](WORK_LEDGER.md#qualified-standalone-regular-recovery).
+Qualified application **9fbd563acd7b37bf78adcecf04a05c26e4c40b14** passed JVM/build/signing and 319/319 per Android API at candidate and exact merge, with the linked, standalone and Pro live-host process lanes. [Current engineering qualification](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
 Earlier unmentioned supplied phone checks retain their owner-reported scope. The November 28 statement credits the supplied focused v27 GIF play/pause/scrub observation; new Pro findings remain open. B2 preparation and response misses, F03 quantitative matched-workload evidence, RV5 provider stage/retry ownership, broader device/process-loss evidence, formal workspace locks and release remain open. [Current owner evidence](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md).
 
@@ -100,7 +100,7 @@ The [blueprint](WORKSPACE_UX_BLUEPRINT.md) defines exact outcomes and [handoff](
 
 ### Current Pro delivery slices within R2–R4
 
-The [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md#6-the-substantive-pro-program) provides detailed implementation/acceptance instructions beneath this sole roadmap; [the ledger](WORK_LEDGER.md#next-engineering-action--pro-01) orders execution.
+The [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md#6-the-substantive-pro-program) supplies implementation and acceptance details. [The ledger](WORK_LEDGER.md#next-engineering-action--pro-02) orders execution.
 
 | Slice | Existing families | Observable delivery |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ The [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md#6-the-substantive-pro-program) pr
 | PRO-04 | Remaining R3/P06–P11 and unfinished dependent R2 exits | Precision transforms/vectors, brush dynamics, retouch, ordered effects, native fidelity then declared interchange/actions. |
 | PRO-05 | R4/P12–P16 | Editable subject extraction/refinement/background replacement, bounded removal and reversible reshape/retexture. |
 
-PRO-01 is a finite first correction, not professional completion. Continue the next unblocked Pro outcome autonomously; retain every detailed R1–R11 child below. Owner/device evidence holds only its affected closure.
+PRO-01 engineering is qualified. Continue the next unblocked Pro outcome and retain every R1–R11 child below. Owner and device evidence holds its affected closure. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
 ### R1 — Durable documents, source custody and complete interaction contracts
 
