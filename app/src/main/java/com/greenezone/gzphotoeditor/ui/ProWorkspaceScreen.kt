@@ -251,7 +251,7 @@ internal fun ProWorkspaceScreenContent(
     var expanded by remember { mutableStateOf(session.panelExpanded) }
     var finishedOutput by remember { mutableStateOf(document.linkedFinishes.isNotEmpty()) }
     var showFile by remember { mutableStateOf(false) }
-    var rename by remember { mutableStateOf<String?>(null) }
+    var rename by remember { mutableStateOf<Pair<ProLayerEditOwner, String>?>(null) }
     var resetGeneration by remember { mutableIntStateOf(0) }
     var viewport by remember(document.canvasAspectRatio, resetGeneration) {
         mutableStateOf(
@@ -332,6 +332,8 @@ internal fun ProWorkspaceScreenContent(
     var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
 
     val active = document.layers.getOrNull(selected)
+    val composedSection = section
+    val composedLayerProperties = showLayerProperties
     val sliderControl = remember(document, contentRevision, selected, section, transform, showLayerProperties, saveTarget.workId) { Any() }
     val latestSliderControl by rememberUpdatedState(sliderControl)
 
@@ -487,10 +489,16 @@ internal fun ProWorkspaceScreenContent(
         )
     }
 
+    fun ownsActiveDeck(): Boolean =
+        expanded && composedSection == section && composedLayerProperties == showLayerProperties &&
+            sliderControl === latestSliderControl
+
     fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
+        // Canvas edits still work when the deck is collapsed.
+        if (composedSection != section || composedLayerProperties != showLayerProperties ||
+            sliderControl !== latestSliderControl) return
         val current = latestDocument.layers.getOrNull(selected) ?: return
         if (sliding) {
-            if (sliderControl !== latestSliderControl) return
             val existing = layerEditDraft
             if (existing != null) {
                 if (existing.sliderControl !== sliderControl || !ownsLayerEdit(existing.owner)) return
@@ -1927,28 +1935,38 @@ internal fun ProWorkspaceScreenContent(
                                         if (canEditDocument() && latestDocument === document) toggleLayerVisibility(index)
                                     }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
                                     if (active != null) {
+                                        val actionsOwner = layerEditOwner(active)
+                                        fun withListTarget(action: (ProLayerEditOwner) -> Unit) {
+                                            if (actionsOwner != null && ownsActiveDeck() && !showAdd &&
+                                                ownsLayerEdit(actionsOwner)) action(actionsOwner)
+                                        }
                                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                                             horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            TextButton(enabled = available, onClick = { rename = active.name }) { Text("Rename") }
+                                            TextButton(enabled = available, onClick = {
+                                                withListTarget { rename = it to it.layer.name }
+                                            }) { Text("Rename") }
                                             if (active.kind == ProLayerKind.IMAGE) {
                                                 TextButton(enabled = available, onClick = {
-                                                    requestDeparture(ProDestination.ReplaceImage(selected, active))
+                                                    withListTarget {
+                                                        requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
+                                                    }
                                                 }) { Text("Replace image", color = EditorWhite) }
                                             }
                                             TextButton(enabled = available && selected > 0,
-                                                onClick = { moveSelectedLayer(-1) }) {
+                                                onClick = { withListTarget { moveSelectedLayer(-1) } }) {
                                                 Text("↓ Behind", color = EditorWhite)
                                             }
                                             TextButton(enabled = available && selected < document.layers.lastIndex,
-                                                onClick = { moveSelectedLayer(1) }) {
+                                                onClick = { withListTarget { moveSelectedLayer(1) } }) {
                                                 Text("↑ Above", color = EditorWhite)
                                             }
                                             if (active.kind != ProLayerKind.TEXT) TextButton(
                                                 enabled = available && document.layers.size < ProMath.MAX_LAYERS,
-                                                onClick = ::duplicateSelectedLayer) {
+                                                onClick = { withListTarget { duplicateSelectedLayer() } }) {
                                                 Text("Duplicate", color = EditorWhite)
                                             }
-                                            TextButton(enabled = available, onClick = ::deleteSelectedLayer) {
+                                            TextButton(enabled = available,
+                                                onClick = { withListTarget { deleteSelectedLayer() } }) {
                                                 Text("Remove layer", color = Color(0xFFFF9D9D))
                                             }
                                         }
@@ -2119,16 +2137,19 @@ internal fun ProWorkspaceScreenContent(
                                 enabled = available,
                                 selectedKind = selectionKind,
                                 onKind = {
-                                    selectionKind = it
-                                    draftSelection = null
-                                    selectionStart = null
-                                    selectionBeforeDrag = null
+                                    if (ownsActiveDeck()) {
+                                        selectionKind = it
+                                        draftSelection = null
+                                        selectionStart = null
+                                        selectionBeforeDrag = null
+                                    }
                                 },
                                 draft = draftSelection,
                                 onApply = {
                                     val selection = draftSelection
                                     val owner = layerEditOwner(active)
-                                    if (selection != null && owner != null && ProToolMath.valid(selection) &&
+                                    if (ownsActiveDeck() && selection != null && owner != null &&
+                                        ProToolMath.valid(selection) &&
                                         active.visible && active.opacity > 0f &&
                                         (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT) &&
                                         ownsLayerEdit(owner)) {
@@ -2141,26 +2162,36 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
                                 },
-                                onDiscard = { draftSelection = null }
+                                onDiscard = { if (ownsActiveDeck()) draftSelection = null }
                             )
                             ProSection.MASK -> ProAnalyticMaskPanel(
                                 layer = panelLayer ?: active,
                                 enabled = available,
-                                onOpenSelect = { selectTool(ProSection.SELECT) },
+                                onOpenSelect = { if (ownsActiveDeck()) selectTool(ProSection.SELECT) },
                                 onInvert = {
-                                    changeLayer { layer -> layer.copy(mask =
-                                        layer.mask?.copy(inverted = !layer.mask.inverted)) }
-                                    notice = "Mask inverted."
+                                    if (ownsActiveDeck() && layerEditOwner(active) != null) {
+                                        changeLayer { layer -> layer.copy(mask =
+                                            layer.mask?.copy(inverted = !layer.mask.inverted)) }
+                                        notice = "Mask inverted."
+                                    }
                                 },
                                 onRemove = {
-                                    changeLayer { it.copy(mask = null) }
-                                    notice = "Mask removed."
+                                    if (ownsActiveDeck() && layerEditOwner(active) != null) {
+                                        changeLayer { it.copy(mask = null) }
+                                        notice = "Mask removed."
+                                    }
                                 },
-                                onFeather = { value -> changeLayer({ layer ->
-                                    layer.copy(mask = layer.mask?.copy(feather = value))
-                                }, true) },
-                                onResetFeather = { changeLayer { it.copy(mask = it.mask?.copy(feather = 0f)) } },
-                                onFinish = ::finishSlider
+                                onFeather = { value ->
+                                    if (ownsActiveDeck()) changeLayer({ layer ->
+                                        layer.copy(mask = layer.mask?.copy(feather = value))
+                                    }, true)
+                                },
+                                onResetFeather = {
+                                    if (ownsActiveDeck()) changeLayer {
+                                        it.copy(mask = it.mask?.copy(feather = 0f))
+                                    }
+                                },
+                                onFinish = { if (ownsActiveDeck()) finishSlider() }
                             )
                             ProSection.RETOUCH -> ProRetouchPanel(
                                 layer = active,
@@ -2202,7 +2233,7 @@ internal fun ProWorkspaceScreenContent(
                                 canAdd = document.layers.size < ProMath.MAX_LAYERS,
                                 onOpenAddLayer = ::openLayerCreation,
                                 onLeaveControl = {
-                                    if (!canEditDocument()) false else {
+                                    if (!ownsActiveDeck() || !canEditDocument()) false else {
                                         cancelGesture()
                                         true
                                     }
@@ -2253,10 +2284,12 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    rename?.let { name ->
+    rename?.let { (target, name) ->
         SaveNameDialog("Rename layer", "Choose a name for this layer.", name,
-            onName = { rename = it }, onSave = {
-                if (name.isNotBlank()) changeLayer { it.copy(name = name.trim()) }
+            onName = { rename = target to it }, onSave = {
+                if (name.isNotBlank() && ownsLayerEdit(target)) {
+                    commit(withEditedLayer(target, target.layer.copy(name = name.trim())))
+                }
                 rename = null
             }, onDismiss = { rename = null })
     }

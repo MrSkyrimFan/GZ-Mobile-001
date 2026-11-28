@@ -20,6 +20,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.CurveChannel
+import com.greenezone.gzphotoeditor.editor.CurveMath
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -124,6 +126,59 @@ class AndroidProInlineDockTest {
         rule.runOnIdle {
             assertEquals(0f, document.value.layers.first().edits.grade.exposure, 0f)
             assertEquals(0.55f, document.value.layers.first().edits.grade.contrast, .001f)
+            assertEquals(initial.layers.last(), document.value.layers.last())
+            assertEquals(1, session.value.history.undo.size)
+        }
+    }
+
+    @Test fun changingInlineLayerInvalidatesThePreviousLayerAction() {
+        val initial = fixture()
+        val (document, session) = mount(initial, narrow = false)
+        rule.openProTool("Layers")
+        val duplicate = rule.onNodeWithText("Duplicate", substring = false).performScrollTo()
+        val previous = requireNotNull(duplicate.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.onNodeWithTag("pro-layer-1").performScrollTo().performTouchInput { click(center) }
+        rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+        rule.runOnIdle {
+            previous()
+            assertEquals(initial, document.value)
+            assertTrue(session.value.history.undo.isEmpty())
+        }
+        duplicate.performScrollTo().performTouchInput { click(center) }
+        rule.runOnIdle {
+            assertEquals(
+                initial.layers.map { it.name } + "Upper adjustment copy",
+                document.value.layers.map { it.name }
+            )
+            assertEquals(initial.layers, document.value.layers.take(2))
+            assertEquals(1, session.value.history.undo.size)
+        }
+    }
+
+    @Test fun changingCurveChannelAndKnotInvalidatesThePreviousSlider() {
+        val initial = fixture()
+        val (document, session) = mount(initial, narrow = false)
+        rule.openProTool("Adjustments")
+        rule.onNodeWithText("Curves", substring = false).performScrollTo().performTouchInput { click(center) }
+        val slider = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and
+            hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo()
+        val previous = requireNotNull(slider.fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+        rule.onNodeWithText("Red", substring = false).performScrollTo().performTouchInput { click(center) }
+        rule.onNodeWithText("Shadows", substring = false).performScrollTo().performTouchInput { click(center) }
+        rule.runOnIdle {
+            previous(0.36f)
+            assertEquals(initial, document.value)
+            assertTrue(session.value.history.undo.isEmpty())
+        }
+        slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(0.36f) }
+        rule.runOnIdle {
+            val untouched = initial.layers.first().edits.grade
+            val changed = document.value.layers.first().edits.grade
+            assertEquals(
+                CurveMath.get(untouched, CurveChannel.MASTER),
+                CurveMath.get(changed, CurveChannel.MASTER)
+            )
+            assertEquals(0.36f, CurveMath.get(changed, CurveChannel.RED).values[1], .001f)
             assertEquals(initial.layers.last(), document.value.layers.last())
             assertEquals(1, session.value.history.undo.size)
         }

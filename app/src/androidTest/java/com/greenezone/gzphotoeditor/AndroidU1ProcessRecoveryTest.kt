@@ -89,7 +89,7 @@ class AndroidU1ProcessRecoveryTest {
                 compose.onNodeWithText("+ Add layer", substring = false)
                     .performScrollTo().performTouchInput { click() }
                 tapText("Shape layer")
-                waitText("Shape layer 2 · Shape")
+                waitText("Shapes · Shape layer 2 · Shape")
                 val inserted = awaitActiveWork(store, "The original imported layer and the new shape must be retained") {
                     it.id == initial.id && it.pro?.document?.layers?.lastOrNull()?.kind == ProLayerKind.SHAPE
                 }
@@ -901,7 +901,7 @@ class AndroidU1ProcessRecoveryTest {
         compose.onNodeWithContentDescription(hide, substring = false).performScrollTo().performTouchInput { click() }
         waitContent("Show $OVERLAY_LAYER")
         compose.selectProLayer(BASE_LAYER)
-        waitText("$BASE_LAYER · Image")
+        waitText("Layers · $BASE_LAYER · Image")
         val before = requireNotNull(opened.pro).document
         val selected = before.layers.indexOfFirst { it.name == BASE_LAYER }
         val changed = awaitActiveWork(store, "The layer edit after named Open was not acknowledged for ${opened.id}") {

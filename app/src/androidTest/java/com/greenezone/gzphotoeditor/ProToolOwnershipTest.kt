@@ -87,7 +87,8 @@ class ProToolOwnershipTest {
         tool("Layers")
         rule.onNodeWithText("Remove layer").performScrollTo().performClick()
         tool("Select & mask")
-        rule.onNodeWithText("Second adjustment · Adjustment").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Select · Second adjustment · Adjustment", substring = false)
+            .assertIsDisplayed()
         rule.onNodeWithText("Apply layer mask").assertIsNotEnabled()
         rule.runOnIdle { assertEquals(second, current.layers.single()) }
     }
@@ -102,11 +103,13 @@ class ProToolOwnershipTest {
 
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.runOnIdle { assertEquals(listOf(first, second), current.layers) }
-        rule.onNodeWithText("Second adjustment · Adjustment").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Layers · Second adjustment · Adjustment", substring = false)
+            .assertIsDisplayed()
 
         rule.onNodeWithContentDescription("Redo").performClick()
         rule.runOnIdle { assertEquals(listOf(second, first), current.layers) }
-        rule.onNodeWithText("Second adjustment · Adjustment").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Layers · Second adjustment · Adjustment", substring = false)
+            .assertIsDisplayed()
 
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.onNodeWithContentDescription("Hide " + second.name, substring = false)
@@ -141,7 +144,8 @@ class ProToolOwnershipTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             tool("Select & mask")
-            rule.onNodeWithText("Mask owner · Adjustment").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Select · Mask owner · Adjustment", substring = false)
+            .assertIsDisplayed()
             rule.onNodeWithText("Apply layer mask").assertIsNotEnabled()
             rule.runOnIdle { assertTrue(current.layers.all { it.mask == null }) }
         } finally {

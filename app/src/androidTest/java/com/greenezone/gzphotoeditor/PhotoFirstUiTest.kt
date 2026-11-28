@@ -83,11 +83,11 @@ class PhotoFirstUiTest {
         rule.onNodeWithText("New Canvas", substring = false).performClick()
         rule.openProTool("Layers")
         rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performClick()
-        rule.onNodeWithText("Paint layer", substring = false).performClick()
+        rule.onNodeWithText("Paint layer", substring = false).performScrollTo().performClick()
         rule.openProTool("Layers")
         rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Words / Text").assertDoesNotExist()
-        rule.onNodeWithText("Shape layer", substring = false).performClick()
+        rule.onNodeWithText("Shape layer", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
         rule.runOnIdle {
             assertEquals(2, lastDocument.layers.size)

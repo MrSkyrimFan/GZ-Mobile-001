@@ -405,9 +405,9 @@ class AndroidBackNavigationTest {
         rule.openProTool("Layers")
         rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
         rule.onNodeWithText("Shape layer", substring = false).performClick()
-        rule.onNodeWithText("Shape layer 2 · Shape").assertIsDisplayed()
+        rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
         rule.openProTool("Transform")
-        rule.onNodeWithText("Transform · Shape layer 2", substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
         rule.onNodeWithContentDescription("Undo").assertIsEnabled()
         rule.waitUntil(15_000) {
             rule.onAllNodesWithContentDescription("Pro editable composition")
@@ -442,8 +442,9 @@ class AndroidBackNavigationTest {
 
         pressBackThroughDispatcher()
         rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
-        rule.onNodeWithText("Shape layer 2 · Shape").assertIsDisplayed()
-        rule.onNodeWithText("Transform · Shape layer 2", substring = false).assertIsDisplayed()
+        rule.onNodeWithTag("pro-canvas").assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription, "Selected Shape layer 2, Shape"))
+        rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
         rule.onNodeWithContentDescription("Undo").assertIsEnabled()
         assertEquals(
             proViewport,
@@ -735,7 +736,8 @@ class AndroidBackNavigationTest {
             }
             requestProHandoff()
             acceptProHandoff()
-            rule.onNodeWithText("Original photo · Image", substring = false).assertIsDisplayed()
+            rule.onNode(hasText("Original photo · Image", substring = true) and
+                hasAnyAncestor(hasTestTag("workspace-tools-bar"))).assertIsDisplayed()
         } finally {
             if (contentSet) {
                 rule.runOnIdle { mounted.value = false }
@@ -792,7 +794,8 @@ class AndroidBackNavigationTest {
         val edited = photoSample(regular)
         requestProHandoff()
         acceptProHandoff()
-        rule.onNodeWithText("Original photo · Image", substring = false).assertIsDisplayed()
+        rule.onNode(hasText("Original photo · Image", substring = true) and
+            hasAnyAncestor(hasTestTag("workspace-tools-bar"))).assertIsDisplayed()
         rule.waitUntil(15_000) {
             val preview = rule.onAllNodesWithContentDescription("Pro editable composition")
             preview.fetchSemanticsNodes().isNotEmpty() && pixelDistance(photoSample(preview[0]), edited) <= 8

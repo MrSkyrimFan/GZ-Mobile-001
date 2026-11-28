@@ -74,7 +74,8 @@ internal fun ProGradePanel(
         CurveDeck(layer.edits, enabled,
             onCommit = { if (capturedRevision == controlRevision) onCommitGrade(it.grade) },
             onSlide = { if (capturedRevision == controlRevision) onGrade(it.grade) },
-            onFinished = { if (capturedRevision == controlRevision) onFinish() })
+            onFinished = { if (capturedRevision == controlRevision) onFinish() },
+            onControlTargetChange = { capturedRevision == controlRevision && onLeaveControl() })
         return
     }
 
@@ -93,7 +94,7 @@ internal fun ProGradePanel(
     }
 
     val control = controls[index]
-    key(control.name) {
+    key(capturedRevision) {
         SingleAdjustment(
             title = control.name,
             value = control.read(layer.edits.grade),

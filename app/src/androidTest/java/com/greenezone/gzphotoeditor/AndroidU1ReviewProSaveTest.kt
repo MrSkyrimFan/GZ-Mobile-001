@@ -70,7 +70,11 @@ class AndroidU1ReviewProSaveTest {
             tapText("+ Add layer", scroll = true)
             tapText("Shape layer")
             rule.openProTool("Layers")
-            rule.onNodeWithText("Shape layer 1 · Shape", substring = false).assertIsDisplayed()
+            rule.onNodeWithText("Layers · Shape layer 1 · Shape", substring = false).assertIsDisplayed()
+            fun layerVisibility(action: String) = rule.onNode(
+                hasTestTag("pro-layer-visibility-0") and
+                    hasContentDescription("$action Shape layer 1", substring = false)
+            )
 
             val leasesBefore = runBlocking { nativeStore.outstandingStageLeasesForTest() }
             val switchTitle = "Switch to Photo editing?"
@@ -87,8 +91,8 @@ class AndroidU1ReviewProSaveTest {
             tapText("Cancel")
             rule.onNodeWithText(switchTitle, substring = false).assertDoesNotExist()
             rule.onNodeWithText("Photo Pro ▾", substring = false).assertIsDisplayed()
-            tapText("Hide", scroll = true)
-            rule.onNodeWithText("Show", substring = false).assertIsDisplayed()
+            layerVisibility("Hide").performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+            layerVisibility("Show").assertIsDisplayed()
             rule.onNodeWithContentDescription("Undo").assertIsEnabled()
 
             release.complete(Unit)
@@ -103,12 +107,12 @@ class AndroidU1ReviewProSaveTest {
             assertEquals(ProLayerKind.SHAPE, captured.layers.single().kind)
             assertTrue("The inline Save must publish the earlier visible revision", captured.layers.single().visible)
             rule.onNodeWithText("Photo Pro ▾", substring = false).assertIsDisplayed()
-            rule.onNodeWithText("Show", substring = false).assertIsDisplayed()
+            layerVisibility("Show").assertIsDisplayed()
             rule.onNodeWithText(switchTitle, substring = false).assertDoesNotExist()
 
             // The later edit remains live. Undo reaches exactly the clean saved revision.
             rule.onNodeWithContentDescription("Undo").performTouchInput { click(center) }
-            rule.onNodeWithText("Hide", substring = false).assertIsDisplayed()
+            layerVisibility("Hide").assertIsDisplayed()
             tapText("Options")
             rule.onNodeWithText("Save project", substring = false).assertIsNotEnabled()
             rule.onNodeWithText("Already saved.", substring = false).assertIsDisplayed()
@@ -117,7 +121,7 @@ class AndroidU1ReviewProSaveTest {
             tapText("Cancel")
 
             rule.onNodeWithContentDescription("Redo").performTouchInput { click(center) }
-            rule.onNodeWithText("Show", substring = false).assertIsDisplayed()
+            layerVisibility("Show").assertIsDisplayed()
             tapText("Options")
             rule.onNodeWithText("Save project", substring = false).assertIsEnabled()
             tapText("Save project")

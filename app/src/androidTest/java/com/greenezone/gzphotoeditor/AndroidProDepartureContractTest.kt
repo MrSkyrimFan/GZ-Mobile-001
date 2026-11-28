@@ -79,7 +79,8 @@ class AndroidProDepartureContractTest {
 
     private fun openAndEdit() {
         mount()
-        rule.onNodeWithText("Hide").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Hide Independent adjustment", substring = false)
+            .performScrollTo().performClick()
         rule.runOnIdle { assertFalse(current.layers.single().visible) }
     }
 
@@ -150,7 +151,8 @@ class AndroidProDepartureContractTest {
 
     @Test fun unchangedAndUndoToBaselineLeaveWithoutFalseDirtyPrompt() {
         mount()
-        rule.onNodeWithText("Hide").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Hide Independent adjustment", substring = false)
+            .performScrollTo().performClick()
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.runOnIdle {
             assertEquals(initial, current)
@@ -164,6 +166,7 @@ class AndroidProDepartureContractTest {
     @Test fun zeroLayerSetupCancelKeepsSetupAndDiscardRestoresEntry() {
         val neutralCanvas = ProDocument()
         mount(neutralCanvas, ProWorkspaceSession(documentEstablished = true, resetDocument = neutralCanvas))
+        rule.openProTool("Canvas")
         rule.onNodeWithText("Transparent").performScrollTo().performClick()
         rule.runOnIdle {
             assertEquals(ProBackground.TRANSPARENT, current.background)
@@ -197,7 +200,8 @@ class AndroidProDepartureContractTest {
             rule.onNodeWithText("Save").performClick()
             rule.waitUntil(15_000) { ProStore.load(context, name) == saved }
             rule.waitForIdle()
-            rule.onNodeWithText("Show").performScrollTo().performClick()
+            rule.onNodeWithContentDescription("Show Independent adjustment", substring = false)
+                .performScrollTo().performClick()
             rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
             rule.onNodeWithText("Discard").performClick()
             rule.waitUntil(15_000) { backCalls == 1 }

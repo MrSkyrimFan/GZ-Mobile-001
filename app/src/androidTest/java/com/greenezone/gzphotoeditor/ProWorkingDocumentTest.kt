@@ -370,14 +370,15 @@ class ProWorkingDocumentTest {
             File(directory, filename).writeText(olderFile.toString())
             open(ProDocument())
             openSaved(name)
-            rule.onNodeWithText("Old caption · Text").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Layers · Old caption · Text", substring = false).assertIsDisplayed()
             rule.onNodeWithText("Edit text").assertDoesNotExist()
             rule.onNodeWithText("Duplicate").assertDoesNotExist()
             rule.runOnIdle { assertEquals(legacy, current) }
             rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
             rule.onNodeWithText("Words / Text").assertDoesNotExist()
-            rule.onNodeWithText("Shape layer").assertIsDisplayed()
-            rule.onNodeWithText("Close").performClick()
+            rule.onNodeWithText("Shape layer", substring = false).performScrollTo().assertIsDisplayed()
+            rule.onNode(hasText("Cancel", substring = false) and
+                hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo().performClick()
             rule.onNodeWithText("Options").performClick()
             rule.onNodeWithText("Save project as…").performClick()
             rule.onNode(hasSetTextAction()).performTextReplacement(resavedName)

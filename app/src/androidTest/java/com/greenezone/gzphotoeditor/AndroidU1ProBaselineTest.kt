@@ -154,8 +154,8 @@ class AndroidU1ProBaselineTest {
             val top = ProLayer(topUri.toString(), name = "Selected upper image")
             open(ProDocument(listOf(lower, top), background = ProBackground.TRANSPARENT), selected = 1)
             tool("Blend")
-            rule.onNodeWithText("Selected upper image · Image", substring = false)
-                .performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Layers · Selected upper image · Image", substring = false)
+                .assertIsDisplayed()
             tapText("Blend mode: Normal", scroll = true)
             rule.onNodeWithTag("pro-blend-menu").performTouchInput { swipeUp() }
             rule.runOnIdle {
@@ -364,7 +364,7 @@ class AndroidU1ProBaselineTest {
         open(ProDocument(listOf(vector)))
         tool("Paint")
         tapText("Add paint layer", scroll = true)
-        tapText("Paint layer")
+        tapText("Paint layer", scroll = true)
         rule.runOnIdle {
             assertEquals(ProLayerKind.DRAWING, document.layers.last().kind)
             assertEquals(1, session.selectedLayer)
@@ -381,7 +381,7 @@ class AndroidU1ProBaselineTest {
 
         tool("Layers")
         tapText("+ Add layer", scroll = true)
-        tapText("Shape layer")
+        tapText("Shape layer", scroll = true)
         val shapeLayer = rule.runOnIdle {
             assertEquals(ProLayerKind.SHAPE, document.layers.last().kind)
             assertEquals(1, document.layers.last().edits.creative.shapes.size)
@@ -390,7 +390,7 @@ class AndroidU1ProBaselineTest {
 
         tool("Layers")
         tapText("+ Add layer", scroll = true)
-        tapText("Adjustment layer")
+        tapText("Adjustment layer", scroll = true)
         rule.runOnIdle {
             assertEquals(ProLayerKind.ADJUSTMENT, document.layers.last().kind)
             assertEquals(ProPixelEffect.NONE, document.layers.last().effect)
@@ -420,7 +420,7 @@ class AndroidU1ProBaselineTest {
             rule.waitUntil(15_000) { canvasCenterMatches(Color.YELLOW) }
             tool("Layers")
             tapText("+ Add layer", scroll = true)
-            tapText("Shape layer")
+            tapText("Shape layer", scroll = true)
             val before = rule.runOnIdle { document.layers.last() }
             val undoBefore = rule.runOnIdle { session.history.undo.size }
             rule.runOnIdle {
@@ -456,7 +456,7 @@ class AndroidU1ProBaselineTest {
         open(ProDocument(layers = listOf(legacy), canvasSize = ProPixelSize(64, 64)))
         tool("Layers")
         tapText("+ Add layer", scroll = true)
-        tapText("Shape layer")
+        tapText("Shape layer", scroll = true)
         val original = rule.runOnIdle { requireNotNull(document.layers.last().layerId) }
         tool("Layers")
         tapText("Duplicate", scroll = true)
@@ -528,8 +528,8 @@ class AndroidU1ProBaselineTest {
             fun select(name: String) {
                 rule.selectProLayer(name)
                 tool("Blend")
-                rule.onNodeWithText(name + " · Shape", substring = false)
-                    .performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText("Layers · " + name + " · Shape", substring = false)
+                    .assertIsDisplayed()
             }
             fun opacity(value: Float) {
                 rule.onNodeWithTag("pro-layer-opacity").performScrollTo()

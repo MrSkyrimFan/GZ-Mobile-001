@@ -207,6 +207,10 @@ class AndroidRegularDepartureContractTest {
         waitPhoto()
     }
 
+    private fun proTarget(label: String) = rule.onAllNodes(
+        hasText(label, substring = true) and hasAnyAncestor(hasTestTag("workspace-tools-bar"))
+    )
+
     private fun workspace(label: String) {
         rule.onNodeWithContentDescription("Choose editing workspace").performClick()
         rule.onNodeWithText(label, substring = false).performClick()
@@ -285,7 +289,7 @@ class AndroidRegularDepartureContractTest {
             }
             rule.onNodeWithText("+ Add layer", substring = false).performScrollTo().performTouchInput { click(center) }
             rule.onNodeWithText("Shape layer", substring = false).performTouchInput { click(center) }
-            rule.onNodeWithText("Shape layer 2 · Shape", substring = false).assertIsDisplayed()
+            rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
 
             workspace("Photo editing")
             rule.onNodeWithText("Bring current work", substring = false).performTouchInput { click(center) }
@@ -295,7 +299,7 @@ class AndroidRegularDepartureContractTest {
             workspace("Photo editing Pro")
             rule.onNodeWithText("Bring current work", substring = false).performTouchInput { click(center) }
             rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Shape layer 2 · Shape", substring = false).fetchSemanticsNodes().isNotEmpty()
+                proTarget("Shape layer 2 · Shape").fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals(namedPhotoBefore, requireNotNull(ProjectStore.listMetadata(fixture.context)).map { it.project })
             assertEquals(namedProBefore, ProStore.names(fixture.context))
@@ -359,7 +363,7 @@ class AndroidRegularDepartureContractTest {
                 workspace("Photo editing Pro")
                 rule.onNodeWithText("Bring current work", substring = false).performTouchInput { click(center) }
                 rule.waitUntil(15_000) {
-                    rule.onAllNodesWithText("Shape layer 2 · Shape", substring = false)
+                    proTarget("Shape layer 2 · Shape")
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 rule.openProTool("Layers")
@@ -373,7 +377,7 @@ class AndroidRegularDepartureContractTest {
                 workspace("Photo editing Pro")
                 rule.onNodeWithText("Bring current work", substring = false).performTouchInput { click(center) }
                 rule.waitUntil(15_000) {
-                    rule.onAllNodesWithText("Shape layer 3 · Shape", substring = false)
+                    proTarget("Shape layer 3 · Shape")
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 assertEquals(namedPhotoBefore, requireNotNull(ProjectStore.listMetadata(fixture.context)).map { it.project })
@@ -414,7 +418,7 @@ class AndroidRegularDepartureContractTest {
                 rule.onNodeWithText("Bring current work", substring = false).performTouchInput { click(center) }
                 if (label == "Photo editing") waitPhoto()
                 else rule.waitUntil(15_000) {
-                    rule.onAllNodesWithText("Original photo · Image", substring = false)
+                    proTarget("Original photo · Image")
                         .fetchSemanticsNodes().isNotEmpty()
                 }
             }
@@ -487,7 +491,7 @@ class AndroidRegularDepartureContractTest {
                 workspace("Photo editing Pro")
                 rule.onNodeWithText("Bring current work", substring = false).performTouchInput { click(center) }
                 rule.waitUntil(15_000) {
-                    rule.onAllNodesWithText("Original photo · Image", substring = false)
+                    proTarget("Original photo · Image")
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 workspace("Photo editing")
