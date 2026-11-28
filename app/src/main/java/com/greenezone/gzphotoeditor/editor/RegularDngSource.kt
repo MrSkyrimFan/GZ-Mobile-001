@@ -25,6 +25,24 @@ internal class RegularDngSource private constructor(
         frame.width, frame.height, destination, exposureEv, cancelCheck
     ) { y, row -> frame.writeLinearRgbRow(y, row, cancelCheck) }
 
+    override fun writeTiff(
+        destination: OutputStream,
+        colorSpace: PrecisionTiff16.ColorSpace,
+        exposureEv: Float,
+        cancelCheck: () -> Unit
+    ): PrecisionTiff16.Info {
+        cancelCheck()
+        val target = when (colorSpace) {
+            PrecisionTiff16.ColorSpace.SRGB -> DngColorTransform.Space.LINEAR_SRGB
+            PrecisionTiff16.ColorSpace.DISPLAY_P3 -> DngColorTransform.Space.LINEAR_DISPLAY_P3
+        }
+        val working = frame.inSpace(target)
+        return PrecisionTiff16.writeLinearRgb(
+            working.width, working.height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
+            exposureEv = exposureEv, cancelCheck = cancelCheck
+        ) { y, row -> working.writeLinearRgbRow(y, row, cancelCheck) }
+    }
+
     /** Returns a nearest-center, opaque sRGB8 display proxy from the same calibrated linear rows. */
     override fun displayProxy(
         maxEdge: Int,

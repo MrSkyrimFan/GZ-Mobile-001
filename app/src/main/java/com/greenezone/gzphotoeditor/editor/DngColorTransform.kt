@@ -26,6 +26,9 @@ internal class DngColorTransform private constructor(
         val space: Space get() = transform.space
         val sourceWhite: Chromaticity get() = transform.sourceWhite
 
+        /** Retargets the same immutable sensor frame and its verified calibration. */
+        fun inSpace(space: Space): VerifiedFrame = if (this.space == space) this else bind(source, space)
+
         fun writeLinearRgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
             require(y in 0 until height && destination.size >= width * 3) { "Invalid DNG frame row." }
             checkActive()

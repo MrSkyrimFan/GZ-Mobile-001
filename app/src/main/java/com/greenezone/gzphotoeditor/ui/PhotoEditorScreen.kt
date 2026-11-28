@@ -311,6 +311,7 @@ fun PhotoEditorScreen(
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
+    var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -2483,6 +2484,13 @@ fun PhotoEditorScreen(
                                     sourceUri, precision.identity, document, photoOwnerId, precision.format
                                 )
                             }))
+                        if (hasPhoto && !child && precisionSource != null) {
+                            add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
+                                if (!busy && !exporting && !cancelDraft()) {
+                                    tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                                }
+                            })
+                        }
                         add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                             if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
                         add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
@@ -2644,6 +2652,19 @@ fun PhotoEditorScreen(
     }
 
     if (onDoneCollagePhoto == null) PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId)
+    tiffExportToken?.let { token ->
+        Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, onProfile = { colorSpace ->
+            if (tiffExportToken == token) {
+                tiffExportToken = null
+                val precision = precisionSource
+                if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
+                    precision != null && sourceUri != null && !cancelDraft()) {
+                    photoExport.requestPrecision(sourceUri, precision.identity, document,
+                        photoOwnerId, precision.format, colorSpace)
+                }
+            }
+        })
+    }
     if (showPhotoHelp) PhotoHelpDialog { showPhotoHelp = false }
     if (showPhotoDelete) WorkspaceDeleteDialog(
         message = "Clear the current photo and its editing history?",

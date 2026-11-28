@@ -186,6 +186,9 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     fun png(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
 
+    fun tiff(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "tif", "image/tiff", bytes)
+
     private fun create(collection: Uri, role: String, ext: String, mime: String, bytes: ByteArray): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-r05-$role-${UUID.randomUUID()}.$ext")
@@ -224,6 +227,15 @@ internal class RegularDngEditor(
 
     fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
         option("Export image…")
+        compose.waitUntil(15_000) { pickers.destinationReady }
+        beforeDelivery()
+        compose.runOnIdle { pickers.deliverDestination(destination) }
+    }
+
+    fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
+        compose.runOnIdle { pickers.expectTiffDestination = true }
+        option("Export 16-bit TIFF…")
+        tap(profile)
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
@@ -315,6 +327,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     @Volatile private var destinationCode: Int? = null
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
+    var expectTiffDestination = false
 
     var dngLaunches = 0
         private set
@@ -345,8 +358,11 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val intent = input as Intent
                     assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
                     assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
-                    assertEquals("image/png", intent.type)
-                    assertEquals("GZEditorPro_16bit.png", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
+                    val extension = if (expectTiffDestination) "tif" else "png"
+                    assertEquals(expectedMime, intent.type)
+                    assertEquals("GZEditorPro_16bit.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    expectTiffDestination = false
                     check(destinationCode == null)
                     destinationLaunches++
                     destinationCode = requestCode

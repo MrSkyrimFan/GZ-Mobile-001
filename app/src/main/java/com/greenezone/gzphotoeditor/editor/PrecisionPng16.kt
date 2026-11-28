@@ -49,6 +49,29 @@ internal object PrecisionPng16 {
     class Frame private constructor(private val raster: Raster) {
         val info: Info get() = raster.info
 
+        /** Supplies a full native row in linear sRGB, with straight alpha represented as coverage. */
+        fun writeLinearSrgbRow(y: Int, destination: FloatArray, cancelCheck: () -> Unit = {}) {
+            val channels = if (info.hasAlpha) 4 else 3
+            val size = info.width * channels
+            require(y in 0 until info.height && destination.size >= size) { "Invalid precision PNG frame row." }
+            cancelCheck()
+            val row = FloatArray(size)
+            var source = y * size
+            for (x in 0 until info.width) {
+                if (x % 64 == 0) cancelCheck()
+                val offset = x * channels
+                for (channel in 0..2) {
+                    val encoded = sampleAt(raster.samples, source++, null) / MAX_SAMPLE.toDouble()
+                    val linear = if (encoded <= .04045) encoded / 12.92
+                        else ((encoded + .055) / 1.055).pow(2.4)
+                    row[offset + channel] = linear.toFloat()
+                }
+                if (info.hasAlpha) row[offset + 3] = sampleAt(raster.samples, source++, null) / MAX_SAMPLE.toFloat()
+            }
+            cancelCheck()
+            row.copyInto(destination)
+        }
+
         fun writePng(
             destination: OutputStream,
             exposureEv: Float,

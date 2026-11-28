@@ -6,6 +6,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.result.ActivityResult
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -30,6 +34,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
@@ -48,6 +53,7 @@ import java.io.IOException
 
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
+private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
     background = ExportBackground.TRANSPARENT
@@ -58,10 +64,14 @@ internal data class PhotoExportRequest(
     val settings: ExportSettings,
     val edits: EditDocument,
     val precision: RegularPrecisionSource.Identity? = null,
-    val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
+    val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
+    val tiffColorSpace: PrecisionTiff16.ColorSpace? = null
 ) {
+    val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
+    val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
+
     init {
-        require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16)
+        require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 && tiffColorSpace == null))
         if (precision != null) {
             require(source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "A content source is required for 16-bit PNG export."
@@ -80,10 +90,15 @@ internal data class PhotoExportRequest(
             put("source", source.toString())
             put("edits", EditDocumentCodec.encodeBounded(edits))
         } else JSONObject().apply {
-            put("precisionSchema", when (precisionFormat) {
-                RegularPrecisionFormat.PNG16 -> PRECISION_SCHEMA
-                RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
+            put("precisionSchema", when {
+                tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
+                precisionFormat == RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
+                else -> PRECISION_SCHEMA
             })
+            if (tiffColorSpace != null) {
+                put("sourceFormat", precisionFormat.name)
+                put("workingSpace", tiffColorSpace.name)
+            }
             put("precisionSource", JSONObject().apply {
                 put("uri", source.toString())
                 put("sha256", precision.sha256)
@@ -100,26 +115,31 @@ internal data class PhotoExportRequest(
         fun decode(pending: PendingExport): PhotoExportRequest? {
             if (pending.workspace != ExportWorkspace.PHOTO) return null
             val image = PendingImageRecipe.decode(pending.recipe) ?: return null
-            if (image.settings.format.mime != pending.mime) return null
             return try {
                 val photo = JSONObject(image.payload)
-                if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits")) {
-                    decodePrecision(photo, image.settings)?.takeIf { it.encode() == pending.recipe }
+                if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
+                    photo.has("sourceFormat") || photo.has("workingSpace")) {
+                    decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else {
                     val source = Uri.parse(photo.getString("source"))
                     val edits = EditDocumentCodec.decode(photo.getString("edits")) ?: return null
-                    source.takeIf { it.scheme == "content" }?.let { PhotoExportRequest(it, image.settings, edits) }
+                    if (image.settings.format.mime != pending.mime || source.scheme != "content") return null
+                    PhotoExportRequest(source, image.settings, edits)
                 }
             } catch (_: Exception) { null }
         }
 
         private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
-            if (photo.length() != 3) return null
-            val format = when (photo.get("precisionSchema")) {
+            val schema = photo.get("precisionSchema")
+            val isTiff = schema == TIFF_PRECISION_SCHEMA
+            if (photo.length() != if (isTiff) 5 else 3) return null
+            val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
+                TIFF_PRECISION_SCHEMA -> RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
             }
+            val tiffSpace = if (isTiff) PrecisionTiff16.ColorSpace.valueOf(photo.get("workingSpace") as String) else null
             val source = photo.getJSONObject("precisionSource")
             if (source.length() != 5) return null
             val bytes = when (val stored = source.get("bytes")) {
@@ -139,7 +159,8 @@ internal data class PhotoExportRequest(
                 settings,
                 EditDocument(grade = Grade(exposure = exposure)),
                 identity,
-                format
+                format,
+                tiffSpace
             )
         }
     }
@@ -224,9 +245,10 @@ internal class PhotoExportController(
         identity: RegularPrecisionSource.Identity,
         document: EditDocument,
         nativeOwnerId: String? = null,
-        format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
+        format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
+        tiffColorSpace: PrecisionTiff16.ColorSpace? = null
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, format)
+        PhotoExportRequest(it, precisionExportSettings, document, identity, format, tiffColorSpace)
     }
 
     private fun requestExport(
@@ -247,9 +269,8 @@ internal class PhotoExportController(
                 request.settings.preset == SocialPreset.ORIGINAL -> "GZEditorPro_Edit"
                 else -> "GZEditorPro_" + request.settings.preset.name
             }
-            val format = request.settings.format
-            val record = journal.begin(ExportWorkspace.PHOTO, format.mime,
-                target + "." + format.extension, request.encode(), nativeOwnerId)
+            val record = journal.begin(ExportWorkspace.PHOTO, request.mime,
+                target + "." + request.fileExtension, request.encode(), nativeOwnerId)
             pending = record
             launchId = record.id
         } catch (_: EditDocumentCodec.RecipeTooLarge) {
@@ -351,7 +372,7 @@ internal class PhotoExportController(
                 retainForRetry(record, if (request.precision == null) {
                     "Not enough memory to export. Choose a smaller size."
                 } else {
-                    "Export failed: not enough memory for this 16-bit PNG."
+                    "Export failed: not enough memory for this 16-bit image."
                 })
             } catch (error: Exception) {
                 retainForRetry(record, "Export failed: " + (error.message ?: "unknown error"))
@@ -373,10 +394,18 @@ internal class PhotoExportController(
                     resolver.openOutputStream(output, "wt")
                 },
                 checkActive = { ensureActive() }) { stream ->
-                source.writePng(stream, request.edits.grade.exposure) { ensureActive() }
+                val exposure = request.edits.grade.exposure
+                val space = request.tiffColorSpace
+                if (space == null) source.writePng(stream, exposure) { ensureActive() }
+                else source.writeTiff(stream, space, exposure) { ensureActive() }
                 true
             }
-            "${identity.width} × ${identity.height} · 16-bit PNG"
+            val format = when (request.tiffColorSpace) {
+                null -> "16-bit PNG"
+                PrecisionTiff16.ColorSpace.SRGB -> "16-bit TIFF · sRGB"
+                PrecisionTiff16.ColorSpace.DISPLAY_P3 -> "16-bit TIFF · Display P3"
+            }
+            "${identity.width} × ${identity.height} · $format"
         }
 
     private suspend fun export(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
@@ -431,6 +460,25 @@ internal fun rememberPhotoExportController(
         onResult = owner::onResult
     )
     return owner
+}
+
+@Composable
+internal fun Tiff16ExportDialog(
+    onDismiss: () -> Unit,
+    onProfile: (PrecisionTiff16.ColorSpace) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Export 16-bit TIFF") },
+        text = {
+            Column {
+                Text("Choose the color profile to embed in the original-size image.")
+                TextButton(onClick = { onProfile(PrecisionTiff16.ColorSpace.SRGB) }) { Text("sRGB") }
+                TextButton(onClick = { onProfile(PrecisionTiff16.ColorSpace.DISPLAY_P3) }) { Text("Display P3") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
