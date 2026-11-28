@@ -1,0 +1,39 @@
+name: Regular ICC-tagged TIFF16 independent pixel audit
+on:
+  push:
+    branches: ["diag/regular-linear-icc-tiff16"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact TIFF16 writer candidate
+        run: |
+          mkdir -p tiff16-provenance
+          git rev-parse HEAD | tee tiff16-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee tiff16-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee tiff16-provenance/application-tree.txt
+          grep -Fx '3bcc79d95e245418cdb65c6869507605821ae072' tiff16-provenance/application-commit.txt
+          grep -Fx '8e580750d8f4307cb8743c0d8cf3eebc8460825c' tiff16-provenance/application-tree.txt
+      - name: Verify TIFF samples, strips, profile and cancellation
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*PrecisionTiff16Test' --tests '*PrecisionPng16Test'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-linear-icc-tiff16
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            tiff16-provenance/
+          if-no-files-found: error
