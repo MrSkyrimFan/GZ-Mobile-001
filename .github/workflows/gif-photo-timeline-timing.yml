@@ -1,0 +1,39 @@
+name: GIF photo timeline exact timing
+on:
+  push:
+    branches: ["diag/gif-photo-timeline-timing"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact GIF photo track source
+        run: |
+          mkdir -p gif-photo-provenance
+          git rev-parse HEAD | tee gif-photo-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee gif-photo-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee gif-photo-provenance/application-tree.txt
+          grep -Fx 'e1adccfe00633b588a84609e593d325f1c1fbf9b' gif-photo-provenance/application-commit.txt
+          grep -Fx '904bcf9f89cf9007b02a2ecd8bc7f2a55f4b267a' gif-photo-provenance/application-tree.txt
+      - name: Verify stable photo occurrences and cumulative delay rounding
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*GifPhotoTrackTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gif-photo-timeline-timing
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            gif-photo-provenance/
+          if-no-files-found: error
