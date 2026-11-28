@@ -1,0 +1,39 @@
+name: Optics and selection reference models
+on:
+  push:
+    branches: ["diag/prevideo-optics-and-selection-models"]
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact reference models
+        run: |
+          mkdir -p reference-provenance
+          git rev-parse HEAD | tee reference-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee reference-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee reference-provenance/application-tree.txt
+          grep -Fx '6527e27964fa25376f0c995c2be10ea420ddf12a' reference-provenance/application-commit.txt
+          grep -Fx 'dc2544793dae1cf71e853b063aa78a167a9a50a0' reference-provenance/application-tree.txt
+      - name: Run independent optics, refinement and saved selection fixtures
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*RegularOpticsTest' --tests '*ProSelectionRefinementTest' --tests '*ProSavedSelectionsTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optics-and-selection-models
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            reference-provenance/
+          if-no-files-found: error
