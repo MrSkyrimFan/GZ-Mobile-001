@@ -211,6 +211,31 @@ class AndroidProInlineDockTest {
         }
     }
 
+    @Test fun leavingInlineAddRevokesThePreviousCreationAction() {
+        val initial = fixture()
+        val (document, session) = mount(initial, narrow = false)
+        rule.openProTool("Layers")
+        val add = rule.onNodeWithText("+ Add layer", substring = false).performScrollTo()
+        add.performTouchInput { click(center) }
+        val adjustment = rule.onNodeWithText("Adjustment layer", substring = false).performScrollTo()
+        val previous = requireNotNull(adjustment.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.openProTool("Canvas")
+        rule.runOnIdle {
+            previous()
+            assertEquals(initial, document.value)
+            assertTrue(session.value.history.undo.isEmpty())
+        }
+        rule.openProTool("Layers")
+        add.performScrollTo().performTouchInput { click(center) }
+        adjustment.performScrollTo().performTouchInput { click(center) }
+        rule.runOnIdle {
+            assertEquals(initial.layers, document.value.layers.take(2))
+            assertEquals(ProLayerKind.ADJUSTMENT, document.value.layers.last().kind)
+            assertEquals(3, document.value.layers.size)
+            assertEquals(1, session.value.history.undo.size)
+        }
+    }
+
     @Test fun activeProDeckAndInlineRowsRemainReachableInNarrowLargeTextLandscape() {
         rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         rule.waitUntil(5_000) {

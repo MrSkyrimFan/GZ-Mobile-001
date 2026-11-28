@@ -335,7 +335,10 @@ internal fun ProWorkspaceScreenContent(
     val active = document.layers.getOrNull(selected)
     val composedSection = section
     val composedLayerProperties = showLayerProperties
-    val sliderControl = remember(document, contentRevision, selected, section, transform, showLayerProperties, saveTarget.workId) { Any() }
+    val composedAdd = showAdd
+    val sliderControl = remember(
+        document, contentRevision, selected, section, transform, showLayerProperties, showAdd, saveTarget.workId
+    ) { Any() }
     val latestSliderControl by rememberUpdatedState(sliderControl)
 
     fun clearToolDrafts() {
@@ -492,7 +495,11 @@ internal fun ProWorkspaceScreenContent(
 
     fun ownsActiveDeck(): Boolean =
         chrome && expanded && canEditDocument() && composedSection == section &&
-            composedLayerProperties == showLayerProperties && sliderControl === latestSliderControl
+            composedLayerProperties == showLayerProperties && composedAdd == showAdd &&
+            sliderControl === latestSliderControl
+
+    fun ownsDocumentDeck(): Boolean = ownsActiveDeck() && latestDocument === document &&
+        latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
 
     fun changeLayer(transformer: (ProLayer) -> ProLayer, sliding: Boolean = false) {
         // Canvas edits still work when the deck is collapsed.
@@ -1851,19 +1858,24 @@ internal fun ProWorkspaceScreenContent(
                                         if (showAdd) {
                                             Text("Add a layer", color = EditorWhite,
                                                 modifier = Modifier.padding(horizontal = 12.dp))
-                                            TextButton(enabled = available, onClick = { showAdd = false; openImagePicker() }) {
+                                            TextButton(enabled = available, onClick = {
+                                                    if (ownsDocumentDeck()) {
+                                                        showAdd = false
+                                                        openImagePicker()
+                                                    }
+                                                }) {
                                                 Text("Add Photo", color = EditorMint)
                                             }
-                                            TextButton(enabled = available, onClick = { addCreative(ProLayerKind.SHAPE) }) {
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.SHAPE) }) {
                                                 Text("Shape layer", color = EditorWhite)
                                             }
-                                            TextButton(enabled = available, onClick = { addCreative(ProLayerKind.DRAWING) }) {
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.DRAWING) }) {
                                                 Text("Paint layer", color = EditorWhite)
                                             }
-                                            TextButton(enabled = available, onClick = { addCreative(ProLayerKind.ADJUSTMENT) }) {
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.ADJUSTMENT) }) {
                                                 Text("Adjustment layer", color = EditorWhite)
                                             }
-                                            TextButton(enabled = available, onClick = { showAdd = false }) { Text("Cancel") }
+                                            TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) showAdd = false }) { Text("Cancel") }
                                         } else if (showLayerProperties && active != null) {
                                             TextButton(enabled = available, onClick = {
                                                 cancelGesture()
@@ -1998,9 +2010,7 @@ internal fun ProWorkspaceScreenContent(
                                             Text("+ Add layer", color = EditorMint)
                                         }
                                         ProCanvasProperties(document, available) { updated ->
-                                            if (!ownsActiveDeck() || latestDocument !== document ||
-                                                latestSession.ownerId != ownerId || latestSession.contentRevision > contentRevision
-                                            ) return@ProCanvasProperties
+                                            if (!ownsDocumentDeck()) return@ProCanvasProperties
                                             if (document.linkedFinishes.isNotEmpty() &&
                                                 updated.canvasAspectRatio != document.canvasAspectRatio) {
                                                 notice = "Canvas proportions are kept with linked Regular edits."
