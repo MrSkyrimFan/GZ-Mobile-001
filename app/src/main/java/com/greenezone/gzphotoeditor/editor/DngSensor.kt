@@ -7,8 +7,9 @@ import java.util.Collections
 import java.util.TreeMap
 
 /**
- * Classic TIFF/DNG 1.x, uncompressed unsigned 16-bit RGB Bayer strips. Output is
- * camera-linear sensor data in ActiveArea coordinates.
+ * Classic TIFF/DNG 1.x RGB Bayer strips. Uncompressed samples are 16-bit unsigned.
+ * Supported lossless JPEG strips are single-component with unsigned TIFF sample depth 8–16.
+ * Output is camera-linear sensor data in ActiveArea coordinates.
  */
 internal object DngSensor {
     const val MAX_EDGE = 1_400
@@ -23,6 +24,9 @@ internal object DngSensor {
     private const val SRATIONAL = 10
     private const val IFD = 13
     private const val CFA = 32_803
+    private const val UNCOMPRESSED = 1L
+    private const val LOSSLESS_JPEG = 7L
+    private const val MIN_STANDARD_JPEG_DNG_VERSION = 0x01010000
     private const val MAX_DNG_VERSION = 0x01070100
 
     class Malformed(message: String) : IOException(message)
@@ -81,9 +85,7 @@ internal object DngSensor {
 
     class Frame private constructor(
         val metadata: Metadata,
-        private val tiff: Tiff,
-        private val rowsPerStrip: Int,
-        private val offsets: IntArray
+        private val strips: Strips
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
@@ -126,9 +128,9 @@ internal object DngSensor {
         private fun readSample(x: Int, y: Int): Int {
             val storedY = y + active.top
             val storedX = x + active.left
-            val strip = offsets[storedY / rowsPerStrip]
-            val sample = (storedY % rowsPerStrip) * metadata.storedWidth + storedX
-            return tiff.u16(strip + sample * 2)
+            val strip = storedY / strips.rowsPerStrip
+            val sample = (storedY % strips.rowsPerStrip) * metadata.storedWidth + storedX
+            return strips.samples.read(strip, sample)
         }
 
         private fun linearAt(x: Int, y: Int): Double {
@@ -181,7 +183,7 @@ internal object DngSensor {
                     child
                 }
 
-                val geometry = readGeometry(raw)
+                val geometry = readGeometry(raw, version)
                 val calibration = readCalibration(ifd0)
                 val bayer = readBayer(raw)
                 val blackRepeat = if (raw.has(50_713)) raw.integers(50_713, 2, shortType)
@@ -191,10 +193,11 @@ internal object DngSensor {
                 val blackCount = (blackRepeat[0] * blackRepeat[1]).toInt()
                 val black = if (raw.has(50_714)) raw.numbers(50_714, blackCount, unsignedOrRational)
                     else DoubleArray(blackCount)
-                val white = raw.integer(50_717, shortOrLong, default = 65_535)
-                valid(white in 1L..65_535L && black.all { it >= 0 && it < white },
+                val maxSample = (1L shl geometry.bitsPerSample) - 1
+                val white = raw.integer(50_717, shortOrLong, default = maxSample)
+                valid(white in 1L..maxSample && black.all { it >= 0 && it < white },
                     "DNG black and white levels do not define a valid sensor range.")
-                val strips = readStrips(tiff, raw, geometry.width, geometry.height, checkActive)
+                val strips = readStrips(tiff, raw, geometry, checkActive)
                 val metadata = Metadata(
                     tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
                     geometry.width, geometry.height,
@@ -203,31 +206,48 @@ internal object DngSensor {
                     inspectCalibrationSupport(ifd0, raw, calibration.illuminant)
                 )
                 checkActive()
-                return Frame(metadata, tiff, strips.rowsPerStrip, strips.offsets)
+                return Frame(metadata, strips)
             }
         }
     }
 
     fun decode(source: ByteArray, checkActive: () -> Unit = {}): Frame = Frame.decode(source, checkActive)
 
-    private data class Geometry(val width: Int, val height: Int, val active: ActiveArea)
+    private data class Geometry(
+        val width: Int, val height: Int, val active: ActiveArea, val compression: Long, val bitsPerSample: Int
+    )
     private data class Calibration(val neutral: DoubleArray, val matrix: DoubleArray, val illuminant: Int)
-    private data class Strips(val rowsPerStrip: Int, val offsets: IntArray)
+    private data class Strips(val rowsPerStrip: Int, val samples: StripSamples)
+
+    private fun interface StripSamples {
+        fun read(strip: Int, index: Int): Int
+    }
 
     private val shortType = intArrayOf(SHORT)
     private val shortOrLong = intArrayOf(SHORT, LONG)
     private val longOrIfd = intArrayOf(LONG, IFD)
     private val unsignedOrRational = intArrayOf(SHORT, LONG, RATIONAL)
 
-    private fun readGeometry(raw: Directory): Geometry {
+    private fun readGeometry(raw: Directory, version: Int): Geometry {
         supported(raw.integer(254, LONG, default = 0) == 0L &&
             raw.integer(262, SHORT) == CFA.toLong() &&
-            raw.integer(258, SHORT) == 16L &&
-            raw.integer(259, SHORT, default = 1) == 1L &&
             raw.integer(277, SHORT, default = 1) == 1L &&
             raw.integer(284, SHORT, default = 1) == 1L &&
             raw.integer(339, SHORT, default = 1) == 1L,
-            "Only full-resolution uncompressed unsigned 16-bit CFA strips are supported.")
+            "Only full-resolution unsigned CFA strips are supported.")
+        val compression = raw.integer(259, SHORT, default = UNCOMPRESSED)
+        val bitsPerSample = raw.integer(258, SHORT)
+        when (compression) {
+            UNCOMPRESSED -> supported(bitsPerSample == 16L,
+                "Uncompressed DNG strips require unsigned 16-bit samples.")
+            LOSSLESS_JPEG -> {
+                supported(version >= MIN_STANDARD_JPEG_DNG_VERSION,
+                    "DNG versions before 1.1 require a different lossless JPEG decoder.")
+                supported(bitsPerSample in 8L..16L, "Lossless JPEG DNG sample depth must be from 8 to 16 bits.")
+                supported(!raw.has(347), "Separate DNG JPEG tables are unsupported.")
+            }
+            else -> throw Unsupported("Unsupported DNG sensor compression: " + compression + ".")
+        }
         supported(raw.integer(274, SHORT, default = 1) == 1L &&
             raw.integer(266, SHORT, default = 1) == 1L &&
             raw.integer(317, SHORT, default = 1) == 1L &&
@@ -257,7 +277,7 @@ internal object DngSensor {
             supported(crop[0] == active.width.toDouble() && crop[1] == active.height.toDouble(),
                 "A custom DNG default crop size is unsupported.")
         }
-        return Geometry(width.toInt(), height.toInt(), active)
+        return Geometry(width.toInt(), height.toInt(), active, compression, bitsPerSample.toInt())
     }
 
     private fun readCalibration(ifd0: Directory): Calibration {
@@ -348,22 +368,31 @@ internal object DngSensor {
             ?: throw Unsupported("The CFA pattern is not RGB Bayer.")
     }
 
-    private fun readStrips(
-        tiff: Tiff, raw: Directory, width: Int, height: Int, checkActive: () -> Unit
-    ): Strips {
+    private fun readStrips(tiff: Tiff, raw: Directory, geometry: Geometry, checkActive: () -> Unit): Strips {
         val declared = raw.integer(278, shortOrLong, default = 0xffff_ffffL)
         valid(declared > 0, "DNG RowsPerStrip must be positive.")
-        val rows = minOf(declared, height.toLong()).toInt()
-        val count = (height + rows - 1) / rows
+        val rows = minOf(declared, geometry.height.toLong()).toInt()
+        val count = (geometry.height + rows - 1) / rows
         val offsets = raw.integers(273, count, shortOrLong)
         val lengths = raw.integers(279, count, shortOrLong)
         val ranges = IntArray(count) { index ->
             checkActive()
-            val actualRows = minOf(rows, height - index * rows)
-            valid(lengths[index] == actualRows.toLong() * width * 2, "DNG strip byte count is incorrect.")
+            if (geometry.compression == UNCOMPRESSED) {
+                val actualRows = minOf(rows, geometry.height - index * rows)
+                valid(lengths[index] == actualRows.toLong() * geometry.width * 2, "DNG strip byte count is incorrect.")
+            }
             tiff.reserve(offsets[index], lengths[index], "raw strip")
         }
-        return Strips(rows, ranges)
+        if (geometry.compression == UNCOMPRESSED) {
+            return Strips(rows) { strip, index -> tiff.u16(ranges[strip] + index * 2) }
+        }
+        val decoded = Array(count) { index ->
+            val actualRows = minOf(rows, geometry.height - index * rows)
+            tiff.decodeLosslessStrip(
+                ranges[index], lengths[index].toInt(), geometry.width, actualRows, geometry.bitsPerSample, checkActive
+            )
+        }
+        return Strips(rows) { strip, index -> decoded[strip][index].toInt() and 65_535 }
     }
 
     private fun reservePreview(tiff: Tiff, preview: Directory, checkActive: () -> Unit) {
@@ -429,7 +458,7 @@ internal object DngSensor {
         }
     }
 
-    private class Tiff(bytes: ByteArray) {
+    private class Tiff(private val bytes: ByteArray) {
         val order = when {
             bytes[0].toInt() == 0x49 && bytes[1].toInt() == 0x49 -> ByteOrder.LITTLE_ENDIAN
             bytes[0].toInt() == 0x4d && bytes[1].toInt() == 0x4d -> ByteOrder.BIG_ENDIAN
@@ -445,6 +474,10 @@ internal object DngSensor {
 
         fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
         fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL
+
+        fun decodeLosslessStrip(
+            offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, checkActive: () -> Unit
+        ): ShortArray = DngLosslessJpeg.decodeStrip(bytes, offset, length, width, rows, bitsPerSample, checkActive)
 
         fun directory(offset: Long, checkActive: () -> Unit): Directory {
             checkActive()

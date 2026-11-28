@@ -12,6 +12,8 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -22,10 +24,18 @@ import org.junit.runner.RunWith
 class AndroidRegularDngRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun actualDngOpenExposureHistoryAndPng16ExportSurviveNamedReopen() {
+    @Test fun actualDngOpenExposureHistoryAndPng16ExportSurviveNamedReopen() =
+        verifyCalibratedDngRoute(RegularDngTestBytes.supported(), RegularDngTestBytes.identity)
+
+    @Test fun actualLosslessJpegDngOpensExportsExactPng16AndReopensWithItsCompressedIdentity() =
+        verifyCalibratedDngRoute(RegularDngTestBytes.losslessJpeg(), RegularDngTestBytes.losslessJpegIdentity)
+
+    private fun verifyCalibratedDngRoute(sourceBytes: ByteArray, identity: RegularPrecisionSource.Identity) {
+        assertEquals(identity.byteLength, sourceBytes.size.toLong())
+        assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) })
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         RegularDngWorkspace(context).use { fixture ->
-            val sourceBytes = RegularDngTestBytes.supported()
             val source = fixture.sensor("source", sourceBytes)
             val ordinaryBytes = RegularDngTestBytes.regularPng()
             val ordinary = fixture.png("ordinary", ordinaryBytes)
@@ -38,7 +48,7 @@ class AndroidRegularDngRouteTest {
                 editor.openDng(source)
                 editor.exposureValue("+0.00")
                 compose.onNodeWithTag("photo-tools").assertDoesNotExist()
-                val opened = editor.awaitRegular { it.uri == source && it.precision == RegularDngTestBytes.identity }
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
                 assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
                 assertEquals(initial, opened.document)
                 assertTrue(opened.history.undo.isEmpty())
@@ -51,7 +61,7 @@ class AndroidRegularDngRouteTest {
                 val edited = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == reduced }
                 assertEquals(listOf(initial), edited.history.undo)
                 assertTrue(edited.history.redo.isEmpty())
-                assertEquals(RegularDngTestBytes.identity, edited.precision)
+                assertEquals(identity, edited.precision)
 
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
@@ -72,7 +82,7 @@ class AndroidRegularDngRouteTest {
                     }
                 }
                 assertEquals(RegularPrecisionFormat.DNG, savedState.precisionFormat)
-                assertEquals(RegularDngTestBytes.identity, savedState.precision)
+                assertEquals(identity, savedState.precision)
                 assertEquals(saved.project, savedState.savedRef)
                 assertEquals(reduced, savedState.clean)
                 assertEquals(listOf(initial), savedState.history.undo)
@@ -89,7 +99,7 @@ class AndroidRegularDngRouteTest {
                 editor.exposureValue("-1.00")
                 compose.onNodeWithTag("photo-tools").assertDoesNotExist()
                 val reopened = editor.awaitRegular {
-                    it.savedRef == saved.project && it.uri == source && it.precision == RegularDngTestBytes.identity
+                    it.savedRef == saved.project && it.uri == source && it.precision == identity
                 }
                 assertEquals(RegularPrecisionFormat.DNG, reopened.precisionFormat)
                 assertNotEquals(savedWorking.ownerId, reopened.ownerId)
