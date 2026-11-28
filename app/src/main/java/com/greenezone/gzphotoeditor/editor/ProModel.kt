@@ -82,9 +82,17 @@ data class ProDocument(
     val sourceAspectRatio: Float? = null,
     val canvasSize: ProPixelSize? = null,
     val sourceCanvasSetup: ProCanvasSetup? = null,
-    val linkedFinishes: List<ProLinkedFinishRef> = emptyList()
+    val linkedFinishes: List<ProLinkedFinishRef> = emptyList(),
+    val layerTree: ProLayerTree? = null
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
+}
+
+internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
+    val leafIds = layers.map { requireNotNull(it.layerId) }
+    require(leafIds.size == leafIds.toSet().size && leafIds.toSet() == tree.paintOrder.toSet())
+    val byId = leafIds.zip(layers).toMap()
+    return copy(layers = tree.paintOrder.map(byId::getValue), layerTree = tree)
 }
 
 internal fun ProLayer.withNewLayerId(): ProLayer =
@@ -225,6 +233,7 @@ object ProMath {
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
             document.layers.size in 1..MAX_LAYERS &&
+            (document.layerTree == null || document.layerTree.paintOrder == document.layers.map { it.layerId }) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
                 ids.size == ids.toSet().size && ids.all(::validId)
