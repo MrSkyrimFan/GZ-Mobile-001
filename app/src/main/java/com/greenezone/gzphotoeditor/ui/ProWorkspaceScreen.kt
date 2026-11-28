@@ -1998,6 +1998,9 @@ internal fun ProWorkspaceScreenContent(
                                             Text("+ Add layer", color = EditorMint)
                                         }
                                         ProCanvasProperties(document, available) { updated ->
+                                            if (!ownsActiveDeck() || latestDocument !== document ||
+                                                latestSession.ownerId != ownerId || latestSession.contentRevision > contentRevision
+                                            ) return@ProCanvasProperties
                                             if (document.linkedFinishes.isNotEmpty() &&
                                                 updated.canvasAspectRatio != document.canvasAspectRatio) {
                                                 notice = "Canvas proportions are kept with linked Regular edits."

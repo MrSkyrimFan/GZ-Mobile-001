@@ -184,6 +184,33 @@ class AndroidProInlineDockTest {
         }
     }
 
+    @Test fun staleCanvasActionCannotRestoreOlderLayerState() {
+        val initial = fixture()
+        val (document, session) = mount(initial, narrow = false)
+        rule.openProTool("Canvas")
+        val black = rule.onNodeWithText("Black", substring = false).performScrollTo()
+        val previous = requireNotNull(black.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.openProTool("Layers")
+        rule.onNodeWithTag("pro-layer-visibility-1").performScrollTo()
+            .performTouchInput { click(center) }
+        val newer = rule.runOnIdle {
+            assertFalse(document.value.layers.last().visible)
+            assertEquals(1, session.value.history.undo.size)
+            document.value
+        }
+        rule.runOnIdle {
+            previous()
+            assertEquals(newer, document.value)
+            assertEquals(1, session.value.history.undo.size)
+        }
+        rule.openProTool("Canvas")
+        black.performScrollTo().performTouchInput { click(center) }
+        rule.runOnIdle {
+            assertEquals(newer.copy(background = ProBackground.BLACK), document.value)
+            assertEquals(2, session.value.history.undo.size)
+        }
+    }
+
     @Test fun activeProDeckAndInlineRowsRemainReachableInNarrowLargeTextLandscape() {
         rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         rule.waitUntil(5_000) {
