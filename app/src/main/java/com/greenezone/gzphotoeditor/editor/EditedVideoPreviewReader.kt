@@ -62,6 +62,7 @@ internal class EditedVideoPreviewReader private constructor(
     private var lastIndex = -1
     private var started = false
     internal val sampleRowStorageBytes: Int get() = sampleAxes?.rowStorageBytes ?: 0
+    internal val identicalRowsReused: Int get() = sampleAxes?.identicalRows ?: 0
 
     override fun frame(atMs: Long, edge: Int): Bitmap {
         checkActive()
