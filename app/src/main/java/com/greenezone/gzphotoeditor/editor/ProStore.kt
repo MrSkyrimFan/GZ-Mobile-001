@@ -23,6 +23,8 @@ object ProStore {
     private const val EXTENDED_ASPECT_VERSION = 6
     private const val PIXEL_GEOMETRY_VERSION = 7
     private const val LAYER_ID_VERSION = 8
+    private const val PAINTED_MASK_VERSION = 9
+    private const val PAINTED_MASK = "paintedMask"
     private const val LAYER_ID = "layerId"
     private const val LEGACY_ASPECT_MIN = .1f
     private const val LEGACY_ASPECT_MAX = 10f
@@ -56,6 +58,53 @@ object ProStore {
 
     private fun JSONObject.pixelSize(key: String): ProPixelSize? = optJSONObject(key)?.let {
         ProPixelSize(it.getInt("width"), it.getInt("height"))
+    }
+
+    private fun ProPaintedMask.toJson(): JSONObject = JSONObject()
+        .put("id", id).put("layer", layerId).put("placement", placementId).put("enabled", enabled)
+        .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
+        .put("strokes", JSONArray().also { strokes ->
+            coverage.strokes.forEach { stroke ->
+                strokes.put(JSONObject().put("radius", stroke.radius.toDouble()).put("target", stroke.target)
+                    .put("hardness", stroke.hardness.toDouble()).put("points", JSONArray().also { points ->
+                        stroke.points.forEach { point ->
+                            points.put(JSONArray().put(point.x.toDouble()).put(point.y.toDouble()))
+                        }
+                    }))
+            }
+        })
+
+    private fun JSONObject.readPaintedMask(): ProPaintedMask {
+        val encodedSource = getJSONObject("source")
+        val source = ProMaskSourceRef(
+            encodedSource.get("sha256") as String,
+            (encodedSource.get("bytes") as Number).let { value ->
+                require(value.toDouble() == value.toLong().toDouble())
+                value.toLong()
+            },
+            ProPixelSize(encodedSource.getInt("width"), encodedSource.getInt("height"))
+        )
+        val encodedStrokes = getJSONArray("strokes")
+        require(encodedStrokes.length() <= 64)
+        var total = 0
+        val strokes = List(encodedStrokes.length()) { index ->
+            val stroke = encodedStrokes.getJSONObject(index)
+            val encodedPoints = stroke.getJSONArray("points")
+            require(encodedPoints.length() in 1..512)
+            total += encodedPoints.length()
+            require(total <= 4_096)
+            val points = List(encodedPoints.length()) { i ->
+                val point = encodedPoints.getJSONArray(i)
+                require(point.length() == 2)
+                ProMaskPoint((point.get(0) as Number).toFloat(), (point.get(1) as Number).toFloat())
+            }
+            val target = stroke.get("target") as Number
+            require(target.toDouble() == target.toInt().toDouble())
+            ProMaskStroke(points, (stroke.get("radius") as Number).toFloat(), target.toInt(),
+                (stroke.get("hardness") as Number).toFloat())
+        }
+        return ProPaintedMask(get("id") as String, get("layer") as String, get("placement") as String,
+            source, ProMaskCoverage(strokes), get("enabled") as Boolean)
     }
 
     fun encode(document: ProDocument): String {
@@ -101,6 +150,7 @@ object ProStore {
                     }
                     put("mask", obj)
                 }
+                layer.paintedMask?.let { put(PAINTED_MASK, it.toJson()) }
                 put("retouches", JSONArray().apply {
                     layer.retouches.forEach { mark ->
                         put(JSONObject().apply {
@@ -134,6 +184,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask != null } -> PAINTED_MASK_VERSION
                 document.layers.any { it.layerId != null } -> LAYER_ID_VERSION
                 pixelGeometry -> PIXEL_GEOMETRY_VERSION
                 extendedAspect -> EXTENDED_ASPECT_VERSION
@@ -169,7 +220,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LAYER_ID_VERSION) return null
+            if (version !in 1..PAINTED_MASK_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
@@ -252,10 +303,15 @@ object ProStore {
                     },
                     layerId = if (version >= LAYER_ID_VERSION && o.has(LAYER_ID)) {
                         o.get(LAYER_ID) as? String ?: return null
+                    } else null,
+                    paintedMask = if (o.has(PAINTED_MASK)) {
+                        if (version != PAINTED_MASK_VERSION) return null
+                        o.getJSONObject(PAINTED_MASK).readPaintedMask()
                     } else null
                 )
             }
             if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
+            if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             val sourceAspectRatio = if (version >= EXTENDED_ASPECT_VERSION && obj.has("sourceAspectRatio")) {
                 unit(obj, "sourceAspectRatio", Double.NaN, ProMath.MIN_SOURCE_ASPECT, ProMath.MAX_SOURCE_ASPECT)
             } else null
