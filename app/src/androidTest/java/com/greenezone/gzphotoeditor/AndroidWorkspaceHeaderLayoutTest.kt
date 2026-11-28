@@ -26,7 +26,6 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.math.abs
 
 /** Measures the production common header, including its real popup, at a narrow large-text size. */
 @RunWith(AndroidJUnit4::class)
@@ -39,6 +38,7 @@ class AndroidWorkspaceHeaderLayoutTest {
 
     private data class HeaderHost(
         val workspace: androidx.compose.runtime.MutableState<WorkspaceMode>,
+        val backVisible: androidx.compose.runtime.MutableState<Boolean>,
         val density: Float,
         val commands: List<Pair<WorkspaceCommandId, String>>,
         val invoked: MutableList<WorkspaceCommandId>,
@@ -48,13 +48,15 @@ class AndroidWorkspaceHeaderLayoutTest {
     private fun mount(): HeaderHost {
         val workspace = mutableStateOf(WorkspaceMode.PHOTO)
         val expanded = mutableStateOf(false)
+        val backVisible = mutableStateOf(true)
         val density = rule.activity.resources.displayMetrics.density
         val invoked = mutableListOf<WorkspaceCommandId>()
         val historyInvoked = mutableListOf<String>()
         // These commands are fixture inputs to the real shared presentation.
         // Native workspace ownership/availability is covered by their integration tests.
         val commands = listOf(
-            WorkspaceCommandId.NEW to "New project…",
+            WorkspaceCommandId.OPEN_MEDIA to "New Photo",
+            WorkspaceCommandId.NEW to "New Canvas",
             WorkspaceCommandId.OPEN_PROJECT to "Open project…",
             WorkspaceCommandId.SAVE to "Save project",
             WorkspaceCommandId.SAVE_AS to "Save project as…",
@@ -79,14 +81,14 @@ class AndroidWorkspaceHeaderLayoutTest {
                                 onChooseWorkspace = { workspace.value = it },
                                 menuExpanded = expanded.value,
                                 onMenuExpandedChange = { expanded.value = it },
-                                onBack = {}
+                                onBack = if (backVisible.value) ({}) else null
                             )
                         }
                     }
                 }
             }
         }
-        return HeaderHost(workspace, density, commands, invoked, historyInvoked)
+        return HeaderHost(workspace, backVisible, density, commands, invoked, historyInvoked)
     }
 
     private fun bounds(node: SemanticsNodeInteraction): Rect = node.fetchSemanticsNode().boundsInRoot
@@ -134,8 +136,19 @@ class AndroidWorkspaceHeaderLayoutTest {
                 controls.drop(index + 1).forEach { second -> assertNoOverlap(first, second) }
             }
             val options = controls.single { it.first == "Options" }.second
-            assertTrue("$mode Options must stay at the header's trailing edge",
-                abs(options.right - header.right) <= 1f)
+            val trailing = header.right - 7f * host.density
+            assertEquals("$mode Options must keep the shared trailing gutter", trailing, options.right, 1f)
+            val selector = controls.single { it.first == "Workspace" }.second
+            assertEquals("$mode Workspace must follow the reserved Back slot",
+                header.left + 55f * host.density, selector.left, 1f)
+            assertEquals("$mode Redo must use the same trailing anchor", trailing,
+                controls.single { it.first == "Redo" }.second.right, 1f)
+            rule.runOnIdle { host.backVisible.value = false }
+            rule.onNodeWithContentDescription("Back").assertDoesNotExist()
+            nodes.drop(1).zip(controls.drop(1)).forEach { (named, previous) ->
+                assertEquals("$mode ${named.first} moved when Back was absent", previous.second, bounds(named.second))
+            }
+            rule.runOnIdle { host.backVisible.value = true }
             val title = bounds(rule.onNodeWithText("GZ Editor Pro", substring = false))
             assertNoOverlap("Title" to title, "Options" to options)
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
@@ -153,14 +166,18 @@ class AndroidWorkspaceHeaderLayoutTest {
             for ((id, label) in host.commands) {
                 // Major commands are owned by Options, not duplicated in the closed header.
                 rule.onAllNodesWithText(label, substring = false).assertCountEquals(0)
-                rule.onNodeWithTag("workspace-options").assertIsEnabled().performClick()
+                rule.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                rule.onNodeWithText("Back to Options").assertDoesNotExist()
                 host.commands.forEach { (commandId, _) ->
                     rule.onAllNodesWithTag("workspace-command-" + commandId.name.lowercase()).assertCountEquals(1)
                 }
+                val photo = bounds(rule.onNodeWithTag("workspace-command-open_media").performScrollTo())
+                val canvas = bounds(rule.onNodeWithTag("workspace-command-new"))
+                assertTrue("Source actions must keep caller order", photo.top < canvas.top)
                 val selected = rule.onNodeWithTag("workspace-command-" + id.name.lowercase())
                 selected.performScrollTo().assertIsDisplayed().assertIsEnabled()
                 val before = host.invoked.size
-                selected.performClick()
+                selected.performTouchInput { click(center) }
                 rule.runOnIdle {
                     assertEquals(before + 1, host.invoked.size)
                     assertEquals(id, host.invoked.last())

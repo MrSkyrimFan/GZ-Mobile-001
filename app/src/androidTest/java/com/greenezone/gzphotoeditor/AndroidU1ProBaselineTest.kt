@@ -405,6 +405,183 @@ class AndroidU1ProBaselineTest {
         }
     }
 
+    @Test fun newShapeMovesImmediatelyFromItsStylePanel() {
+        val source = photo(Color.YELLOW)
+        try {
+            val photoLayer = ProLayer(source.toString(), name = "Original photo", sourceSize = ProPixelSize(16, 16))
+            open(ProDocument(listOf(photoLayer), canvasSize = ProPixelSize(64, 64)))
+            val canvas = rule.onNodeWithTag("pro-canvas")
+            rule.waitUntil(15_000) { canvasCenterMatches(Color.YELLOW) }
+            tool("Layers")
+            tapText("+ Add layer", scroll = true)
+            tapText("Shape layer")
+            val before = rule.runOnIdle { document.layers.last() }
+            val undoBefore = rule.runOnIdle { session.history.undo.size }
+            rule.runOnIdle {
+                assertEquals(ProLayerKind.SHAPE, before.kind)
+                assertEquals(1, session.selectedLayer)
+            }
+            val started = android.os.SystemClock.elapsedRealtime()
+            canvas.performTouchInput {
+                val distance = minOf(width, height) * .32f
+                swipe(center, center + Offset(distance, 0f), durationMillis = 240)
+            }
+            val moved = rule.runOnIdle { document.layers.last() }
+            android.util.Log.i("GzProComposition", "shape-body drag x=" + before.x + "→" + moved.x +
+                " y=" + before.y + "→" + moved.y + " elapsedMs=" +
+                (android.os.SystemClock.elapsedRealtime() - started))
+            assertTrue("Immediate body drag must move the selected native shape", moved.x > before.x + .15f)
+            assertEquals(before.y, moved.y, .015f)
+            rule.runOnIdle {
+                assertEquals(photoLayer, document.layers.first())
+                assertEquals(undoBefore + 1, session.history.undo.size)
+                assertEquals(before.edits, moved.edits)
+            }
+            rule.waitUntil(15_000) { canvasCenterMatches(Color.YELLOW) }
+            android.util.Log.i("GzProComposition", "source-color center restored after move elapsedMs=" +
+                (android.os.SystemClock.elapsedRealtime() - started))
+        } finally {
+            resolver.delete(source, null, null)
+        }
+    }
+
+    @Test fun independentLayerPropertiesSurviveHistoryNamedOpenAndDecodedExport() {
+        val source = photo(Color.rgb(80, 120, 160))
+        val destination = photo(Color.GREEN)
+        val journal = PendingExportJournal(context.filesDir)
+        val name = "Pro layers " + System.nanoTime().toString().takeLast(12)
+        try {
+            val originalSource = sourceBytes(source)
+            val image = ProLayer(source.toString(), name = "Original photo", sourceSize = ProPixelSize(16, 16))
+            val first = shape("Layer A").copy(edits = EditDocument(creative = CreativeDocument(
+                shapes = listOf(ShapeOverlay(width = .40f, height = .24f, color = Color.rgb(180, 70, 140), filled = true)))))
+            val second = shape("Layer B").copy(edits = EditDocument(creative = CreativeDocument(
+                shapes = listOf(ShapeOverlay(width = .30f, height = .24f, color = Color.rgb(40, 190, 220), filled = true)))))
+            val initial = ProDocument(listOf(image, first, second), canvasSize = ProPixelSize(32, 32))
+            assertTrue(ProStore.save(context, name, initial))
+            val saved = requireNotNull(ProStore.loadNamed(context, name)).project
+            open(initial, selected = 1, saved = saved, registry = exportDestination(destination))
+
+            fun select(name: String) {
+                tool("Layers")
+                tapText("Stack (3)", scroll = true)
+                tapText(name, scroll = true)
+                tool("Blend")
+                rule.onNodeWithText(name + " · Shape", substring = false).assertIsDisplayed()
+            }
+            fun opacity(value: Float) {
+                rule.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { update -> assertTrue(update(value)) }
+            }
+            fun display(percent: Int) {
+                rule.onNodeWithText("Layer opacity · " + percent + "%", substring = false)
+                    .performScrollTo().assertIsDisplayed()
+            }
+            fun assertProperties(index: Int, mode: ProBlend, opacity: Float) {
+                rule.runOnIdle {
+                    val layer = document.layers[index]
+                    assertEquals(mode, layer.blend)
+                    assertEquals(opacity, layer.opacity, .001f)
+                }
+            }
+
+            tool("Blend")
+            chooseMode(ProBlend.NORMAL, ProBlend.HARD_LIGHT)
+            opacity(.40f)
+            display(40)
+            select("Layer B")
+            display(100)
+            chooseMode(ProBlend.NORMAL, ProBlend.LIGHTEN)
+            opacity(.75f)
+            display(75)
+            select("Layer A")
+            display(40)
+            rule.onNodeWithText("Blend mode: Hard light", substring = false).assertIsDisplayed()
+            opacity(.55f)
+            display(55)
+            chooseMode(ProBlend.HARD_LIGHT, ProBlend.NORMAL)
+            display(55)
+            assertProperties(2, ProBlend.LIGHTEN, .75f)
+
+            rule.onNodeWithContentDescription("Undo", substring = false).performTouchInput { click(center) }
+            assertProperties(1, ProBlend.HARD_LIGHT, .55f)
+            assertProperties(2, ProBlend.LIGHTEN, .75f)
+            rule.onNodeWithContentDescription("Redo", substring = false).performTouchInput { click(center) }
+            assertProperties(1, ProBlend.NORMAL, .55f)
+            assertProperties(2, ProBlend.LIGHTEN, .75f)
+
+            select("Layer B")
+            opacity(0f)
+            display(0)
+            opacity(.75f)
+            display(75)
+            select("Layer A")
+            tool("Transform")
+            rule.onNodeWithTag("pro-layer-opacity").assertDoesNotExist()
+            tapText("Precise transform", scroll = true)
+            fun precise(label: String, value: String) {
+                rule.onNode(hasText(label, substring = false) and hasSetTextAction())
+                    .performScrollTo().performTextReplacement(value)
+            }
+            precise("X position (%)", "64")
+            precise("Scale (%)", "125")
+            precise("Rotation (°)", "30")
+            tapText("Apply")
+            val expected = rule.runOnIdle {
+                assertEquals(image, document.layers.first())
+                assertEquals(first.copy(blend = ProBlend.NORMAL, opacity = .55f,
+                    x = .64f, scale = 1.25f, rotationDegrees = 30f), document.layers[1])
+                assertEquals(second.copy(blend = ProBlend.LIGHTEN, opacity = .75f), document.layers[2])
+                document
+            }
+
+            tapText("Options")
+            tapText("Save project")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Editable Pro project saved", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val named = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(saved.id, named.project.id)
+            assertEquals(expected, named.content.document)
+
+            tapText("Options")
+            tapText("Open project…")
+            rule.waitUntil(15_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) { rule.onAllNodesWithText("Pro project opened").fetchSemanticsNodes().isNotEmpty() }
+            rule.runOnIdle { assertEquals(expected, document) }
+
+            tapText("Options")
+            tapText("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("Exported 32 × 32.", substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val decoded = requireNotNull(resolver.openInputStream(destination)?.use(BitmapFactory::decodeStream))
+            try {
+                assertEquals(32, decoded.width)
+                assertEquals(32, decoded.height)
+                // A Normal (55%) over RGB(80, 120, 160) gives (135, 92.5, 149).
+                // B Lighten (75%) then leaves red and moves green/blue towards 190/220.
+                assertTrue(nearColor(Color.rgb(135, 166, 202), decoded.getPixel(16, 16)))
+                // This pixel lies in the rotated, resized A only. The original and
+                // moved-but-unrotated A both miss it; B's narrower bounds miss it too.
+                assertTrue(nearColor(Color.rgb(135, 93, 149), decoded.getPixel(24, 22)))
+                assertTrue(nearColor(Color.rgb(80, 120, 160), decoded.getPixel(1, 1)))
+            } finally { decoded.recycle() }
+            assertArrayEquals(originalSource, sourceBytes(source))
+        } finally {
+            journal.read(ExportWorkspace.PRO)?.let { journal.discard(it) }
+            ProStore.delete(context, name)
+            resolver.delete(source, null, null)
+            resolver.delete(destination, null, null)
+        }
+    }
+
     @Test fun linkedRegularFinishKeepsItsArtboardWhenAnotherAspectIsTapped() {
         val initial = ProDocument(listOf(shape("Bridge shape")), canvasSize = ProPixelSize(48, 48))
         val store = NativeWorkStore(context)

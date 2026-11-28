@@ -136,7 +136,7 @@ class AndroidRegularToolsTest {
                     }
                 }
             }
-            if (tileEdits == null) command("New photo…")
+            if (tileEdits == null) command("New Photo")
             rule.waitUntil(15_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
             if (removeSourceAfterOpen) {
                 assertEquals(1, resolver.delete(uri, null, null))

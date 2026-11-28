@@ -191,7 +191,7 @@ class AndroidRegularDepartureContractTest {
 
     private fun launchPhoto(fixture: Fixture): Int {
         val next = fixture.picker.requests.size
-        options("New photo…")
+        options("New Photo")
         rule.waitUntil(5_000) { fixture.picker.requests.size == next + 1 }
         return next
     }
@@ -343,9 +343,8 @@ class AndroidRegularDepartureContractTest {
             val namedProBefore = ProStore.names(fixture.context)
             try {
                 workspace("Photo editing Pro")
-                options("New / Open media…")
-                rule.onNodeWithText("Open photo as new document…", substring = false)
-                    .performTouchInput { click(center) }
+                rule.onNodeWithTag("workspace-options").performTouchInput { click(center) }
+                rule.onNodeWithText("New Photo", substring = false).performTouchInput { click(center) }
                 rule.waitUntil(5_000) { fixture.picker.requests.size == 1 }
                 deliver(fixture, 0, fixture.sources[0])
                 rule.waitUntil(15_000) {
@@ -499,7 +498,7 @@ class AndroidRegularDepartureContractTest {
                 rule.onNode(hasSetTextAction()).performTextReplacement(name)
                 rule.onNodeWithText("Save current work", substring = false).performTouchInput { click(center) }
                 rule.waitUntil(15_000) {
-                    rule.onAllNodesWithText("Choose Options → New photo… to begin.", substring = false)
+                    rule.onAllNodesWithText("Choose Options → New Photo to begin.", substring = false)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 val saved = requireNotNull(ProStore.loadNamed(fixture.context, name))
@@ -542,7 +541,7 @@ class AndroidRegularDepartureContractTest {
         withEditor { fixture ->
             openPhoto(fixture)
             flip()
-            options("New photo…")
+            options("New Photo")
             rule.onNodeWithText("Unsaved changes").assertIsDisplayed()
             rule.onNodeWithText("Discard", substring = false).performClick()
             rule.waitUntil(5_000) { fixture.picker.requests.size == 2 }

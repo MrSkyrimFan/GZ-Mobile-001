@@ -88,9 +88,6 @@ class AndroidBackNavigationTest {
 
     private fun command(label: String) {
         rule.onNodeWithText("Options").performClick()
-        if (label == "Open video…" || label == "Open GIF…") {
-            rule.onNodeWithText("New / Open media…").performClick()
-        }
         rule.onNodeWithText(label).performClick()
     }
 
@@ -256,7 +253,7 @@ class AndroidBackNavigationTest {
                 }
             }
             contentSet = true
-            command("New photo…")
+            command("New Photo")
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
             }
@@ -369,7 +366,7 @@ class AndroidBackNavigationTest {
                 rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
             }
             if (replacementUri != null) {
-                command("New photo…")
+                command("New Photo")
                 rule.waitUntil(15_000) {
                     rule.onAllNodesWithText("Media opened").fetchSemanticsNodes().isNotEmpty()
                 }
@@ -735,7 +732,7 @@ class AndroidBackNavigationTest {
             pressBackThroughDispatcher()
             rule.onNodeWithText("Photo ▾").assertIsDisplayed()
 
-            command("New photo…")
+            command("New Photo")
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
             }
@@ -1013,7 +1010,7 @@ class AndroidBackNavigationTest {
 
     @Test fun cleanLoadedRegularBackReturnsToEmptyStart() = withLoadedRegular { uri, original ->
         pressBackThroughDispatcher()
-        rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+        rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
         rule.onNodeWithText("Create collage").assertDoesNotExist()
         rule.onNodeWithTag("photo-tools").assertDoesNotExist()
         assertArrayEquals(original, resolver.openInputStream(uri)!!.use { it.readBytes() })
@@ -1039,7 +1036,7 @@ class AndroidBackNavigationTest {
 
             pressBackThroughDispatcher()
             rule.onNodeWithText("Discard").performClick()
-            rule.onNodeWithText("Choose Options → New photo… to begin.").assertIsDisplayed()
+            rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
         rule.onNodeWithText("Create collage").assertDoesNotExist()
             rule.onNodeWithTag("photo-tools").assertDoesNotExist()
             assertArrayEquals(original, resolver.openInputStream(uri)!!.use { it.readBytes() })

@@ -54,10 +54,173 @@ class AndroidU1ProcessRecoveryTest {
             "reopen" -> reopenInSeparateProcess()
             "standalone-seed" -> seedStandaloneRegular()
             "standalone-reopen" -> reopenStandaloneRegular()
+            "pro01-seed" -> seedProComposition()
+            "pro01-reopen" -> reopenProComposition()
             else -> error("Unknown u1ProcessPhase: $phase")
         }
     }
 
+
+    private val proCompositionReceipt: File get() = File(target.filesDir, "pro01-native-test-receipt.json")
+
+    private fun seedProComposition() {
+        val store = NativeWorkStore(target)
+        assertFalse(store.hasRecoveryRecord())
+        assertFalse(proCompositionReceipt.exists())
+        val original = createStandaloneSource()
+        val sourceSha = bytesAt(original)
+        val name = "Linked Pro composition"
+        var keepSource = false
+        try {
+            val seedPid = Process.myPid()
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Photo ▾")
+                importStandalonePhoto(original)
+                chooseWorkspace("Photo editing Pro")
+                tapText("Bring current work")
+                waitText("Photo Pro ▾")
+                val initial = awaitActiveWork(store, "Pro Bring must acknowledge the initial photo layer") {
+                    it.mode == NativeWorkMode.PRO && it.link != null && it.pro?.document?.layers?.size == 1
+                }
+                val first = requireNotNull(initial.pro).document.layers.single()
+
+                proTool("Layers")
+                compose.onNodeWithText("+ Add layer", substring = false)
+                    .performScrollTo().performTouchInput { click() }
+                tapText("Shape layer")
+                waitText("Shape layer 2 · Shape")
+                val inserted = awaitActiveWork(store, "The original imported layer and the new shape must be retained") {
+                    it.id == initial.id && it.pro?.document?.layers?.lastOrNull()?.kind == ProLayerKind.SHAPE
+                }
+                val shape = requireNotNull(inserted.pro).document.layers.last()
+                compose.onNodeWithTag("pro-canvas").performTouchInput {
+                    val distance = minOf(width, height) * .24f
+                    swipe(center, center + androidx.compose.ui.geometry.Offset(distance, 0f),
+                        durationMillis = 240)
+                }
+                val moved = awaitActiveWork(store, "The real shape drag must reach the native Pro root") {
+                    it.id == initial.id && (it.pro?.document?.layers?.lastOrNull()?.x ?: 0f) > shape.x + .10f
+                }
+                assertEquals(first, requireNotNull(moved.pro).document.layers.first())
+                proTool("Blend")
+                compose.onNodeWithText("Blend mode: Normal", substring = false)
+                    .performScrollTo().performTouchInput { click() }
+                compose.onNodeWithText("Hard light", substring = false)
+                    .performScrollTo().performTouchInput { click() }
+                compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.40f)) }
+                val edited = awaitActiveWork(store, "The shape layer must retain the actual blend and opacity edits") {
+                    val last = it.pro?.document?.layers?.lastOrNull()
+                    it.id == initial.id && last?.let { layer -> layer.blend == ProBlend.HARD_LIGHT && layer.opacity == .40f } == true
+                }
+                val transformed = requireNotNull(edited.pro).document.layers.last()
+
+                chooseWorkspace("Photo editing")
+                tapText("Bring current work")
+                waitText("Photo ▾")
+                val regular = awaitActiveWork(store, "Bring to Regular must retain the editable shape") {
+                    it.id == initial.id && it.mode == NativeWorkMode.REGULAR &&
+                        it.pro?.document?.layers?.lastOrNull() == transformed && it.link?.derivative != null
+                }
+                assertEquals(sourceSha, bytesAt(original))
+                chooseWorkspace("Photo editing Pro")
+                tapText("Bring current work")
+                waitText("Photo Pro ▾")
+                val work = awaitActiveWork(store, "Return to Pro must retain the exact editable shape") {
+                    it.id == regular.id && it.mode == NativeWorkMode.PRO &&
+                        it.pro?.document?.layers?.lastOrNull() == transformed
+                }
+                assertEquals(first, requireNotNull(work.pro).document.layers.first())
+
+                tapText("Options")
+                tapText("Save project")
+                waitText("Save Pro project")
+                compose.onNode(hasSetTextAction()).performTextReplacement(name)
+                tapText("Save")
+                val active = awaitActiveWork(store, "Named Pro Save must retain the exact linked working root") {
+                    it.id == work.id && it.pro?.saveTarget?.savedRef?.name == name
+                }
+                val saved = requireNotNull(ProStore.loadNamed(target, name))
+                assertEquals(active.pro?.saveTarget?.savedRef, saved.project)
+                assertEquals(active.pro?.document, saved.content.document)
+                assertNotNull(saved.content.linkedWork)
+                assertEquals(transformed, saved.content.document.layers.last())
+                assertEquals(sourceSha, bytesAt(original))
+                FileOutputStream(proCompositionReceipt).use { file ->
+                    val expected = JSONObject().put("pid", seedPid).put("uri", original.toString())
+                        .put("sha", sourceSha).put("name", name).put("root", fingerprint(active))
+                    file.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    file.fd.sync()
+                }
+                Log.i("GzPro01Process", "seed pid=" + seedPid +
+                    " actualShape=true actualBlend=true roundTrip=true namedSave=true")
+            }
+            keepSource = true
+        } finally {
+            if (!keepSource) target.contentResolver.delete(original, null, null)
+        }
+    }
+
+    private fun reopenProComposition() {
+        val expected = JSONObject(proCompositionReceipt.readText(Charsets.UTF_8))
+        val seedPid = expected.getInt("pid")
+        val pid = Process.myPid()
+        assertNotEquals(seedPid, pid)
+        val source = Uri.parse(expected.getString("uri"))
+        val name = expected.getString("name")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitText("Photo Pro ▾")
+                waitContent("Pro editable composition")
+                val store = NativeWorkStore(target)
+                val restored = awaitActiveWork(store, "Cold Pro must restore the acknowledged native composition") {
+                    it.mode == NativeWorkMode.PRO && fingerprint(it) == expected.getString("root")
+                }
+                val saved = requireNotNull(ProStore.loadNamed(target, name))
+                assertEquals(saved.content.document, restored.pro?.document)
+                val shape = saved.content.document.layers.last()
+                assertEquals(ProLayerKind.SHAPE, shape.kind)
+                assertEquals(ProBlend.HARD_LIGHT, shape.blend)
+                assertEquals(.40f, shape.opacity, .001f)
+                assertEquals(expected.getString("sha"), bytesAt(source))
+                tapText("Options")
+                tapText("Open project…")
+                waitText("Saved Pro projects")
+                tapText(name)
+                val reopened = awaitActiveWork(store, "The actual named Open must retain geometry and layer properties") {
+                    it.id != restored.id && it.mode == NativeWorkMode.PRO &&
+                        it.pro?.document == saved.content.document && it.pro?.saveTarget?.savedRef == saved.project
+                }
+                proTool("Layers")
+                tapText("Stack (2)")
+                tapText(shape.name)
+                proTool("Blend")
+                waitText("Layer opacity · 40%")
+                assertEquals(reopened.pro?.document?.layers?.last(), shape)
+                compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.52f)) }
+                val edited = awaitActiveWork(store, "A recovered Pro shape must accept another actual edit") {
+                    it.id == reopened.id && it.pro?.document?.layers?.lastOrNull() == shape.copy(opacity = .52f)
+                }
+                assertEquals(reopened.pro?.document?.layers?.dropLast(1), edited.pro?.document?.layers?.dropLast(1))
+                assertEquals(saved, ProStore.loadNamed(target, name))
+                assertEquals(expected.getString("sha"), bytesAt(source))
+                Log.i("GzPro01Process", "reopen seedPid=" + seedPid + " pid=" + pid +
+                    " nativeShape=true actualNamedOpen=true durableReopenEdit=true opacity=52" +
+                    " blend=HARD_LIGHT originalSource=true")
+            }
+        } finally {
+            target.contentResolver.delete(source, null, null)
+        }
+    }
+
+    private fun proTool(label: String) {
+        compose.onNodeWithTag("workspace-tools").performTouchInput { click() }
+        compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+            .performScrollTo().performTouchInput { click() }
+    }
 
     private data class RegularCheckpoint(val catalog: NativeWorkCatalog, val loaded: NativeWorkLoaded)
 
@@ -78,7 +241,7 @@ class AndroidU1ProcessRecoveryTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 activity.onActivity { assertEquals(seedPid, Process.myPid()) }
                 waitText("Photo ▾")
-                waitText("Choose Options → New photo… to begin.")
+                waitText("Choose Options → New Photo to begin.")
                 importStandalonePhoto(uri)
                 assertStandaloneSource(uri, sourceSha)
                 waitStandalonePixels(horizontal = false, vertical = false)
@@ -220,7 +383,7 @@ class AndroidU1ProcessRecoveryTest {
         assertEquals(1, target.contentResolver.delete(unavailable, null, null))
         withStandalonePickerResult(unavailable) {
             tapText("Options")
-            tapText("New photo…")
+            tapText("New Photo")
             waitText("Unsaved changes")
             tapText("Discard")
             compose.waitUntil(10_000) {
@@ -237,7 +400,7 @@ class AndroidU1ProcessRecoveryTest {
         activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitText("Unsaved changes")
         tapText("Discard")
-        waitText("Choose Options → New photo… to begin.")
+        waitText("Choose Options → New Photo to begin.")
         compose.onAllNodesWithContentDescription(REGULAR_CANVAS, substring = false).assertCountEquals(0)
 
         val closed = runBlocking { ok(store.recover()) }
@@ -257,7 +420,7 @@ class AndroidU1ProcessRecoveryTest {
 
     private fun importStandalonePhoto(uri: Uri) = withStandalonePickerResult(uri) {
         tapText("Options")
-        tapText("New photo…")
+        tapText("New Photo")
         waitContent(REGULAR_CANVAS)
     }
 
@@ -677,7 +840,7 @@ class AndroidU1ProcessRecoveryTest {
         chooseWorkspace("Photo editing")
         tapText("Discard")
         waitText("Photo ▾")
-        waitText("Choose Options → New photo… to begin.")
+        waitText("Choose Options → New Photo to begin.")
         tapText("Options")
         tapText("Open project…")
         tapText(PHOTO_SAVE)

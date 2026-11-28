@@ -194,7 +194,7 @@ class AndroidRegularSaveBudgetTest {
                     }
                 }
             }
-            command("New photo…")
+            command("New Photo")
             waitForPhoto()
             command("Open project…")
             rule.waitUntil(20_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
@@ -218,7 +218,7 @@ class AndroidRegularSaveBudgetTest {
             rejectSaveAndKeepEditing(name, healthy)
 
             // The departure guard now runs before the picker. A failed Save must not launch it.
-            command("New photo…")
+            command("New Photo")
             rule.onNodeWithText("Unsaved changes").assertIsDisplayed()
             rule.onNodeWithText("Save", substring = false).performClick()
             rejectSaveAndKeepEditing(name, healthy)
