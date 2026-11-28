@@ -31,6 +31,7 @@ object ProStore {
     private const val SAVED_SELECTION_VERSION = 12
     private const val GROUP_MASK_VERSION = 13
     private const val SUBJECT_MASK_VERSION = 14
+    private const val SIZED_CANVAS_VERSION = 16
     private const val SAVED_SELECTIONS = "savedSelections"
     private const val COMPOUND_MASK = "compoundMask"
     private const val LAYER_TREE = "layerTree"
@@ -331,6 +332,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                ProMath.sizedBlankCanvas(document) -> SIZED_CANVAS_VERSION
                 document.layers.any { it.paintedMask?.subject != null } -> SUBJECT_MASK_VERSION
                 document.layerTree?.groupMasks?.isNotEmpty() == true -> GROUP_MASK_VERSION
                 document.savedSelections.channels.isNotEmpty() -> SAVED_SELECTION_VERSION
@@ -377,11 +379,33 @@ object ProStore {
         } catch (_: Exception) { null }
     }
 
+    private fun readSizedCanvas(obj: JSONObject, layers: JSONArray): ProDocument? {
+        require(layers.length() == 0 && (obj.get("version") as Number).toDouble() == SIZED_CANVAS_VERSION.toDouble())
+        val allowed = setOf("version", "aspect", "sourceAspectRatio", "canvasSize", "sourceCanvasSetup", "background", "layers")
+        require(obj.keys().asSequence().all { it in allowed })
+        val size = obj.getJSONObject("canvasSize")
+        require(size.length() == 2)
+        val edges = 1L..ProMath.MAX_EXPORT_EDGE.toLong()
+        val canvasSize = ProPixelSize(exactInteger(size.get("width"), edges).toInt(),
+            exactInteger(size.get("height"), edges).toInt())
+        val sourceRatio = if (obj.has("sourceAspectRatio")) {
+            (obj.get("sourceAspectRatio") as Number).toFloat().also { require(ProMath.validSourceAspect(it)) }
+        } else null
+        return ProDocument(
+            aspect = ProAspect.valueOf(obj.getString("aspect")),
+            background = ProBackground.valueOf(obj.getString("background")),
+            sourceAspectRatio = sourceRatio,
+            canvasSize = canvasSize,
+            sourceCanvasSetup = obj.canvasSetup()
+        ).takeIf(ProMath::valid)
+    }
+
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SUBJECT_MASK_VERSION) return null
+            if (version !in 1..SUBJECT_MASK_VERSION && version != SIZED_CANVAS_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
+            if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
             if (version >= LAYER_TREE_VERSION) {
                 require((obj.get("version") as? Number)?.toDouble() == version.toDouble())
@@ -567,7 +591,7 @@ object ProStore {
         val document = decode(json, recoverLegacyRecipe = true) ?: return null
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
-                if (it.usesLayerHierarchy() || it.usesSubjectWire()) return null
+                if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesSizedCanvasWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -579,7 +603,7 @@ object ProStore {
             } else decode(it, recoverLegacyRecipe = true)
         }
         if (baseline == null && reset?.let {
-                it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire()
+                it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() || it.usesSizedCanvasWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -858,6 +882,8 @@ object ProStore {
     private fun JSONObject.usesLayerHierarchy(): Boolean =
         has(LAYER_TREE) || optInt("version", -1) == LAYER_TREE_VERSION
 
+    private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
+
     private fun JSONObject.usesSubjectWire(): Boolean {
         if (optInt("version", -1) == SUBJECT_MASK_VERSION) return true
         val layers = optJSONArray("layers") ?: return false
@@ -869,7 +895,7 @@ object ProStore {
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
-        fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() ||
+        fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesSizedCanvasWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null

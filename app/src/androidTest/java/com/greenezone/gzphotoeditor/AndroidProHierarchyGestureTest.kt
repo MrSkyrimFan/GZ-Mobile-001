@@ -363,6 +363,53 @@ class AndroidProHierarchyGestureTest {
             assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
         }
 
+    @Test fun explicitCanvasSavesReopensAndExportsBeforeAddingAnyLayer() = withWork { work, owned ->
+        val source = bytes(work.blue)
+        option("New Canvas")
+        rule.waitUntil(15_000) { work.document.value.canvasSize != null }
+        assertTrue(snapshot(work).document.layers.isEmpty())
+        rule.openProTool("Canvas")
+        tapTag("pro-blank-canvas-size")
+        rule.onNodeWithTag("pro-canvas-width").performTextReplacement("80")
+        rule.onNodeWithTag("pro-canvas-height").performTextReplacement("40")
+        tapText("Apply canvas size")
+        rule.waitUntil(15_000) {
+            work.document.value.canvasSize == com.greenezone.gzphotoeditor.editor.ProPixelSize(80, 40)
+        }
+        tapText("Transparent", scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value.background == com.greenezone.gzphotoeditor.editor.ProBackground.TRANSPARENT
+        }
+        val document = snapshot(work).document
+        assertTrue(document.layers.isEmpty())
+        val v16 = org.json.JSONObject(ProStore.encode(document))
+        assertEquals(16, v16.getInt("version"))
+        assertEquals(document, ProStore.decode(v16.toString()))
+        val bad = org.json.JSONObject(v16.toString())
+        bad.getJSONObject("canvasSize").put("width", 0)
+        assertNull(ProStore.decode(bad.toString()))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        tapDialogSave()
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(document, saved.content.document)
+        val pixels = exportPng(work, owned, chooseFormat = true, expectedWidth = 80, expectedHeight = 40)
+        assertArrayEquals(IntArray(80 * 40), pixels)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == document }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedWidth = 80, expectedHeight = 40))
+        assertArrayEquals(source, bytes(work.blue))
+    }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
@@ -412,7 +459,9 @@ class AndroidProHierarchyGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPng(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, expectedWidth: Int = 64, expectedHeight: Int = 64
+    ): IntArray {
         val uri = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
         rule.runOnIdle { work.output = uri }
         option("Export image…")
@@ -426,11 +475,11 @@ class AndroidProHierarchyGestureTest {
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported $expectedWidth × $expectedHeight.", substring = true)
         val image = requireNotNull(resolver.openInputStream(uri)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(64, image.width)
-            assertEquals(64, image.height)
+            assertEquals(expectedWidth, image.width)
+            assertEquals(expectedHeight, image.height)
             return IntArray(image.width * image.height).also {
                 image.getPixels(it, 0, image.width, 0, 0, image.width, image.height)
             }

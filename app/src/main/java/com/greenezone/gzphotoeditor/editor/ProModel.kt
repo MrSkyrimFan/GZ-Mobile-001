@@ -274,6 +274,11 @@ object ProMath {
             } <= MAX_COMPOUND_POINTS
     }
 
+    internal fun sizedBlankCanvas(document: ProDocument): Boolean =
+        document.layers.isEmpty() && document.canvasSize?.edge?.let { it <= MAX_EXPORT_EDGE } == true &&
+            document.layerTree == null && document.linkedFinishes.isEmpty() &&
+            document.savedSelections.channels.isEmpty()
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -281,7 +286,7 @@ object ProMath {
             (document.sourceCanvasSetup?.sourceAspectRatio?.let(::validSourceAspect) != false) &&
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
-            document.layers.size in 1..MAX_LAYERS &&
+            (document.layers.size in 1..MAX_LAYERS || sizedBlankCanvas(document)) &&
             validHierarchy(document) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
