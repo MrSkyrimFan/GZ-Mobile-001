@@ -1,0 +1,465 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Collections
+import java.util.TreeMap
+
+/**
+ * Classic TIFF/DNG 1.x, uncompressed unsigned 16-bit RGB Bayer strips. Output is
+ * camera-linear sensor data in ActiveArea coordinates.
+ */
+internal object DngSensor {
+    const val MAX_EDGE = 1_400
+    const val MAX_PIXELS = 2_000_000
+    const val MAX_SOURCE_BYTES = 20 * 1024 * 1024
+    const val MAX_IFD_ENTRIES = 128
+
+    private const val BYTE = 1
+    private const val SHORT = 3
+    private const val LONG = 4
+    private const val RATIONAL = 5
+    private const val SRATIONAL = 10
+    private const val IFD = 13
+    private const val CFA = 32_803
+    private const val MAX_DNG_VERSION = 0x01070100
+
+    class Malformed(message: String) : IOException(message)
+    class Unsupported(message: String) : IOException(message)
+
+    enum class BayerPattern(private val colors: String) {
+        RGGB("RGGB"), GRBG("GRBG"), GBRG("GBRG"), BGGR("BGGR");
+
+        fun channelAt(x: Int, y: Int): Int = when (colors[(y and 1) * 2 + (x and 1)]) {
+            'R' -> 0
+            'G' -> 1
+            else -> 2
+        }
+
+        companion object {
+            internal fun fromIndices(indices: LongArray): BayerPattern? = entries.singleOrNull { pattern ->
+                indices.indices.all { i -> indices[i] == pattern.channelAt(i % 2, i / 2).toLong() }
+            }
+        }
+    }
+
+    data class ActiveArea(val top: Int, val left: Int, val bottom: Int, val right: Int) {
+        val width: Int get() = right - left
+        val height: Int get() = bottom - top
+    }
+
+    class Metadata internal constructor(
+        val byteOrder: ByteOrder,
+        val version: String,
+        val backwardVersion: String,
+        val uniqueCameraModel: String,
+        val storedWidth: Int,
+        val storedHeight: Int,
+        val activeArea: ActiveArea,
+        val bayer: BayerPattern,
+        val whiteLevel: Int,
+        val blackRepeatRows: Int,
+        val blackRepeatColumns: Int,
+        blackLevels: DoubleArray,
+        asShotNeutral: DoubleArray,
+        colorMatrix1: DoubleArray,
+        val calibrationIlluminant1: Int
+    ) {
+        val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
+        val asShotNeutral: List<Double> = Collections.unmodifiableList(asShotNeutral.toList())
+        val colorMatrix1: List<Double> = Collections.unmodifiableList(colorMatrix1.toList())
+    }
+
+    class Frame private constructor(
+        val metadata: Metadata,
+        private val tiff: Tiff,
+        private val rowsPerStrip: Int,
+        private val offsets: IntArray
+    ) {
+        val width: Int get() = metadata.activeArea.width
+        val height: Int get() = metadata.activeArea.height
+        private val active = metadata.activeArea
+        private val black = metadata.blackLevels.toDoubleArray()
+        private val denominator = metadata.whiteLevel - black.max()
+        private val neutral = metadata.asShotNeutral
+        private val gains = DoubleArray(3) { neutral[1] / neutral[it] }
+
+        fun rawSample(x: Int, y: Int): Int {
+            require(x in 0 until width && y in 0 until height)
+            return readSample(x, y)
+        }
+
+        fun linearSample(x: Int, y: Int): Float {
+            require(x in 0 until width && y in 0 until height)
+            return linearAt(x, y).toFloat()
+        }
+
+        /**
+         * Writes one full interleaved RGB row. The captured neutral balances the
+         * three camera channels relative to green. Highlights may exceed 1 here.
+         */
+        fun writeCameraRgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
+            require(y in 0 until height && destination.size >= width * 3)
+            checkActive()
+            val row = FloatArray(width * 3)
+            for (x in 0 until width) {
+                if (x % 64 == 0) checkActive()
+                val native = metadata.bayer.channelAt(x, y)
+                for (channel in 0..2) {
+                    val sample = if (channel == native) linearAt(x, y) else interpolate(x, y, channel)
+                    row[x * 3 + channel] = (sample * gains[channel]).toFloat()
+                }
+            }
+            checkActive()
+            row.copyInto(destination)
+        }
+
+        private fun readSample(x: Int, y: Int): Int {
+            val storedY = y + active.top
+            val storedX = x + active.left
+            val strip = offsets[storedY / rowsPerStrip]
+            val sample = (storedY % rowsPerStrip) * metadata.storedWidth + storedX
+            return tiff.u16(strip + sample * 2)
+        }
+
+        private fun linearAt(x: Int, y: Int): Double {
+            val blackIndex = (y % metadata.blackRepeatRows) * metadata.blackRepeatColumns +
+                x % metadata.blackRepeatColumns
+            return ((readSample(x, y) - black[blackIndex]) / denominator).coerceAtMost(1.0)
+        }
+
+        private fun interpolate(x: Int, y: Int, channel: Int): Double {
+            var total = 0.0
+            var count = 0
+            for (ny in maxOf(0, y - 1)..minOf(height - 1, y + 1)) {
+                for (nx in maxOf(0, x - 1)..minOf(width - 1, x + 1)) {
+                    if (metadata.bayer.channelAt(nx, ny) == channel) {
+                        total += linearAt(nx, ny)
+                        count++
+                    }
+                }
+            }
+            return total / count
+        }
+
+        companion object {
+            internal fun decode(source: ByteArray, checkActive: () -> Unit): Frame {
+                supported(source.size <= MAX_SOURCE_BYTES, "DNG exceeds the supported input byte limit.")
+                valid(source.size >= 8, "Truncated TIFF header.")
+                checkActive()
+                val tiff = Tiff(source.copyOf())
+                checkActive()
+                val ifd0 = tiff.directory(tiff.u32(4), checkActive)
+                supported(ifd0.next == 0L, "Additional top-level DNG directories are unsupported.")
+                val version = version(ifd0, 50_706)
+                val backward = if (ifd0.has(50_707)) version(ifd0, 50_707) else version and -65_536
+                valid(backward <= version, "DNG backward version exceeds its file version.")
+                supported(version ushr 24 == 1 && backward ushr 24 == 1 && version <= MAX_DNG_VERSION,
+                    "This DNG version is unsupported.")
+                supported(ifd0.integer(274, SHORT) == 1L, "Only top-left DNG orientation is supported.")
+
+                val raw = if (ifd0.integer(262, SHORT) == CFA.toLong()) {
+                    supported(!ifd0.has(330), "Additional SubIFDs on a raw IFD0 are unsupported.")
+                    ifd0
+                } else {
+                    supported(ifd0.integer(254, LONG, default = 0) == 1L &&
+                        ifd0.integer(262, SHORT) in listOf(1L, 2L, 6L),
+                        "DNG must contain a full-resolution CFA IFD.")
+                    supported(ifd0.has(330), "The DNG preview has no CFA SubIFD.")
+                    val child = tiff.directory(ifd0.integers(330, 1, longOrIfd).single(), checkActive)
+                    supported(child.next == 0L && !child.has(330), "Nested or chained DNG SubIFDs are unsupported.")
+                    reservePreview(tiff, ifd0, checkActive)
+                    child
+                }
+
+                val geometry = readGeometry(raw)
+                val calibration = readCalibration(ifd0)
+                val bayer = readBayer(raw)
+                val blackRepeat = if (raw.has(50_713)) raw.integers(50_713, 2, shortType)
+                    else longArrayOf(1, 1)
+                supported(blackRepeat[0] in 1L..2L && blackRepeat[1] in 1L..2L,
+                    "Only black-level repeat dimensions up to 2 by 2 are supported.")
+                val blackCount = (blackRepeat[0] * blackRepeat[1]).toInt()
+                val black = if (raw.has(50_714)) raw.numbers(50_714, blackCount, unsignedOrRational)
+                    else DoubleArray(blackCount)
+                val white = raw.integer(50_717, shortOrLong, default = 65_535)
+                valid(white in 1L..65_535L && black.all { it >= 0 && it < white },
+                    "DNG black and white levels do not define a valid sensor range.")
+                val strips = readStrips(tiff, raw, geometry.width, geometry.height, checkActive)
+                val metadata = Metadata(
+                    tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
+                    geometry.width, geometry.height,
+                    geometry.active, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(), black,
+                    calibration.neutral, calibration.matrix, calibration.illuminant
+                )
+                checkActive()
+                return Frame(metadata, tiff, strips.rowsPerStrip, strips.offsets)
+            }
+        }
+    }
+
+    fun decode(source: ByteArray, checkActive: () -> Unit = {}): Frame = Frame.decode(source, checkActive)
+
+    private data class Geometry(val width: Int, val height: Int, val active: ActiveArea)
+    private data class Calibration(val neutral: DoubleArray, val matrix: DoubleArray, val illuminant: Int)
+    private data class Strips(val rowsPerStrip: Int, val offsets: IntArray)
+
+    private val shortType = intArrayOf(SHORT)
+    private val shortOrLong = intArrayOf(SHORT, LONG)
+    private val longOrIfd = intArrayOf(LONG, IFD)
+    private val unsignedOrRational = intArrayOf(SHORT, LONG, RATIONAL)
+
+    private fun readGeometry(raw: Directory): Geometry {
+        supported(raw.integer(254, LONG, default = 0) == 0L &&
+            raw.integer(262, SHORT) == CFA.toLong() &&
+            raw.integer(258, SHORT) == 16L &&
+            raw.integer(259, SHORT, default = 1) == 1L &&
+            raw.integer(277, SHORT, default = 1) == 1L &&
+            raw.integer(284, SHORT, default = 1) == 1L &&
+            raw.integer(339, SHORT, default = 1) == 1L,
+            "Only full-resolution uncompressed unsigned 16-bit CFA strips are supported.")
+        supported(raw.integer(274, SHORT, default = 1) == 1L &&
+            raw.integer(266, SHORT, default = 1) == 1L &&
+            raw.integer(317, SHORT, default = 1) == 1L &&
+            raw.integer(50_975, shortOrLong, default = 1) == 1L &&
+            raw.integer(52_547, shortOrLong, default = 1) == 1L,
+            "The DNG sample order or orientation is unsupported.")
+        val deferred = intArrayOf(322, 323, 324, 325, 338, 50_712, 50_715, 50_716, 50_974,
+            51_008, 51_009, 51_022, 51_125)
+        supported(deferred.none(raw::has), "DNG tiles, interleaving, linearization and opcodes are unsupported.")
+        val width = raw.integer(256, shortOrLong)
+        val height = raw.integer(257, shortOrLong)
+        supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
+            width * height <= MAX_PIXELS, "DNG dimensions exceed the supported sensor range.")
+
+        val bounds = if (raw.has(50_829)) raw.integers(50_829, 4, shortOrLong)
+            else longArrayOf(0, 0, height, width)
+        valid(bounds[0] in 0..height && bounds[1] in 0..width &&
+            bounds[2] in bounds[0]..height && bounds[3] in bounds[1]..width &&
+            bounds[2] - bounds[0] >= 2 && bounds[3] - bounds[1] >= 2, "Invalid DNG ActiveArea.")
+        val active = ActiveArea(bounds[0].toInt(), bounds[1].toInt(), bounds[2].toInt(), bounds[3].toInt())
+        supported(!raw.has(50_718) || raw.numbers(50_718, 2, intArrayOf(RATIONAL)).all { it == 1.0 },
+            "Non-square DNG default scaling is unsupported.")
+        supported(!raw.has(50_719) || raw.numbers(50_719, 2, unsignedOrRational).all { it == 0.0 },
+            "A custom DNG default crop origin is unsupported.")
+        if (raw.has(50_720)) {
+            val crop = raw.numbers(50_720, 2, unsignedOrRational)
+            supported(crop[0] == active.width.toDouble() && crop[1] == active.height.toDouble(),
+                "A custom DNG default crop size is unsupported.")
+        }
+        return Geometry(width.toInt(), height.toInt(), active)
+    }
+
+    private fun readCalibration(ifd0: Directory): Calibration {
+        supported(!ifd0.has(50_729), "AsShotWhiteXY is unsupported for this DNG sensor route.")
+        supported(ifd0.has(50_728), "An AsShotNeutral measurement is required.")
+        supported(!ifd0.has(50_722), "A second DNG color matrix is unsupported.")
+        val neutral = ifd0.numbers(50_728, 3, intArrayOf(SHORT, RATIONAL))
+        valid(neutral.all { it > 0 && it.isFinite() }, "Invalid DNG AsShotNeutral.")
+        val matrix = ifd0.numbers(50_721, 9, intArrayOf(SRATIONAL))
+        val determinant =
+            matrix[0] * (matrix[4] * matrix[8] - matrix[5] * matrix[7]) -
+            matrix[1] * (matrix[3] * matrix[8] - matrix[5] * matrix[6]) +
+            matrix[2] * (matrix[3] * matrix[7] - matrix[4] * matrix[6])
+        valid(determinant.isFinite() && determinant != 0.0, "Invalid DNG ColorMatrix1.")
+        return Calibration(neutral, matrix, ifd0.integer(50_778, SHORT, default = 0).toInt())
+    }
+
+    private fun readBayer(raw: Directory): BayerPattern {
+        val dims = raw.integers(33_421, 2, shortType)
+        supported(dims.contentEquals(longArrayOf(2, 2)) &&
+            raw.integer(50_711, SHORT, default = 1) == 1L, "Only rectangular 2 by 2 CFA is supported.")
+        val byteType = intArrayOf(BYTE)
+        supported(!raw.has(50_710) ||
+            raw.integers(50_710, 3, byteType).contentEquals(longArrayOf(0, 1, 2)),
+            "Only standard RGB CFA plane order is supported.")
+        return BayerPattern.fromIndices(raw.integers(33_422, 4, byteType))
+            ?: throw Unsupported("The CFA pattern is not RGB Bayer.")
+    }
+
+    private fun readStrips(
+        tiff: Tiff, raw: Directory, width: Int, height: Int, checkActive: () -> Unit
+    ): Strips {
+        val declared = raw.integer(278, shortOrLong, default = 0xffff_ffffL)
+        valid(declared > 0, "DNG RowsPerStrip must be positive.")
+        val rows = minOf(declared, height.toLong()).toInt()
+        val count = (height + rows - 1) / rows
+        val offsets = raw.integers(273, count, shortOrLong)
+        val lengths = raw.integers(279, count, shortOrLong)
+        val ranges = IntArray(count) { index ->
+            checkActive()
+            val actualRows = minOf(rows, height - index * rows)
+            valid(lengths[index] == actualRows.toLong() * width * 2, "DNG strip byte count is incorrect.")
+            tiff.reserve(offsets[index], lengths[index], "raw strip")
+        }
+        return Strips(rows, ranges)
+    }
+
+    private fun reservePreview(tiff: Tiff, preview: Directory, checkActive: () -> Unit) {
+        if (preview.has(273) || preview.has(279)) {
+            val count = preview.count(273)
+            supported(count in 1L..MAX_EDGE.toLong(), "The embedded preview exceeds the supported strip count.")
+            val offsets = preview.integers(273, count.toInt(), shortOrLong)
+            val lengths = preview.integers(279, count.toInt(), shortOrLong)
+            for (i in offsets.indices) {
+                checkActive()
+                tiff.reserve(offsets[i], lengths[i], "preview strip")
+            }
+        } else {
+            supported(preview.has(513) && preview.has(514), "Embedded preview layout is unsupported.")
+            tiff.reserve(preview.integer(513, LONG), preview.integer(514, LONG), "preview image")
+        }
+    }
+
+    private fun version(root: Directory, tag: Int): Int = root.integers(tag, 4, intArrayOf(BYTE))
+        .fold(0) { packed, v -> (packed shl 8) or v.toInt() }
+
+    private fun displayVersion(value: Int): String =
+        (3 downTo 0).joinToString(".") { (value ushr (it * 8) and 255).toString() }
+
+    private data class Field(val type: Int, val count: Long, val offset: Int, val elementBytes: Int)
+
+    private class Directory(private val tiff: Tiff, private val fields: Map<Int, Field>, val next: Long) {
+        fun has(tag: Int): Boolean = tag in fields
+        fun count(tag: Int): Long = field(tag).count
+
+        fun ascii(tag: Int): String {
+            val field = field(tag)
+            valid(field.type == 2 && field.count in 2L..256L, "Invalid DNG ASCII field.")
+            return tiff.ascii(field)
+        }
+
+        fun integer(tag: Int, type: Int, default: Long? = null): Long =
+            integer(tag, intArrayOf(type), default)
+
+        fun integer(tag: Int, types: IntArray, default: Long? = null): Long =
+            if (!has(tag) && default != null) default else integers(tag, 1, types).single()
+
+        fun integers(tag: Int, count: Int, types: IntArray): LongArray {
+            val field = checkedField(tag, count, types)
+            return LongArray(count) { tiff.unsigned(field, it) }
+        }
+
+        fun numbers(tag: Int, count: Int, types: IntArray): DoubleArray {
+            val field = checkedField(tag, count, types)
+            return DoubleArray(count) { i ->
+                if (field.type == RATIONAL || field.type == SRATIONAL) tiff.rational(field, i)
+                else tiff.unsigned(field, i).toDouble()
+            }
+        }
+
+        private fun field(tag: Int): Field = fields[tag] ?: throw Malformed("Missing DNG tag " + tag + ".")
+
+        private fun checkedField(tag: Int, count: Int, types: IntArray): Field = field(tag).also {
+            valid(it.count == count.toLong() && it.type in types, "Invalid DNG tag type or count: " + tag + ".")
+        }
+    }
+
+    private class Tiff(bytes: ByteArray) {
+        val order = when {
+            bytes[0].toInt() == 0x49 && bytes[1].toInt() == 0x49 -> ByteOrder.LITTLE_ENDIAN
+            bytes[0].toInt() == 0x4d && bytes[1].toInt() == 0x4d -> ByteOrder.BIG_ENDIAN
+            else -> throw Malformed("Invalid TIFF byte order.")
+        }
+        private val input = ByteBuffer.wrap(bytes).order(order)
+        private val ranges = TreeMap<Int, Int>().apply { put(0, 8) }
+
+        init {
+            supported(u16(2) != 43, "BigTIFF DNG is unsupported.")
+            valid(u16(2) == 42, "Invalid classic TIFF magic.")
+        }
+
+        fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
+        fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL
+
+        fun directory(offset: Long, checkActive: () -> Unit): Directory {
+            checkActive()
+            valid(offset >= 8 && offset % 2 == 0L, "Invalid TIFF IFD offset.")
+            val start = position(offset, 2, "IFD header")
+            val count = u16(start)
+            supported(count > 0 && count <= MAX_IFD_ENTRIES, "DNG IFD entry count exceeds the supported range.")
+            reserve(offset, 2L + count * 12L + 4L, "IFD")
+            val fields = LinkedHashMap<Int, Field>()
+            var previous = -1
+            repeat(count) { index ->
+                checkActive()
+                val entry = start + 2 + index * 12
+                val tag = u16(entry)
+                valid(tag > previous, "Duplicate or out-of-order TIFF tags.")
+                previous = tag
+                val type = u16(entry + 2)
+                val values = u32(entry + 4)
+                val elementBytes = when (type) {
+                    1, 2, 6, 7 -> 1
+                    3, 8 -> 2
+                    4, 9, 11, 13 -> 4
+                    5, 10, 12 -> 8
+                    else -> throw Unsupported("Unsupported TIFF field type: " + type + ".")
+                }
+                val length = values * elementBytes
+                valid(values > 0 && length <= input.capacity(), "Invalid TIFF field value count.")
+                val data = if (length <= 4L) entry + 8 else {
+                    val address = u32(entry + 8)
+                    valid(address % 2L == 0L, "Unaligned TIFF field value offset.")
+                    reserve(address, length, "field " + tag)
+                }
+                fields[tag] = Field(type, values, data, elementBytes)
+            }
+            return Directory(this, fields, u32(start + 2 + count * 12))
+        }
+
+        fun reserve(start: Long, length: Long, label: String): Int {
+            val offset = position(start, length, label)
+            val end = offset + length.toInt()
+            valid((ranges.floorEntry(offset)?.value ?: 0) <= offset &&
+                (ranges.ceilingKey(offset) ?: input.capacity()) >= end, "TIFF ranges overlap in " + label + ".")
+            ranges[offset] = end
+            return offset
+        }
+
+        private fun position(start: Long, length: Long, label: String): Int {
+            valid(start >= 0 && length > 0 && start <= input.capacity().toLong() - length,
+                "TIFF range exceeds the source in " + label + ".")
+            return start.toInt()
+        }
+
+        fun ascii(field: Field): String {
+            val count = field.count.toInt()
+            valid(input.get(field.offset + count - 1).toInt() == 0, "Unterminated DNG ASCII field.")
+            return buildString(count - 1) {
+                for (i in 0 until count - 1) {
+                    val value = input.get(field.offset + i).toInt()
+                    valid(value in 32..126, "DNG camera model must be ASCII.")
+                    append(value.toChar())
+                }
+            }
+        }
+
+        fun unsigned(field: Field, index: Int): Long {
+            val offset = field.offset + index * field.elementBytes
+            return when (field.type) {
+                BYTE -> input.get(offset).toLong() and 255
+                SHORT -> u16(offset).toLong()
+                LONG, IFD -> u32(offset)
+                else -> error("Expected an unsigned TIFF field.")
+            }
+        }
+
+        fun rational(field: Field, index: Int): Double {
+            val offset = field.offset + index * field.elementBytes
+            val numerator = if (field.type == SRATIONAL) input.getInt(offset).toLong() else u32(offset)
+            val denominator = if (field.type == SRATIONAL) input.getInt(offset + 4).toLong() else u32(offset + 4)
+            valid(denominator != 0L, "Invalid TIFF rational denominator.")
+            return numerator.toDouble() / denominator
+        }
+    }
+
+    private fun valid(condition: Boolean, message: String) {
+        if (!condition) throw Malformed(message)
+    }
+
+    private fun supported(condition: Boolean, message: String) {
+        if (!condition) throw Unsupported(message)
+    }
+}
