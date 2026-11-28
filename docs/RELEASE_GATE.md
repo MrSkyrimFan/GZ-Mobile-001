@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pro-02).
+> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Current Pro gate — PRO-01 and the full professional scope
 
@@ -13,10 +13,23 @@
 - [x] One canonical Layer opacity/Blend editor, independent values on separate layers, no invented per-mode opacity; Normal and zero-opacity recovery remain reachable.
 - [x] Native Save/Open, linked lineage, actual new-process recovery at its declared boundary and independently decoded output preserve target geometry and unrelated work.
 - [x] Final candidate/exact merge JVM/build/signing/API29/API35, all 313 inherited identities and substantive assertions/limits, justified new regressions and independent review.
-- [ ] Focused owner check of the newly qualified Pro behavior; no repeat of the earlier successful full phone script.
+- [x] Supplied focused v28 PRO-01 functional check credited from the owner's latest “everything works” report. This is PR #68 phone evidence, not PR #70 handset qualification or acceptance of the rejected Pro tool UI.
 - [ ] Complete all P01–P16 required children under R2–R4 and necessary R1, with device evidence and explicit owner Pro acceptance. PRO-01 does not close a family or establish AAA parity.
 
-The checked PRO-01 items apply to their exact engineering run and demonstrated boundaries. Earlier U1 evidence keeps its previous scope. The focused owner check, the wider family exits and formal acceptance remain open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+The checked PRO-01 items apply to their exact engineering run and demonstrated boundaries. Earlier U1 evidence keeps its previous scope. The supplied focused functional phone check is credited; full Pro tool-use acceptance, wider family exits and formal locks remain open. Header-only narrow/large-text evidence must not be expanded into full populated-panel/landscape/busy accessibility acceptance. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+
+## Current complete pre-Video gate
+
+The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) authorize continuous engineering. Before delivering the promised integrated acceptance package:
+
+- [ ] Pro actually uses Regular's inline tool/deck pattern, with one canonical property home, explicit targets and actual full-panel pointer/accessibility evidence.
+- [ ] All required P01–P16 and R01–R18 children, remaining shared S01–S08 and G01–G08/C01–C04 outcomes are implemented and engineering-qualified; any essential unavailable external evidence is explicit, not a false completion.
+- [ ] Numerical/native/format/source preservation and real lifecycle/provider recovery are verified, including inherited identities/limits, RV5 and relevant F03/B2 workload evidence.
+- [ ] Three independent review scopes resolve interaction/ownership, output/custody and lifecycle/performance/coverage findings.
+- [ ] Exact candidate and exact application merge pass JVM/build/signing/API29/API35 and applicable external recovery lanes, with a uniquely identified integrated APK.
+- [ ] One additions-focused owner script and four complete acceptance dossiers are ready; formal locks await explicit owner decisions.
+
+Do not rerun unchanged passed phone scripts, infer Video permission, or postpone licensed-asset/security checks until release. Final all-five/onboarding/website/Console/publication gates remain unchanged.
 
 ## U1 independent review — corrections engineering-qualified
 
@@ -72,7 +85,7 @@ A missing owner clip/settings/physical observation holds only that F03 reproduct
 
 ## Current engineering qualification — PR #70
 
-The stable-layer target slice passed its exact candidate and merge gates while preserving the v5–v7 file records and layered native custody. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md). The focused v28 handset gate remains open on PR #68.
+The stable-layer target slice passed its exact candidate and merge gates while preserving the v5–v7 file records and layered native custody. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md). The supplied focused v28 functional checks on PR #68 now have owner credit; full Pro tool UI, PR #70 handset-specific behavior and wider acceptance remain separate.
 
 ## Retained PRO-01 engineering qualification — PR #68
 

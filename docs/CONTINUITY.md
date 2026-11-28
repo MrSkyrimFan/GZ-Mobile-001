@@ -1,22 +1,20 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pro-02).
+> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
-## Latest owner direction — Pro-first professional editing
+## Latest owner direction — continuous pre-Video completion
 
-The [November 28 owner report](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) makes Pro the immediate priority, credits the focused GIF functional check and requires direct New Photo, immediately manipulable shapes, clear independently owned layer properties and genuinely matching common controls. Earlier [v25 passes and requirements](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) retain their protected scope, including distinct Delete/Reset and the symmetric four-choice no-forced-save Bring workflow.
+The owner reports the supplied v28 functions work and rejects Pro's different/confusing tool UI. Pro must use Regular's actual inline strip/deck pattern with its own capabilities. Regular's “done” is conditional on the full photographic inventory; the source audit confirms missing RAW/high-bit/color/catalog/batch and other scope. Earlier scoped GIF and supplied phone passes remain protected.
 
-Start with [PRODUCT_SPEC](PRODUCT_SPEC.md), [WORKSPACE_UX_BLUEPRINT](WORKSPACE_UX_BLUEPRINT.md), the [single work ledger](WORK_LEDGER.md), [single roadmap](GZ_ENGINEERING_ROADMAP.md), [77-family matrix](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md) and the [Pro blueprint](PRO_WORKSPACE_BLUEPRINT.md) / [Codex Pro handoff](coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md). The [PR #65 evidence handoff](coordination/GPT_6_PRO_U1_GIF_SEEK_QUALIFICATION_HANDOFF_2026-11-27.md) remains a historical qualification receipt. Root AGENTS.md requires Codex to reconcile its actual applicable project-local instructions to these exact committed contracts before application edits.
+Start with [AGENTS](../AGENTS.md), [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [current Codex handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
 
-Prior qualified U1 application **e6321322526521ace13a45c231b25bb08f91c565** uses candidate **95929d3a292101de0bd7ceaa0c831ca9737c67cc** and the same verified tree. The v25 baseline and original failure evidence remain in the ledger. [U1 qualification receipt](WORK_LEDGER.md#completed-u1--coherent-workspace-workflow).
+Qualified app remains PR #70 **a737086480f8f5188afb51492c28a1144ad3a3fc**, with 326 cases per API plus recorded gates. Owner-observed v28 remains PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. Documentation merges do not change that application identity. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
-A1's 25 answers/50 questions/50 answers and activation are complete historical records. U1 expressly supersedes old mandatory Yes/No/Resume and fourth-choice prohibition, reset-as-Delete, one-way-only live transfer and copied generic Pro tool presentation. Preserve unaffected child/save/cancel/async/source protections. Do not repeat intake or re-read all frozen appendices merely to dispatch a correction.
+[Continue the pre-Video program](WORK_LEDGER.md#next-engineering-action--pre-video-completion): Pro presentation first, real masks early, all remaining Pro and required Regular/shared/GIF/Collage scope through internal reviewed integrations. One coherent owner delivery replaces routine intermediate relays. Preserve all 77 families and children; no completion percentage or full workspace acceptance is inferred.
 
-**Continue the [editable image-mask target and coverage contract](WORK_LEDGER.md#next-engineering-action--pro-02).** [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) records the qualified first stable-layer slice. Earlier PR #62, PR #64 and PR #68 results retain their scopes.
+B2/F03 quantitative workload evidence, RV5, wider source/recovery/device requirements and formal gates remain. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
 
-GIF controls and the supplied focused v27 play/pause/scrub check receive their stated bounded phone pass credit. B2's recorded numeric misses and F03 quantitative/matched-workload evidence remain open because no new measurements were supplied. RV5 stage/retry recovery and broader device evidence are separate. Four explicit locks still precede Video; all-five editing acceptance precedes final bilingual onboarding; app and Greenezone website precede Console. Publication requires explicit owner approval.
-
-New documents and handoffs stay in this repository, without local copies or SSD/OneDrive source mirrors. Preserve existing original intake and delivered APKs. The [older successor handoff](NEW_CHAT_HANDOFF_2026-11-25.md) is completed historical custody, not a renewed idle/read-only gate.
+A1/U1/PRO-01/stable-ID dispatches and older handoffs remain historical evidence. Do not restart frozen roadmap intake, old scheduling diagnostics or passed repairs absent a specific changed dependency. New source/handoffs stay in this repository without local source mirrors or handoff copies; preserve original intake and delivered artifacts.
 
 ## Retained PR #31 engineering checkpoint (historical, 2026-11-24)
 
@@ -52,7 +50,7 @@ The 0.12.3 handset test was the original Revision 4 baseline. The follow-up repa
 - Single authorized repo: `MrSkyrimFan/GZ-Mobile-001`.
 - Baseline GZ Editor Pro 0.6 merge: `2a0f11b7eef2c5b42e5f569890b694a1dd7ba265`.
 - Historical 0.7 engineering branch: `feature/gz-editor-pro-creation-export-07`.
-- Production application ID: `com.greenezone.gzphotoeditor`; current separate phone-test package: `com.greenezone.gzphotoeditor.phonetest.v27`, 0.12.15 Test/code27. Target Android 10+, compile/target SDK36. A separate test installation is not same-ID upgrade proof.
+- Production application ID: `com.greenezone.gzphotoeditor`; current separate phone-test package: `com.greenezone.gzphotoeditor.phonetest.v28`, 0.12.16 Test/code28 (PR #68 owner-observed package; current qualified PR #70 app is later). Target Android 10+, compile/target SDK36. A separate test installation is not same-ID upgrade proof.
 - Retail target $2.99 one-time. Offline editing without runtime AI, ads, watermarks, in-app purchases, subscriptions, tracking or remote services.
 
 ## Architecture

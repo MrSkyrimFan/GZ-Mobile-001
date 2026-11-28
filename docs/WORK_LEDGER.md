@@ -1,8 +1,28 @@
 # GZ Editor Pro — single active work ledger
 
-> **Current engineering status — November 28, 2026.** PR #70 qualifies the first PRO-02 stable-layer target slice at exact application merge `a737086480f8`. Focused v28 handset confirmation remains tied to PR #68. [Stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [v28 PRO-01 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) · [Current execution](#next-engineering-action--pro-02).
+> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion).
 
-## November 28 owner direction — Pro first
+## Latest owner direction — complete the pre-Video app
+
+The owner now reports that the supplied v28 functions work, while explicitly rejecting Pro's tool-use UI as confusing. Credit the provided PRO-01 functional script at its stated scope: PR #68 handset build, not later PR #70 or unmeasured device/performance claims. Earlier scoped GIF and supplied phone passes remain. “Regular is done” is conditional on its full photographic capabilities, and the new source audit confirms substantial missing work. Four formal locks remain future owner decisions.
+
+**Current authorization:** replace Pro presentation with Regular's actual inline tool-strip/one-active-deck pattern using Pro tools, complete all required unfinished pre-Video capabilities, and keep engineering moving through internal reviewed integrations without a routine owner relay after each slice. Preserve successful behavior and Regular's approved presentation. [Owner directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Codex handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md).
+
+**Audit baseline:** documentation main `add7f9261c291e7189ecb1bf7797e10cba658b60`; qualified application PR #70 `a737086480f8f5188afb51492c28a1144ad3a3fc`. Independent scopes examined actual Pro/UI source, Regular/GIF/Collage/shared source and primary professional references. [Complete 77-family audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md) · [Research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md).
+
+**Findings:** Regular uses inline tool chips/decks while Pro opens modal Tools/Stack and a different inspector; the latest complaint is supported. Pro's flat layers/analytic masks/basic repair/effect records leave major P01–P16 work. Regular currently uses 8-bit sRGB samples and lacks genuine RAW/high-bit color/catalog/batch/sticker systems. Current GIF/Collage features work at their credited scope; missing timeline/creation/recovery and measured F03/B2 remain. RV5 includes a concrete unchecked stage-rename/old-stage-deletion path. These findings dispatch specific work rather than reopening settled repairs.
+
+**This change is documentation only.** All 77 matrix rows/IDs/statuses and required child scope remain. Application/test/build/CI blobs are unchanged; no APK or runtime result is produced. Existing qualified failures/receipts below remain historical evidence. Final documentation review and integrity results are recorded in the completion-package review entry below.
+
+**Next action:** [continuous pre-Video completion](#next-engineering-action--pre-video-completion). Pro presentation first; editable image masks early; remaining full Pro systems, parallel/interleaved Regular/shared/motion scope, then one integrated engineering-qualified owner package.
+
+### Completion-package documentation review
+
+Three independent scopes reviewed documentation candidate `ec8222e1146bbf4459586ce293c7c9e6251f6f9b` in PR #72: Pro interaction/target ownership; all-family source/evidence/custody; and primary research/scope/autonomy. Their findings produced concrete corrections: Tools expands as Regular does while the trailing toggle collapses; Shapes edits selected vector geometry and Layers alone creates layers; Mask alone owns mask-brush controls; optional receipt states are not expanded into new handset credit; Collage evidence is two-tile edit isolation plus twenty distinct rendered sources; slideshow maps to V04; RV5 identifies the retry-stage transfer; and routine evidence-backed support-tier engineering no longer requires an owner relay.
+
+Root integrity checks preserve all 77 matrix rows/statuses, the R1–R11 roadmap child block and the historical qualification ledger block byte for byte. All changed paths are Markdown and documentation/source links resolve to repository files. No application, test, build or CI blob changed. Exact corrected-commit verification and review disposition are recorded in the PR before merge; no new runtime qualification is claimed.
+
+## Historical November 28 PRO-01 intake and planning receipt
 
 Lance reports that GIF Maker works in the context of the supplied focused v27 check. Credit that functional phone observation; do not repeat it without changed risk/new failure. No new export timings, source/provider workload, device-tier evidence or formal workspace lock was supplied.
 
@@ -10,7 +30,7 @@ He rejects current Pro usability and requires common UI, direct **New Photo**, i
 
 Read-only source inspection at **cf6d029f3e2c325a97909232db262e827ab6f939** confirms SHAPE creation selects STYLE while drag movement is implemented only in MOVE, missing immediate bounds/handles, duplicated Transform/Blend opacity and an unnecessary nested source menu. Context Back and caller gutters also shift actual anchors. Five relevant Pro/header/model blobs match the delivered PR #62 source. Same-layer mode changes retaining opacity are correct; independent values belong to separate layers/effect instances.
 
-**Dispatch now:** [Prepare the first editable image-mask target and coverage contract](#next-engineering-action--pro-02). The exact stable-layer target slice is qualified, and original v28 handset confirmation stays open. Preserve required R2 composition and R3–R4 work. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
+**Historical dispatch, subsequently superseded:** [Prepare the first editable image-mask target and coverage contract](#next-engineering-action--pro-02). The exact stable-layer target slice is qualified, and v28 handset confirmation was then open. The later owner pass and current dispatch are recorded above. Preserve required R2 composition and R3–R4 work. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
 
 This documentation change preserves all 77 rows/unique IDs and seven PARTIAL/nine OPEN Pro statuses; it does not implement app changes, rebuild an APK, rerun application suites, grant acceptance or estimate completion. Existing failures and qualifications below remain intact. The active ordered-work table's stale API35 hold wording is corrected to the later PR #62 qualification.
 
@@ -699,23 +719,22 @@ The finite evidence set is twelve independently identifiable near-budget recipes
 
 ## Ordered remaining work
 
-| Order | Package / completion target | Prerequisite and current disposition |
-| --- | --- | --- |
-| U1 — qualified history | Named owner workspace corrections: blend, tool roles, common controls, Delete/Reset and four-choice live exchange | PR #62 completed exact correction qualification. PR #64 adds scoped standalone Regular recovery. Earlier failed API35 results remain historical; no current qualification hold is inferred from them. |
-| PRO-01 — qualified | Coherent basic Pro composition: direct source commands and common anchors, immediate shape manipulation and independent layer properties | PR #68 qualified the exact E01–E07 engineering package. Focused v28 handset confirmation remains open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md). |
-| **R2 / PRO-02 — now** | Pro native targets/tree/groups/clipping/locks/multiselect, canvas-only documents and bounded reference compositor | Actual R1 custody and compatible schema/render contracts; no blanket all-R1 hold. Preserve legacy pixels and current capacity until evidence supports change. |
-| R3 / PRO-03–04 | Early useful compound selections/editable masks, then full paint/retouch/shapes/transforms/effects/native interchange | Qualify actual R2 target/render dependencies. Prioritize mask workflows before unrelated capacity/interchange work; retain all child exits. |
-| R4 / PRO-05 | Offline Subject & Background, refine/removal and reshaping | Qualified mask/geometry/retouch dependencies; no runtime AI. Continue after the first Pro correction without a routine owner relay. |
-| R1 — retained / dependencies interleaved | Durable documents, lazy project metadata loading, all-workspace process-loss recovery, source/provider custody, Back/history, live/saved repeated exchange and portable bundles | R1.1 and bounded U1/PR #64 slices credited. Remaining R1.2 revoked/changed-provider/relink, other owners/children and RV5 stay required. Take concrete Pro blockers within its package; broader remaining work must close before its acceptance gates. B2/F03 stays independent. |
-| R5 | Regular photographic development, RAW/color/optics and multi-image processing | R1/R2 shared custody/color/geometry; preserve Regular without Masks authoring |
-| R6 | Catalog, metadata/virtual copies, durable batch, text/creativity and at least 500 finished stickers | R1 plus qualified processing; stickers no longer omitted after repair stabilization |
-| R7 | Full GIF frame/timeline/palette workflow, reversible legacy v4 aspect upgrade and complete Collage qualification | Shared foundations and selected-tile features |
-| R8 | Pre-Video device/accessibility/performance qualification and four explicit owner locks | Every required pre-Video family accepted or specifically dispositioned by Lance |
-| R9 | Separate complete professional Video workspace | Blocked on all four owner locks, never on CI count alone |
-| R10 | Full five-workspace editing acceptance, then English/Spanish welcome/help/legal/acceptance | All editing completed/accepted; consumer onboarding stays last among app features |
-| R11 | Finished website, Play Console/account, signed AAB/store testing and authorized release | Fully functioning qualified app AND Greenezone website complete; account not set up |
+This table is the single execution schedule under R0–R11. Workstream letters refer to implementation sections of the completion blueprint; they are not new families or a competing roadmap.
 
-Subdivide a selected package into bounded deliverables with affected files and observable exits before implementation. Do not treat these family rows as single giant commits, invent completion percentages, silently remove difficult capabilities, or create another master backlog.
+| Order / workstream | Required result | Dependencies and current disposition |
+| --- | --- | --- |
+| Retained qualified history | U1, Regular Open, paused seek, standalone Regular recovery, PRO-01 and stable IDs | Keep exact receipts and failed attempts. Owner now credits supplied v28 PRO-01 functions and earlier GIF checks; no routine replay. |
+| **A — now / S08 + Pro UI** | Pro uses Regular's inline strip/deck pattern, inline Layers, explicit targets and one property home | Qualified PR #70 model/history/renderer reused. Protect Regular and shared command/chrome behavior. |
+| **B — early / PRO-02–03** | Real image coverage and Content/Mask editing, inspection and alpha-correct output | Stable IDs already qualified; owned source geometry and isolated composition first. Preserve legacy masks and linked-parent bytes. |
+| C / R2–R4 | Finish every P01–P16 child, including tree/groups/clipping/tiled composition, canvas-only, full selections/paths/brushes/retouch/effects/interchange and Subject & Background/warp | Follow actual native/color/geometry dependencies. Do not postpone useful masks behind unrelated interchange. No recurring owner relay. |
+| D / R5–R6, parallel where independent | Finish R01–R18: RAW/high-bit/managed color/optics/merges, catalog/variants/sidecars/batch, complete creativity/typography/privacy and 500+ actual stickers | Preserve Regular presentation/working kernels and qualified list path. Agree shared color/source contracts before integration; separate file ownership. |
+| E / R1 + R7, interleaved | Remaining custody/drafts/Back/exchange/bundles/RV5; precise G01–G08/C01–C04 additions and quantitative F03/B2 | Protect owner-passed workflows. No blanket all-R1 hold before Pro; no omission of broader R1 before final acceptance. |
+| F / R8 | Complete pre-Video evidence and integrated handset package; prepare four workspace acceptance dossiers | All required feature children and engineering exits, actual device/support limits, three independent review scopes. Explicit owner locks still pending. |
+| R9 / gated | Complete separate professional Video V01–V08, including photo-plus-audio | Only after all four explicit workspace locks. This completion dispatch does not implement Video. |
+| R10 / gated | All-five editing acceptance, then final English/Spanish onboarding/help/legal/access | Final consumer onboarding stays after complete editing; necessary current tool labels/help are part of their workflows. |
+| R11 / release | Finished website dependency, production/signing/AAB/upgrades, Console/account/listing and public approval | App AND website finished before Console; rights/security work is continuous. Website and publication are not authorized by this dispatch. |
+
+Subdivide into bounded reviewable engineering batches with exact baseline, owner/files, observable exits and next decisive check. Continue across batches autonomously and deliver one coherent integrated owner package. Do not convert this program into one giant unreviewable commit, reset the project, omit hard children or manufacture completion.
 
 <a id="next-engineering-action--resolve-exact-qualification-hold"></a>
 
@@ -754,33 +773,39 @@ The first decisive check is a real add-shape and body drag against PR #64 before
 
 The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application merge `a737086480f8f5188afb51492c28a1144ad3a3fc` share tree `f16275a3c7cc2b52c772d89503988adf396c8967`. All 326 Android cases per API passed, retaining all 319 inherited identities, with JVM/build/signing and all three process lanes. The exact v5–v7 captured writer bytes and old derivative digest remain protected. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
 
-Start the PRO-02 native target foundation with a baseline-only compatibility capture of the v5, v6 and v7 Pro writer and linked parent path at the qualified application. Add durable document-local identities for new layers and an exact selection re-resolution path through Duplicate, reorder, replacement, Reset, save and history. Keep image-placement identity distinct. Preserve loaded ID-less records and their byte-addressed linked derivatives, and qualify exact parent return before extending the renderer or introducing editable mask targets.
+**Historical completed stable-target execution specification; do not rerun the original capture as new work.** Start the PRO-02 native target foundation with a baseline-only compatibility capture of the v5, v6 and v7 Pro writer and linked parent path at the qualified application. Add durable document-local identities for new layers and an exact selection re-resolution path through Duplicate, reorder, replacement, Reset, save and history. Keep image-placement identity distinct. Preserve loaded ID-less records and their byte-addressed linked derivatives, and qualify exact parent return before extending the renderer or introducing editable mask targets.
 
 **First bounded PRO-02 slice.** Pin the unchanged writer from PR #68 before any codec comparison. The native model and codec own ID validity, uniqueness and history lookup. The screen, image geometry and Regular↔Pro bridge own creation, exact replacement and reset preservation. The tests own the v5–v7 byte samples, mixed new/legacy records, equal legacy layers, cross-owner history and a real derivative that requires the exact parent. Use a separate test-only probe for the old bytes. Preserve all 319 qualified Android identities and all three process lanes. The independent reviewer checks identity and hash boundaries before application qualification.
 
-## Next engineering action — PRO-02
+<a id="next-engineering-action--pro-02"></a>
 
-Prepare the first native image-mask target and coverage path. Bind the edit to an identified image and verified source geometry, with separate content and mask controls in the existing Tools dock. Use the established viewport mapping and apply coverage once in the isolated image composition. Compare transparent, partial-alpha and opaque values from a rotated source in preview and a decoded PNG before wiring editable Reveal/Conceal and the overlay and mask-only previews. Preserve old analytic masks and exact linked parents until an explicit owned editing transaction changes their state.
+## Next engineering action — pre-Video completion
 
-Preserve groups, clipping, locks, multiselect, composition capacity and canvas-only work on their named R2 paths. Focused v28 handset confirmation holds only its own acceptance. All required R1–R11 children, current limits and formal owner and release gates remain.
+Read the [entire current handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) and its blueprint/audit/research, compare live main with its exact baseline and preserve newer authorized work. Align actual applicable project-local instructions without creating another master plan.
+
+First implement A: reuse Regular's inline Tools/strip/active-deck pattern in Pro, with inline Layers and explicit targets. Baseline source is `PhotoEditorScreen`/`EditorDock` versus `ProWorkspaceScreen`/`ProStudioMenus`/`ProGradePanel`; keep `EditorWorkspaceHeader` and qualified native controllers. Establish root/shared-file ownership, actual navigation baseline and complete UI/output/custody exits before edits. Full populated panels, real touch, landscape/busy states and accessibility require evidence beyond previous header fixtures.
+
+Continue early into B: bind an editable image mask to an identified image and verified source geometry. Separate Content/Mask targets; apply genuine grayscale coverage exactly once in isolated composition. Compare transparent/partial/opaque pixels from a rotated source in preview and independently decoded PNG; implement Reveal/Conceal and overlay/mask-only/composite views. Preserve old analytic masks and exact linked parents until an owned transaction changes state.
+
+Continue through C/D/E/F without another routine owner relay. The [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) supplies each workflow's remaining children and exits; the ordered table above is the live schedule. Formal locks, unavailable essential external evidence and actual scope changes remain named owner boundaries, not reasons to stop all independent engineering.
 
 <a id="following-engineering-action--remaining-r12"></a>
 <a id="next-engineering-action--remaining-r12"></a>
 
 ## Retained R1.2 — source custody and wider recovery
 
-The [first standalone Regular recovery slice](#qualified-standalone-regular-recovery) is complete at the defined accessible-source scope. The bounded Regular revoked/changed-provider and explicit recovery/relink work remains required with exact owner and previous-draft preservation. It is retained behind current Pro priority unless a concrete dependency is needed by the selected Pro workflow. Complete the other workspace-specific and child-state work under the existing contract; device observations hold only their affected acceptance.
+The [first standalone Regular recovery slice](#qualified-standalone-regular-recovery) is complete at the defined accessible-source scope. The bounded Regular revoked/changed-provider and explicit recovery/relink work remains required with exact owner and previous-draft preservation. It is interleaved with the current complete pre-Video program; take direct Pro dependencies early and complete broader all-owner requirements before their acceptance. Complete the other workspace-specific and child-state work under the existing contract; device observations hold only their affected acceptance.
 
 Reuse the acknowledged Regular/Pro minimum where appropriate, without treating it as completion of all custody, history or recovery. Broader acknowledged completed edits, atomic bounded histories and actual new-process restoration of source/baselines/route/child state still extend to all workspace owners. Preserve RV5 and portable bundles. Subtract already-qualified work accurately and keep the remainder in this single ledger.
 
 ## Pending owner/device decisions
 
-- Earlier supplied v25 instructions 1–5 retain their protected unmentioned passes; O28 credits the supplied focused v27 GIF functional check. Newly changed Pro behavior needs only its focused handset observation after qualification. Broad device/process-loss/provider cases and unmeasured GIF performance remain separate; do not request the complete passed script again.
+- Earlier supplied v25 instructions 1–5, focused v27 GIF and now supplied v28 PRO-01 functional checks retain their owner credit. Pro tool presentation is explicitly rejected. The next owner phone request is the integrated changed-capability package, not the same old script. Broad device/process-loss/provider cases and unmeasured GIF performance remain separate.
 - Four formal pre-Video workspace locks remain open; a limited successful phone session does not close the full product inventory.
-- Shipping device/performance, RAW-camera and interchange support tiers are explicit later decisions, informed by implementation evidence.
+- Codex establishes supported device/performance/RAW-camera/interchange tiers from engineering evidence within the required scope. Only a proposed scope reduction, gate override or genuinely unresolved product/distribution choice needs owner disposition; formal workspace locks remain separate.
 - Greenezone website completion is an external dependency, not app-engineering scope. Play Console setup waits for that plus the functioning app; no account work now.
-- Exact production signing/account/listing and public release need Lance at R11. After the committed current Pro handoff is relayed and read, routine agreed engineering continues under the retained authority without another unnecessary permission cycle.
+- Exact production signing/account/listing and public release need Lance at R11. After the current pre-Video handoff is relayed and read, engineering continues through the entire authorized program without routine intermediate permission/relay cycles.
 
 ## Failure and drift rule
 
-For a failed check, record the exact symptom and phase, causal hypothesis and bounded next correction. Do not retry unchanged application failures, relax an established budget for green, replay passed intake, or call a helper result full workflow acceptance. The latest owner protects unmentioned passed behavior. Change it only within the named U1/O28 Pro/common-presentation and required-dependency authorization or subsequent owner direction; record unrelated concerns without modifying them. Preserve meaningful regression checks for authorized changes.
+For a failed check, record the exact symptom and phase, causal hypothesis and bounded next correction. Do not retry unchanged application failures, relax an established budget for green, replay passed intake, or call a helper result full workflow acceptance. The latest owner protects unmentioned passed behavior. Change it only within the named U1/O28 corrections and latest pre-Video completion authorization (Pro presentation, missing required capabilities and necessary dependencies) or subsequent owner direction; record unrelated concerns without modifying them. Preserve meaningful regression checks for authorized changes.

@@ -2,15 +2,17 @@
 
 Updated November 28, 2026 (America/Denver).
 
-**Status: controlling implementation contract.** Pro remains the immediate engineering priority. PR #68 qualified PRO-01 and supplies the scoped v28 handset build. PR #70 qualified the first stable layer-target slice. Full professional acceptance remains open. [Current stable-target evidence](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) · [Current dispatch](WORK_LEDGER.md#next-engineering-action--pro-02).
+**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The latest owner directive credits v28 functionality and rejects the tool UI. Pro must use Regular's actual inline interaction; full P01–P16 remain required. PR #70 is the qualified app baseline; [current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion) continues through all required pre-Video work.
 
-Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pro-02), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the Codex dispatch](coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
+Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pro-02), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the current Codex dispatch](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
 
 ## 1. Product result and evidence boundary
 
 Pro must let a person construct and revise an image from independently editable layers, masks, objects, adjustments and effects. The person must be able to tell what is selected, what a control changes, how to revise it, and whether the work is saved. A collection of panels or passing helper tests does not establish that result.
 
-The owner specifically reports:
+**Historical PRO-01 intake, before PR #68:** the owner specifically reported the following. The repaired v28 behavior now has scoped phone credit; do not reproduce these old failures as new findings. The latest remaining complaint is the different/confusing Pro tool navigation, described in the completion blueprint.
+
+The earlier report:
 - Pro uses an unnecessary New / Open media → Back to Options / New canvas / Open photo as new document hierarchy. The photo command must say **New Photo**.
 - Add layer → Shape layer produces an object they cannot immediately move.
 - The blend presentation appears to offer many separate effects while its opacity control does not explain its selected-layer ownership.
@@ -21,7 +23,9 @@ The screenshots establish the menu wording and hierarchy. The written report est
 
 At November 28 blueprint intake, the reviewed main was **cf6d029f3e2c325a97909232db262e827ab6f939** and the qualified application was PR #64 **ed0f21af028090839135a39d5b502020d78d8b8f**. The v27 GIF phone artifact came from PR #62 **4114238397a2bb8c27a302082b68aec35eb0bdae**. The five relevant Pro/header/model files were byte-identical between the v27 source and the reviewed main. Those earlier results keep their scope. The v28 handset artifact is pinned in the [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md). The [stable-target receipt](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md) pins the newer qualified engineering baseline.
 
-### Authority classification
+### Authority classification at the original PRO-01 intake
+
+The table below records the original intake. Its shape/source/duplicate-opacity defects were subsequently repaired and the supplied v28 functions passed. The [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and current completion blueprint control dispatch; no new device/performance evidence is inferred.
 
 | Classification | What is settled |
 | --- | --- |
@@ -29,7 +33,7 @@ At November 28 blueprint intake, the reviewed main was **cf6d029f3e2c325a9790923
 | Source findings | Shape creation selects STYLE; movement handles only MOVE; new-shape bounds are not drawn in STYLE. Pro nests its photo source action. Layer opacity is duplicated in Transform and Blend. Sixteen blend enum values each select a rule on a layer. |
 | Engineering decisions in this blueprint | Direct creation actions in one Options surface; selected-object manipulation contract; one canonical layer-properties editor; separate layer/effect instances for independent contributions; the finite PRO-01 slice followed by substantive Pro development. These are reasoned decisions, not fabricated owner quotations. |
 | Unresolved facts | Exact installed build/device from the screenshots, any additional runtime failure beyond the supplied paths, measured new interaction performance, and wider media/device acceptance. Investigate without making them a blanket stop. |
-| Owner-only decisions retained | Formal workspace locks, shipping support tiers when evidence is ready, any actual scope reduction, final release/legal/distribution decisions and publication. None blocks starting the named Pro work. |
+| Owner-only decisions retained | Formal workspace locks, actual scope reduction or gate override, final release/legal/distribution decisions and publication. Codex investigates/implements/measures support tiers within required scope autonomously; this latest authority clarification supersedes any older blanket tier-approval reading. |
 
 ## 2. The same app shell, with distinct professional tools
 
@@ -44,7 +48,7 @@ Reuse the existing dark palette, type/spacing tokens, shared header, controllers
 | Context region | Child Done/Cancel, selection Apply/Cancel and GIF playback occupy their defined context region. They do not displace Options, the selector, history or Tools. |
 | Empty / loaded / busy | Common anchors stay stable. Empty guidance is noninteractive, disabled commands explain the actual reason, busy state reflects the same mutation guard as the handler. |
 
-The current optional Back button is inserted before the selector only in some workspaces. Reserve its existing 48dp context slot consistently, including a noninteractive spacer when absent, so it cannot move shared controls. Regular also adds a 7dp horizontal / 3dp vertical outer header gutter that the other callers do not share. Use the existing Regular gutter as the common reference, apply it once in the shared presentation, and remove the caller duplication; verify screen-space positions against safe bounds. This is a bounded shared-layout correction; it does not change what Back does.
+**Historical PRO-01 correction specification, now qualified:** the former optional Back button was inserted before the selector only in some workspaces. Reserve its existing 48dp context slot consistently, including a noninteractive spacer when absent, so it cannot move shared controls. Regular also adds a 7dp horizontal / 3dp vertical outer header gutter that the other callers do not share. Use the existing Regular gutter as the common reference, apply it once in the shared presentation, and remove the caller duplication; verify screen-space positions against safe bounds. This is a bounded shared-layout correction; it does not change what Back does.
 
 For the same device/window class, shared controls use the same coordinates within their anchors, names, ordering and visual states. Window adaptation may change panel geometry consistently across modes. It does not justify workspace-specific history styles, different Options placement, or a shifted selector. Compact screens use the shared lower panel; wider supported windows may use a consistent supporting pane without losing selection or changing command ownership.
 
@@ -52,7 +56,9 @@ Use at least 48dp non-overlapping control targets, safe system-bar/cutout insets
 
 ### Tools and properties
 
-Pro's Tools home offers the actual implemented composition tasks: Layers, Transform, Select & mask, Paint, Vector shapes, Retouch, Adjustments, Layer effects and Canvas as they become usable. **Blend mode and Layer opacity have one canonical selected-layer property editor.** A Layers properties affordance may navigate to that editor; it may not create a second independent-looking copy of the same sliders.
+Pro reuses Regular's actual inline presentation: Tools expands the same supporting region, a persistent peer strip selects one active deck, and Layers is an inline deck rather than a second dialog. Use **Layers · Select · Mask · Transform · Paint · Repair · Shapes · Adjustments · Effects · Subject · Canvas** as each real workflow becomes available. This supersedes any reading of the old Tools-home wording that allowed a Pro-only modal chooser/stack or large flat inspector.
+
+**Blend mode and Layer opacity have one canonical home in Layers' selected-layer properties.** Show the layer name/type and explicit Content/Mask/effect target where relevant. Numeric/reset/subtool presentation follows Regular. Tools have distinct inventories, not distinct navigation systems. [Full presentation and target contract](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
 
 A property panel is not an unexplained change of canvas gesture ownership. Shape fill/stroke editing must not silently make a selected shape immovable. Explicit Paint or Select & mask tools can own strokes, with their target and gesture mode visible. Do not expose future tools as working or fill the interface with inactive promises.
 
@@ -74,7 +80,7 @@ Keep the common command sequence: media creation/opening actions; Open project; 
 | **Delete** | Existing confirmed current-session clear, preserving originals, named saves and independent export retries. |
 | **Help** | Brief current task/target instructions in this single major-action home; no old File/More routes. |
 
-Regular already has a direct photo source action. Collage keeps its actual **Add photos** operation. Existing GIF routes keep their supported **Open video / Open GIF / Add photos** actions and callbacks; do not create an unsupported photo-sequence entry on a route that lacks it. Flattening shared menu presentation is permitted, changing working GIF playback/encoding is not part of PRO-01.
+Regular already has a direct photo source action. Collage keeps its actual **Add photos** operation. For the completed PRO-01 slice, existing GIF routes kept their supported **Open video / Open GIF / Add photos** callbacks; that slice did not authorize a fake unsupported entry. The current completion program implements a real **New photo sequence** action and remaining G06/G07 behavior with their own tests. Protect passed playback/encoding while making those required additions.
 
 A suitable small adapter replaces an OPEN_MEDIA wrapper with the already-declared media choices and invokes their existing handlers directly. Preserve unique semantic IDs, stable creation order, enabled/disabled reasons, protected busy allowances and menu Back dismissal. Validate the final displayed command list, not just its wrapper. Pro's photo action precedes New Canvas. Do not let an enum sort silently restore the old order.
 
@@ -232,7 +238,9 @@ Record input-to-feedback and input-to-correct-pixels separately, representative 
 
 Keep the existing Regular Open limits, GIF 6-second sampled-motion and 15-second Save fixture limits, pixel/fidelity assertions, schema limits and managed-heap tier unchanged. The latest generic GIF pass does not replace B2/F03 timing measurements.
 
-## 9. Focused handset delivery and engineering autonomy
+## 9. Focused handset credit and current engineering autonomy
+
+The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Pro's actual tool-use presentation remains rejected. The current program continues autonomously through internal batches and delivers one coherent integrated pre-Video candidate, under the [current handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
 
 The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) pins the delivered v28 APK, exact source/runs, hash and signature. The focused owner check covers:
 1. New Photo and consistent Options/Tools/history locations.
