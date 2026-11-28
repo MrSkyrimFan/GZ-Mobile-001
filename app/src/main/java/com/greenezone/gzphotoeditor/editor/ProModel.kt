@@ -84,7 +84,8 @@ data class ProDocument(
     val canvasSize: ProPixelSize? = null,
     val sourceCanvasSetup: ProCanvasSetup? = null,
     val linkedFinishes: List<ProLinkedFinishRef> = emptyList(),
-    val layerTree: ProLayerTree? = null
+    val layerTree: ProLayerTree? = null,
+    val savedSelections: ProSavedSelections = ProSavedSelections()
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
 }

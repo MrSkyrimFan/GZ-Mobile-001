@@ -28,6 +28,8 @@ object ProStore {
     private const val PAINTED_MASK_VERSION = 9
     private const val LAYER_TREE_VERSION = 10
     private const val COMPOUND_MASK_VERSION = 11
+    private const val SAVED_SELECTION_VERSION = 12
+    private const val SAVED_SELECTIONS = "savedSelections"
     private const val COMPOUND_MASK = "compoundMask"
     private const val LAYER_TREE = "layerTree"
     private const val PAINTED_MASK = "paintedMask"
@@ -294,6 +296,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.savedSelections.channels.isNotEmpty() -> SAVED_SELECTION_VERSION
                 document.layers.any { it.compoundMask != null } -> COMPOUND_MASK_VERSION
                 document.layerTree != null -> LAYER_TREE_VERSION
                 document.layers.any { it.paintedMask != null } -> PAINTED_MASK_VERSION
@@ -314,6 +317,9 @@ object ProStore {
             put("background", document.background.name)
             put("layers", layers)
             document.layerTree?.let { put(LAYER_TREE, it.roots.toHierarchyJson()) }
+            if (document.savedSelections.channels.isNotEmpty()) {
+                put(SAVED_SELECTIONS, ProSavedSelectionsCodec.encode(document.savedSelections))
+            }
         }.toString().also {
             if (it.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw ProjectTooLarge()
         }
@@ -337,13 +343,13 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..COMPOUND_MASK_VERSION) return null
+            if (version !in 1..SAVED_SELECTION_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
             if (version >= LAYER_TREE_VERSION) {
                 require((obj.get("version") as? Number)?.toDouble() == version.toDouble())
             }
-            val tree = if (version == LAYER_TREE_VERSION || (version == COMPOUND_MASK_VERSION && obj.has(LAYER_TREE))) {
+            val tree = if (version == LAYER_TREE_VERSION || (version >= COMPOUND_MASK_VERSION && obj.has(LAYER_TREE))) {
                 readHierarchy(obj.getJSONArray(LAYER_TREE), array)
             } else {
                 require(!obj.has(LAYER_TREE))
@@ -441,14 +447,22 @@ object ProStore {
                     } else null,
                     paintedMask = paintedMask,
                     compoundMask = if (o.has(COMPOUND_MASK)) {
-                        require(version == COMPOUND_MASK_VERSION)
+                        require(version >= COMPOUND_MASK_VERSION)
                         ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK))
                     } else null
                 )
             }
-            if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
+            if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
+            val savedSelections = if (version == SAVED_SELECTION_VERSION) {
+                ProSavedSelectionsCodec.decode(obj.getJSONObject(SAVED_SELECTIONS)).also {
+                    require(it.channels.isNotEmpty())
+                }
+            } else {
+                require(!obj.has(SAVED_SELECTIONS))
+                ProSavedSelections()
+            }
             val sourceAspectRatio = if (version >= EXTENDED_ASPECT_VERSION && obj.has("sourceAspectRatio")) {
                 unit(obj, "sourceAspectRatio", Double.NaN, ProMath.MIN_SOURCE_ASPECT, ProMath.MAX_SOURCE_ASPECT)
             } else null
@@ -461,7 +475,7 @@ object ProStore {
                 obj.optJSONArray("linkedFinishes")?.let { items ->
                     require(items.length() <= ProMath.MAX_LINKED_FINISHES)
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
-                }.orEmpty(), tree)
+                }.orEmpty(), tree, savedSelections)
                 .takeIf { ProMath.valid(it) }
         } catch (_: Exception) { null }
     }
@@ -476,7 +490,7 @@ object ProStore {
         val encoded = encode(document)
         if (resetDocument == null || resetDocument == document) return encoded.toByteArray(Charsets.UTF_8)
         val baseline = if (resetDocument.layers.isEmpty()) {
-            require(resetDocument.layerTree == null)
+            require(resetDocument.layerTree == null && resetDocument.savedSelections.channels.isEmpty())
             JSONObject().apply {
                 put("empty", true)
                 put("aspect", resetDocument.aspect.name)
@@ -524,7 +538,7 @@ object ProStore {
                 )
             } else decode(it, recoverLegacyRecipe = true)
         }
-        if (baseline == null && reset?.usesLayerHierarchy() == true) return null
+        if (baseline == null && reset?.let { it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
     }
@@ -605,7 +619,10 @@ object ProStore {
         resetDocument: ProDocument?, replaceName: String?, replaceAny: Boolean,
         intent: ProjectSaveIntent?, linkedWork: NativeManifestRef? = null): ProjectSaveResult {
         if (!ProMath.valid(document) || (linkedWork == null && document.linkedFinishes.isNotEmpty()) ||
-            resetDocument?.let { if (it.layers.isEmpty()) it.layerTree != null else !ProMath.valid(it) } == true)
+            resetDocument?.let {
+                if (it.layers.isEmpty()) it.layerTree != null || it.savedSelections.channels.isNotEmpty()
+                else !ProMath.valid(it)
+            } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
         if (intent?.expectedProject?.kind?.let { it != ProjectKind.PRO } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED)
@@ -802,7 +819,8 @@ object ProStore {
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
-        fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || optInt("version", -1) == COMPOUND_MASK_VERSION
+        fun JSONObject.requiresStrictWire() = usesLayerHierarchy() ||
+            optInt("version", -1) in COMPOUND_MASK_VERSION..SAVED_SELECTION_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
         if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null

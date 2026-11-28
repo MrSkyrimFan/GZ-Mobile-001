@@ -22,11 +22,7 @@ internal object ProCompoundMaskCodec {
                 }
             }.put("affine", encodeDoubles(affine.originX, affine.originY, affine.xAxisX, affine.xAxisY,
                 affine.yAxisX, affine.yAxisY))
-            .put("operations", JSONArray().also { operations ->
-                mask.selection.operations.forEach {
-                    operations.put(JSONObject().put("mode", it.mode.name).put("shape", encodeShape(it.shape)))
-                }
-            })
+            .put("operations", encodeOperations(mask.selection))
     }
 
     fun decode(json: JSONObject): ProCompoundMask {
@@ -34,7 +30,7 @@ internal object ProCompoundMaskCodec {
         require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
         val kind = ProLayerKind.valueOf(json.field<String>("kind"))
         val operations = json.field<JSONArray>("operations")
-        validateShapeBudget(operations)
+        validateOperationBudget(operations)
         val (placement, size) = when (kind) {
             ProLayerKind.IMAGE -> {
                 require(json.length() == 7)
@@ -58,12 +54,25 @@ internal object ProCompoundMaskCodec {
                 coefficient(3), coefficient(4), coefficient(5)),
             version.toInt()
         )
-        val recipe = ProCompoundSelection(List(operations.length()) { index ->
+        return ProCompoundMask(readOperations(operations), attachment)
+    }
+
+    fun encodeOperations(selection: ProCompoundSelection): JSONArray = JSONArray().also { operations ->
+        selection.operations.forEach {
+            operations.put(JSONObject().put("mode", it.mode.name).put("shape", encodeShape(it.shape)))
+        }
+    }
+
+    fun decodeOperations(operations: JSONArray): ProCompoundSelection {
+        validateOperationBudget(operations)
+        return readOperations(operations)
+    }
+
+    private fun readOperations(operations: JSONArray): ProCompoundSelection =
+        ProCompoundSelection(List(operations.length()) { index ->
             val entry = operations.item<JSONObject>(index)
             ProSelectionOperation(ProSelectionCombine.valueOf(entry.field("mode")), decodeShape(entry.field("shape")))
         })
-        return ProCompoundMask(recipe, attachment)
-    }
 
     private fun encodeShape(shape: ProSelectionShape): JSONObject = JSONObject().apply {
         when (shape) {
@@ -77,8 +86,8 @@ internal object ProCompoundMaskCodec {
         }
     }
 
-    /** Preflight every raw shape count before allocating any typed operation or point list. */
-    private fun validateShapeBudget(operations: JSONArray) {
+    /** Preflight raw operation/shape counts and return the total lasso points before typed allocations. */
+    fun validateOperationBudget(operations: JSONArray): Int {
         require(operations.length() <= ProCompoundSelection.MAX_OPERATIONS)
         var total = 0
         for (index in 0 until operations.length()) {
@@ -98,6 +107,7 @@ internal object ProCompoundMaskCodec {
                 else -> throw IllegalArgumentException("Unsupported compound-mask shape")
             }
         }
+        return total
     }
 
     private fun decodeShape(shape: JSONObject): ProSelectionShape {

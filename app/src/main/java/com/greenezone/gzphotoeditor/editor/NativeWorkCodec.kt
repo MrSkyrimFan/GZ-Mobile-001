@@ -298,7 +298,7 @@ internal class NativeWorkCodec(
 
     private fun emptyPro(doc: ProDocument): JSONObject = JSONObject().put("empty", true)
         .put("canvas", canvasJson(ProCanvasSetup.from(doc))).apply {
-            require(doc.linkedFinishes.isEmpty() && doc.layerTree == null)
+            require(doc.linkedFinishes.isEmpty() && doc.layerTree == null && doc.savedSelections.channels.isEmpty())
             doc.sourceCanvasSetup?.let { put("setup", canvasJson(it)) }
         }
 
