@@ -1,0 +1,419 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.net.URI
+import java.net.URISyntaxException
+import java.util.Collections
+import java.util.Locale
+import java.util.UUID
+
+/** An immutable Regular catalog snapshot. Each operation either returns a complete update or rejects it. */
+internal class RegularCatalog private constructor(private val state: State) {
+    data class SourceAsset(val id: UUID, val uri: String, val sha256: String, val byteLength: Long)
+
+    enum class Flag { UNFLAGGED, PICKED, REJECTED }
+
+    data class Metadata(
+        val name: String,
+        val rating: Int = 0,
+        val flag: Flag = Flag.UNFLAGGED,
+        val tags: Set<String> = emptySet()
+    )
+
+    data class Revision internal constructor(val id: UUID, val recipe: String) {
+        fun document(): EditDocument = checkNotNull(EditDocumentCodec.decode(recipe))
+    }
+
+    sealed interface ItemOrigin {
+        data object Original : ItemOrigin
+        data class VirtualCopy(val sourceItemId: UUID) : ItemOrigin
+        /** Version 1 stored no provenance. Shared asset IDs alone cannot establish a copy. */
+        data object Unrecorded : ItemOrigin
+    }
+
+    data class Item internal constructor(
+        val id: UUID,
+        val sourceAssetId: UUID,
+        val version: Long,
+        val metadata: Metadata,
+        val head: Revision,
+        val undo: List<Revision> = emptyList(),
+        val redo: List<Revision> = emptyList(),
+        val origin: ItemOrigin = ItemOrigin.Original
+    )
+
+    data class Collection internal constructor(
+        val id: UUID,
+        val version: Long,
+        val name: String,
+        val itemIds: Set<UUID> = emptySet()
+    )
+
+    internal data class Snapshot(
+        val sources: List<SourceAsset>,
+        val items: List<Item>,
+        val collections: List<Collection>,
+        val allocatedIds: Set<UUID>
+    )
+
+    internal fun dehydrate(): Snapshot = Snapshot(
+        state.sources.values.toList(), state.items.values.toList(),
+        state.collections.values.toList(), freeze(state.usedIds)
+    )
+
+    data class Query(
+        val collectionId: UUID? = null,
+        val requiredTags: Set<String> = emptySet(),
+        val minimumRating: Int = 0,
+        val flag: Flag? = null
+    )
+
+    enum class Rejection {
+        INVALID_ID, ID_COLLISION, INVALID_SOURCE, SOURCE_CONFLICT, MISSING, STALE,
+        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT
+    }
+
+    sealed interface Update {
+        data class Accepted(val catalog: RegularCatalog) : Update
+        data class Rejected(val reason: Rejection) : Update
+    }
+
+    val sourceCount: Int get() = state.sources.size
+    val itemCount: Int get() = state.items.size
+    val collectionCount: Int get() = state.collections.size
+
+    fun sourceAsset(id: UUID): SourceAsset? = state.sources[id]
+
+    fun item(id: UUID): Item? = state.items[id]
+
+    fun collection(id: UUID): Collection? = state.collections[id]
+
+    fun collections(): List<Collection> = state.collections.values.toList()
+
+    /** Matches all requested tags in catalog insertion order. */
+    fun query(filter: Query = Query()): List<Item> {
+        if (filter.minimumRating !in 0..5) return emptyList()
+        val tags = normalizeTags(filter.requiredTags) ?: return emptyList()
+        val members = filter.collectionId?.let { state.collections[it]?.itemIds ?: return emptyList() }
+        return state.items.values.filter { item ->
+            (members == null || item.id in members) && item.metadata.rating >= filter.minimumRating &&
+                (filter.flag == null || item.metadata.flag == filter.flag) && item.metadata.tags.containsAll(tags)
+        }
+    }
+
+    /** A registered source ID can be shared again only with its exact URI, size and digest. */
+    fun importOriginal(
+        asset: SourceAsset,
+        itemId: UUID,
+        revisionId: UUID,
+        name: String,
+        document: EditDocument = EditDocument()
+    ): Update {
+        if (state.items.size >= MAX_ITEMS) return reject(Rejection.LIMIT)
+        val uri = normalizeUri(asset.uri) ?: return reject(Rejection.INVALID_SOURCE)
+        if (asset.byteLength <= 0 || !sha256Pattern.matches(asset.sha256)) return reject(Rejection.INVALID_SOURCE)
+        val source = asset.copy(uri = uri)
+        val current = state.sources[source.id]
+        if (current != null && current != source) return reject(Rejection.SOURCE_CONFLICT)
+        if (current == null && state.sources.size >= MAX_SOURCES) return reject(Rejection.LIMIT)
+        val ids = if (current == null) listOf(source.id, itemId, revisionId) else listOf(itemId, revisionId)
+        idFailure(ids)?.let { return reject(it) }
+        val metadata = normalizedMetadata(Metadata(name)) ?: return reject(Rejection.INVALID_METADATA)
+        return withRecipe(document) { recipe ->
+            val item = Item(itemId, source.id, 1, metadata, Revision(revisionId, recipe))
+            val sources = if (current == null) state.sources + (source.id to source) else state.sources
+            addItem(item, ids, sources)
+        }
+    }
+
+    fun virtualCopy(
+        sourceItemId: UUID,
+        expectedVersion: Long,
+        newItemId: UUID,
+        newRevisionId: UUID,
+        name: String
+    ): Update {
+        val item = item(sourceItemId) ?: return reject(Rejection.MISSING)
+        if (item.version != expectedVersion) return reject(Rejection.STALE)
+        if (state.items.size >= MAX_ITEMS) return reject(Rejection.LIMIT)
+        val ids = listOf(newItemId, newRevisionId)
+        idFailure(ids)?.let { return reject(it) }
+        val metadata = normalizedMetadata(item.metadata.copy(name = name)) ?: return reject(Rejection.INVALID_METADATA)
+        val copy = Item(newItemId, item.sourceAssetId, 1, metadata, Revision(newRevisionId, item.head.recipe),
+            origin = ItemOrigin.VirtualCopy(item.id))
+        return addItem(copy, ids, state.sources)
+    }
+
+    fun updateItem(itemId: UUID, expectedVersion: Long, metadata: Metadata): Update {
+        val item = item(itemId) ?: return reject(Rejection.MISSING)
+        if (item.version != expectedVersion) return reject(Rejection.STALE)
+        val normalized = normalizedMetadata(metadata) ?: return reject(Rejection.INVALID_METADATA)
+        if (normalized == item.metadata) return acceptSame()
+        return replaceItem(item.copy(metadata = normalized))
+    }
+
+    fun renameItem(itemId: UUID, expectedVersion: Long, name: String): Update {
+        val item = item(itemId) ?: return reject(Rejection.MISSING)
+        return updateItem(itemId, expectedVersion, item.metadata.copy(name = name))
+    }
+
+    fun edit(itemId: UUID, expectedVersion: Long, revisionId: UUID, document: EditDocument): Update {
+        val item = item(itemId) ?: return reject(Rejection.MISSING)
+        if (item.version != expectedVersion) return reject(Rejection.STALE)
+        val ids = listOf(revisionId)
+        idFailure(ids)?.let { return reject(it) }
+        return withRecipe(document) { recipe ->
+            if (recipe == item.head.recipe) return@withRecipe acceptSame()
+            if (item.undo.size + 2 > MAX_REVISIONS_PER_ITEM) return@withRecipe reject(Rejection.HISTORY_LIMIT)
+            val retained = state.recipeBytes + recipe.length - item.redo.sumOf { it.recipe.length.toLong() }
+            if (retained > MAX_RECIPE_BYTES) return@withRecipe reject(Rejection.LIMIT)
+            replaceItem(
+                item.copy(head = Revision(revisionId, recipe), undo = freeze(item.undo + item.head), redo = emptyList()),
+                recipeBytes = retained, usedIds = state.usedIds + revisionId
+            )
+        }
+    }
+
+    fun undo(itemId: UUID, expectedVersion: Long): Update {
+        val item = item(itemId) ?: return reject(Rejection.MISSING)
+        if (item.version != expectedVersion) return reject(Rejection.STALE)
+        val previous = item.undo.lastOrNull() ?: return reject(Rejection.EMPTY_HISTORY)
+        return replaceItem(item.copy(
+            head = previous, undo = freeze(item.undo.dropLast(1)), redo = freeze(item.redo + item.head)
+        ))
+    }
+
+    fun redo(itemId: UUID, expectedVersion: Long): Update {
+        val item = item(itemId) ?: return reject(Rejection.MISSING)
+        if (item.version != expectedVersion) return reject(Rejection.STALE)
+        val next = item.redo.lastOrNull() ?: return reject(Rejection.EMPTY_HISTORY)
+        return replaceItem(item.copy(
+            head = next, undo = freeze(item.undo + item.head), redo = freeze(item.redo.dropLast(1))
+        ))
+    }
+
+    fun createCollection(id: UUID, name: String): Update {
+        if (state.collections.size >= MAX_COLLECTIONS) return reject(Rejection.LIMIT)
+        idFailure(listOf(id))?.let { return reject(it) }
+        val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
+        return accepted(state.copy(
+            collections = state.collections + (id to Collection(id, 1, label)), usedIds = state.usedIds + id
+        ))
+    }
+
+    fun renameCollection(id: UUID, expectedVersion: Long, name: String): Update {
+        val collection = collection(id) ?: return reject(Rejection.MISSING)
+        if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
+        if (label == collection.name) return acceptSame()
+        return replaceCollection(collection.copy(name = label))
+    }
+
+    fun setMembership(collectionId: UUID, expectedVersion: Long, itemId: UUID, present: Boolean): Update {
+        val collection = collection(collectionId) ?: return reject(Rejection.MISSING)
+        if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        if (itemId !in state.items) return reject(Rejection.MISSING)
+        if ((itemId in collection.itemIds) == present) return acceptSame()
+        val count = state.membershipCount + if (present) 1 else -1
+        if (count > MAX_MEMBERSHIPS) return reject(Rejection.LIMIT)
+        val members = if (present) collection.itemIds + itemId else collection.itemIds - itemId
+        return replaceCollection(collection.copy(itemIds = freeze(members)), count)
+    }
+
+    private fun addItem(item: Item, ids: List<UUID>, sources: Map<UUID, SourceAsset>): Update {
+        val retained = state.recipeBytes + item.head.recipe.length
+        if (retained > MAX_RECIPE_BYTES) return reject(Rejection.LIMIT)
+        return accepted(state.copy(
+            sources = sources, items = state.items + (item.id to item), usedIds = state.usedIds + ids, recipeBytes = retained
+        ))
+    }
+
+    private fun replaceItem(
+        item: Item, recipeBytes: Long = state.recipeBytes, usedIds: Set<UUID> = state.usedIds
+    ): Update {
+        if (item.version == Long.MAX_VALUE) return reject(Rejection.LIMIT)
+        return accepted(state.copy(
+            items = state.items + (item.id to item.copy(version = item.version + 1)),
+            recipeBytes = recipeBytes, usedIds = usedIds
+        ))
+    }
+
+    private fun replaceCollection(collection: Collection, membershipCount: Int = state.membershipCount): Update {
+        if (collection.version == Long.MAX_VALUE) return reject(Rejection.LIMIT)
+        return accepted(state.copy(
+            collections = state.collections + (collection.id to collection.copy(version = collection.version + 1)),
+            membershipCount = membershipCount
+        ))
+    }
+
+    private fun idFailure(ids: List<UUID>): Rejection? = when {
+        nil in ids -> Rejection.INVALID_ID
+        ids.toSet().size != ids.size || ids.any { it in state.usedIds } -> Rejection.ID_COLLISION
+        state.usedIds.size + ids.size > MAX_ALLOCATED_IDS -> Rejection.LIMIT
+        else -> null
+    }
+
+    private fun withRecipe(document: EditDocument, update: (String) -> Update): Update {
+        val recipe = try {
+            EditDocumentCodec.encodeBounded(document, MAX_RECIPE_CHARS)
+        } catch (_: EditDocumentCodec.RecipeTooLarge) {
+            return reject(Rejection.LIMIT)
+        }
+        if (EditDocumentCodec.decode(recipe) != document) return reject(Rejection.INVALID_RECIPE)
+        return update(recipe)
+    }
+
+    private fun accepted(updated: State): Update.Accepted = Update.Accepted(RegularCatalog(updated))
+
+    private fun acceptSame(): Update.Accepted = Update.Accepted(this)
+
+    private fun reject(reason: Rejection): Update.Rejected = Update.Rejected(reason)
+
+    private data class State(
+        val sources: Map<UUID, SourceAsset> = emptyMap(),
+        val items: Map<UUID, Item> = emptyMap(),
+        val collections: Map<UUID, Collection> = emptyMap(),
+        val usedIds: Set<UUID> = emptySet(),
+        val recipeBytes: Long = 0,
+        val membershipCount: Int = 0
+    )
+
+    companion object {
+        const val MAX_SOURCES = 512
+        const val MAX_ITEMS = 512
+        const val MAX_COLLECTIONS = 128
+        const val MAX_MEMBERSHIPS = 16_384
+        const val MAX_TAGS_PER_ITEM = 32
+        const val MAX_REVISIONS_PER_ITEM = 41
+        const val MAX_RECIPE_CHARS = EditDocumentCodec.MAX_ENCODED_CHARS
+        const val MAX_RECIPE_BYTES = 32L * 1024 * 1024
+        const val MAX_ALLOCATED_IDS = 32_768
+        const val MAX_NAME_CHARS = 120
+        const val MAX_TAG_CHARS = 48
+        const val MAX_URI_CHARS = 4096
+        private val sha256Pattern = Regex("[a-f0-9]{64}")
+        private val nil = UUID(0, 0)
+
+        fun empty(): RegularCatalog = RegularCatalog(State())
+
+        /** Restores only a complete, canonical snapshot within the live operation bounds. */
+        internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularCatalog {
+            require(snapshot.sources.size <= MAX_SOURCES && snapshot.items.size <= MAX_ITEMS &&
+                snapshot.collections.size <= MAX_COLLECTIONS && snapshot.allocatedIds.size <= MAX_ALLOCATED_IDS) {
+                "Catalog snapshot exceeds its record bounds."
+            }
+            require(nil !in snapshot.allocatedIds) { "A catalog identity cannot be nil." }
+            val liveIds = HashSet<UUID>()
+            fun claim(id: UUID) {
+                require(id in snapshot.allocatedIds && liveIds.add(id)) {
+                    "Catalog identity is duplicated or was never allocated."
+                }
+            }
+
+            val sources = LinkedHashMap<UUID, SourceAsset>()
+            for (source in snapshot.sources) {
+                checkActive()
+                claim(source.id)
+                require(source.byteLength > 0 && sha256Pattern.matches(source.sha256) &&
+                    normalizeUri(source.uri) == source.uri) { "Catalog source identity is invalid or noncanonical." }
+                sources[source.id] = source
+            }
+
+            val items = LinkedHashMap<UUID, Item>()
+            val ownedSources = HashSet<UUID>()
+            var recipeBytes = 0L
+            for (item in snapshot.items) {
+                checkActive()
+                claim(item.id)
+                require(item.sourceAssetId in sources) { "A catalog item references an unknown source." }
+                ownedSources += item.sourceAssetId
+                val origin = item.origin
+                if (origin is ItemOrigin.VirtualCopy) {
+                    require(items[origin.sourceItemId]?.sourceAssetId == item.sourceAssetId) {
+                        "A catalog copy lineage must reference an earlier item of the same source."
+                    }
+                }
+                val metadata = normalizedMetadata(item.metadata)
+                require(metadata != null && metadata == item.metadata) { "Catalog item metadata is noncanonical." }
+                require(item.undo.size.toLong() + item.redo.size + 1 <= MAX_REVISIONS_PER_ITEM &&
+                    item.version >= 1L + item.undo.size + 2L * item.redo.size) {
+                    "Catalog revision history exceeds its bounds or has an invalid version."
+                }
+                var prior: String? = null
+                for (revision in item.undo + item.head + item.redo.asReversed()) {
+                    checkActive()
+                    claim(revision.id)
+                    val recipe = revision.recipe
+                    require(recipe.length in 1..MAX_RECIPE_CHARS && recipe != prior) {
+                        "Catalog recipe is invalid or repeats its previous revision."
+                    }
+                    recipeBytes += recipe.length
+                    require(recipeBytes <= MAX_RECIPE_BYTES) { "Catalog recipes exceed their aggregate bound." }
+                    val document = EditDocumentCodec.decode(recipe)
+                    require(document != null && EditDocumentCodec.encodeBounded(document, MAX_RECIPE_CHARS) == recipe) {
+                        "Catalog recipe is invalid or noncanonical."
+                    }
+                    prior = recipe
+                }
+                items[item.id] = item.copy(metadata = metadata, undo = freeze(item.undo), redo = freeze(item.redo))
+            }
+            require(ownedSources.size == sources.size) { "A catalog source has no owning item." }
+
+            val collections = LinkedHashMap<UUID, Collection>()
+            var membershipCount = 0
+            for (collection in snapshot.collections) {
+                checkActive()
+                claim(collection.id)
+                require(normalizeLabel(collection.name, MAX_NAME_CHARS) == collection.name &&
+                    collection.itemIds.size <= MAX_ITEMS && collection.version > collection.itemIds.size &&
+                    collection.itemIds.all { it in items }) { "Catalog collection membership or version is invalid." }
+                membershipCount += collection.itemIds.size
+                require(membershipCount <= MAX_MEMBERSHIPS) { "Catalog memberships exceed their aggregate bound." }
+                collections[collection.id] = collection.copy(itemIds = freeze(collection.itemIds))
+            }
+            checkActive()
+            return RegularCatalog(State(sources, items, collections, freeze(snapshot.allocatedIds), recipeBytes, membershipCount))
+        }
+
+        private fun normalizeUri(raw: String): String? {
+            if (raw.length !in 1..MAX_URI_CHARS || !Charsets.UTF_8.newEncoder().canEncode(raw)) return null
+            val uri = try {
+                URI(raw)
+            } catch (_: URISyntaxException) {
+                return null
+            }
+            if (!uri.scheme.equals("content", ignoreCase = true) || uri.isOpaque ||
+                uri.rawAuthority.isNullOrBlank() || uri.rawFragment != null) return null
+            // Android content URI normalization changes only the scheme. Providers own the path and query.
+            return "content" + raw.substring(uri.scheme.length)
+        }
+
+        private fun normalizedMetadata(metadata: Metadata): Metadata? {
+            if (metadata.rating !in 0..5) return null
+            val name = normalizeLabel(metadata.name, MAX_NAME_CHARS) ?: return null
+            val tags = normalizeTags(metadata.tags) ?: return null
+            return metadata.copy(name = name, tags = tags)
+        }
+
+        private fun normalizeTags(tags: Set<String>): Set<String>? {
+            if (tags.size > MAX_TAGS_PER_ITEM) return null
+            val normalized = LinkedHashSet<String>()
+            for (tag in tags) {
+                val label = normalizeLabel(tag, MAX_TAG_CHARS)?.lowercase(Locale.ROOT) ?: return null
+                if (label.length > MAX_TAG_CHARS) return null
+                normalized += label
+            }
+            return freeze(normalized)
+        }
+
+        private fun normalizeLabel(raw: String, limit: Int): String? {
+            val label = raw.trim()
+            return label.takeIf {
+                it.length in 1..limit && it.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(it)
+            }
+        }
+
+        private fun <T> freeze(values: List<T>): List<T> = Collections.unmodifiableList(ArrayList(values))
+
+        private fun <T> freeze(values: Set<T>): Set<T> = Collections.unmodifiableSet(LinkedHashSet(values))
+    }
+}
