@@ -1,0 +1,138 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Source-bound analysis coverage and the editable guidance that created it. */
+data class ProSubjectMatte(val mask: ProSubjectMask, val guidance: ProSubjectGuidance) {
+    init {
+        require(mask.basis == guidance.basis && guidance.hints.any { it.kind == ProSubjectHintKind.KEEP })
+    }
+}
+
+/** Canonical grayscale and exact Float bits for original-source guide geometry. */
+internal object ProSubjectMatteCodec {
+    const val FIELD = "subject"
+    private const val VERSION = 1
+
+    fun encode(subject: ProSubjectMatte): JSONObject {
+        val basis = subject.mask.basis
+        val size = subject.mask.sampleSize
+        val guidance = subject.guidance
+        return JSONObject()
+            .put("version", VERSION).put("layer", basis.layerId).put("placement", basis.placementId)
+            .put("sourceSha256", basis.source.sha256).put("sourceBytes", basis.source.bytes)
+            .put("width", size.width).put("height", size.height)
+            .put("edgeSensitivity", guidance.settings.edgeSensitivity).put("softSteps", guidance.settings.softSteps)
+            .put("guides", JSONArray().also { guides ->
+                for (guide in guidance.hints) {
+                    guides.put(JSONObject().put("id", guide.id).put("kind", guide.kind.name)
+                        .put("radiusBits", guide.radius.toBits()).put("points", JSONArray().also { points ->
+                            for (point in guide.points) {
+                                points.put(JSONArray().put(point.x.toBits()).put(point.y.toBits()))
+                            }
+                        }))
+                }
+            })
+            .put("alpha", Base64.getEncoder().encodeToString(subject.mask.copySamples()))
+    }
+
+    /** Called for every subject on the wire before any decoded bitmap coverage or guide list. */
+    fun validateBudget(json: JSONObject, basis: ProSubjectBasis): Int {
+        require(json.length() == 11)
+        integer(json.get("version"), VERSION.toLong()..VERSION.toLong())
+        require(json.get("layer") == basis.layerId && json.get("placement") == basis.placementId)
+        require(json.get("sourceSha256") == basis.source.sha256 &&
+            integer(json.get("sourceBytes"), 1L..ProMaskSource.MAX_BYTES) == basis.source.bytes)
+        val samples = readSize(json, basis).pixelCount.toInt()
+        integer(json.get("edgeSensitivity"), 0L..256L)
+        integer(json.get("softSteps"), 0L..12L)
+        val guides = json.getJSONArray("guides")
+        require(guides.length() in 1..ProSubjectGuidance.MAX_HINTS)
+        var points = 0
+        var hasKeep = false
+        val ids = mutableSetOf<String>()
+        for (index in 0 until guides.length()) {
+            val guide = guides.getJSONObject(index)
+            require(guide.length() == 4)
+            val id = guide.get("id") as String
+            require(validSubjectId(id) && ids.add(id))
+            if (ProSubjectHintKind.valueOf(guide.get("kind") as String) == ProSubjectHintKind.KEEP) hasKeep = true
+            val radius = floatBits(guide.get("radiusBits"))
+            require(radius > 0f && radius <= .2f)
+            val encoded = guide.getJSONArray("points")
+            points += encoded.length()
+            require(encoded.length() > 0 && points <= ProSubjectGuidance.MAX_POINTS)
+            for (pointIndex in 0 until encoded.length()) {
+                val point = encoded.getJSONArray(pointIndex)
+                require(point.length() == 2 && floatBits(point.get(0)) in 0f..1f &&
+                    floatBits(point.get(1)) in 0f..1f)
+            }
+        }
+        require(hasKeep)
+        validateAlpha(json.get("alpha") as String, samples)
+        return samples
+    }
+
+    /** The enclosing document must complete its aggregate preflight before this call. */
+    fun decodeAfterPreflight(json: JSONObject, basis: ProSubjectBasis): ProSubjectMatte {
+        val size = readSize(json, basis)
+        val guides = json.getJSONArray("guides")
+        val hints = List(guides.length()) { index ->
+            val guide = guides.getJSONObject(index)
+            val points = guide.getJSONArray("points")
+            ProSubjectHint(guide.get("id") as String, ProSubjectHintKind.valueOf(guide.get("kind") as String),
+                List(points.length()) { item ->
+                    val point = points.getJSONArray(item)
+                    ProMaskPoint(floatBits(point.get(0)), floatBits(point.get(1)))
+                }, floatBits(guide.get("radiusBits")))
+        }
+        val settings = ProSubjectSettings(
+            integer(json.get("edgeSensitivity"), 0L..256L).toInt(),
+            integer(json.get("softSteps"), 0L..12L).toInt()
+        )
+        val samples = Base64.getDecoder().decode(json.get("alpha") as String)
+        return ProSubjectMatte(ProSubjectMask.restore(basis, size, samples), ProSubjectGuidance(basis, hints, settings))
+    }
+
+    private fun readSize(json: JSONObject, basis: ProSubjectBasis): ProPixelSize {
+        val range = 1L..ProSubjectExtraction.MAX_EDGE.toLong()
+        val size = ProPixelSize(integer(json.get("width"), range).toInt(), integer(json.get("height"), range).toInt())
+        require(validSubjectSampleSize(basis, size))
+        return size
+    }
+
+    private fun validateAlpha(encoded: String, samples: Int) {
+        require(encoded.length == ((samples + 2) / 3) * 4)
+        val padding = (3 - samples % 3) % 3
+        val contentSize = encoded.length - padding
+        for (i in 0 until contentSize) require(base64Digit(encoded[i]) >= 0)
+        for (i in contentSize until encoded.length) require(encoded[i] == '=')
+        val unusedBits = when (padding) {
+            1 -> 3
+            2 -> 15
+            else -> 0
+        }
+        require((base64Digit(encoded[contentSize - 1]) and unusedBits) == 0)
+    }
+
+    private fun base64Digit(char: Char): Int = when (char) {
+        in 'A'..'Z' -> char - 'A'
+        in 'a'..'z' -> char - 'a' + 26
+        in '0'..'9' -> char - '0' + 52
+        '+' -> 62
+        '/' -> 63
+        else -> -1
+    }
+
+    private fun floatBits(value: Any): Float =
+        Float.fromBits(integer(value, Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()).toInt())
+
+    private fun integer(value: Any, allowed: LongRange): Long {
+        val number = value as Number
+        val integral = number.toLong()
+        require(integral in allowed && number.toDouble() == integral.toDouble())
+        return integral
+    }
+}

@@ -19,6 +19,7 @@ internal class ProPaintedMaskProjection(
     private val sourceX: DoubleArray
     private val sourceY: DoubleArray
     private val toEdited = Matrix()
+    private val sourceToCanvas: Matrix
     private val extent: Rect
     private val clip: Path
 
@@ -32,7 +33,7 @@ internal class ProPaintedMaskProjection(
         }
         check(editedToCanvas.invert(toEdited))
         val neutral = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(EditDocument()))
-        val sourceToCanvas = Matrix(edited.projectFrom(neutral).fromAuthoring).apply {
+        sourceToCanvas = Matrix(edited.projectFrom(neutral).fromAuthoring).apply {
             postConcat(editedToCanvas)
         }
         val inverse = Matrix()
@@ -63,6 +64,13 @@ internal class ProPaintedMaskProjection(
     fun canvasBounds(): Rect = Rect(extent)
 
     fun clipToImage(canvas: Canvas) { canvas.clipPath(clip) }
+
+    fun enterSourceSpace(canvas: Canvas): Int {
+        val saved = canvas.save()
+        clipToImage(canvas)
+        canvas.concat(sourceToCanvas)
+        return saved
+    }
 
     fun pointAt(canvasX: Float, canvasY: Float): ProMaskPoint? {
         if (!canvasX.isFinite() || !canvasY.isFinite()) return null

@@ -413,7 +413,7 @@ object ProRaster {
                     } finally { canvas.restoreToCount(saved) }
                     return
                 }
-                val painted = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() }
+                val painted = layer.paintedMask?.takeIf { it.enabled && it.hasRasterCoverage }
                 if (painted != null) {
                     val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize)
                     val bounds = geometry.canvasBounds()

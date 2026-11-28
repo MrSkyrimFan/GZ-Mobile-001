@@ -47,8 +47,15 @@ data class ProPaintedMask(
     val placementId: String,
     val source: ProMaskSourceRef,
     val coverage: ProMaskCoverage = ProMaskCoverage(),
-    val enabled: Boolean = true
-)
+    val enabled: Boolean = true,
+    val subject: ProSubjectMatte? = null
+) {
+    init {
+        require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
+    }
+
+    internal val hasRasterCoverage: Boolean get() = subject != null || coverage.strokes.isNotEmpty()
+}
 
 data class ProLayer(
     val uri: String,
@@ -217,6 +224,7 @@ data class ProRect(val left: Float, val top: Float, val right: Float, val bottom
 object ProMath {
     const val MAX_LAYERS = 12
     internal const val MAX_PAINTED_POINTS = 8_192
+    internal const val MAX_SUBJECT_SAMPLES = 1_048_576L
     internal const val MAX_COMPOUND_OPERATIONS = 96
     internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
@@ -256,6 +264,8 @@ object ProMath {
         if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
             return false
         }
+        val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
+        if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
         val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }
         return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
