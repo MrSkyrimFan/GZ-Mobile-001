@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.content.ClipData
 import android.content.ContentProvider
 import android.content.ContentResolver
@@ -31,6 +32,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
@@ -187,6 +189,50 @@ class AndroidPro01SharedAnchorsTest {
 
     @Test fun landscapeNativeWorkspacesKeepTheSameReachableSafeAreaAnchors() =
         exercise(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE, false)
+
+    @Test fun baselineRegularToolsInlineAndProToolsAndStackModal() {
+        val activity = rule.activity
+        val shots = File(activity.filesDir, "pre-video-a-ui").apply { check(isDirectory || mkdirs()) }
+        fun record(node: SemanticsNodeInteraction, name: String) {
+            val bitmap = node.captureToImage().asAndroidBitmap()
+            File(shots, name).outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        withCollageTestImage(activity) { source ->
+            val pro = mutableStateOf(false)
+            val picker = Picker()
+            val document = ProDocument(listOf(ProLayer(source.toString(), name = "Baseline photo")))
+            rule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        if (pro.value) ProWorkspaceScreen(document, {}, {}, {}) else PhotoEditorScreen()
+                    }
+                }
+            }
+            selectSource("new")
+            takePicker(picker, Pick.PHOTO, source)
+            waitForRegularPixels()
+            val tools = rule.onNodeWithTag("workspace-tools")
+            val collapse = rule.onNodeWithContentDescription("Collapse tools")
+            if (collapse.isDisplayed()) collapse.performTouchInput { click(center) }
+            tools.performTouchInput { click(center) }
+            rule.onNodeWithText("Light", substring = false).assertIsDisplayed()
+            rule.onAllNodes(isDialog()).assertCountEquals(0)
+            record(rule.onRoot(), "regular-inline.png")
+            rule.runOnIdle { pro.value = true }
+            tools.performTouchInput { click(center) }
+            rule.onNodeWithText("Composition", substring = false).assertIsDisplayed()
+            val dialog = rule.onNode(isDialog())
+            dialog.assertIsDisplayed()
+            record(dialog, "pro-modal-tools.png")
+            rule.onNodeWithText("Layers", substring = false).performTouchInput { click(center) }
+            rule.onNodeWithText("Stack (1)", substring = false).performTouchInput { click(center) }
+            rule.onNodeWithText("Layer stack", substring = false).assertIsDisplayed()
+            record(dialog, "pro-modal-stack.png")
+            android.util.Log.i("GzPreVideoA", "Regular inline, Pro Tools and Stack modal at exact baseline")
+        }
+    }
 
     private fun exercise(request: Int, orientation: Int, verifyPickers: Boolean) {
         val previous = rule.activity.requestedOrientation
