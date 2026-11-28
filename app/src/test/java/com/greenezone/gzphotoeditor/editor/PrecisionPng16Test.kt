@@ -169,6 +169,53 @@ class PrecisionPng16Test {
         assertEquals(0, destination.size())
     }
 
+    @Test fun immutableFrameCanProduceAnExplicitProxyAndRepeatExactExports() {
+        val samples = intArrayOf(
+            32_768, 0, 65_535, 0,
+            32_769, 1, 2_047, 32_769,
+            32_770, 2_048, 65_535, 65_535
+        )
+        val source = fixture(header(width = 3, height = 1), unfiltered(3, 1, 4, samples), intent = 2)
+        val frame = PrecisionPng16.read(source.inputStream())
+        assertEquals(PrecisionPng16.Info(3, 1, true, 2), frame.info)
+        val proxy = frame.displayProxy(maxEdge = 2, exposureEv = 1f)
+        assertEquals(2, proxy.width)
+        assertEquals(1, proxy.height)
+        assertArrayEquals(intArrayOf(0x00af00ff, 0xffaf0fff.toInt()), proxy.straightArgb)
+        proxy.straightArgb[0] = -1
+
+        val adjusted = ByteArrayOutputStream()
+        assertEquals(frame.info, frame.writePng(adjusted, exposureEv = 1f))
+        assertArrayEquals(intArrayOf(
+            44_947, 0, 65_535, 0,
+            44_948, 2, 3_893, 32_769,
+            44_950, 3_894, 65_535, 65_535
+        ), readOutput(adjusted.toByteArray()).samples)
+        val neutral = ByteArrayOutputStream()
+        frame.writePng(neutral, exposureEv = 0f)
+        assertArrayEquals(samples, readOutput(neutral.toByteArray()).samples)
+        assertArrayEquals(intArrayOf(0x00af00ff, 0xffaf0fff.toInt()),
+            frame.displayProxy(maxEdge = 2, exposureEv = 1f).straightArgb)
+    }
+
+    @Test fun frameChecksCancellationAndExposureBeforeBeginningOutput() {
+        val source = fixture(header(), unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 4)))
+        val frame = PrecisionPng16.read(source.inputStream())
+        val destination = ByteArrayOutputStream()
+        val cancel = CancellationException("Superseded decoded frame")
+        val thrown = assertThrows(CancellationException::class.java) {
+            frame.writePng(destination, exposureEv = 1f) { throw cancel }
+        }
+        assertSame(cancel, thrown)
+        assertThrows(IllegalArgumentException::class.java) {
+            frame.writePng(destination, exposureEv = Float.NaN)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            frame.displayProxy(PrecisionPng16.MAX_EDGE + 1, exposureEv = 0f)
+        }
+        assertEquals(0, destination.size())
+    }
+
     private data class Chunk(val type: String, val data: ByteArray)
 
     private data class Output(

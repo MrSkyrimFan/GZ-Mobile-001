@@ -42,6 +42,74 @@ internal object PrecisionPng16 {
 
     private data class Raster(val info: Info, val samples: ShortArray)
 
+    /** An 8-bit straight ARGB display proxy. Its array is owned by the caller. */
+    data class DisplayProxy(val width: Int, val height: Int, val straightArgb: IntArray)
+
+    /** Fully validated, immutable 16-bit source samples. Reuse for each preview or export. */
+    class Frame private constructor(private val raster: Raster) {
+        val info: Info get() = raster.info
+
+        fun writePng(
+            destination: OutputStream,
+            exposureEv: Float,
+            cancelCheck: () -> Unit = {}
+        ): Info {
+            requireExposure(exposureEv)
+            val exposure = exposureTable(exposureEv, cancelCheck)
+            cancelCheck()
+            encode(raster, destination, exposure, cancelCheck)
+            return info
+        }
+
+        /** Fits within maxEdge using nearest pixel centers. Never use this proxy for export. */
+        fun displayProxy(
+            maxEdge: Int,
+            exposureEv: Float,
+            cancelCheck: () -> Unit = {}
+        ): DisplayProxy {
+            require(maxEdge in 1..MAX_EDGE) { "Display proxy edge exceeds the supported limit." }
+            requireExposure(exposureEv)
+            cancelCheck()
+            val exposure = exposureTable(exposureEv, cancelCheck)
+            val longer = maxOf(info.width, info.height)
+            fun fit(side: Int) = if (longer <= maxEdge) side
+                else ((side * maxEdge + longer / 2) / longer).coerceAtLeast(1)
+            val width = fit(info.width)
+            val height = fit(info.height)
+            val pixels = IntArray(width * height)
+            val channels = if (info.hasAlpha) 4 else 3
+            for (y in 0 until height) {
+                cancelCheck()
+                val sourceY = (2 * y + 1) * info.height / (2 * height)
+                for (x in 0 until width) {
+                    val sourceX = (2 * x + 1) * info.width / (2 * width)
+                    val start = (sourceY * info.width + sourceX) * channels
+                    val red = displaySample(sampleAt(raster.samples, start, exposure))
+                    val green = displaySample(sampleAt(raster.samples, start + 1, exposure))
+                    val blue = displaySample(sampleAt(raster.samples, start + 2, exposure))
+                    val alpha = if (info.hasAlpha) displaySample(sampleAt(raster.samples, start + 3, null))
+                        else 255
+                    pixels[y * width + x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+                }
+            }
+            cancelCheck()
+            return DisplayProxy(width, height, pixels)
+        }
+
+        companion object {
+            internal fun read(source: InputStream, cancelCheck: () -> Unit): Frame = try {
+                val raster = decode(source, cancelCheck)
+                cancelCheck()
+                Frame(raster)
+            } catch (truncated: EOFException) {
+                throw IOException("Truncated 16-bit PNG.", truncated)
+            }
+        }
+    }
+
+    /** Reads the complete source without taking ownership of the stream. */
+    fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame = Frame.read(source, cancelCheck)
+
     /**
      * Applies exposure to linear Float32 RGB, clips once when writing SDR samples, and copies
      * straight alpha exactly. Exposure uses the Regular UI's existing -2..+2 EV range.
@@ -52,17 +120,20 @@ internal object PrecisionPng16 {
         exposureEv: Float,
         cancelCheck: () -> Unit = {}
     ): Info {
-        require(exposureEv.isFinite() && exposureEv in -2f..2f) { "Exposure must be from -2 to +2 EV." }
-        val raster = try {
-            decode(source, cancelCheck)
-        } catch (truncated: EOFException) {
-            throw IOException("Truncated 16-bit PNG.", truncated)
-        }
-        val exposure = exposureTable(exposureEv, cancelCheck)
-        cancelCheck()
-        encode(raster, destination, exposure, cancelCheck)
-        return raster.info
+        requireExposure(exposureEv)
+        return read(source, cancelCheck).writePng(destination, exposureEv, cancelCheck)
     }
+
+    private fun requireExposure(exposureEv: Float) {
+        require(exposureEv.isFinite() && exposureEv in -2f..2f) { "Exposure must be from -2 to +2 EV." }
+    }
+
+    private fun sampleAt(samples: ShortArray, index: Int, exposure: ShortArray?): Int {
+        val original = samples[index].toInt() and MAX_SAMPLE
+        return if (exposure == null) original else exposure[original].toInt() and MAX_SAMPLE
+    }
+
+    private fun displaySample(sample: Int): Int = (sample * 255 + MAX_SAMPLE / 2) / MAX_SAMPLE
 
     private fun decode(source: InputStream, cancelCheck: () -> Unit): Raster {
         cancelCheck()
@@ -298,10 +369,7 @@ internal object PrecisionPng16 {
                 var offset = 1 // filter None
                 repeat(info.width) {
                     repeat(channels) { channel ->
-                        val original = raster.samples[source++].toInt() and MAX_SAMPLE
-                        val sample = if (channel < 3 && exposure != null) {
-                            exposure[original].toInt() and MAX_SAMPLE
-                        } else original
+                        val sample = sampleAt(raster.samples, source++, if (channel < 3) exposure else null)
                         row[offset++] = (sample ushr 8).toByte()
                         row[offset++] = sample.toByte()
                     }
