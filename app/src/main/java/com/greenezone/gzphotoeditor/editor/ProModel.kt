@@ -78,7 +78,8 @@ data class ProLayer(
     val sourcePlacement: ProSourcePlacement? = null,
     val layerId: String? = null,
     val paintedMask: ProPaintedMask? = null,
-    val compoundMask: ProCompoundMask? = null
+    val compoundMask: ProCompoundMask? = null,
+    val effectStack: ProEffectStack? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -104,8 +105,28 @@ internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
     return copy(layers = tree.paintOrder.map(byId::getValue), layerTree = tree)
 }
 
-internal fun ProLayer.withNewLayerId(): ProLayer =
-    copy(layerId = UUID.randomUUID().toString())
+internal fun ProLayer.effectOwner(): ProEffectOwner? {
+    val id = layerId ?: return null
+    val scope = kind.effectScope() ?: return null
+    return ProEffectOwner(scope, id)
+}
+
+internal fun ProLayerKind.effectScope(): ProEffectScope? = when (this) {
+    ProLayerKind.IMAGE -> ProEffectScope.LAYER_CONTENT
+    ProLayerKind.ADJUSTMENT -> ProEffectScope.ADJUSTMENT_LAYER
+    else -> null
+}
+
+internal fun ProLayer.withNewLayerId(): ProLayer {
+    val identified = copy(layerId = UUID.randomUUID().toString(), effectStack = null)
+    val stack = effectStack ?: return identified
+    val owner = requireNotNull(identified.effectOwner())
+    val copied = stack.effects.map { effect ->
+        require(effect.maskId == null)
+        effect.copy(id = UUID.randomUUID().toString())
+    }
+    return identified.copy(effectStack = ProEffectStack(owner, copied))
+}
 
 internal fun ProDocument.indexOfLayerId(id: String): Int =
     layers.withIndex().singleOrNull { it.value.layerId == id }?.index ?: -1
@@ -225,6 +246,7 @@ object ProMath {
     const val MAX_LAYERS = 12
     internal const val MAX_PAINTED_POINTS = 8_192
     internal const val MAX_SUBJECT_SAMPLES = 1_048_576L
+    internal const val MAX_EFFECT_INSTANCES = 64
     internal const val MAX_COMPOUND_OPERATIONS = 96
     internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
@@ -274,6 +296,18 @@ object ProMath {
             } <= MAX_COMPOUND_POINTS
     }
 
+    private fun validEffectStacks(document: ProDocument): Boolean {
+        val ids = mutableSetOf<String>()
+        for (layer in document.layers) {
+            val stack = layer.effectStack ?: continue
+            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            for (effect in stack.effects) {
+                if (effect.maskId != null || !ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+            }
+        }
+        return true
+    }
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -288,6 +322,7 @@ object ProMath {
                 ids.size == ids.toSet().size && ids.all(::validId)
             } &&
             validMaskBudgets(document) &&
+            validEffectStacks(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096
