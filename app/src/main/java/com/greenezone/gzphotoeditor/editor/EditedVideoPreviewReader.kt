@@ -222,6 +222,8 @@ internal class EditedVideoPreviewReader private constructor(
         private val sourceColumns = if (transposed) height else width
         private val sourceRows = if (transposed) width else height
         private val filtered = filterDownscaling && (sourceColumns < crop.width() || sourceRows < crop.height())
+        var identicalRows = 0
+            private set
         val lumaRows = if (filtered || bulkSampleRows) FilterRows() else null
         val uRows = if (filtered || bulkSampleRows) FilterRows() else null
         val vRows = if (filtered || bulkSampleRows) FilterRows() else null
@@ -276,6 +278,38 @@ internal class EditedVideoPreviewReader private constructor(
             }
         }
 
+        // At the original size, equal decoded Y/U/V rows produce the exact same
+        // ARGB row. Reuse the last rendered row without adding another frame buffer.
+        fun writeIdenticalRows(
+            y: Plane, u: Plane, v: Plane, pixels: IntArray,
+            color: PreviewColor, cache: YuvColorCache, checkActive: () -> Unit
+        ): Boolean {
+            if (!bulkSampleRows || filtered || transposed) return false
+            for (row in 0 until height) {
+                if (row % 32 == 0) checkActive()
+                val sourceRow = sourceYs[row]
+                y.cacheRow(sourceRow, crop, 0)
+                u.cacheRow(sourceRow, crop, 1)
+                v.cacheRow(sourceRow, crop, 1)
+                val ySame = y.keepRow()
+                val uSame = u.keepRow()
+                val vSame = v.keepRow()
+                val start = row * width
+                if (row > 0 && ySame && uSame && vSame) {
+                    pixels.copyInto(pixels, start, start - width, start)
+                    identicalRows++
+                } else {
+                    for (column in 0 until width) {
+                        val x = sourceXs[column]
+                        val sample = y.readCached(x) or (u.readCached(x / 2) shl 8) or
+                            (v.readCached(x / 2) shl 16)
+                        pixels[start + column] = cache.pixel(sample, color)
+                    }
+                }
+            }
+            return true
+        }
+
         private fun sample(y: Plane, u: Plane, v: Plane, row: Int, column: Int): Int {
             val xIndex = if (transposed) row else column
             val yIndex = if (transposed) column else row
@@ -305,9 +339,11 @@ internal class EditedVideoPreviewReader private constructor(
     ) {
         fun toBitmap(checkActive: () -> Unit, cache: YuvColorCache?): Bitmap {
             val pixels = IntArray(axes.width * axes.height)
-            axes.forEachSample(y, u, v, checkActive) { index, sample ->
-                pixels[index] = cache?.pixel(sample, color)
-                    ?: color.pixel(sample and 255, (sample shr 8) and 255, sample shr 16)
+            if (cache == null || !axes.writeIdenticalRows(y, u, v, pixels, color, cache, checkActive)) {
+                axes.forEachSample(y, u, v, checkActive) { index, sample ->
+                    pixels[index] = cache?.pixel(sample, color)
+                        ?: color.pixel(sample and 255, (sample shr 8) and 255, sample shr 16)
+                }
             }
             return Bitmap.createBitmap(pixels, axes.width, axes.height, Bitmap.Config.ARGB_8888)
         }
@@ -483,6 +519,7 @@ internal class EditedVideoPreviewReader private constructor(
         private val origin = buffer.position()
         private val rowStride = plane.rowStride
         private val pixelStride = plane.pixelStride
+        private var rowKept = false
 
         fun read(x: Int, y: Int) = buffer.get(origin + y * rowStride + x * pixelStride).toInt() and 255
 
@@ -496,6 +533,14 @@ internal class EditedVideoPreviewReader private constructor(
             rows.reserve(byteCount)
             view.position(origin + (sourceY shr subsampleShift) * rowStride + start * pixelStride)
             view.get(rows.upper, 0, byteCount)
+        }
+
+        fun keepRow(): Boolean {
+            val rows = requireNotNull(filtered)
+            val same = rowKept && rows.upper.contentEquals(rows.lower)
+            if (!same) rows.upper.copyInto(rows.lower)
+            rowKept = true
+            return same
         }
 
         fun readCached(x: Int): Int {
@@ -557,6 +602,7 @@ internal class EditedVideoPreviewReader private constructor(
                     " colorCacheHits=" + (colorCache?.hits ?: 0L) +
                     " colorCacheMisses=" + (colorCache?.misses ?: 0L) +
                     " colorCacheBytes=" + (colorCache?.storageBytes ?: 0) +
+                    " identicalRows=" + (sampleAxes?.identicalRows ?: 0) +
                     " sampleRowBytes=" + sampleRowStorageBytes)
             }
         }
