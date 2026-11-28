@@ -19,7 +19,7 @@ test_id="$("$aapt" dump badging "$test_apk" | sed -n "1s/^package: name='\([^']*
 adb install -r "$apk"
 adb install -r "$test_apk"
 adb shell pm clear "$app_id" | grep -Fx Success
-test_class='com.greenezone.gzphotoeditor.AndroidPro01SharedAnchorsTest#baselineRegularToolsInlineAndProToolsAndStackAreModal'
+test_class='com.greenezone.gzphotoeditor.AndroidPro01SharedAnchorsTest#baselineRegularToolsInlineAndProToolsAndStackModal'
 runner="$test_id/androidx.test.runner.AndroidJUnitRunner"
 adb shell am instrument -w -r -e class "$test_class" "$runner" | tee "$receipt/instrumentation.txt"
 grep -Fx 'OK (1 test)' "$receipt/instrumentation.txt"
