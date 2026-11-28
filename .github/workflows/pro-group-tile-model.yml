@@ -1,0 +1,39 @@
+name: Pro bounded compositing and layer hierarchy
+on:
+  push:
+    branches: ["diag/pro-group-tile-model"]
+jobs:
+  hierarchy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify the exact hierarchy candidate
+        run: |
+          mkdir -p tree-provenance
+          git rev-parse HEAD | tee tree-provenance/checkout.txt
+          git rev-parse 'HEAD^' | tee tree-provenance/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee tree-provenance/application-tree.txt
+          grep -Fx '7b2727d77077fdb79ce2f447548b8281686035cf' tree-provenance/application-commit.txt
+          grep -Fx 'b792940267b41d453ba7b1c4cacdfb782382b6cb' tree-provenance/application-tree.txt
+      - name: Run the exact group, clipping and lock JVM cases
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*ProLayerTreeTest' --tests '*ProCompositeTileTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pro-group-tile-model
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            tree-provenance/
+          if-no-files-found: error
