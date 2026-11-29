@@ -155,7 +155,7 @@ class AndroidProCapacityRouteTest {
                     touch("+ Add layer", scroll = true)
                     touch("Shape layer", scroll = true)
                     rule.waitUntil(20_000) { work.document.value.layers.size == 12 }
-                    rule.openProTool("Style")
+                    rule.openProTool("Shapes")
                     touch("Filled", scroll = true)
                     rule.waitUntil(20_000) {
                         work.document.value.layers.last().edits.creative.shapes.singleOrNull()?.filled == true
@@ -264,9 +264,9 @@ class AndroidProCapacityRouteTest {
         val shape = "${safe.width} × ${safe.height} pixels"
         val shown = if (safe == intended) shape else "$shape on this device. " +
             "Project canvas: ${intended.width} × ${intended.height} pixels."
-        rule.onNodeWithText(shown, substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Output: " + shown, substring = false).performScrollTo().assertIsDisplayed()
         if (chooseFormat) {
-            touch("JPEG · JPG  ▾")
+            touch("JPEG · JPG  ▾", scroll = true)
             touch("PNG · Lossless")
         }
     }
