@@ -269,38 +269,40 @@ object EditDocumentCodec {
         return fields.encode()
     }
 
-    fun decode(content: String): EditDocument? = decode(content, MAX_ENCODED_CHARS)
+    fun decode(content: String): EditDocument? = decode(content, 0, MAX_ENCODED_CHARS)
+
+    internal fun decodeSelectedRecipe(record: String, recipeStart: Int): EditDocument? =
+        decode(record, recipeStart, MAX_ENCODED_CHARS)
 
     // Older Pro files could contain a larger recipe within their bounded project envelope.
     internal fun recoverProRecipe(content: String, projectLimit: Int): EditDocument? =
-        decode(content, projectLimit)
+        decode(content, 0, projectLimit)
 
-    private fun decodeInkPoints(value: String): List<BrushPoint> {
+    private fun decodeInkPoints(value: String, range: IntRange): List<BrushPoint> {
         val points = ArrayList<BrushPoint>()
-        var start = 0
+        var start = range.first
         var tokens = 0
-        while (start < value.length && tokens < MAX_INK_POINTS) {
-            val separator = value.indexOf(';', start)
-            val end = if (separator == -1) value.length else separator
-            decodeInkPoint(value, start, end)?.let { points.add(it) }
+        while (start <= range.last && tokens < MAX_INK_POINTS) {
+            var end = start
+            var comma = -1
+            var malformed = false
+            while (end <= range.last && value[end] != ';') {
+                if (value[end] == ',') {
+                    if (comma != -1) malformed = true else comma = end
+                }
+                end++
+            }
+            if (!malformed && comma > start && comma < end - 1) {
+                val x = inkCoordinate(value, start, comma)
+                val y = inkCoordinate(value, comma + 1, end)
+                if (x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f) {
+                    points.add(BrushPoint(x, y))
+                }
+            }
             start = end + 1
             tokens++
         }
         return points
-    }
-
-    private fun decodeInkPoint(value: String, start: Int, end: Int): BrushPoint? {
-        var comma = -1
-        for (index in start until end) {
-            if (value[index] == ',') {
-                if (comma != -1) return null
-                comma = index
-            }
-        }
-        if (comma <= start || comma == end - 1) return null
-        val x = inkCoordinate(value, start, comma)
-        val y = inkCoordinate(value, comma + 1, end)
-        return if (x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f) BrushPoint(x, y) else null
     }
 
     private fun inkCoordinate(value: String, start: Int, end: Int): Float {
@@ -374,12 +376,55 @@ object EditDocumentCodec {
         return if (negative) -rounded else rounded
     }
 
-    private fun decode(content: String, limit: Int): EditDocument? {
-        if (content.length > limit) return null
-        val fields = content.lineSequence().take(6000).mapNotNull { line ->
-            val index = line.indexOf('=')
-            if (index <= 0) null else line.substring(0, index) to line.substring(index + 1)
-        }.toMap()
+    private inline fun recipeLines(
+        source: String,
+        recipeStart: Int,
+        limit: Int,
+        visit: (start: Int, end: Int) -> Unit
+    ) {
+        var start = recipeStart
+        var cr = source.indexOf('\r', start).let { if (it < 0) source.length else it }
+        var lf = source.indexOf('\n', start).let { if (it < 0) source.length else it }
+        for (line in 0 until limit) {
+            val end = minOf(cr, lf)
+            visit(start, end)
+            if (end == source.length) return
+            start = if (end == cr && lf < source.length && lf == end + 1) end + 2 else end + 1
+            if (cr < start) cr = source.indexOf('\r', start).let { if (it < 0) source.length else it }
+            if (lf < start) lf = source.indexOf('\n', start).let { if (it < 0) source.length else it }
+        }
+    }
+
+    private fun recipeKeyEnd(source: String, start: Int, end: Int): Int {
+        var current = start
+        while (current < end && source[current] != '=') current++
+        return current
+    }
+
+    private fun decode(content: String, recipeStart: Int, limit: Int): EditDocument? {
+        if (recipeStart !in 0..content.length || content.length - recipeStart > limit) return null
+        val fields = LinkedHashMap<String, String>()
+        // The large ink values can borrow the selected record until the owned points are decoded.
+        val pointRanges = HashMap<String, IntRange>()
+        recipeLines(content, recipeStart, 6000) { start, end ->
+            val separator = recipeKeyEnd(content, start, end)
+            if (separator > start && separator < end) {
+                val key = content.substring(start, separator)
+                if (key.startsWith("creative.ink.") && key.endsWith(".points")) {
+                    pointRanges[key] = (separator + 1) until end
+                } else {
+                    fields[key] = content.substring(separator + 1, end)
+                }
+            }
+        }
+        fun countKeys(keys: Set<String>): Int {
+            var count = 0
+            recipeLines(content, recipeStart, Int.MAX_VALUE) { start, end ->
+                if (content.substring(start, recipeKeyEnd(content, start, end)) in keys) count++
+            }
+            return count
+        }
+
         val version = fields["version"]
         val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
         val paragraphKeys = fields.keys.filter {
@@ -389,7 +434,7 @@ object EditDocumentCodec {
         val paragraphVersion = version == TEXT_PARAGRAPH_VERSION
         val justificationVersion = version == JUSTIFIED_TEXT_VERSION
         if (justificationVersion &&
-            content.lineSequence().count { it.substringBefore('=') == "version" } != 1) return null
+            countKeys(setOf("version")) != 1) return null
         val extendedCreative = frameVersion || paragraphVersion || justificationVersion
         if (((paragraphVersion || justificationVersion) && paragraphKeys.isEmpty()) ||
             (!extendedCreative && paragraphKeys.isNotEmpty())) return null
@@ -401,18 +446,18 @@ object EditDocumentCodec {
         val frameWire = fields[FRAME_KEY]
         if (!justificationVersion && frameVersion != (frameWire != null)) return null
         val photoFrame = if (frameWire == null) null else {
-            if (content.lineSequence().count { it.substringBefore('=') == FRAME_KEY } != 1) return null
+            if (countKeys(setOf(FRAME_KEY)) != 1) return null
             RegularFrame.read(frameWire) ?: return null
         }
         val styleKeys = arcKeys + paragraphKeys
         if (styleKeys.isNotEmpty() &&
-            content.lineSequence().count { it.substringBefore('=') in styleKeys } != styleKeys.size) return null
+            countKeys(styleKeys) != styleKeys.size) return null
         val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
         val stickers = if (version == STICKER_VERSION || (extendedCreative && stickerFields.isNotEmpty())) {
             val size = fields[STICKER_COUNT]?.toIntOrNull() ?: return null
             if (size !in 1..StickerOverlay.LIMIT || fields[STICKER_COUNT] != size.toString() ||
                 stickerFields.size != size + 1 ||
-                content.lineSequence().count { it.substringBefore('=') in stickerFields } != stickerFields.size) return null
+                countKeys(stickerFields) != stickerFields.size) return null
             List(size) { index -> StickerOverlay.read(fields[STICKER_PREFIX + index] ?: return null) ?: return null }
                 .takeIf { layers -> layers.map(StickerOverlay::id).distinct().size == layers.size } ?: return null
         } else {
@@ -426,7 +471,7 @@ object EditDocumentCodec {
             val keys = setOf("version", CALIBRATED_LENS_KEY, PRECISION_LENS_KEY, PRECISION_DETAIL_KEY,
                 PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY)
             if (fields.keys.any { it.startsWith("precision.") && it !in keys } ||
-                content.lineSequence().count { it.substringBefore('=') in keys } !=
+                countKeys(keys) !=
                 fields.keys.count { it in keys }) return null
             RegularLensProfile.read(calibrationWire) ?: return null
         }
@@ -651,7 +696,7 @@ object EditDocumentCodec {
         val ink = ArrayList<InkStroke>()
         for (i in 0 until count("creative.ink.count", CreativeRaster.MAX_INK)) {
             val pre = "creative.ink." + i + "."
-            val positions = fields[pre + "points"]?.let(::decodeInkPoints) ?: continue
+            val positions = pointRanges[pre + "points"]?.let { decodeInkPoints(content, it) } ?: continue
             if (positions.isEmpty()) continue
             ink.add(InkStroke(
                 points = positions,
