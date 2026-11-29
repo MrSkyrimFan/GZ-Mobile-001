@@ -152,6 +152,83 @@ class AndroidProSampledHealGestureTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+
+    @Test fun matchedPatchRepairsASmallMarkWithoutChangingItsSourceOrSurroundings() {
+        val markX = 43
+        val markY = 32
+        val clean = IntArray(EDGE * EDGE) { index ->
+            val x = index % EDGE
+            val y = index / EDGE
+            gray(76 + ((x % 16) * 7 + y * 3) % 91)
+        }
+        val marked = clean.copyOf().apply { this[markY * EDGE + markX] = Color.MAGENTA }
+        withWork(inputPixels = marked) { work, owned ->
+            val originalBytes = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val original = snapshot(work)
+            rule.openProTool("Repair")
+            rule.onNodeWithTag("pro-matched-patch").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            waitText("Tap or paint a small object. Nearby texture fills the mark.")
+            canvas.performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                click(center + Offset(((markX + .5f) / EDGE - .5f) * edge,
+                    ((markY + .5f) / EDGE - .5f) * edge))
+            }
+            val notices = rule.onAllNodesWithText("No nearby patch fits", substring = true)
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().authoredClone != null ||
+                    notices.fetchSemanticsNodes().isNotEmpty()
+            }
+            val applied = snapshot(work)
+            val recipe = requireNotNull(applied.layer.authoredClone) { "No patch was committed for matching source texture" }
+            val operation = recipe.recipe.operations.single()
+            assertEquals(original.layer.layerId, recipe.target.layerId)
+            assertEquals(original.layer.nativePlacementId, recipe.target.placementId)
+            assertEquals(1, operation.stroke.destination.points.size)
+            assertEquals(original.session.history.undo.size + 1, applied.session.history.undo.size)
+            assertEquals(original.session.contentRevision + 1L, applied.session.contentRevision)
+            assertEquals(original.session.sourceRevision, applied.session.sourceRevision)
+            val repaired = exportPng(work, owned, chooseFormat = true)
+            val center = markY * EDGE + markX
+            assertNotEquals(Color.MAGENTA, repaired[center])
+            assertTrue(kotlin.math.abs(Color.red(repaired[center]) - Color.red(clean[center])) <= 3)
+            for (i in repaired.indices) {
+                val x = i % EDGE
+                val y = i / EDGE
+                if (kotlin.math.abs(x - markX) > 4 || kotlin.math.abs(y - markY) > 4) {
+                    assertEquals("Outside the patch at $x,$y", marked[i], repaired[i])
+                }
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == original.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(applied.document, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(repaired, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+    }
+
     private fun canvasPixel(x: Float, y: Float): Int {
         val image = canvas.captureToImage()
         val edge = minOf(image.width, image.height).toFloat()
@@ -221,7 +298,7 @@ class AndroidProSampledHealGestureTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(inputPixels: IntArray? = null, test: (Work, MutableList<Uri>) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-sampled-heal-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -235,7 +312,7 @@ class AndroidProSampledHealGestureTest {
             val photo = media("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
-                    val pixels = IntArray(EDGE * EDGE) { index ->
+                    val pixels = inputPixels ?: IntArray(EDGE * EDGE) { index ->
                         val column = index % EDGE
                         gray(if (column < EDGE / 2) donorStripe(column) else TARGET)
                     }
