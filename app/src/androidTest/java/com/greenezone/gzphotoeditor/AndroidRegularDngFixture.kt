@@ -327,6 +327,9 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     fun nef(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "nef", "image/x-nikon-nef", bytes)
 
+    fun cr2(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "cr2", "image/x-canon-cr2", bytes)
+
     fun png(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
 
@@ -363,7 +366,7 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
+internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -379,6 +382,16 @@ internal class RegularDngEditor(
         compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.NEF) }
+    }
+
+    fun openCanonCr2(uri: Uri?) {
+        tap("Options")
+        val command = "Open Canon EOS 350D CR2…"
+        waitText(command)
+        compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.CR2) }
     }
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
@@ -621,6 +634,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
                         dngLaunches++
                         RegularFixtureInput.DNG
+                    } else if ("image/x-canon-cr2" in mimeTypes) {
+                        assertEquals(listOf("image/x-canon-cr2", "image/cr2", "application/octet-stream"), mimeTypes.toList())
+                        RegularFixtureInput.CR2
                     } else if ("image/x-nikon-nef" in mimeTypes) {
                         assertEquals(listOf("image/x-nikon-nef", "image/nef", "application/octet-stream"), mimeTypes.toList())
                         RegularFixtureInput.NEF
