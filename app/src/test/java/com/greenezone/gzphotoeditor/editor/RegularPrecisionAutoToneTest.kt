@@ -18,7 +18,7 @@ class RegularPrecisionAutoToneTest {
                 else -> .8f
             }
         }
-        val suggestion = requireNotNull(RegularPrecisionAutoTone.estimateFromLinearSrgb(WIDTH, HEIGHT, source))
+        val suggestion = requireNotNull(RegularPrecisionAutoTone.estimate(WIDTH, HEIGHT, source))
         assertEquals(.45f, suggestion.exposure, 0f)
         assertEquals(.12f, suggestion.tone.shadowsEv, 0f)
         assertEquals(-.21733924f, suggestion.tone.highlightsEv, .000001f)
@@ -40,7 +40,7 @@ class RegularPrecisionAutoToneTest {
                 else -> 1.8f
             }
         }
-        val suggestion = requireNotNull(RegularPrecisionAutoTone.estimateFromLinearSrgb(WIDTH, HEIGHT, source))
+        val suggestion = requireNotNull(RegularPrecisionAutoTone.estimate(WIDTH, HEIGHT, source))
         assertEquals(0f, suggestion.tone.shadowsEv, 0f)
         assertEquals(-.55f, suggestion.tone.highlightsEv, 0f)
         assertTrue(suggestion.exposure < 0f)
@@ -52,7 +52,7 @@ class RegularPrecisionAutoToneTest {
     }
 
     @Test fun flatTransparentAndEntirelyNonvisibleInputHasNoRecommendation() {
-        assertNull(RegularPrecisionAutoTone.estimateFromLinearSrgb(WIDTH, HEIGHT, grayscale { _, _ -> .16f }))
+        assertNull(RegularPrecisionAutoTone.estimate(WIDTH, HEIGHT, grayscale { _, _ -> .16f }))
         val transparent = RegularLinearRows(true) { y, dst ->
             for (x in 0 until WIDTH) {
                 val at = x * 4
@@ -60,8 +60,8 @@ class RegularPrecisionAutoToneTest {
                 dst[at + 3] = 0f
             }
         }
-        assertNull(RegularPrecisionAutoTone.estimateFromLinearSrgb(WIDTH, HEIGHT, transparent))
-        assertNull(RegularPrecisionAutoTone.estimateFromLinearSrgb(WIDTH, HEIGHT, grayscale { _, _ -> -.8f }))
+        assertNull(RegularPrecisionAutoTone.estimate(WIDTH, HEIGHT, transparent))
+        assertNull(RegularPrecisionAutoTone.estimate(WIDTH, HEIGHT, grayscale { _, _ -> -.8f }))
     }
 
     @Test fun samplesOnlySixtyFourRowsAndRespectsSourceCancellation() {
@@ -70,11 +70,11 @@ class RegularPrecisionAutoToneTest {
             touched.add(y)
             dst.fill(.08f + y * .0002f)
         }
-        requireNotNull(RegularPrecisionAutoTone.estimateFromLinearSrgb(3840, 2160, source))
+        requireNotNull(RegularPrecisionAutoTone.estimate(3840, 2160, source))
         assertEquals(64, touched.distinct().size)
         val canceled = IllegalStateException("Source retired")
         assertSame(canceled, assertThrows(IllegalStateException::class.java) {
-            RegularPrecisionAutoTone.estimateFromLinearSrgb(3840, 2160, source) { throw canceled }
+            RegularPrecisionAutoTone.estimate(3840, 2160, source) { throw canceled }
         })
         assertEquals(64, touched.size)
     }

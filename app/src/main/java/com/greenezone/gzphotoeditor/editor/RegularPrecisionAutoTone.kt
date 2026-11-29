@@ -1,10 +1,29 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.File
 import kotlin.math.ceil
 import kotlin.math.log2
 import kotlin.math.pow
 
-/** Recommends one bounded exposure and tone-band edit from captured linear sRGB samples. */
+internal fun RegularDevelopSource.recommendAutoTone(
+    document: EditDocument, scratchDirectory: File, checkActive: () -> Unit
+): RegularPrecisionAutoTone.Suggestion? {
+    val profile = document.precisionProfile
+    val working = if (profile.isNeutral) PrecisionTiff16.ColorSpace.SRGB else
+        profile.working(requireNotNull(inputWorkingProfile())).space
+    // Estimate at the same point as the tone bands, before curves, saturation and final exposure.
+    val beforeTone = document.copy(
+        precisionTone = RegularPrecisionToneEdits(),
+        precisionCurve = RegularPrecisionCurveEdits(),
+        precisionComponentCurves = RegularPrecisionChannelCurvesEdits(),
+        precisionSaturation = RegularPrecisionSaturationEdits()
+    )
+    return withDevelopedRows(working, beforeTone, checkActive, scratchDirectory, previewEdge = 256) { rows, width, height ->
+        RegularPrecisionAutoTone.estimate(width, height, rows, working, checkActive)
+    }
+}
+
+/** Recommends one bounded exposure and tone-band edit from linear working RGB samples. */
 internal object RegularPrecisionAutoTone {
     data class Suggestion(val exposure: Float, val tone: RegularPrecisionToneEdits)
 
@@ -15,8 +34,9 @@ internal object RegularPrecisionAutoTone {
     private const val MAX_HIGHLIGHT_REDUCTION = .55
     private const val MIN_EDIT_EV = .015
 
-    fun estimateFromLinearSrgb(
-        width: Int, height: Int, source: RegularLinearRows, checkActive: () -> Unit = {}
+    fun estimate(
+        width: Int, height: Int, source: RegularLinearRows,
+        space: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB, checkActive: () -> Unit = {}
     ): Suggestion? {
         require(width in 1..5600 && height in 1..5600 && width.toLong() * height <= 24_000_000L)
         val columns = minOf(width, GRID_EDGE)
@@ -24,6 +44,8 @@ internal object RegularPrecisionAutoTone {
         val channels = if (source.hasAlpha) 4 else 3
         val scratch = FloatArray(width * channels)
         val sampled = DoubleArray(columns * rows)
+        val greenY = if (space == PrecisionTiff16.ColorSpace.SRGB) 175762.0 / 245763 else 247089.0 / 357200
+        val blueY = if (space == PrecisionTiff16.ColorSpace.SRGB) 12673.0 / 175545 else 198249.0 / 2500400
         var count = 0
         for (j in 0 until rows) {
             checkActive()
@@ -35,7 +57,7 @@ internal object RegularPrecisionAutoTone {
                 val red = scratch[offset].toDouble()
                 val green = scratch[offset + 1].toDouble()
                 val blue = scratch[offset + 2].toDouble()
-                val luma = red + (green - red) * (175762.0 / 245763) + (blue - red) * (12673.0 / 175545)
+                val luma = red + (green - red) * greenY + (blue - red) * blueY
                 if (luma.isFinite()) sampled[count++] = luma.coerceAtLeast(0.0)
             }
         }

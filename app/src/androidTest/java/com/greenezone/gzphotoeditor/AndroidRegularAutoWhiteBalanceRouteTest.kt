@@ -4,9 +4,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -167,6 +170,49 @@ class AndroidRegularAutoWhiteBalanceRouteTest {
             }
             assertArrayEquals(original, fixture.read(source))
             assertArrayEquals(flat, fixture.read(flatSource))
+        }
+    }
+
+    @Test fun autoToneMetersTheCurrentOpticalEditsBeforeItsToneBands() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = grayscaleTonePng(flat = false)
+        val sentinel = byteArrayOf(9, 41)
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("auto-tone-optics-source", original)
+            val destination = fixture.png("auto-tone-optics-output", sentinel)
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(source)
+                val baseline = editor.awaitRegular { it.uri == source && it.precision != null }
+                compose.onNodeWithText("Edge light", substring = false).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithContentDescription("Adjust Edge light", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                        assertTrue(set(-1f))
+                    }
+                val optics = editor.awaitRegular { it.ownerId == baseline.ownerId && it.document.precisionLens.edgeLight == -1f }
+                compose.onNodeWithText("Exposure", substring = false).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                pressAutoTone()
+                editor.waitText("Auto tone applied")
+                val adjusted = editor.awaitRegular {
+                    it.ownerId == baseline.ownerId && !it.document.precisionTone.isNeutral
+                }
+                // The independently sorted developed bright tail is 1.4927574 at p97.
+                val chosen = adjusted.document.precisionTone
+                assertEquals(-.1172471f, adjusted.document.grade.exposure, .0001f)
+                assertEquals(-.55f, chosen.highlightsEv, .00001f)
+                assertEquals(.12f, chosen.shadowsEv, 0f)
+                assertEquals(optics.document.copy(grade = optics.document.grade.copy(exposure = adjusted.document.grade.exposure),
+                    precisionTone = chosen), adjusted.document)
+                assertEquals(optics.history.undo + optics.document, adjusted.history.undo)
+                editor.sendExport(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 40 × 24 · 16-bit PNG", substring = true)
+                val sample = exactExportSample(fixture.read(destination), x = 36, y = 10)
+                assertEquals(65535, sample[3])
+                assertTrue("Independent processed native gray 57628, got " + sample.contentToString(),
+                    sample.take(3).all { abs(it - 57628) <= 3 })
+            }
+            assertArrayEquals(original, fixture.read(source))
         }
     }
 
