@@ -95,9 +95,12 @@ import com.greenezone.gzphotoeditor.editor.InkStroke
 import com.greenezone.gzphotoeditor.editor.ProStrokeSampling
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
 import com.greenezone.gzphotoeditor.editor.TextOverlay
+import com.greenezone.gzphotoeditor.editor.StickerOverlay
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GeometryMath
+import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
@@ -308,10 +311,12 @@ private suspend fun prepareCatalogPhoto(
     var rendered: Bitmap? = null
     var transferred = false
     try {
-        val preview = if (edits != null && edits.privacy.isNotEmpty()) {
+        val preview = if (edits != null && (edits.privacy.isNotEmpty() || edits.creative.stickers.isNotEmpty())) {
             withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                ImagePipeline.render(media.bitmap, edits) { job.ensureActive() }.also { rendered = it }
+                ImagePipeline.renderWithStickers(media.bitmap, edits, regularStickerBitmaps(context)) {
+                    job.ensureActive()
+                }.also { rendered = it }
             }
         } else media.bitmap
         currentCoroutineContext().ensureActive()
@@ -491,6 +496,7 @@ fun PhotoEditorScreen(
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
     var photoPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var stickerPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrMergeToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var focusStackToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
@@ -671,7 +677,7 @@ fun PhotoEditorScreen(
                         preparePrecisionPhoto(resolver, uri, restored, expectedPrecision, precisionFormat)
                     else -> prepareRegularPhoto(resolver, uri, restored,
                         verifiedContext = context.takeIf { expectedCollageSource != null || captureCollageSource },
-                        expectedSource = expectedCollageSource)
+                        expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context))
                 }
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
@@ -799,6 +805,7 @@ fun PhotoEditorScreen(
         showTileExit = false
         showPhotoDelete = false
         photoPickerToken = null
+        stickerPickerToken = null
         hdrMergeToken = null
         focusStackToken = null
         focusMapToken = null
@@ -1152,6 +1159,27 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun openStickerBrowser() {
+        if (original == null || precisionSource != null || selectedTab != EditTab.STICKERS ||
+            busy || exporting || pendingDeparture != null || cancelDraft()) return
+        stickerPickerToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+    }
+
+    fun moveSticker(id: UUID, x: Float, y: Float, w: Float, h: Float) {
+        if (selectedTab != EditTab.STICKERS || creativeTools.selectedSticker(document)?.id != id) return
+        val layers = document.creative.stickers
+        val index = layers.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val moved = layers[index].copy(
+            x = if (x == 0f) 0f else x.coerceIn(0f, 1f),
+            y = if (y == 0f) 0f else y.coerceIn(0f, 1f),
+            width = w.coerceIn(StickerOverlay.MIN_SIZE, 1f),
+            height = h.coerceIn(StickerOverlay.MIN_SIZE, 1f)
+        )
+        val updated = layers.toMutableList().apply { this[index] = moved }
+        slide(document.copy(creative = document.creative.copy(stickers = updated)))
+    }
+
     fun moveCrop(frame: CropFrame) {
         beginGesture()
         document = PrivacyMath.retainAuthoringGeometry(document, document.copy(
@@ -1177,6 +1205,7 @@ fun PhotoEditorScreen(
         photoRetryIntent = null
         pendingDeparture = null
         photoPickerToken = null
+        stickerPickerToken = null
         hdrMergeToken = null
         focusStackToken = null
         focusMapToken = null
@@ -1642,10 +1671,11 @@ fun PhotoEditorScreen(
                 ?: throw IOException("The catalog photo is unavailable.")
             return prepareCatalogPhoto(context, regular.uri, asset.mediaIdentity(), regular.document)
         }
-        if (precisionSource == null && catalogIdentity == null && regular.uri == sourceUri && original != null) {
+        if (precisionSource == null && catalogIdentity == null && regular.uri == sourceUri && original != null &&
+            regular.document.creative.stickers.isEmpty()) {
             return null
         }
-        return prepareRegularPhoto(resolver, regular.uri, regular.document)
+        return prepareRegularPhoto(resolver, regular.uri, regular.document, stickers = regularStickerBitmaps(context))
     }
 
     fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
@@ -2902,6 +2932,8 @@ fun PhotoEditorScreen(
         zoom <= 1.001f && document.creative.text.getOrNull(creativeTools.textIndex) != null
     val shapeEditing = selectedTab == EditTab.SHAPES && !compare && !busy && !exporting &&
         zoom <= 1.001f && document.creative.shapes.getOrNull(creativeTools.shapeIndex) != null
+    val activeSticker = if (selectedTab == EditTab.STICKERS && !compare && !busy && !exporting &&
+        zoom <= 1.001f) creativeTools.selectedSticker(document) else null
     val drawingActive = selectedTab == EditTab.DRAW && !compare && !busy && !exporting &&
         zoom <= 1.001f
     val activePrivacy = document.privacy.getOrNull(selectedPrivacy)
@@ -3035,6 +3067,17 @@ fun PhotoEditorScreen(
                         onTap = { chromeVisible = !chromeVisible },
                         onCanceled = { cancelDraft() },
                         targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
+                    )
+                }
+                activeSticker?.let { layer ->
+                    EditableObjectOverlay(
+                        imageWidth = stableCoordinates.width, imageHeight = stableCoordinates.height,
+                        centerX = layer.x, centerY = layer.y, width = layer.width, height = layer.height,
+                        showGuides = true,
+                        onChanged = { x, y, w, h -> moveSticker(layer.id, x, y, w, h) },
+                        onFinished = ::finishSlide, onCanceled = { cancelDraft() },
+                        onTap = { chromeVisible = !chromeVisible },
+                        targetKey = listOf(photoOwnerId, layer.id, gestureEpoch)
                     )
                 }
                 if (shapeEditing) {
@@ -3241,7 +3284,7 @@ fun PhotoEditorScreen(
                                 cancelDraft()
                                 selectedTab = it
                                 if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
-                                    it == EditTab.SHAPES || it == EditTab.CROP) {
+                                    it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
                                     zoom = 1f
                                     panX = 0f
                                     panY = 0f
@@ -3268,6 +3311,7 @@ fun PhotoEditorScreen(
                             onCreativeTool = { cancelDraft(); creativeTools = it },
                             onNewText = { editWords(true) },
                             onEditText = { editWords(false) },
+                            onAddSticker = ::openStickerBrowser,
                             onHistogram = {},
                             onCommitAndSelect = { next, selected ->
                                 if (commit(next)) {
@@ -3328,6 +3372,28 @@ fun PhotoEditorScreen(
     if (onDoneCollagePhoto == null) {
         PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
     }
+    stickerPickerToken?.let { request ->
+        RegularStickerBrowser(onDismiss = { if (stickerPickerToken == request) stickerPickerToken = null }) place@{ artwork ->
+            val input = original ?: return@place false
+            val layers = document.creative.stickers
+            if (stickerPickerToken != request || request.ownerId != photoOwnerId ||
+                request.contentRevision != contentRevision || selectedTab != EditTab.STICKERS ||
+                precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                busy || exporting || pendingDeparture != null || layers.size >= StickerOverlay.LIMIT) return@place false
+            val bounds = PhotoGeometryPlan(input.width, input.height, PhotoGeometry.from(document))
+            val edge = minOf(bounds.width, bounds.height) * .24f
+            val placed = StickerOverlay(UUID.randomUUID(), artwork.ref, artwork.sha256,
+                width = (edge / bounds.width).coerceAtLeast(StickerOverlay.MIN_SIZE),
+                height = (edge / bounds.height).coerceAtLeast(StickerOverlay.MIN_SIZE))
+            val next = document.copy(creative = document.creative.copy(stickers = layers + placed))
+            if (!commit(next)) return@place false
+            creativeTools = creativeTools.copy(stickerId = placed.id)
+            activeLook = "custom"
+            stickerPickerToken = null
+            true
+        }
+    }
+
     if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
         (precisionSource as? RegularFocusSource)?.let { source ->
             RegularFocusMapDialog(source) { focusMapToken = null }
