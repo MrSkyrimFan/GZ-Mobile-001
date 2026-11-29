@@ -238,18 +238,21 @@ class AndroidCollageChildCheckpointTest {
             waitText("Recover a collage")
             dialog("Recent collage")
             waitText("Collage recovered")
+            rule.waitUntil(30_000) { work.value == otherCollage }
             rule.runOnIdle { assertEquals(otherCollage, work.value) }
             assertEquals(kept, CollageRootRecoveryStore.read(storage, resumedSlot))
             option("Recover collage…")
             waitText("Recover a collage")
             dialog("Collage from resumed tile · Child draft original")
             waitText("Collage recovered")
+            rule.waitUntil(30_000) { work.value == applied }
             rule.runOnIdle { assertEquals(applied, work.value) }
             assertEquals(other, CollageRootRecoveryStore.read(storage))
 
             rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
             option("Recover last tile edit…")
             waitText("Last tile edit recovered")
+            rule.waitUntil(30_000) { work.value == applied }
             rule.runOnIdle { assertEquals(applied, work.value) }
             assertEquals(kept, CollageRootRecoveryStore.read(storage, resumedSlot))
             assertEquals(other, CollageRootRecoveryStore.read(storage))
@@ -261,6 +264,7 @@ class AndroidCollageChildCheckpointTest {
             rule.runOnIdle { epoch.intValue++; mounted.value = true }
             option("Recover last tile edit…")
             waitText("Last tile edit recovered")
+            rule.waitUntil(30_000) { work.value == applied }
             rule.runOnIdle { assertEquals(applied, work.value) }
             rule.waitUntil(30_000) {
                 val restored = CollageRootRecoveryStore.read(storage, resumedSlot).draft
