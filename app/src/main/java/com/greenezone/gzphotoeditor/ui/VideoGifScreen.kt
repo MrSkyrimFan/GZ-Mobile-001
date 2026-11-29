@@ -421,7 +421,10 @@ internal fun VideoGifScreenContent(
                 }
                 if (!custody.matches(request) || custody.current !== captured) return@launch
                 val next = source.copy(uri = uri.toString(), fingerprint = identity)
-                if (next != source) commit(captured.copy(video = next), position)
+                if (next != source) {
+                    commit(captured.copy(video = next), position)
+                    persistVideoSession()
+                }
                 notice = if (relink) "Original source relinked. Timing and edits are kept."
                     else "Current source remembered. Save the project to keep its fingerprint."
             } catch (cancelled: CancellationException) {

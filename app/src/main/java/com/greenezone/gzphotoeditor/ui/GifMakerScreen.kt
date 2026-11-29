@@ -626,7 +626,10 @@ internal fun GifMakerScreenContent(
                 if (!custody.matches(request) || custody.current !== captured) return@launch
                 val updated = track.withVerifiedSource(frame.id, uri.toString(), identity)
                     ?: error("The checked photo no longer matches this frame")
-                if (updated != track) commit(captured.withPhotoTrack(updated))
+                if (updated != track) {
+                    commit(captured.withPhotoTrack(updated))
+                    persistPhotoSession()
+                }
                 notice = if (expected == null) "Original photo verified."
                     else "Original photo relinked. Frame timing is kept."
             } catch (cancelled: CancellationException) {
