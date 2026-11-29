@@ -402,6 +402,13 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverBracket(photos) }
     }
 
+    fun choosePanoramaShots(photos: List<Uri>) {
+        option("Stitch panorama…")
+        compose.onNodeWithText("Choose panorama shots…", substring = false).performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(15_000) { pickers.bracketReady }
+        compose.runOnIdle { pickers.deliverBracket(photos) }
+    }
+
     private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
         option(command)
         compose.waitUntil(15_000) { pickers.inputReady }

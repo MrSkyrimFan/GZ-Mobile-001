@@ -30,7 +30,9 @@ internal object RegularPortablePhotoFile {
         HDR(4, RegularPrecisionFormat.HDR_FLOAT, "hdr", "HDR bracket",
             RegularHdrSource.MAX_INPUTS, RegularHdrSource.MAX_TOTAL_INPUT_BYTES),
         FOCUS(5, RegularPrecisionFormat.FOCUS_FLOAT, "focus", "focus stack",
-            RegularFocusSource.MAX_INPUTS, RegularFocusSource.MAX_TOTAL_INPUT_BYTES);
+            RegularFocusSource.MAX_INPUTS, RegularFocusSource.MAX_TOTAL_INPUT_BYTES),
+        PANORAMA(6, RegularPrecisionFormat.PANORAMA_FLOAT, "panorama", "panorama",
+            RegularPanoramaSource.MAX_INPUTS, RegularPanoramaSource.MAX_INPUT_BYTES);
 
         val magic = ("GZREGULAR-PHOTO-$version\n").toByteArray(Charsets.US_ASCII)
         val stageName = "portable.$wireName"
@@ -491,6 +493,7 @@ internal object RegularPortablePhotoFile {
                     when (managed) {
                         ManagedPhoto.HDR -> RegularHdrDevelop.openBracket(candidate, original.bytes, checkActive)
                         ManagedPhoto.FOCUS -> RegularFocusDevelop.openSlice(candidate, original.bytes, checkActive)
+                        ManagedPhoto.PANORAMA -> RegularPanoramaDevelop.openShot(candidate, original.bytes, checkActive)
                     }
                 }
                 if (source.identity != refs[index].identity) throw NativeWorkUnavailable()
@@ -547,6 +550,7 @@ internal object RegularPortablePhotoFile {
             when (master) {
                 is RegularHdrSource -> master.writeWithOriginalLocations(output, locations, checkActive)
                 is RegularFocusSource -> master.writeWithOriginalLocations(output, locations, checkActive)
+                is RegularPanoramaSource -> master.writeWithOriginalLocations(output, locations, checkActive)
                 else -> throw NativeWorkUnavailable()
             }
             raw.fd.sync()
@@ -557,6 +561,7 @@ internal object RegularPortablePhotoFile {
     private fun managedOriginals(master: RegularDevelopSource): List<ManagedOriginal> = when (master) {
         is RegularHdrSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
         is RegularFocusSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
+        is RegularPanoramaSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
         else -> throw NativeWorkUnavailable()
     }
 

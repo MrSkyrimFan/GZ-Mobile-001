@@ -21,9 +21,6 @@ internal data class RegularPortablePhotoRecipe(
 ) {
     init {
         require(width in 1..65_535 && height in 1..65_535)
-        require(precisionFormat != RegularPrecisionFormat.PANORAMA_FLOAT) {
-            "A panorama needs a package that retains every input."
-        }
         require(history.undo.size <= HISTORY_LIMIT && history.redo.size <= HISTORY_LIMIT)
     }
 
