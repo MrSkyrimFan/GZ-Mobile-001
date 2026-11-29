@@ -989,7 +989,7 @@ class AndroidRegularCatalogRouteTest {
             lateinit var smart: RegularCatalog.Collection
             val blue = RegularCatalog.ColorLabel.BLUE
             val purple = RegularCatalog.ColorLabel.PURPLE
-            val picker = PickerResults(allowXmp = true)
+            val picker = PickerResults(expectedXmpName = "Pier.xmp")
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, picker)
@@ -1393,7 +1393,7 @@ class AndroidRegularCatalogRouteTest {
             }
             val original = requireNotNull(fixture.catalog().item(targetId))
             val untouched = requireNotNull(fixture.catalog().item(otherId))
-            val pickers = PickerResults(allowXmp = true)
+            val pickers = PickerResults(expectedXmpName = "Café & 山.xmp")
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, pickers)
@@ -1752,7 +1752,7 @@ class AndroidRegularCatalogRouteTest {
 
     private class PickerResults(
         private val allowCatalogBackup: Boolean = false,
-        private val allowXmp: Boolean = false
+        private val expectedXmpName: String? = null
     ) : ActivityResultRegistryOwner {
         @Volatile var pendingContract: Class<*>? = null
             private set
@@ -1771,7 +1771,7 @@ class AndroidRegularCatalogRouteTest {
                         when {
                             allowCatalogBackup && RegularCatalogBackupIo.MIME in types ->
                                 assertEquals(listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"), types)
-                            allowXmp -> assertEquals(listOf(RegularCatalogXmp.MIME, "application/xmp+xml",
+                            expectedXmpName != null -> assertEquals(listOf(RegularCatalogXmp.MIME, "application/xmp+xml",
                                 "application/xml", "text/xml", "application/octet-stream"), types)
                             else -> assertEquals(listOf("image/jpeg", "image/png"), types)
                         }
@@ -1783,8 +1783,7 @@ class AndroidRegularCatalogRouteTest {
                             assertEquals(RegularCatalogBackupIo.NAME, input)
                             assertEquals(RegularCatalogBackupIo.MIME, intent.type)
                         } else {
-                            check(allowXmp)
-                            assertEquals("Café & 山.xmp", input)
+                            assertEquals(requireNotNull(expectedXmpName), input)
                             assertEquals(RegularCatalogXmp.MIME, intent.type)
                         }
                     }
