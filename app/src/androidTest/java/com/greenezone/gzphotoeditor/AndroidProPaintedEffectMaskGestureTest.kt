@@ -215,6 +215,10 @@ class AndroidProPaintedEffectMaskGestureTest {
             val oldWire = ProStore.encode(ordered.document)
             assertEquals(15, JSONObject(oldWire).getInt("version"))
             assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+            fun selectEffect(id: String) {
+                rule.onNodeWithTag("pro-effects-order").performScrollTo().assertIsDisplayed()
+                tag("pro-effect-instance-$id")
+            }
             fun setRange() {
                 tag("pro-effects-brightness-open")
                 for ((control, value) in listOf("min" to 96f, "max" to 160f, "softness" to 32f)) {
@@ -227,8 +231,8 @@ class AndroidProPaintedEffectMaskGestureTest {
             setRange()
             val retainedApply = requireNotNull(rule.onNodeWithTag("pro-effects-brightness-apply")
                 .performScrollTo().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-            tag("pro-effect-instance-${first.id}")
-            tag("pro-effect-instance-${second.id}")
+            selectEffect(first.id)
+            selectEffect(second.id)
             rule.runOnIdle { retainedApply() }
             assertEquals(ordered.document, snapshot(work).document)
             assertEquals(ordered.session.history, snapshot(work).session.history)
@@ -252,7 +256,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             // 191 receives 8/255 and 95 receives 247/255. The other witnesses are full or zero.
             assertEquals(listOf(223, 187, 96, 128, 158, 63, 31).map(::gray), samples(output))
             openEffects()
-            tag("pro-effect-instance-${second.id}")
+            selectEffect(second.id)
             tag("pro-effects-move-up")
             rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.first()?.id == second.id }
             val reordered = snapshot(work)
@@ -340,7 +344,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             }
             assertArrayEquals(reRendered, exportPng(work, owned, chooseFormat = true))
             openEffects()
-            tag("pro-effect-instance-${second.id}")
+            selectEffect(second.id)
             val reopening = snapshot(work)
             tag("pro-effects-brightness-open")
             tag("pro-effects-brightness-clear")
