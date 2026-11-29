@@ -65,6 +65,7 @@ internal data class RegularCatalogPanelActions(
 
 internal object RegularCatalogPanelTags {
     const val PANEL = "regular-catalog-panel"
+    const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
     const val ADD_CURRENT = "regular-catalog-add-current"
@@ -139,7 +140,7 @@ internal fun RegularCatalogPanel(
             if (feedback != null) {
                 Text(feedback, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite })
+                        .testTag(RegularCatalogPanelTags.STATUS).semantics { liveRegion = LiveRegionMode.Polite })
             }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).testTag(RegularCatalogPanelTags.LIST),

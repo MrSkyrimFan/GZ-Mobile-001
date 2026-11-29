@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -427,8 +429,10 @@ class AndroidRegularCatalogRouteTest {
     @Test fun currentCatalogEditsCreateAnIndependentColdOpenableCopyAndRejectSourceSubstitution() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
-            val bytes = png(8, 32)
-            val otherBytes = png(8, 67)
+            val bytes = png(8, 32, stored = true)
+            val otherBytes = png(8, 67, stored = true)
+            assertEquals(bytes.size, otherBytes.size)
+            assertNotEquals(sha256(bytes), sha256(otherBytes))
             val source = fixture.createMedia(bytes)
             val other = fixture.createMedia(otherBytes)
             val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
@@ -462,14 +466,26 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(Tags.COPY_CURRENT_EDITS).assertDoesNotExist()
                 select(parentId)
                 panelAction(Tags.COPY_CURRENT_EDITS)
-                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Rejected substitution")
+                val rejectedName = compose.onNodeWithTag(Tags.NAME).performScrollTo()
+                rejectedName.performTextReplacement("Rejected substitution")
+                rejectedName.assertTextContains("Rejected substitution")
                 fixture.replace(source, otherBytes)
-                panelAction(Tags.SUBMIT_NAME)
-                awaitText("The catalog source has changed.")
+                val substituted = fixture.read(source)
+                assertArrayEquals("Provider did not expose the replacement bytes", otherBytes, substituted)
+                assertEquals(sha256(bytes), asset.sha256)
+                routePhase("current-copy:replacement-visible",
+                    "original=${asset.sha256},replacement=${sha256(substituted)},bytes=${substituted.size}")
+                val submit = compose.onNodeWithTag(Tags.SUBMIT_NAME).performScrollTo()
+                submit.assertIsDisplayed().assertIsEnabled().performClick()
+                routePhase("current-copy:submitted")
+                val outcome = awaitCurrentCopyOutcome(fixture)
                 assertEquals(listOf(parent, unrelated), fixture.catalog().query())
                 assertEquals(edited, fixture.native())
+                assertEquals("The catalog source has changed.", outcome)
+                compose.onNodeWithTag(Tags.NAME).assertDoesNotExist()
 
                 fixture.replace(source, bytes)
+                assertArrayEquals(bytes, fixture.read(source))
                 select(parentId)
                 panelAction(Tags.COPY_CURRENT_EDITS)
                 compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Current edit copy")
@@ -685,6 +701,29 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(substitute, fixture.read(unrelated))
             }
         }
+    }
+
+    private fun awaitCurrentCopyOutcome(fixture: Fixture): String {
+        var latest: String? = null
+        fun visible(tag: String): Boolean = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.waitUntil(15_000) {
+                latest = compose.onAllNodesWithTag(Tags.STATUS).fetchSemanticsNodes().singleOrNull()
+                    ?.config?.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
+                latest != null && latest != "Working…"
+            }
+        } catch (failure: ComposeTimeoutException) {
+            val draft = visible(Tags.NAME)
+            val button = visible(Tags.SUBMIT_NAME)
+            val root = fixture.native()
+            val revisions = fixture.catalog().query().map { it.id to it.head.id }
+            throw AssertionError("Current-edit copy did not settle. " +
+                "status=$latest, nameField=$draft, submit=$button, " +
+                "nativeOwner=${root?.ownerId}, nativeSource=${root?.sourceId}, catalogRevisions=$revisions", failure)
+        }
+        val result = checkNotNull(latest)
+        routePhase("current-copy:settled", result)
+        return result
     }
 
     private fun awaitRetry(fixture: Fixture, attempt: String) {
