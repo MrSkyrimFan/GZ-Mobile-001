@@ -142,6 +142,111 @@ class AndroidProLiquifyGestureTest {
         assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
+    @Test fun realRetexturePreviewsCancelsAndReopensWithAnEditablePaintedArea() =
+        withWork(sourcePixel = { TEXTURE_SOURCE }) { work, owned ->
+            val original = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val before = snapshot(work)
+            assertEquals(TEXTURE_SOURCE, canvasPixel(.5f, .5f))
+            rule.openProTool("Subject")
+            tag("pro-liquify-open")
+            waitText("Drag on the photo to push pixels. Each completed drag adds an Undo step.")
+            tag("pro-retexture-open")
+            dab(.5f, .5f)
+            waitText("Texture preview ready.")
+            rule.waitUntil(15_000) { canvasPixel(.5f, .5f) != TEXTURE_SOURCE }
+            assertEquals(before.document, snapshot(work).document)
+            tag("pro-retexture-compare")
+            waitText("Showing the layer before these texture edits.")
+            rule.waitUntil(15_000) { canvasPixel(.5f, .5f) == TEXTURE_SOURCE }
+            tag("pro-retexture-compare")
+            waitText("Texture preview ready.")
+            tag("pro-retexture-cancel")
+            rule.waitUntil(15_000) { canvasPixel(.5f, .5f) == TEXTURE_SOURCE }
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+
+            tag("pro-retexture-open")
+            drawStroke(.3f, .5f, .7f, .5f)
+            waitText("Texture preview ready.")
+            tag("pro-retexture-erase")
+            dab(.52f, .5f)
+            waitText("Texture preview ready.")
+            tag("pro-retexture-apply")
+            waitText("Texture applied.")
+            val edited = snapshot(work)
+            val material = requireNotNull(edited.record.material)
+            assertEquals(listOf(255, 0), material.coverage.strokes.map { it.target })
+            assertEquals(12, material.period)
+            assertEquals(45, material.relief)
+            assertTrue(edited.record.strokes.isEmpty())
+            assertEquals(before.layer.layerId, edited.record.layerId)
+            assertEquals(before.layer.nativePlacementId, edited.record.placementId)
+            assertEquals(before.layer.copy(liquify = edited.record), edited.layer)
+            assertEquals(before.session.history.undo.size + 1, edited.session.history.undo.size)
+            assertEquals(before.document, edited.session.history.undo.last().document)
+            assertEquals(before.session.sourceRevision, edited.session.sourceRevision)
+            assertEquals(before.session.contentRevision + 1, edited.session.contentRevision)
+
+            val after = exportPng(work, owned, chooseFormat = true)
+            // At (19,32) the weave lift is .25 * (.35 * .45). The original gray 96 lifts by 6.
+            assertEquals(Color.rgb(102, 102, 102), after[32 * EDGE + 19])
+            assertEquals(TEXTURE_SOURCE, after[32 * EDGE + 33])
+            assertEquals(TEXTURE_SOURCE, after[2 * EDGE + 19])
+            assertTrue(after.all { Color.alpha(it) == 255 })
+            assertArrayEquals(original, bytes(work.photo))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == before.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == edited.document }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(edited.document, saved.content.document)
+            val wire = ProStore.encode(saved.content.document)
+            assertEquals(34, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(wire.replaceFirst("\"version\":34", "\"version\":33")))
+            val disowned = JSONObject(wire)
+            disowned.getJSONArray("layers").getJSONObject(0).getJSONObject("liquify").put("placement", "wrong")
+            assertNull(ProStore.decode(disowned.toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(after, exportPng(work, owned, chooseFormat = true))
+            rule.openProTool("Subject")
+            tag("pro-liquify-open")
+            tag("pro-retexture-open")
+            tag("pro-retexture-clear")
+            waitText("Texture preview ready.")
+            rule.waitUntil(15_000) { canvasPixel(.305f, .5f) == TEXTURE_SOURCE }
+            tag("pro-retexture-cancel")
+            assertEquals(material, snapshot(work).record.material)
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    private fun dab(x: Float, y: Float) {
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            click(center + Offset((x - .5f) * edge, (y - .5f) * edge))
+        }
+    }
+
     private fun tag(id: String) =
         rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
@@ -215,7 +320,10 @@ class AndroidProLiquifyGestureTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(
+        sourcePixel: (Int) -> Int = { index -> if (index % EDGE < EDGE / 2) Color.RED else Color.BLUE },
+        test: (Work, MutableList<Uri>) -> Unit
+    ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-liquify-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -229,7 +337,7 @@ class AndroidProLiquifyGestureTest {
             val photo = media("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
-                    val pixels = IntArray(EDGE * EDGE) { index -> if (index % EDGE < EDGE / 2) Color.RED else Color.BLUE }
+                    val pixels = IntArray(EDGE * EDGE, sourcePixel)
                     bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {
@@ -310,6 +418,7 @@ class AndroidProLiquifyGestureTest {
 
     private companion object {
         const val EDGE = 64
+        val TEXTURE_SOURCE = Color.rgb(96, 96, 96)
         val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
     }
 }

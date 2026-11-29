@@ -7,12 +7,17 @@ internal object ProLiquifyCodec {
     const val FIELD = "liquify"
     private const val LEGACY_VERSION = 1
     private const val SHAPE_MODES_VERSION = 2
+    private const val MATERIAL_VERSION = 3
     private val keys = setOf("version", "layer", "placement", "source", "strokes")
     private val sourceKeys = setOf("width", "height", "sha256", "bytes")
     private val strokeKeys = setOf("id", "radiusBits", "strength", "points")
 
     fun encode(record: ProLiquifyRecord): JSONObject = JSONObject().apply {
-        put("version", if (record.usesShapeModes) SHAPE_MODES_VERSION else LEGACY_VERSION)
+        put("version", when {
+            record.material != null -> MATERIAL_VERSION
+            record.usesShapeModes -> SHAPE_MODES_VERSION
+            else -> LEGACY_VERSION
+        })
         put("layer", record.layerId)
         put("placement", record.placementId)
         put("source", JSONObject().apply {
@@ -27,7 +32,7 @@ internal object ProLiquifyCodec {
                     put("id", stroke.id)
                     put("radiusBits", stroke.radius.toRawBits())
                     put("strength", stroke.strength)
-                    if (record.usesShapeModes) put("mode", stroke.mode.name)
+                    if (record.usesShapeModes || record.material != null) put("mode", stroke.mode.name)
                     put("points", JSONArray().also { points ->
                         stroke.points.forEach { point ->
                             points.put(JSONArray().put(point.x.toRawBits()).put(point.y.toRawBits()))
@@ -36,11 +41,20 @@ internal object ProLiquifyCodec {
                 })
             }
         })
+        record.material?.let { put(ProMaterialRetextureCodec.FIELD, ProMaterialRetextureCodec.encode(it)) }
     }
 
-    fun decode(json: JSONObject, remainingPoints: Int): ProLiquifyRecord {
-        require(json.keys().asSequence().toSet() == keys)
-        val version = integer(json.get("version"), LEGACY_VERSION.toLong()..SHAPE_MODES_VERSION.toLong()).toInt()
+    fun decode(
+        json: JSONObject, remainingPoints: Int, allowMaterial: Boolean = false, remainingMaterialPoints: Int = 0
+    ): ProLiquifyRecord {
+        val version = integer(json.get("version"), LEGACY_VERSION.toLong()..MATERIAL_VERSION.toLong()).toInt()
+        val material = if (version == MATERIAL_VERSION) {
+            require(allowMaterial && json.keys().asSequence().toSet() == keys + ProMaterialRetextureCodec.FIELD)
+            ProMaterialRetextureCodec.decode(json.getJSONObject(ProMaterialRetextureCodec.FIELD), remainingMaterialPoints)
+        } else {
+            require(json.keys().asSequence().toSet() == keys)
+            null
+        }
         val source = json.getJSONObject("source")
         require(source.keys().asSequence().toSet() == sourceKeys)
         val sourceSize = ProPixelSize(
@@ -51,7 +65,8 @@ internal object ProLiquifyCodec {
         val sourceRef = ProMaskSourceRef(source.get("sha256") as String,
             integer(source.get("bytes"), 1L..ProMaskSource.MAX_BYTES), sourceSize)
         val raw = json.getJSONArray("strokes")
-        require(raw.length() in 1..ProLiquifyRecord.MAX_STROKES)
+        val minimumStrokes = if (material != null) 0 else 1
+        require(raw.length() in minimumStrokes..ProLiquifyRecord.MAX_STROKES)
         var pointsLeft = minOf(ProLiquifyRecord.MAX_POINTS, remainingPoints)
         var steps = 0
         val strokes = List(raw.length()) { index ->
@@ -79,7 +94,7 @@ internal object ProLiquifyCodec {
             }
         }
         if (version == SHAPE_MODES_VERSION) require(strokes.any { it.mode != ProLiquifyMode.PUSH })
-        return ProLiquifyRecord(json.get("layer") as String, json.get("placement") as String, sourceRef, strokes)
+        return ProLiquifyRecord(json.get("layer") as String, json.get("placement") as String, sourceRef, strokes, material)
     }
 
     private fun fraction(value: Any): Float {

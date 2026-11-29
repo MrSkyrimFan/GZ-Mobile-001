@@ -174,6 +174,20 @@ private data class ProLiquifyDraft(
 )
 
 private data class ProLiquifyApplication(val draft: ProLiquifyDraft, val record: ProLiquifyRecord)
+
+private data class ProRetextureEdit(
+    val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val material: ProMaterialRetexture,
+    val paints: Boolean = true, val radius: Float = .14f, val before: Boolean = false
+) {
+    val retainedMaterial get() = material.takeIf { it.coverage.strokes.isNotEmpty() }
+    val changed get() = retainedMaterial != owner.layer.liquify?.material
+}
+
+private data class ProRetextureGesture(
+    val edit: ProRetextureEdit, val width: Int, val height: Int, val points: List<ProMaskPoint>
+)
+
+private data class ProRetextureApplication(val edit: ProRetextureEdit, val draft: ProLayerEditDraft)
 private data class ProLiquifyProtectionPreview(
     val record: ProLiquifyRecord, val owner: ProLiquifyBinding, val bitmap: Bitmap
 )
@@ -336,7 +350,8 @@ internal data class ProWorkspaceSession(
     val sourceRevision: Long = 0,
     val layerPropertiesOpen: Boolean = false,
     val brushDynamicsEnabled: Boolean = false,
-    val brushSettings: ProBrushSettings = ProBrushSettings()
+    val brushSettings: ProBrushSettings = ProBrushSettings(),
+    val brushStylusTilt: Boolean = false
 )
 
 internal data class ProInlineSaveAcknowledgement(
@@ -477,6 +492,10 @@ internal fun ProWorkspaceScreenContent(
     var showLiquifyProtection by remember { mutableStateOf(true) }
     var liquifyProtectionPreview by remember { mutableStateOf<ProLiquifyProtectionPreview?>(null) }
     var liquifyMessage by remember { mutableStateOf<String?>(null) }
+    var retextureEdit by remember { mutableStateOf<ProRetextureEdit?>(null) }
+    var retextureGesture by remember { mutableStateOf<ProRetextureGesture?>(null) }
+    var retextureApplying by remember { mutableStateOf<ProRetextureApplication?>(null) }
+    var retextureMessage by remember { mutableStateOf<String?>(null) }
     var subjectView by remember { mutableStateOf(ProSubjectPreview.BEFORE) }
     var subjectMessage by remember { mutableStateOf<String?>(null) }
     var subjectTask by remember { mutableStateOf<Any?>(null) }
@@ -540,6 +559,7 @@ internal fun ProWorkspaceScreenContent(
     var brushOpacity by remember { mutableFloatStateOf(session.brushOpacity) }
     var brushDynamicsEnabled by remember { mutableStateOf(session.brushDynamicsEnabled) }
     var brushSettings by remember { mutableStateOf(session.brushSettings) }
+    var brushStylusTilt by remember { mutableStateOf(session.brushStylusTilt) }
     var eraserMode by remember { mutableStateOf(session.eraserMode) }
     var selectionKind by remember { mutableStateOf(session.selectionKind) }
     var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
@@ -673,7 +693,17 @@ internal fun ProWorkspaceScreenContent(
         return draft.hints.isNotEmpty() && draft != active?.paintedMask?.subject?.guidance
     }
 
+    fun closeRetexture() {
+        val owner = retextureEdit?.owner
+        if (owner != null && layerEditDraft?.owner === owner) layerEditDraft = null
+        retextureEdit = null
+        retextureGesture = null
+        retextureApplying = null
+        retextureMessage = null
+    }
+
     fun closeLiquify() {
+        closeRetexture()
         showLiquify = false
         liquifyOpening = null
         liquifyBinding = null
@@ -1747,6 +1777,7 @@ internal fun ProWorkspaceScreenContent(
         layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
         brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
         brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
+        brushStylusTilt = brushStylusTilt,
         eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
         retouchRadius = retouchRadius, retouchStrength = retouchStrength,
         saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
@@ -1771,7 +1802,8 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
-            liquifyStroke != null || liquifyApplying != null || layerEditDraft != null ||
+            liquifyStroke != null || liquifyApplying != null || retextureGesture != null ||
+            layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         closeAdvancedTransform()
@@ -1782,12 +1814,13 @@ internal fun ProWorkspaceScreenContent(
         effectMaskStroke = null
         liquifyStroke = null
         liquifyApplying = null
+        retextureGesture = null
         subjectStroke = null
         cancelSubjectTask()
         groupOpacityEdit = null
         groupDensityEdit = null
         groupMaskStroke = null
-        layerEditDraft = null
+        if (layerEditDraft?.owner !== retextureEdit?.owner) layerEditDraft = null
         maskStroke = null
         dragStart = null
         activeStroke = null
@@ -2182,6 +2215,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun hasUnresolvedToolDraft(): Boolean {
+        if (retextureEdit?.changed == true || retextureApplying != null) {
+            notice = "Apply or cancel the current texture edits first."
+            return true
+        }
         if (arrangementRequest != null) {
             notice = "Wait for the selected items to finish arranging."
             return true
@@ -2418,6 +2455,7 @@ internal fun ProWorkspaceScreenContent(
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
+            retextureEdit != null -> closeRetexture()
             showLiquify -> closeLiquify()
             subjectBackgroundRequest != null -> subjectBackgroundRequest = null
             subjectBackgroundLayerId != null -> subjectBackgroundLayerId = null
@@ -2538,6 +2576,7 @@ internal fun ProWorkspaceScreenContent(
                 brushOpacity = defaults.brushOpacity
                 brushDynamicsEnabled = defaults.brushDynamicsEnabled
                 brushSettings = defaults.brushSettings
+                brushStylusTilt = defaults.brushStylusTilt
                 eraserMode = defaults.eraserMode
                 retouchRadius = defaults.retouchRadius
                 retouchStrength = defaults.retouchStrength
@@ -3821,8 +3860,140 @@ internal fun ProWorkspaceScreenContent(
 
     val visibleLiquifyOwner = currentLiquifyBinding(active)
     val activeProtection = active?.liquify?.takeIf {
-        visibleLiquifyOwner != null && showLiquifyProtection && it.hasProtection
+        visibleLiquifyOwner != null && retextureEdit == null && showLiquifyProtection && it.hasProtection
     }
+    fun ownsRetexture(edit: ProRetextureEdit): Boolean = retextureEdit === edit &&
+        currentLiquifyBinding(edit.owner.layer) === edit.binding && ownsLayerEdit(edit.owner)
+
+    val renderedRetexture = retextureEdit?.takeIf(::ownsRetexture)
+    val readyRetexture = renderedRetexture?.let { material ->
+        layerEditDraft?.takeIf { it.owner === material.owner && layerEditFrame?.draft === it }
+    }
+
+    LaunchedEffect(retextureEdit, renderedRetexture) {
+        if (retextureEdit != null && renderedRetexture == null) closeRetexture()
+    }
+
+    fun openRetexture(layer: ProLayer) {
+        if (!ownsDocumentDeck() || retextureEdit != null || liquifyStroke != null) return
+        val owner = layerEditOwner(layer) ?: return
+        val binding = currentLiquifyBinding(layer) ?: return
+        retextureEdit = ProRetextureEdit(owner, binding, layer.liquify?.material ?: ProMaterialRetexture())
+    }
+
+    fun stageRetexture(edit: ProRetextureEdit, next: ProRetextureEdit) {
+        if (!ownsRetexture(edit) || retextureApplying != null || next == edit) return
+        retextureEdit = next
+        retextureMessage = null
+        if (next.before || !next.changed) {
+            layerEditDraft = null
+            return
+        }
+        val deformation = edit.owner.layer.liquify?.strokes.orEmpty()
+        val material = next.retainedMaterial
+        val record = if (deformation.isNotEmpty() || material != null) {
+            ProLiquifyRecord(edit.binding.layerId, edit.binding.placementId, edit.binding.source, deformation, material)
+        } else null
+        layerEditDraft = ProLayerEditDraft(edit.owner, edit.owner.layer.copy(liquify = record))
+    }
+
+    fun beginRetexture(point: BrushPoint, width: Int, height: Int): Boolean {
+        val edit = retextureEdit?.takeIf(::ownsRetexture) ?: return false
+        if (edit.before || retextureApplying != null || retextureGesture != null) return false
+        if (!edit.paints && edit.material.coverage.strokes.isEmpty()) {
+            retextureMessage = "Paint an area before using the texture eraser."
+            return false
+        }
+        if (edit.material.coverage.strokes.size >= ProMaterialRetexture.MAX_STROKES) {
+            retextureMessage = "This layer has reached its texture brush limit. Clear the area or apply this draft."
+            return false
+        }
+        val pointOnLayer = ProMath.canvasToImageNormalized(edit.owner.layer, width, height, point) ?: return false
+        retextureMessage = null
+        retextureGesture = ProRetextureGesture(edit, width, height, listOf(ProMaskPoint(pointOnLayer.x, pointOnLayer.y)))
+        return true
+    }
+
+    fun extendRetexture(point: BrushPoint) {
+        val gesture = retextureGesture ?: return
+        if (!ownsRetexture(gesture.edit)) {
+            retextureGesture = null
+            return
+        }
+        val hit = ProMath.canvasToImageNormalized(gesture.edit.owner.layer, gesture.width, gesture.height, point)
+        if (hit == null) {
+            retextureGesture = null
+            retextureMessage = "Keep the texture brush inside the selected photo."
+            return
+        }
+        val sample = ProMaskPoint(hit.x, hit.y)
+        if (sample == gesture.points.last()) return
+        if (gesture.points.size >= ProMaterialRetexture.MAX_STROKE_POINTS) {
+            retextureGesture = null
+            retextureMessage = "Use a shorter texture stroke."
+            return
+        }
+        retextureGesture = gesture.copy(points = gesture.points + sample)
+    }
+
+    fun finishRetexture(cancel: Boolean) {
+        val gesture = retextureGesture ?: return
+        retextureGesture = null
+        val edit = gesture.edit
+        if (cancel || !ownsRetexture(edit)) return
+        val count = edit.material.pointCount + gesture.points.size
+        val prior = edit.owner.layer.liquify?.material?.pointCount ?: 0
+        val other = ProLiquifyRecord.materialPointCount(edit.owner.document) - prior
+        if (count > ProMaterialRetexture.MAX_POINTS || other + count > ProMaterialRetexture.MAX_DOCUMENT_POINTS) {
+            retextureMessage = "Texture brush points reached the project limit. Clear an area to continue."
+            return
+        }
+        stageRetexture(edit, edit.copy(material = edit.material.addStroke(gesture.points, edit.radius, edit.paints)))
+    }
+
+    fun onRetextureAction(edit: ProRetextureEdit, action: ProRetextureAction) {
+        if (!ownsDocumentDeck() || !ownsRetexture(edit) || retextureApplying != null) return
+        when (action) {
+            ProRetextureAction.CANCEL -> closeRetexture()
+            ProRetextureAction.COMPARE -> stageRetexture(edit, edit.copy(before = !edit.before))
+            ProRetextureAction.CLEAR -> stageRetexture(edit, edit.copy(before = false,
+                material = edit.material.copy(coverage = ProMaskCoverage())))
+            ProRetextureAction.APPLY -> {
+                val ready = layerEditDraft?.takeIf { it.owner === edit.owner && layerEditFrame?.draft === it }
+                if (!edit.before && ready != null) retextureApplying = ProRetextureApplication(edit, ready)
+            }
+        }
+    }
+
+    LaunchedEffect(retextureApplying) {
+        val application = retextureApplying ?: return@LaunchedEffect
+        val edit = application.edit
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                ProMaskSource.snapshot(context, Uri.parse(edit.owner.layer.uri), edit.binding.source) {
+                    job.ensureActive()
+                }.use { job.ensureActive() }
+            }
+            if (retextureApplying === application && layerEditDraft === application.draft && ownsRetexture(edit)) {
+                val captured = layerEditFrame?.takeIf { it.draft === application.draft }
+                if (commit(withEditedLayer(edit.owner, application.draft.layer))) {
+                    captured?.let { preview = it.bitmap }
+                    closeRetexture()
+                    notice = "Texture applied."
+                } else retextureMessage = "This texture could not be applied to the current work."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (retextureApplying === application && ownsRetexture(edit)) {
+                retextureMessage = "Could not verify the original photo. The texture draft is still open."
+            }
+        } finally {
+            if (retextureApplying === application) retextureApplying = null
+        }
+    }
+
     LaunchedEffect(activeProtection, visibleLiquifyOwner) {
         liquifyProtectionPreview = null
         val record = activeProtection ?: return@LaunchedEffect
@@ -3950,7 +4121,7 @@ internal fun ProWorkspaceScreenContent(
         }
         val record = try {
             ProLiquifyRecord(draft.binding.layerId, draft.binding.placementId, draft.binding.source,
-                owner.layer.liquify?.strokes.orEmpty() + stroke)
+                owner.layer.liquify?.strokes.orEmpty() + stroke, owner.layer.liquify?.material)
         } catch (_: IllegalArgumentException) {
             liquifyMessage = if (mode == ProLiquifyMode.PUSH) "This push exceeds the warp limit. Try a shorter drag or a wider brush."
                 else "This Liquify stroke exceeds the limit. Try a shorter stroke or a wider brush."
@@ -3997,9 +4168,13 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun clearLiquify(layer: ProLayer) {
-        if (!ownsDocumentDeck() || currentLiquifyBinding(layer) == null || layer.liquify == null) return
+        if (!ownsDocumentDeck() || currentLiquifyBinding(layer) == null) return
+        val record = layer.liquify?.takeIf { it.strokes.isNotEmpty() } ?: return
         val owner = layerEditOwner(layer) ?: return
-        if (commit(withEditedLayer(owner, layer.copy(liquify = null)))) notice = "Liquify strokes cleared."
+        val kept = record.material?.let {
+            ProLiquifyRecord(record.layerId, record.placementId, record.source, emptyList(), it)
+        }
+        if (commit(withEditedLayer(owner, layer.copy(liquify = kept)))) notice = "Liquify strokes cleared."
     }
 
     fun startSubjectStroke(point: BrushPoint, width: Int, height: Int): Boolean {
@@ -4330,7 +4505,7 @@ internal fun ProWorkspaceScreenContent(
             }
         } finally { renderer.close() }
     }
-    fun createBrushDraft(point: BrushPoint, pressure: Float): ProBrushDraft? {
+    fun createBrushDraft(point: BrushPoint, input: ProBrushInput): ProBrushDraft? {
         val layer = active ?: return null
         if (layer.kind != ProLayerKind.DRAWING || !layer.visible || layer.opacity <= 0f ||
             !canEditLayer(selected)) return null
@@ -4346,7 +4521,9 @@ internal fun ProWorkspaceScreenContent(
                 notice = "This project reached the brush dynamics limit. Undo a stroke or use the standard brush."
                 return null
             }
-            ProBrushDynamics(brushSettings, listOf(ProBrushDynamics.pressureByte(brushSettings, pressure)))
+            ProBrushDynamics(brushSettings,
+                listOf(ProBrushDynamics.pressureByte(brushSettings, input.pressure)),
+                if (input.tilt == ProStylusTilt.NEUTRAL) emptyList() else listOf(input.tilt))
         } else null
         nextBrushId += 1
         return ProBrushDraft(nextBrushId, selected,
@@ -4415,7 +4592,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    val available = canEditDocument()
+    val available = canEditDocument() && retextureApplying == null
     val hasUnsavedWork = linkedDraftDirty || workspaceSnapshot().isDirty(document)
     val hasWork = documentEstablished || resetDocument != null || document != ProDocument() ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
@@ -4577,7 +4754,7 @@ internal fun ProWorkspaceScreenContent(
                                             } else notice = "This image already has 80 retouch marks."
                                         }
                                     },
-                                    dragStart = start@{ point, pressure ->
+                                    dragStart = start@{ point, input ->
                                         if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                             beginEffectMaskStroke(active, point, canvasW, canvasH)
                                             return@start
@@ -4591,7 +4768,8 @@ internal fun ProWorkspaceScreenContent(
                                             return@start
                                         }
                                         if (section == ProSection.SUBJECT) {
-                                            if (showLiquify) beginLiquify(active, point, canvasW, canvasH)
+                                            if (retextureEdit != null) beginRetexture(point, canvasW, canvasH)
+                                            else if (showLiquify) beginLiquify(active, point, canvasW, canvasH)
                                             else startSubjectStroke(point, canvasW, canvasH)
                                             return@start
                                         }
@@ -4606,7 +4784,7 @@ internal fun ProWorkspaceScreenContent(
                                         dragStart = historyEntry(latestDocument)
                                         if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                             active.visible && active.opacity > 0f) {
-                                            activeStroke = createBrushDraft(point, pressure)
+                                            activeStroke = createBrushDraft(point, input)
                                         }
                                         if (section == ProSection.SELECT && active?.visible == true && active.opacity > 0f &&
                                             (if (compoundSelection == null) {
@@ -4619,7 +4797,7 @@ internal fun ProWorkspaceScreenContent(
                                             else ProToolMath.rectangle(point, point, selectionKind)
                                         }
                                     },
-                                    drag = drag@{ start, point, pressure ->
+                                    drag = drag@{ start, point, input ->
                                         if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                             extendEffectMaskStroke(point)
                                             return@drag
@@ -4633,7 +4811,8 @@ internal fun ProWorkspaceScreenContent(
                                             return@drag
                                         }
                                         if (section == ProSection.SUBJECT) {
-                                            if (showLiquify) extendLiquify(point) else extendSubjectStroke(point)
+                                            if (retextureEdit != null) extendRetexture(point)
+                                            else if (showLiquify) extendLiquify(point) else extendSubjectStroke(point)
                                             return@drag
                                         }
                                         if (section == ProSection.MASK) {
@@ -4649,7 +4828,7 @@ internal fun ProWorkspaceScreenContent(
                                                     val dynamics = draft.dynamics
                                                     if (dynamics != null) {
                                                         val (nextStroke, nextDynamics) = ProStrokeSampling.appendStyled(
-                                                            stroke, dynamics, point, pressure, before.canvasAspectRatio)
+                                                            stroke, dynamics, point, input.pressure, before.canvasAspectRatio, input.tilt)
                                                         activeStroke = draft.copy(stroke = nextStroke, dynamics = nextDynamics)
                                                     } else if (stroke.points.last() != point) {
                                                         val points = ProStrokeSampling.append(stroke.points, point, before.canvasAspectRatio)
@@ -4681,7 +4860,8 @@ internal fun ProWorkspaceScreenContent(
                                             return@end
                                         }
                                         if (section == ProSection.SUBJECT) {
-                                            if (showLiquify) finishLiquify(cancel) else finishSubjectStroke(cancel)
+                                            if (retextureEdit != null) finishRetexture(cancel)
+                                            else if (showLiquify) finishLiquify(cancel) else finishSubjectStroke(cancel)
                                             return@end
                                         }
                                         if (section == ProSection.MASK) {
@@ -4717,10 +4897,10 @@ internal fun ProWorkspaceScreenContent(
                                     changeView = { viewport = it },
                                     beginObject = if (composedCubicEditing == null && advancedTransformOwner == null)
                                         ::beginObjectEdit else null,
-                                    tapTool = { point, pressure ->
+                                    tapTool = { point, input ->
                                         if (section == ProSection.PAINT && brushDynamicsEnabled &&
                                             active?.kind == ProLayerKind.DRAWING) {
-                                            createBrushDraft(point, pressure)?.let { draft ->
+                                            createBrushDraft(point, input)?.let { draft ->
                                                 changeLayer { it.withBrushStroke(draft.stroke, draft.dynamics) }
                                             }
                                             true
@@ -4743,7 +4923,10 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                             true
                                         } else if (section == ProSection.SUBJECT) {
-                                            if (showLiquify) {
+                                            if (retextureEdit != null) {
+                                                if (beginRetexture(point, canvasW, canvasH)) finishRetexture(cancel = false)
+                                                true
+                                            } else if (showLiquify) {
                                                 if (liquifyBrush.mode.usesSinglePoint && beginLiquify(active, point, canvasW, canvasH)) {
                                                     finishLiquify(cancel = false)
                                                 }
@@ -4764,10 +4947,11 @@ internal fun ProWorkspaceScreenContent(
                                 toolGestureOwner = if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                                     Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
                                 } else if (section == ProSection.SUBJECT && showLiquify) {
-                                    liquifyBinding ?: liquifyOpening
+                                    renderedRetexture?.owner ?: liquifyBinding ?: liquifyOpening
                                 } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
                                     selectionGestureOwner ?: visibleSubjectFrame,
                                 cubicEditing = composedCubicEditing,
+                                captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
                                 liquifyProtection = liquifyProtectionPreview?.takeIf {
                                     it.record == activeProtection && it.owner === visibleLiquifyOwner
                                 }?.bitmap,
@@ -5279,8 +5463,21 @@ internal fun ProWorkspaceScreenContent(
                                             )) }
                                         }
                                         if (vector != null) {
+                                            val strokeOwner = remember(document, ownerId, saveTarget.workId,
+                                                composedContentRevision, session.contentRevision, vector.layerId, vector.id) { Any() }
                                             ProCubicPathPanel(active, panelLayer?.cubicPath ?: vector, composedCubicEditing,
                                                 enabled = available && active.visible && active.opacity > 0f,
+                                                strokeOwner = strokeOwner,
+                                                onBeginStroke = {
+                                                    if (!ownsDocumentDeck() || active.cubicPath !== vector) false else {
+                                                        cancelGesture()
+                                                        cubicEditing = null
+                                                        true
+                                                    }
+                                                },
+                                                onStroke = { stroke ->
+                                                    updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                                },
                                                 onEditing = { next ->
                                                     if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
                                                         cancelGesture()
@@ -5373,7 +5570,8 @@ internal fun ProWorkspaceScreenContent(
                                                 onFinished = {}, valueSuffix = "%")
                                             if (brushDynamicsEnabled) {
                                                 ProBrushDynamicsDeck(brushSettings, brushSize, brushOpacity, brushColor, eraserMode,
-                                                    ProMath.intendedCanvasSize(document), available) { brushSettings = it }
+                                                    ProMath.intendedCanvasSize(document), available, brushStylusTilt,
+                                                    onStylusTilt = { brushStylusTilt = it }) { brushSettings = it }
                                             }
                                             Row(Modifier.horizontalScroll(rememberScrollState())
                                                 .padding(horizontal = 9.dp)) {
@@ -5735,6 +5933,33 @@ internal fun ProWorkspaceScreenContent(
                                                 changed = edgeEdit.settings != edgeEdit.owner.layer.paintedMask?.subject?.defringe,
                                                 enabled = available && subjectTask == null,
                                                 onEvent = { onSubjectDefringeEvent(edgeEdit, it) })
+                                        } else if (renderedRetexture != null) {
+                                            ProRetexturePanel(active.name, renderedRetexture.material, renderedRetexture.radius,
+                                                renderedRetexture.paints, renderedRetexture.before, renderedRetexture.changed,
+                                                previewReady = readyRetexture != null,
+                                                working = retextureApplying != null,
+                                                editable = available && retextureGesture == null,
+                                                message = retextureMessage,
+                                                onAction = { onRetextureAction(renderedRetexture, it) },
+                                                onBrush = { paints, radius ->
+                                                    if (ownsDocumentDeck() && ownsRetexture(renderedRetexture) &&
+                                                        retextureGesture == null && retextureApplying == null) {
+                                                        retextureEdit = renderedRetexture.copy(paints = paints, radius = radius)
+                                                        retextureMessage = null
+                                                    }
+                                                },
+                                                onMaterial = { setting, value ->
+                                                    val latest = retextureEdit?.takeIf {
+                                                        it.owner === renderedRetexture.owner && !it.before && ownsRetexture(it)
+                                                    }
+                                                    if (latest != null && ownsDocumentDeck() && retextureGesture == null) {
+                                                        val material = when (setting) {
+                                                            ProRetextureSetting.SCALE -> latest.material.copy(period = value)
+                                                            ProRetextureSetting.RELIEF -> latest.material.copy(relief = value)
+                                                        }
+                                                        stageRetexture(latest, latest.copy(material = material))
+                                                    }
+                                                })
                                         } else if (showLiquify) {
                                             ProLiquifyPanel(
                                                 layerName = active.name,
@@ -5758,6 +5983,7 @@ internal fun ProWorkspaceScreenContent(
                                                     }
                                                 },
                                                 onClear = { clearLiquify(active) },
+                                                onRetexture = { openRetexture(active) },
                                                 onClose = { if (ownsDocumentDeck()) closeLiquify() }
                                             )
                                         } else {

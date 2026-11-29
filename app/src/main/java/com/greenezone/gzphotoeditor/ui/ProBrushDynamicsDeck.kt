@@ -33,6 +33,8 @@ internal fun ProBrushDynamicsDeck(
     eraser: Boolean,
     canvas: ProPixelSize,
     editable: Boolean,
+    stylusTilt: Boolean,
+    onStylusTilt: (Boolean) -> Unit,
     onSettings: (ProBrushSettings) -> Unit
 ) {
     val defaults = ProBrushSettings()
@@ -42,6 +44,13 @@ internal fun ProBrushDynamicsDeck(
     DockChip("Stylus pressure", settings.pressure) { onSettings(settings.copy(pressure = !settings.pressure)) }
     if (settings.pressure) {
         Text("Finger input uses full pressure.", color = EditorMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 13.dp))
+    }
+    FilterChip(selected = stylusTilt, enabled = editable, onClick = { onStylusTilt(!stylusTilt) },
+        label = { Text("Stylus tilt") },
+        modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("pro-brush-stylus-tilt"))
+    if (stylusTilt) {
+        Text("A supported pen shapes the dab. Finger strokes stay round.", color = EditorMuted, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 13.dp))
     }
     SingleAdjustment("Flow", settings.flow * 100, 5f, 100f, true,
