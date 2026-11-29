@@ -22,6 +22,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -47,6 +48,7 @@ class AndroidRegularFrameRouteTest {
         val name = "Editable frame fixture"
         RegularDngWorkspace(target).use { fixture ->
             val uri = fixture.png("regular-frame", original)
+            lateinit var savedState: NativeRegularState
             fixture.withEditor(compose) { editor ->
                 editor.openOrdinary(uri)
                 val plain = editor.awaitRegular { it.uri == uri }
@@ -65,13 +67,23 @@ class AndroidRegularFrameRouteTest {
                 editor.redo()
                 editor.awaitRegular { it.ownerId == plain.ownerId && it.document == edited.document }
                 editor.saveProject(name)
-                assertEquals(edited.document, requireNotNull(ProjectStore.loadNamed(fixture.storage, name)).content.document)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(edited.document, project.content.document)
+                savedState = editor.awaitRegular {
+                    it.ownerId == plain.ownerId && it.uri == uri && it.savedRef == project.project &&
+                        it.document == edited.document && it.clean == edited.document
+                }
             }
             fixture.withEditor(compose) { editor ->
-                val current = editor.awaitRegular { it.uri == uri && it.savedRef != null && it.document.creative.frame == custom }
+                val current = editor.awaitRegular {
+                    it.ownerId == savedState.ownerId && it.uri == uri && it.savedRef == savedState.savedRef &&
+                        it.document == savedState.document && it.clean == savedState.clean
+                }
                 editor.openProject(name)
-                val reopened = editor.awaitRegular { it.ownerId != current.ownerId &&
-                    it.uri == uri && it.document.creative.frame == custom }
+                val reopened = editor.awaitRegular {
+                    it.ownerId != current.ownerId && it.uri == uri && it.savedRef == savedState.savedRef &&
+                        it.document == savedState.document && it.clean == savedState.clean
+                }
                 selectFrames()
                 compose.onNodeWithTag("regular-frame-controls")
                     .performScrollToNode(hasText("Remove frame", substring = false))

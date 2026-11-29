@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextDirection
@@ -46,6 +47,7 @@ class AndroidRegularTextParagraphRouteTest {
 
         RegularDngWorkspace(target).use { fixture ->
             val input = fixture.png("editable-paragraph", original)
+            lateinit var savedState: NativeRegularState
             fixture.withEditor(compose) { editor ->
                 editor.openOrdinary(input)
                 val entry = editor.awaitRegular { it.uri == input }
@@ -81,14 +83,23 @@ class AndroidRegularTextParagraphRouteTest {
                 editor.redo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == styled.document }
                 editor.saveProject(PROJECT)
-                assertEquals(styled.document, requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT)).content.document)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                assertEquals(styled.document, project.content.document)
+                savedState = editor.awaitRegular {
+                    it.ownerId == entry.ownerId && it.uri == input && it.savedRef == project.project &&
+                        it.document == styled.document && it.clean == styled.document
+                }
             }
             fixture.withEditor(compose) { editor ->
-                val restored = editor.awaitRegular { it.uri == input && it.savedRef != null &&
-                    it.document.creative.text.singleOrNull()?.paragraph == paragraph }
+                val restored = editor.awaitRegular {
+                    it.ownerId == savedState.ownerId && it.uri == input && it.savedRef == savedState.savedRef &&
+                        it.document == savedState.document && it.clean == savedState.clean
+                }
                 editor.openProject(PROJECT)
-                val reopened = editor.awaitRegular { it.ownerId != restored.ownerId && it.uri == input &&
-                    it.document.creative.text.singleOrNull()?.paragraph == paragraph }
+                val reopened = editor.awaitRegular {
+                    it.ownerId != restored.ownerId && it.uri == input && it.savedRef == savedState.savedRef &&
+                        it.document == savedState.document && it.clean == savedState.clean
+                }
                 val text = reopened.document.creative.text.single()
                 assertEquals(CAPTION, text.content)
                 assertEquals(TextAlignment.LEFT, text.align)

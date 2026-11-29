@@ -345,6 +345,7 @@ class AndroidRegularPrecisionRouteTest {
             val digest = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 5, 5)
             val recipe = EditDocument(precisionPerspective = RegularPerspectiveEdits(1f))
             val name = "Vertical perspective grid"
+            lateinit var savedState: NativeRegularState
             withPerspectiveEditor(fixture) { pickers ->
                 openPhoto("Open 16-bit PNG…", pickers, source)
                 val entry = awaitRegular(fixture.store) { it.uri == source && it.precision == digest }
@@ -366,17 +367,26 @@ class AndroidRegularPrecisionRouteTest {
                 compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
                 tap("Save")
                 waitText("Project saved on your phone")
-                assertEquals(recipe, requireNotNull(ProjectStore.loadNamed(fixture.storage, name)).content.document)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(recipe, project.content.document)
+                savedState = awaitRegular(fixture.store) {
+                    it.ownerId == entry.ownerId && it.uri == source && it.savedRef == project.project &&
+                        it.precision == digest && it.document == recipe && it.clean == recipe
+                }
             }
             withPerspectiveEditor(fixture) { pickers ->
-                val restored = awaitRegular(fixture.store) { it.uri == source && it.savedRef != null && it.document == recipe }
+                val restored = awaitRegular(fixture.store) {
+                    it.ownerId == savedState.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
+                        it.precision == digest && it.document == recipe && it.clean == recipe
+                }
                 tap("Options")
                 tap("Open project…")
                 compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
                 tap("Open project")
-                val reopened = awaitRegular(fixture.store) { it.ownerId != restored.ownerId && it.uri == source &&
-                    it.document == recipe && it.precision == digest }
-                assertEquals(restored.savedRef, reopened.savedRef)
+                awaitRegular(fixture.store) {
+                    it.ownerId != restored.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
+                        it.precision == digest && it.document == recipe && it.clean == recipe
+                }
 
                 tap("Options")
                 tap("Export image…")
