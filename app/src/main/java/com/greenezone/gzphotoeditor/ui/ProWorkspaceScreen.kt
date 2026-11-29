@@ -2433,8 +2433,14 @@ internal fun ProWorkspaceScreenContent(
                 val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
                 update(dialog.copy(selection = entry.id, error = null, preflight = action?.let {
-                    ProEffectActions.preflight(target.document, target.ids, it)
+                    ProEffectActions.preflight(target.document, target.ids, it, dialog.mode)
                 }))
+            }
+            is ProEffectActionEvent.SetMode -> {
+                val entry = dialog.selected as? ProActionLibraryEntry.Available ?: return
+                if (event.mode == dialog.mode) return
+                update(dialog.copy(mode = event.mode, error = null,
+                    preflight = ProEffectActions.preflight(target.document, target.ids, entry.action, event.mode)))
             }
             ProEffectActionEvent.StartSave -> if (dialog.capture is ProActionCapture.Ready &&
                 dialog.entries.size < ProActionLibrary.MAX_ACTIONS) {
@@ -2451,7 +2457,7 @@ internal fun ProWorkspaceScreenContent(
                     val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
                         .sortedBy { ProEffectAction.nameKey(it.name) }
                     dialog.copy(entries = entries, selection = action.id, requestedName = null, error = null,
-                        preflight = ProEffectActions.preflight(target.document, target.ids, action))
+                        preflight = ProEffectActions.preflight(target.document, target.ids, action, dialog.mode))
                 }
             }
             ProEffectActionEvent.StartRemove -> if (dialog.selected is ProActionLibraryEntry.Available) {
@@ -2466,8 +2472,10 @@ internal fun ProWorkspaceScreenContent(
                         confirmRemove = false, preflight = null, error = null)
                 }
             }
-            ProEffectActionEvent.Apply -> {
-                val plan = (dialog.preflight as? ProActionPreflight.Ready)?.plan ?: return
+            is ProEffectActionEvent.Apply -> {
+                val plan = event.plan
+                if (dialog.busy || dialog.requestedName != null || dialog.confirmRemove ||
+                    (dialog.preflight as? ProActionPreflight.Ready)?.plan !== plan) return
                 when (val result = ProEffectActions.apply(plan, latestDocument)) {
                     ProActionApplication.Unchanged -> Unit
                     is ProActionApplication.Declined -> update(dialog.copy(error = result.message))

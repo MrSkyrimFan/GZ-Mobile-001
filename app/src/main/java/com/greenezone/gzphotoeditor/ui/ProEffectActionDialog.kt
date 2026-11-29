@@ -2,11 +2,14 @@ package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +25,8 @@ import com.greenezone.gzphotoeditor.editor.ProActionLibrary
 import com.greenezone.gzphotoeditor.editor.ProActionLibraryEntry
 import com.greenezone.gzphotoeditor.editor.ProActionPreflight
 import com.greenezone.gzphotoeditor.editor.ProEffectAction
+import com.greenezone.gzphotoeditor.editor.ProEffectActionMode
+import com.greenezone.gzphotoeditor.editor.ProEffectActionPlan
 
 internal data class ProEffectActionDialogModel(
     val entries: List<ProActionLibraryEntry> = emptyList(),
@@ -32,19 +37,21 @@ internal data class ProEffectActionDialogModel(
     val requestedName: String? = null,
     val confirmRemove: Boolean = false,
     val busy: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val mode: ProEffectActionMode = ProEffectActionMode.REPLACE
 ) {
     val selected: ProActionLibraryEntry? get() = entries.firstOrNull { it.id == selection }
 }
 
 internal sealed interface ProEffectActionEvent {
     data class Select(val id: String) : ProEffectActionEvent
+    data class SetMode(val mode: ProEffectActionMode) : ProEffectActionEvent
     data class SetName(val name: String) : ProEffectActionEvent
     data object StartSave : ProEffectActionEvent
     data object Save : ProEffectActionEvent
     data object StartRemove : ProEffectActionEvent
     data object Remove : ProEffectActionEvent
-    data object Apply : ProEffectActionEvent
+    data class Apply(val plan: ProEffectActionPlan) : ProEffectActionEvent
     data object Back : ProEffectActionEvent
 }
 
@@ -107,19 +114,7 @@ internal fun ProEffectActionDialog(
                                 Text(selection.action.pattern.effects.joinToString(" → ") { effect ->
                                     effect.kind.label + if (effect.enabled) "" else " (off)"
                                 })
-                                when (val preflight = model.preflight) {
-                                    is ProActionPreflight.Declined -> Text(preflight.message)
-                                    is ProActionPreflight.Ready -> {
-                                        if (preflight.plan.changedCount == 0) Text("These layers already use these ordered effects.")
-                                        else {
-                                            Text("Replace ordered effects on ${preflight.plan.changedCount} of ${preflight.plan.targets.size} selected layers.")
-                                            for (target in preflight.plan.targets.filter { it.changes }) {
-                                                Text("${target.name} · ${target.existingCount} → ${selection.action.pattern.effects.size} effects")
-                                            }
-                                        }
-                                    }
-                                    null -> Unit
-                                }
+                                ProEffectActionReview(model, onEvent)
                                 TextButton(
                                     onClick = { onEvent(ProEffectActionEvent.StartRemove) },
                                     enabled = !model.busy,
@@ -152,7 +147,8 @@ internal fun ProEffectActionDialog(
                     onClick = { onEvent(ProEffectActionEvent.Remove) }, enabled = !model.busy
                 ) { Text("Remove action") }
                 selection is ProActionLibraryEntry.Available -> TextButton(
-                    onClick = { onEvent(ProEffectActionEvent.Apply) }, enabled = !model.busy && (ready?.changedCount ?: 0) > 0,
+                    onClick = { ready?.let { onEvent(ProEffectActionEvent.Apply(it)) } },
+                    enabled = !model.busy && (ready?.changedCount ?: 0) > 0,
                     modifier = Modifier.testTag("pro-effect-action-apply")
                 ) { Text("Apply action") }
             }
@@ -163,4 +159,44 @@ internal fun ProEffectActionDialog(
             }
         }
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProEffectActionReview(model: ProEffectActionDialogModel, onEvent: (ProEffectActionEvent) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = model.mode == ProEffectActionMode.REPLACE,
+            onClick = { onEvent(ProEffectActionEvent.SetMode(ProEffectActionMode.REPLACE)) },
+            enabled = !model.busy,
+            label = { Text("Replace effects") },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-mode-replace")
+        )
+        FilterChip(
+            selected = model.mode == ProEffectActionMode.APPEND,
+            onClick = { onEvent(ProEffectActionEvent.SetMode(ProEffectActionMode.APPEND)) },
+            enabled = !model.busy,
+            label = { Text("Append effects") },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-mode-append")
+        )
+    }
+    if (model.mode == ProEffectActionMode.APPEND) {
+        Text("New effects run after existing effects. Existing effects and their masks are kept.")
+    }
+    when (val preflight = model.preflight) {
+        is ProActionPreflight.Declined -> Text(preflight.message)
+        is ProActionPreflight.Ready -> {
+            val plan = preflight.plan
+            if (plan.changedCount == 0) Text("These layers already use these ordered effects.")
+            else {
+                val verb = if (plan.mode == ProEffectActionMode.APPEND) "Append" else "Replace"
+                val link = if (plan.mode == ProEffectActionMode.APPEND) "to" else "on"
+                Text("$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected layers.")
+                for (target in plan.targets.filter { it.changes }) {
+                    Text("${target.name} · ${target.existingCount} → ${target.resultingCount} effects")
+                }
+            }
+        }
+        null -> Unit
+    }
 }
