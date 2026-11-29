@@ -56,7 +56,8 @@ private data class HierarchyRow(
     val node: ProLayerNode,
     val depth: Int,
     val siblings: List<String>,
-    val lockedByGroup: Boolean
+    val lockedByGroup: Boolean,
+    val hiddenByGroup: Boolean
 ) {
     val target: ProHierarchyTarget get() = when (node) {
         is ProLayerNode.Group -> ProHierarchyTarget.Group(node.id)
@@ -83,6 +84,7 @@ internal fun ProHierarchyPanel(
     onGroupOpacity: (ProHierarchyTarget.Group, Float) -> Unit,
     onGroupOpacityFinished: (ProHierarchyTarget.Group) -> Unit,
     onSetGroupLocked: (ProHierarchyTarget.Group, Boolean) -> Unit,
+    onSetGroupVisibility: (ProHierarchyTarget.Group, ProLayerNode.Group) -> Unit,
     onUngroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupCompositing: (ProHierarchyTarget.Group, ProGroupCompositing) -> Unit,
     onGroupMove: (ProHierarchyTarget.Group, Int) -> Unit,
@@ -154,6 +156,8 @@ internal fun ProHierarchyPanel(
                 onOpacity = { onGroupOpacity(selectedGroup, it) },
                 onOpacityFinished = { onGroupOpacityFinished(selectedGroup) },
                 onLock = { onSetGroupLocked(selectedGroup, !group.locked) },
+                onVisibility = { onSetGroupVisibility(selectedGroup, group) },
+                visibilityEnabled = groupOpacityDraft == null,
                 onUngroup = { onUngroup(selectedGroup) },
                 onCompositing = { onGroupCompositing(selectedGroup, it) },
                 onMove = { onGroupMove(selectedGroup, it) }
@@ -181,6 +185,8 @@ private fun ProGroupProperties(
     onOpacity: (Float) -> Unit,
     onOpacityFinished: () -> Unit,
     onLock: () -> Unit,
+    onVisibility: () -> Unit,
+    visibilityEnabled: Boolean,
     onUngroup: () -> Unit,
     onCompositing: (ProGroupCompositing) -> Unit,
     onMove: (Int) -> Unit
@@ -238,6 +244,11 @@ private fun ProGroupProperties(
                 Text("Send group backward")
             }
         }
+        TextButton(onClick = onVisibility, enabled = editable && visibilityEnabled,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-visibility")) {
+            Text(if (group.visible) "Hide group" else "Show group")
+        }
+        if (!group.visible) Text("Show this group before ungrouping.", color = EditorMuted, fontSize = 12.sp)
         if (lockedByGroup) Text("Locked by parent group", color = EditorMuted, fontSize = 12.sp)
     }
 }
@@ -288,10 +299,12 @@ private fun ProHierarchyRows(
             val summary = if (layer == null) {
                 val group = row.node as ProLayerNode.Group
                 listOfNotNull("Group", "Pass through".takeIf { group.compositing == ProGroupCompositing.PASS_THROUGH },
-                    "${(group.opacity * 100).roundToInt()}% opacity", lock)
+                    "${(group.opacity * 100).roundToInt()}% opacity", lock,
+                    if (!group.visible) "Hidden" else "Hidden by group".takeIf { row.hiddenByGroup })
             } else {
                 listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
-                    layer.blend.label, "${(layer.opacity * 100).roundToInt()}%", lock)
+                    layer.blend.label, "${(layer.opacity * 100).roundToInt()}%", lock,
+                    "Hidden by group".takeIf { row.hiddenByGroup && layer.visible })
             }.joinToString(" · ")
             val clip = (row.node as? ProLayerNode.Layer)?.clippingBase?.let(names::getValue)
             Row(
@@ -335,14 +348,18 @@ private fun ProHierarchyRows(
 }
 
 private fun ProLayerTree.rowsTopFirst(): List<HierarchyRow> = buildList {
-    fun addRows(nodes: List<ProLayerNode>, depth: Int, lockedByGroup: Boolean) {
+    fun addRows(nodes: List<ProLayerNode>, depth: Int, lockedByGroup: Boolean, hiddenByGroup: Boolean) {
         val siblings = nodes.map { it.id }
+        val hiddenBases = nodes.filterIsInstance<ProLayerNode.Group>().filterNot { it.visible }.mapTo(mutableSetOf()) { it.id }
         for (node in nodes.asReversed()) {
-            add(HierarchyRow(node, depth, siblings, lockedByGroup))
-            if (node is ProLayerNode.Group) addRows(node.children, depth + 1, lockedByGroup || node.locked)
+            val clippedToHidden = node is ProLayerNode.Layer && node.clippingBase?.let { it in hiddenBases } == true
+            add(HierarchyRow(node, depth, siblings, lockedByGroup, hiddenByGroup || clippedToHidden))
+            if (node is ProLayerNode.Group) {
+                addRows(node.children, depth + 1, lockedByGroup || node.locked, hiddenByGroup || !node.visible)
+            }
         }
     }
-    addRows(roots, 0, false)
+    addRows(roots, 0, false, false)
 }
 
 private fun HierarchyRow.canToggle(chosen: Set<String>): Boolean = !locked && siblings.containsAll(chosen)

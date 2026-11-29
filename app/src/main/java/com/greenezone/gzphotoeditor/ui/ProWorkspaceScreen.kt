@@ -6217,6 +6217,17 @@ internal fun ProWorkspaceScreenContent(
                                                 applyGroupEdit(target) { it.lock(group.id, locked) }
                                             }
                                         },
+                                        onSetGroupVisibility = { group, expected ->
+                                            if (section == ProSection.LAYERS && grouping == null && groupOpacityEdit == null) {
+                                                groupEdit(group.id)?.let { target ->
+                                                    if (target.original.layerTree?.node(group.id) === expected) {
+                                                        if (applyGroupEdit(target) { it.groupVisibility(group.id, !expected.visible) }) {
+                                                            finishedOutput = false
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
                                         onUngroup = { group ->
                                             groupEdit(group.id)?.let { target ->
                                                 if (applyGroupEdit(target) { it.ungroup(group.id) }) clearToolDrafts()

@@ -593,12 +593,31 @@ object ProRaster {
         }
 
         val tree = document.layerTree
+        val overlayOwner = inspection?.takeIf { it.overlay }?.layerId
+        var inspectSuppressedLayer = false
+        fun hasLayer(nodes: List<ProLayerNode>, id: String): Boolean = nodes.any { node ->
+            when (node) {
+                is ProLayerNode.Layer -> node.id == id
+                is ProLayerNode.Group -> hasLayer(node.children, id)
+            }
+        }
+
         fun renderGroups(nodes: List<ProLayerNode>, destination: Bitmap) {
             val groupCanvas = Canvas(destination)
             var position = 0
             while (position < nodes.size) {
                 cancel?.invoke()
                 val node = nodes[position++]
+                if (node is ProLayerNode.Group && !node.visible) {
+                    if (overlayOwner != null && hasLayer(node.children, overlayOwner)) inspectSuppressedLayer = true
+                    while (true) {
+                        val clipped = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                        if (clipped.clippingBase != node.id) break
+                        if (clipped.id == overlayOwner) inspectSuppressedLayer = true
+                        position++
+                    }
+                    continue
+                }
                 val firstClip = nodes.getOrNull(position) as? ProLayerNode.Layer
                 val hasRun = firstClip?.clippingBase == node.id
                 val baseIndex = if (node is ProLayerNode.Layer) document.indexOfLayerId(node.id) else -1
@@ -667,6 +686,7 @@ object ProRaster {
                 fun concurrentScratch(nodes: List<ProLayerNode>): Int =
                     nodes.indices.maxOfOrNull { index ->
                         val node = nodes[index]
+                        if (node is ProLayerNode.Group && !node.visible) return@maxOfOrNull 0
                         val nested = if (node is ProLayerNode.Group) {
                             val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
                                 !ProPassThroughGroupRaster.needsBackdropCopy(node)
@@ -680,6 +700,11 @@ object ProRaster {
                     "This group composition exceeds the current rendering budget."
                 }
                 renderGroups(tree.roots, output)
+                if (inspectSuppressedLayer && overlayOwner != null) {
+                    val index = document.indexOfLayerId(overlayOwner)
+                    val selected = document.layers.getOrNull(index)
+                    if (selected != null) renderLayer(index, selected.copy(visible = false), output, canvas)
+                }
             }
             inspectProjection?.let { (projection, mask, bounds) ->
                 ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel,

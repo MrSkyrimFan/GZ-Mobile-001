@@ -22,7 +22,8 @@ sealed interface ProLayerNode {
         override val locked: Boolean = false,
         val opacity: Float = 1f,
         val mask: ProGroupMask? = null,
-        val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED
+        val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED,
+        val visible: Boolean = true
     ) : ProLayerNode
 }
 
@@ -31,6 +32,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
     val paintOrder: List<String>
     internal val groupMasks: List<ProGroupMask>
     internal val hasPassThroughGroups: Boolean
+    internal val hasHiddenGroups: Boolean
     private val editable: Set<String>
     private val parentsUnlocked: Set<String>
 
@@ -42,6 +44,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         val masks = mutableListOf<ProGroupMask>()
         var groups = 0
         var passThrough = false
+        var hiddenGroup = false
 
         fun copyAndValidate(siblings: List<ProLayerNode>, depth: Int, ancestorLocked: Boolean): List<ProLayerNode> {
             require(depth <= MAX_GROUP_DEPTH + 1 && siblings.size <= MAX_LAYERS + MAX_GROUPS)
@@ -60,6 +63,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                     }
                     is ProLayerNode.Group -> {
                         groups += 1
+                        hiddenGroup = hiddenGroup || !node.visible
                         require(groups <= MAX_GROUPS && depth <= MAX_GROUP_DEPTH)
                         require(node.name.isNotBlank() && node.name.length <= 42 && node.opacity in 0f..1f)
                         node.mask?.let { mask ->
@@ -81,6 +85,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         require(masks.map { it.id }.toSet().size == masks.size && masks.none { it.id in seen })
         groupMasks = Collections.unmodifiableList(masks)
         hasPassThroughGroups = passThrough
+        hasHiddenGroups = hiddenGroup
         editable = unlocked
         parentsUnlocked = unblockedParents
     }
@@ -114,6 +119,9 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
 
     fun renameGroup(id: String, name: String): ProLayerTree? =
         editGroup(id) { it.copy(name = name.trim()) }
+
+    fun groupVisibility(id: String, visible: Boolean): ProLayerTree? =
+        editGroup(id) { it.copy(visible = visible) }
 
     fun groupOpacity(id: String, opacity: Float): ProLayerTree? =
         editGroup(id) { it.copy(opacity = opacity) }
@@ -191,7 +199,8 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return change(setOf(id)) { siblings ->
             val index = siblings.indexOfFirst { it.id == id }
             val group = siblings[index] as? ProLayerNode.Group ?: return@change null
-            if (group.mask != null || (group.compositing == ProGroupCompositing.PASS_THROUGH && group.opacity != 1f)) {
+            if (!group.visible || group.mask != null ||
+                (group.compositing == ProGroupCompositing.PASS_THROUGH && group.opacity != 1f)) {
                 return@change null
             }
             siblings.take(index) + group.children + siblings.drop(index + 1)

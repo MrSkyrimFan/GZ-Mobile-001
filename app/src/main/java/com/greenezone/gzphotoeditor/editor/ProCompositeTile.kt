@@ -100,6 +100,10 @@ internal object ProGroupTileCompositor {
             while (position < nodes.size) {
                 checkActive()
                 val node = nodes[position++]
+                if (node is ProLayerNode.Group && !node.visible) {
+                    while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
+                    continue
+                }
                 if (node is ProLayerNode.Group && node.compositing == ProGroupCompositing.PASS_THROUGH) {
                     val settings = style(node.id)
                     require(settings.blend == ProTileBlend.NORMAL && settings.opacity in 0f..1f)
