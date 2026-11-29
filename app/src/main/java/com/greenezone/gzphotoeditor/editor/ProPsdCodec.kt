@@ -97,7 +97,8 @@ internal object ProPsdCodec {
                 if (record.section != 0) {
                     skipMarkerChannels(layerSection, record.channels)
                     val children = stacks.removeAt(stacks.lastIndex)
-                    stacks.last() += ProPsdFolder(id, record.name, children, record.nativeId, record.section == GROUP_OPEN)
+                    stacks.last() += ProPsdFolder(id, record.name, children, record.nativeId,
+                        expanded = record.section == GROUP_OPEN, opacity = record.opacity)
                     continue
                 }
                 val leaf = requireNotNull(record.size)
@@ -220,8 +221,10 @@ internal object ProPsdCodec {
                 ids.size == count && ids.all { it in ProPsdPixels.rgbaIds } &&
                 channels.all { it.bytes == 0 || it.bytes == 2 },
                 "PSD group $name contains unsupported group pixel or mask data.", id)
-            requirePsd(opacity == 255 && (section == GROUP_BOUNDARY || flags and 2 == 0),
-                "PSD group $name has unsupported opacity or visibility.", id)
+            requirePsd(section != GROUP_BOUNDARY || opacity == 255,
+                "PSD group boundary $name has unsupported opacity.", id)
+            requirePsd(section == GROUP_BOUNDARY || flags and 2 == 0,
+                "PSD group $name has unsupported visibility.", id)
             null
         }
         val userMask = if (USER_MASK_CHANNEL in ids) {
@@ -511,7 +514,7 @@ internal object ProPsdCodec {
         }
         writeBytes("8BIM")
         writeBytes("norm")
-        writeByte(255)
+        writeByte(folder?.opacity ?: 255)
         writeByte(0)
         writeByte(if (folder == null) 0x1a else 0x18)
         writeByte(0)
