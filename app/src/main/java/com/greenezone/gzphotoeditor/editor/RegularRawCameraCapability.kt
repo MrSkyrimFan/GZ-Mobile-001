@@ -33,6 +33,13 @@ internal enum class RegularRawCameraCapability(
         CanonCr2Layout.EOS_350D.outputWidth, CanonCr2Layout.EOS_350D.outputHeight, 4095, "RGGB",
         "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38"
     ),
+    CANON_EOS_400D_LOSSLESS_12(
+        "Canon EOS 400D", "Canon", "Canon EOS 400D DIGITAL", RegularPrecisionFormat.CANON_400D_CR2,
+        CanonCr2Layout.EOS_400D.sensorWidth, CanonCr2Layout.EOS_400D.sensorHeight,
+        CanonCr2Layout.EOS_400D.cropLeft, CanonCr2Layout.EOS_400D.cropTop,
+        CanonCr2Layout.EOS_400D.outputWidth, CanonCr2Layout.EOS_400D.outputHeight, 3726, "RGGB",
+        "0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595"
+    ),
     CANON_EOS_450D_LOSSLESS_14(
         "Canon EOS 450D", "Canon", "Canon EOS 450D", RegularPrecisionFormat.CANON_450D_CR2,
         CanonCr2Layout.EOS_450D.sensorWidth, CanonCr2Layout.EOS_450D.sensorHeight,
@@ -42,9 +49,13 @@ internal enum class RegularRawCameraCapability(
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
-    val blackLevel: Int get() = if (this == CANON_EOS_350D_LOSSLESS_12) 255 else 0
+    val blackLevel: Int get() = when (this) {
+        CANON_EOS_350D_LOSSLESS_12, CANON_EOS_400D_LOSSLESS_12 -> 255
+        else -> 0
+    }
     val canonLayout: CanonCr2Layout? get() = when (this) {
         CANON_EOS_350D_LOSSLESS_12 -> CanonCr2Layout.EOS_350D
+        CANON_EOS_400D_LOSSLESS_12 -> CanonCr2Layout.EOS_400D
         CANON_EOS_450D_LOSSLESS_14 -> CanonCr2Layout.EOS_450D
         else -> null
     }
@@ -82,6 +93,11 @@ internal enum class RegularRawCameraCapability(
             .6018, -.0617, -.0965,
             -.8645, 1.5881, .2975,
             -.1530, .1719, .7642
+        )
+        CANON_EOS_400D_LOSSLESS_12 -> listOf(
+            .7054, -.1501, -.0990,
+            -.8156, 1.5544, .2812,
+            -.1278, .1414, .7796
         )
         CANON_EOS_450D_LOSSLESS_14 -> listOf(
             .5784, -.0262, -.0821,
