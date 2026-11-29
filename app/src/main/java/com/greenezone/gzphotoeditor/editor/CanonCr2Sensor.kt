@@ -147,6 +147,8 @@ internal class CanonCr2Sensor private constructor(
                 CanonCr2Layout.EOS_450D -> {
                     // The EOS 450D ColorData4 layout has version 5 and four individual RGGB black levels.
                     if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
                     (0x2b4..0x2b7).map(::color) to color(0x2b8)
                 }
             }

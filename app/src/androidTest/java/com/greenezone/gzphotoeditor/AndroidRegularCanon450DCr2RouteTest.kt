@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
+import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
+import com.greenezone.gzphotoeditor.editor.CanonCr2Unsupported
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
@@ -27,6 +30,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,6 +67,23 @@ class AndroidRegularCanon450DCr2RouteTest {
             val rejected = assets.open("raw_samples/canon_350d_raw_pixls_758.cr2").use {
                 fixture.cr2("other-supported-camera", it.readBytes())
             }
+            // Checked ColorData4 location and equal original greens from the pinned raw fixture.
+            val green2 = 6646 + 2 * (0x3f + 2)
+            val tint = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(1024, tint.getShort(green2 - 2).toInt())
+            assertEquals(1024, tint.getShort(green2).toInt())
+            val unequalGreens = try {
+                tint.putShort(green2, 1025)
+                fixture.cr2("canon-450d-unequal-green", original)
+            } finally {
+                tint.putShort(green2, 1024)
+            }
+            val calibrationError = assertThrows(CanonCr2Unsupported::class.java) {
+                requireNotNull(resolver.openInputStream(unequalGreens)).use {
+                    CanonCr2Sensor.open(it, CanonCr2Layout.EOS_450D)
+                }
+            }
+            assertEquals("The two Canon green white-balance gains differ.", calibrationError.message)
             val png = fixture.png("canon-450d-native-png", sentinel)
             val tiff = fixture.tiff("canon-450d-native-p3-tiff", sentinel)
             lateinit var saved: NativeRegularState
@@ -71,8 +92,13 @@ class AndroidRegularCanon450DCr2RouteTest {
                 val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
                 assertEquals(RegularPrecisionFormat.CANON_450D_CR2, opened.precisionFormat)
                 editor.exposureValue("+0.00")
+                val rejectedNotice = "This Canon EOS 450D CR2 is unsupported or unreadable. Your current work is unchanged."
                 editor.openCanonCr2(rejected, eos450d = true)
-                editor.waitText("This Canon EOS 450D CR2 is unsupported or unreadable. Your current work is unchanged.")
+                editor.waitText(rejectedNotice)
+                assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                compose.waitUntil(15_000) { compose.onAllNodesWithText(rejectedNotice).fetchSemanticsNodes().isEmpty() }
+                editor.openCanonCr2(unequalGreens, eos450d = true)
+                editor.waitText(rejectedNotice)
                 assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
                 editor.openCanonCr2(null, eos450d = true)
                 assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
