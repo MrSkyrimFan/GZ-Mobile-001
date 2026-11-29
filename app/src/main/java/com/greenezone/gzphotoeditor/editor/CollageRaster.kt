@@ -70,7 +70,10 @@ object CollageRaster {
                         throw MissingPhoto(index, failure)
                     }
                     source = decoded
-                    val result = ImagePipeline.renderWithStickers(decoded, photo.edits, stickers, cancelCheck)
+                    val frame = photo.edits.creative.frame
+                    val edits = if (frame == null) photo.edits else
+                        photo.edits.copy(creative = photo.edits.creative.copy(frame = null))
+                    val result = ImagePipeline.renderWithStickers(decoded, edits, stickers, cancelCheck)
                     edited = result
                     val scale = if (collage.layout.cellMode == CollageCellMode.FILL) {
                         maxOf(cell.width() / result.width, cell.height() / result.height)
@@ -89,6 +92,11 @@ object CollageRaster {
                     try {
                         canvas.clipPath(clipPath)
                         canvas.drawBitmap(result, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+                        if (frame != null) {
+                            cancelCheck?.invoke()
+                            val visiblePhoto = RectF(dest)
+                            if (visiblePhoto.intersect(cell)) RegularFrameRaster.draw(canvas, frame, visiblePhoto)
+                        }
                     } finally {
                         canvas.restore()
                     }

@@ -74,7 +74,8 @@ data class CreativeDocument(
     val text: List<TextOverlay> = emptyList(),
     val strokes: List<InkStroke> = emptyList(),
     val shapes: List<ShapeOverlay> = emptyList(),
-    val stickers: List<StickerOverlay> = emptyList()
+    val stickers: List<StickerOverlay> = emptyList(),
+    val frame: RegularFrame? = null
 )
 
 enum class SocialPreset(val label: String, val width: Int, val height: Int) {

@@ -19,6 +19,8 @@ object EditDocumentCodec {
     private const val TEXT_ARC_VERSION = "6"
     private const val STICKER_VERSION = "7"
     private const val TEXT_PARAGRAPH_VERSION = "8"
+    private const val FRAME_VERSION = "9"
+    private const val FRAME_KEY = "creative.frame"
     private const val STICKER_PREFIX = "creative.sticker."
     private const val STICKER_COUNT = "creative.sticker.count"
     private const val TEXT_PREFIX = "creative.text."
@@ -79,14 +81,16 @@ object EditDocumentCodec {
         require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
         val styledText = document.creative.text.filter { it.arc != null || it.paragraph != null }
         val hasParagraph = styledText.any { it.paragraph != null }
+        val photoFrame = document.creative.frame
         fields["version"] = when {
-            stickers.isNotEmpty() || styledText.isNotEmpty() -> {
+            photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
                     document.precisionLens.isNeutral && styledText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
                         it.arc != null || it.paragraph != null
                     }) { "Invalid creative layer recipe." }
                 when {
+                    photoFrame != null -> FRAME_VERSION
                     hasParagraph -> TEXT_PARAGRAPH_VERSION
                     stickers.isNotEmpty() -> STICKER_VERSION
                     else -> TEXT_ARC_VERSION
@@ -206,6 +210,7 @@ object EditDocumentCodec {
             layer.arc?.let { fields[pre + "arc"] = it.wire() }
             layer.paragraph?.let { fields[pre + "paragraph"] = it.wire() }
         }
+        photoFrame?.let { fields[FRAME_KEY] = it.wire() }
         if (stickers.isNotEmpty()) {
             fields[STICKER_COUNT] = stickers.size.toString()
             stickers.forEachIndexed { index, sticker -> fields[STICKER_PREFIX + index] = sticker.wire() }
@@ -352,17 +357,27 @@ object EditDocumentCodec {
         val paragraphKeys = fields.keys.filter {
             it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_PARAGRAPH_SUFFIX)
         }.toSet()
-        val hasParagraph = version == TEXT_PARAGRAPH_VERSION
-        if (hasParagraph != paragraphKeys.isNotEmpty()) return null
+        val frameVersion = version == FRAME_VERSION
+        val paragraphVersion = version == TEXT_PARAGRAPH_VERSION
+        val extendedCreative = frameVersion || paragraphVersion
+        if ((paragraphVersion && paragraphKeys.isEmpty()) ||
+            (!extendedCreative && paragraphKeys.isNotEmpty())) return null
         if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
-            (version != TEXT_ARC_VERSION && version != STICKER_VERSION && !hasParagraph && arcKeys.isNotEmpty())) {
+            (version != TEXT_ARC_VERSION && version != STICKER_VERSION && !extendedCreative && arcKeys.isNotEmpty())) {
             return null
+        }
+        if (fields.keys.any { it.startsWith("$FRAME_KEY.") }) return null
+        val frameWire = fields[FRAME_KEY]
+        if (frameVersion != (frameWire != null)) return null
+        val photoFrame = if (frameWire == null) null else {
+            if (content.lineSequence().count { it.substringBefore('=') == FRAME_KEY } != 1) return null
+            RegularFrame.read(frameWire) ?: return null
         }
         val styleKeys = arcKeys + paragraphKeys
         if (styleKeys.isNotEmpty() &&
             content.lineSequence().count { it.substringBefore('=') in styleKeys } != styleKeys.size) return null
         val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
-        val stickers = if (version == STICKER_VERSION || (hasParagraph && stickerFields.isNotEmpty())) {
+        val stickers = if (version == STICKER_VERSION || (extendedCreative && stickerFields.isNotEmpty())) {
             val size = fields[STICKER_COUNT]?.toIntOrNull() ?: return null
             if (size !in 1..StickerOverlay.LIMIT || fields[STICKER_COUNT] != size.toString() ||
                 stickerFields.size != size + 1 ||
@@ -387,7 +402,8 @@ object EditDocumentCodec {
             }
         }
         val lens = when (version) {
-            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION, TEXT_PARAGRAPH_VERSION -> {
+            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
+            TEXT_PARAGRAPH_VERSION, FRAME_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -492,7 +508,7 @@ object EditDocumentCodec {
             }
             val hasAnchorFields = fields.keys.any { it.startsWith(prefix + "geometry.") }
             val authoringGeometry = if ((version == ANCHORED_PRIVACY_VERSION ||
-                version == TEXT_ARC_VERSION || version == STICKER_VERSION || hasParagraph) && hasAnchorFields)
+                version == TEXT_ARC_VERSION || version == STICKER_VERSION || extendedCreative) && hasAnchorFields)
                 privacyGeometry(prefix) ?: return null
             else null
             privacy.add(PrivacyEdit(
@@ -597,7 +613,7 @@ object EditDocumentCodec {
             masks = masks,
             privacy = privacy,
             cropFrame = frame,
-            creative = CreativeDocument(texts, ink, shapes, stickers),
+            creative = CreativeDocument(texts, ink, shapes, stickers, photoFrame),
             cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
             precisionLens = lens,
             precisionDetail = detail,

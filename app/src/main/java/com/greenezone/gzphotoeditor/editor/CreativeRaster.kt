@@ -22,7 +22,8 @@ object CreativeRaster {
     const val MAX_INK = 160
 
     fun isEmpty(creative: CreativeDocument): Boolean =
-        creative.text.isEmpty() && creative.strokes.isEmpty() && creative.shapes.isEmpty() && creative.stickers.isEmpty()
+        creative.text.isEmpty() && creative.strokes.isEmpty() && creative.shapes.isEmpty() &&
+            creative.stickers.isEmpty() && creative.frame == null
 
     /** Mutates ONLY a bitmap owned by the caller. Never call on the imported source. */
     fun drawInto(target: Bitmap, creative: CreativeDocument, cancel: (() -> Unit)? = null) =
@@ -68,6 +69,10 @@ object CreativeRaster {
                 val bitmap = stickers.verifyAndRead(layer) { cancel?.invoke() }
                 if (layer.opacity > 0f) drawSticker(canvas, layer, bitmap, width, height)
             }
+        }
+        creative.frame?.let {
+            cancel?.invoke()
+            RegularFrameRaster.draw(canvas, it, RectF(0f, 0f, width.toFloat(), height.toFloat()))
         }
     }
 

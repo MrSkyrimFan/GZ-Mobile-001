@@ -93,7 +93,8 @@ enum class EditTab(val title: String) {
     DRAW("Draw"),
     SHAPES("Shapes"),
     CROP("Crop"),
-    STICKERS("Stickers")
+    STICKERS("Stickers"),
+    FRAMES("Frames")
 }
 
 /**
@@ -185,6 +186,7 @@ fun EditorDock(
                 document, creativeTool, onCreativeTool, !busy,
                 onCommit, onSlide, onSlideFinished, onCommitAndSelect
             )
+            EditTab.FRAMES -> RegularFrameDeck(document, !busy, onCommit, onSlide, onSlideFinished)
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,
                 cropImageWidth, cropImageHeight
