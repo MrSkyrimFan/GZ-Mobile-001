@@ -1,0 +1,324 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.os.Process
+import android.provider.MediaStore
+import android.util.Log
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportStages
+import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidCollageExportStageProcessTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val target get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val resolver get() = target.contentResolver
+    private val journal get() = PendingExportJournal(target.filesDir)
+    private val stages get() = CollageExportStages(target.filesDir, journal)
+    private val marker get() = File(target.filesDir, "collage-export-process-receipt.json")
+
+    @Test fun verifiesFrozenCollageExportAcrossProcessStop() {
+        when (val phase = InstrumentationRegistry.getArguments().getString("processPhase")) {
+            null -> verifyRetryKeepsTheFrozenRecipe()
+            "seed" -> seed()
+            "reopen" -> reopen()
+            else -> error("Unknown Collage process phase: $phase")
+        }
+    }
+
+    private fun verifyRetryKeepsTheFrozenRecipe() {
+        val folder = Files.createTempDirectory(target.cacheDir.toPath(), "collage-export-journal-").toFile()
+        try {
+            val store = PendingExportJournal(folder)
+            val frozen = PendingImageRecipe(ExportSettings(format = ImageExportFormat.PNG),
+                CollageStore.encode(CollageDocument(listOf(CollagePhoto("content://collage-fixture/red"))))).encode()
+            val initial = store.begin(ExportWorkspace.COLLAGE, "image/png", "Collage.png", frozen)
+            val claimed = requireNotNull(store.claim(initial, FAILED_PROVIDER))
+            store.copying(claimed)
+            val failed = requireNotNull(store.failed(claimed))
+            assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, failed.phase)
+            val retry = PendingExportJournal(folder).retry(failed)
+            assertEquals(failed.stageKey, retry.stageId)
+            assertEquals(frozen, retry.recipe)
+            assertEquals(failed.nativeOwnerId ?: failed.id, retry.nativeOwnerId)
+            assertNull(retry.destination)
+            assertNull(store.claim(failed, FAILED_PROVIDER))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun seed() {
+        assertFalse(marker.exists())
+        assertNull(journal.read(ExportWorkspace.COLLAGE))
+        val left = publish("left", png(Color.RED))
+        val right = publish("right", png(Color.GREEN))
+        var retained = false
+        try {
+            val originals = listOf(bytes(left), bytes(right))
+            assertTrue(CollageStore.save(target, PROJECT, CollageDocument(listOf(
+                photo(left, originals[0]), photo(right, originals[1])
+            ))))
+            val picker = Picker()
+            withHost(picker) {
+                compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                    .performTouchInput { click(center) }
+                tap("Collage maker")
+                option("Open project…")
+                tap(PROJECT, scroll = true)
+                compose.waitUntil(25_000) {
+                    compose.onAllNodesWithContentDescription("Photo collage preview", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                option("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                val pending = awaitPicker(picker)
+                assertEquals(PendingExportPhase.PICKING, pending.phase)
+                compose.runOnIdle { picker.deliver(FAILED_PROVIDER) }
+                waitText("Retry export")
+                val prior = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+                assertEquals(pending.id, prior.id)
+                assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, prior.phase)
+                assertEquals(FAILED_PROVIDER.toString(), prior.destination)
+                val stage = requireNotNull(stages.read(prior) {})
+                val frozen = stage.file.readBytes()
+                assertEquals(frozen.size.toLong(), stage.bytes)
+                assertEquals(sha(frozen), stage.sha256)
+                assertPixels(frozen)
+                assertArrayEquals(originals[0], bytes(left))
+                assertArrayEquals(originals[1], bytes(right))
+                val proof = JSONObject().put("pid", Process.myPid()).put("id", prior.id)
+                    .put("stage", prior.stageKey).put("bytes", frozen.size).put("sha", sha(frozen))
+                    .put("recipeSha", sha(prior.recipe.toByteArray(Charsets.UTF_8)))
+                    .put("left", left.toString()).put("right", right.toString())
+                    .put("leftSha", sha(originals[0])).put("rightSha", sha(originals[1]))
+                FileOutputStream(marker).use { out ->
+                    out.write(proof.toString().toByteArray(Charsets.UTF_8))
+                    out.fd.sync()
+                }
+                Log.i(TAG, "seed pid=${Process.myPid()} request=${prior.id} stageSha=${stage.sha256} bytes=${stage.bytes} destinationUncertain=true")
+            }
+            retained = true
+        } finally {
+            if (!retained) finishFixture(left, right)
+        }
+    }
+
+    private fun reopen() {
+        val proof = JSONObject(marker.readText(Charsets.UTF_8))
+        val pid = Process.myPid()
+        val seedPid = proof.getInt("pid")
+        assertNotEquals(seedPid, pid)
+        val left = Uri.parse(proof.getString("left"))
+        val right = Uri.parse(proof.getString("right"))
+        val destination = publish("destination", png(Color.MAGENTA))
+        try {
+            val prior = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+            assertEquals(proof.getString("id"), prior.id)
+            assertEquals(proof.getString("stage"), prior.stageKey)
+            assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, prior.phase)
+            assertEquals(proof.getString("leftSha"), sha(bytes(left)))
+            assertEquals(proof.getString("rightSha"), sha(bytes(right)))
+            assertEquals(proof.getString("recipeSha"), sha(prior.recipe.toByteArray(Charsets.UTF_8)))
+            val stage = requireNotNull(stages.read(prior) {})
+            val frozen = stage.file.readBytes()
+            assertEquals(proof.getInt("bytes"), frozen.size)
+            assertEquals(proof.getString("sha"), sha(frozen))
+            val named = requireNotNull(CollageStore.loadNamed(target, PROJECT))
+            val sentinel = bytes(destination)
+            val picker = Picker()
+            withHost(picker) {
+                waitText("Retry export")
+                assertTrue(picker.calls.isEmpty())
+                assertEquals(prior, journal.read(ExportWorkspace.COLLAGE))
+                assertArrayEquals(sentinel, bytes(destination))
+                // Change one disposable provider item after the stage is verified.
+                // A fresh render cannot supply this previously verified red tile.
+                val changed = png(Color.BLUE)
+                requireNotNull(resolver.openOutputStream(left, "wt")).use { it.write(changed) }
+                tap("Retry export")
+                val retry = awaitPicker(picker)
+                assertNotEquals(prior.id, retry.id)
+                assertEquals(prior.stageKey, retry.stageId)
+                assertEquals(prior.recipe, retry.recipe)
+                assertEquals(prior.nativeOwnerId ?: prior.id, retry.nativeOwnerId)
+                assertNull(retry.destination)
+                assertArrayEquals(frozen, requireNotNull(stages.read(retry) {}).file.readBytes())
+                assertArrayEquals(sentinel, bytes(destination))
+                compose.runOnIdle { picker.deliver(destination) }
+                waitText("Collage saved", substring = true)
+                val exported = bytes(destination)
+                assertArrayEquals(frozen, exported)
+                assertPixels(exported)
+                assertArrayEquals(changed, bytes(left))
+                assertEquals(proof.getString("rightSha"), sha(bytes(right)))
+                assertEquals(named, CollageStore.loadNamed(target, PROJECT))
+                assertNull(journal.read(ExportWorkspace.COLLAGE))
+                assertFalse(stage.file.parentFile!!.exists())
+                Log.i(TAG, "reopen seedPid=$seedPid pid=$pid request=${retry.id} stageSha=${sha(exported)}" +
+                    " sameStageBytes=true changedProviderKept=true freshPicker=true cleanup=true")
+            }
+        } finally {
+            resolver.delete(destination, null, null)
+            finishFixture(left, right)
+        }
+    }
+
+    private fun withHost(picker: Picker, scenario: () -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { host ->
+                host.setContent {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(recoverStandaloneRegular = true)
+                        }
+                    }
+                }
+            }
+            scenario()
+        }
+    }
+
+    private fun finishFixture(left: Uri, right: Uri) {
+        journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
+        CollageStore.delete(target, PROJECT)
+        resolver.delete(left, null, null)
+        resolver.delete(right, null, null)
+        marker.delete()
+    }
+
+    private fun awaitPicker(picker: Picker): PendingExport {
+        compose.waitUntil(25_000) { picker.calls.size == 1 }
+        return requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+    }
+
+    private fun option(label: String) {
+        tap("Options")
+        tap(label, scroll = true)
+    }
+
+    private fun tap(label: String, scroll: Boolean = false) {
+        val node = compose.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun waitText(label: String, substring: Boolean = false) {
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun assertPixels(png: ByteArray) {
+        val image = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+        try {
+            assertEquals(Color.RED, image.getPixel(image.width / 4, image.height / 2))
+            assertEquals(Color.GREEN, image.getPixel(image.width * 3 / 4, image.height / 2))
+        } finally {
+            image.recycle()
+        }
+    }
+
+    private fun photo(uri: Uri, png: ByteArray) = CollagePhoto(
+        uri.toString(), sourceIdentity = ProMaskSourceRef(sha(png), png.size.toLong(), ProPixelSize(32, 32))
+    )
+
+    private fun publish(name: String, png: ByteArray): Uri {
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-collage-export-$name-${System.nanoTime()}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        try {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(png) }
+            check(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    private fun png(color: Int): ByteArray {
+        val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        return try {
+            image.eraseColor(color)
+            java.io.ByteArrayOutputStream().use { stream ->
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                stream.toByteArray()
+            }
+        } finally {
+            image.recycle()
+        }
+    }
+
+    private fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private class Picker : ActivityResultRegistryOwner {
+        val calls = CopyOnWriteArrayList<Int>()
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
+                check(input.action == Intent.ACTION_CREATE_DOCUMENT && input.type == "image/png")
+                calls += requestCode
+            }
+        }
+
+        fun deliver(uri: Uri) = activityResultRegistry.dispatchResult(calls.single(), Activity.RESULT_OK, Intent().setData(uri))
+    }
+
+    private companion object {
+        const val PROJECT = "Cold collage export fixture"
+        const val TAG = "GzCollageExportProcess"
+        val FAILED_PROVIDER: Uri = Uri.parse("content://com.greenezone.gztest.absentcollageprovider/output")
+    }
+}
