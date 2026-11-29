@@ -1089,16 +1089,30 @@ internal fun CollageWorkspaceScreenContent(
                         rendered.recycle()
                     }
                 }
-                withContext(Dispatchers.IO) {
+                val readable = withContext(Dispatchers.IO) {
+                    val canRead = try {
+                        resolver.openInputStream(uri)?.use { true } == true
+                    } catch (_: SecurityException) {
+                        false
+                    } catch (_: java.io.FileNotFoundException) {
+                        false
+                    } catch (_: UnsupportedOperationException) {
+                        false
+                    }
                     copyStagedImage(stage.file, openDestination = {
                         exportJournal.copying(pending)
                         resolver.openOutputStream(uri, "wt")
                     }, checkActive = { ensureActive() })
+                    if (canRead) {
+                        exportStages.verifyDestination(stage, { resolver.openInputStream(uri) }) { ensureActive() }
+                    }
                     check(exportJournal.discard(pending)) { "Collage export request changed before confirmation." }
                     exportStages.delete(pending)
+                    canRead
                 }
                 pendingExport = null
-                notice = "Collage saved • " + stage.width + " × " + stage.height + " • No watermark"
+                val status = if (readable) "Collage saved" else "Collage written"
+                notice = status + " • " + stage.width + " × " + stage.height + " • No watermark"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

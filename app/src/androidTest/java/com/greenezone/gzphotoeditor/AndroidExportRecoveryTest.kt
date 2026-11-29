@@ -55,6 +55,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -295,6 +296,16 @@ class AndroidExportRecoveryTest {
             val failed = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
             val stage = requireNotNull(stages.read(failed) {})
             val expectedBytes = stage.file.readBytes()
+            for (unconfirmed in listOf(null, expectedBytes.copyOf(expectedBytes.size - 1),
+                expectedBytes.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
+                expectedBytes + byteArrayOf(0))) {
+                assertThrows(java.io.IOException::class.java) {
+                    stages.verifyDestination(stage, { unconfirmed?.inputStream() }) {}
+                }
+                assertEquals(failed.id, journal.read(ExportWorkspace.COLLAGE)?.id)
+                assertArrayEquals(expectedBytes, stage.file.readBytes())
+            }
+            stages.verifyDestination(stage, { expectedBytes.inputStream() }) {}
             val bitmap = requireNotNull(BitmapFactory.decodeByteArray(expectedBytes, 0, expectedBytes.size))
             try {
                 assertEquals(stage.width to stage.height, bitmap.width to bitmap.height)
