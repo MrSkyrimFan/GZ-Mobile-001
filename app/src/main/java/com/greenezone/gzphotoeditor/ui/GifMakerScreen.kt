@@ -432,8 +432,11 @@ internal fun GifMakerScreenContent(
     var trimStartId by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var notice by remember { mutableStateOf("") }
+    var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
+    var outputPreview by remember { mutableStateOf<Uri?>(null) }
     val gifExport = rememberGifExport(video = false, onNotice = { notice = it },
-        onSaved = { _, doc ->
+        onSaved = { destination, doc ->
+            lastSavedGif = destination
             notice = "GIF exported · " + GifMath.outputFrameCount(doc) + " frames · no watermark"
         })
     LaunchedEffect(gifExport.uiAcknowledgement) {
@@ -514,6 +517,7 @@ internal fun GifMakerScreenContent(
     fun commit(next: GifDocument, nextName: String? = custody.savedName,
                identity: GifDocumentIdentity = custody.identity) {
         val before = snapshot()
+        if (identity.ownerId != before.identity.ownerId) lastSavedGif = null
         val retainedPhoto = before.selectedPhotoId?.takeIf { id -> next.photoTrack?.frames?.any { it.id == id } == true }
         val updated = snapshot(next, nextName).let { it.copy(identity = identity,
             selectedPhotoId = retainedPhoto ?: it.selectedPhotoId) }
@@ -685,6 +689,8 @@ internal fun GifMakerScreenContent(
     }
 
     fun finishDelete() {
+        lastSavedGif = null
+        outputPreview = null
         val empty = GifDocument()
         history = GifUndoStack()
         val fresh = GifProjectSnapshot(empty, null, GifWorkspaceRoute.VIDEO, custody.fresh(empty))
@@ -835,7 +841,7 @@ internal fun GifMakerScreenContent(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
-                commands = listOf(
+                commands = listOfNotNull(
                         WorkspaceCommand(WorkspaceCommandId.NEW, "New photo sequence", enabled) {
                             requestCommand(::choosePhotoSequence)
                         },
@@ -854,6 +860,12 @@ internal fun GifMakerScreenContent(
                         enabled && (GifMath.valid(document) || gifExport.request != null),
                         if (!GifMath.valid(document) && gifExport.request == null)
                             "Choose at least two photos before exporting." else null, ::startExport),
+                    lastSavedGif?.let { uri ->
+                        WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
+                            playing = false
+                            outputPreview = uri
+                        }
+                    },
                     WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", enabled && document.frames.isNotEmpty(),
                         if (document.frames.isEmpty()) "Add photos to reset edits." else null, ::resetAllEdits),
                     WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", deleteUnavailable == null,
@@ -1118,6 +1130,7 @@ internal fun GifMakerScreenContent(
         }
     }
     GifExportRecovery(gifExport)
+    outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }
     deletion.target?.let { expected ->
         WorkspaceDeleteDialog(
             message = "Delete this GIF work? Your source media and saved projects stay on your phone.",

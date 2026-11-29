@@ -47,7 +47,7 @@ object CreativeRaster {
         }
         for (item in creative.text.take(MAX_TEXT)) {
             cancel?.invoke()
-            drawText(canvas, item, width, height, shorter)
+            drawText(canvas, item, width, height, shorter, cancel)
         }
     }
 
@@ -211,7 +211,9 @@ object CreativeRaster {
         }
     }
 
-    private fun drawText(canvas: Canvas, layer: TextOverlay, w: Int, h: Int, short: Float) {
+    private fun drawText(
+        canvas: Canvas, layer: TextOverlay, w: Int, h: Int, short: Float, cancel: (() -> Unit)?
+    ) {
         if (layer.content.isBlank()) return
         val bw = layer.width.coerceIn(.07f, 1f) * w
         val bh = layer.height.coerceIn(.04f, 1f) * h
@@ -237,6 +239,11 @@ object CreativeRaster {
                 setShadowLayer(layer.shadow.coerceIn(0f, 1f) * short * .036f,
                     short * .006f, short * .008f, 0xCC000000.toInt())
             }
+        }
+        layer.arc?.let { arc ->
+            RegularArcTextRaster.draw(canvas, layer, arc, brush,
+                layer.x.coerceIn(0f, 1f) * w, layer.y.coerceIn(0f, 1f) * h, bw, bh, short, cancel)
+            return
         }
         val rowHeight = size * 1.21f
         val spacing = TextSpacing(brush, layer.letterSpacing.coerceIn(0f, .3f) * size)

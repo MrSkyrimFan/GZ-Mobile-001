@@ -1,0 +1,98 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.graphics.ImageDecoder
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.widget.ImageView
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Plays the encoded file at its own frame timings without replacing the edit session. */
+@Composable
+internal fun SavedGifPreviewDialog(uri: Uri, onClose: () -> Unit) {
+    val resolver = LocalContext.current.contentResolver
+    val viewport = LocalConfiguration.current.screenHeightDp
+    var image by remember(uri) { mutableStateOf<Drawable?>(null) }
+    var failure by remember(uri) { mutableStateOf(false) }
+    LaunchedEffect(resolver, uri) {
+        try {
+            image = withContext(Dispatchers.IO) {
+                ImageDecoder.decodeDrawable(ImageDecoder.createSource(resolver, uri)) { decoder, header, _ ->
+                    require(header.mimeType == "image/gif")
+                    val (width, height) = header.size.let { it.width to it.height }
+                    val longest = maxOf(width, height)
+                    if (longest > MAX_PREVIEW_EDGE) {
+                        decoder.setTargetSize(
+                            (width.toLong() * MAX_PREVIEW_EDGE / longest).toInt().coerceAtLeast(1),
+                            (height.toLong() * MAX_PREVIEW_EDGE / longest).toInt().coerceAtLeast(1)
+                        )
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failure = true
+        } catch (_: OutOfMemoryError) {
+            failure = true
+        }
+    }
+    val encoded = image
+    DisposableEffect(encoded) {
+        onDispose { (encoded as? Animatable)?.stop() }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Saved GIF preview") },
+        text = {
+            when {
+                failure -> Text("The saved GIF could not be opened for preview.")
+                encoded != null -> AndroidView(
+                    factory = { context -> ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        contentDescription = "Encoded GIF animation"
+                    } },
+                    modifier = Modifier.fillMaxWidth().height((viewport * .48f).coerceIn(120f, 360f).dp)
+                        .testTag("saved-gif-encoded-preview"),
+                    update = { view ->
+                        if (view.drawable !== encoded) {
+                            view.setImageDrawable(encoded)
+                            (encoded as? Animatable)?.start()
+                        }
+                    }
+                )
+                else -> CircularProgressIndicator()
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close preview") } },
+        dismissButton = {
+            if (encoded is Animatable) TextButton(onClick = {
+                encoded.stop()
+                encoded.start()
+            }) { Text("Replay") }
+        }
+    )
+}
+
+private const val MAX_PREVIEW_EDGE = 720

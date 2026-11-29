@@ -84,7 +84,8 @@ data class ProLayer(
     val effectStack: ProEffectStack? = null,
     val cubicPath: ProCubicPath? = null,
     val authoredClone: ProAuthoredClone? = null,
-    val advancedPrecision: ProPrecisionTransform? = null
+    val advancedPrecision: ProPrecisionTransform? = null,
+    val authoredHeal: ProAuthoredClone? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }

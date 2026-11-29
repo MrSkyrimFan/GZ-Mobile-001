@@ -107,6 +107,7 @@ internal fun VideoGifScreenContent(
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var lastExport by remember { mutableStateOf<Uri?>(null) }
+    var outputPreview by remember { mutableStateOf<Uri?>(null) }
     val gifExport = rememberGifExport(video = true, videoReaderOwner = videoReaderOwner,
         onNotice = { notice = it }, onSaved = { uri, _ ->
             lastExport = uri
@@ -424,7 +425,7 @@ internal fun VideoGifScreenContent(
         VideoGifWorkspaceLayout(content = {
             if (chromeVisible || clip == null) EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
-                commands = listOf(
+                commands = listOfNotNull(
                         WorkspaceCommand(WorkspaceCommandId.NEW, "New photo sequence", enabled) {
                             requestCommand(::choosePhotoSequence)
                         },
@@ -440,6 +441,12 @@ internal fun VideoGifScreenContent(
                         enabled && (GifMath.valid(document) || gifExport.request != null),
                         if (!GifMath.valid(document) && gifExport.request == null)
                             "Open a supported source before exporting." else null, ::startExport),
+                    lastExport?.let { uri ->
+                        WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
+                            pauseAt(position)
+                            outputPreview = uri
+                        }
+                    },
                     WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", enabled && clip != null,
                         if (clip == null) "Open a source to reset edits." else null, ::resetAllEdits),
                     WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", deleteUnavailable == null,
@@ -671,6 +678,7 @@ internal fun VideoGifScreenContent(
         }
     }
     GifExportRecovery(gifExport)
+    outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }
     deletion.target?.let { expected ->
         WorkspaceDeleteDialog(
             message = "Delete this GIF work? Your source media and saved projects stay on your phone.",

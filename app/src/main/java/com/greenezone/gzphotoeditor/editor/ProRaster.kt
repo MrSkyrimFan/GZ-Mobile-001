@@ -776,12 +776,18 @@ object ProRaster {
         } catch (error: Exception) {
             throw MissingLayer(index, error)
         }
+        var healed: Bitmap? = null
         var edited: Bitmap? = null
         var prepared: Bitmap? = null
         var cloned: Bitmap? = null
         var result: Bitmap? = null
         try {
-            val corrected = ImagePipeline.render(source, layer.edits, cancel)
+            val sourceWithHeal = layer.authoredHeal?.let {
+                check(it.belongsTo(layer))
+                renderClonedImage(source, it, canReuse = false, checkActive = cancel ?: {})
+            } ?: source
+            healed = sourceWithHeal
+            val corrected = ImagePipeline.render(sourceWithHeal, layer.edits, cancel)
             edited = corrected
             val cooked = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)
@@ -802,7 +808,10 @@ object ProRaster {
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))
         } finally {
-            if (source !== edited && source !== prepared && source !== cloned && source !== result) source.recycle()
+            if (source !== healed && source !== edited && source !== prepared && source !== cloned && source !== result) {
+                source.recycle()
+            }
+            if (healed !== edited && healed !== prepared && healed !== cloned && healed !== result) healed?.recycle()
             if (edited !== prepared && edited !== cloned && edited !== result) edited?.recycle()
             if (prepared !== cloned && prepared !== result) prepared?.recycle()
             if (cloned !== result) cloned?.recycle()

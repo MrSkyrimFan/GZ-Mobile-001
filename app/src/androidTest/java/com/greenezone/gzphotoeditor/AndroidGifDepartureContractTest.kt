@@ -360,6 +360,13 @@ class AndroidGifDepartureContractTest {
         assertTrue(whitePixels(210) > 40)
         assertTrue(whitePixels(415) > 40)
         assertEquals(0, whitePixels(560))
+        option("Preview saved GIF")
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithTag("saved-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("saved-gif-encoded-preview").assertIsDisplayed()
+        rule.onNodeWithText("Close preview", substring = false).performClick()
+        assertEquals(edited, current)
         assertEquals(edited, GifStore.loadNamed(context, "Timed photo caption")?.content)
         originals.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
     }

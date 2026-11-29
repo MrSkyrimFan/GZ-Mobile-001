@@ -16,6 +16,9 @@ object EditDocumentCodec {
     private const val PRECISION_DETAIL_KEY = "precision.detail"
     private const val PRECISION_PROFILE_VERSION = "5"
     private const val PRECISION_PROFILE_KEY = "precision.profile"
+    private const val TEXT_ARC_VERSION = "6"
+    private const val TEXT_PREFIX = "creative.text."
+    private const val TEXT_ARC_SUFFIX = ".arc"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -67,7 +70,16 @@ object EditDocumentCodec {
         if (document.creative.strokes.size > CreativeRaster.MAX_INK) throw RecipeTooLarge()
         val fields = RecipeFields(maxChars)
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
+        val arcText = document.creative.text.filter { it.arc != null }
         fields["version"] = when {
+            arcText.isNotEmpty() -> {
+                require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
+                    document.precisionLens.isNeutral && arcText.all { it.content.take(500).isNotBlank() } &&
+                    document.creative.text.drop(CreativeRaster.MAX_TEXT).none { it.arc != null }) {
+                    "Invalid arc text recipe."
+                }
+                TEXT_ARC_VERSION
+            }
             !document.precisionProfile.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
                 fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
@@ -179,6 +191,7 @@ object EditDocumentCodec {
             fields[pre + "outlineColor"] = layer.outlineColor.toString()
             fields[pre + "shadow"] = layer.shadow.toString()
             fields[pre + "spacing"] = layer.letterSpacing.toString()
+            layer.arc?.let { fields[pre + "arc"] = it.wire() }
         }
         fields["creative.shape.count"] = creative.shapes.take(CreativeRaster.MAX_SHAPES).size.toString()
         creative.shapes.take(CreativeRaster.MAX_SHAPES).forEachIndexed { i, shape ->
@@ -318,6 +331,11 @@ object EditDocumentCodec {
             if (index <= 0) null else line.substring(0, index) to line.substring(index + 1)
         }.toMap()
         val version = fields["version"]
+        val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
+        if ((version == TEXT_ARC_VERSION) != arcKeys.isNotEmpty()) return null
+        if (arcKeys.isNotEmpty() && content.lineSequence().count { it.substringBefore('=') in arcKeys } != arcKeys.size) {
+            return null
+        }
         if (version != PRECISION_PROFILE_VERSION && fields.containsKey(PRECISION_PROFILE_KEY)) return null
         val profile = if (version == PRECISION_PROFILE_VERSION) {
             fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
@@ -332,7 +350,7 @@ object EditDocumentCodec {
             }
         }
         val lens = when (version) {
-            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION -> {
+            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -436,7 +454,8 @@ object EditDocumentCodec {
                 if (points.isNotEmpty()) strokes.add(BrushStroke(points))
             }
             val hasAnchorFields = fields.keys.any { it.startsWith(prefix + "geometry.") }
-            val authoringGeometry = if (version == ANCHORED_PRIVACY_VERSION && hasAnchorFields)
+            val authoringGeometry = if ((version == ANCHORED_PRIVACY_VERSION || version == TEXT_ARC_VERSION) &&
+                hasAnchorFields)
                 privacyGeometry(prefix) ?: return null
             else null
             privacy.add(PrivacyEdit(
@@ -457,13 +476,19 @@ object EditDocumentCodec {
         val frame = cropFrame("crop.frame")
         fun color(key: String, fallback: Int): Int = fields[key]?.toIntOrNull() ?: fallback
         val texts = ArrayList<TextOverlay>()
+        var loadedArcs = 0
         for (i in 0 until count("creative.text.count", CreativeRaster.MAX_TEXT)) {
             val pre = "creative.text." + i + "."
             val title = try {
                 String(Base64.getUrlDecoder().decode(fields[pre + "content"] ?: ""),
                     StandardCharsets.UTF_8).take(500)
             } catch (_: IllegalArgumentException) { "" }
-            if (title.isBlank()) continue
+            val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
+            if (title.isBlank()) {
+                if (arc != null) return null
+                continue
+            }
+            if (arc != null) loadedArcs++
             texts.add(TextOverlay(
                 content = title,
                 font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] } ?: TextFont.SANS,
@@ -481,9 +506,11 @@ object EditDocumentCodec {
                 outline = numeric(pre + "outline", 0f, 0f, 1f),
                 outlineColor = color(pre + "outlineColor", -0x1000000),
                 shadow = numeric(pre + "shadow", 0f, 0f, 1f),
-                letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f)
+                letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f),
+                arc = arc
             ))
         }
+        if (loadedArcs != arcKeys.size) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."

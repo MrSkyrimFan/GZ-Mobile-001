@@ -20,7 +20,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
     internal val donorPixels: Int get() = recipe.operations.sumOf { it.donor.ref.region.pixelCount }
 
     internal fun belongsTo(layer: ProLayer): Boolean =
-        basisFor(layer) == target && layer.paintedMask?.source?.let { it == source } != false
+        basisFor(layer) == target && layer.boundPhotoSource() == source
 
     internal fun rebound(layer: ProLayer): ProAuthoredClone {
         val owner = requireNotNull(basisFor(layer))
@@ -57,15 +57,15 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
         }
 
         internal fun documentDonorPixels(document: ProDocument): Int =
-            document.layers.sumOf { it.authoredClone?.donorPixels ?: 0 }
+            document.layers.sumOf { (it.authoredClone?.donorPixels ?: 0) + (it.authoredHeal?.donorPixels ?: 0) }
 
         internal fun valid(document: ProDocument): Boolean {
             if (documentDonorPixels(document) > MAX_DOCUMENT_PATCH_PIXELS) return false
             val ids = mutableSetOf<String>()
             return document.layers.all { layer ->
-                layer.authoredClone?.let { record ->
+                listOfNotNull(layer.authoredClone, layer.authoredHeal).all { record ->
                     record.belongsTo(layer) && record.recipe.operations.all { ids.add(it.id) }
-                } != false
+                }
             }
         }
     }

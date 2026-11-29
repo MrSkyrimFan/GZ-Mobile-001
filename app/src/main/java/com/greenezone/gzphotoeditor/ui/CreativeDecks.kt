@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
@@ -84,7 +85,7 @@ fun TextDeck(
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
     val controls = listOf("Font", "Color", "Style", "Size", "Width", "Height",
-        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color")
+        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path")
     fun change(next: TextOverlay, slide: Boolean = false) {
         if (current == null) return
         val list = layers.toMutableList()
@@ -124,7 +125,7 @@ fun TextDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
         return
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -146,6 +147,10 @@ fun TextDeck(
         "Color" -> PaletteBar(current.color, { change(current.copy(color = it)) }, enabled)
         "Outline color" -> PaletteBar(current.outlineColor,
             { change(current.copy(outlineColor = it)) }, enabled)
+        "Path" -> RegularTextPathControls(current.arc, enabled,
+            onCommit = { change(current.copy(arc = it)) },
+            onSlide = { change(current.copy(arc = it), slide = true) },
+            onFinished = onFinished)
         "Style" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)

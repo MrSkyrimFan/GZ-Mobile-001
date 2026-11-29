@@ -17,6 +17,10 @@ import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
 import kotlin.math.roundToInt
 
+internal enum class ProAuthoredRepairKind(val title: String, val stroke: String) {
+    CLONE("Continuous clone", "clone"), HEAL("Sampled heal", "heal")
+}
+
 internal data class ProCloneBrush(
     val radius: Float = .04f,
     val hardness: Float = 1f,
@@ -32,6 +36,7 @@ internal fun ProAuthoredClonePanel(
     checkingDonor: Boolean,
     enabled: Boolean,
     capturing: Boolean,
+    kind: ProAuthoredRepairKind = ProAuthoredRepairKind.CLONE,
     onBrush: (ProCloneBrush) -> Unit,
     onClearDonor: () -> Unit,
     onBack: () -> Unit
@@ -39,16 +44,23 @@ internal fun ProAuthoredClonePanel(
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-authored-clone-panel")) {
         TextButton(onClick = onBack, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
             .testTag("pro-authored-clone-back")) { Text("Stamp and repair") }
-        Text("Continuous clone · $layerName", color = EditorWhite, fontSize = 15.sp)
+        Text("${kind.title} · $layerName", color = EditorWhite, fontSize = 15.sp)
+        if (kind == ProAuthoredRepairKind.HEAL) {
+            Text("Transfer the donor’s texture while keeping the target’s local color and light. Use opaque areas.",
+                color = EditorMuted, fontSize = 13.sp)
+        }
         val status = when {
             capturing -> "Capturing the donor from the original photo…"
             checkingDonor -> "Checking the original photo…"
-            donorChosen -> "Drag on the photo to clone. Each stroke uses this donor."
+            donorChosen -> if (kind == ProAuthoredRepairKind.CLONE) {
+                "Drag on the photo to clone. Each stroke uses this donor."
+            } else "Drag on the photo to heal with this texture donor."
+            kind == ProAuthoredRepairKind.HEAL -> "Tap the original photo to set a texture donor."
             else -> "Tap the original photo to set a donor."
         }
         Text(status, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-status"))
         if (strokeCount > 0) {
-            Text(if (strokeCount == 1) "1 clone stroke" else "$strokeCount clone strokes",
+            Text(if (strokeCount == 1) "1 ${kind.stroke} stroke" else "$strokeCount ${kind.stroke} strokes",
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-stroke-count"))
         }
         if (donorChosen) {

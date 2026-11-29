@@ -103,6 +103,7 @@ private data class ProCloneDonorRequest(val owner: ProLayerEditOwner, val positi
 
 private data class ProContinuousCloneGesture(
     val owner: ProLayerEditOwner,
+    val kind: ProAuthoredRepairKind,
     val donor: ProCloneDonor,
     val brush: ProCloneBrush,
     val canvasWidth: Int,
@@ -478,7 +479,7 @@ internal fun ProWorkspaceScreenContent(
     var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
     var retouchSourceImage by remember { mutableStateOf<BrushPoint?>(null) }
-    var showContinuousClone by remember { mutableStateOf(false) }
+    var authoredRepairKind by remember { mutableStateOf<ProAuthoredRepairKind?>(null) }
     var cloneDonor by remember { mutableStateOf<ProCloneDonor?>(null) }
     var cloneDonorRequest by remember { mutableStateOf<ProCloneDonorRequest?>(null) }
     var cloneBrush by remember { mutableStateOf(ProCloneBrush()) }
@@ -607,7 +608,7 @@ internal fun ProWorkspaceScreenContent(
         cloneCapture = null
         cloneDonorRequest = null
         cloneDonor = null
-        showContinuousClone = false
+        authoredRepairKind = null
     }
 
     fun closeAdvancedTransform() {
@@ -736,7 +737,7 @@ internal fun ProWorkspaceScreenContent(
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
-                it.effectStack != null || it.cubicPath != null || it.authoredClone != null ||
+                it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
                     it.paintedMask?.colorRange != null || it.effectMaskSource() != null }) &&
             !ProMath.valid(next)) return false
@@ -771,7 +772,7 @@ internal fun ProWorkspaceScreenContent(
         val layer = document.layers.getOrNull(index) ?: return
         if (!canEditLayer(index) || layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
         val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null, compoundMask = null,
-            authoredClone = null).withNewLayerId()
+            authoredClone = null, authoredHeal = null).withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement).rebindEffectMaskPlacement()
@@ -788,14 +789,16 @@ internal fun ProWorkspaceScreenContent(
                 orientedSourceSize = copy.sourceSize
             )))
         } ?: copy
-        val duplicate = layer.authoredClone?.let { clone ->
-            if (ProAuthoredClone.documentDonorPixels(document) + clone.donorPixels >
-                ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS) {
-                notice = "This project cannot hold another copy of the selected clone strokes."
-                return
-            }
-            duplicateWithMask.copy(authoredClone = clone.rebound(duplicateWithMask))
-        } ?: duplicateWithMask
+        val clone = layer.authoredClone
+        val heal = layer.authoredHeal
+        val repairPixels = (clone?.donorPixels ?: 0) + (heal?.donorPixels ?: 0)
+        if (ProAuthoredClone.documentDonorPixels(document) + repairPixels > ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS) {
+            notice = if (heal == null) "This project cannot hold another copy of the selected clone strokes."
+                else "This project cannot hold another copy of the selected repair strokes."
+            return
+        }
+        val duplicate = duplicateWithMask.copy(authoredClone = clone?.rebound(duplicateWithMask),
+            authoredHeal = heal?.rebound(duplicateWithMask))
         val duplicateId = requireNotNull(duplicate.layerId)
         val tree = document.layerTree
         val next = if (tree != null) {
@@ -871,7 +874,7 @@ internal fun ProWorkspaceScreenContent(
         }
 
     fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
-        if (section != ProSection.RETOUCH || !showContinuousClone || layer == null ||
+        if (section != ProSection.RETOUCH || authoredRepairKind == null || layer == null ||
             !layer.visible || layer.opacity <= 0f) return false
         val owner = layerEditOwner(layer) ?: return false
         val target = ProAuthoredClone.basisFor(layer) ?: return false
@@ -911,8 +914,8 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun beginClone(layer: ProLayer?, point: BrushPoint, width: Int, height: Int) {
-        if (section != ProSection.RETOUCH || !showContinuousClone || layer == null ||
-            !layer.visible || layer.opacity <= 0f) return
+        val kind = authoredRepairKind ?: return
+        if (section != ProSection.RETOUCH || layer == null || !layer.visible || layer.opacity <= 0f) return
         val owner = layerEditOwner(layer) ?: return
         val donor = currentCloneDonor(layer)
         if (donor == null) {
@@ -921,7 +924,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val image = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
-        cloneGesture = ProContinuousCloneGesture(owner, donor, cloneBrush, width, height,
+        cloneGesture = ProContinuousCloneGesture(owner, kind, donor, cloneBrush, width, height,
             listOf(ProMaskPoint(image.x, image.y)))
     }
 
@@ -940,9 +943,10 @@ internal fun ProWorkspaceScreenContent(
         val draft = cloneGesture ?: return
         cloneGesture = null
         val owner = draft.owner
-        if (cancel || !ownsLayerEdit(owner) || draft.donor !== currentCloneDonor(owner.layer)) return
+        if (cancel || draft.kind != authoredRepairKind || !ownsLayerEdit(owner) ||
+            draft.donor !== currentCloneDonor(owner.layer)) return
         if (draft.exceedsBudget) {
-            notice = "This clone stroke is too long. Try two shorter strokes."
+            notice = "This ${draft.kind.stroke} stroke is too long. Try two shorter strokes."
             return
         }
         val brush = draft.brush
@@ -950,12 +954,13 @@ internal fun ProWorkspaceScreenContent(
             ProMaskStroke(draft.points, brush.radius, 255, brush.hardness), brush.strength)
         val target = draft.donor.position.target
         val id = java.util.UUID.randomUUID().toString()
-        val old = owner.layer.authoredClone?.recipe ?: ProCloneRecipe()
+        val prior = if (draft.kind == ProAuthoredRepairKind.HEAL) owner.layer.authoredHeal else owner.layer.authoredClone
+        val old = prior?.recipe ?: ProCloneRecipe()
         val donorPixels = stroke.donorRegionFor(target)?.pixelCount ?: 0
         if (donorPixels !in 1..ProAuthoredClone.MAX_PATCH_PIXELS ||
             ProAuthoredClone.documentDonorPixels(owner.document) + donorPixels >
                 ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS || !old.canAppend(target, id, stroke)) {
-            notice = "This clone stroke exceeds the capture limit. Try a smaller brush or shorter stroke."
+            notice = "This ${draft.kind.stroke} stroke exceeds the capture limit. Try a smaller brush or shorter stroke."
             return
         }
         cloneCapture = ProContinuousCloneCapture(draft, id, stroke)
@@ -967,7 +972,8 @@ internal fun ProWorkspaceScreenContent(
         val owner = draft.owner
         val layer = owner.layer
         val target = draft.donor.position.target
-        val prior = layer.authoredClone
+        val heal = draft.kind == ProAuthoredRepairKind.HEAL
+        val prior = if (heal) layer.authoredHeal else layer.authoredClone
         try {
             val record = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
@@ -976,10 +982,14 @@ internal fun ProWorkspaceScreenContent(
                 try {
                     check(opened.source.size == target.size && opened.bitmap.width == target.size.width &&
                         opened.bitmap.height == target.size.height)
-                    val patch = requireNotNull(ProCloneDonorPatch.capture(target, owner.revision, capture.stroke,
-                        { job.ensureActive() }) { region, pixels ->
+                    val read = { region: ProCloneRegion, pixels: IntArray ->
                         opened.bitmap.getPixels(pixels, 0, region.width, region.left, region.top,
                             region.width, region.height)
+                    }
+                    val patch = requireNotNull(if (heal) {
+                        ProSampledHealing.capture(target, owner.revision, capture.stroke, { job.ensureActive() }, read)
+                    } else {
+                        ProCloneDonorPatch.capture(target, owner.revision, capture.stroke, { job.ensureActive() }, read)
                     })
                     val previous = prior?.recipe?.operations.orEmpty()
                     ProAuthoredClone(opened.source, ProCloneRecipe(previous +
@@ -990,13 +1000,17 @@ internal fun ProWorkspaceScreenContent(
             }
             if (cloneCapture !== capture) return@LaunchedEffect
             cloneCapture = null
-            if (section == ProSection.RETOUCH && showContinuousClone && ownsLayerEdit(owner) &&
-                draft.donor === currentCloneDonor(layer) &&
-                commit(withEditedLayer(owner, layer.copy(authoredClone = record)))) {
-                notice = "Clone stroke applied."
+            val updated = if (heal) layer.copy(authoredHeal = record) else layer.copy(authoredClone = record)
+            if (section == ProSection.RETOUCH && authoredRepairKind == draft.kind && ownsLayerEdit(owner) &&
+                draft.donor === currentCloneDonor(layer) && commit(withEditedLayer(owner, updated))) {
+                notice = if (heal) "Heal stroke applied." else "Clone stroke applied."
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: ProSampledHealing.NeedsOpaquePhoto) {
+            if (cloneCapture === capture) notice = "Choose opaque donor and target areas to heal."
+        } catch (_: ProSampledHealing.FootprintTooLarge) {
+            if (cloneCapture === capture) notice = "This heal stroke is too large. Try a smaller brush or shorter stroke."
         } catch (_: Exception) {
             if (cloneCapture === capture) notice = "Could not read the original photo. This stroke was canceled."
         } finally {
@@ -1987,7 +2001,7 @@ internal fun ProWorkspaceScreenContent(
                 cancelGesture()
                 notice = "Unfinished clone stroke canceled."
             }
-            showContinuousClone -> clearCloneTool()
+            authoredRepairKind != null -> clearCloneTool()
             grouping != null -> grouping = null
             advancedTransformOwner != null -> closeAdvancedTransform()
             preciseTarget != null -> preciseTarget = null
@@ -2498,6 +2512,7 @@ internal fun ProWorkspaceScreenContent(
                                     val previous = retained.layers[index]
                                     val mask = previous.paintedMask
                                     val clone = previous.authoredClone
+                                    val heal = previous.authoredHeal
                                     val hasFilterMask = previous.effectMaskSource() != null
                                     val expected = previous.boundPhotoSource()
                                     val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
@@ -2510,6 +2525,7 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
+                                                    heal != null -> "These heal strokes belong to the original photo. Add a new image layer for a different photo."
                                                     else -> "This mask belongs to the original photo. Add a new image layer for a different photo."
                                                 }
                                             )
@@ -2519,7 +2535,7 @@ internal fun ProWorkspaceScreenContent(
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
                                         placementId = if (hasFilterMask) requireNotNull(previous.nativePlacementId)
-                                            else clone?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
+                                            else (clone ?: heal)?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
                                     val layer = if (mask == null) imported else imported.copy(
                                         paintedMask = mask.rebound(mask.id, requireNotNull(imported.layerId),
@@ -3410,7 +3426,7 @@ internal fun ProWorkspaceScreenContent(
                             ProCanvasSurface(live ?: bitmap, displaySize, document.background.argb,
                                 section, active.takeUnless { showingFinishedOutput }, viewport, chrome, canEdit,
                                 draftSelection.takeUnless { showingFinishedOutput },
-                                (if (showContinuousClone) currentCloneDonor(active)?.position?.marker else retouchSource)
+                                (if (authoredRepairKind != null) currentCloneDonor(active)?.position?.marker else retouchSource)
                                     .takeUnless { showingFinishedOutput },
                                 actions = ProCanvasActions(
                                     toggleControls = { chrome = !chrome },
@@ -3428,7 +3444,7 @@ internal fun ProWorkspaceScreenContent(
                                                 } ?: document.background.argb) or -0x1000000
                                                 notice = "Brush color sampled from canvas."
                                             }
-                                        } else if (section == ProSection.RETOUCH && !showContinuousClone &&
+                                        } else if (section == ProSection.RETOUCH && authoredRepairKind == null &&
                                             active?.kind == ProLayerKind.IMAGE &&
                                             active.visible && active.opacity > 0f) {
                                             val target = ProMath.canvasToImageNormalized(active, canvasW, canvasH, point)
@@ -3450,7 +3466,7 @@ internal fun ProWorkspaceScreenContent(
                                             beginEffectMaskStroke(active, point, canvasW, canvasH)
                                             return@start
                                         }
-                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                        if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                                             beginClone(active, point, canvasW, canvasH)
                                             return@start
                                         }
@@ -3498,7 +3514,7 @@ internal fun ProWorkspaceScreenContent(
                                             extendEffectMaskStroke(point)
                                             return@drag
                                         }
-                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                        if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                                             extendClone(point)
                                             return@drag
                                         }
@@ -3539,7 +3555,7 @@ internal fun ProWorkspaceScreenContent(
                                             finishEffectMaskStroke(cancel)
                                             return@end
                                         }
-                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                        if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                                             finishClone(cancel)
                                             return@end
                                         }
@@ -3592,7 +3608,7 @@ internal fun ProWorkspaceScreenContent(
                                             true
                                         } else if (section == ProSection.SELECT && colorRangeOwner != null) {
                                             takeColorRangeSample(point, canvasW, canvasH)
-                                        } else if (section == ProSection.RETOUCH && showContinuousClone) {
+                                        } else if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                                             setCloneDonor(active, point, canvasW, canvasH)
                                         } else if (composedCubicEditing != null) {
                                             if (beginCubicPoint(composedCubicEditing, point, canvasW, canvasH)) {
@@ -3613,8 +3629,8 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
-                                toolGestureOwner = if (section == ProSection.RETOUCH && showContinuousClone) {
-                                    Triple(saveTarget.workId, sourceRevision, active?.layerId)
+                                toolGestureOwner = if (section == ProSection.RETOUCH && authoredRepairKind != null) {
+                                    Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
                                 } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
                                     selectionGestureOwner ?: visibleSubjectFrame,
                                 cubicEditing = composedCubicEditing,
@@ -4583,31 +4599,45 @@ internal fun ProWorkspaceScreenContent(
                                         )
                                     }
                                     ProSection.RETOUCH -> {
-                                        if (showContinuousClone && ProAuthoredClone.basisFor(active) != null) {
+                                        val repairKind = authoredRepairKind
+                                        if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
+                                            val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
+                                                else active.authoredClone
                                             ProAuthoredClonePanel(
                                                 layerName = active.name,
-                                                strokeCount = active.authoredClone?.recipe?.operations?.size ?: 0,
+                                                strokeCount = record?.recipe?.operations?.size ?: 0,
                                                 brush = cloneBrush,
                                                 donorChosen = currentCloneDonor(active) != null,
                                                 checkingDonor = cloneDonorRequest != null,
                                                 enabled = available && cloneGesture == null && canEditLayer(selected),
                                                 capturing = cloneCapture != null,
+                                                kind = repairKind,
                                                 onBrush = { if (ownsDocumentDeck() && cloneGesture == null) cloneBrush = it },
                                                 onClearDonor = { if (ownsDocumentDeck() && cloneGesture == null) cloneDonor = null },
                                                 onBack = { if (ownsDocumentDeck()) clearCloneTool() }
                                             )
                                         } else {
                                             if (ProAuthoredClone.basisFor(active) != null) {
-                                                TextButton(enabled = available && canEditLayer(selected) &&
-                                                    active.visible && active.opacity > 0f, onClick = {
-                                                    if (ownsDocumentDeck() && layerEditOwner(active) != null) {
-                                                        retouchSource = null
-                                                        retouchSourceImage = null
-                                                        showContinuousClone = true
-                                                        notice = ""
+                                                FlowRow(Modifier.fillMaxWidth()) {
+                                                    ProAuthoredRepairKind.entries.forEach { kind ->
+                                                        TextButton(
+                                                            enabled = available && canEditLayer(selected) &&
+                                                                active.visible && active.opacity > 0f,
+                                                            onClick = {
+                                                                if (ownsDocumentDeck() && layerEditOwner(active) != null) {
+                                                                    retouchSource = null
+                                                                    retouchSourceImage = null
+                                                                    authoredRepairKind = kind
+                                                                    notice = ""
+                                                                }
+                                                            },
+                                                            modifier = Modifier.heightIn(min = 48.dp).testTag(
+                                                                if (kind == ProAuthoredRepairKind.CLONE) "pro-continuous-clone"
+                                                                else "pro-sampled-heal"
+                                                            )
+                                                        ) { Text(kind.title) }
                                                     }
-                                                }, modifier = Modifier.heightIn(min = 48.dp)
-                                                    .testTag("pro-continuous-clone")) { Text("Continuous clone") }
+                                                }
                                             }
                                             ProRetouchPanel(
                                                 layer = active,

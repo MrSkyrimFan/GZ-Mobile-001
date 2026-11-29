@@ -25,7 +25,7 @@ internal fun ProLayer.effectMaskSource(): ProMaskSourceRef? =
     effectStack?.effects?.firstNotNullOfOrNull { it.paintedMask?.source }
 
 internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
-    paintedMask?.source ?: authoredClone?.source ?: effectMaskSource()
+    paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource()
 
 internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     val stack = effectStack ?: return this

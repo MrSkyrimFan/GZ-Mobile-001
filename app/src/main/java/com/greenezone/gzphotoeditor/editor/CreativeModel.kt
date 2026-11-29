@@ -39,7 +39,8 @@ data class TextOverlay(
     val outlineColor: Int = -0x1000000,
     val shadow: Float = 0f,
     val align: TextAlignment = TextAlignment.CENTER,
-    val letterSpacing: Float = 0f
+    val letterSpacing: Float = 0f,
+    val arc: TextArc? = null
 )
 
 data class InkStroke(
