@@ -163,6 +163,7 @@ class AndroidProLiquifyGestureTest {
         rule.waitUntil(15_000) { work.document.value == before.document && canvasPixel(.58f, .5f) == Color.BLUE }
 
         val restored = snapshot(work)
+        tag("pro-liquify-open")
         tag("pro-liquify-mode-pull")
         waitText("Drag to pull nearby pixels opposite your movement. Each completed stroke can be undone.")
         dab(.5f, .5f)
@@ -229,6 +230,99 @@ class AndroidProLiquifyGestureTest {
         assertEquals(stroke, snapshot(work).record.strokes.single())
         assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(originalBytes, bytes(work.photo))
+    }
+
+    @Test fun removingOneNamedLiquifyStrokeKeepsIndependentPixelsAndSourceCustody() = withWork { work, owned ->
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        drawStroke(.42f, .24f, .68f, .24f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 1 }
+        tag("pro-liquify-mode-pull")
+        drawStroke(.42f, .76f, .68f, .76f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 2 }
+        val authored = snapshot(work)
+        val (top, bottom) = authored.record.strokes
+        assertEquals(ProLiquifyMode.PUSH, top.mode)
+        assertEquals(ProLiquifyMode.PULL, bottom.mode)
+        val originalPng = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.RED, originalPng[15 * EDGE + 37])
+        assertEquals(Color.BLUE, originalPng[49 * EDGE + 29])
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        val reopened = snapshot(work)
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        tag("pro-liquify-edit-strokes")
+        tag("pro-liquify-stroke-${top.id}")
+        waitText("Remove stroke 1 · Push?")
+        tag("pro-liquify-keep-stroke")
+        assertEquals(reopened.document, snapshot(work).document)
+        assertEquals(reopened.session.history, snapshot(work).session.history)
+        tag("pro-liquify-stroke-${top.id}")
+
+        try {
+            val changedProvider = original.copyOf().also { it[it.lastIndex] = 0 }
+            requireNotNull(resolver.openOutputStream(work.photo, "wt")).use { it.write(changedProvider) }
+            tag("pro-liquify-remove-stroke")
+            waitText("Could not verify the original photo. The stroke was kept.")
+            assertEquals(reopened.document, snapshot(work).document)
+            assertEquals(reopened.session.history, snapshot(work).session.history)
+            assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        } finally {
+            requireNotNull(resolver.openOutputStream(work.photo, "wt")).use { it.write(original) }
+        }
+        tag("pro-liquify-remove-stroke")
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes == listOf(bottom) }
+        val revised = snapshot(work)
+        assertEquals(listOf(bottom), revised.record.strokes)
+        assertEquals(reopened.record.source, revised.record.source)
+        assertEquals(reopened.record.layerId, revised.record.layerId)
+        assertEquals(reopened.record.placementId, revised.record.placementId)
+        assertEquals(reopened.session.history.undo.size + 1, revised.session.history.undo.size)
+        assertEquals(reopened.document, revised.session.history.undo.last().document)
+        assertEquals(reopened.session.sourceRevision, revised.session.sourceRevision)
+        assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+
+        val result = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.BLUE, result[15 * EDGE + 37])
+        assertEquals(Color.BLUE, result[49 * EDGE + 29])
+        for (y in 0 until EDGE / 2) for (x in 0 until EDGE) {
+            assertEquals("Restored original top pixel ($x, $y)", if (x < EDGE / 2) Color.RED else Color.BLUE,
+                result[y * EDGE + x])
+        }
+        assertArrayEquals(originalPng.copyOfRange(EDGE * EDGE / 2, EDGE * EDGE),
+            result.copyOfRange(EDGE * EDGE / 2, EDGE * EDGE))
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == reopened.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == revised.document }
+        option("Save project")
+        rule.waitUntil(15_000) { ProStore.loadNamed(work.context, work.name)?.content?.document == revised.document }
+        assertEquals(listOf(bottom), ProStore.loadNamed(work.context, work.name)?.content?.document?.layers
+            ?.single()?.liquify?.strokes)
+        assertArrayEquals(original, bytes(work.photo))
     }
 
     @Test fun realRetexturePreviewsCancelsAndReopensWithAnEditablePaintedArea() =

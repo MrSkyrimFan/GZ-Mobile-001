@@ -43,6 +43,32 @@ class ProLiquifyDirectionalWarpTest {
         assertArrayEquals(doubleArrayOf(.5 + 1.125 / 96.0, .5), output, .0000001)
     }
 
+    @Test
+    fun removalTargetsTheExactStrokeOwnerAndKeepsOrderedMaterialRecords() {
+        val first = direction(3, ProLiquifyMode.PULL)
+        val identicalNeighbor = direction(4, ProLiquifyMode.PULL)
+        val laterFreeze = ProLiquifyStroke(id(5), .22f, 100, listOf(center), ProLiquifyMode.FREEZE)
+        val material = ProMaterialRetexture(period = 12, relief = 80)
+            .addStroke(listOf(center), .2f, paints = true)
+        val original = ProLiquifyRecord(id(1), id(2), source, listOf(first, identicalNeighbor, laterFreeze), material)
+        val staleCopy = direction(3, ProLiquifyMode.PULL)
+        assertEquals(first, staleCopy)
+        assertThrows(IllegalArgumentException::class.java) { original.withoutStroke(staleCopy) }
+        val revised = requireNotNull(original.withoutStroke(first))
+        assertEquals(listOf(identicalNeighbor, laterFreeze), revised.strokes)
+        assertSame(identicalNeighbor, revised.strokes.first())
+        assertSame(laterFreeze, revised.strokes.last())
+        assertSame(material, revised.material)
+        assertSame(source, revised.source)
+        assertEquals(original.placementId, revised.placementId)
+        assertEquals(original.layerId, revised.layerId)
+        assertEquals(listOf(first, identicalNeighbor, laterFreeze), original.strokes)
+        val final = requireNotNull(requireNotNull(revised.withoutStroke(identicalNeighbor)).withoutStroke(laterFreeze))
+        assertTrue(final.strokes.isEmpty())
+        assertSame(material, final.material)
+        assertNull(record(first).withoutStroke(first))
+    }
+
     private fun direction(n: Int, mode: ProLiquifyMode) = ProLiquifyStroke(
         id(n), .2f, 75, listOf(ProMaskPoint(.484375f, .5f), center), mode
     )

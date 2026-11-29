@@ -43,7 +43,8 @@ internal fun ProLiquifyPanel(
     onShowProtection: (Boolean) -> Unit,
     onClear: () -> Unit,
     onRetexture: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onEditStrokes: (() -> Unit)? = null
 ) {
     val mode = brush.mode
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-liquify-panel")) {
@@ -97,6 +98,12 @@ internal fun ProLiquifyPanel(
             Slider(brush.strength.toFloat(), { onBrush(brush.copy(strength = it.roundToInt())) }, enabled = enabled,
                 valueRange = 1f..100f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("pro-liquify-strength").semantics { contentDescription = "Liquify ${mode.label.lowercase()} strength" })
+        }
+        if (onEditStrokes != null && strokes > 0) {
+            TextButton(enabled = enabled, onClick = onEditStrokes,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-edit-strokes")) {
+                Text("Edit strokes…")
+            }
         }
     }
 }

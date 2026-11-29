@@ -72,6 +72,13 @@ class ProLiquifyRecord internal constructor(
     internal val usesPull: Boolean get() = strokes.any { it.mode == ProLiquifyMode.PULL }
     internal val hasProtection: Boolean get() = strokes.any { it.mode.paintsProtection }
 
+    internal fun withoutStroke(stroke: ProLiquifyStroke): ProLiquifyRecord? {
+        require(strokes.any { it === stroke })
+        val retained = strokes.filterNot { it === stroke }
+        return if (retained.isEmpty() && material == null) null
+        else ProLiquifyRecord(layerId, placementId, source, retained, material)
+    }
+
     internal fun belongsTo(layer: ProLayer): Boolean = supports(layer) && layer.layerId == layerId &&
         layer.nativePlacementId == placementId && layer.sourceSize == source.size
 
