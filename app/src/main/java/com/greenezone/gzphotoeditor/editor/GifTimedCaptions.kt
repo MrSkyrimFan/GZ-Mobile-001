@@ -164,8 +164,10 @@ internal class GifCaptionSchedule(
         partAt(it.at)
     }
 
-    fun partForKey(caption: GifTimedCaption, key: GifCaptionAppearanceKey): Part? =
-        partAt(snap(caption.start + key.offset))?.takeIf { it.caption?.id == caption.id }
+    fun partForKey(caption: GifTimedCaption, key: GifCaptionAppearanceKey): Part? {
+        val expected = GifCaptionPresentation(caption, key.placement, key.tone)
+        return partAt(snap(caption.start + key.offset))?.takeIf { it.appearance == expected }
+    }
 
     private fun lastEventAt(tick: Long): Event? = events.lastOrNull { it.at <= tick }
 

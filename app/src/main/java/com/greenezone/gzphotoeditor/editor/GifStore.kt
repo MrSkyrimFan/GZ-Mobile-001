@@ -142,7 +142,7 @@ object GifStore {
                 null
             }
             val segments = if (v?.has("segments") == true) {
-                if (version != 12) return null
+                if (version < 12) return null
                 val items = v.getJSONArray("segments")
                 require(items.length() in 1..GifVideoSegments.LIMIT)
                 GifVideoSegments(List(items.length()) { index ->

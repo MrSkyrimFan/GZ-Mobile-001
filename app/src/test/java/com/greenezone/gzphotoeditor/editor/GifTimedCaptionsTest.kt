@@ -89,5 +89,17 @@ class GifTimedCaptionsTest {
         }
     }
 
+    @Test fun previewKeyCannotShowAnotherAppearanceCollapsedAtTheSameSourceBoundary() {
+        val earlier = GifCaptionAppearanceKey(6L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+        val later = GifCaptionAppearanceKey(8L, GifCaptionPlacement.CENTER, GifCaptionTone.CYAN)
+        val caption = cue("Collision", 3, 20).copy(appearanceKeys = GifCaptionAppearanceKeys(listOf(earlier, later)))
+        val schedule = GifCaptionSchedule(listOf(100, 200), GifTimedCaptions(listOf(caption)))
+        assertNull(schedule.partForKey(caption, earlier))
+        val part = requireNotNull(schedule.partForKey(caption, later))
+        assertEquals(10L, part.start)
+        assertEquals(GifCaptionTone.CYAN, part.appearance?.tone)
+        assertEquals(GifCaptionPlacement.CENTER, part.appearance?.placement)
+    }
+
     private fun cue(text: String, start: Long, end: Long) = GifTimedCaption(UUID.randomUUID().toString(), text, start, end)
 }

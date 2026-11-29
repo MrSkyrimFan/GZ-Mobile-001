@@ -55,6 +55,7 @@ internal fun GifTimedCaptionDeck(
     duration: Long,
     enabled: Boolean,
     onCommit: (GifTimedCaptions?) -> Unit,
+    canInspectKey: (GifTimedCaption, GifCaptionAppearanceKey) -> Boolean,
     onInspect: (GifTimedCaption, GifCaptionAppearanceKey?) -> Unit
 ) {
     var draft by remember(track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
@@ -84,7 +85,7 @@ internal fun GifTimedCaptionDeck(
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
             GifOptions {
                 for ((index, appearance) in appearances.withIndex()) {
-                    TextButton(enabled = enabled && item.start + appearance.offset < duration,
+                    TextButton(enabled = enabled && canInspectKey(item, appearance),
                         onClick = { onInspect(item, appearance) },
                         modifier = Modifier.testTag("gif-preview-appearance-key-$index")) {
                         Text("Preview key ${index + 1}")
@@ -105,7 +106,7 @@ internal fun GifTimedCaptionDeck(
         GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
             current.placement, keys.getOrThrow())
     }.getOrNull()
-    val length = if (start != null && end != null) end - start else 0
+    val length = if (start != null && end != null) end - start else 0L
     val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }

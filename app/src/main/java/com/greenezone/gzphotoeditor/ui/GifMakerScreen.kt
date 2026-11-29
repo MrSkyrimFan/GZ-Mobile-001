@@ -1130,9 +1130,12 @@ internal fun GifMakerScreenContent(
                                         if (custody.current === document) commit(document.copy(timedCaptions = it))
                                     }
                                 },
+                                canInspectKey = { caption, key -> timed?.partForKey(caption, key) != null },
                                 onInspect = { cue, key ->
-                                    val part = timed?.let { if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key) }
-                                    part?.let { part ->
+                                    val selection = timed?.let {
+                                        if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
+                                    }
+                                    selection?.let { part ->
                                         playing = false
                                         captionTick = part.start
                                         index = playbackPositions[part.sourceIndex]

@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -39,6 +40,7 @@ import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
 import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
@@ -262,6 +264,18 @@ class AndroidGifDepartureContractTest {
         assertEquals(edited, GifStore.decode(wire))
         assertNull(GifStore.decode(wire.replaceFirst("\"version\":12", "\"version\":11")))
         assertNull(GifStore.decode(wire.replaceFirst(duplicate.id, split[0].id)))
+        val withKey = edited.copy(timedCaptions = GifTimedCaptions(listOf(
+            GifTimedCaption(java.util.UUID.randomUUID().toString(), "Segments and color", 3, 50,
+                appearanceKeys = GifCaptionAppearanceKeys(listOf(
+                    GifCaptionAppearanceKey(10, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+                )))
+        )))
+        val bothWire = GifStore.encode(withKey)
+        assertTrue(bothWire.startsWith("{\"version\":13,"))
+        assertEquals(withKey, GifStore.decode(bothWire))
+        assertNull(GifStore.decode(bothWire.replaceFirst("\"version\":13", "\"version\":12")))
+        assertTrue(GifStore.save(context, "Segments and color", withKey))
+        assertEquals(withKey, GifStore.loadNamed(context, "Segments and color")?.content)
         val beforeOwner = requireNotNull(retained.identity).ownerId
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput("Video segments")
@@ -676,7 +690,6 @@ class AndroidGifDepartureContractTest {
         val initial = GifDocument(frames = listOf(green.toString(), blue.toString()), size = GifSize.SMALL)
         val legacy = GifStore.encode(initial)
         mount(context.filesDir, initial, picker)
-        val owner = requireNotNull(retained.identity).ownerId
         rule.onNodeWithText("Captions", substring = false).performScrollTo().performClick()
         rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().performClick()
         rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("KEY")
@@ -700,8 +713,21 @@ class AndroidGifDepartureContractTest {
         assertNull(GifStore.decode(wire.replaceFirst("\"version\":13", "\"version\":12")))
         assertNull(GifStore.decode(wire.replaceFirst("\"offset\":10", "\"offset\":39")))
         assertEquals(legacy, GifStore.encode(initial))
+        val preview = rule.onNodeWithContentDescription("Animated GIF frame preview")
+        fun previewGoldPixels(): Int {
+            val image = preview.captureToImage().toPixelMap()
+            var result = 0
+            for (y in 0 until image.height / 2) for (x in 0 until image.width) {
+                val pixel = image[x, y]
+                if (pixel.red > .75f && pixel.green > .57f && pixel.blue < .63f &&
+                    pixel.red - pixel.green > .059f) result++
+            }
+            return result
+        }
+        rule.onNodeWithText("Preview", substring = false).performScrollTo().performClick()
+        assertEquals(0, previewGoldPixels())
         rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().performClick()
-        rule.onNodeWithContentDescription("Animated GIF frame preview").assertIsDisplayed()
+        rule.waitUntil(15_000) { previewGoldPixels() > 20 }
 
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput("Caption appearance keys")
@@ -710,6 +736,7 @@ class AndroidGifDepartureContractTest {
             GifStore.loadNamed(context, "Caption appearance keys")?.content == edited &&
                 retained.identity?.project?.name == "Caption appearance keys"
         }
+        val owner = requireNotNull(retained.identity).ownerId
         option("Open project…")
         rule.onNodeWithText("Caption appearance keys", substring = false).performClick()
         rule.waitUntil(15_000) { retained.identity?.ownerId != owner && current == edited }
