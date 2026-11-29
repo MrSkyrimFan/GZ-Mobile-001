@@ -73,6 +73,7 @@ internal fun RegularDevelopDock(
     var lensCalibrationOpen by remember(lensCalibrationAccess != null) { mutableStateOf(false) }
     var curveOpen by remember { mutableStateOf(false) }
     var componentCurvesOpen by remember { mutableStateOf(false) }
+    var mixerOpen by remember { mutableStateOf(false) }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
@@ -85,9 +86,9 @@ internal fun RegularDevelopDock(
     ) {
         DevelopControl.entries.forEach { item ->
             DockChip(item.label,
-                item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen && !componentCurvesOpen,
+                item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen && !componentCurvesOpen && !mixerOpen,
                 enabled = enabled) {
-                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen || componentCurvesOpen) {
+                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen || componentCurvesOpen || mixerOpen) {
                     onCancel()
                     control = item
                     proofOpen = false
@@ -95,12 +96,14 @@ internal fun RegularDevelopDock(
                     lensCalibrationOpen = false
                     curveOpen = false
                     componentCurvesOpen = false
+                    mixerOpen = false
                 }
             }
         }
         DockChip("Master curve", curveOpen, enabled = enabled) {
             onCancel()
             curveOpen = !curveOpen
+            mixerOpen = false
             componentCurvesOpen = false
             proofOpen = false
             profileOpen = false
@@ -109,7 +112,17 @@ internal fun RegularDevelopDock(
         DockChip("RGB curves", componentCurvesOpen, enabled = enabled) {
             onCancel()
             componentCurvesOpen = !componentCurvesOpen
+            mixerOpen = false
             curveOpen = false
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
+        }
+        DockChip("Color mixer", mixerOpen, enabled = enabled) {
+            onCancel()
+            mixerOpen = !mixerOpen
+            curveOpen = false
+            componentCurvesOpen = false
             proofOpen = false
             profileOpen = false
             lensCalibrationOpen = false
@@ -117,6 +130,7 @@ internal fun RegularDevelopDock(
         DockChip("Proof", proofOpen, enabled = enabled) {
             onCancel()
             proofOpen = !proofOpen
+            mixerOpen = false
             curveOpen = false
             componentCurvesOpen = false
             profileOpen = false
@@ -126,6 +140,7 @@ internal fun RegularDevelopDock(
             DockChip("Color profile", profileOpen, enabled = enabled) {
                 onCancel()
                 profileOpen = !profileOpen
+                mixerOpen = false
                 curveOpen = false
                 componentCurvesOpen = false
                 proofOpen = false
@@ -136,6 +151,7 @@ internal fun RegularDevelopDock(
             DockChip("Lens calibration", lensCalibrationOpen, enabled = enabled) {
                 onCancel()
                 lensCalibrationOpen = !lensCalibrationOpen
+                mixerOpen = false
                 curveOpen = false
                 componentCurvesOpen = false
                 profileOpen = false
@@ -163,6 +179,18 @@ internal fun RegularDevelopDock(
             onCancel = onCancel,
             onCommit = { onCommit(document.copy(precisionComponentCurves = it)) },
             onSlide = { onSlide(document.copy(precisionComponentCurves = it)) },
+            onFinish = onFinish
+        )
+        return
+    }
+    if (mixerOpen) {
+        RegularPrecisionColorMixerControls(
+            mixer = document.precisionColorMixer,
+            enabled = enabled,
+            isActive = { mixerOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionColorMixer = it)) },
+            onSlide = { onSlide(document.copy(precisionColorMixer = it)) },
             onFinish = onFinish
         )
         return

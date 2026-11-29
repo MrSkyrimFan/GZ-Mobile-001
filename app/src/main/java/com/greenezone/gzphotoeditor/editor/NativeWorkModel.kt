@@ -57,7 +57,7 @@ internal data class NativeRegularState(
         require(precision != null || recipes.all {
             it.precisionPerspective.straighten == 0f && it.precisionWhiteBalance.isNeutral &&
                 it.precisionTone.isNeutral && it.precisionCurve.isNeutral && it.precisionSaturation.isNeutral &&
-                it.precisionComponentCurves.isNeutral
+                it.precisionComponentCurves.isNeutral && it.precisionColorMixer.isNeutral
         }) {
             "High-bit adjustments require a verified precision source."
         }

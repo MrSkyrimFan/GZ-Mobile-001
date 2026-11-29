@@ -16,7 +16,8 @@ internal fun RegularDevelopSource.recommendAutoTone(
         precisionTone = RegularPrecisionToneEdits(),
         precisionCurve = RegularPrecisionCurveEdits(),
         precisionComponentCurves = RegularPrecisionChannelCurvesEdits(),
-        precisionSaturation = RegularPrecisionSaturationEdits()
+        precisionSaturation = RegularPrecisionSaturationEdits(),
+        precisionColorMixer = RegularPrecisionColorMixerEdits.NEUTRAL
     )
     return withDevelopedRows(working, beforeTone, checkActive, scratchDirectory, previewEdge = 256) { rows, width, height ->
         RegularPrecisionAutoTone.estimate(width, height, rows, working, checkActive)
