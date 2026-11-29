@@ -258,7 +258,12 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
-    @Test fun completePanoramaPackageReopensEveryShotAndTheExactTransparentOutput() {
+    @Test fun completePanoramaPackageReopensEveryShotAndTheExactTransparentOutput() = verifyPortablePanoramaPackage(linked = false)
+
+    @Test fun linkedPanoramaRebindsSeparatelyNamedOriginalsAndKeepsTransparentOutput() = verifyPortablePanoramaPackage(linked = true)
+
+    private fun verifyPortablePanoramaPackage(linked: Boolean) {
+        val projectTitle = if (linked) "Linked panorama shots" else "Portable panorama shots"
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val leftBytes = source(0, 0)
         val rightBytes = source(42, -3)
@@ -288,14 +293,20 @@ class AndroidRegularPanoramaRouteTest {
                     state = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f }
                     editor.sendExport(before) {}
                     editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
-                    editor.sendPhotoPackage(archive)
+                    editor.sendPhotoPackage(archive, withOriginal = !linked)
                     editor.waitText("Photo package saved")
                     assertArrayEquals(leftBytes, sender.read(left))
                     assertArrayEquals(rightBytes, sender.read(right))
                 }
                 val portable = sender.read(archive)
-                val magic = "GZREGULAR-PHOTO-6\n".toByteArray(Charsets.US_ASCII)
+                val magic = (if (linked) "GZREGULAR-PHOTO-7\n" else "GZREGULAR-PHOTO-6\n").toByteArray(Charsets.US_ASCII)
                 assertArrayEquals(magic, portable.copyOfRange(0, magic.size))
+                if (linked) {
+                    val wire = portable.toString(Charsets.ISO_8859_1)
+                    for (originalBytes in listOf(leftBytes, rightBytes)) {
+                        org.junit.Assert.assertFalse(wire.contains(originalBytes.toString(Charsets.ISO_8859_1)))
+                    }
+                }
                 for (uri in listOf(left, right, requireNotNull(native))) {
                     org.junit.Assert.assertFalse(portable.toString(Charsets.UTF_8).contains(uri.toString()))
                 }
@@ -309,9 +320,17 @@ class AndroidRegularPanoramaRouteTest {
 
                 RegularDngWorkspace(context).use { receiver ->
                     val destination = receiver.png("panorama-after-package", byteArrayOf(1, 6, 12))
+                    val candidates = if (linked) listOf(
+                        receiver.png("supplied-second-photo", rightBytes),
+                        receiver.png("supplied-first-photo", leftBytes)
+                    ) else emptyList()
                     lateinit var mounted: NativeRegularState
                     receiver.withEditor(compose) { editor ->
                         editor.openPhotoPackage(archive)
+                        if (linked) {
+                            editor.waitText("Original photos needed")
+                            editor.choosePackageOriginals(candidates)
+                        }
                         editor.waitText("Photo package opened")
                         mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT &&
                             it.document == state.document }
@@ -319,12 +338,13 @@ class AndroidRegularPanoramaRouteTest {
                         assertNotEquals(state.ownerId, mounted.ownerId)
                         assertEquals(state.history, mounted.history)
                         assertEquals(state.reset, mounted.reset)
-                        editor.saveProject("Portable panorama shots")
+                        candidates.forEach(receiver::removeOwned)
+                        editor.saveProject(projectTitle)
                     }
                     receiver.withEditor(compose) { editor ->
-                        editor.openProject("Portable panorama shots")
+                        editor.openProject(projectTitle)
                         val restored = editor.awaitRegular { it.ownerId != mounted.ownerId &&
-                            it.savedRef?.name == "Portable panorama shots" && it.document == state.document }
+                            it.savedRef?.name == projectTitle && it.document == state.document }
                         assertEquals(mounted.uri, restored.uri)
                         assertEquals(mounted.precision, restored.precision)
                         val actual = receiver.read(restored.uri).inputStream().use {
