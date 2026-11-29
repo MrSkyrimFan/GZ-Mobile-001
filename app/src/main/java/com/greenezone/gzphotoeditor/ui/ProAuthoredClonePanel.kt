@@ -18,7 +18,7 @@ import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
 import kotlin.math.roundToInt
 
 internal enum class ProAuthoredRepairKind(val title: String, val stroke: String) {
-    CLONE("Continuous clone", "clone"), HEAL("Sampled heal", "heal")
+    CLONE("Continuous clone", "clone"), HEAL("Sampled heal", "heal"), PATCH("Match patch", "repair")
 }
 
 internal data class ProCloneBrush(
@@ -50,7 +50,9 @@ internal fun ProAuthoredClonePanel(
                 color = EditorMuted, fontSize = 13.sp)
         }
         val status = when {
+            capturing && kind == ProAuthoredRepairKind.PATCH -> "Finding a matching patch in the original photo…"
             capturing -> "Capturing the donor from the original photo…"
+            kind == ProAuthoredRepairKind.PATCH -> "Tap or paint a small object. Nearby texture fills the mark."
             checkingDonor -> "Checking the original photo…"
             donorChosen -> if (kind == ProAuthoredRepairKind.CLONE) {
                 "Drag on the photo to clone. Each stroke uses this donor."
@@ -60,7 +62,8 @@ internal fun ProAuthoredClonePanel(
         }
         Text(status, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-status"))
         if (strokeCount > 0) {
-            Text(if (strokeCount == 1) "1 ${kind.stroke} stroke" else "$strokeCount ${kind.stroke} strokes",
+            val label = if (kind == ProAuthoredRepairKind.PATCH) "donor" else kind.stroke
+            Text(if (strokeCount == 1) "1 $label stroke" else "$strokeCount $label strokes",
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-stroke-count"))
         }
         if (donorChosen) {
