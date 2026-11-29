@@ -23,8 +23,21 @@ internal object RegularPortablePhotoFile {
     private val magic = "GZREGULAR-PHOTO-1\n".toByteArray(Charsets.US_ASCII)
     private val artworkMagic = "GZREGULAR-PHOTO-2\n".toByteArray(Charsets.US_ASCII)
     private val linkedMagic = "GZREGULAR-PHOTO-3\n".toByteArray(Charsets.US_ASCII)
-    private val hdrMagic = "GZREGULAR-PHOTO-4\n".toByteArray(Charsets.US_ASCII)
-    private const val PORTABLE_HDR = "portable.hdr"
+    private enum class ManagedPhoto(
+        version: Int, val format: RegularPrecisionFormat, val wireName: String, val label: String,
+        val maxOriginals: Int, val maxOriginalBytes: Long
+    ) {
+        HDR(4, RegularPrecisionFormat.HDR_FLOAT, "hdr", "HDR bracket",
+            RegularHdrSource.MAX_INPUTS, RegularHdrSource.MAX_TOTAL_INPUT_BYTES),
+        FOCUS(5, RegularPrecisionFormat.FOCUS_FLOAT, "focus", "focus stack",
+            RegularFocusSource.MAX_INPUTS, RegularFocusSource.MAX_TOTAL_INPUT_BYTES);
+
+        val magic = ("GZREGULAR-PHOTO-$version\n").toByteArray(Charsets.US_ASCII)
+        val stageName = "portable.$wireName"
+        val originalSuffix = ".$wireName-input"
+    }
+
+    private data class ManagedOriginal(val uri: String, val identity: RegularPrecisionSource.Identity)
     private const val MAX_ORIGINAL_BYTES = 56L * 1024 * 1024
     private const val MAX_TOTAL_MEDIA_BYTES = 112L * 1024 * 1024
     private const val MAX_ARTWORKS = 82 * StickerOverlay.LIMIT
@@ -151,9 +164,10 @@ internal object RegularPortablePhotoFile {
         expectedOriginal: Fingerprint, withOriginal: Boolean = true, checkActive: () -> Unit
     ): Export {
         require(source.scheme == "content")
-        if (recipe.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) {
-            if (!withOriginal) throw IOException("Choose a photo package with originals to keep the HDR bracket.")
-            return createHdr(context, source, recipe, expectedOriginal, checkActive)
+        val managed = ManagedPhoto.entries.firstOrNull { it.format == recipe.precisionFormat }
+        if (managed != null) {
+            if (!withOriginal) throw IOException("Choose a photo package with originals to keep the ${managed.label}.")
+            return createManaged(context, source, recipe, expectedOriginal, managed, checkActive)
         }
         recipe.precisionProof(expectedOriginal.sha, expectedOriginal.bytes)
         val cache = context.cacheDir
@@ -249,9 +263,10 @@ internal object RegularPortablePhotoFile {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
         val header = input.readBytesExactly(magic.size)
-        if (header.contentEquals(hdrMagic)) {
+        val managed = ManagedPhoto.entries.firstOrNull { header.contentEquals(it.magic) }
+        if (managed != null) {
             if (expectedLink != null) throw LinkedPackageChanged()
-            return readHdr(context, input, checkActive)
+            return readManaged(context, input, managed, checkActive)
         }
         val linked = header.contentEquals(linkedMagic)
         val containsArtwork = header.contentEquals(artworkMagic)
@@ -260,7 +275,7 @@ internal object RegularPortablePhotoFile {
         }
         if (!linked && expectedLink != null) throw LinkedPackageChanged()
         val (recipe, recipeHash) = readRecipe(input, checkActive)
-        if (recipe.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) throw NativeWorkUnavailable()
+        if (ManagedPhoto.entries.any { it.format == recipe.precisionFormat }) throw NativeWorkUnavailable()
         recipe.validateBundledArtwork(context, checkActive)
         val bytes = input.readLong()
         if (bytes !in 1L..MAX_ORIGINAL_BYTES) throw IOException("The original exceeds the photo package byte budget.")
@@ -373,32 +388,33 @@ internal object RegularPortablePhotoFile {
         return RegularPortablePhotoRecipe.decode(bytes, checkActive) to sha
     }
 
-    private fun createHdr(
-        context: Context, source: Uri, recipe: RegularPortablePhotoRecipe,
-        expected: Fingerprint, checkActive: () -> Unit
+    private fun createManaged(
+        context: Context, source: Uri, recipe: RegularPortablePhotoRecipe, expected: Fingerprint,
+        managed: ManagedPhoto, checkActive: () -> Unit
     ): Export {
-        requireHdrRecipe(recipe)
+        requireManagedRecipe(recipe, managed)
         recipe.validateBundledArtwork(context, checkActive)
         val proof = requireNotNull(recipe.precisionProof(expected.sha, expected.bytes))
-        val hdr = requireNotNull(context.contentResolver.openInputStream(source)).use {
-            RegularHdrSource.open(it, proof, checkActive)
+        val master = requireNotNull(context.contentResolver.openInputStream(source)).use {
+            RegularDevelopSource.open(it, managed.format, proof, checkActive)
         }
-        val bracket = hdr.recipe.inputs
+        val bracket = managedOriginals(master)
         val recipeBytes = recipe.encode(checkActive)
         val mediaBytes = expected.bytes + bracket.sumOf { it.identity.byteLength }
         val cache = context.cacheDir
         if (mediaBytes > MAX_TOTAL_MEDIA_BYTES || cache.usableSpace - STORAGE_RESERVE <
             mediaBytes + expected.bytes + recipeBytes.size + 32_768L) throw NativeWorkLimit()
 
-        val portable = File.createTempFile("regular-hdr-location-", ".part", cache)
+        val portable = File.createTempFile("regular-master-location-", ".part", cache)
         var archive: File? = null
         try {
-            val portableProof = writeHdrCopy(portable, hdr, bracket.indices.map(::portableInput), checkActive)
-            val path = File.createTempFile("regular-photo-hdr-", ".part", cache).also { archive = it }
+            val portableProof = writeManagedCopy(portable, master,
+                bracket.indices.map { portableInput(managed, it) }, checkActive)
+            val path = File.createTempFile("regular-photo-master-", ".part", cache).also { archive = it }
             val hash = MessageDigest.getInstance("SHA-256")
             FileOutputStream(path).use { raw ->
                 val out = DataOutputStream(DigestOutputStream(raw, hash).buffered(65_536))
-                out.write(hdrMagic)
+                out.write(managed.magic)
                 out.writeInt(recipeBytes.size)
                 out.write(NativeWorkFiles.digest(recipeBytes).toByteArray(Charsets.US_ASCII))
                 out.write(recipeBytes)
@@ -418,7 +434,7 @@ internal object RegularPortablePhotoFile {
                     val uri = Uri.parse(input.uri)
                     requireNotNull(context.contentResolver.openInputStream(uri)).use { original ->
                         if (copyExact(original, out, input.identity.byteLength, checkActive) != input.identity.sha256 ||
-                            original.read() != -1) throw IOException("An HDR bracket original changed. Open the exact bracket again.")
+                            original.read() != -1) throw IOException("An original in this ${managed.label} changed. Open the exact inputs again.")
                     }
                 }
                 checkActive()
@@ -434,21 +450,23 @@ internal object RegularPortablePhotoFile {
         }
     }
 
-    private fun readHdr(context: Context, input: DataInputStream, checkActive: () -> Unit): Imported {
+    private fun readManaged(
+        context: Context, input: DataInputStream, managed: ManagedPhoto, checkActive: () -> Unit
+    ): Imported {
         val recipe = readRecipe(input, checkActive).first
-        requireHdrRecipe(recipe)
+        requireManagedRecipe(recipe, managed)
         recipe.validateBundledArtwork(context, checkActive)
         val bodyBytes = input.readLong()
         val portableProof = Fingerprint(input.readSha(), bodyBytes)
         val sources = input.readUnsignedByte()
-        if (sources !in 2..RegularHdrSource.MAX_INPUTS) throw NativeWorkUnavailable()
+        if (sources !in 2..managed.maxOriginals) throw NativeWorkUnavailable()
         val originals = List(sources) {
             val originalBytes = input.readLong()
             Fingerprint(input.readSha(), originalBytes)
         }
         val originalsBytes = originals.sumOf(Fingerprint::bytes)
         if (originals.map(Fingerprint::sha).distinct().size != originals.size ||
-            originalsBytes > RegularHdrSource.MAX_TOTAL_INPUT_BYTES ||
+            originalsBytes > managed.maxOriginalBytes ||
             originalsBytes + portableProof.bytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
 
         val app = context.applicationContext
@@ -456,26 +474,31 @@ internal object RegularPortablePhotoFile {
         val staging = reserve(root, originalsBytes + 2 * portableProof.bytes + 32_768L, checkActive)
         var final: File? = null
         try {
-            val portable = File(staging, PORTABLE_HDR)
+            val portable = File(staging, managed.stageName)
             writeIncoming(input, portable, portableProof, checkActive)
             val identity = requireNotNull(recipe.precisionProof(portableProof.sha, portableProof.bytes))
-            val hdr = portable.inputStream().use { RegularHdrSource.open(it, identity, checkActive) }
-            val refs = hdr.recipe.inputs
+            val master = portable.inputStream().use { RegularDevelopSource.open(it, managed.format, identity, checkActive) }
+            val refs = managedOriginals(master)
             if (refs.map { Fingerprint(it.identity.sha256, it.identity.byteLength) } != originals ||
-                refs.map { it.uri } != originals.indices.map(::portableInput)) throw NativeWorkUnavailable()
+                refs.map { it.uri } != originals.indices.map { portableInput(managed, it) }) throw NativeWorkUnavailable()
             val target = File(root, UUID.randomUUID().toString())
             val nativeAuthority = app.packageName + ".nativework"
             val locations = originals.mapIndexed { index, original ->
-                val name = original.sha + ".hdr-input"
+                val name = original.sha + managed.originalSuffix
                 val file = File(staging, name)
                 writeIncoming(input, file, original, checkActive)
-                val source = file.inputStream().use { RegularHdrDevelop.openBracket(it, original.bytes, checkActive) }
+                val source = file.inputStream().use { candidate ->
+                    when (managed) {
+                        ManagedPhoto.HDR -> RegularHdrDevelop.openBracket(candidate, original.bytes, checkActive)
+                        ManagedPhoto.FOCUS -> RegularFocusDevelop.openSlice(candidate, original.bytes, checkActive)
+                    }
+                }
                 if (source.identity != refs[index].identity) throw NativeWorkUnavailable()
                 FileProvider.getUriForFile(app, nativeAuthority, File(target, name)).toString()
             }
             checkActive()
-            if (input.read() != -1) throw IOException("The HDR package contains unexpected trailing bytes.")
-            val rebound = writeHdrCopy(File(staging, NAME), hdr, locations, checkActive)
+            if (input.read() != -1) throw IOException("The photo package contains unexpected trailing bytes.")
+            val rebound = writeManagedCopy(File(staging, NAME), master, locations, checkActive)
             if (!portable.delete()) throw NativeWorkUnavailable()
             val reboundIdentity = requireNotNull(recipe.precisionProof(rebound.sha, rebound.bytes))
             FileOutputStream(File(staging, PROOF)).use { marker ->
@@ -508,30 +531,43 @@ internal object RegularPortablePhotoFile {
         FileOutputStream(target).use { raw ->
             val output = raw.buffered(65_536)
             if (copyExact(input, output, expected.bytes, checkActive) != expected.sha) {
-                throw IOException("An HDR package component failed its checksum.")
+                throw IOException("A photo package component failed its checksum.")
             }
             output.flush()
             raw.fd.sync()
         }
     }
 
-    private fun writeHdrCopy(
-        target: File, hdr: RegularHdrSource, locations: List<String>, checkActive: () -> Unit
+    private fun writeManagedCopy(
+        target: File, master: RegularDevelopSource, locations: List<String>, checkActive: () -> Unit
     ): Fingerprint {
         val hash = MessageDigest.getInstance("SHA-256")
         FileOutputStream(target).use { raw ->
-            hdr.writeWithOriginalLocations(DigestOutputStream(raw, hash).buffered(65_536), locations, checkActive)
+            val output = DigestOutputStream(raw, hash).buffered(65_536)
+            when (master) {
+                is RegularHdrSource -> master.writeWithOriginalLocations(output, locations, checkActive)
+                is RegularFocusSource -> master.writeWithOriginalLocations(output, locations, checkActive)
+                else -> throw NativeWorkUnavailable()
+            }
             raw.fd.sync()
         }
         return Fingerprint(hash.digest().hex(), target.length())
     }
 
-    private fun requireHdrRecipe(recipe: RegularPortablePhotoRecipe) {
-        if (recipe.precisionFormat != RegularPrecisionFormat.HDR_FLOAT ||
-            recipe.customArtworkIds().isNotEmpty()) throw NativeWorkUnavailable()
+    private fun managedOriginals(master: RegularDevelopSource): List<ManagedOriginal> = when (master) {
+        is RegularHdrSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
+        is RegularFocusSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
+        else -> throw NativeWorkUnavailable()
     }
 
-    private fun portableInput(index: Int): String = "content://gz-photo-package/hdr/$index"
+    private fun requireManagedRecipe(recipe: RegularPortablePhotoRecipe, managed: ManagedPhoto) {
+        if (recipe.precisionFormat != managed.format || recipe.customArtworkIds().isNotEmpty()) {
+            throw NativeWorkUnavailable()
+        }
+    }
+
+    private fun portableInput(managed: ManagedPhoto, index: Int): String =
+        "content://gz-photo-package/${managed.wireName}/$index"
 
     fun retainedRasterProof(context: Context, uri: Uri): ProMaskSourceRef? {
         val segments = uri.pathSegments
@@ -620,10 +656,10 @@ internal object RegularPortablePhotoFile {
         File(folder, PROOF).delete()
         File(folder, READY_ARTWORK).delete()
         File(folder, ACCEPTED_ARTWORK).delete()
-        File(folder, PORTABLE_HDR).delete()
+        ManagedPhoto.entries.forEach { File(folder, it.stageName).delete() }
         folder.listFiles().orEmpty().filter {
-            (it.name.endsWith(".sticker") || it.name.endsWith(".hdr-input")) &&
-                NativeWorkFiles.validSha(it.name.substringBeforeLast('.'))
+            NativeWorkFiles.validSha(it.name.substringBeforeLast('.')) &&
+                (it.name.endsWith(".sticker") || ManagedPhoto.entries.any { kind -> it.name.endsWith(kind.originalSuffix) })
         }.forEach { it.delete() }
         folder.delete()
     }

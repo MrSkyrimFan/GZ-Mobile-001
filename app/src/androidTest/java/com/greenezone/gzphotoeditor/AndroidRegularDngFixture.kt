@@ -395,6 +395,13 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverBracket(photos) }
     }
 
+    fun chooseFocusPhotos(photos: List<Uri>) {
+        option("Focus stack…")
+        compose.onNodeWithText("Choose focus photos…", substring = false).performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(15_000) { pickers.bracketReady }
+        compose.runOnIdle { pickers.deliverBracket(photos) }
+    }
+
     private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
         option(command)
         compose.waitUntil(15_000) { pickers.inputReady }
