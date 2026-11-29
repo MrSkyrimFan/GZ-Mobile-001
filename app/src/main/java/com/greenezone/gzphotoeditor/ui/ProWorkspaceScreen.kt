@@ -4893,9 +4893,14 @@ internal fun ProWorkspaceScreenContent(
         val mask = (renderDocument.layerTree?.node(selectedGroup.id) as? ProLayerNode.Group)?.mask
         mask?.takeIf { it.id == selectedGroup.mask?.id && it.enabled }
     }
-    val groupMaskInspection = rememberProGroupMaskInspection(inspectedGroupMask, groupMaskView, artboardSize) {
-        notice = "There is not enough memory to inspect this group mask."
-        groupMaskView = ProEditableMaskView.COMPOSITE
+    val inspectingGroupMode = groupMaskView
+    val groupMaskInspection = rememberProGroupMaskInspection(inspectedGroupMask, inspectingGroupMode, artboardSize) {
+        if (inspectedGroup != null && !finishedOutput && ownsDocumentDeck() &&
+            activeGroupId == inspectedGroup.id && groupMaskView == inspectingGroupMode &&
+            latestDocument.layerTree?.node(inspectedGroup.id) === inspectedGroup) {
+            notice = "There is not enough memory to inspect this group mask."
+            groupMaskView = ProEditableMaskView.COMPOSITE
+        }
     }
     val selectionForRefinement = compoundSelection?.takeIf { it.operations.isNotEmpty() }
     val composedRefinementEpoch = refinementEpoch

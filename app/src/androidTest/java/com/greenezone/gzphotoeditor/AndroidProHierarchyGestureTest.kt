@@ -518,11 +518,11 @@ class AndroidProHierarchyGestureTest {
         tapTag("pro-group-mask-view-mask_only")
         rule.waitUntil(15_000) { sampleCanvas() == (gray(127) to Color.WHITE) }
         val output = exportPng(work, owned, chooseFormat = true)
-        val center = output[32 * 64 + 32]
-        val exterior = output[32 * 64 + 48]
-        assertEquals(64f, Color.alpha(center).toFloat(), 1f)
-        assertEquals(128f, Color.alpha(exterior).toFloat(), 1f)
-        for (pixel in listOf(center, exterior)) {
+        val centerPixel = output[32 * 64 + 32]
+        val exteriorPixel = output[32 * 64 + 48]
+        assertEquals(64f, Color.alpha(centerPixel).toFloat(), 1f)
+        assertEquals(128f, Color.alpha(exteriorPixel).toFloat(), 1f)
+        for (pixel in listOf(centerPixel, exteriorPixel)) {
             assertEquals(0, Color.red(pixel))
             assertEquals(0, Color.green(pixel))
             assertEquals(255, Color.blue(pixel))
