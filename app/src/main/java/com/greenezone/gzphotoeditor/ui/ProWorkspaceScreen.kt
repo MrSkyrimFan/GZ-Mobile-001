@@ -7066,6 +7066,14 @@ internal fun ProWorkspaceScreenContent(
                                             onEnabled = { request, enabled ->
                                                 updateEffect(request) { it.copy(enabled = enabled) }
                                             },
+                                            onBrightnessRange = { request, range ->
+                                                if (ownsSelectedEffect(request)) {
+                                                    updateEffect(request) { effect ->
+                                                        if (effect.insetBevel != null) effect
+                                                        else effect.copy(brightnessRange = range)
+                                                    }
+                                                }
+                                            },
                                             onStrength = { request, value ->
                                                 updateEffect(request, ProOrderedEffectSetting.STRENGTH) { it.copy(strength = value) }
                                             },
