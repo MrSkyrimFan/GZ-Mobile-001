@@ -1,6 +1,6 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Current direction — November 28, 2026.** PR #73 is the qualified application at `2dc264da8991` with 334 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #74 is the qualified application at `0f45af697c123` with 356 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner direction — continuous pre-Video completion
 
@@ -8,7 +8,7 @@ The owner reports the supplied v28 functions work and rejects Pro's different/co
 
 Start with [AGENTS](../AGENTS.md), [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [current Codex handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
 
-The qualified application is PR #73 **2dc264da899112a8e8fcaf65349944ee242d3501**, with 334 passing on each API and all three process routes. Earlier owner-observed v28 evidence remains scoped to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Exact PR #73 receipt](WORK_LEDGER.md#qualified-pro-inline-workspace) · [v28 receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+The qualified application is PR #74 **0f45af697c123b04ebe68103082f016a44628e40**, with 356 cases passing on API 29 and API 35 and all three process routes. Earlier handset evidence remains scoped to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Exact PR #74 receipt](WORK_LEDGER.md#qualified-editable-masks-regular-png16-and-gif-stage-recovery).
 
 [Continue the pre-Video program](WORK_LEDGER.md#next-engineering-action--pre-video-completion): editable masks and all remaining Pro and required Regular/shared/GIF/Collage scope through internal reviewed integrations. One coherent owner delivery replaces routine intermediate relays. Preserve all 77 families and children; no completion percentage or full workspace acceptance is inferred.
 
@@ -50,7 +50,7 @@ The 0.12.3 handset test was the original Revision 4 baseline. The follow-up repa
 - Single authorized repo: `MrSkyrimFan/GZ-Mobile-001`.
 - Baseline GZ Editor Pro 0.6 merge: `2a0f11b7eef2c5b42e5f569890b694a1dd7ba265`.
 - Historical 0.7 engineering branch: `feature/gz-editor-pro-creation-export-07`.
-- Production application ID: `com.greenezone.gzphotoeditor`; current separate phone-test package: `com.greenezone.gzphotoeditor.phonetest.v28`, 0.12.16 Test/code28 (PR #68 owner-observed package; current qualified PR #70 app is later). Target Android 10+, compile/target SDK36. A separate test installation is not same-ID upgrade proof.
+- Production application ID: `com.greenezone.gzphotoeditor`; current separate phone-test package: `com.greenezone.gzphotoeditor.phonetest.v28`, 0.12.16 Test/code28 (PR #68 owner-observed package; current qualified PR #74 app is later). Target Android 10+, compile/target SDK36. A separate test installation is not same-ID upgrade proof.
 - Retail target $2.99 one-time. Offline editing without runtime AI, ads, watermarks, in-app purchases, subscriptions, tracking or remote services.
 
 ## Architecture
