@@ -87,7 +87,7 @@ fun TextDeck(
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
     val controls = listOf("Font", "Color", "Style", "Size", "Width", "Height",
-        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path")
+        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path", "Paragraph")
     fun change(next: TextOverlay, slide: Boolean = false) {
         if (current == null) return
         val list = layers.toMutableList()
@@ -153,6 +153,10 @@ fun TextDeck(
             onCommit = { change(current.copy(arc = it)) },
             onSlide = { change(current.copy(arc = it), slide = true) },
             onFinished = onFinished)
+        "Paragraph" -> RegularParagraphControls(current, enabled,
+            onCommit = { change(current.copy(paragraph = it)) },
+            onSlide = { change(current.copy(paragraph = it), slide = true) },
+            onFinished = onFinished)
         "Style" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -160,7 +164,12 @@ fun TextDeck(
             item { DockChip("Bold", current.bold, enabled) { change(current.copy(bold = !current.bold)) } }
             item { DockChip("Italic", current.italic, enabled) { change(current.copy(italic = !current.italic)) } }
             itemsIndexed(TextAlignment.entries) { _, align ->
-                DockChip(align.label, current.align == align, enabled) {
+                val label = if (current.arc == null && current.paragraph != null) when (align) {
+                    TextAlignment.LEFT -> "Start"
+                    TextAlignment.CENTER -> "Center"
+                    TextAlignment.RIGHT -> "End"
+                } else align.label
+                DockChip(label, current.align == align, enabled) {
                     change(current.copy(align = align))
                 }
             }

@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -59,6 +61,38 @@ internal data class ProOraPreparedExport(
 /** A checked immutable archive is retained independently of each SAF destination attempt. */
 internal class ProOraExportTransfer(private val context: Context) {
     private val root = File(context.filesDir, "ora-exports-v1")
+    private val reviewOwner = Any()
+    private var attached = true
+
+    /** A live review has an in-process lease. A persisted journal owns its stage across processes. */
+    fun reconcile(journal: PendingExportJournal) {
+        journal.reconcileProOraStages { current ->
+            val retained = if (current != null && current.mime == ProOraPreparedExport.MIME) {
+                val request = ProOraPreparedExport.decode(current) ?: return@reconcileProOraStages
+                stageFile(request.stage.id)
+            } else null
+            synchronized(lock) {
+                root.listFiles()?.forEach { candidate ->
+                    if (candidate != retained && candidate !in liveStages && removableStage(candidate) &&
+                        NativeWorkFiles.regular(candidate)) candidate.delete()
+                }
+            }
+        }
+    }
+
+    fun releaseReview(stage: ProOraExportStage) {
+        synchronized(lock) {
+            val file = stageFile(stage.id)
+            if (liveStages[file] === reviewOwner) liveStages.remove(file)
+        }
+    }
+
+    fun releaseReviewsOnDispose() {
+        synchronized(lock) {
+            attached = false
+            liveStages.entries.removeAll { (file, owner) -> owner === reviewOwner && file.name.endsWith(".ora") }
+        }
+    }
 
     fun prepare(
         document: ProDocument, reset: ProDocument, originalUris: Set<String>, name: String,
@@ -66,10 +100,13 @@ internal class ProOraExportTransfer(private val context: Context) {
     ): ProOraPreparedExport {
         val packageData = ProOraInterop.prepareExport(context, document, name, selectedId, checkActive)
         checkActive()
-        NativeWorkFiles.mkdir(root)
         val id = UUID.randomUUID().toString()
-        val output = File(root, "$id.ora")
-        val partial = File.createTempFile("prepare-", ".tmp", root)
+        val output = stageFile(id)
+        val partial = synchronized(lock) {
+            if (!attached) throw java.util.concurrent.CancellationException("The OpenRaster workspace was closed.")
+            NativeWorkFiles.mkdir(root)
+            File.createTempFile("prepare-", ".tmp", root).also { liveStages[it] = reviewOwner }
+        }
         var moved = false
         var accepted = false
         try {
@@ -82,6 +119,7 @@ internal class ProOraExportTransfer(private val context: Context) {
             partial.inputStream().buffered().use { ProOraArchive.read(it, checkActive) }
             checkActive()
             synchronized(lock) {
+                if (!attached) throw java.util.concurrent.CancellationException("The OpenRaster workspace was closed.")
                 val occupied = requireNotNull(root.listFiles())
                     .filter { it.name.endsWith(".ora") && NativeWorkFiles.regular(it) }.sumOf(File::length)
                 if (occupied > MAX_STAGE_BYTES - stage.bytes || output.exists()) {
@@ -89,6 +127,7 @@ internal class ProOraExportTransfer(private val context: Context) {
                 }
                 Files.move(partial.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE)
                 moved = true
+                liveStages[output] = reviewOwner
                 NativeWorkFiles.syncDirectory(root)
             }
             verify(stage)
@@ -96,13 +135,19 @@ internal class ProOraExportTransfer(private val context: Context) {
             accepted = true
             return result
         } finally {
-            partial.delete()
-            if (moved && !accepted) output.delete()
+            synchronized(lock) {
+                liveStages.remove(partial)
+                partial.delete()
+                if (moved && !accepted) {
+                    liveStages.remove(output)
+                    output.delete()
+                }
+            }
         }
     }
 
     fun verify(stage: ProOraExportStage): File {
-        val file = File(root, stage.id + ".ora")
+        val file = stageFile(stage.id)
         if (!NativeWorkFiles.regular(file) || file.length() != stage.bytes ||
             NativeWorkFiles.digest(file, ProOraLimits.MAX_ARCHIVE_BYTES) != stage.sha256) {
             throw IOException("The retained OpenRaster archive could not be verified.")
@@ -114,11 +159,21 @@ internal class ProOraExportTransfer(private val context: Context) {
         request: ProOraPreparedExport, destination: Uri, onCopying: () -> Unit, checkActive: () -> Unit
     ) {
         val resolver = context.contentResolver
-        val identity = destination.toString()
-        if (destination.scheme != "content" || identity in request.protectedSourceUris ||
-            destination.authority == context.packageName + ".nativework" ||
-            request.protectedSourceUris.any { matchesProviderSource(identity, it) }) {
+        if (destination.scheme != "content" || destination.authority == context.packageName + ".nativework") {
             throw IOException("Export cannot overwrite an original image.")
+        }
+        val target = equivalentUris(destination)
+        val targetDocuments = target.mapNotNullTo(mutableSetOf(), ::documentKey)
+        for (source in request.protectedSourceUris) {
+            checkActive()
+            val original = equivalentUris(Uri.parse(source))
+            if (original.any { it in target || documentKey(it)?.let(targetDocuments::contains) == true }) {
+                throw IOException("Export cannot overwrite an original image.")
+            }
+        }
+        val type = runCatching { resolver.getType(destination) }.getOrNull()
+        if (type != null && type.startsWith("image/") && type != ProOraPreparedExport.MIME) {
+            throw IOException("Choose an OpenRaster destination to keep the existing image safe.")
         }
         val file = verify(request.stage)
         checkActive()
@@ -141,20 +196,46 @@ internal class ProOraExportTransfer(private val context: Context) {
     }
 
     fun discard(stage: ProOraExportStage) {
-        val file = File(root, stage.id + ".ora")
-        if (NativeWorkFiles.regular(file)) file.delete()
+        synchronized(lock) {
+            val file = stageFile(stage.id)
+            liveStages.remove(file)
+            if (NativeWorkFiles.regular(file)) file.delete()
+        }
     }
 
-    private fun matchesProviderSource(destination: String, source: String): Boolean {
-        val target = Uri.parse(destination)
-        val original = Uri.parse(source)
-        if (target.authority != original.authority) return false
-        val targetId = runCatching { android.provider.DocumentsContract.getDocumentId(target) }.getOrNull()
-        val sourceId = runCatching { android.provider.DocumentsContract.getDocumentId(original) }.getOrNull()
-        if (targetId != null && targetId == sourceId) return true
-        val canonicalTarget = runCatching { context.contentResolver.canonicalize(target) }.getOrNull()
-        val canonicalSource = runCatching { context.contentResolver.canonicalize(original) }.getOrNull()
-        return canonicalTarget != null && canonicalTarget == canonicalSource
+    private fun stageFile(id: String) = File(root, "$id.ora")
+
+    private fun removableStage(candidate: File): Boolean {
+        val name = candidate.name
+        if (temporaryName.matches(name)) return true
+        if (!name.endsWith(".ora")) return false
+        val id = name.removeSuffix(".ora")
+        return runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
+    }
+
+    private fun documentKey(uri: Uri): Pair<String, String>? {
+        val authority = uri.authority ?: return null
+        val document = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        return authority to document
+    }
+
+    private fun equivalentUris(uri: Uri): Set<Uri> {
+        val resolver = context.contentResolver
+        val result = linkedSetOf(uri)
+        fun add(candidate: Uri?) {
+            if (candidate != null && candidate.scheme == "content") result += candidate
+        }
+        add(runCatching { resolver.canonicalize(uri) }.getOrNull())
+        for (candidate in result.toList()) {
+            val equivalent = runCatching {
+                if (candidate.authority == MediaStore.AUTHORITY) MediaStore.getDocumentUri(context, candidate)
+                else if (documentKey(candidate) != null) MediaStore.getMediaUri(context, candidate)
+                else null
+            }.getOrNull()
+            add(equivalent)
+        }
+        for (candidate in result.toList()) add(runCatching { resolver.canonicalize(candidate) }.getOrNull())
+        return result
     }
 
     private fun copyArchive(
@@ -178,5 +259,7 @@ internal class ProOraExportTransfer(private val context: Context) {
     private companion object {
         private const val MAX_STAGE_BYTES = 128L * 1024 * 1024
         private val lock = Any()
+        private val liveStages = mutableMapOf<File, Any>()
+        private val temporaryName = Regex("prepare-[0-9]{1,24}\\.tmp")
     }
 }

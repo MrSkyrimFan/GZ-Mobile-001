@@ -282,6 +282,11 @@ object CreativeRaster {
                 layer.x.coerceIn(0f, 1f) * w, layer.y.coerceIn(0f, 1f) * h, bw, bh, short, cancel)
             return
         }
+        layer.paragraph?.let { paragraph ->
+            RegularParagraphRaster.draw(canvas, layer, paragraph, brush,
+                layer.x.coerceIn(0f, 1f) * w, layer.y.coerceIn(0f, 1f) * h, bw, bh, short, cancel)
+            return
+        }
         val rowHeight = size * 1.21f
         val spacing = TextSpacing(brush, layer.letterSpacing.coerceIn(0f, .3f) * size)
         val rows = lines(layer.content, spacing, bw * .94f)

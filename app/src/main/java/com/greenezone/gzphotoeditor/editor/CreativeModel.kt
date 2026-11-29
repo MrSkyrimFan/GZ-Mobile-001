@@ -40,7 +40,8 @@ data class TextOverlay(
     val shadow: Float = 0f,
     val align: TextAlignment = TextAlignment.CENTER,
     val letterSpacing: Float = 0f,
-    val arc: TextArc? = null
+    val arc: TextArc? = null,
+    val paragraph: TextParagraph? = null
 )
 
 data class InkStroke(

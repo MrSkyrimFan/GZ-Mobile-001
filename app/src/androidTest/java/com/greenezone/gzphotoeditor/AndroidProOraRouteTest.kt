@@ -28,6 +28,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -38,8 +39,13 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.util.zip.ZipInputStream
+import org.json.JSONArray
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProOraRouteTest {
@@ -66,6 +72,13 @@ class AndroidProOraRouteTest {
 
     @Test
     fun realOpenRasterPickerPreservesDirtyWorkOnInvalidFileAndNamedReopenUsesPrivateLayerSources() {
+        val phase = InstrumentationRegistry.getArguments().getString("oraProcessPhase")
+        require(phase == null || phase == "seed" || phase == "reopen")
+        if (phase == "reopen") {
+            verifyFreshProcess()
+            return
+        }
+        var preserveSeed = false
         val name = "OpenRaster " + System.nanoTime().toString().takeLast(10)
         val original = ProDocument(listOf(shape(lowerId)), background = ProBackground.TRANSPARENT, canvasSize = size)
         val dirty = original.copy(layers = listOf(original.layers.single().copy(x = .625f)))
@@ -120,6 +133,29 @@ class AndroidProOraRouteTest {
             waitText("Editable Pro project saved", substring = true)
             val named = requireNotNull(ProStore.loadNamed(context, name))
             assertEquals(imported, named.content.document)
+            if (phase == "seed") {
+                val receipt = JSONObject().put("pid", android.os.Process.myPid())
+                    .put("name", name).put("id", named.project.id).put("version", named.project.version)
+                    .put("archive", inputUri.toString()).put("archiveSha", NativeWorkFiles.digest(input))
+                    .put("sources", JSONArray(localSources.map { source ->
+                        JSONObject().put("uri", source.toString()).put("sha", NativeWorkFiles.digest(read(source)))
+                    }))
+                val target = processReceipt()
+                check(!target.exists())
+                val stage = File.createTempFile("pro-ora-seed-", ".tmp", context.filesDir)
+                try {
+                    FileOutputStream(stage).use { out ->
+                        out.write(receipt.toString().toByteArray(Charsets.UTF_8))
+                        out.fd.sync()
+                    }
+                    Files.move(stage.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                    NativeWorkFiles.syncDirectory(context.filesDir)
+                    preserveSeed = true
+                } finally {
+                    stage.delete()
+                }
+                return
+            }
             rule.runOnIdle {
                 work.document.value = ProDocument()
                 work.session.value = ProWorkspaceSession()
@@ -134,16 +170,74 @@ class AndroidProOraRouteTest {
             assertArrayEquals(input, read(inputUri))
         } finally {
             unmount(work)
-            ProStore.delete(context, name)
-            adoptedDirectories.forEach { id ->
-                val root = File(context.filesDir, "ora-sources-v1").canonicalFile
-                val directory = File(root, id).canonicalFile
-                check(directory.parentFile == root && directory.name == id)
-                directory.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
-                directory.delete()
+            if (preserveSeed) {
+                // Keep only the verified import archive for the external stopped-host phase.
+                owned.firstOrNull()?.let { resolver.delete(it, null, null) }
+            } else {
+                ProStore.delete(context, name)
+                adoptedDirectories.forEach(::deleteFixtureSources)
+                owned.forEach { resolver.delete(it, null, null) }
             }
-            owned.forEach { resolver.delete(it, null, null) }
         }
+    }
+
+    private fun verifyFreshProcess() {
+        val record = processReceipt()
+        require(record.length() in 1..4096)
+        val receipt = JSONObject(record.readText(Charsets.UTF_8))
+        assertNotEquals(receipt.getInt("pid"), android.os.Process.myPid())
+        val name = receipt.getString("name").also { require(it.matches(Regex("OpenRaster [0-9]{1,10}"))) }
+        val archive = Uri.parse(receipt.getString("archive"))
+        val rows = receipt.getJSONArray("sources")
+        require(rows.length() == 2)
+        val sources = List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            Uri.parse(row.getString("uri")) to row.getString("sha")
+        }
+        val work = Work(ProDocument(), ProDocument())
+        var ownsFixtures = false
+        try {
+            assertEquals(receipt.getString("archiveSha"), NativeWorkFiles.digest(read(archive)))
+            sources.forEach { (uri, sha) ->
+                assertTrue(ProOraSourceStore.requireSource(context, uri))
+                assertEquals(sha, NativeWorkFiles.digest(read(uri)))
+            }
+            val named = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(receipt.getString("id"), named.project.id)
+            assertEquals(receipt.getString("version"), named.project.version)
+            assertEquals(sources.map { it.first.toString() }, named.content.document.layers.map { it.uri })
+            ownsFixtures = true
+            mount(work)
+            option("Open project…")
+            touch(name, scroll = true)
+            waitText("Pro project opened")
+            val reopened = rule.runOnIdle { work.document.value }
+            assertEquals(named.content.document, reopened)
+            assertEquals(listOf(lowerId, upperId), reopened.layers.map { it.layerId })
+            assertEquals(listOf(Color.RED, Color.BLUE, Color.TRANSPARENT), sampled(reopened))
+        } finally {
+            if (ownsFixtures) {
+                unmount(work)
+                ProStore.delete(context, name)
+                sources.map { it.first.pathSegments[1] }.toSet().forEach(::deleteFixtureSources)
+                resolver.delete(archive, null, null)
+                record.delete()
+            }
+        }
+    }
+
+    private fun processReceipt() = File(context.filesDir, "pro-ora-process-fixture.json")
+
+    private fun deleteFixtureSources(id: String) {
+        require(UUID.fromString(id).toString() == id)
+        val root = File(context.filesDir, "ora-sources-v1").canonicalFile
+        val directory = File(root, id).canonicalFile
+        check(directory.parentFile == root && directory.name == id)
+        directory.listFiles()?.forEach { file ->
+            if (NativeWorkFiles.regular(file) && file.name.endsWith(".png") &&
+                NativeWorkFiles.validSha(file.name.removeSuffix(".png"))) file.delete()
+        }
+        directory.delete()
     }
 
     @Test

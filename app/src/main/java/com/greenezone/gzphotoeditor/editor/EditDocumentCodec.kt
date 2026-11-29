@@ -18,10 +18,12 @@ object EditDocumentCodec {
     private const val PRECISION_PROFILE_KEY = "precision.profile"
     private const val TEXT_ARC_VERSION = "6"
     private const val STICKER_VERSION = "7"
+    private const val TEXT_PARAGRAPH_VERSION = "8"
     private const val STICKER_PREFIX = "creative.sticker."
     private const val STICKER_COUNT = "creative.sticker.count"
     private const val TEXT_PREFIX = "creative.text."
     private const val TEXT_ARC_SUFFIX = ".arc"
+    private const val TEXT_PARAGRAPH_SUFFIX = ".paragraph"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -75,15 +77,20 @@ object EditDocumentCodec {
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
         val stickers = document.creative.stickers
         require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
-        val arcText = document.creative.text.filter { it.arc != null }
+        val styledText = document.creative.text.filter { it.arc != null || it.paragraph != null }
+        val hasParagraph = styledText.any { it.paragraph != null }
         fields["version"] = when {
-            stickers.isNotEmpty() || arcText.isNotEmpty() -> {
+            stickers.isNotEmpty() || styledText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
-                    document.precisionLens.isNeutral && arcText.all { it.content.take(500).isNotBlank() } &&
-                    document.creative.text.drop(CreativeRaster.MAX_TEXT).none { it.arc != null }) {
-                    "Invalid creative layer recipe."
+                    document.precisionLens.isNeutral && styledText.all { it.content.take(500).isNotBlank() } &&
+                    document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
+                        it.arc != null || it.paragraph != null
+                    }) { "Invalid creative layer recipe." }
+                when {
+                    hasParagraph -> TEXT_PARAGRAPH_VERSION
+                    stickers.isNotEmpty() -> STICKER_VERSION
+                    else -> TEXT_ARC_VERSION
                 }
-                if (stickers.isEmpty()) TEXT_ARC_VERSION else STICKER_VERSION
             }
             !document.precisionProfile.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
@@ -197,6 +204,7 @@ object EditDocumentCodec {
             fields[pre + "shadow"] = layer.shadow.toString()
             fields[pre + "spacing"] = layer.letterSpacing.toString()
             layer.arc?.let { fields[pre + "arc"] = it.wire() }
+            layer.paragraph?.let { fields[pre + "paragraph"] = it.wire() }
         }
         if (stickers.isNotEmpty()) {
             fields[STICKER_COUNT] = stickers.size.toString()
@@ -341,13 +349,20 @@ object EditDocumentCodec {
         }.toMap()
         val version = fields["version"]
         val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
+        val paragraphKeys = fields.keys.filter {
+            it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_PARAGRAPH_SUFFIX)
+        }.toSet()
+        val hasParagraph = version == TEXT_PARAGRAPH_VERSION
+        if (hasParagraph != paragraphKeys.isNotEmpty()) return null
         if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
-            (version != TEXT_ARC_VERSION && version != STICKER_VERSION && arcKeys.isNotEmpty())) return null
-        if (arcKeys.isNotEmpty() && content.lineSequence().count { it.substringBefore('=') in arcKeys } != arcKeys.size) {
+            (version != TEXT_ARC_VERSION && version != STICKER_VERSION && !hasParagraph && arcKeys.isNotEmpty())) {
             return null
         }
+        val styleKeys = arcKeys + paragraphKeys
+        if (styleKeys.isNotEmpty() &&
+            content.lineSequence().count { it.substringBefore('=') in styleKeys } != styleKeys.size) return null
         val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
-        val stickers = if (version == STICKER_VERSION) {
+        val stickers = if (version == STICKER_VERSION || (hasParagraph && stickerFields.isNotEmpty())) {
             val size = fields[STICKER_COUNT]?.toIntOrNull() ?: return null
             if (size !in 1..StickerOverlay.LIMIT || fields[STICKER_COUNT] != size.toString() ||
                 stickerFields.size != size + 1 ||
@@ -372,7 +387,7 @@ object EditDocumentCodec {
             }
         }
         val lens = when (version) {
-            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION -> {
+            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION, TEXT_PARAGRAPH_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -477,7 +492,7 @@ object EditDocumentCodec {
             }
             val hasAnchorFields = fields.keys.any { it.startsWith(prefix + "geometry.") }
             val authoringGeometry = if ((version == ANCHORED_PRIVACY_VERSION ||
-                version == TEXT_ARC_VERSION || version == STICKER_VERSION) && hasAnchorFields)
+                version == TEXT_ARC_VERSION || version == STICKER_VERSION || hasParagraph) && hasAnchorFields)
                 privacyGeometry(prefix) ?: return null
             else null
             privacy.add(PrivacyEdit(
@@ -499,6 +514,7 @@ object EditDocumentCodec {
         fun color(key: String, fallback: Int): Int = fields[key]?.toIntOrNull() ?: fallback
         val texts = ArrayList<TextOverlay>()
         var loadedArcs = 0
+        var loadedParagraphs = 0
         for (i in 0 until count("creative.text.count", CreativeRaster.MAX_TEXT)) {
             val pre = "creative.text." + i + "."
             val title = try {
@@ -506,11 +522,13 @@ object EditDocumentCodec {
                     StandardCharsets.UTF_8).take(500)
             } catch (_: IllegalArgumentException) { "" }
             val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
+            val paragraph = fields[pre + "paragraph"]?.let { TextParagraph.read(it) ?: return null }
             if (title.isBlank()) {
-                if (arc != null) return null
+                if (arc != null || paragraph != null) return null
                 continue
             }
             if (arc != null) loadedArcs++
+            if (paragraph != null) loadedParagraphs++
             texts.add(TextOverlay(
                 content = title,
                 font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] } ?: TextFont.SANS,
@@ -529,10 +547,11 @@ object EditDocumentCodec {
                 outlineColor = color(pre + "outlineColor", -0x1000000),
                 shadow = numeric(pre + "shadow", 0f, 0f, 1f),
                 letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f),
-                arc = arc
+                arc = arc,
+                paragraph = paragraph
             ))
         }
-        if (loadedArcs != arcKeys.size) return null
+        if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."

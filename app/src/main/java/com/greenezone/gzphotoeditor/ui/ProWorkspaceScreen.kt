@@ -2945,8 +2945,16 @@ internal fun ProWorkspaceScreenContent(
         notice = "OpenRaster archive exported. Original media unchanged."
     }
 
+    DisposableEffect(oraTransfer) {
+        onDispose { oraTransfer.releaseReviewsOnDispose() }
+    }
+    val leasedOraReview = oraExportReview?.stage
+    DisposableEffect(oraTransfer, leasedOraReview) {
+        onDispose { leasedOraReview?.let(oraTransfer::releaseReview) }
+    }
     LaunchedEffect(exportJournal) {
         val restored = withContext(Dispatchers.IO) {
+            runCatching { oraTransfer.reconcile(exportJournal) }
             runCatching { exportJournal.read(ExportWorkspace.PRO) }.getOrNull()
         }
         pendingExport = restored
@@ -3075,6 +3083,7 @@ internal fun ProWorkspaceScreenContent(
             try {
                 withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
+                    oraTransfer.reconcile(exportJournal)
                     prepared = oraTransfer.prepare(snapshot, baseline, originals, name, selectionId) { job.ensureActive() }
                 }
                 if (owns(token) && latestDocument == snapshot) {
