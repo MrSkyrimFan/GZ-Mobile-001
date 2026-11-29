@@ -550,7 +550,10 @@ internal fun CollageWorkspaceScreenContent(
                     }
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true,
-                            embeddedDocument = published?.document, onCommitted = { committed = true })
+                            embeddedDocument = published?.document, onCommitted = {
+                                published?.adopted()
+                                committed = true
+                            })
                     }
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {

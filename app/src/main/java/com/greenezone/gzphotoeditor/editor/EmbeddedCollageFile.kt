@@ -20,6 +20,7 @@ import java.util.UUID
 /** A sealed editable Collage recipe followed by length-bounded originals in recipe order. */
 internal object EmbeddedCollageFile {
     private val magic = "GZCOLLAGE-EMBEDDED-1\n".toByteArray(Charsets.US_ASCII)
+    private val artworkMagic = "GZCOLLAGE-EMBEDDED-2\n".toByteArray(Charsets.US_ASCII)
     private const val MAX_RECIPE_BYTES = CollageStore.MAX_BYTES + 96
     private const val MAX_ORIGINAL_BYTES = 128L * 1024 * 1024
     private const val MAX_VAULT_BYTES = 512L * 1024 * 1024
@@ -29,6 +30,7 @@ internal object EmbeddedCollageFile {
     private const val FOLDER_MAX_AGE_MS = 24L * 60 * 60 * 1000
     private val lock = Any()
     private val reservations = mutableMapOf<File, Long>()
+    private val publishing = mutableSetOf<File>()
 
     class Export internal constructor(
         private val file: File, private val bytes: Long, private val sha256: String
@@ -54,6 +56,7 @@ internal object EmbeddedCollageFile {
                 }
                 Files.move(pending.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
                 reservations.remove(pending)
+                publishing.add(destination)
                 destination
             }
             var returned = false
@@ -71,7 +74,10 @@ internal object EmbeddedCollageFile {
                 val document = LinkedCollageFile.resolved(context, recipe, sources, checkActive)
                 return Published(document, output).also { returned = true }
             } finally {
-                if (!returned) synchronized(lock) { removeBatch(output) }
+                if (!returned) synchronized(lock) {
+                    publishing.remove(output)
+                    removeBatch(output)
+                }
             }
         }
 
@@ -82,7 +88,11 @@ internal object EmbeddedCollageFile {
     }
 
     class Published internal constructor(val document: CollageDocument, private val folder: File) {
-        fun discardUnadopted() = synchronized(lock) { removeBatch(folder) }
+        fun adopted() = synchronized(lock) { publishing.remove(folder) }
+
+        fun discardUnadopted() = synchronized(lock) {
+            if (publishing.remove(folder)) removeBatch(folder)
+        }
     }
 
     /** Recognize an atomically published original, never a pending archive entry or derived render. */
@@ -107,14 +117,39 @@ internal object EmbeddedCollageFile {
         return true
     }
 
+    fun packagedArtwork(context: Context, digest: String): File? = synchronized(lock) {
+        require(NativeWorkFiles.validSha(digest))
+        val root = File(context.filesDir, FOLDER)
+        if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return@synchronized null
+        root.listFiles()?.asSequence()
+            ?.filter { it !in publishing && isOwnedBatch(it) }
+            ?.map { File(it, "$digest.sticker") }
+            ?.firstOrNull { NativeWorkFiles.regular(it) && it.length() in 1L..RegularCustomStickerStore.MAX_ENCODED }
+    }
+
+    private fun isOwnedBatch(folder: File): Boolean =
+        Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+            runCatching { UUID.fromString(folder.name).toString() }.getOrNull() == folder.name
+
+    private fun artworkIds(document: CollageDocument): List<String> =
+        document.photos.asSequence().flatMap { it.edits.creative.stickers.asSequence() }
+            .filter { it.artwork.pack == RegularCustomStickerStore.PACK_ID }
+            .map(StickerOverlay::artworkSha256).distinct().sorted().toList()
+
     fun create(context: Context, document: CollageDocument, checkActive: () -> Unit): Export {
-        val payload = LinkedCollageFile.create(context, document, checkActive)
-        val recipe = decodeRecipe(context, payload, checkActive)
+        val ids = artworkIds(document)
+        if (ids.size > 128) throw IOException("This collage includes too many different custom stickers.")
+        val artworkStore = RegularCustomStickerStore(context)
+        val art = ids.associateWith { artworkStore.portable(it, checkActive) }
+        val includesArtwork = art.isNotEmpty()
+        val payload = LinkedCollageFile.create(context, document, includesArtwork, checkActive)
+        val recipe = decodeRecipe(context, payload, includesArtwork, checkActive)
         val originals = recipe.document.photos.zip(document.photos).associate { (portable, photo) ->
             portable.uri to Uri.parse(photo.uri)
         }
-        val total = originalBytes(recipe)
-        if (context.cacheDir.usableSpace - STORAGE_RESERVE < total + payload.size + magic.size + 4L) {
+        val total = mediaBytes(recipe, art.values.sumOf { it.length })
+        val overhead = payload.size + magic.size + 4L + art.size * Long.SIZE_BYTES
+        if (context.cacheDir.usableSpace - STORAGE_RESERVE < total + overhead) {
             throw IOException("There is not enough free storage to prepare the collage package.")
         }
         val export = File.createTempFile("collage-package-", ".stage", context.cacheDir)
@@ -122,17 +157,22 @@ internal object EmbeddedCollageFile {
             val fileDigest = MessageDigest.getInstance("SHA-256")
             FileOutputStream(export).use { file ->
                 val output = DataOutputStream(java.security.DigestOutputStream(file, fileDigest).buffered(65_536))
-                output.write(magic)
+                output.write(if (includesArtwork) artworkMagic else magic)
                 output.writeInt(payload.size)
                 output.write(payload)
+                for (original in art.values) output.writeLong(original.length)
                 for (link in recipe.links) {
                     checkActive()
                     val input = context.contentResolver.openInputStream(originals.getValue(link.key))
                         ?: throw IOException("An original photo could not be opened.")
                     input.use {
-                        transfer(it, output, link.expected, checkActive)
+                        transfer(it, output, link.expected.bytes, link.expected.sha256, checkActive)
                         if (it.read() != -1) throw IOException("An original photo changed during package preparation.")
                     }
+                }
+                for ((sha, original) in art) original.source().use {
+                    transfer(it, output, original.length, sha, checkActive)
+                    if (it.read() != -1) throw IOException("An original sticker changed during package preparation.")
                 }
                 output.flush()
                 file.fd.sync()
@@ -150,13 +190,25 @@ internal object EmbeddedCollageFile {
         checkActive()
         val header = ByteArray(magic.size)
         input.readFully(header)
-        if (!header.contentEquals(magic)) throw IOException("Choose a collage package created by GZ Editor Pro.")
+        val includesArtwork = header.contentEquals(artworkMagic)
+        if (!includesArtwork && !header.contentEquals(magic))
+            throw IOException("Choose a collage package created by GZ Editor Pro.")
         val size = input.readInt()
         if (size !in 1..MAX_RECIPE_BYTES) throw IOException("The collage package recipe is too large.")
         val payload = ByteArray(size)
         input.readFully(payload)
-        val recipe = decodeRecipe(context, payload, checkActive)
-        val total = originalBytes(recipe)
+        val recipe = decodeRecipe(context, payload, includesArtwork, checkActive)
+        val ids = artworkIds(recipe.document)
+        if (includesArtwork != ids.isNotEmpty() || ids.size > 128) {
+            throw IOException("The collage package sticker list is invalid.")
+        }
+        val art = ids.associateWith {
+            input.readLong().also { count ->
+                if (count !in 1L..RegularCustomStickerStore.MAX_ENCODED)
+                    throw IOException("A packaged sticker exceeds its byte limit.")
+            }
+        }
+        val total = mediaBytes(recipe, art.values.sum())
         val root = File(context.filesDir, FOLDER)
         val batch = openBatch(root, total, checkActive)
         try {
@@ -165,7 +217,7 @@ internal object EmbeddedCollageFile {
                 val filename = link.expected.sha256 + ".img"
                 val file = File(batch, filename)
                 FileOutputStream(file).use { output ->
-                    transfer(input, output, link.expected, checkActive)
+                    transfer(input, output, link.expected.bytes, link.expected.sha256, checkActive)
                     output.fd.sync()
                 }
                 val proof = android.graphics.ImageDecoder.createSource(file)
@@ -176,6 +228,16 @@ internal object EmbeddedCollageFile {
                 image.recycle()
                 if (dimensions != link.expected.size) throw IOException("A packaged original has different dimensions.")
                 link.key to filename
+            }
+            val artworkStore = RegularCustomStickerStore(context)
+            for ((sha, count) in art) {
+                checkActive()
+                val file = File(batch, "$sha.sticker")
+                FileOutputStream(file).use { output ->
+                    transfer(input, output, count, sha, checkActive)
+                    output.fd.sync()
+                }
+                artworkStore.validatePackaged(file, sha, count, checkActive)
             }
             if (input.read() != -1) throw IOException("The collage package contains unexpected data.")
             NativeWorkFiles.syncDirectory(batch)
@@ -190,18 +252,22 @@ internal object EmbeddedCollageFile {
         }
     }
 
-    private fun decodeRecipe(context: Context, bytes: ByteArray, checkActive: () -> Unit): LinkedCollageFile.Opened {
+    private fun decodeRecipe(
+        context: Context, bytes: ByteArray, includesArtwork: Boolean, checkActive: () -> Unit
+    ): LinkedCollageFile.Opened {
         require(bytes.size in 1..MAX_RECIPE_BYTES)
-        val recipe = ByteArrayInputStream(bytes).use { LinkedCollageFile.open(context, it, checkActive) }
+        val recipe = ByteArrayInputStream(bytes).use {
+            LinkedCollageFile.open(context, it, includesArtwork, checkActive)
+        }
         if (recipe.links.isEmpty() || recipe.links.map { it.expected.sha256 }.toSet().size != recipe.links.size) {
             throw IOException("The collage package original list is inconsistent.")
         }
         return recipe
     }
 
-    private fun originalBytes(recipe: LinkedCollageFile.Opened): Long {
-        val total = recipe.links.sumOf { it.expected.bytes }
-        if (total > MAX_ORIGINAL_BYTES) throw IOException("Collage packages support up to 128 MB of unique original photos.")
+    private fun mediaBytes(recipe: LinkedCollageFile.Opened, artwork: Long): Long {
+        val total = recipe.links.sumOf { it.expected.bytes } + artwork
+        if (total > MAX_ORIGINAL_BYTES) throw IOException("Collage packages support up to 128 MB of unique originals.")
         return total
     }
 
@@ -231,10 +297,12 @@ internal object EmbeddedCollageFile {
         pending
     }
 
-    private fun transfer(input: InputStream, output: OutputStream, expected: ProMaskSourceRef, checkActive: () -> Unit) {
+    private fun transfer(
+        input: InputStream, output: OutputStream, bytes: Long, sha256: String, checkActive: () -> Unit
+    ) {
         val buffer = ByteArray(65_536)
         val digest = MessageDigest.getInstance("SHA-256")
-        var remaining = expected.bytes
+        var remaining = bytes
         while (remaining > 0) {
             checkActive()
             val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
@@ -243,14 +311,14 @@ internal object EmbeddedCollageFile {
             digest.update(buffer, 0, count)
             remaining -= count
         }
-        if (hex(digest.digest()) != expected.sha256) throw IOException("A collage original does not match the recipe.")
+        if (hex(digest.digest()) != sha256) throw IOException("A collage original does not match the recipe.")
     }
 
     private fun removeBatch(folder: File) {
         if (!Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS)) return
         folder.listFiles()?.forEach { file ->
-            if (NativeWorkFiles.regular(file) && file.name.endsWith(".img") &&
-                NativeWorkFiles.validSha(file.name.removeSuffix(".img"))) file.delete()
+            if (NativeWorkFiles.regular(file) && file.extension in setOf("img", "sticker") &&
+                NativeWorkFiles.validSha(file.nameWithoutExtension)) file.delete()
         }
         folder.delete()
     }

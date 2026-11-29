@@ -23,8 +23,11 @@ internal object LinkedCollageFile {
     data class Link(val key: String, val expected: ProMaskSourceRef, val tileCount: Int)
     data class Opened(val document: CollageDocument, val links: List<Link>)
 
-    fun create(context: Context, original: CollageDocument, checkActive: () -> Unit): ByteArray {
-        validateArtwork(context, original)
+    fun create(context: Context, original: CollageDocument, checkActive: () -> Unit): ByteArray =
+        create(context, original, includesArtwork = false, checkActive = checkActive)
+
+    fun create(context: Context, original: CollageDocument, includesArtwork: Boolean, checkActive: () -> Unit): ByteArray {
+        validateArtwork(context, original, includesArtwork)
         val fingerprints = mutableMapOf<String, ProMaskSourceRef>()
         val labels = mutableMapOf<ProMaskSourceRef, String>()
         val captured = original.copy(photos = original.photos.map { photo ->
@@ -41,7 +44,10 @@ internal object LinkedCollageFile {
         return magic + digest(payload) + payload
     }
 
-    fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Opened {
+    fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Opened =
+        open(context, stream, includesArtwork = false, checkActive = checkActive)
+
+    fun open(context: Context, stream: InputStream, includesArtwork: Boolean, checkActive: () -> Unit): Opened {
         val bytes = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32_768)
         while (true) {
@@ -63,7 +69,7 @@ internal object LinkedCollageFile {
         }
         val decoded = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(payload)).toString()
         val document = CollageStore.decode(decoded) ?: throw IOException("The linked collage recipe could not be read.")
-        validateArtwork(context, document)
+        validateArtwork(context, document, includesArtwork)
         val byKey = document.photos.groupBy { it.uri }
         val links = byKey.entries.mapIndexed { index, (key, photos) ->
             val proof = photos.first().sourceIdentity
@@ -184,12 +190,17 @@ internal object LinkedCollageFile {
         "0123456789abcdef"[value ushr 4].toString() + "0123456789abcdef"[value and 15]
     }
 
-    private fun validateArtwork(context: Context, document: CollageDocument) {
+    private fun validateArtwork(context: Context, document: CollageDocument, includesArtwork: Boolean) {
         val artwork = document.photos.flatMap { it.edits.creative.stickers }
         if (artwork.isEmpty()) return
         val library = RegularStickerLibrary.load(context)
-        if (artwork.any { it.artwork.pack != RegularStickerLibrary.PACK_ID ||
-                library.entry(it.artwork)?.sha256 != it.artworkSha256 }) {
+        if (artwork.any { sticker ->
+                when (sticker.artwork.pack) {
+                    RegularStickerLibrary.PACK_ID -> library.entry(sticker.artwork)?.sha256 != sticker.artworkSha256
+                    RegularCustomStickerStore.PACK_ID -> !includesArtwork || sticker.artwork.artwork != sticker.artworkSha256
+                    else -> true
+                }
+            }) {
             throw IOException("This linked collage requires artwork outside the installed sticker pack.")
         }
     }
