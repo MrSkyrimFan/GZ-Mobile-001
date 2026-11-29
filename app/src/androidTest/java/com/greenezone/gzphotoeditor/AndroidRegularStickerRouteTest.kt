@@ -511,6 +511,7 @@ class AndroidRegularStickerRouteTest {
                 val x = (node.positionInRoot.x + node.size.width * .5f).roundToInt() - crop.left.roundToInt()
                 val y = (node.positionInRoot.y + node.size.height * .5f).roundToInt() - crop.top.roundToInt()
                 val delta = (22f * side / 320f).roundToInt()
+                val guideClearance = (10f * side / 320f).roundToInt().coerceAtLeast(1)
                 val reach = (42f * side / 320f).roundToInt()
                 observed += ", capture=${preview.width}x${preview.height}, fittedCenter=$x,$y, squareSide=$side"
                 if (x - reach < 0 || y - reach < 0 ||
@@ -519,6 +520,13 @@ class AndroidRegularStickerRouteTest {
                 val redX = pixels[x + delta, y].toArgb()
                 val redY = pixels[x, y + delta].toArgb()
                 val centerPixel = pixels[x, y].toArgb()
+                // The rotation stem lies on the center of the short axis.
+                // Sample both sides off that axis, away from the guide and the resize corner.
+                val outsideA = if (rotated) pixels[x + delta, y + guideClearance].toArgb()
+                    else pixels[x + guideClearance, y + delta].toArgb()
+                val outsideB = if (rotated) pixels[x - delta, y - guideClearance].toArgb()
+                    else pixels[x - guideClearance, y - delta].toArgb()
+                val background = pixels[x - reach, y - reach].toArgb()
                 val stride = (side / 320f).roundToInt().coerceAtLeast(1)
                 var left = Int.MAX_VALUE
                 var top = Int.MAX_VALUE
@@ -532,16 +540,17 @@ class AndroidRegularStickerRouteTest {
                         bottom = maxOf(bottom, py)
                     }
                 }
-                observed += ", samples=${centerPixel.toUInt().toString(16)}/" +
-                    "${redX.toUInt().toString(16)}/${redY.toUInt().toString(16)}, redBounds=$left,$top—$right,$bottom"
+                observed += ", center/axes=${centerPixel.toUInt().toString(16)}/" +
+                    "${redX.toUInt().toString(16)}/${redY.toUInt().toString(16)}, " +
+                    "outside=${outsideA.toUInt().toString(16)}/${outsideB.toUInt().toString(16)}, " +
+                    "background=${background.toUInt().toString(16)}, redBounds=$left,$top—$right,$bottom"
                 if (right < left || bottom < top) return@waitUntil false
                 val inkWidth = (right - left + stride).toFloat()
                 val inkHeight = (bottom - top + stride).toFloat()
                 val major = if (rotated) inkHeight else inkWidth
                 val minor = if (rotated) inkWidth else inkHeight
-                val outside = if (rotated) redX else redY
                 isRedArtwork(centerPixel) && isRedArtwork(if (rotated) redY else redX) &&
-                    Color.blue(outside) > Color.red(outside) + 80 &&
+                    isFixtureBackground(outsideA) && isFixtureBackground(outsideB) && isFixtureBackground(background) &&
                     major > minor * 1.6f &&
                     abs((left + right) * .5f - x) <= 4f * stride &&
                     abs((top + bottom) * .5f - y) <= 4f * stride
@@ -550,6 +559,11 @@ class AndroidRegularStickerRouteTest {
             throw AssertionError("Visible sticker preview did not match rotated=$rotated: $observed", failure)
         }
     }
+
+    private fun isFixtureBackground(pixel: Int): Boolean =
+        Color.alpha(pixel) == 255 && abs(Color.red(pixel) - Color.red(BASE)) <= 1 &&
+            abs(Color.green(pixel) - Color.green(BASE)) <= 1 &&
+            abs(Color.blue(pixel) - Color.blue(BASE)) <= 1
 
     private fun isRedArtwork(color: Int): Boolean = Color.red(color) > Color.blue(color) + 80
 
