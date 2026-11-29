@@ -77,7 +77,6 @@ internal object CollageChildRecoveryStore {
         val slot: CollageRootRecoveryStore.Slot, val writeFrom: String?)
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
-    class RecoveryCopiesOccupied : IOException()
 
     private fun file(context: Context) = File(context.filesDir, FILE)
 
@@ -114,7 +113,7 @@ internal object CollageChildRecoveryStore {
             resumedOwner == anchor.parentId -> resumedSlot
             primaryOwner == null -> primarySlot
             resumedOwner == null -> resumedSlot
-            else -> throw RecoveryCopiesOccupied()
+            else -> throw CollageRootRecoveryStore.RecoveryCopiesOccupied()
         }
         val liveParent = if (slot == primarySlot) primary else resumed
         liveParent.draft?.let { live ->

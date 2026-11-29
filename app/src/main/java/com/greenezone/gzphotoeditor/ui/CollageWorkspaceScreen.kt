@@ -242,6 +242,12 @@ private sealed interface CollageDestination {
         val slot: CollageRootRecoveryStore.Slot) : CollageDestination
     data class ResumeChild(val snapshot: CollageChildRecoveryStore.Snapshot) : CollageDestination
 }
+private data class CollageCompletedTileTarget(
+    val slot: CollageRootRecoveryStore.Slot,
+    val snapshot: CollageRootRecoveryStore.Snapshot,
+    val restoreMatchingRoot: Boolean
+)
+
 private data class CollageLinkedTransfer(
     val token: WorkspaceOperationToken,
     val action: CollageFileAction
@@ -594,10 +600,27 @@ internal fun CollageWorkspaceScreenContent(
         return CollageChildRecoveryStore.retire(context, child.anchor, exact.version)
     }
 
+    fun locateCompletedTileTarget(recovered: CollageTileRecoveryStore.Draft, discardedOwner: String?,
+        checkActive: () -> Unit): CollageCompletedTileTarget {
+        val copies = CollageRootRecoveryStore.Slot.entries.associateWith { CollageRootRecoveryStore.read(context, it) }
+        val free = copies.entries.firstOrNull { (_, snapshot) ->
+            val owner = snapshot.draft?.session?.documentId
+            owner == null || owner == discardedOwner
+        }
+        if (free != null) return CollageCompletedTileTarget(free.key, free.value, restoreMatchingRoot = false)
+        val matching = copies.entries.firstOrNull { (_, snapshot) ->
+            val draft = snapshot.draft
+            draft != null && draft.session.documentId == recovered.ownerId && draft.document == recovered.document
+        } ?: throw CollageRootRecoveryStore.RecoveryCopiesOccupied()
+        checkNotNull(matching.value.draft).verify(context, checkActive)
+        check(CollageRootRecoveryStore.read(context, matching.key).version == matching.value.version)
+        return CollageCompletedTileTarget(matching.key, matching.value, restoreMatchingRoot = true)
+    }
+
     fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
         resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false,
         embeddedDocument: CollageDocument? = null, childParent: CollageChildRecoveryStore.VerifiedParent? = null,
-        onCommitted: () -> Unit = {}) {
+        completedTileTarget: CollageCompletedTileTarget? = null, onCommitted: () -> Unit = {}) {
         val destination = departure.destination
         val sourceRecovery = destination is CollageDestination.Recover ||
             destination is CollageDestination.RecoverRoot || destination is CollageDestination.ResumeChild ||
@@ -609,13 +632,17 @@ internal fun CollageWorkspaceScreenContent(
                 val acquired = mutableListOf<Uri>()
                 var published: EmbeddedCollageFile.Published? = null
                 var recoveredParent: CollageChildRecoveryStore.VerifiedParent? = null
+                var tileTarget: CollageCompletedTileTarget? = null
                 var committed = false
                 try {
                     withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
                         when (destination) {
                             is CollageDestination.Recover -> {
-                                checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
+                                val tile = checkNotNull(destination.snapshot.draft)
+                                tile.verifySources(context) { coroutine.ensureActive() }
+                                tileTarget = locateCompletedTileTarget(tile,
+                                    departure.token.ownerId.takeIf { discard }) { coroutine.ensureActive() }
                                 check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
                             }
                             is CollageDestination.RecoverRoot -> {
@@ -639,7 +666,8 @@ internal fun CollageWorkspaceScreenContent(
                     }
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true,
-                            embeddedDocument = published?.document, childParent = recoveredParent, onCommitted = {
+                            embeddedDocument = published?.document, childParent = recoveredParent,
+                            completedTileTarget = tileTarget, onCommitted = {
                                 published?.adopted()
                                 committed = true
                             })
@@ -648,13 +676,13 @@ internal fun CollageWorkspaceScreenContent(
                 catch (failure: Exception) {
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         clearDeparture()
-                        conflictNotice = if (destination is CollageDestination.Linked) {
+                        conflictNotice = if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
+                            "Both collage recovery copies are occupied. Open one under Recover collage, save it if needed, then delete its working copy to free a place."
+                        } else if (destination is CollageDestination.Linked) {
                             if (destination.embedded == null) "An original photo changed. Your current collage is still open."
                             else "Could not keep the package originals. Your current collage is still open."
                         } else if (destination is CollageDestination.ResumeChild) {
-                            if (failure is CollageChildRecoveryStore.RecoveryCopiesOccupied)
-                                "Both collage recovery copies are occupied. Open one under Recover collage, save it if needed, then delete its working copy to free a place."
-                            else "The tile draft or its source no longer matches the saved parent. Your current collage is unchanged."
+                            "The tile draft or its source no longer matches the saved parent. Your current collage is unchanged."
                         } else if (destination is CollageDestination.RecoverRoot) {
                             "The recovery copy, a named save or an original photo changed. Your current collage is unchanged."
                         } else "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
@@ -680,8 +708,8 @@ internal fun CollageWorkspaceScreenContent(
                 failureMessage = "The collage changed while this action was pending. Your current work is still open."
                 return@commitPrepared false
             }
+            var retired: CollageRootRecoveryStore.Retirement? = null
             if (discard || destination is CollageDestination.Open || sourceRecovery || departure.child != null) {
-                var retired: CollageRootRecoveryStore.Retirement? = null
                 var retiredChild: CollageChildRecoveryStore.Retirement? = null
                 try {
                     if (discard || resolved == baseline()) {
@@ -740,8 +768,19 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 is CollageDestination.Recover -> {
                     val recovered = checkNotNull(destination.snapshot.draft)
-                    adoptProject(recovered.document, recoveredTileId = recovered.selectedTileId,
-                        recoveryVersion = destination.snapshot.version)
+                    val target = checkNotNull(completedTileTarget)
+                    if (target.restoreMatchingRoot) restoreWholeRoot(target.snapshot, target.slot)
+                    else {
+                        adoptProject(recovered.document, recoveredTileId = recovered.selectedTileId,
+                            recoveryVersion = destination.snapshot.version)
+                        val initialVersion = retired?.takeIf { it.slot == target.slot }?.version ?: target.snapshot.version
+                        recoverySlot = target.slot
+                        preserveOtherRoot = true
+                        attachedRootVersion = initialVersion
+                        acknowledgedRootVersion = initialVersion
+                        acknowledgedRoot = null
+                        persistSession(recovered.document)
+                    }
                     notice = "Last tile edit recovered"
                 }
                 is CollageDestination.RecoverRoot -> {

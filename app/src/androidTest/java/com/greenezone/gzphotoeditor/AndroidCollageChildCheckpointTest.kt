@@ -229,7 +229,8 @@ class AndroidCollageChildCheckpointTest {
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.waitUntil(30_000) {
                 val resumed = CollageRootRecoveryStore.read(storage, resumedSlot).draft
-                resumed?.document == applied && resumed.session.contentRevision > draft.parent.session.contentRevision + 1
+                resumed != null && resumed.document == applied &&
+                    resumed.session.contentRevision > draft.parent.session.contentRevision + 1
             }
             val kept = CollageRootRecoveryStore.read(storage, resumedSlot)
             rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
@@ -244,6 +245,28 @@ class AndroidCollageChildCheckpointTest {
             dialog("Collage from resumed tile · Child draft original")
             waitText("Collage recovered")
             rule.runOnIdle { assertEquals(applied, work.value) }
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
+
+            rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
+            option("Recover last tile edit…")
+            waitText("Last tile edit recovered")
+            rule.runOnIdle { assertEquals(applied, work.value) }
+            assertEquals(kept, CollageRootRecoveryStore.read(storage, resumedSlot))
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
+
+            rule.runOnIdle { work.value = CollageDocument(); mounted.value = false }
+            rule.waitForIdle()
+            assertNotNull(CollageRootRecoveryStore.discardOwned(storage,
+                checkNotNull(kept.draft).session.documentId, kept.version, resumedSlot))
+            rule.runOnIdle { epoch.intValue++; mounted.value = true }
+            option("Recover last tile edit…")
+            waitText("Last tile edit recovered")
+            rule.runOnIdle { assertEquals(applied, work.value) }
+            rule.waitUntil(30_000) {
+                val restored = CollageRootRecoveryStore.read(storage, resumedSlot).draft
+                restored != null && restored.document == applied &&
+                    restored.session.recoveredTileVersion == CollageTileRecoveryStore.read(storage).version
+            }
             assertEquals(other, CollageRootRecoveryStore.read(storage))
         } finally {
             rule.runOnIdle { mounted.value = false }

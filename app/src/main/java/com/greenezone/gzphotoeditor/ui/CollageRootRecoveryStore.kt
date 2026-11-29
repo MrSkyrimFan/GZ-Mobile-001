@@ -57,6 +57,8 @@ internal object CollageRootRecoveryStore {
     }
 
     data class Snapshot(val draft: Draft?, val version: String?)
+    class RecoveryCopiesOccupied : IOException()
+
     enum class Slot(val fileName: String) {
         PRIMARY("gz_collage_last_root"),
         RESUMED_TILE("gz_collage_resumed_tile_root")
