@@ -457,7 +457,8 @@ object VideoGifSource {
         require(GifMath.valid(doc))
         if (clip.isGif && clip.startMs == 0L && clip.endMs == clip.durationMs &&
             !clip.reverse && clip.speedPercent == 100 && clip.fps == 0 &&
-            doc.edits == EditDocument() && doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE &&
+            doc.edits == EditDocument() && doc.timedCaptions == null &&
+            doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE &&
             doc.loopCount == clip.loopCount) {
             Log.d("GzGifExportRoute", "route=untouched-gif-copy")
             context.contentResolver.openInputStream(Uri.parse(clip.uri))?.use { input ->

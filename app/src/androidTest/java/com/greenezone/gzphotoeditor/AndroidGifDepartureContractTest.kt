@@ -39,6 +39,8 @@ import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
+import com.greenezone.gzphotoeditor.editor.GifTimedCaption
+import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
@@ -436,6 +438,30 @@ class AndroidGifDepartureContractTest {
         assertFalse(pixels(baseline, (start + 1) * 10).contentEquals(pixels(exported, (start + 1) * 10)))
         assertArrayEquals(pixels(baseline, (end + 1) * 10), pixels(exported, (end + 1) * 10))
         assertEquals(edited, current)
+        assertArrayEquals(originalBytes, bytes(source))
+    }
+
+    @Test fun unchangedImportedGifCopiesExactlyAndTimedCaptionForcesEncodedWork() = isolated { context ->
+        val originalBytes = ByteArrayOutputStream().also { output ->
+            GifEncoder.write(output, GifDocument(frames = listOf("content://fixture/red", "content://fixture/blue"),
+                size = GifSize.SMALL)) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(if (index == 0) Color.RED else Color.BLUE)
+                }
+            }
+        }.toByteArray()
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-original-caption-target.gif", "image/gif") {
+            it.write(originalBytes)
+        }
+        val original = VideoGifSource.document(context, source)
+        val copied = ByteArrayOutputStream().also { VideoGifSource.write(context, original, it) }.toByteArray()
+        assertArrayEquals(originalBytes, copied)
+        val edit = original.copy(timedCaptions = GifTimedCaptions(listOf(
+            GifTimedCaption(java.util.UUID.randomUUID().toString(), "Existing animation", 10, 50)
+        )))
+        val rendered = ByteArrayOutputStream().also { VideoGifSource.write(context, edit, it) }.toByteArray()
+        assertFalse(originalBytes.contentEquals(rendered))
+        assertEquals(listOf(10, 25, 15, 20), readGifDelays(rendered))
         assertArrayEquals(originalBytes, bytes(source))
     }
 
