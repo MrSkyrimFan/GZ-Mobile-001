@@ -42,6 +42,8 @@ class AndroidProBrushDynamicsTest {
         val native = ProStore.encode(edited)
         assertEquals(26, JSONObject(native).getInt("version"))
         assertEquals(edited, ProStore.decode(native))
+        assertNull(ProStore.decode(native.replaceFirst("\"index\":0", "\"index\":0.5")))
+        assertNull(ProStore.decode(native.replaceFirst("\"index\":0", "\"index\":4294967296")))
         assertNull(ProStore.decode(native.replaceFirst("\"version\":26", "\"version\":25")))
         assertEquals(legacy, ProStore.decode(ProStore.encode(legacy)))
         assertTrue(ProStore.encode(legacy) == ProStore.encode(legacy.copy(

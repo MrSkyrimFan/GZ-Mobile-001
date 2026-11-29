@@ -273,6 +273,7 @@ class AndroidRegularStickerRouteTest {
                 tap("Save")
                 waitText("Project saved on your phone")
                 val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, CUSTOM_PROJECT))
+                assertEquals(CUSTOM_PROJECT, saved.project.name)
                 assertEquals(placed.document, saved.content.document)
                 awaitRegular(fixture) { it.clean == placed.document && it.savedRef == saved.project }
                 expected = placed.document
@@ -473,7 +474,7 @@ class AndroidRegularStickerRouteTest {
 
     private companion object {
         const val PROJECT = "Edited sticker fixture"
-        const val CUSTOM_PROJECT = "Retained custom sticker fixture"
+        const val CUSTOM_PROJECT = "Retained custom sticker"
         const val AVOCADO_SHA = "526f16895dee591111aa502e6a07e3a8cd6262b4189be7f670c82a76e702f4d2"
         val BASE = Color.rgb(28, 48, 170)
 

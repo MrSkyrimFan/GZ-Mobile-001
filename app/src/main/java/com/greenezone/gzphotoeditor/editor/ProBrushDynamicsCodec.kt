@@ -26,8 +26,12 @@ internal object ProBrushDynamicsCodec {
         return List(entries.length()) { ordinal ->
             val item = entries.getJSONObject(ordinal)
             require(item.length() == 7)
-            val index = item.get("index") as Int
-            require(index in strokes.indices && index > previous)
+            val encodedIndex = item.get("index")
+            require(encodedIndex is Int || encodedIndex is Long)
+            val ordinalIndex = (encodedIndex as Number).toLong()
+            require(ordinalIndex in 0L until strokes.size.toLong())
+            val index = ordinalIndex.toInt()
+            require(index > previous)
             previous = index
             val count = strokes[index].points.size
             require(count in 1..ProStrokeSampling.MAX_POINTS)
