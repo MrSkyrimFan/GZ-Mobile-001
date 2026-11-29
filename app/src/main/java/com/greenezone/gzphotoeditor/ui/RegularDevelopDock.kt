@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.MAX_STRAIGHTEN_DEGREES
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
@@ -35,7 +36,7 @@ private enum class DevelopControl(val label: String, val manualLens: Boolean = f
     BLUE("Blue fringe", manualLens = true),
     LIGHT("Vignette", manualLens = true),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
-    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
+    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten")
 }
 
 @Composable
@@ -176,6 +177,7 @@ internal fun RegularDevelopDock(
         DevelopControl.SHARPEN -> detail.sharpen
         DevelopControl.UPRIGHT -> perspective.vertical
         DevelopControl.HORIZONTAL_UPRIGHT -> perspective.horizontal
+        DevelopControl.STRAIGHTEN -> perspective.straighten
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -190,21 +192,28 @@ internal fun RegularDevelopDock(
             DevelopControl.SHARPEN -> document.copy(precisionDetail = detail.copy(sharpen = amount))
             DevelopControl.UPRIGHT -> document.copy(precisionPerspective = perspective.copy(vertical = amount))
             DevelopControl.HORIZONTAL_UPRIGHT -> document.copy(precisionPerspective = perspective.copy(horizontal = amount))
+            DevelopControl.STRAIGHTEN -> document.copy(precisionPerspective = perspective.copy(straighten = amount))
         }
     }
     val min = when (control) {
         DevelopControl.EXPOSURE -> -2f
+        DevelopControl.STRAIGHTEN -> -MAX_STRAIGHTEN_DEGREES
         DevelopControl.LUMINANCE_NOISE, DevelopControl.COLOR_NOISE, DevelopControl.SHARPEN -> 0f
         else -> -1f
     }
-    val max = if (control == DevelopControl.EXPOSURE) 2f else 1f
+    val max = when (control) {
+        DevelopControl.EXPOSURE -> 2f
+        DevelopControl.STRAIGHTEN -> MAX_STRAIGHTEN_DEGREES
+        else -> 1f
+    }
     androidx.compose.runtime.key(control) {
         val label = when (control) {
             DevelopControl.UPRIGHT -> "Vertical perspective"
             DevelopControl.HORIZONTAL_UPRIGHT -> "Horizontal perspective"
             else -> control.label
         }
-        if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT) {
+        if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT ||
+            control == DevelopControl.STRAIGHTEN) {
             Text("Uncovered edges stay transparent.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
@@ -214,7 +223,8 @@ internal fun RegularDevelopDock(
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
         SingleAdjustment(label, value, min, max, enabled && !paused,
-            onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
+            onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
+            valueSuffix = if (control == DevelopControl.STRAIGHTEN) "°" else "")
     }
 }
 

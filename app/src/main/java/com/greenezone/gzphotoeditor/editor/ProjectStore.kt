@@ -71,7 +71,7 @@ object ProjectStore {
         val uri = Uri.parse(String(Base64.getUrlDecoder().decode(value.substring(0, split)), Charsets.UTF_8))
         if (uri.scheme != "content") return null
         onDecode?.invoke()
-        val document = EditDocumentCodec.decode(value.substring(split + 1)) ?: return null
+        val document = EditDocumentCodec.decodeSelectedRecipe(value, split + 1) ?: return null
         return SavedProject(name, uri, document)
     }
 

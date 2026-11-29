@@ -136,22 +136,33 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
             val vertical = RegularVerticalPerspective(width, height, input.hasAlpha, perspective, input.read)
             RegularLinearRows(hasAlpha = true) { y, row -> vertical.writeRow(y, row, checkActive) }
         }
-        val developed = if (document.precisionDetail.isNeutral) upright else {
-            val detail = RegularDetail(width, height, upright.hasAlpha,
-                document.precisionDetail, working, format, upright.read)
-            RegularLinearRows(upright.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+        fun deliver(rows: RegularLinearRows): T {
+            val developed = if (document.precisionDetail.isNeutral) rows else {
+                val detail = RegularDetail(width, height, rows.hasAlpha,
+                    document.precisionDetail, working, format, rows.read)
+                RegularLinearRows(rows.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+            }
+            return output(developed.retarget(working, colorSpace, checkActive), width, height)
         }
-        return output(developed.retarget(working, colorSpace, checkActive), width, height)
+        if (perspective.straighten == 0f) return deliver(upright)
+        val directory = requireNotNull(scratchDirectory) { "Straighten needs private scratch storage." }
+        return RegularHorizontalPerspective.openStraighten(directory, width, height, perspective.straighten,
+            upright, checkActive).use { rotation ->
+            val rows = RegularLinearRows(hasAlpha = true) { y, row -> rotation.writeRow(y, row, checkActive) }
+            deliver(rows)
+        }
     }
 
     val nativeWidth = identity.width
     val nativeHeight = identity.height
-    if (perspective.horizontal == 0f) return finish(optical, nativeWidth, nativeHeight)
+    if (perspective.horizontal == 0f && perspective.straighten == 0f) {
+        return finish(optical, nativeWidth, nativeHeight)
+    }
     val longer = maxOf(nativeWidth, nativeHeight)
     val limit = previewEdge ?: longer
     val width = precisionPreviewSide(nativeWidth, longer, limit)
     val height = precisionPreviewSide(nativeHeight, longer, limit)
-    val horizontalInput = if (width == nativeWidth && height == nativeHeight) optical else {
+    val spatialInput = if (width == nativeWidth && height == nativeHeight) optical else {
         val channels = if (optical.hasAlpha) 4 else 3
         val nativeRow = FloatArray(nativeWidth * channels)
         RegularLinearRows(optical.hasAlpha) { y, row ->
@@ -163,8 +174,9 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
             }
         }
     }
+    if (perspective.horizontal == 0f) return finish(spatialInput, width, height)
     val directory = requireNotNull(scratchDirectory) { "Horizontal perspective needs private scratch storage." }
-    RegularHorizontalPerspective.open(directory, width, height, perspective.horizontal, horizontalInput, checkActive)
+    RegularHorizontalPerspective.open(directory, width, height, perspective.horizontal, spatialInput, checkActive)
         .use { horizontal ->
             val rows = RegularLinearRows(hasAlpha = true) { y, row -> horizontal.writeRow(y, row, checkActive) }
             return finish(rows, width, height)
