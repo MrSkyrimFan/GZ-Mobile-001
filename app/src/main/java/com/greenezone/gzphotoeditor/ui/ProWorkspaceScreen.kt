@@ -259,6 +259,12 @@ private data class ProEffectActionState(
     val dialog: ProEffectActionDialogModel
 )
 
+private data class ProSubjectOutlineRequest(
+    val owner: ProLayerEditOwner,
+    val guideId: String? = null,
+    val hideGuide: Boolean = true
+)
+
 private data class ProSaveRequest(
     val name: String,
     val document: ProDocument,
@@ -431,6 +437,10 @@ internal fun ProWorkspaceScreenContent(
     var groupMaskPainting by remember { mutableStateOf(false) }
     var groupMaskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var subjectFrame by remember { mutableStateOf<ProSubjectFrame?>(null) }
+    var subjectOutline by remember { mutableStateOf<ProSubjectOutlineRequest?>(null) }
+    var subjectOutlineResult by remember {
+        mutableStateOf<Pair<ProSubjectOutlineRequest, ProSubjectOutlineResult>?>(null)
+    }
     var subjectGuidance by remember { mutableStateOf<ProSubjectGuidance?>(null) }
     var subjectStroke by remember { mutableStateOf<ProSubjectGuideStroke?>(null) }
     var subjectResult by remember { mutableStateOf<ProSubjectMatte?>(null) }
@@ -797,7 +807,7 @@ internal fun ProWorkspaceScreenContent(
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
     fun canEditDocument() = !busy && !exporting && pendingDeparture == null &&
-        layeredExportReview == null && layeredImportReview == null && effectActionState == null &&
+        layeredExportReview == null && layeredImportReview == null && effectActionState == null && subjectOutline == null &&
         cloneCapture == null && colorRangeApplying == null && liquifyApplying == null && arrangementRequest == null
 
     fun commit(
@@ -1803,6 +1813,25 @@ internal fun ProWorkspaceScreenContent(
         else changeLayer { it.copy(cubicPath = revised) }
     }
 
+    fun editCubicTopology(path: ProCubicPath, editing: ProCubicEditing, split: Boolean) {
+        if (!ownsDocumentDeck() || cubicEditing != editing || editing.part != ProCubicPointPart.ANCHOR ||
+            cubicGesture != null) return
+        val layer = active?.takeIf { it.cubicPath === path } ?: return
+        val owner = layerEditOwner(layer) ?: return
+        val contour = path.contours.firstOrNull { it.id == editing.target.contourId } ?: return
+        val currentIndex = contour.nodes.indexOfFirst { it.id == editing.target.nodeId }
+        if (currentIndex < 0) return
+        val nextId = if (split) java.util.UUID.randomUUID().toString()
+            else contour.nodes.getOrNull(currentIndex + 1)?.id ?: contour.nodes[currentIndex - 1].id
+        val revised = if (split) path.splitAfter(editing.target, nextId)
+            else path.removeNode(editing.target)
+        if (revised == null || !commit(withEditedLayer(owner, layer.copy(cubicPath = revised)))) {
+            notice = "This node edit exceeds the path or project limits."
+            return
+        }
+        cubicEditing = ProCubicEditing(editing.target.copy(nodeId = nextId))
+    }
+
     fun editableHierarchy(source: ProDocument): ProDocument {
         if (source.layerTree != null) return source
         val identified = source.copy(layers = source.layers.map { layer ->
@@ -2319,6 +2348,10 @@ internal fun ProWorkspaceScreenContent(
         when {
             busy || exporting -> notice = "Wait for the current Pro operation to finish."
             effectActionState != null -> onEffectActionEvent(ProEffectActionEvent.Back)
+            subjectOutline != null -> {
+                subjectOutline = null
+                subjectOutlineResult = null
+            }
             layeredExportReview != null -> closeLayeredExportReview()
             layeredImportReview != null -> layeredImportReview = null
             pendingReplace != null || showSave -> cancelSave()
@@ -3453,6 +3486,63 @@ internal fun ProWorkspaceScreenContent(
             visibleSubjectFrame === subjectFrame
 
     fun mayEditSubject(layerId: String): Boolean = ownsSubjectControls(layerId) && subjectPreviewReady
+
+    fun ownsSubjectOutline(request: ProSubjectOutlineRequest): Boolean {
+        val target = request.owner
+        return subjectOutline === request && target.document === latestDocument && target.history === history &&
+            target.workId == saveTarget.workId && target.revision == contentRevision &&
+            latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision &&
+            section == ProSection.SUBJECT && target.index == selected &&
+            latestDocument.layers.getOrNull(selected) === target.layer && canEditLayer(selected) &&
+            !busy && !exporting && pendingDeparture == null && !showLiquify
+    }
+
+    fun openSubjectOutline(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.SUBJECT || subjectTask != null) return
+        if (hasUnappliedSubjectGuides()) {
+            notice = "Apply or clear the current subject guides before using an outline."
+            return
+        }
+        val target = layerEditOwner(layer) ?: return
+        subjectOutlineResult = null
+        subjectOutline = ProSubjectOutlineRequest(target)
+    }
+
+    LaunchedEffect(subjectOutline) {
+        val request = subjectOutline ?: return@LaunchedEffect
+        val guide = request.guideId ?: return@LaunchedEffect
+        if (!ownsSubjectOutline(request)) return@LaunchedEffect
+        val layerId = request.owner.layer.layerId ?: return@LaunchedEffect
+        val result = try {
+            withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                ProSubjectOutline.prepare(request.owner.document, layerId, guide, request.hideGuide) { job.ensureActive() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            ProSubjectOutlineResult.Declined("There is not enough memory to prepare this outline.")
+        } catch (_: Exception) {
+            ProSubjectOutlineResult.Declined("This subject outline could not be prepared.")
+        }
+        if (ownsSubjectOutline(request)) subjectOutlineResult = request to result
+    }
+
+    fun applySubjectOutline(request: ProSubjectOutlineRequest) {
+        if (!ownsSubjectOutline(request)) {
+            subjectOutline = null
+            notice = "The subject layer changed. Choose the outline again."
+            return
+        }
+        val result = subjectOutlineResult?.takeIf { it.first === request }?.second as? ProSubjectOutlineResult.Ready ?: return
+        if (!result.changed) return
+        subjectOutline = null
+        subjectOutlineResult = null
+        if (ownsLayerEdit(request.owner) && commit(result.document)) {
+            clearSubjectDraft()
+            notice = "Linked outline mask applied."
+        } else notice = "The subject layer changed. Choose the outline again."
+    }
 
     fun changeSubjectHints(next: ProSubjectGuidance) {
         subjectStroke = null
@@ -4890,7 +4980,9 @@ internal fun ProWorkspaceScreenContent(
                                                             ProCubicHandle.INCOMING else ProCubicHandle.OUTGOING
                                                         updateCubicStyle(vector) { it.moveHandle(editing.target, handle, null) }
                                                     }
-                                                })
+                                                },
+                                                onSplit = { editCubicTopology(vector, it, split = true) },
+                                                onRemoveNode = { editCubicTopology(vector, it, split = false) })
                                         } else if (shape != null) {
                                             Text("Drag to move. Use the square to resize and the circle to rotate.",
                                                 color = EditorMuted, fontSize = 12.sp,
@@ -5313,6 +5405,12 @@ internal fun ProWorkspaceScreenContent(
                                                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-open")) {
                                                     Text("Liquify")
                                                 }
+                                                TextButton(
+                                                    enabled = available && active.visible && active.opacity > 0f &&
+                                                        (visibleSubjectFrame != null || active.compoundMask != null),
+                                                    onClick = { openSubjectOutline(active) },
+                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-subject-outline-open")
+                                                ) { Text("Use outline path…") }
                                             }
                                             val frame = visibleSubjectFrame
                                             val guides = subjectGuidance
@@ -5739,6 +5837,33 @@ internal fun ProWorkspaceScreenContent(
                 }
                 rename = null
             }, onDismiss = { rename = null })
+    }
+    subjectOutline?.let { request ->
+        ProSubjectOutlineDialog(
+            targetName = request.owner.layer.name,
+            guides = remember(request.owner.document) { ProSubjectOutline.guides(request.owner.document) },
+            selectedId = request.guideId,
+            hideGuide = request.hideGuide,
+            replacing = request.owner.layer.compoundMask != null,
+            result = subjectOutlineResult?.takeIf { it.first === request }?.second,
+            onSelect = { id ->
+                if (ownsSubjectOutline(request) && id != request.guideId) {
+                    subjectOutlineResult = null
+                    subjectOutline = request.copy(guideId = id)
+                }
+            },
+            onHideGuide = { value ->
+                if (ownsSubjectOutline(request) && value != request.hideGuide) {
+                    subjectOutlineResult = null
+                    subjectOutline = request.copy(hideGuide = value)
+                }
+            },
+            onApply = { applySubjectOutline(request) },
+            onDismiss = {
+                subjectOutline = null
+                subjectOutlineResult = null
+            }
+        )
     }
     effectActionState?.let { ProEffectActionDialog(it.dialog, ::onEffectActionEvent) }
     layeredExportReview?.let { review ->

@@ -60,7 +60,9 @@ internal fun ProCubicPathPanel(
     onEditing: (ProCubicEditing?) -> Unit,
     onClosed: (String, Boolean) -> Unit,
     onFill: (Boolean) -> Unit,
-    onClearHandle: (ProCubicEditing) -> Unit
+    onClearHandle: (ProCubicEditing) -> Unit,
+    onSplit: (ProCubicEditing) -> Unit,
+    onRemoveNode: (ProCubicEditing) -> Unit
 ) {
     val current = editing?.takeIf { it.node(path) != null }
     val contour = path.contours.firstOrNull { it.id == current?.target?.contourId } ?: path.contours.first()
@@ -110,6 +112,22 @@ internal fun ProCubicPathPanel(
             if (canClear) TextButton(enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-clear-handle"),
                 onClick = { onClearHandle(current) }) { Text("Clear handle") }
+            if (current.part == ProCubicPointPart.ANCHOR) {
+                val selectedIndex = contour.nodes.indexOfFirst { it.id == current.target.nodeId }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        enabled = enabled && selectedIndex in contour.segments.indices &&
+                            path.contours.sumOf { it.nodes.size } < ProCubicPath.MAX_NODES,
+                        onClick = { onSplit(current) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-split-next")
+                    ) { Text("Split next segment") }
+                    TextButton(
+                        enabled = enabled && contour.nodes.size > 2,
+                        onClick = { onRemoveNode(current) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-remove-node")
+                    ) { Text("Remove node") }
+                }
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
