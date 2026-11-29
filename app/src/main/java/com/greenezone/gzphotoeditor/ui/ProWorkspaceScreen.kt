@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -238,6 +240,7 @@ fun ProWorkspaceScreen(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProWorkspaceScreenContent(
     document: ProDocument,
@@ -2559,9 +2562,9 @@ internal fun ProWorkspaceScreenContent(
                                                     if (actionsOwner != null && ownsActiveDeck() && !showAdd &&
                                                         ownsLayerEdit(actionsOwner)) action(actionsOwner)
                                                 }
-                                                val actionsScroll = rememberScrollState()
                                                 key(sliderControl) {
-                                                    Row(Modifier.horizontalScroll(actionsScroll).padding(horizontal = 8.dp),
+                                                    // Keep every action reachable through the deck's vertical scroll.
+                                                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                                         TextButton(enabled = available, onClick = {
                                                             withListTarget { rename = it to it.layer.name }
