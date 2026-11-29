@@ -202,6 +202,32 @@ class AndroidProEffectStackRasterTest {
         assertEquals(gray(175, 64), original[0])
     }
 
+    @Test
+    fun selectedRedChannelUsesOrderedStraightInputAndExistingPaintedCoverageExactlyOnce() {
+        val red = 0xffc80000.toInt()
+        val green = 0xff003c00.toInt()
+        val partialRed = 0x80c80000.toInt()
+        val transparentRed = 0x00c80000
+        val conditional = invert.copy(id = id(8), strength = 128, maskId = id(9),
+            brightnessRange = ProEffectBrightnessRange(160, 255, channel = ProEffectRangeChannel.RED))
+        val stack = ProEffectStack(owner, listOf(invert, conditional))
+        val reader = ProEffectMaskReader { actualOwner, effect, mask, _, alpha ->
+            assertEquals(owner, actualOwner)
+            assertEquals(conditional.id, effect)
+            assertEquals(conditional.maskId, mask)
+            alpha.fill(128)
+            true
+        }
+        val tile = ProEffectTile(0, 0, 4, 1)
+        val source = intArrayOf(red, green, partialRed, transparentRed)
+        val originalOrder = render(stack, source, tile, reader)
+        assertArrayEquals(intArrayOf(0xff37ffff.toInt(), 0xffbfa1bf.toInt(), 0x8037ffff.toInt(), transparentRed),
+            originalOrder)
+        val changed = render(requireNotNull(stack.moveBefore(conditional.id, invert.id)), source, tile, reader)
+        assertArrayEquals(intArrayOf(0xff5cbfbf.toInt(), 0xffffc3ff.toInt(), 0x805cbfbf.toInt(), transparentRed),
+            changed)
+    }
+
     private fun sampler(stack: ProEffectStack): ProEffectStackSampler = checkNotNull(stack.samplerFor(owner))
 
     private fun render(

@@ -69,6 +69,7 @@ object ProStore {
     private const val LIQUIFY_REGION_VERSION = 50
     private const val LOCAL_BLUR_VERSION = 51
     private const val ALIGNED_CLONE_VERSION = 52
+    private const val CHANNEL_EFFECT_RANGE_VERSION = 53
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
@@ -77,7 +78,9 @@ object ProStore {
     private const val EFFECT_RECORD_VERSION = 1
     private const val BEVEL_EFFECT_RECORD_VERSION = 2
     private const val CONDITIONAL_EFFECT_RECORD_VERSION = 3
+    private const val CHANNEL_EFFECT_RANGE_RECORD_VERSION = 4
     private const val BRIGHTNESS_RANGE = "brightnessRange"
+    private const val RANGE_CHANNEL = "channel"
     private const val INSET_BEVEL = "INSET_BEVEL"
     private const val BEVEL_SOURCE = "bevelSource"
     private const val EFFECT_STACK = "effectStack"
@@ -277,8 +280,12 @@ object ProStore {
         countGroupMasks(roots, 1)
     }
 
+    private val ProEffectStack.hasChannelRange: Boolean get() =
+        effects.any { effect -> effect.brightnessRange?.channel?.let { it != ProEffectRangeChannel.BRIGHTNESS } == true }
+
     private fun ProEffectStack.toNativeJson(): JSONObject = JSONObject()
         .put("version", when {
+            hasChannelRange -> CHANNEL_EFFECT_RANGE_RECORD_VERSION
             effects.any { it.brightnessRange != null } -> CONDITIONAL_EFFECT_RECORD_VERSION
             effects.any { it.insetBevel != null } -> BEVEL_EFFECT_RECORD_VERSION
             else -> EFFECT_RECORD_VERSION
@@ -293,7 +300,9 @@ object ProStore {
                         effect.paintedMask?.let { put(FILTER_MASK, it.toNativeJson()) }
                         effect.brightnessRange?.let {
                             put(BRIGHTNESS_RANGE, JSONObject().put("minimum", it.minimum)
-                                .put("maximum", it.maximum).put("softness", it.softness))
+                                .put("maximum", it.maximum).put("softness", it.softness).apply {
+                                    if (it.channel != ProEffectRangeChannel.BRIGHTNESS) put(RANGE_CHANNEL, it.channel.name)
+                                })
                         }
                         effect.insetBevel?.let { bevel ->
                             put(BEVEL_SOURCE, JSONObject().put("placement", bevel.placementId)
@@ -314,12 +323,22 @@ object ProStore {
         return Float.fromBits(bits.toInt()).also { require(it in 0f..1f) }
     }
 
-    private fun JSONObject.readBrightnessRange(): ProEffectBrightnessRange {
-        require(keys().asSequence().toSet() == setOf("minimum", "maximum", "softness"))
+    private fun JSONObject.readBrightnessRange(allowChannel: Boolean): ProEffectBrightnessRange {
+        val fields = setOf("minimum", "maximum", "softness")
+        val channel = if (has(RANGE_CHANNEL)) {
+            require(allowChannel && keys().asSequence().toSet() == fields + RANGE_CHANNEL)
+            ProEffectRangeChannel.valueOf(get(RANGE_CHANNEL) as String).also {
+                require(it != ProEffectRangeChannel.BRIGHTNESS)
+            }
+        } else {
+            require(keys().asSequence().toSet() == fields)
+            ProEffectRangeChannel.BRIGHTNESS
+        }
         return ProEffectBrightnessRange(
             exactInteger(get("minimum"), 0L..254L).toInt(),
             exactInteger(get("maximum"), 1L..255L).toInt(),
-            exactInteger(get("softness"), 0L..ProEffectBrightnessRange.MAX_SOFTNESS.toLong()).toInt()
+            exactInteger(get("softness"), 0L..ProEffectBrightnessRange.MAX_SOFTNESS.toLong()).toInt(),
+            channel
         )
     }
 
@@ -328,6 +347,7 @@ object ProStore {
         val masks = mutableSetOf<String>()
         var hasBevel = false
         var hasBrightness = false
+        var hasChannelRange = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -335,11 +355,13 @@ object ProStore {
             val stack = layer.getJSONObject(EFFECT_STACK)
             require(stack.length() == 4)
             val recordVersion = exactInteger(stack.get("version"),
-                EFFECT_RECORD_VERSION.toLong()..CONDITIONAL_EFFECT_RECORD_VERSION.toLong()).toInt()
+                EFFECT_RECORD_VERSION.toLong()..CHANNEL_EFFECT_RANGE_RECORD_VERSION.toLong()).toInt()
             if (recordVersion >= BEVEL_EFFECT_RECORD_VERSION) require(version >= INSET_BEVEL_VERSION)
-            if (recordVersion == CONDITIONAL_EFFECT_RECORD_VERSION) require(version >= CONDITIONAL_EFFECT_VERSION)
+            if (recordVersion >= CONDITIONAL_EFFECT_RECORD_VERSION) require(version >= CONDITIONAL_EFFECT_VERSION)
+            if (recordVersion == CHANNEL_EFFECT_RANGE_RECORD_VERSION) require(version >= CHANNEL_EFFECT_RANGE_VERSION)
             var hasBevelInStack = false
             var hasBrightnessInStack = false
+            var hasChannelInStack = false
             val id = readHierarchyId(layer.get(LAYER_ID))
             val scope = requireNotNull(ProLayerKind.valueOf(layer.get("kind") as String).effectScope())
             require(stack.get("owner") == id && stack.get("scope") == scope.name)
@@ -357,9 +379,11 @@ object ProStore {
                 require(record.length() == 5 + listOf(hasMask, isBevel, hasRange).count { it })
                 require(ids.add(effectId))
                 if (hasRange) {
-                    require(!isBevel && recordVersion == CONDITIONAL_EFFECT_RECORD_VERSION &&
+                    require(!isBevel && recordVersion >= CONDITIONAL_EFFECT_RECORD_VERSION &&
                         scope != ProEffectScope.GROUP_OUTPUT)
-                    record.getJSONObject(BRIGHTNESS_RANGE).readBrightnessRange()
+                    val range = record.getJSONObject(BRIGHTNESS_RANGE)
+                        .readBrightnessRange(recordVersion == CHANNEL_EFFECT_RANGE_RECORD_VERSION)
+                    hasChannelInStack = hasChannelInStack || range.channel != ProEffectRangeChannel.BRIGHTNESS
                     hasBrightnessInStack = true
                 }
                 if (isBevel) {
@@ -396,6 +420,7 @@ object ProStore {
                 }
             }
             val expectedVersion = when {
+                hasChannelInStack -> CHANNEL_EFFECT_RANGE_RECORD_VERSION
                 hasBrightnessInStack -> CONDITIONAL_EFFECT_RECORD_VERSION
                 hasBevelInStack -> BEVEL_EFFECT_RECORD_VERSION
                 else -> EFFECT_RECORD_VERSION
@@ -403,12 +428,14 @@ object ProStore {
             require(recordVersion == expectedVersion)
             hasBevel = hasBevel || hasBevelInStack
             hasBrightness = hasBrightness || hasBrightnessInStack
+            hasChannelRange = hasChannelRange || hasChannelInStack
         }
         require(ids.intersect(masks).isEmpty())
         if (version == EFFECT_STACK_VERSION) require(ids.isNotEmpty())
         if (version == FILTER_MASK_VERSION) require(masks.isNotEmpty())
         if (version == INSET_BEVEL_VERSION) require(hasBevel)
         if (version == CONDITIONAL_EFFECT_VERSION) require(hasBrightness)
+        if (version == CHANNEL_EFFECT_RANGE_VERSION) require(hasChannelRange)
     }
 
     /** Decodes the stable records after the whole document's effect preflight. */
@@ -522,6 +549,7 @@ object ProStore {
     private fun JSONObject.readEffectStack(): ProEffectStack {
         val owner = ProEffectOwner(ProEffectScope.valueOf(get("scope") as String), get("owner") as String)
         val instances = getJSONArray("instances")
+        val allowChannel = getInt("version") == CHANNEL_EFFECT_RANGE_RECORD_VERSION
         return ProEffectStack(owner, List(instances.length()) { index ->
             val item = instances.getJSONObject(index)
             val mask = item.optJSONObject(FILTER_MASK)?.let {
@@ -537,7 +565,7 @@ object ProStore {
                 if (bevel != null) ProPixelEffect.NONE else ProPixelEffect.valueOf(kind),
                 effectAmount(item), exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
                 maskId = mask?.id, paintedMask = mask, insetBevel = bevel,
-                brightnessRange = item.optJSONObject(BRIGHTNESS_RANGE)?.readBrightnessRange())
+                brightnessRange = item.optJSONObject(BRIGHTNESS_RANGE)?.readBrightnessRange(allowChannel))
         })
     }
 
@@ -766,6 +794,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.effectStack?.hasChannelRange == true } -> CHANNEL_EFFECT_RANGE_VERSION
                 document.layers.any { it.authoredClone?.hasAlignedClone == true } -> ALIGNED_CLONE_VERSION
                 document.layers.any { it.localTone?.hasBlur == true } -> LOCAL_BLUR_VERSION
                 document.layers.any { it.liquify?.usesRegions == true } -> LIQUIFY_REGION_VERSION
@@ -924,7 +953,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..ALIGNED_CLONE_VERSION) return null
+            if (version !in 1..CHANNEL_EFFECT_RANGE_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1471,7 +1500,8 @@ object ProStore {
 
     private fun JSONObject.usesEffectWire(): Boolean {
         if (optInt("version", -1) in setOf(
-                EFFECT_STACK_VERSION, FILTER_MASK_VERSION, INSET_BEVEL_VERSION, CONDITIONAL_EFFECT_VERSION
+                EFFECT_STACK_VERSION, FILTER_MASK_VERSION, INSET_BEVEL_VERSION, CONDITIONAL_EFFECT_VERSION,
+                CHANNEL_EFFECT_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }

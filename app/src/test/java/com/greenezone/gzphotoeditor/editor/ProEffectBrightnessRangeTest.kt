@@ -20,6 +20,24 @@ class ProEffectBrightnessRangeTest {
         assertEquals(0, hard.coverage(gray(186)))
     }
 
+    @Test fun equalBrightnessPixelsCanBeSeparatedByOneStraightColorChannel() {
+        val red = 0xffc80000.toInt()
+        val green = 0xff003c00.toInt()
+        val luma = ProEffectBrightnessRange(40, 48)
+        assertEquals(255, luma.coverage(red))
+        assertEquals(255, luma.coverage(green))
+        val redRange = ProEffectBrightnessRange(180, 220, softness = 20, channel = ProEffectRangeChannel.RED)
+        assertEquals(255, redRange.coverage(red))
+        assertEquals(0, redRange.coverage(green))
+        assertEquals(128, redRange.coverage(0x40aa6411))
+        val greenRange = ProEffectBrightnessRange(50, 80, channel = ProEffectRangeChannel.GREEN)
+        assertEquals(0, greenRange.coverage(red))
+        assertEquals(255, greenRange.coverage(green))
+        val blueRange = ProEffectBrightnessRange(100, 110, channel = ProEffectRangeChannel.BLUE)
+        assertEquals(255, blueRange.coverage(0xff3ca569.toInt()))
+        assertEquals(0, blueRange.coverage(0xffc86900.toInt()))
+    }
+
     @Test fun fullSpanAndInvalidOrderedWidthsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) { ProEffectBrightnessRange(0, 255) }
         assertThrows(IllegalArgumentException::class.java) { ProEffectBrightnessRange(97, 97) }
