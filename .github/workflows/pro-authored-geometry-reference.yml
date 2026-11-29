@@ -1,0 +1,40 @@
+name: Pro native authored selection and precision geometry
+on:
+  push:
+    branches: ["diag/pro-authored-geometry-valid-tiles"]
+jobs:
+  regular-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact sources and finite fixtures
+        run: |
+          mkdir pro-authored-geometry-reference
+          git rev-parse HEAD > pro-authored-geometry-reference/checkout.txt
+          git rev-parse HEAD^ > pro-authored-geometry-reference/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' > pro-authored-geometry-reference/application-tree.txt
+          grep -Fx '488da57e3e72bda971ace57b18fa212d6676f372' pro-authored-geometry-reference/application-commit.txt
+          grep -Fx '698f8dcb72f98bb199520965f88632ee5690b2e9' pro-authored-geometry-reference/application-tree.txt
+          status=0
+          gradle --no-daemon :app:testDebugUnitTest --tests '*ProSelectionRefinementTest' --tests '*ProProjectedSelectionRefinementTest' --tests '*ProPrecisionProjectionTest' || status=$?
+          find app/build/test-results/testDebugUnitTest -maxdepth 1 -name 'TEST-*.xml' -exec cp '{}' pro-authored-geometry-reference/ \; 2>/dev/null || true
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pro-authored-geometry-reference
+          path: pro-authored-geometry-reference/
+          if-no-files-found: error
