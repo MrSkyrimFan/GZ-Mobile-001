@@ -265,7 +265,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     private suspend fun snapshot(store: RegularCatalogStore): RegularCatalogStore.Snapshot =
-        (store.read() as RegularCatalogStore.Result.Ok).snapshot
+        (store.load() as RegularCatalogStore.Result.Ok).value
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }

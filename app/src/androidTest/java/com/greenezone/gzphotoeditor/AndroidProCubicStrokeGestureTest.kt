@@ -215,7 +215,7 @@ class AndroidProCubicStrokeGestureTest {
         return ProDocument(listOf(shape), background = ProBackground.TRANSPARENT, canvasSize = size)
     }
 
-    private fun IntArray.at(x: Int, y: Int): Int = this[y * size.width + x]
+    private fun IntArray.at(x: Int, y: Int): Int = this[y * this@AndroidProCubicStrokeGestureTest.size.width + x]
 
     private fun pixels(bitmap: Bitmap): IntArray =
         IntArray(size.pixelCount.toInt()).also {
