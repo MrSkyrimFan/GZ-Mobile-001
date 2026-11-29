@@ -5,8 +5,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
-/** The admitted Nikon D1H MM-TIFF, uncompressed 12-bit BGGR sensor mode. */
-internal class NikonD1hNefSensor private constructor(
+internal typealias NikonD1hNefSensor = NikonPackedNefSensor
+
+/** Bounded MM-TIFF reader for the individually registered packed 12-bit Nikon sensor modes. */
+internal class NikonPackedNefSensor private constructor(
     val variant: RegularRawCameraCapability,
     val sha256: String,
     val byteLength: Long,
@@ -24,7 +26,7 @@ internal class NikonD1hNefSensor private constructor(
     }
 
     private fun unpack(x: Int, y: Int): Int {
-        val offset = strips[y / rowsPerStrip] + y % rowsPerStrip * ROW_BYTES + x / 2 * 3
+        val offset = strips[y / rowsPerStrip] + y % rowsPerStrip * variant.rowBytes + x / 2 * 3
         return if (x and 1 == 0) {
             byte(offset) * 16 + (byte(offset + 1) ushr 4)
         } else (byte(offset + 1) and 15) * 256 + byte(offset + 2)
@@ -35,29 +37,30 @@ internal class NikonD1hNefSensor private constructor(
     ) {
         require(y in 0 until variant.height && count in 1..variant.width &&
             left in 0..variant.width - count && target.size == count * 3)
-        val sensorY = y + variant.inset
+        val sensorY = y + variant.cropTop
         checkActive()
         for (column in 0 until count) {
             if (column and 63 == 0) checkActive()
-            val x = column + left + variant.inset
+            val x = column + left + variant.cropLeft
             val center = unpack(x, sensorY).toDouble()
             val across = (unpack(x - 1, sensorY) + unpack(x + 1, sensorY)) / 2.0
             val along = (unpack(x, sensorY - 1) + unpack(x, sensorY + 1)) / 2.0
             val red: Double
             val green: Double
             val blue: Double
-            if ((x and 1) == (sensorY and 1)) {
+            val channel = variant.colorAt(x, sensorY)
+            if (channel != 1) {
                 val diagonals = (unpack(x - 1, sensorY - 1) + unpack(x + 1, sensorY - 1) +
                     unpack(x - 1, sensorY + 1) + unpack(x + 1, sensorY + 1)) / 4.0
                 green = (across + along) / 2.0
-                val isRed = x and 1 == 1
+                val isRed = channel == 0
                 red = if (isRed) center else diagonals
                 blue = if (isRed) diagonals else center
             } else {
-                val blueRow = sensorY and 1 == 0
+                val redAcross = variant.colorAt(x xor 1, sensorY) == 0
                 green = center
-                red = if (blueRow) along else across
-                blue = if (blueRow) across else along
+                red = if (redAcross) across else along
+                blue = if (redAcross) along else across
             }
             target[column * 3] = (red / variant.whiteLevel * redGain).toFloat()
             target[column * 3 + 1] = (green / variant.whiteLevel).toFloat()
@@ -69,23 +72,26 @@ internal class NikonD1hNefSensor private constructor(
     private fun byte(offset: Int): Int = packed[offset].toInt() and 255
 
     companion object {
-        private const val ROW_BYTES = 3018
         internal const val MAX_BYTES = 8 * 1024 * 1024
 
         class Unsupported(message: String) : IOException(message)
 
-        fun open(source: InputStream, checkActive: () -> Unit = {}): NikonD1hNefSensor {
+        fun open(source: InputStream, checkActive: () -> Unit = {}): NikonPackedNefSensor =
+            open(source, RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12, checkActive)
+
+        fun open(
+            source: InputStream, variant: RegularRawCameraCapability, checkActive: () -> Unit = {}
+        ): NikonPackedNefSensor {
             val bytes = readSource(source, checkActive)
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
             checkActive()
             val tiff = Tiff(bytes)
             unsupported(tiff.u16(0) == 0x4d4d && tiff.u16(2) == 42,
-                "Expected Nikon D1H big-endian NEF.")
+                "Expected Nikon big-endian NEF.")
             val root = tiff.directory(tiff.u32(4))
-            val variant = RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12
             unsupported(root.ascii(271) == variant.makeTag && root.ascii(272) == variant.modelTag,
-                "Only Nikon D1H NEF is registered.")
+                "The image is not from the selected ${variant.camera} camera.")
             unsupported(root.scalarOr(274, 1) == 1L,
                 "This Nikon NEF orientation is unsupported.")
             unsupported(!root.contains(50706), "Choose the DNG command for a DNG source.")
@@ -96,24 +102,19 @@ internal class NikonD1hNefSensor private constructor(
                 raw.scalarOr(266, 1) == 1L && raw.scalarOr(284, 1) == 1L &&
                 raw.scalarOr(339, 1) == 1L && raw.scalarOr(274, 1) == 1L &&
                 (322..325).none(raw::contains) && !raw.contains(50706),
-                "Only uncompressed 12-bit Nikon D1H Bayer strips are supported.")
+                "Only registered uncompressed 12-bit Nikon Bayer strips are supported.")
             unsupported(raw.unsigned(33421, 2, 3).contentEquals(longArrayOf(2, 2)) &&
-                raw.unsigned(33422, 4, 1).contentEquals(longArrayOf(2, 1, 1, 0)),
-                "Unsupported Nikon D1H Bayer pattern.")
+                variant.matchesCfa(raw.unsigned(33422, 4, 1)),
+                "Unsupported Bayer pattern for this Nikon model.")
 
             val exif = tiff.directory(root.scalar(34665))
             val makerField = exif.field(37500)
             valid(makerField.type == 7 && makerField.count >= 6, "Invalid Nikon maker note.")
-            val maker = tiff.directory(makerField.start.toLong(), makerField.range, register = false)
-            unsupported(maker.unsigned(1, 4, 7).contentEquals(longArrayOf(48, 49, 48, 49)) &&
-                maker.ascii(3) == "COLOR", "Unsupported Nikon D1H maker note or color mode.")
-            val white = maker.rationals(12, 4)
-            unsupported(white.all { it in .125..8.0 } && white[2] == white[3],
-                "Nikon D1H white-balance values are unsupported.")
-            val redGain = white[0] / white[2]
-            val blueGain = white[1] / white[2]
-            unsupported(redGain in .125..8.0 && blueGain in .125..8.0,
-                "Nikon D1H white-balance gains are unsupported.")
+            val (redGain, blueGain) = when (variant) {
+                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12 -> typeOneBalance(tiff, makerField)
+                RegularRawCameraCapability.NIKON_D2H_UNCOMPRESSED_12 -> typeTwoD2hBalance(tiff, makerField)
+            }
+            unsupported(redGain in .125..8.0 && blueGain in .125..8.0, "Unsupported Nikon white-balance gains.")
 
             val rows = raw.scalar(278)
             valid(rows in 1..variant.sensorHeight.toLong(), "Invalid Nikon strip row count.")
@@ -126,7 +127,7 @@ internal class NikonD1hNefSensor private constructor(
             var previousEnd = 8L
             for (index in 0 until count) {
                 checkActive()
-                val expected = minOf(rowsPerStrip, variant.sensorHeight - index * rowsPerStrip) * ROW_BYTES
+                val expected = minOf(rowsPerStrip, variant.sensorHeight - index * rowsPerStrip) * variant.rowBytes
                 val offset = offsets[index]
                 val end = offset + lengths[index]
                 valid(lengths[index] == expected.toLong() && offset >= previousEnd && end <= bytes.size,
@@ -138,8 +139,42 @@ internal class NikonD1hNefSensor private constructor(
                 previousEnd = end
             }
             checkActive()
-            return NikonD1hNefSensor(variant, hash, bytes.size.toLong(), bytes, strips,
+            return NikonPackedNefSensor(variant, hash, bytes.size.toLong(), bytes, strips,
                 rowsPerStrip, redGain, blueGain)
+        }
+
+        private fun typeOneBalance(tiff: Tiff, field: Field): Pair<Double, Double> {
+            val maker = tiff.directory(field.start.toLong(), field.range, register = false)
+            unsupported(maker.unsigned(1, 4, 7).contentEquals(longArrayOf(48, 49, 48, 49)) &&
+                maker.ascii(3) == "COLOR", "Unsupported Nikon D1H maker note or color mode.")
+            val white = maker.rationals(12, 4)
+            unsupported(white.all { it in .125..8.0 } && white[2] == white[3],
+                "Nikon D1H white-balance values are unsupported.")
+            return white[0] / white[2] to white[1] / white[2]
+        }
+
+        private fun typeTwoD2hBalance(tiff: Tiff, field: Field): Pair<Double, Double> {
+            val start = field.start
+            val base = start + 10
+            valid(field.size >= 24, "Incomplete Nikon D2H maker note.")
+            unsupported(tiff.u32(start) == 0x4e696b6fL && tiff.u32(start + 4) == 0x6e000200L &&
+                tiff.u16(start + 8) == 0 && tiff.u16(base) == 0x4d4d && tiff.u16(base + 2) == 42,
+                "Unsupported Nikon D2H maker-note header.")
+            val relative = tiff.u32(base + 4)
+            valid(relative >= 8, "Invalid Nikon D2H maker-directory offset.")
+            val maker = tiff.directory(base + relative, field.range, register = false, valueBase = base)
+            val quality = maker.ascii(4)
+            val balance = maker.field(0x97)
+            unsupported(quality == "RAW" && balance.type == 7 && balance.count == 264 &&
+                tiff.u32(balance.start) == 0x30313032L, "Unsupported Nikon D2H ColorBalance revision.")
+            val at = balance.start + 10
+            val red = tiff.u16(at)
+            val greenOne = tiff.u16(at + 2)
+            val greenTwo = tiff.u16(at + 4)
+            val blue = tiff.u16(at + 6)
+            unsupported(greenOne > 0 && greenOne == greenTwo,
+                "Unequal or invalid Nikon D2H green white-balance gains.")
+            return red.toDouble() / greenOne to blue.toDouble() / greenTwo
         }
 
         private fun readSource(source: InputStream, checkActive: () -> Unit): ByteArray {
@@ -194,7 +229,9 @@ internal class NikonD1hNefSensor private constructor(
             return start.toInt() until (start + size).toInt()
         }
 
-        fun directory(offset: Long, limits: IntRange? = null, register: Boolean = true): Directory {
+        fun directory(
+            offset: Long, limits: IntRange? = null, register: Boolean = true, valueBase: Int = 0
+        ): Directory {
             val origin = extent(offset, 2).first
             valid(origin >= 8 && (limits == null || origin in limits), "Invalid Nikon IFD offset.")
             val count = u16(origin)
@@ -220,7 +257,10 @@ internal class NikonD1hNefSensor private constructor(
                     else -> throw IOException("Unknown Nikon TIFF field type.")
                 }
                 val length = n * unit
-                val span = extent(if (length <= 4) (at + 8).toLong() else u32(at + 8), length)
+                val span = extent(if (length <= 4) (at + 8).toLong() else valueBase + u32(at + 8), length)
+                if (valueBase != 0) valid(limits != null && span.first >= valueBase + 8 &&
+                    span.first in limits && span.last in limits && (length <= 4L || !overlap(entries, span)),
+                    "A relative Nikon field extends outside or overlaps its maker directory.")
                 val field = Field(type, n.toInt(), span.first, length.toInt())
                 valid(fields.put(tag, field) == null, "Duplicate Nikon TIFF field.")
                 if (register && length > 4) metadata.add(span)

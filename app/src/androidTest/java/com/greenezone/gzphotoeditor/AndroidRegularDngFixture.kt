@@ -363,9 +363,9 @@ internal class RegularDngEditor(
 ) {
     fun openDng(uri: Uri?) = openInput("Open DNG…", uri, RegularFixtureInput.DNG)
 
-    fun openNef(uri: Uri?) {
+    fun openNef(uri: Uri?, d2h: Boolean = false) {
         tap("Options")
-        val command = "Open Nikon D1H NEF…"
+        val command = if (d2h) "Open Nikon D2H NEF…" else "Open Nikon D1H NEF…"
         waitText(command)
         compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { pickers.inputReady }

@@ -61,6 +61,7 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
@@ -79,6 +80,7 @@ private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val NIKON_D1H_NEF_SCHEMA = "nikon-d1h-nef-to-srgb-png16-v1"
+private const val NIKON_D2H_NEF_SCHEMA = "nikon-d2h-nef-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
@@ -174,6 +176,7 @@ internal data class PhotoExportRequest(
                 tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF -> NIKON_D1H_NEF_SCHEMA
+                precisionFormat == RegularPrecisionFormat.NIKON_D2H_NEF -> NIKON_D2H_NEF_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -291,6 +294,7 @@ internal data class PhotoExportRequest(
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
                 NIKON_D1H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D1H_NEF
+                NIKON_D2H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D2H_NEF
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -589,7 +593,8 @@ internal class PhotoExportController(
                     sourceStat = stat
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
-            } else if (request.sharpenTiffOutput || request.precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF) {
+            } else if (request.sharpenTiffOutput ||
+                RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
                 val sourceAuthority = request.source.authority
                 val privateSource = sourceAuthority == context.packageName + ".focusstack" ||
                     sourceAuthority == context.packageName + ".panoramastitch"

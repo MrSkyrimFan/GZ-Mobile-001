@@ -9,11 +9,11 @@ import kotlin.math.roundToInt
 /** Keeps the original NEF as the immutable owner. Decoder rows never rewrite the container. */
 internal class RegularNikonNefSource private constructor(
     override val identity: RegularPrecisionSource.Identity,
-    private val sensor: NikonD1hNefSensor,
+    private val sensor: NikonPackedNefSensor,
     private val srgb: DngColorTransform,
     private val displayP3: DngColorTransform
 ) : RegularDevelopSource {
-    override val format = RegularPrecisionFormat.NIKON_D1H_NEF
+    override val format = sensor.variant.format
 
     override fun linearRows(
         colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
@@ -90,10 +90,10 @@ internal class RegularNikonNefSource private constructor(
 
     companion object {
         fun open(
-            source: InputStream, expected: RegularPrecisionSource.Identity?, checkActive: () -> Unit
+            source: InputStream, variant: RegularRawCameraCapability,
+            expected: RegularPrecisionSource.Identity?, checkActive: () -> Unit
         ): RegularNikonNefSource {
-            val sensor = NikonD1hNefSensor.open(source, checkActive)
-            val variant = sensor.variant
+            val sensor = NikonPackedNefSensor.open(source, variant, checkActive)
             val identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
             if (expected != null && expected != identity) throw IOException("The NEF source no longer matches the opened photo.")
             checkActive()
@@ -105,7 +105,7 @@ internal class RegularNikonNefSource private constructor(
                 srgb = DngColorTransform.fromSingleCalibration(coefficients, neutral, DngColorTransform.Space.LINEAR_SRGB)
                 displayP3 = DngColorTransform.fromSingleCalibration(coefficients, neutral, DngColorTransform.Space.LINEAR_DISPLAY_P3)
             } catch (failure: IllegalArgumentException) {
-                throw IOException("The Nikon D1H white balance is outside the supported calibration.", failure)
+                throw IOException("The ${variant.camera} white balance is outside the supported calibration.", failure)
             }
             return RegularNikonNefSource(identity, sensor, srgb, displayP3)
         }

@@ -34,7 +34,10 @@ internal sealed interface RegularDevelopSource {
             RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.NIKON_D1H_NEF -> RegularNikonNefSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF -> {
+                val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
+                RegularNikonNefSource.open(source, camera, expected, cancelCheck)
+            }
         }
     }
 }
@@ -78,15 +81,13 @@ internal class RegularPrecisionSource private constructor(
                 "Precision source length exceeds the supported limit."
             }
             require(PrecisionPng16.supportsStandardDimensions(width, height) ||
-                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.matchesDimensions(width, height)) {
+                RegularRawCameraCapability.entries.any { it.matchesDimensions(width, height) }) {
                 "Precision source dimensions exceed the supported limit."
             }
         }
-        fun matchesFormat(format: RegularPrecisionFormat): Boolean = when (format) {
-            RegularPrecisionFormat.NIKON_D1H_NEF ->
-                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.acceptsIdentity(this)
-            else -> PrecisionPng16.supportsStandardDimensions(width, height)
-        }
+        fun matchesFormat(format: RegularPrecisionFormat): Boolean =
+            RegularRawCameraCapability.forFormat(format)?.acceptsIdentity(this)
+                ?: PrecisionPng16.supportsStandardDimensions(width, height)
     }
 
     class SourceChanged : IOException("The 16-bit PNG source no longer matches the opened photo.")

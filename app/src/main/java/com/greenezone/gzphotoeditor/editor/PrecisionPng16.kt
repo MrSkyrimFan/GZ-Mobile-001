@@ -46,8 +46,7 @@ internal object PrecisionPng16 {
 
     internal fun supportsOutputDimensions(width: Int, height: Int, sourceFormat: RegularPrecisionFormat): Boolean =
         supportsStandardDimensions(width, height) ||
-            (sourceFormat == RegularPrecisionFormat.NIKON_D1H_NEF &&
-                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.matchesDimensions(width, height))
+            RegularRawCameraCapability.forFormat(sourceFormat)?.matchesDimensions(width, height) == true
 
     data class Info(
         val width: Int, val height: Int, val hasAlpha: Boolean, val renderingIntent: Int,
