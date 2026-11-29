@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.UUID
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -228,12 +229,22 @@ class AndroidGifPreparationProfileTest {
         }
         try {
             mount(folder, recipe, picker)
+            val header = rule.onNodeWithTag("workspace-header")
+            val toolsBar = rule.onNodeWithTag("workspace-tools-bar")
+            val headerBounds = header.fetchSemanticsNode().boundsInRoot
+            val toolsBounds = toolsBar.fetchSemanticsNode().boundsInRoot
+            rule.onNodeWithTag("workspace-tools").assertIsEnabled()
             rule.onNodeWithText("Options").performClick()
             rule.onNodeWithText("Export GIF…").performClick()
             rule.waitUntil(15_000) {
                 failOnExportError("GIF frame-writing progress")
                 rule.onAllNodesWithText("Writing frame ", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
+            header.assertIsDisplayed()
+            toolsBar.assertIsDisplayed()
+            assertEquals(headerBounds, header.fetchSemanticsNode().boundsInRoot)
+            assertEquals(toolsBounds, toolsBar.fetchSemanticsNode().boundsInRoot)
+            rule.onNodeWithTag("workspace-tools").assertIsNotEnabled()
             val requested = SystemClock.elapsedRealtimeNanos()
             rule.onNodeWithText("Cancel export").performClick()
             rule.waitUntil(5_000) {
@@ -249,6 +260,7 @@ class AndroidGifPreparationProfileTest {
             rule.runOnIdle { assertEquals(recipe, current) }
             assertNull(PendingExportJournal(File(folder, "files")).read(ExportWorkspace.GIF))
             rule.onNodeWithText("Options").assertIsEnabled()
+            rule.onNodeWithTag("workspace-tools").assertIsEnabled()
             assertArrayEquals(sourceHash, hash(source))
         } finally {
             rule.runOnIdle { rule.activity.setContentView(android.widget.FrameLayout(rule.activity)) }
@@ -307,7 +319,7 @@ class AndroidGifPreparationProfileTest {
 
     private fun publish(collection: Uri, name: String, mime: String, write: (OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, UUID.randomUUID().toString() + "-" + name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
