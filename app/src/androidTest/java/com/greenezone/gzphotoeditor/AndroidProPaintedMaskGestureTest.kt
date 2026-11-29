@@ -441,7 +441,13 @@ class AndroidProPaintedMaskGestureTest {
             awaitCommittedStroke(3)
             assertNull(mask(fixture).coverage.strokes.last().pressureSamples)
             val beforeHold = fixture.session.value.history
-            stylus(listOf(Triple(.80f, .25f, 0), Triple(.80f, .25f, 192)))
+            val canvasBounds = canvas.fetchSemanticsNode().boundsInRoot
+            // Compose drops a MOVE when its position is unchanged, even if pressure has risen.
+            // Move one physical pixel, still below Android's touch slop, to deliver the pen sample.
+            val edge = minOf(canvasBounds.width, canvasBounds.height)
+            assertTrue(android.view.ViewConfiguration.get(rule.activity).scaledTouchSlop > 1)
+            val onePixel = 1f / edge
+            stylus(listOf(Triple(.80f, .25f, 0), Triple(.80f + onePixel, .25f, 192)))
             awaitCommittedStroke(4)
             val raised = mask(fixture).coverage.strokes.last()
             assertEquals(1, raised.points.size)
