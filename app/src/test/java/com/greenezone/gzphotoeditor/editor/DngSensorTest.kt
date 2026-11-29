@@ -190,12 +190,87 @@ class DngSensorTest {
         assertArrayEquals(expected, actual, 0f)
     }
 
+    @Test fun individualCalibrationUsesMatchingUtf8SignaturesAndAlwaysAppliesAnalogBalance() {
+        val analog = fractions(50_727, 5, 2, 1, 1, 1, 1, 1)
+        val camera = fractions(50_723, 10, 1, 1, 0, 1, 0, 1, 1, 8, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)
+        val label = "fixture-é\u0000".toByteArray(Charsets.UTF_8)
+        val different = "fixture-É\u0000".toByteArray(Charsets.UTF_8)
+        val cameraSignature = datum(50_931, 1, label.size, label)
+        val matching = datum(50_932, 2, label.size, label)
+        val mismatched = datum(50_932, 2, different.size, different)
+        // Independent expansion of AB × CC × CM. Row 2 depends on the 1/8
+        // camera cross term and the -1/8 reference cross term.
+        val effective = listOf(2.0, -.25, 0.0, .125, 63.0 / 64.0, 0.0, 0.0, 0.0, 1.0)
+        val withoutCamera = listOf(2.0, -.25, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for ((signatures, expectedMatrix) in listOf(
+                listOf(cameraSignature, matching) to effective,
+                listOf(cameraSignature, mismatched) to withoutCamera,
+                listOf(cameraSignature) to withoutCamera,
+                emptyList<Entry>() to effective
+            )) {
+                val frame = DngSensor.decode(fixture(order = order, extraCalibration = listOf(analog, camera) + signatures).bytes)
+                assertSame(DngSensor.CalibrationSupport.Verified, frame.metadata.calibrationSupport)
+                assertInspectable(frame)
+                val sensor = FloatArray(15)
+                frame.writeCameraRgbRow(2, sensor)
+                for (space in DngColorTransform.Space.entries) {
+                    val reference = DngColorTransform.fromSingleCalibration(
+                        expectedMatrix, listOf(.5, 1.0, .75), space
+                    )
+                    val expected = FloatArray(15)
+                    val output = FloatArray(15)
+                    reference.writeLinearRgbRow(sensor, expected)
+                    val calibrated = DngColorTransform.fromVerifiedFrame(frame, space)
+                    calibrated.writeLinearRgbRow(2, output)
+                    assertArrayEquals(expected, output, 0f)
+                    assertEquals(reference.sourceWhite, calibrated.sourceWhite)
+                }
+            }
+        }
+    }
+
+    @Test fun forwardMatrixUsesReferenceNeutralAndEffectiveCameraCalibrationBeforeD50Conversion() {
+        val analog = fractions(50_727, 5, 2, 1, 1, 1, 1, 1)
+        val camera = fractions(50_723, 10, 1, 1, 0, 1, 0, 1, 1, 8, 1, 1, 1, 8, 0, 1, 0, 1, 1, 1)
+        val signature = "camera\u0000".toByteArray(Charsets.US_ASCII)
+        val different = "other\u0000".toByteArray(Charsets.US_ASCII)
+        val tags = listOf(analog, camera, forwardMatrix1(), datum(50_931, 1, signature.size, signature))
+        for ((profile, srgb, p3) in listOf(
+            Triple(signature, floatArrayOf(.38422185f, .41114045f, 1.09206186f),
+                floatArrayOf(.38900093f, .41024691f, 1.03067312f)),
+            Triple(different, floatArrayOf(.29757617f, .51379693f, 1.07979524f),
+                floatArrayOf(.33596358f, .50661966f, 1.02545605f))
+        )) {
+            // Independent values from reference sensor signal / reference neutral,
+            // then the normalized diagonal D50 profile and Bradford conversion.
+            val frame = DngSensor.decode(fixture(extraCalibration = tags + datum(50_932, 2, profile.size, profile)).bytes)
+            assertInspectable(frame)
+            assertSame(DngSensor.CalibrationSupport.Verified, frame.metadata.calibrationSupport)
+            for ((space, expected) in listOf(DngColorTransform.Space.LINEAR_SRGB to srgb,
+                DngColorTransform.Space.LINEAR_DISPLAY_P3 to p3)) {
+                val output = FloatArray(15)
+                DngColorTransform.fromVerifiedFrame(frame, space).writeLinearRgbRow(2, output)
+                for (x in 0 until 5) {
+                    assertArrayEquals(expected, output.copyOfRange(x * 3, x * 3 + 3), 0.000002f)
+                }
+            }
+        }
+    }
+
+    @Test fun forwardMatrixWithWrongWhiteCannotProduceCalibratedOutput() {
+        val frame = DngSensor.decode(fixture(extraCalibration = listOf(identityMatrix(50_964))).bytes)
+        assertInspectable(frame)
+        val error = assertThrows(DngSensor.Malformed::class.java) {
+            DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB)
+        }
+        assertEquals("DNG ForwardMatrix1 does not map camera white to D50.", error.message)
+    }
+
     @Test fun meaningfulOptionalProfileTransformsRejectOnlyCalibratedColor() {
         val cases = listOf(
-            "AnalogBalance" to listOf(fractions(50_727, 5, 2, 1, 1, 1, 1, 1)),
-            "CameraCalibration1" to listOf(fractions(50_723, 10,
-                2, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)),
-            "ForwardMatrix" to listOf(identityMatrix(50_964)),
+            "Output-referred" to listOf(shorts(50_879, 1)),
+            "ForwardMatrix" to listOf(identityMatrix(50_965)),
             "ForwardMatrix" to listOf(identityMatrix(52_532)),
             "More than one" to listOf(identityMatrix(50_722), shorts(50_779, 23)),
             "More than one" to listOf(identityMatrix(52_531), shorts(52_529, 24)),
@@ -216,11 +291,25 @@ class DngSensorTest {
     }
 
     @Test fun malformedOptionalProfileMetadataFailsClosedOnlyAtCalibratedBoundary() {
+        val beforeForwardMatrix = fixture(extraCalibration = listOf(forwardMatrix1())).let { source ->
+            source.edit {
+                put(source.payload(50_706) + 1, 1)
+                put(source.payload(50_706) + 2, 0)
+            }
+        }
         val cases = listOf(
+            beforeForwardMatrix,
             fixture(extraCalibration = listOf(fractions(50_727, 5, 1, 0, 1, 1, 1, 1))).bytes,
             fixture(extraCalibration = listOf(shorts(50_727, 1, 1, 1))).bytes,
             fixture(extraCalibration = listOf(fractions(50_723, 10, 1, 1))).bytes,
+            fixture(extraCalibration = listOf(datum(50_931, 1, 2, byteArrayOf(0xC3.toByte(), 0)))).bytes,
+            fixture(extraCalibration = listOf(datum(50_932, 2, 2, byteArrayOf(65, 66)))).bytes,
+            fixture(extraCalibration = listOf(datum(50_931, 1, 3, byteArrayOf(65, 0, 0)))).bytes,
+            fixture(extraCalibration = listOf(shorts(50_932, 1))).bytes,
+            fixture(extraCalibration = listOf(shorts(50_879, 3))).bytes,
+            fixture(preview = byteArrayOf(-1, 0, -1), extraRaw = datum(50_931, 1, 1, byteArrayOf(0))).bytes,
             fixture(extraCalibration = listOf(fractions(50_964, 10, 1, 1))).bytes,
+            fixture(preview = byteArrayOf(-1, 0, -1), extraRaw = forwardMatrix1()).bytes,
             fixture(extraCalibration = listOf(fractions(51_109, 5, 0, 0))).bytes,
             fixture(extraCalibration = listOf(fractions(50_729, 5, 3127, 10000, 3290, 10000))).bytes,
             fixture(preview = byteArrayOf(-1, 0, -1), extraRaw = identityMatrix(50_723)).bytes
@@ -357,6 +446,10 @@ class DngSensorTest {
         assertEquals(.25f, frame.linearSample(0, 0), 0f)
         assertArrayEquals(floatArrayOf(.5f, .5f, 1f), rgb(frame, 0).copyOfRange(0, 3), 1e-7f)
     }
+
+    private fun forwardMatrix1(): Entry = fractions(50_964, 10,
+        9_643, 10_000, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 8_251, 10_000
+    )
 
     private fun identityMatrix(tag: Int): Entry =
         fractions(tag, 10, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)

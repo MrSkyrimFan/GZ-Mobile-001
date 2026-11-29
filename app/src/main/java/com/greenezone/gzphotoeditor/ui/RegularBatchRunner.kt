@@ -119,11 +119,13 @@ internal class RegularBatchRunner(
             val current = requireNotNull(read(store).job)
             if (current.status != JobStatus.ACTIVE) return@serialized state(current)
             val output = requireNotNull(current.output(planned.plan.id))
-            if (output.phase == Phase.PLANNED) prepare(store, files, item, output)
+            if (output.phase == Phase.PLANNED && !files.unconfirmedReservation(output)) {
+                prepare(store, files, item, output)
+            }
             val ready = requireNotNull(read(store).job?.output(planned.plan.id))
             if (ready.phase == Phase.STAGED && !files.unconfirmedReservation(ready)) {
                 try {
-                    publish(store, files, ready, ready.plan, null)
+                    publishOrRegenerate(store, files, item, ready)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -159,7 +161,7 @@ internal class RegularBatchRunner(
         val measured = documents.read(attempt.destination).use { digest(it, expected.length) { job.ensureActive() } }
         if (measured != expected) throw IOException("The destination could not be verified. It was left untouched.")
         val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
-        StageFiles(context, jobId).removeVerified(requireNotNull(output.stage))
+        StageFiles(context, jobId).removeStage(requireNotNull(output.stage))
         state(verified)
     }
 
@@ -231,7 +233,33 @@ internal class RegularBatchRunner(
             media.bitmap.recycle()
         }
         val saved = change(store, allowCanceled = true) { it.stage(it.revision, output.plan.id, stage) }
-        if (saved.output(output.plan.id)?.stage != stage) files.removeVerified(stage)
+        if (saved.output(output.plan.id)?.stage != stage) files.removeStage(stage)
+    }
+
+    private suspend fun publishOrRegenerate(
+        store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
+    ) {
+        try {
+            publish(store, files, output, output.plan, null)
+            return
+        } catch (lost: BatchStageUnavailable) {
+            if (output.attempts.isNotEmpty() || files.unconfirmedReservation(output)) throw lost
+        }
+
+        val previous = requireNotNull(output.stage)
+        val reset = change(store, allowCanceled = true) {
+            it.regenerateStage(it.revision, output.plan.id, previous)
+        }
+        val planned = requireNotNull(reset.output(output.plan.id))
+        if (planned.phase != Phase.PLANNED) return
+        files.removeStage(previous)
+        if (files.unconfirmedReservation(planned)) return
+
+        prepare(store, files, item, planned)
+        val next = requireNotNull(read(store).job?.output(output.plan.id))
+        if (next.phase == Phase.STAGED && !files.unconfirmedReservation(next)) {
+            publish(store, files, next, next.plan, null)
+        }
     }
 
     private suspend fun publish(
@@ -244,11 +272,7 @@ internal class RegularBatchRunner(
         val stage = requireNotNull(output.stage)
         val attemptId = UUID.randomUUID()
         val active = currentCoroutineContext()
-        files.open(stage).use { input ->
-            if (digest(input, stage.bytes.length) { active.ensureActive() } != stage.bytes) {
-                throw IOException("The local staged batch bytes could not be verified.")
-            }
-            input.channel.position(0)
+        files.openVerified(stage) { active.ensureActive() }.use { input ->
             active.ensureActive()
             withContext(NonCancellable) {
                 val current = requireNotNull(read(store).job)
@@ -273,7 +297,7 @@ internal class RegularBatchRunner(
                 }
                 if (measured != null && measured == stage.bytes) {
                     change(store) { it.verify(it.revision, plan.id, Publication(attempt.id, target, measured)) }
-                    files.removeVerified(stage)
+                    files.removeStage(stage)
                 } else {
                     change(store) { it.markUncertain(it.revision, plan.id, attempt.id) }
                 }
@@ -331,7 +355,8 @@ internal class RegularBatchRunner(
     private fun state(job: RegularBatchExport): State {
         val files = StageFiles(context, job.jobId)
         val unresolved = job.items.flatMap { it.outputs }.filter {
-            (it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN) && files.unconfirmedReservation(it)
+            (it.phase == Phase.PLANNED || it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN) &&
+                files.unconfirmedReservation(it)
         }.mapTo(linkedSetOf()) { it.plan.id }
         return State(job, unresolved)
     }
@@ -368,6 +393,8 @@ internal class RegularBatchRunner(
 }
 
 private class StageStorageLimit : IOException("Not enough private storage to safely stage another batch output.")
+private class BatchStageUnavailable(cause: IOException) :
+    IOException("The local staged batch bytes could not be verified.", cause)
 
 private class StageFiles(context: Context, jobId: UUID) {
     private val files = context.filesDir
@@ -476,13 +503,26 @@ private class StageFiles(context: Context, jobId: UUID) {
         }
     }
 
-    fun open(stage: Stage): java.io.FileInputStream {
+    fun openVerified(stage: Stage, check: () -> Unit): java.io.FileInputStream {
         val path = encoded(stage.id).toPath()
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("The batch stage is missing.")
-        return path.toFile().inputStream()
+        val input = try {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("The batch stage is missing.")
+            path.toFile().inputStream()
+        } catch (error: IOException) {
+            throw BatchStageUnavailable(error)
+        }
+        try {
+            if (digest(input, stage.bytes.length, check) != stage.bytes) throw IOException("Batch stage digest mismatch.")
+            input.channel.position(0)
+            return input
+        } catch (failure: Throwable) {
+            try { input.close() } catch (close: IOException) { failure.addSuppressed(close) }
+            if (failure is IOException) throw BatchStageUnavailable(failure)
+            throw failure
+        }
     }
 
-    fun removeVerified(stage: Stage) {
+    fun removeStage(stage: Stage) {
         val target = encoded(stage.id)
         if (Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS)) target.delete()
     }

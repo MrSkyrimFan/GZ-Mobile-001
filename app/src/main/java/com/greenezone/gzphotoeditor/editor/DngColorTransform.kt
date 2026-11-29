@@ -4,8 +4,9 @@ import kotlin.math.abs
 
 /**
  * Converts white-balanced camera rows to linear D65 RGB. The caller establishes the
- * single-ColorMatrix1 DNG subset with identity AnalogBalance and CameraCalibration,
- * no ForwardMatrix, and AsShotNeutral for the same source as the row.
+ * single-ColorMatrix1 scene-referred DNG subset, with captured AnalogBalance and
+ * matching CameraCalibration1 when present. The same frame supplies AsShotNeutral
+ * and optional D50 ForwardMatrix1.
  */
 internal class DngColorTransform private constructor(
     val space: Space,
@@ -46,7 +47,9 @@ internal class DngColorTransform private constructor(
                     is DngSensor.CalibrationSupport.Malformed -> throw DngSensor.Malformed(support.reason)
                 }
                 val transform = try {
-                    fromSingleCalibration(metadata.colorMatrix1, metadata.asShotNeutral, space)
+                    val forward = metadata.forwardMatrix1
+                    if (forward == null) fromSingleCalibration(xyzToCamera(metadata), metadata.asShotNeutral, space)
+                    else fromForwardCalibration(metadata, forward, space)
                 } catch (error: IllegalArgumentException) {
                     throw DngSensor.Malformed(error.message ?: "DNG color calibration is not usable.")
                         .also { it.initCause(error) }
@@ -101,6 +104,8 @@ internal class DngColorTransform private constructor(
         private val inverseBradford = inverse(bradford)
         private val d65 = doubleArrayOf(.3127 / .3290, 1.0, (1.0 - .3127 - .3290) / .3290)
         private val d65Cones = apply(bradford, d65)
+        private val d50 = doubleArrayOf(.3457 / .3585, 1.0, (1.0 - .3457 - .3585) / .3585)
+        private val identity = listOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 
         // W3C CSS Color 4 XYZ D65 to linear-light RGB matrices.
         private val xyzToSrgb = doubleArrayOf(
@@ -116,6 +121,60 @@ internal class DngColorTransform private constructor(
 
         fun fromVerifiedFrame(frame: DngSensor.Frame, space: Space): VerifiedFrame =
             VerifiedFrame.bind(frame, space)
+
+        /** Adobe DNG 1.7.1.0 Ch. 6: XYZtoCamera = AnalogBalance × CameraCalibration × ColorMatrix. */
+        private fun xyzToCamera(metadata: DngSensor.Metadata): List<Double> =
+            applyIndividualCalibration(metadata.colorMatrix1, metadata)
+
+        private fun applyIndividualCalibration(reference: List<Double>, metadata: DngSensor.Metadata): List<Double> {
+            val camera = metadata.activeCameraCalibration
+            val analog = metadata.analogBalance
+            if (camera == null && analog == null) return reference
+            val matrix = reference.toDoubleArray()
+            val individual = if (camera == null) matrix else product(camera.toDoubleArray(), matrix)
+            // A diagonal AnalogBalance matrix scales the rows of the individual camera matrix.
+            if (analog != null) {
+                for (i in individual.indices) individual[i] *= analog[i / 3]
+            }
+            return individual.toList()
+        }
+
+        private fun fromForwardCalibration(
+            metadata: DngSensor.Metadata, forward: List<Double>, space: Space
+        ): DngColorTransform {
+            val neutral = metadata.asShotNeutral.toDoubleArray()
+            val white = apply(inverse(xyzToCamera(metadata).toDoubleArray()), neutral)
+            val sum = white.sum()
+            require(sum.isFinite() && white.all { it.isFinite() && it > 0.0 }) { "Invalid inferred DNG white point." }
+
+            // Adobe DNG 1.7.1.0 Ch. 6: FM × D × inverse(AB × CC), for the effective CC.
+            val toReference = inverse(applyIndividualCalibration(identity, metadata).toDoubleArray())
+            val referenceNeutral = apply(toReference, neutral)
+            require(referenceNeutral.all { it.isFinite() && it > 0.0 }) { "Invalid DNG reference camera white." }
+            val referenceBalance = diagonal(DoubleArray(3) { 1.0 / referenceNeutral[it] })
+            val undoSensorBalance = diagonal(DoubleArray(3) { neutral[it] / neutral[1] })
+            val toXyzD50 = product(normalizedForwardMatrix(forward),
+                product(referenceBalance, product(toReference, undoSensorBalance)))
+            val xyzToOutput = if (space == Space.LINEAR_SRGB) xyzToSrgb else xyzToP3
+            val d50Cones = apply(bradford, d50)
+            val adapted = product(inverseBradford,
+                product(diagonal(DoubleArray(3) { d65Cones[it] / d50Cones[it] }), bradford))
+            val transform = product(xyzToOutput, product(adapted, toXyzD50))
+            require(transform.all(Double::isFinite)) { "DNG forward color transform is not finite." }
+            return DngColorTransform(space, Chromaticity(white[0] / sum, white[1] / sum), transform)
+        }
+
+        private fun normalizedForwardMatrix(forward: List<Double>): DoubleArray {
+            val matrix = forward.toDoubleArray()
+            val mappedWhite = apply(matrix, doubleArrayOf(1.0, 1.0, 1.0))
+            // Valid rows target D50. Normalize small rational rounding differences only.
+            require(mappedWhite.indices.all { abs(mappedWhite[it] - d50[it]) <= .002 }) {
+                "DNG ForwardMatrix1 does not map camera white to D50."
+            }
+            val normalized = DoubleArray(9) { matrix[it] * (d50[it / 3] / mappedWhite[it / 3]) }
+            inverse(normalized) // Apply the same conditioning bound as other DNG transforms.
+            return normalized
+        }
 
         /** Low-level matrix path for callers that already established the calibration assumptions. */
         fun fromSingleCalibration(
@@ -138,7 +197,7 @@ internal class DngColorTransform private constructor(
             require(sum.isFinite() && unitWhite.all { it > 0.0 }) { "Invalid normalized DNG white point." }
 
             // Each row has already received gains nGreen / nChannel. Recover its
-            // native reference values before applying the inverse of ColorMatrix1.
+            // native values before applying the inverse of the calibrated XYZ-to-camera matrix.
             val undoBalance = DoubleArray(3) { neutral[it] / neutral[1] }
             require(undoBalance.all { it.isFinite() && it > 0.0 }) { "Invalid DNG white-balance gains." }
             val nativeXyz = product(cameraToXyz, diagonal(undoBalance))

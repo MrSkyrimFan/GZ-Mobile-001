@@ -42,6 +42,8 @@ import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
+import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
+import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
@@ -295,6 +297,113 @@ class AndroidGifDepartureContractTest {
         assertEquals(listOf(9, 9, 17, 18, 17, 9), readGifDelays(bytes(output)))
         assertEquals(timed, GifStore.loadNamed(context, "Exact photo holds")?.content)
         originalBytes.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
+    }
+
+    @Test fun verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence() = isolated { context ->
+        val red = photo("gz-relink-red.png", Color.RED)
+        val blue = photo("gz-relink-blue.png", Color.BLUE)
+        val redBytes = bytes(red)
+        val blueBytes = bytes(blue)
+        val replacement = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-identical.png", "image/png") {
+            it.write(redBytes)
+        }
+        val sentinel = byteArrayOf(19, 39, 59)
+        val originalOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-before.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val recoveredOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-after.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val track = GifPhotoTrack(listOf(
+            GifPhotoFrame("71c80511-cc86-466e-b8dd-92a679f4e06b", red.toString(), 230),
+            GifPhotoFrame("7fc162bf-caf6-4023-9873-78c1e8e7d7f1", blue.toString(), 470)
+        ))
+        val initial = GifDocument(size = GifSize.SMALL).withPhotoTrack(track)
+        val oldWire = GifStore.encode(initial)
+        assertTrue(oldWire.startsWith("{\"version\":6,"))
+        assertEquals(initial, GifStore.decode(oldWire))
+
+        val picker = DelayedPicker()
+        val journal = PendingExportJournal(context.filesDir)
+        fun export(destination: Uri, ordinal: Int): ByteArray {
+            option("Export GIF…")
+            rule.waitUntil(30_000) { picker.exportCodes.size == ordinal }
+            assertArrayEquals(sentinel, bytes(destination))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.last(), destination) }
+            rule.waitUntil(30_000) {
+                bytes(destination).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+            }
+            return bytes(destination)
+        }
+
+        mount(context.filesDir, initial, picker)
+        val exactGif = export(originalOutput, 1)
+        assertEquals(listOf(23, 47), readGifDelays(exactGif))
+
+        rule.onNode(hasText("Photos", substring = false) and hasClickAction()).performScrollTo().performClick()
+        rule.onNodeWithText("Verify original photo", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.first()?.sourceIdentity != null }
+        val bound = current
+        val boundTrack = requireNotNull(bound.photoTrack)
+        val fingerprint = requireNotNull(boundTrack.frames.first().sourceIdentity)
+        assertEquals(redBytes.size.toLong(), fingerprint.bytes)
+        assertEquals(track.frames.first(), boundTrack.frames.first().copy(sourceIdentity = null))
+        assertEquals(track.frames.last(), boundTrack.frames.last())
+        val verifiedWire = GifStore.encode(bound)
+        assertTrue(verifiedWire.startsWith("{\"version\":10,"))
+        assertEquals(bound, GifStore.decode(verifiedWire))
+        assertNull(GifStore.decode(verifiedWire.replaceFirst("\"version\":10", "\"version\":6")))
+        assertNull(GifStore.decode(verifiedWire.replace(fingerprint.sha256, "not-a-digest")))
+
+        // Change the test-owned provider entry after verification, then trigger a real preview read.
+        requireNotNull(resolver.openOutputStream(red, "wt")).use { it.write(blueBytes) }
+        rule.onNodeWithText("Photo 2", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Photo 1", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Photo 1 unavailable. Relink its original source.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val owner = requireNotNull(retained.identity).ownerId
+        rule.onNodeWithText("Relink original photo…").performScrollTo().performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), blue) }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("This file could not be verified as the original photo. No edits changed.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(bound, current)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertArrayEquals(sentinel, bytes(recoveredOutput))
+
+        rule.onNodeWithText("Relink original photo…").performScrollTo().performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 2 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), replacement) }
+        val recovered = bound.withPhotoTrack(GifPhotoTrack(listOf(
+            boundTrack.frames.first().copy(uri = replacement.toString()), boundTrack.frames.last()
+        )))
+        rule.waitUntil(15_000) { current == recovered }
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == bound }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == recovered }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Verified original")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Verified original")?.content == recovered &&
+                retained.identity?.project?.name == "Verified original"
+        }
+        option("Open project…")
+        rule.onNodeWithText("Verified original", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            retained.identity?.ownerId != owner && current == recovered
+        }
+        assertArrayEquals(exactGif, export(recoveredOutput, 2))
+        assertArrayEquals(blueBytes, bytes(red))
+        assertArrayEquals(blueBytes, bytes(blue))
+        assertArrayEquals(redBytes, bytes(replacement))
     }
 
     @Suppress("DEPRECATION")

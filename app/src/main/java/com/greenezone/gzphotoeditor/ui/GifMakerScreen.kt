@@ -73,6 +73,7 @@ import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifPhotoSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
@@ -82,6 +83,7 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
@@ -286,8 +288,10 @@ internal class GifDepartureGate(private val custody: GifDocumentCustody) {
     }
 }
 
-internal enum class GifMediaPickKind { VIDEO, GIF, PHOTOS, NEW_PHOTO_SEQUENCE }
-internal data class GifMediaPickRequest(val token: WorkspaceOperationToken, val kind: GifMediaPickKind)
+internal enum class GifMediaPickKind { VIDEO, GIF, PHOTOS, NEW_PHOTO_SEQUENCE, RELINK_PHOTO }
+internal data class GifMediaPickRequest(
+    val token: WorkspaceOperationToken, val kind: GifMediaPickKind, val photoId: String? = null
+)
 
 /** Validate the full sequence before the departure gate can discard or replace current work. */
 internal suspend fun prepareGifPhotoSequence(resolver: ContentResolver, uris: List<Uri>): GifDocument =
@@ -334,6 +338,7 @@ internal fun GifMediaPicker(request: GifMediaPickRequest?, onResult: (GifMediaPi
                 when (request.kind) {
                     GifMediaPickKind.VIDEO -> video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     GifMediaPickKind.GIF -> gif.launch(arrayOf("image/gif"))
+                    GifMediaPickKind.RELINK_PHOTO -> gif.launch(arrayOf("image/*"))
                     GifMediaPickKind.PHOTOS, GifMediaPickKind.NEW_PHOTO_SEQUENCE -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
             } catch (_: Exception) { onResult(request, emptyList()) }
@@ -468,6 +473,7 @@ internal fun GifMakerScreenContent(
     var helpOpen by remember { mutableStateOf(false) }
     var projectsOpen by remember { mutableStateOf(false) }
     var openingProject by remember { mutableStateOf(false) }
+    var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     val editingAvailable = !openingProject && saveCapture == null && !departure.pending &&
         mediaPick == null && deletion.target == null && !deletion.working
@@ -591,6 +597,63 @@ internal fun GifMakerScreenContent(
         commit(document.withPhotoTrack(next))
     }
 
+    fun checkPhotoSource(request: WorkspaceOperationToken, uri: Uri, photoId: String?) {
+        val captured = custody.current
+        val track = try {
+            captured.photoTrack ?: GifPhotoTrack.fromLegacy(captured.frames, captured.delayMs) {
+                java.util.UUID.randomUUID().toString()
+            }
+        } catch (_: IllegalArgumentException) {
+            notice = "This photo sequence has an unsupported source."
+            return
+        }
+        val frame = if (photoId == null) track.frames.getOrNull(index) else track.frames.find { it.id == photoId }
+        if (frame == null || !custody.matches(request) || photoSourceJob != null) return
+        val expected = frame.sourceIdentity
+        if (photoId != null && expected == null) return
+        if (photoId == null && uri.toString() != frame.uri) return
+        playing = false
+        finishPhotoTiming()
+        openingProject = true
+        notice = if (expected == null) "Checking the original photo…" else "Checking the selected replacement…"
+        photoSourceJob = scope.launch {
+            try {
+                val identity = withContext(Dispatchers.IO) {
+                    val render = currentCoroutineContext()
+                    GifPhotoSource.verify(context, uri, expected) { render.ensureActive() }
+                }
+                if (!custody.matches(request) || custody.current !== captured) return@launch
+                val updated = track.withVerifiedSource(frame.id, uri.toString(), identity)
+                    ?: error("The checked photo no longer matches this frame")
+                if (updated != track) commit(captured.withPhotoTrack(updated))
+                notice = if (expected == null) "Original photo verified."
+                    else "Original photo relinked. Frame timing is kept."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice = if (expected == null) "Could not verify the original photo. No edits changed."
+                    else "This file could not be verified as the original photo. No edits changed."
+            } catch (_: OutOfMemoryError) {
+                notice = "There is not enough memory to check this photo. No edits changed."
+            } finally {
+                openingProject = false
+                photoSourceJob = null
+            }
+        }
+    }
+
+    fun choosePhotoSource() {
+        if (!enabled || !GifMath.valid(custody.current)) return
+        val uri = custody.current.frames.getOrNull(index) ?: return
+        val frame = custody.current.photoTrack?.frames?.getOrNull(index)
+        playing = false
+        if (frame?.sourceIdentity != null) {
+            mediaPick = GifMediaPickRequest(custody.token(), GifMediaPickKind.RELINK_PHOTO, frame.id)
+        } else {
+            checkPhotoSource(custody.token(), Uri.parse(uri), null)
+        }
+    }
+
     fun discardWorking(): Boolean {
         if (!gifExport.suppressNativeRestore(custody.identity.ownerId)) return false
         history = GifUndoStack()
@@ -622,6 +685,11 @@ internal fun GifMakerScreenContent(
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
         if (timingStart != null) { applySnapshot(requireNotNull(timingStart)); return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
+        photoSourceJob?.let {
+            it.cancel()
+            notice = "Photo check canceled."
+            return
+        }
         requestCommand { leave(onBack) }
     }
     fun requestSwitch(mode: WorkspaceMode) {
@@ -732,13 +800,14 @@ internal fun GifMakerScreenContent(
             if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().caption
         }
     }
-    LaunchedEffect(document.frames, index, document.fit, document.aspect, document.size, displayedCue) {
-        val uri = document.frames.getOrNull(index)
-        if (uri == null) { preview = null; return@LaunchedEffect }
+    LaunchedEffect(document.frames, document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity,
+        index, document.fit, document.aspect, document.size, displayedCue) {
+        if (index !in document.frames.indices) { preview = null; return@LaunchedEffect }
         try {
             val frame = withContext(Dispatchers.Default) {
-                val source = ImagePipeline.decode(
-                    resolver, Uri.parse(uri), document.size.maxEdge * 2, 1_100_000L)
+                val decoding = currentCoroutineContext()
+                val source = GifPhotoSource.decode(context, document, index,
+                    document.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
                 try {
                     GifEncoder.renderFrame(source, document, timedCaption = displayedCue)
                 } finally {
@@ -751,7 +820,9 @@ internal fun GifMakerScreenContent(
         } catch (failure: Exception) {
             preview = null
             playing = false
-            notice = "Photo " + (index + 1) + " unavailable. Remove or replace it."
+            val verified = document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null
+            notice = if (verified) "Photo ${index + 1} unavailable. Relink its original source."
+                else "Photo ${index + 1} unavailable. Remove or replace it."
         }
     }
     LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
@@ -940,6 +1011,13 @@ internal fun GifMakerScreenContent(
                                 }) { Text("Remove photo", color = Color(0xFFFFA2A2)) }
                             }
                             val selectedFrame = document.photoTrack?.frames?.getOrNull(index)
+                            if (document.frames.size >= 2 && index in document.frames.indices) {
+                                TextButton(enabled = enabled, onClick = ::choosePhotoSource,
+                                    modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Text(if (selectedFrame?.sourceIdentity == null) "Verify original photo"
+                                        else "Relink original photo…")
+                                }
+                            }
                             if (selectedFrame != null) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1126,6 +1204,9 @@ internal fun GifMakerScreenContent(
             mediaPick = null
             when {
                 expected.kind == GifMediaPickKind.PHOTOS -> add(selected)
+                expected.kind == GifMediaPickKind.RELINK_PHOTO -> selected.singleOrNull()?.let {
+                    checkPhotoSource(expected.token, it, expected.photoId)
+                }
                 selected.isEmpty() -> departure.cancel()
                 expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE -> openPhotoSequence(selected)
                 else -> openSource(selected.first())

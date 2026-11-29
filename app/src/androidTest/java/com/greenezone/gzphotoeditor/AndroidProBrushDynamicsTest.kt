@@ -2,13 +2,16 @@ package com.greenezone.gzphotoeditor
 
 import android.content.ContextWrapper
 import android.graphics.Color
+import android.util.Log
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -23,7 +26,7 @@ import java.nio.file.Files
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProBrushDynamicsTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val target = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test fun dynamicPaintAndEraserRespectPressureCoverageAndNativeRoundTrip() {
@@ -72,29 +75,31 @@ class AndroidProBrushDynamicsTest {
 
     @Test fun actualFingerUsesFullPressureAndOwnsOneEditThroughUndoAndNamedSave() {
         val directory = Files.createTempDirectory(target.cacheDir.toPath(), "gz-dynamic-brush-").toFile()
-        val context = object : ContextWrapper(target) {
+        val context = object : ContextWrapper(rule.activity) {
             override fun getFilesDir(): File = directory
             override fun getCacheDir(): File = File(directory, "cache").also { it.mkdirs() }
         }
         val start = ProDocument(listOf(ProLayer("", name = "Dynamic ink", kind = ProLayerKind.DRAWING)),
             background = ProBackground.TRANSPARENT)
         val document = mutableStateOf(start)
-        val showing = mutableStateOf(true)
         val title = "Brush proof"
         try {
             rule.setContent {
-                if (showing.value) CompositionLocalProvider(LocalContext provides context) {
+                CompositionLocalProvider(LocalContext provides context) {
                     MaterialTheme { ProWorkspaceScreen(document.value, { document.value = it }, {}, {}) }
                 }
             }
             rule.waitUntil(15_000) { rule.onAllNodesWithTag("pro-canvas").fetchSemanticsNodes().isNotEmpty() }
+            Log.i("GzBrushOwnerFixture", "canvas mounted")
             rule.openProTool("Paint")
             rule.onNodeWithText("Brush dynamics", substring = false).performScrollTo().performClick()
             rule.onNodeWithText("Stylus pressure", substring = false).performScrollTo().performClick()
-            rule.onNodeWithTag("pro-canvas").performTouchInput {
+            Log.i("GzBrushOwnerFixture", "pressure enabled")
+            rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
                 val span = minOf(width, height) * .22f
                 swipe(center - Offset(span, 0f), center + Offset(span, 0f))
             }
+            Log.i("GzBrushOwnerFixture", "finger swipe delivered")
             rule.waitUntil(15_000) { document.value.layers.single().brushDynamics.size == 1 }
             val edited = document.value
             val layer = edited.layers.single()
@@ -102,20 +107,27 @@ class AndroidProBrushDynamicsTest {
             assertTrue(captured.settings.pressure)
             assertEquals(layer.edits.creative.strokes.single().points.size, captured.pressures.size)
             assertTrue(captured.pressures.size > 3 && captured.pressures.all { it == 255 })
+            Log.i("GzBrushOwnerFixture", "one owned full-pressure stroke")
             rule.onNodeWithContentDescription("Undo").performClick()
             rule.waitUntil(15_000) { document.value == start }
             rule.onNodeWithContentDescription("Redo").performClick()
             rule.waitUntil(15_000) { document.value == edited }
+            Log.i("GzBrushOwnerFixture", "undo and redo verified")
             rule.onNodeWithTag("workspace-options").performClick()
             rule.onNodeWithTag("workspace-command-save").performClick()
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(title)
-            rule.onNodeWithText("Save", substring = false).performClick()
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            Log.i("GzBrushOwnerFixture", "named save touch delivered")
             rule.waitUntil(15_000) { ProStore.loadNamed(context, title)?.content?.document == edited }
             val reopened = requireNotNull(ProStore.loadNamed(context, title)).content.document
             assertEquals(edited, reopened)
+            Log.i("GzBrushOwnerFixture", "named project read back exactly")
         } finally {
-            rule.runOnIdle { showing.value = false }
-            rule.waitForIdle()
+            val activity = rule.activity
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                activity.setContentView(FrameLayout(activity))
+            }
             directory.deleteRecursively()
         }
     }

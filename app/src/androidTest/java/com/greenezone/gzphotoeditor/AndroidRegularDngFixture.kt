@@ -36,6 +36,8 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.Collections
 import java.util.UUID
@@ -51,14 +53,29 @@ internal object RegularDngTestBytes {
     val losslessJpegIdentity = RegularPrecisionSource.Identity(
         "dd7a9fe00994a9a241ea6869afc3acc2a3ab56a46d3f7585f84e47bafcf31299", 540L, 3, 4
     )
+    val individualCalibrationIdentity = RegularPrecisionSource.Identity(
+        "8f931146b2a8d21076ee7bdcb6242a8a2cb9fb3b81c5f93e648deb6f5f89cea9", 912L, 3, 4
+    )
+    val forwardMatrixIdentity = RegularPrecisionSource.Identity(
+        "b3a20e63d9681f88efad80be2a179befdc4242c4d82a887b26b625c58c37db51", 1_314L, 3, 4
+    )
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
+    val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
     fun supported(): ByteArray = Base64.decode(FIXTURE, Base64.DEFAULT)
 
     fun losslessJpeg(): ByteArray = Base64.decode(LOSSLESS_JPEG_FIXTURE, Base64.DEFAULT)
 
-    fun unsupportedAnalogBalance(): ByteArray = supported().apply {
-        this[384] = 2 // First unsigned rational changes from 1/1 to 2/1.
+    fun individualCalibration(): ByteArray = Base64.decode(INDIVIDUAL_CALIBRATION_FIXTURE, Base64.DEFAULT)
+
+    fun forwardMatrix(): ByteArray = Base64.decode(FORWARD_MATRIX_FIXTURE, Base64.DEFAULT)
+
+    fun unsupportedOutputReferred(): ByteArray = supported().apply {
+        val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+        check((tiff.getShort(262).toInt() and 0xffff) == 50_778)
+        check((tiff.getShort(274).toInt() and 0xffff) == 50_829)
+        copyOfRange(274, 286).copyInto(this, 262)
+        tiff.putShort(274, 50_879.toShort()).putShort(276, 3).putInt(278, 1).putInt(282, 1)
     }
 
     fun regularPng(): ByteArray {
@@ -73,7 +90,7 @@ internal object RegularDngTestBytes {
         }
     }
 
-    fun assertNativePngAtMinusOneEv(bytes: ByteArray) {
+    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -109,8 +126,6 @@ internal object RegularDngTestBytes {
             }
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunkNames)
-        // Independent equal-energy Bradford, sRGB primaries and -1 EV output encoding.
-        val expected = intArrayOf(25_939, 35_834, 49_786)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
             repeat(4) {
                 assertEquals(0, rows.readUnsignedByte())
@@ -129,6 +144,46 @@ internal object RegularDngTestBytes {
         "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
         "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
         "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//"
+
+    // Same Bayer grid with independent AB = diag(2,1,1), non-diagonal CC and
+    // matching camera/profile strings in different permitted TIFF field types.
+    private const val INDIVIDUAL_CALIBRATION_FIXTURE =
+        "SUkqAPIBAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAABAAAAAAQAACDG" +
+        "BAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3GBAAEAAAAsAEAAAAA" +
+        "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAgAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
+        "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//GgD+AAQA" +
+        "AQAAAAAAAAAAAQQAAQAAAAUAAAABAQQAAQAAAAUAAAACAQMAAQAAABAAAAADAQMAAQAAAAEAAAAGAQMAAQAAACOAAAARAQQA" +
+        "AQAAAMABAAASAQMAAQAAAAEAAAAVAQMAAQAAAAEAAAAWAQQAAQAAAAUAAAAXAQQAAQAAADIAAACNggMAAgAAAAIAAgCOggEA" +
+        "BAAAAAABAQISxgEABAAAAAEHAQATxgEABAAAAAEAAAAUxgIADgAAACIBAAAdxgQAAQAAAAAEAAAgxgQAAgAAADABAAAhxgoA" +
+        "CQAAADgBAAAjxgoACQAAADADAAAnxgUAAwAAAIABAAAoxgUAAwAAAJgBAABaxgMAAQAAABUAAACNxgQABAAAALABAADzxgEA" +
+        "DAAAAHgDAAD0xgIADAAAAIQDAAAAAAAAAQAAAAEAAAD/////CAAAAAAAAAABAAAAAQAAAAQAAAABAAAAAQAAAAEAAAAIAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAZmFjdG9yeS5jYWwAZmFjdG9yeS5jYWwA"
+
+    // Same analog and individual calibration tags, with a separate ForwardMatrix1
+    // that maps unit camera white into the D50 PCS.
+    private const val FORWARD_MATRIX_FIXTURE =
+        "SUkqAJADAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAABAAAAAAQAACDG" +
+        "BAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3GBAAEAAAAsAEAAAAA" +
+        "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAgAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
+        "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//GgD+AAQA" +
+        "AQAAAAAAAAAAAQQAAQAAAAUAAAABAQQAAQAAAAUAAAACAQMAAQAAABAAAAADAQMAAQAAAAEAAAAGAQMAAQAAACOAAAARAQQA" +
+        "AQAAAMABAAASAQMAAQAAAAEAAAAVAQMAAQAAAAEAAAAWAQQAAQAAAAUAAAAXAQQAAQAAADIAAACNggMAAgAAAAIAAgCOggEA" +
+        "BAAAAAABAQISxgEABAAAAAEHAQATxgEABAAAAAEAAAAUxgIADgAAACIBAAAdxgQAAQAAAAAEAAAgxgQAAgAAADABAAAhxgoA" +
+        "CQAAADgBAAAjxgoACQAAADADAAAnxgUAAwAAAIABAAAoxgUAAwAAAJgBAABaxgMAAQAAABUAAACNxgQABAAAALABAADzxgEA" +
+        "DAAAAHgDAAD0xgIADAAAAIQDAAAAAAAAAQAAAAEAAAD/////CAAAAAAAAAABAAAAAQAAAAQAAAABAAAAAQAAAAEAAAAIAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAZmFjdG9yeS5jYWwAZmFjdG9yeS5jYWwAGwD+AAQAAQAAAAAAAAAAAQQAAQAAAAUA" +
+        "AAABAQQAAQAAAAUAAAACAQMAAQAAABAAAAADAQMAAQAAAAEAAAAGAQMAAQAAACOAAAARAQQAAQAAAMABAAASAQMAAQAAAAEA" +
+        "AAAVAQMAAQAAAAEAAAAWAQQAAQAAAAUAAAAXAQQAAQAAADIAAACNggMAAgAAAAIAAgCOggEABAAAAAABAQISxgEABAAAAAEH" +
+        "AQATxgEABAAAAAEAAAAUxgIADgAAACIBAAAdxgQAAQAAAAAEAAAgxgQAAgAAADABAAAhxgoACQAAADgBAAAjxgoACQAAADAD" +
+        "AAAnxgUAAwAAAIABAAAoxgUAAwAAAJgBAABaxgMAAQAAABUAAACNxgQABAAAALABAADzxgEADAAAAHgDAAD0xgIADAAAAIQD" +
+        "AAAUxwoACQAAANoEAAAAAAAAqyUAABAnAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEA" +
+        "AAAAAAAAAQAAADsgAAAQJwAA"
 
     // The same Bayer samples independently encoded into a 92-byte SOF3 strip in TIFF.
     private const val LOSSLESS_JPEG_FIXTURE =

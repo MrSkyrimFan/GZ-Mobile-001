@@ -30,7 +30,29 @@ class AndroidRegularDngRouteTest {
     @Test fun actualLosslessJpegDngOpensExportsExactPng16AndReopensWithItsCompressedIdentity() =
         verifyCalibratedDngRoute(RegularDngTestBytes.losslessJpeg(), RegularDngTestBytes.losslessJpegIdentity)
 
-    private fun verifyCalibratedDngRoute(sourceBytes: ByteArray, identity: RegularPrecisionSource.Identity) {
+    @Test fun actualDngUsesCapturedAnalogBalanceAndMatchingIndividualCalibrationThroughNamedReopen() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.individualCalibration(),
+            RegularDngTestBytes.individualCalibrationIdentity,
+            // In this TIFF both CM's diagonal and AsShotNeutral are (1/2, 1, 3/4).
+            // Independently expand AB × CC × CM, then Bradford and sRGB at -1 EV.
+            intArrayOf(20_486, 30_328, 45_707)
+        )
+
+    @Test fun actualDngUsesForwardMatrixWhiteThroughExactNamedReopenAndNativePng() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.forwardMatrix(),
+            RegularDngTestBytes.forwardMatrixIdentity,
+            // Use this TIFF's captured neutral for reference-white ratios,
+            // then apply its diagonal D50 matrix and Bradford adaptation.
+            intArrayOf(29_385, 32_571, 50_114)
+        )
+
+    private fun verifyCalibratedDngRoute(
+        sourceBytes: ByteArray,
+        identity: RegularPrecisionSource.Identity,
+        minusOneEv: IntArray = RegularDngTestBytes.standardMinusOneEv
+    ) {
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) })
@@ -66,7 +88,7 @@ class AndroidRegularDngRouteTest {
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
                 val nativePng = fixture.read(output)
-                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                 assertArrayEquals(sourceBytes, fixture.read(source))
 

@@ -22,7 +22,7 @@ class AndroidRegularDngRetentionTest {
             val original = RegularDngTestBytes.supported()
             // Remove one full 16-bit sample, leaving the strip declaration and calibration intact.
             val truncatedBytes = original.copyOf(original.size - 2)
-            val unsupportedBytes = RegularDngTestBytes.unsupportedAnalogBalance()
+            val unsupportedBytes = RegularDngTestBytes.unsupportedOutputReferred()
             val current = fixture.sensor("current", original)
             val truncated = fixture.sensor("truncated", truncatedBytes)
             val unsupported = fixture.sensor("unsupported", unsupportedBytes)

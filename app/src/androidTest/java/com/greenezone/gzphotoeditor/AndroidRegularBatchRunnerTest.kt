@@ -110,6 +110,79 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
+    @Test fun lostAndCorruptUnpublishedStagesReplayOnlyTheFrozenSourceAndKeepPriorPublications() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(3)
+            val docs = MediaDocuments(fixture)
+            var blocked = emptySet<UUID>()
+            val delayed = object : RegularBatchDocuments by docs {
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    // Stop before the durable create marker or any provider call.
+                    if (plan.id in blocked) throw IOException("Folder temporarily unavailable before create.")
+                    return docs.create(plan, beforeCreate)
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, delayed)
+            val start = runner.start(fixture.catalogStore, inputs.targets, tree, ImageExportFormat.PNG)
+            val (completedId, corruptId, missingId) = start.job.items.map { it.outputs.single().plan.id }
+            blocked = setOf(corruptId, missingId)
+            val parked = runner.run(start.job.jobId) {}
+            assertEquals(Phase.VERIFIED, parked.job.output(completedId)?.phase)
+            assertEquals(Phase.STAGED, parked.job.output(corruptId)?.phase)
+            assertEquals(Phase.STAGED, parked.job.output(missingId)?.phase)
+            assertTrue(parked.unresolvedCreations.isEmpty())
+            assertEquals(1, docs.createCalls)
+            assertEquals(1, docs.writeCalls)
+            val completedUri = requireNotNull(docs.created[completedId])
+            val completedBytes = fixture.read(completedUri)
+            val corrupt = requireNotNull(parked.job.output(corruptId)?.stage)
+            val missing = requireNotNull(parked.job.output(missingId)?.stage)
+            val corruptFile = fixture.stage(start.job.jobId, corrupt)
+            val priorBytes = corruptFile.readBytes()
+            corruptFile.writeBytes(priorBytes.copyOf().apply { this[0] = (this[0].toInt() xor 1).toByte() })
+            assertEquals(priorBytes.size.toLong(), corruptFile.length())
+            assertTrue(fixture.stage(start.job.jobId, missing).delete())
+
+            val previous = (fixture.catalogStore.load() as RegularCatalogStore.Result.Ok).value
+            val target = inputs.targets[1]
+            val newer = previous.catalog.edit(target.itemId, target.itemVersion, UUID.randomUUID(),
+                EditDocument(quarterTurns = 1)) as RegularCatalog.Update.Accepted
+            assertTrue(fixture.catalogStore.commit(previous.identity, newer.catalog) is RegularCatalogStore.Result.Ok)
+            val replacement = png(89)
+            assertEquals(inputs.sourceBytes[2].size, replacement.size)
+            fixture.replace(inputs.uris[2], replacement)
+            blocked = emptySet()
+            val resumed = RegularBatchRunner(fixture.storage, delayed)
+            assertEquals(parked.job.snapshot, requireNotNull(resumed.active()).job.snapshot)
+            val replay = resumed.run(start.job.jobId) {}
+            assertEquals(parked.job.output(completedId), replay.job.output(completedId))
+            assertArrayEquals(completedBytes, fixture.read(completedUri))
+            val rebuilt = requireNotNull(replay.job.output(corruptId))
+            assertEquals(Phase.VERIFIED, rebuilt.phase)
+            assertNotEquals(corrupt.id, rebuilt.stage?.id)
+            assertEquals(corrupt.bytes, rebuilt.stage?.bytes)
+            assertEquals(EditDocument(), replay.job.items[1].document())
+            assertArrayEquals(expectedPixels(21), decode(fixture.read(requireNotNull(docs.created[corruptId]))))
+            assertEquals(Phase.FAILED, replay.job.output(missingId)?.phase)
+            assertEquals(RegularBatchExport.Failure.SOURCE_CHANGED, replay.job.output(missingId)?.failure)
+            assertNull(docs.created[missingId])
+            assertEquals(2, docs.createCalls)
+            assertEquals(2, docs.writeCalls)
+
+            fixture.replace(inputs.uris[2], inputs.sourceBytes[2])
+            resumed.retryPreparation(start.job.jobId, missingId)
+            val all = resumed.run(start.job.jobId) {}
+            assertTrue(RegularBatchRunner.complete(all.job))
+            assertArrayEquals(expectedPixels(22), decode(fixture.read(requireNotNull(docs.created[missingId]))))
+            for (i in inputs.uris.indices) assertArrayEquals(inputs.sourceBytes[i], fixture.read(inputs.uris[i]))
+            assertEquals(all.job.snapshot, resumed.run(start.job.jobId) {}.job.snapshot)
+            assertEquals(3, docs.createCalls)
+            assertEquals(3, docs.writeCalls)
+        }
+    }
+
     @Test fun uncertainWriteReconcilesByActualReadbackAndUnknownCreateIsNeverRepeated() = runBlocking {
         Fixture().use { fixture ->
             val inputs = fixture.catalog(2)
@@ -125,6 +198,8 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(setOf(second), paused.unresolvedCreations)
             assertEquals(2, docs.createCalls)
             assertEquals(1, docs.writeCalls)
+            val unconfirmedStage = requireNotNull(paused.job.output(second)?.stage)
+            assertTrue(fixture.stage(start.job.jobId, unconfirmedStage).delete())
 
             val reopened = RegularBatchRunner(fixture.storage, docs)
             val read = requireNotNull(reopened.active())
@@ -276,6 +351,9 @@ class AndroidRegularBatchRunnerTest {
         }
 
         fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        fun stage(jobId: UUID, value: RegularBatchExport.Stage): File =
+            File(files, "regular-batch-stages/$jobId/${value.id}.image")
 
         override fun close() {
             assets.forEach { resolver.delete(it, null, null) }

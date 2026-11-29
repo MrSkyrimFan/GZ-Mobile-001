@@ -106,6 +106,15 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             output.copy(phase = Phase.STAGED, stage = stage)
         }
 
+    /** Regenerate only the exact unpublished stage. The adapter also checks its provider create marker. */
+    fun regenerateStage(expected: Long, outputId: UUID, previous: Stage): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.STAGED && output.attempts.isEmpty(),
+                Rejection.WRONG_PHASE)
+            need(output.stage == previous, Rejection.EVIDENCE_MISMATCH)
+            output.copy(phase = Phase.PLANNED, stage = null)
+        }
+
     fun failPreparation(expected: Long, outputId: UUID, failure: Failure): Update =
         editOutput(expected, outputId) { output ->
             need(status == JobStatus.ACTIVE && output.phase == Phase.PLANNED, Rejection.WRONG_PHASE)

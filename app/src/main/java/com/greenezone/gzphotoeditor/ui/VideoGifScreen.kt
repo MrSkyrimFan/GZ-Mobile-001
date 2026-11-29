@@ -726,6 +726,7 @@ internal fun VideoGifScreenContent(
         if (mediaPick?.token?.operationId == expected.token.operationId && custody.matches(expected.token)) {
             mediaPick = null
             when {
+                expected.kind == GifMediaPickKind.RELINK_PHOTO -> Unit
                 selected.isEmpty() -> departure.cancel()
                 expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE -> openPhotoSequence(selected)
                 else -> openSource(selected.first())
