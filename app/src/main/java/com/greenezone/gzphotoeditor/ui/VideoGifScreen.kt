@@ -711,7 +711,8 @@ internal fun VideoGifScreenContent(
                 }
             }
         })
-        if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
+        if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp)
+            .then(if (exporting) Modifier.traceGifStartProgress(gifExport) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = EditorMint)
             Text(if (exporting) gifExport.progress else "Opening source…", color = EditorWhite)

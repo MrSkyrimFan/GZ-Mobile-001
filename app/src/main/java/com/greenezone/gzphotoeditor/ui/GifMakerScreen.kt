@@ -1108,7 +1108,7 @@ internal fun GifMakerScreenContent(
         if (exporting) {
             Row(Modifier.align(Alignment.Center)
                 .background(Color(0xDF20252E), RoundedCornerShape(14.dp))
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp).traceGifStartProgress(gifExport),
                 verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = EditorMint, modifier = Modifier.padding(end = 12.dp))
                 Column {

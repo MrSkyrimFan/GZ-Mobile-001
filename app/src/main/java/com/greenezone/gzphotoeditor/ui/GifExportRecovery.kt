@@ -12,6 +12,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticKind
@@ -124,6 +127,12 @@ internal fun GifExportRecovery(operation: GifExportOperation) {
     }
 }
 
+internal fun Modifier.traceGifStartProgress(operation: GifExportOperation): Modifier =
+    onGloballyPositioned { operation.noteStartProgressLayout() }.drawWithContent {
+        drawContent()
+        operation.noteStartProgressDraw()
+    }
+
 internal data class StagedGifPreview(val requestId: String, val file: File)
 
 internal class GifExportOperation(
@@ -145,6 +154,9 @@ internal class GifExportOperation(
     private var timing: GifExportTiming? = null
     private var publishingStart by mutableStateOf(false)
     private var startAcknowledgedAt: Long? = null
+    private var timingStart: Long? = null
+    private var firstProgressLayout: Long? = null
+    private var firstProgressDraw: Long? = null
     var visibleCompletion by mutableStateOf(0L)
         private set
     var uiAcknowledgement by mutableStateOf(0L)
@@ -251,6 +263,9 @@ internal class GifExportOperation(
         diagnosticId = operationId
         timing = null
         startAcknowledgedAt = null
+        timingStart = requestedAt
+        firstProgressLayout = null
+        firstProgressDraw = null
         publishingStart = true
         active = true
         progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
@@ -263,12 +278,13 @@ internal class GifExportOperation(
                 val publicationStarted = System.nanoTime()
                 withContext(Dispatchers.IO) {
                     val prior = readRequest()
-                    if (prior != null) Triple(prior, false, 0L)
+                    if (prior != null) ExportStartPublication(prior, false, 0L, 0L)
                     else {
                         val filename = if (recipe.document.video != null) "GZEditorPro.gif" else "GZEditorPro_Animation.gif"
                         val created = journal.begin(ExportWorkspace.GIF, "image/gif", filename,
                             recipe.encode(), nativeOwnerId = nativeOwnerId)
-                        Triple(created, true, System.nanoTime() - publicationStarted)
+                        ExportStartPublication(created, true, System.nanoTime() - publicationStarted,
+                            publicationStarted - requestedAt)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -284,7 +300,7 @@ internal class GifExportOperation(
                 if (job === coroutineContext[Job]) job = null
             }
 
-            val (pending, created, publicationTime) = published
+            val (pending, created, publicationTime, frameGateTime) = published
             request = pending
             if (!created) {
                 active = false
@@ -293,11 +309,19 @@ internal class GifExportOperation(
             }
             timing = GifExportTiming(pending.id, recipe.document, requestedAt).also { item ->
                 item.add("requestPublication", publicationTime)
+                item.add("startFrameGate", frameGateTime)
+                firstProgressLayout?.let { item.add("startProgressLayout", it - requestedAt) }
+                firstProgressDraw?.let { item.add("startProgressDraw", it - requestedAt) }
                 startAcknowledgedAt?.let { item.add("startUiAcknowledgement", it - requestedAt) }
             }
             beginPicker(pending, recipe.document, previewEncoded)
         }
     }
+
+    private data class ExportStartPublication(
+        val pending: PendingExport, val created: Boolean,
+        val publicationNs: Long, val frameGateNs: Long
+    )
 
     fun retry() {
         val requestedAt = System.nanoTime()
@@ -307,6 +331,7 @@ internal class GifExportOperation(
         // A verified journal publication has one commit point. Do not cancel the
         // old attempt during publication and accidentally leave its new ID outstanding.
         committing = true
+        timingStart = null
         progress = "Preparing GIF retry…"
         recoveryFailure = null
         job = scope.launch(Dispatchers.Main.immediate) {
@@ -611,6 +636,22 @@ internal class GifExportOperation(
                 }
             }
         }
+
+    fun noteStartProgressLayout() {
+        val started = timingStart ?: return
+        if (firstProgressLayout != null) return
+        val now = System.nanoTime()
+        firstProgressLayout = now
+        timing?.add("startProgressLayout", now - started)
+    }
+
+    fun noteStartProgressDraw() {
+        val started = timingStart ?: return
+        if (firstProgressDraw != null) return
+        val now = System.nanoTime()
+        firstProgressDraw = now
+        timing?.add("startProgressDraw", now - started)
+    }
 
     fun acknowledgeVisibleState() {
         if (publishingStart) {
