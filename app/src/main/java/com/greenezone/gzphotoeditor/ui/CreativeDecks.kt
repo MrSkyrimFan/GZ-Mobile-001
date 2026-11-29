@@ -101,7 +101,7 @@ fun TextDeck(
         if (slide) onSlide(document2) else onCommit(document2)
     }
 
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -112,6 +112,13 @@ fun TextDeck(
             }
         }
         if (current != null) {
+            if (layers.size > 1) {
+                item(key = "caption-order") {
+                    RegularCaptionOrderMenu(document, index, enabled) { next, selected ->
+                        onCommitAndSelect(next, tool.copy(textIndex = selected))
+                    }
+                }
+            }
             item { DockChip("Edit words", false, enabled, onEdit) }
             item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
                 onCommitAndSelect(document.copy(creative = document.creative.copy(
