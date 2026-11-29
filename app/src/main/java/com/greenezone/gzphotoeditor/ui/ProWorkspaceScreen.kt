@@ -110,6 +110,11 @@ private data class ProCloneDonor(val position: ProCloneDonorPosition, val source
 
 private data class ProCloneDonorRequest(val owner: ProLayerEditOwner, val position: ProCloneDonorPosition)
 
+private data class ProCloneAlignment(
+    val donor: ProCloneDonor, val anchor: ProMaskPoint, val document: ProDocument,
+    val history: ProHistory, val revision: Long
+)
+
 private data class ProContinuousCloneGesture(
     val owner: ProLayerEditOwner,
     val kind: ProAuthoredRepairKind,
@@ -119,7 +124,8 @@ private data class ProContinuousCloneGesture(
     val canvasWidth: Int,
     val canvasHeight: Int,
     val points: List<ProMaskPoint>,
-    val exceedsBudget: Boolean = false
+    val exceedsBudget: Boolean = false,
+    val alignedDestination: ProMaskPoint? = null
 )
 
 private data class ProContinuousCloneCapture(
@@ -240,6 +246,18 @@ private data class ProLayerEditDraft(
     val layer: ProLayer,
     val sliderControl: Any? = null
 )
+
+private data class ProMaskCorrectionReview(
+    val owner: ProLayerEditOwner,
+    val mask: ProPaintedMask,
+    val previousView: ProEditableMaskView,
+    val index: Int? = null,
+    val draft: ProLayerEditDraft? = null,
+    val after: Boolean = false,
+    val issue: String? = null
+)
+
+private class ProMaskCorrectionApply(val review: ProMaskCorrectionReview)
 
 private data class ProHierarchySelection(
     val original: ProDocument,
@@ -603,6 +621,8 @@ internal fun ProWorkspaceScreenContent(
     var maskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var maskPreparation by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
+    var maskCorrectionReview by remember { mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy()) }
+    var maskCorrectionApply by remember { mutableStateOf<ProMaskCorrectionApply?>(null) }
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
     var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var advancedTransformOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
@@ -646,6 +666,8 @@ internal fun ProWorkspaceScreenContent(
     val localTone = remember { ProLocalToneWorkflow() }
     var authoredRepairKind by remember { mutableStateOf<ProAuthoredRepairKind?>(null) }
     var cloneDonor by remember { mutableStateOf<ProCloneDonor?>(null) }
+    var cloneDonorMode by remember { mutableStateOf(ProCloneDonorMode.FIXED) }
+    var cloneAlignment by remember { mutableStateOf<ProCloneAlignment?>(null) }
     var cloneDonorRequest by remember { mutableStateOf<ProCloneDonorRequest?>(null) }
     var cloneBrush by remember { mutableStateOf(ProCloneBrush()) }
     var cloneGesture by remember { mutableStateOf<ProContinuousCloneGesture?>(null) }
@@ -800,6 +822,16 @@ internal fun ProWorkspaceScreenContent(
         insetBevelError = null
     }
 
+    fun closeMaskCorrectionReview() {
+        val review = maskCorrectionReview ?: return
+        maskCorrectionApply = null
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        maskCorrectionReview = null
+        if (section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK) {
+            maskView = review.previousView
+        }
+    }
+
     fun closeEffectMask() {
         effectMaskEditor = null
         effectMaskRequest = null
@@ -829,6 +861,8 @@ internal fun ProWorkspaceScreenContent(
         cloneCapture = null
         cloneDonorRequest = null
         cloneDonor = null
+        cloneAlignment = null
+        cloneDonorMode = ProCloneDonorMode.FIXED
         authoredRepairKind = null
     }
 
@@ -839,6 +873,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun clearToolDrafts() {
+        closeMaskCorrectionReview()
         localTone.close()
         clearCloneTool()
         closeAdvancedTransform()
@@ -900,6 +935,7 @@ internal fun ProWorkspaceScreenContent(
                 return
             }
             closeLiquify()
+            closeMaskCorrectionReview()
             clearSubjectDraft()
             subjectBackgroundLayerId = null
             closeRefinement()
@@ -1125,6 +1161,12 @@ internal fun ProWorkspaceScreenContent(
                 layer?.let { ProAuthoredClone.basisFor(it) } == donor.position.target
         }
 
+    fun currentCloneAlignment(donor: ProCloneDonor?): ProCloneAlignment? =
+        cloneAlignment?.takeIf {
+            donor === it.donor && it.document === latestDocument &&
+                it.history === history && it.revision == contentRevision
+        }
+
     fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (section != ProSection.RETOUCH || authoredRepairKind == null ||
             authoredRepairKind?.needsDonor == false || layer == null ||
@@ -1136,6 +1178,7 @@ internal fun ProWorkspaceScreenContent(
             notice = "Tap inside the selected photo to set the donor."
         } else {
             cloneDonor = null
+            cloneAlignment = null
             cloneDonorRequest = ProCloneDonorRequest(owner, ProCloneDonorPosition(
                 saveTarget.workId, sourceRevision, target, ProMaskPoint(image.x, image.y), point))
             notice = ""
@@ -1182,8 +1225,12 @@ internal fun ProWorkspaceScreenContent(
         val brush = if (kind.usesSmallPatch) {
             cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(ProHarmonicFill.maxBrushRadius(target.size)))
         } else cloneBrush
+        val start = ProMaskPoint(image.x, image.y)
+        val anchor = if (kind == ProAuthoredRepairKind.CLONE && cloneDonorMode == ProCloneDonorMode.ALIGNED) {
+            currentCloneAlignment(donor)?.anchor ?: start
+        } else null
         cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, brush, width, height,
-            listOf(ProMaskPoint(image.x, image.y)))
+            listOf(start), alignedDestination = anchor)
     }
 
     fun extendClone(point: BrushPoint) {
@@ -1216,7 +1263,11 @@ internal fun ProWorkspaceScreenContent(
         val selection = ProMaskStroke(points, brush.radius, 255, brush.hardness)
         val stroke = draft.donor?.let {
             val donor = if (blend) ProSeamlessBlend.nativeCenter(it.position.point, target.size) else it.position.point
-            ProCloneStroke(donor, selection, brush.strength)
+            ProCloneStroke(donor, selection, brush.strength, draft.alignedDestination)
+        }
+        if (stroke?.alignedDestination != null && !stroke.alignedDonorPathFits()) {
+            notice = "The aligned donor would leave the original photo. Use a shorter stroke or choose a new donor."
+            return
         }
         if (blend && (stroke == null || stroke.donorRegionFor(target)?.let {
                 ProSeamlessBlend.targetRegion(stroke, target, it)
@@ -1310,9 +1361,14 @@ internal fun ProWorkspaceScreenContent(
             if (cloneCapture !== capture) return@LaunchedEffect
             cloneCapture = null
             val updated = if (heal) layer.copy(authoredHeal = record) else layer.copy(authoredClone = record)
+            val next = withEditedLayer(owner, updated)
             if (section == ProSection.RETOUCH && authoredRepairKind == draft.kind && ownsLayerEdit(owner) &&
                 (!draft.kind.needsDonor || draft.donor === currentCloneDonor(layer)) &&
-                commit(withEditedLayer(owner, updated))) {
+                (draft.alignedDestination == null || cloneDonorMode == ProCloneDonorMode.ALIGNED) &&
+                commit(next)) {
+                draft.alignedDestination?.let { anchor ->
+                    cloneAlignment = ProCloneAlignment(requireNotNull(draft.donor), anchor, next, history, contentRevision)
+                }
                 notice = when (draft.kind) {
                     ProAuthoredRepairKind.PATCH -> "Matched patch applied."
                     ProAuthoredRepairKind.FILL -> "Filled from nearby edges."
@@ -1988,12 +2044,13 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
-            insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
+            maskCorrectionReview != null || insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
             liquifyStroke != null || liquifyApplying != null || liquifyAreaCapture != null || retextureGesture != null ||
             layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         closeAdvancedTransform()
+        closeMaskCorrectionReview()
         pendingEffectSlider = null
         closeInsetBevel()
         localTone.drawingOff()
@@ -2208,6 +2265,92 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun ownsMaskCorrectionReview(review: ProMaskCorrectionReview): Boolean =
+        maskCorrectionReview === review && section == ProSection.MASK && chrome && expanded &&
+            maskTarget == ProEditableMaskTarget.MASK && maskView == ProEditableMaskView.COMPOSITE &&
+            ownsLayerEdit(review.owner)
+
+    fun openMaskCorrectionReview(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.MASK || !chrome || !expanded ||
+            maskTarget != ProEditableMaskTarget.MASK || maskCorrectionReview != null ||
+            maskStroke != null || layerEditDraft != null || !layer.visible || layer.opacity <= 0f) return
+        val mask = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() } ?: return
+        val owner = layerEditOwner(layer) ?: return
+        maskCorrectionReview = ProMaskCorrectionReview(owner, mask, maskView)
+        maskView = ProEditableMaskView.COMPOSITE
+    }
+
+    fun chooseMaskCorrection(review: ProMaskCorrectionReview, index: Int, stroke: ProMaskStroke) {
+        if (!ownsDocumentDeck() || !ownsMaskCorrectionReview(review) || review.index != null ||
+            maskCorrectionApply != null || layerEditDraft != null) return
+        val reduced = review.mask.removeCorrection(index, stroke) ?: return
+        val draft = ProLayerEditDraft(review.owner, review.owner.layer.copy(paintedMask = reduced))
+        layerEditDraft = draft
+        maskCorrectionReview = review.copy(index = index, draft = draft, after = true, issue = null)
+    }
+
+    fun compareMaskCorrection(review: ProMaskCorrectionReview, after: Boolean) {
+        if (!ownsDocumentDeck() || !ownsMaskCorrectionReview(review) || maskCorrectionApply != null ||
+            review.draft == null || review.after == after || layerEditDraft !== review.draft.takeIf { review.after }) return
+        layerEditDraft = review.draft.takeIf { after }
+        maskCorrectionReview = review.copy(after = after)
+    }
+
+    fun returnToMaskCorrections(review: ProMaskCorrectionReview, issue: String? = null) {
+        if (maskCorrectionReview !== review) return
+        maskCorrectionApply = null
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        maskCorrectionReview = review.copy(index = null, draft = null, after = false, issue = issue)
+    }
+
+    fun confirmMaskCorrection(review: ProMaskCorrectionReview) {
+        val draft = review.draft ?: return
+        if (ownsDocumentDeck() && ownsMaskCorrectionReview(review) && review.after && maskCorrectionApply == null &&
+            layerEditDraft === draft && layerEditFrame?.draft === draft) {
+            maskCorrectionApply = ProMaskCorrectionApply(review)
+        }
+    }
+
+    val composingMaskCorrectionReview = maskCorrectionReview?.takeIf(::ownsMaskCorrectionReview)
+    LaunchedEffect(maskCorrectionReview, composingMaskCorrectionReview) {
+        val review = maskCorrectionReview
+        if (review != null && !ownsMaskCorrectionReview(review)) closeMaskCorrectionReview()
+    }
+    LaunchedEffect(maskCorrectionApply) {
+        val request = maskCorrectionApply ?: return@LaunchedEffect
+        val review = request.review
+        val draft = review.draft ?: return@LaunchedEffect
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val checked = ProMaskSource.open(context, Uri.parse(review.owner.layer.uri), 1, 1, review.mask.source) {
+                    job.ensureActive()
+                }
+                checked.bitmap.recycle()
+            }
+            val frame = layerEditFrame
+            if (maskCorrectionApply === request && ownsMaskCorrectionReview(review) && review.after &&
+                layerEditDraft === draft && frame?.draft === draft &&
+                commit(withEditedLayer(review.owner, draft.layer))) {
+                preview = frame.bitmap
+                closeMaskCorrectionReview()
+                notice = "Mask correction removed."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            if (maskCorrectionApply === request && ownsMaskCorrectionReview(review)) {
+                returnToMaskCorrections(review, "Not enough memory to verify the photo. The mask correction was kept.")
+            }
+        } catch (_: Exception) {
+            if (maskCorrectionApply === request && ownsMaskCorrectionReview(review)) {
+                returnToMaskCorrections(review, "Could not verify the original photo. The mask correction was kept.")
+            }
+        } finally {
+            if (maskCorrectionApply === request) maskCorrectionApply = null
+        }
+    }
+
     fun publishMaskStroke(draft: ProMaskStrokeDraft) {
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
             maskTarget != ProEditableMaskTarget.MASK) return
@@ -2227,7 +2370,7 @@ internal fun ProWorkspaceScreenContent(
     fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (composedSection != ProSection.MASK || section != composedSection ||
             composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
-            maskStroke != null ||
+            maskStroke != null || maskCorrectionReview != null ||
             layerEditDraft != null || layer == null || !layer.visible || layer.opacity == 0f) return false
         val mask = layer.paintedMask?.takeIf { it.enabled } ?: return false
         val owner = layerEditOwner(layer) ?: return false
@@ -2433,8 +2576,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun hasUnresolvedToolDraft(): Boolean {
         if (localTone.draft != null || localTone.working) {
-            notice = if (localTone.draft?.layer?.localTone?.hasSharpen == true ||
-                localTone.draft?.owner?.layer?.localTone?.hasSharpen == true) {
+            notice = if (localTone.draft?.layer?.localTone?.hasSpatialStroke == true ||
+                localTone.draft?.owner?.layer?.localTone?.hasSpatialStroke == true) {
                 "Apply or cancel the current local adjustment first."
             } else "Apply or cancel the current Dodge & burn draft first."
             return true
@@ -2704,6 +2847,7 @@ internal fun ProWorkspaceScreenContent(
             channelEdit != null -> channelEdit = null
             insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
+            maskCorrectionReview != null -> closeMaskCorrectionReview()
             retextureEdit != null -> closeRetexture()
             liquifyStrokeReview != null -> closeLiquifyStrokeReview()
             liquifyAreaCapture != null -> {
@@ -3361,7 +3505,7 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
-                                                    previous.localTone?.hasSharpen == true ->
+                                                    previous.localTone?.hasSpatialStroke == true ->
                                                         "These local adjustments belong to the original photo. Add a new image layer for a different photo."
                                                     hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
@@ -4434,7 +4578,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     val composingLiquifyAreaCapture = liquifyAreaCapture?.takeIf(::ownsLiquifyArea)
-    LaunchedEffect(liquifyAreaCapture, chrome, expanded, document, saveTarget.workId, sourceRevision) {
+    LaunchedEffect(liquifyAreaCapture, composingLiquifyAreaCapture) {
         val capture = liquifyAreaCapture
         if (capture != null && !ownsLiquifyArea(capture)) {
             liquifyAreaCapture = null
@@ -5410,7 +5554,11 @@ internal fun ProWorkspaceScreenContent(
                     (if (authoredRepairKind != null) currentCloneDonor(active)?.position?.marker else retouchSource)
                         .takeUnless { showingFinishedOutput },
                     actions = ProCanvasActions(
-                        toggleControls = { if (polygonSelection == null && liquifyAreaCapture == null) chrome = !chrome },
+                        toggleControls = {
+                            if (polygonSelection == null && liquifyAreaCapture == null && maskCorrectionReview == null) {
+                                chrome = !chrome
+                            }
+                        },
                         hold = { point ->
                             if (section == ProSection.LAYERS) {
                                 ProHitMath.pick(document, point.x, point.y, canvasW, canvasH)
@@ -5657,7 +5805,8 @@ internal fun ProWorkspaceScreenContent(
                     toolGestureOwner = if (section == ProSection.RETOUCH && localTone.isOpen) {
                         localTone.binding ?: localTone.opening
                     } else if (section == ProSection.RETOUCH && authoredRepairKind != null) {
-                        Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
+                        Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId),
+                            Triple(authoredRepairKind, cloneDonorMode, cloneDonor))
                     } else if (section == ProSection.SUBJECT && showLiquify) {
                         renderedRetexture?.owner ?: composingLiquifyAreaCapture?.owner ?: liquifyBinding ?: liquifyOpening
                     } else if (showMoveGuides) {
@@ -5672,7 +5821,8 @@ internal fun ProWorkspaceScreenContent(
                     },
                     polygonVertices = polygonSelection?.takeIf { !showingFinishedOutput && ownsPolygon(it) }
                         ?.draft?.vertices.orEmpty(),
-                    lockControlsVisible = polygonSelection != null || composingLiquifyAreaCapture != null,
+                    lockControlsVisible = polygonSelection != null || composingLiquifyAreaCapture != null ||
+                        composingMaskCorrectionReview != null,
                     liquifyArea = if (showLiquify && chrome && expanded && retextureEdit == null && liquifyStrokeReview == null) {
                         ProLiquifyAreaGuide(liquifyArea?.takeIf { it.first === currentLiquifyBinding(active) }?.second,
                             composingLiquifyAreaCapture?.first)
@@ -6125,22 +6275,32 @@ internal fun ProWorkspaceScreenContent(
                                     val pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral
                                     val projectiveChange = pose.hasPerspective ||
                                         owner.layer.advancedPrecision?.hasPerspective == true
+                                    fun stagePose(requested: ProPrecisionTransform): Boolean {
+                                        if (!ownsDocumentDeck() || advancedTransformOwner !== owner || !ownsLayerEdit(owner) ||
+                                            !ProLayerPrecision.accepts(owner.layer, requested)) return false
+                                        layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
+                                            advancedPrecision = ProLayerPrecision.canonical(requested,
+                                                allowPerspective = requested.hasPerspective)
+                                        ))
+                                        return true
+                                    }
                                     ProAdvancedTransformPanel(
                                         name = owner.layer.name,
+                                        owner = owner,
+                                        draft = advancedDraft,
                                         pose = pose,
                                         enabled = available,
                                         changed = draftLayer != owner.layer &&
                                             (!projectiveChange || layerEditFrame?.draft === advancedDraft),
                                         vectorPerspective = ProLayerPrecision.supportsVectorPerspective(owner.layer),
                                         onPose = { requested ->
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner)) {
-                                                if (ProLayerPrecision.accepts(owner.layer, requested)) {
-                                                    layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
-                                                        advancedPrecision = ProLayerPrecision.canonical(requested,
-                                                            allowPerspective = requested.hasPerspective)
-                                                    ))
-                                                } else notice = "This perspective would put part of the path beyond the transform limit."
+                                            if (ownsDocumentDeck() && advancedTransformOwner === owner &&
+                                                ownsLayerEdit(owner) && !stagePose(requested)) {
+                                                notice = "This perspective would put part of the path beyond the transform limit."
                                             }
+                                        },
+                                        onExactPose = { requested ->
+                                            layerEditDraft === advancedDraft && stagePose(requested)
                                         },
                                         onApply = {
                                             if (ownsDocumentDeck() && advancedTransformOwner === owner &&
@@ -6314,7 +6474,20 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onSplit = { editCubicTopology(vector, it, split = true) },
-                                        onRemoveNode = { editCubicTopology(vector, it, split = false) })
+                                        onRemoveNode = { editCubicTopology(vector, it, split = false) },
+                                        onReverseContour = { target ->
+                                            if (cubicEditing === target && cubicGesture == null &&
+                                                target.part == ProCubicPointPart.ANCHOR && target.node(vector) != null) {
+                                                updateCubicStyle(vector) { it.reverseClosedContour(target.target.contourId) }
+                                            }
+                                        },
+                                        onFillRule = { rule ->
+                                            if (cubicGesture == null) updateCubicStyle(vector) {
+                                                if (it.style.hasFill && it.contours.count { contour -> contour.closed } > 1) {
+                                                    it.withStyle(it.style.copy(fillRule = rule))
+                                                } else it
+                                            }
+                                        })
                                 } else if (backdropGradient != null) {
                                     key(document, ownerId, saveTarget.workId, composedContentRevision,
                                         session.contentRevision, active.layerId) {
@@ -6678,6 +6851,17 @@ internal fun ProWorkspaceScreenContent(
                                 TextButton(enabled = available, onClick = {
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
+                            } else if (composingMaskCorrectionReview != null) {
+                                val review = composingMaskCorrectionReview
+                                ProMaskCorrectionsPanel(active.name, review.mask.coverage.strokes, review.index,
+                                    after = review.after, ready = review.draft?.let { layerEditFrame?.draft === it } == true,
+                                    verifying = maskCorrectionApply?.review === review, enabled = available,
+                                    issue = review.issue,
+                                    onReview = { index, stroke -> chooseMaskCorrection(review, index, stroke) },
+                                    onCompare = { compareMaskCorrection(review, it) },
+                                    onRemove = { confirmMaskCorrection(review) },
+                                    onReturnToList = { returnToMaskCorrections(review) },
+                                    onClose = { if (maskCorrectionReview === review) closeMaskCorrectionReview() })
                             } else if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
                                 val placementMask = active.paintedMask
                                 val placementOwner = if (placementMask == null) null else layerEditOwner(active)
@@ -6728,6 +6912,9 @@ internal fun ProWorkspaceScreenContent(
                                     } else null,
                                     onResetPlacement = if (placementOwner != null && placementMask != null && placementMask.attachment != null) {
                                         { changeMaskAttachment(placementOwner, placementMask, null) }
+                                    } else null,
+                                    onEditCorrections = if (placementMask?.coverage?.strokes?.isNotEmpty() == true) {
+                                        { openMaskCorrectionReview(active) }
                                     } else null
                                 )
                             } else ProAnalyticMaskPanel(
@@ -7014,8 +7201,8 @@ internal fun ProWorkspaceScreenContent(
                                                     if (changed) preview = frame.bitmap
                                                 }
                                             }, accepted = {
-                                                notice = if (draft.layer.localTone?.hasSharpen == true ||
-                                                    draft.owner.layer.localTone?.hasSharpen == true) {
+                                                notice = if (draft.layer.localTone?.hasSpatialStroke == true ||
+                                                    draft.owner.layer.localTone?.hasSpatialStroke == true) {
                                                     "Local adjustment applied."
                                                 } else "Dodge & burn edit applied."
                                             })
@@ -7055,14 +7242,28 @@ internal fun ProWorkspaceScreenContent(
                                         kind = repairKind,
                                         maximumRadius = maximumRadius,
                                         onBrush = { if (ownsDocumentDeck() && cloneGesture == null) cloneBrush = it },
-                                        onClearDonor = { if (ownsDocumentDeck() && cloneGesture == null) cloneDonor = null },
-                                        onBack = { if (ownsDocumentDeck()) clearCloneTool() }
+                                        onClearDonor = {
+                                            if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null) {
+                                                cloneDonor = null
+                                                cloneAlignment = null
+                                            }
+                                        },
+                                        onBack = { if (ownsDocumentDeck()) clearCloneTool() },
+                                        donorMode = cloneDonorMode,
+                                        alignmentSet = currentCloneAlignment(currentCloneDonor(active)) != null,
+                                        onDonorMode = { mode ->
+                                            if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null &&
+                                                authoredRepairKind == ProAuthoredRepairKind.CLONE && cloneDonorMode != mode) {
+                                                cloneDonorMode = mode
+                                                cloneAlignment = null
+                                            }
+                                        }
                                     )
                                 } else {
                                     if (ProLocalToneRecord.supports(active)) {
                                         ProOpenLocalTone(
                                             enabled = available && active.visible && active.opacity > 0f && canEditLayer(selected),
-                                            canSharpen = active.sourceSize?.let { ProLocalToneRecord.supportsSharpen(it) } == true
+                                            canUseLocalDetail = active.sourceSize?.let { ProLocalToneRecord.supportsNativeGrid(it) } == true
                                         ) {
                                             if (ownsDocumentDeck()) {
                                                 layerEditOwner(active)?.let {

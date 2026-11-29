@@ -8,6 +8,8 @@ import org.json.JSONObject
 internal object ProAuthoredCloneCodec {
     const val FIELD = "authoredClone"
     private const val VERSION = 1
+    private const val ALIGNED_CLONE_VERSION = 2
+    private const val ALIGNMENT_ANCHOR = "alignedDestination"
     private const val OPERATION_KIND = "kind"
     private val recordFields = setOf("version", "layer", "placement", "source", "strokes")
     private val sourceFields = setOf("sha256", "bytes", "width", "height")
@@ -15,7 +17,7 @@ internal object ProAuthoredCloneCodec {
         "revision", "sha256", "argb")
 
     fun encode(record: ProAuthoredClone): JSONObject = JSONObject().apply {
-        put("version", VERSION)
+        put("version", if (record.hasAlignedClone) ALIGNED_CLONE_VERSION else VERSION)
         put("layer", record.target.layerId)
         put("placement", record.target.placementId)
         put("source", JSONObject().apply {
@@ -41,6 +43,7 @@ internal object ProAuthoredCloneCodec {
                     raw.asIntBuffer().put(op.donor.copyPixels())
                     put("argb", Base64.encodeToString(raw.array(), Base64.NO_WRAP))
                     if (op.kind != ProCloneOperationKind.DONOR) put(OPERATION_KIND, op.kind.name)
+                    op.stroke.alignedDestination?.let { put(ALIGNMENT_ANCHOR, it.encode()) }
                 })
             }
         })
@@ -57,17 +60,20 @@ internal object ProAuthoredCloneCodec {
         val operationIds: Set<String>,
         val target: ProCloneTarget,
         val hasHarmonicFill: Boolean,
-        val hasSeamlessBlend: Boolean
+        val hasSeamlessBlend: Boolean,
+        val hasAlignedClone: Boolean
     ) {
         fun decode(): ProAuthoredClone = decodeBlock()
     }
 
     /** Reserve all metadata, points and aggregate donor bytes before decoding any patch. */
     fun prepare(
-        json: JSONObject, allowHarmonicFill: Boolean = false, allowSeamlessBlend: Boolean = false
+        json: JSONObject, allowHarmonicFill: Boolean = false, allowSeamlessBlend: Boolean = false,
+        allowAlignedClone: Boolean = false
     ): Prepared {
         require(json.keys().asSequence().toSet() == recordFields)
-        require(int(json.get("version"), VERSION..VERSION) == VERSION)
+        val version = int(json.get("version"), VERSION..ALIGNED_CLONE_VERSION)
+        require(version != ALIGNED_CLONE_VERSION || allowAlignedClone)
         val sourceObject = json.getJSONObject("source")
         require(sourceObject.keys().asSequence().toSet() == sourceFields)
         val dimensions = ProPixelSize(int(sourceObject.get("width"), 1..Int.MAX_VALUE),
@@ -86,6 +92,8 @@ internal object ProAuthoredCloneCodec {
         val pending = List(strokes.length()) { index ->
             val op = strokes.getJSONObject(index)
             val keys = op.keys().asSequence().toSet()
+            val aligned = op.has(ALIGNMENT_ANCHOR)
+            require(!aligned || version == ALIGNED_CLONE_VERSION && !op.has(OPERATION_KIND))
             val kind = if (op.has(OPERATION_KIND)) {
                 require(keys == strokeFields + OPERATION_KIND)
                 when (op.get(OPERATION_KIND)) {
@@ -100,7 +108,7 @@ internal object ProAuthoredCloneCodec {
                     else -> throw IllegalArgumentException("Unknown authored repair kind")
                 }
             } else {
-                require(keys == strokeFields)
+                require(keys == (if (aligned) strokeFields + ALIGNMENT_ANCHOR else strokeFields))
                 ProCloneOperationKind.DONOR
             }
             val id = op.get("id") as String
@@ -113,8 +121,10 @@ internal object ProAuthoredCloneCodec {
                 donor = op.getJSONArray("donor").point(),
                 destination = ProMaskStroke(List(points.length()) { points.getJSONArray(it).point() },
                     float(op.get("radius")), 255, float(op.get("hardness"))),
-                strength = int(op.get("strength"), 1..255)
+                strength = int(op.get("strength"), 1..255),
+                alignedDestination = if (aligned) op.getJSONArray(ALIGNMENT_ANCHOR).point() else null
             )
+            require(!aligned || stroke.alignedDonorPathFits())
             require(stroke.destination.radius in ProAuthoredClone.MIN_RADIUS..ProAuthoredClone.MAX_RADIUS)
             val footprint = requireNotNull(stroke.donorRegionFor(target))
             require(footprint.pixelCount <= ProAuthoredClone.MAX_PATCH_PIXELS)
@@ -131,6 +141,8 @@ internal object ProAuthoredCloneCodec {
                 footprint, op.get("sha256") as String)
             Pending(id, stroke, ref, encoded, kind)
         }
+        val hasAlignedClone = pending.any { it.stroke.alignedDestination != null }
+        require(version != ALIGNED_CLONE_VERSION || hasAlignedClone)
         return Prepared(
             decodeBlock = {
                 ProAuthoredClone(source, ProCloneRecipe(pending.map { op ->
@@ -144,7 +156,8 @@ internal object ProAuthoredCloneCodec {
                 }))
             }, donorPixels = pixels, operationIds = ids.toSet(), target = target,
             hasHarmonicFill = pending.any { it.kind == ProCloneOperationKind.HARMONIC_FILL },
-            hasSeamlessBlend = pending.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND }
+            hasSeamlessBlend = pending.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND },
+            hasAlignedClone = hasAlignedClone
         )
     }
 

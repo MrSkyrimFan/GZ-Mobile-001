@@ -33,13 +33,15 @@ internal data class RegularCatalogFilters(
     val minimumRating: Int = 0,
     val flag: RegularCatalog.Flag? = null,
     val tags: Set<String> = emptySet(),
-    val favoritesOnly: Boolean = false
+    val favoritesOnly: Boolean = false,
+    val colorLabel: RegularCatalog.ColorLabel? = null
 ) {
-    val active: Boolean get() = minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly
+    val active: Boolean get() =
+        minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly || colorLabel != null
 
     fun query(collectionId: UUID?) = RegularCatalog.Query(
         collectionId = collectionId, requiredTags = tags, minimumRating = minimumRating, flag = flag,
-        favoritesOnly = favoritesOnly
+        favoritesOnly = favoritesOnly, colorLabel = colorLabel
     )
 }
 
@@ -53,6 +55,7 @@ internal fun RegularCatalogMetadataForm(
     var rating by remember(initial) { mutableStateOf(initial.rating) }
     var flag by remember(initial) { mutableStateOf(initial.flag) }
     var favorite by remember(initial) { mutableStateOf(initial.favorite) }
+    var label by remember(initial) { mutableStateOf(initial.colorLabel) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     val parsed = checkedCatalogTags(tags)
     AlertDialog(
@@ -70,13 +73,16 @@ internal fun RegularCatalogMetadataForm(
                         "regular-catalog-flag", { flag = it }, Modifier.weight(1f))
                 }
                 CatalogFavoriteChoice("Favorite", favorite, enabled, "regular-catalog-favorite") { favorite = it }
+                CatalogColorChoice(label, "No label", enabled, "regular-catalog-item-color") { label = it }
                 CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-tags") { tags = it }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    parsed?.let { onSave(initial.copy(rating = rating, flag = flag, tags = it, favorite = favorite)) }
+                    parsed?.let {
+                        onSave(initial.copy(rating = rating, flag = flag, tags = it, favorite = favorite, colorLabel = label))
+                    }
                 },
                 enabled = enabled && parsed != null,
                 modifier = Modifier.testTag("regular-catalog-save-details")
@@ -105,10 +111,11 @@ internal fun RegularCatalogSmartCollectionForm(
     onSave: (String, RegularCatalog.SmartRule) -> Unit
 ) {
     val rule = initial?.rule ?: RegularCatalog.SmartRule()
-    RegularCatalogRuleForm(RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags, rule.favoritesOnly),
+    RegularCatalogRuleForm(
+        RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags, rule.favoritesOnly, rule.colorLabel),
         initial?.name.orEmpty(), onDelete, enabled, onCancel) { name, saved ->
         onSave(checkNotNull(name),
-            RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags, saved.favoritesOnly))
+            RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags, saved.favoritesOnly, saved.colorLabel))
     }
 }
 
@@ -124,6 +131,7 @@ private fun RegularCatalogRuleForm(
     var minimum by remember(initial) { mutableStateOf(initial.minimumRating) }
     var flag by remember(initial) { mutableStateOf(initial.flag) }
     var favoritesOnly by remember(initial) { mutableStateOf(initial.favoritesOnly) }
+    var colorLabel by remember(initial) { mutableStateOf(initial.colorLabel) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var name by remember(initialName) { mutableStateOf(initialName.orEmpty()) }
     val parsed = checkedCatalogTags(tags)
@@ -132,6 +140,7 @@ private fun RegularCatalogRuleForm(
     val flagTag = if (smart) "regular-catalog-smart-flag" else "regular-catalog-filter-flag"
     val favoritesTag = if (smart) "regular-catalog-smart-favorites" else "regular-catalog-filter-favorites"
     val tagsTag = if (smart) "regular-catalog-smart-tags" else "regular-catalog-filter-tags"
+    val colorTag = if (smart) "regular-catalog-smart-color" else "regular-catalog-filter-color"
     val applyTag = if (smart) "regular-catalog-smart-save" else "regular-catalog-apply-filters"
     val validName = !smart || (name.isNotBlank() && name.none(Char::isISOControl))
     AlertDialog(
@@ -160,6 +169,7 @@ private fun RegularCatalogRuleForm(
                         enabled, flagTag, { flag = it }, Modifier.weight(1f))
                 }
                 CatalogFavoriteChoice("Favorites only", favoritesOnly, enabled, favoritesTag) { favoritesOnly = it }
+                CatalogColorChoice(colorLabel, "Any color label", enabled, colorTag) { colorLabel = it }
                 CatalogTagsInput(tags, enabled, parsed == null, tagsTag) { tags = it }
                 if (!smart) {
                     TextButton(onClick = { onApply(null, RegularCatalogFilters()) }, enabled = enabled,
@@ -175,7 +185,9 @@ private fun RegularCatalogRuleForm(
         confirmButton = {
             TextButton(
                 onClick = {
-                    parsed?.let { onApply(name.takeIf { smart }, RegularCatalogFilters(minimum, flag, it, favoritesOnly)) }
+                    parsed?.let {
+                        onApply(name.takeIf { smart }, RegularCatalogFilters(minimum, flag, it, favoritesOnly, colorLabel))
+                    }
                 },
                 enabled = enabled && parsed != null && validName,
                 modifier = Modifier.testTag(applyTag)
@@ -184,6 +196,13 @@ private fun RegularCatalogRuleForm(
         dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
     )
 }
+
+@Composable
+private fun CatalogColorChoice(
+    selected: RegularCatalog.ColorLabel?, emptyLabel: String, enabled: Boolean, tag: String,
+    onSelect: (RegularCatalog.ColorLabel?) -> Unit
+) = CatalogChoice("Color label", selected, listOf<RegularCatalog.ColorLabel?>(null) + RegularCatalog.ColorLabel.entries,
+    { it?.label ?: emptyLabel }, enabled, tag, onSelect, Modifier.fillMaxWidth())
 
 @Composable
 private fun CatalogFavoriteChoice(

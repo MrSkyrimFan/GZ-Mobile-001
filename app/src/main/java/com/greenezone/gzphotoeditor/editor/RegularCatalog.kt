@@ -12,12 +12,17 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     enum class Flag { UNFLAGGED, PICKED, REJECTED }
 
+    enum class ColorLabel(val code: Int, val label: String) {
+        RED(1, "Red"), YELLOW(2, "Yellow"), GREEN(3, "Green"), BLUE(4, "Blue"), PURPLE(5, "Purple")
+    }
+
     data class Metadata(
         val name: String,
         val rating: Int = 0,
         val flag: Flag = Flag.UNFLAGGED,
         val tags: Set<String> = emptySet(),
-        val favorite: Boolean = false
+        val favorite: Boolean = false,
+        val colorLabel: ColorLabel? = null
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -46,11 +51,12 @@ internal class RegularCatalog private constructor(private val state: State) {
         val minimumRating: Int = 0,
         val flag: Flag? = null,
         val requiredTags: Set<String> = emptySet(),
-        val favoritesOnly: Boolean = false
+        val favoritesOnly: Boolean = false,
+        val colorLabel: ColorLabel? = null
     ) {
         internal fun matches(metadata: Metadata): Boolean = metadata.rating >= minimumRating &&
             (flag == null || metadata.flag == flag) && metadata.tags.containsAll(requiredTags) &&
-            (!favoritesOnly || metadata.favorite)
+            (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel)
     }
 
     data class Collection internal constructor(
@@ -83,7 +89,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val requiredTags: Set<String> = emptySet(),
         val minimumRating: Int = 0,
         val flag: Flag? = null,
-        val favoritesOnly: Boolean = false
+        val favoritesOnly: Boolean = false,
+        val colorLabel: ColorLabel? = null
     )
 
     enum class Rejection {
@@ -115,7 +122,7 @@ internal class RegularCatalog private constructor(private val state: State) {
     /** Matches all requested tags in catalog insertion order. */
     fun query(filter: Query = Query()): List<Item> {
         val currentFilter = normalizedRule(
-            SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly)
+            SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly, filter.colorLabel)
         ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
         return state.items.values.filter { item ->

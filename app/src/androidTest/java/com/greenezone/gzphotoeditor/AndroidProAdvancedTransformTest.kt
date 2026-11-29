@@ -180,6 +180,108 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+    @Test fun exactAdvancedValuesStageAVisibleProjectionAndSurviveActualNamedOpen() = withWork { work, owned ->
+        val source = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val initial = snapshot(work)
+        val expected = ProPrecisionTransform(scaleX = .6253125, scaleY = .75, skewX = -.125, pivotX = .375)
+        rule.openProTool("Transform")
+        tag("pro-advanced-transform-open")
+
+        fun dialogControl(id: String) = rule.onNodeWithTag(id).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        fun enter(axis: String) {
+            tag("pro-advanced-exact-open")
+            waitText("Exact transform value")
+            rule.onNodeWithTag("pro-advanced-exact-axis-$axis").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun type(value: String) {
+            val input = rule.onNodeWithTag("pro-advanced-exact-value").performScrollTo().assertIsDisplayed()
+            input.performSemanticsAction(SemanticsActions.SetText) { assertTrue(it(AnnotatedString(value))) }
+            input.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value)))
+        }
+        fun set() {
+            dialogControl("pro-advanced-exact-set")
+            rule.waitUntil(10_000) { rule.onAllNodesWithTag("pro-advanced-exact-set").fetchSemanticsNodes().isEmpty() }
+        }
+
+        enter("scale-x")
+        rule.onNodeWithTag("pro-advanced-exact-axis-perspective-x").assertDoesNotExist()
+        type("24.999999999999999999")
+        rule.onNodeWithTag("pro-advanced-exact-set").assertIsNotEnabled()
+        type("62.")
+        rule.onNodeWithTag("pro-advanced-exact-set").assertIsNotEnabled()
+        assertEquals(initial.document, snapshot(work).document)
+        assertEquals(initial.session.history, snapshot(work).session.history)
+        type("62.53125")
+        set()
+
+        enter("skew-y")
+        type("39")
+        dialogControl("pro-advanced-exact-cancel")
+        enter("scale-y")
+        type("75")
+        set()
+        enter("skew-x")
+        type("12,5")
+        rule.onNodeWithTag("pro-advanced-exact-sign").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.onNodeWithTag("pro-advanced-exact-value").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("-12,5")))
+        set()
+        enter("pivot-x")
+        type("37.5")
+        set()
+        rule.waitUntil(15_000) { canvasPixel(.57f, .32f) == RED && canvasPixel(.57f, .70f) == BLUE }
+        assertEquals(initial.document, snapshot(work).document)
+        assertEquals(initial.session.history, snapshot(work).session.history)
+
+        tag("pro-advanced-transform-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.single().advancedPrecision == expected }
+        val changed = snapshot(work)
+        assertEquals(initial.layer.copy(advancedPrecision = expected), changed.layer)
+        assertEquals(initial.session.history.undo.size + 1, changed.session.history.undo.size)
+        assertEquals(initial.document, changed.session.history.undo.last().document)
+        assertEquals(initial.session.contentRevision + 1L, changed.session.contentRevision)
+        assertEquals(initial.session.sourceRevision, changed.session.sourceRevision)
+        val png = exportPng(work, owned, chooseFormat = true)
+        // x = .5 + .6253125(u - .375) - .09375(v - .5), y = .5 + .75(v - .5).
+        // At x=36.5/64 the two y centers map to u=.4515 and u=.5265 respectively.
+        assertEquals(RED, png[20 * EDGE + 36])
+        assertEquals(BLUE, png[44 * EDGE + 36])
+        assertEquals(0, Color.alpha(png[32 * EDGE + 8]))
+        assertEquals(0, Color.alpha(png[6 * EDGE + 36]))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == changed.document }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(changed.document, saved.content.document)
+        assertEquals(20, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == changed.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(source, bytes(work.photo))
+    }
+
     @Test fun actualBodyDragSnapsToAVisibleGuideAndReopensTheSameNativePosition() = withWork { work, owned ->
         val originalBytes = bytes(work.photo)
         option("New Photo")

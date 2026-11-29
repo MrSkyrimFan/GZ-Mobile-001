@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Movie
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore
@@ -34,6 +35,7 @@ import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifSourceMetadata
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifVideoClip
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
@@ -177,6 +179,145 @@ class AndroidEmbeddedGifProjectTest {
                 GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
                 releaseManaged(managed)
             }
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    @Test fun videoPackageReopensInVideoWorkspaceAndExportsAfterExternalOriginalRemoval() {
+        openPackagedVideo("gif_sample_2sec_h264.mp4", "video/mp4") { clip, output, digest ->
+            assertEquals(digest, NativeWorkFiles.digest(bytes(Uri.parse(clip.uri))))
+            assertEquals((0 until 16).map { it * 125L }, clip.sourceTimesMs)
+            val metadata = GifSourceMetadata.read(output.inputStream(), clip.uri)
+            assertEquals(32 to 24, metadata.width to metadata.height)
+            assertEquals(List(16) { if (it % 2 == 0) 120 else 130 }, GifVideoMath.frameDelaysMs(metadata))
+            assertEquals(2_000L, metadata.durationMs)
+            assertEquals(-1, metadata.loopCount)
+            val movie = requireNotNull(Movie.decodeStream(output.inputStream()))
+            val decoded = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+            val original = MediaMetadataRetriever()
+            try {
+                original.setDataSource(context, Uri.parse(clip.uri))
+                var decodedFrames = 0
+                for ((index, moment) in listOf(0 to 1_875_000L, 15 to 0L)) {
+                    val time = metadata.sourceTimesMs[index].toInt() + 45
+                    movie.setTime(time)
+                    decoded.eraseColor(Color.TRANSPARENT)
+                    movie.draw(Canvas(decoded), 0f, 0f)
+                    val expected = requireNotNull(original.getFrameAtTime(moment, MediaMetadataRetriever.OPTION_CLOSEST))
+                    try {
+                        assertEquals(32 to 24, expected.width to expected.height)
+                        var error = 0L
+                        for (y in 0 until 24) for (x in 0 until 32) {
+                            val actual = decoded.getPixel(x, y)
+                            val witness = expected.getPixel(x, y)
+                            for (shift in 0..16 step 8) {
+                                error += kotlin.math.abs((actual ushr shift and 255) - (witness ushr shift and 255))
+                            }
+                        }
+                        assertTrue("Packaged video color diverged at output frame " + index,
+                            error < 32 * 24 * 3 * 12)
+                        decodedFrames++
+                    } finally { expected.recycle() }
+                }
+                assertEquals(2, decodedFrames)
+            } finally {
+                original.release()
+                decoded.recycle()
+            }
+        }
+    }
+
+    @Test fun animatedGifPackageReopensInVideoWorkspaceAndRetainsReverseTimingAndColors() {
+        openPackagedVideo("gif_source_timing.gif", "image/gif") { clip, output, digest ->
+            assertEquals(digest, NativeWorkFiles.digest(bytes(Uri.parse(clip.uri))))
+            val metadata = GifSourceMetadata.read(output.inputStream(), clip.uri)
+            assertEquals(18 to 12, metadata.width to metadata.height)
+            assertEquals(listOf(310, 130, 70), GifVideoMath.frameDelaysMs(metadata))
+            assertEquals(510L, metadata.durationMs)
+            assertEquals(2, metadata.loopCount)
+            val movie = requireNotNull(Movie.decodeStream(output.inputStream()))
+            val decoded = Bitmap.createBitmap(18, 12, Bitmap.Config.ARGB_8888)
+            try {
+                for ((time, x, color) in listOf(Triple(35, 12, Color.rgb(29, 163, 137)),
+                    Triple(360, 7, Color.rgb(181, 91, 39)), Triple(475, 2, Color.rgb(71, 103, 141)))) {
+                    decoded.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(time)
+                    movie.draw(Canvas(decoded), 0f, 0f)
+                    assertEquals("Independent decoded color at " + time, color, decoded.getPixel(x, 5))
+                }
+            } finally { decoded.recycle() }
+        }
+    }
+
+    private fun openPackagedVideo(
+        asset: String, mime: String, verify: (GifVideoClip, ByteArray, String) -> Unit
+    ) {
+        val owned = mutableListOf<Uri>()
+        val mounted = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        val name = "Packed video " + UUID.randomUUID().toString().take(8)
+        var managed = emptyList<Uri>()
+        try {
+            val original = instrument.context.assets.open(asset).use { it.readBytes() }
+            val originalDigest = NativeWorkFiles.digest(original)
+            val external = media(owned, asset, mime, original)
+            val source = VideoGifSource.document(context, external)
+            val clip = requireNotNull(source.video).copy(reverse = true,
+                fingerprint = GifVideoFingerprint(originalDigest, original.size.toLong()))
+            val authored = source.copy(video = clip)
+            val archive = media(owned, "saved-video.gzgifpack", EmbeddedGifFile.MIME)
+            val target = media(owned, "saved-from-package.gif", "image/gif")
+            val picker = Picker()
+            val document = mutableStateOf(authored)
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme {
+                            VideoGifScreen(document.value, { document.value = it }, {}, {},
+                                { error("An embedded video or GIF must stay in its video workspace") })
+                        }
+                    }
+                }
+            }
+            option("Save GIF project with originals…")
+            deliver(picker, 1, archive)
+            await("GIF package saved")
+            val exactArchive = bytes(archive)
+            assertTrue(exactArchive.isNotEmpty())
+            assertFalse(exactArchive.toString(Charsets.UTF_8).contains(external.toString()))
+            assertArrayEquals(original, bytes(external))
+            removeFixtureOriginal(owned, external)
+            rule.runOnIdle { document.value = GifDocument(); epoch.intValue++ }
+            option("Open GIF package…")
+            deliver(picker, 2, archive)
+            await("GIF package opened")
+            val adopted = rule.runOnIdle { document.value }
+            val restored = requireNotNull(adopted.video)
+            val restoredUri = Uri.parse(restored.uri)
+            managed = listOf(restoredUri)
+            assertEquals(context.packageName + ".nativework", restoredUri.authority)
+            assertEquals(authored.copy(video = clip.copy(uri = restored.uri)), adopted)
+            assertArrayEquals(original, bytes(restoredUri))
+            option("Save project")
+            rule.onNode(hasSetTextAction()).performTextInput(name)
+            tap("Save")
+            rule.waitUntil(25_000) { GifStore.loadNamed(context, name)?.content == adopted }
+            rule.runOnIdle { document.value = GifDocument(); epoch.intValue++ }
+            option("Open project…")
+            await(name)
+            tap(name)
+            rule.waitUntil(25_000) { document.value == adopted }
+            option("Export GIF…")
+            deliver(picker, 3, target)
+            await("GIF saved")
+            verify(restored, bytes(target), originalDigest)
+            assertArrayEquals(exactArchive, bytes(archive))
+            assertArrayEquals(original, bytes(restoredUri))
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
+            releaseManaged(managed)
             owned.forEach { resolver.delete(it, null, null) }
         }
     }

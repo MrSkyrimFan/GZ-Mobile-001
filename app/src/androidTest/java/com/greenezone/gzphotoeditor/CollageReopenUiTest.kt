@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -20,7 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -34,7 +35,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CollageReopenUiTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun duplicateUriSelectionSurvivesMovementAndUndo() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
@@ -243,6 +244,8 @@ class CollageReopenUiTest {
         val storage = object : ContextWrapper(target) { override fun getFilesDir(): File = folder }
         val resolver = target.contentResolver
         val sources = mutableListOf<Uri>()
+        val mounted = mutableStateOf(true)
+        var hasContent = false
         fun photo(index: Int, color: Int): CollagePhoto {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-reopen-$index.png")
@@ -267,15 +270,18 @@ class CollageReopenUiTest {
             assertTrue(CollageStore.save(storage, "Two tile portrait", saved))
             var restored: CollageDocument? = null
             rule.setContent {
-                val host = LocalContext.current
-                val context = remember(host) {
-                    object : ContextWrapper(host) { override fun getFilesDir(): File = folder }
-                }
-                var current by remember { mutableStateOf(CollageDocument()) }
-                CompositionLocalProvider(LocalContext provides context) {
-                    CollageWorkspaceScreen(current, { current = it; restored = it }, {})
+                if (mounted.value) {
+                    val host = LocalContext.current
+                    val context = remember(host) {
+                        object : ContextWrapper(host) { override fun getFilesDir(): File = folder }
+                    }
+                    var current by remember { mutableStateOf(CollageDocument()) }
+                    CompositionLocalProvider(LocalContext provides context) {
+                        CollageWorkspaceScreen(current, { current = it; restored = it }, {})
+                    }
                 }
             }
+            hasContent = true
             val options = rule.onNodeWithTag("workspace-options")
             options.assertIsDisplayed()
             val originalSlot = options.fetchSemanticsNode().boundsInRoot
@@ -296,6 +302,10 @@ class CollageReopenUiTest {
             export.performClick()
             rule.onNodeWithText("Export image").assertIsDisplayed()
         } finally {
+            if (hasContent) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
             sources.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
         }

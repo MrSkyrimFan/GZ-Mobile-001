@@ -490,7 +490,7 @@ class AndroidProLiquifyGestureTest {
         assertEquals(earlier.document, edited.session.history.undo.last().document)
         assertEquals(earlier.session.contentRevision + 1, edited.session.contentRevision)
 
-        val pixels = exportPng(work, owned, chooseFormat = true)
+        val pixels = exportPng(work, owned, chooseFormat = false)
         assertEquals(Color.BLUE, earlierPixels[32 * EDGE + 37])
         assertEquals(Color.RED, pixels[32 * EDGE + 37])
         assertEquals(Color.RED, earlierPixels[10 * EDGE + 37])

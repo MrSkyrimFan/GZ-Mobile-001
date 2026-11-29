@@ -1,9 +1,12 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,12 +29,17 @@ internal enum class ProAuthoredRepairKind(val title: String, val stroke: String)
     val usesSmallPatch: Boolean get() = this == FILL || this == BLEND
 }
 
+internal enum class ProCloneDonorMode(val label: String) {
+    FIXED("Fixed donor"), ALIGNED("Aligned donor")
+}
+
 internal data class ProCloneBrush(
     val radius: Float = .04f,
     val hardness: Float = 1f,
     val strength: Int = 255
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProAuthoredClonePanel(
     layerName: String,
@@ -45,7 +53,10 @@ internal fun ProAuthoredClonePanel(
     maximumRadius: Float = ProAuthoredClone.MAX_RADIUS,
     onBrush: (ProCloneBrush) -> Unit,
     onClearDonor: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    donorMode: ProCloneDonorMode = ProCloneDonorMode.FIXED,
+    alignmentSet: Boolean = false,
+    onDonorMode: (ProCloneDonorMode) -> Unit = {}
 ) {
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-authored-clone-panel")) {
         TextButton(onClick = onBack, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
@@ -64,7 +75,11 @@ internal fun ProAuthoredClonePanel(
             kind == ProAuthoredRepairKind.FILL -> "Tap or paint a small mark on an opaque part of the original photo. Nearby colors fill the mark."
             checkingDonor -> "Checking the original photo…"
             donorChosen -> when (kind) {
-                ProAuthoredRepairKind.CLONE -> "Drag on the photo to clone. Each stroke uses this donor."
+                ProAuthoredRepairKind.CLONE -> when {
+                    donorMode == ProCloneDonorMode.FIXED -> "Drag on the photo to clone. Each stroke uses this donor."
+                    alignmentSet -> "Drag to clone with the same distance and direction from the donor."
+                    else -> "Start a clone stroke to set the distance and direction from the donor."
+                }
                 ProAuthoredRepairKind.BLEND -> "Paint a small opaque area. The donor detail blends into the colors at the edge of your mark."
                 else -> "Drag on the photo to heal with this texture donor."
             }
@@ -81,6 +96,15 @@ internal fun ProAuthoredClonePanel(
         if (donorChosen) {
             TextButton(onClick = onClearDonor, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-clone-reset-donor")) { Text("Reset donor") }
+        }
+        if (kind == ProAuthoredRepairKind.CLONE) {
+            FlowRow {
+                for (mode in ProCloneDonorMode.entries) {
+                    FilterChip(selected = mode == donorMode, enabled = enabled && !capturing,
+                        onClick = { onDonorMode(mode) }, label = { Text(mode.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-donor-${mode.name.lowercase()}"))
+                }
+            }
         }
         CloneBrushSlider("Brush radius", "${(brush.radius * 1000).roundToInt() / 10f}%",
             brush.radius, ProAuthoredClone.MIN_RADIUS..maximumRadius, enabled) {

@@ -254,6 +254,49 @@ class RegularCatalogCodecTest {
         }
     }
 
+    @Test fun colorWirePreservesIndependentItemRatingFavoriteAndSavedRule() {
+        val fixture = handWire(version = 6, smart = true, favorite = true, favoritesRule = true,
+            itemColor = 4, ruleColor = 4)
+        val bytes = fixture.sealed()
+        val catalog = RegularCatalogCodec.read(bytes.inputStream()).catalog
+        val blue = RegularCatalog.ColorLabel.BLUE
+        val original = requireNotNull(catalog.item(id(20)))
+        val smart = requireNotNull(catalog.collection(id(60)))
+        assertEquals(RegularCatalog.Metadata("Fixture", 4, RegularCatalog.Flag.PICKED,
+            setOf("blue", "city"), favorite = true, colorLabel = blue), original.metadata)
+        assertEquals(RegularCatalog.SmartRule(4, RegularCatalog.Flag.PICKED, setOf("blue", "city"),
+            favoritesOnly = true, colorLabel = blue), smart.rule)
+        assertEquals(listOf(original), catalog.query(RegularCatalog.Query(collectionId = smart.id)))
+        assertEquals(emptyList<RegularCatalog.Item>(), catalog.query(RegularCatalog.Query(
+            collectionId = smart.id, colorLabel = RegularCatalog.ColorLabel.RED)))
+        assertArrayEquals(bytes, ByteArrayOutputStream().also { RegularCatalogCodec.write(catalog, it) }.toByteArray())
+
+        val withCopy = accept(catalog.virtualCopy(original.id, original.version, id(70), id(71), "Pier copy"))
+        val copy = requireNotNull(withCopy.item(id(70)))
+        assertEquals(blue, copy.metadata.colorLabel)
+        assertEquals(original.sourceAssetId, copy.sourceAssetId)
+        assertNotEquals(original.head.id, copy.head.id)
+        val changed = accept(withCopy.updateItem(copy.id, copy.version,
+            copy.metadata.copy(colorLabel = RegularCatalog.ColorLabel.RED)))
+        assertEquals(original, changed.item(original.id))
+        assertEquals(listOf(original), changed.query(RegularCatalog.Query(collectionId = smart.id)))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE),
+            changed.updateItem(copy.id, copy.version, copy.metadata))
+    }
+
+    @Test fun colorWireRejectsUnknownCodesAndRedundantNewVersion() {
+        val fixture = handWire(version = 6, smart = true, itemColor = 1, ruleColor = 5)
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(fixture.sealed { put(fixture.at("itemColor"), 6) }.inputStream())
+        }
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(fixture.sealed { put(fixture.at("ruleColor"), 255.toByte()) }.inputStream())
+        }
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(handWire(version = 6, favorite = true).sealed().inputStream())
+        }
+    }
+
     @Test fun hashAndExactEofRejectCorruptionTruncationAndExtraBodies() {
         val wire = handWire()
         val good = wire.sealed()
@@ -341,7 +384,8 @@ class RegularCatalogCodecTest {
     private fun handWire(
         name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
         version: Int = 2, copyParent: Long? = null, smart: Boolean = false,
-        favorite: Boolean = false, favoritesRule: Boolean = false
+        favorite: Boolean = false, favoritesRule: Boolean = false,
+        itemColor: Int = 0, ruleColor: Int = 0
     ): HandWire {
         val buffer = ByteArrayOutputStream()
         val data = DataOutputStream(buffer)
@@ -389,9 +433,13 @@ class RegularCatalogCodecTest {
         data.writeByte(4)
         mark("flag")
         data.writeByte(1)
-        if (version == 5) {
+        if (version >= 5) {
             mark("favorite")
             data.writeByte(if (favorite) 1 else 0)
+        }
+        if (version == 6) {
+            mark("itemColor")
+            data.writeByte(itemColor)
         }
         data.writeInt(2)
         string("blue")
@@ -427,9 +475,13 @@ class RegularCatalogCodecTest {
             data.writeByte(4)
             mark("smartFlag")
             data.writeByte(2)
-            if (version == 5) {
+            if (version >= 5) {
                 mark("smartFavorite")
                 data.writeByte(if (favoritesRule) 1 else 0)
+            }
+            if (version == 6) {
+                mark("ruleColor")
+                data.writeByte(ruleColor)
             }
             mark("smartTagCount")
             data.writeInt(2)
@@ -439,7 +491,7 @@ class RegularCatalogCodecTest {
             string("city")
         }
 
-        if (version == 5) data.writeInt(0) // no stacks
+        if (version >= 5) data.writeInt(0) // no stacks
         data.writeInt(if (smart) 6 else 5)
         mark("allocatedFirst")
         for (number in listOf(10L, 20L, 30L, 40L, 50L)) uuid(number)

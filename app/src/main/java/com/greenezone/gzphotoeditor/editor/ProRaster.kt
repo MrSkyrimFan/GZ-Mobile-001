@@ -830,7 +830,7 @@ object ProRaster {
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview)
         val source = try {
             val nativeSize = subject?.mask?.sampleSize
-                ?: layer.localTone?.takeIf { it.hasSharpen }?.source?.size
+                ?: layer.localTone?.takeIf { it.hasSpatialStroke }?.source?.size
                 ?: comparisonSize
             if (nativeSize == null) loader(layer, edge, minOf(pixels, previewSourceLimit ?: pixels))
             else loader(layer, nativeSize.edge, nativeSize.pixelCount)

@@ -101,7 +101,7 @@ class AndroidRegularHdrMotionRouteTest {
                         assertEquals(RegularHdrMerge.MotionProtection.STRONG, actual.recipe.motionProtection)
                         assertSamples(actual, .40f)
                         enterBracket(editor, selection)
-                        compose.onNodeWithText("Cancel", substring = false).performScrollTo()
+                        compose.onNodeWithTag("regular-hdr-merge-cancel")
                             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                         val afterCancel = editor.awaitRegular { it.ownerId == reopened.ownerId && it.uri == reopened.uri }
                         assertEquals(reopened, afterCancel)
