@@ -56,13 +56,16 @@ internal object ProAuthoredCloneCodec {
         val donorPixels: Int,
         val operationIds: Set<String>,
         val target: ProCloneTarget,
-        val hasHarmonicFill: Boolean
+        val hasHarmonicFill: Boolean,
+        val hasSeamlessBlend: Boolean
     ) {
         fun decode(): ProAuthoredClone = decodeBlock()
     }
 
     /** Reserve all metadata, points and aggregate donor bytes before decoding any patch. */
-    fun prepare(json: JSONObject, allowHarmonicFill: Boolean = false): Prepared {
+    fun prepare(
+        json: JSONObject, allowHarmonicFill: Boolean = false, allowSeamlessBlend: Boolean = false
+    ): Prepared {
         require(json.keys().asSequence().toSet() == recordFields)
         require(int(json.get("version"), VERSION..VERSION) == VERSION)
         val sourceObject = json.getJSONObject("source")
@@ -84,9 +87,18 @@ internal object ProAuthoredCloneCodec {
             val op = strokes.getJSONObject(index)
             val keys = op.keys().asSequence().toSet()
             val kind = if (op.has(OPERATION_KIND)) {
-                require(allowHarmonicFill && keys == strokeFields + OPERATION_KIND &&
-                    op.get(OPERATION_KIND) == ProCloneOperationKind.HARMONIC_FILL.name)
-                ProCloneOperationKind.HARMONIC_FILL
+                require(keys == strokeFields + OPERATION_KIND)
+                when (op.get(OPERATION_KIND)) {
+                    ProCloneOperationKind.HARMONIC_FILL.name -> {
+                        require(allowHarmonicFill)
+                        ProCloneOperationKind.HARMONIC_FILL
+                    }
+                    ProCloneOperationKind.SEAMLESS_BLEND.name -> {
+                        require(allowSeamlessBlend)
+                        ProCloneOperationKind.SEAMLESS_BLEND
+                    }
+                    else -> throw IllegalArgumentException("Unknown authored repair kind")
+                }
             } else {
                 require(keys == strokeFields)
                 ProCloneOperationKind.DONOR
@@ -108,6 +120,8 @@ internal object ProAuthoredCloneCodec {
             require(footprint.pixelCount <= ProAuthoredClone.MAX_PATCH_PIXELS)
             require(kind != ProCloneOperationKind.HARMONIC_FILL ||
                 (stroke.offsetX == 0.0 && stroke.offsetY == 0.0 && ProHarmonicFill.supported(footprint)))
+            require(kind != ProCloneOperationKind.SEAMLESS_BLEND ||
+                ProSeamlessBlend.targetRegion(stroke, target, footprint) != null)
             pixels += footprint.pixelCount
             require(pixels <= ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS)
             val encoded = op.get("argb") as String
@@ -129,7 +143,8 @@ internal object ProAuthoredCloneCodec {
                     ProCloneOperation(op.id, op.stroke, patch, op.kind)
                 }))
             }, donorPixels = pixels, operationIds = ids.toSet(), target = target,
-            hasHarmonicFill = pending.any { it.kind == ProCloneOperationKind.HARMONIC_FILL }
+            hasHarmonicFill = pending.any { it.kind == ProCloneOperationKind.HARMONIC_FILL },
+            hasSeamlessBlend = pending.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND }
         )
     }
 

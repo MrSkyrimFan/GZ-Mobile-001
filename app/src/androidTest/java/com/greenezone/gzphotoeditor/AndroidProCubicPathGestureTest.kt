@@ -332,7 +332,9 @@ class AndroidProCubicPathGestureTest {
         tag("pro-rectangle-boolean-apply")
         rule.waitUntil(15_000) { work.document.value.layers.size == 2 && work.document.value.layers.last().cubicPath != null }
         val authored = snapshot(work)
-        assertCheckpoint(original, authored)
+        // Removing a layer advances the ordered source-list generation even when both URIs are empty.
+        assertCheckpoint(original, authored, sourceRevisionDelta = 1L)
+        assertTrue(authored.document.layers.all { it.uri.isEmpty() })
         assertEquals(listOf(id(1), id(2)), authored.document.layerTree?.paintOrder)
         assertEquals(bystander, authored.document.layers.first())
         val result = authored.document.layers.last()
@@ -422,11 +424,11 @@ class AndroidProCubicPathGestureTest {
 
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
-    private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
+    private fun assertCheckpoint(before: Snapshot, after: Snapshot, sourceRevisionDelta: Long = 0L) {
         assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
         assertEquals(before.document, after.session.history.undo.last().document)
         assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
-        assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+        assertEquals(before.session.sourceRevision + sourceRevisionDelta, after.session.sourceRevision)
         assertTrue(after.session.history.redo.isEmpty())
     }
 

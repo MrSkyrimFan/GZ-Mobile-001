@@ -1155,7 +1155,8 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val image = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
-        val brush = if (kind == ProAuthoredRepairKind.FILL) {
+        if (kind == ProAuthoredRepairKind.BLEND && !ProSeamlessBlend.supports(layer)) return
+        val brush = if (kind.usesSmallPatch) {
             cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(ProHarmonicFill.maxBrushRadius(target.size)))
         } else cloneBrush
         cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, brush, width, height,
@@ -1184,9 +1185,22 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val brush = draft.brush
-        val selection = ProMaskStroke(draft.points, brush.radius, 255, brush.hardness)
-        val stroke = draft.donor?.let { ProCloneStroke(it.position.point, selection, brush.strength) }
         val target = draft.target
+        val blend = draft.kind == ProAuthoredRepairKind.BLEND
+        val points = if (blend) {
+            listOf(ProSeamlessBlend.nativeCenter(draft.points.first(), target.size)) + draft.points.drop(1)
+        } else draft.points
+        val selection = ProMaskStroke(points, brush.radius, 255, brush.hardness)
+        val stroke = draft.donor?.let {
+            val donor = if (blend) ProSeamlessBlend.nativeCenter(it.position.point, target.size) else it.position.point
+            ProCloneStroke(donor, selection, brush.strength)
+        }
+        if (blend && (stroke == null || stroke.donorRegionFor(target)?.let {
+                ProSeamlessBlend.targetRegion(stroke, target, it)
+            } == null)) {
+            notice = "Choose a different donor and use a small stroke away from the photo edge."
+            return
+        }
         val id = java.util.UUID.randomUUID().toString()
         val prior = if (draft.kind == ProAuthoredRepairKind.HEAL) owner.layer.authoredHeal else owner.layer.authoredClone
         val old = prior?.recipe ?: ProCloneRecipe()
@@ -1210,6 +1224,7 @@ internal fun ProWorkspaceScreenContent(
         val target = draft.target
         val heal = draft.kind == ProAuthoredRepairKind.HEAL
         val harmonic = draft.kind == ProAuthoredRepairKind.FILL
+        val seamless = draft.kind == ProAuthoredRepairKind.BLEND
         val prior = if (heal) layer.authoredHeal else layer.authoredClone
         try {
             val record = withContext(Dispatchers.IO) {
@@ -1240,11 +1255,29 @@ internal fun ProWorkspaceScreenContent(
                         throw ProMatchedPatch.NoMatch()
                     }
                     val patch = requireNotNull(when {
+                        seamless -> {
+                            check(ProSeamlessBlend.supports(layer))
+                            fun sampler(record: ProAuthoredClone?) = record?.let {
+                                check(it.belongsTo(layer) && it.source == opened.source)
+                                requireNotNull(it.recipe.samplerFor(target, target.size) { job.ensureActive() })
+                            }
+                            val earlierHeal = sampler(layer.authoredHeal)
+                            val earlierRepairs = sampler(prior)
+                            ProSeamlessBlend.capture(target, owner.revision, stroke, { job.ensureActive() }, read) { region, pixels ->
+                                read(region, pixels)
+                                earlierHeal?.fill(region, pixels, pixels) { job.ensureActive() }
+                                earlierRepairs?.fill(region, pixels, pixels) { job.ensureActive() }
+                            }
+                        }
                         harmonic -> ProHarmonicFill.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                         heal -> ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                         else -> ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                     })
-                    val kind = if (harmonic) ProCloneOperationKind.HARMONIC_FILL else ProCloneOperationKind.DONOR
+                    val kind = when {
+                        seamless -> ProCloneOperationKind.SEAMLESS_BLEND
+                        harmonic -> ProCloneOperationKind.HARMONIC_FILL
+                        else -> ProCloneOperationKind.DONOR
+                    }
                     ProAuthoredClone(opened.source, ProCloneRecipe(previous.operations +
                         ProCloneOperation(capture.id, stroke, patch, kind)))
                 } finally {
@@ -1262,11 +1295,14 @@ internal fun ProWorkspaceScreenContent(
                     ProAuthoredRepairKind.FILL -> "Filled from nearby edges."
                     ProAuthoredRepairKind.HEAL -> "Heal stroke applied."
                     ProAuthoredRepairKind.CLONE -> "Clone stroke applied."
+                    ProAuthoredRepairKind.BLEND -> "Seamless blend applied."
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (declined: ProHarmonicFill.Declined) {
+            if (cloneCapture === capture) notice = declined.message.orEmpty()
+        } catch (declined: ProSeamlessBlend.Declined) {
             if (cloneCapture === capture) notice = declined.message.orEmpty()
         } catch (_: ProMatchedPatch.NoMatch) {
             if (cloneCapture === capture) notice = "No nearby patch fits this area. Try a smaller mark or set a donor with Clone."
@@ -6719,14 +6755,17 @@ internal fun ProWorkspaceScreenContent(
                                 } else if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                     val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
                                         else active.authoredClone
-                                    val maximumRadius = if (repairKind == ProAuthoredRepairKind.FILL) {
+                                    val maximumRadius = if (repairKind.usesSmallPatch) {
                                         ProHarmonicFill.maxBrushRadius(requireNotNull(active.sourceSize))
                                     } else ProAuthoredClone.MAX_RADIUS
                                     ProAuthoredClonePanel(
                                         layerName = active.name,
                                         strokeCount = record?.recipe?.operations?.count {
-                                            (it.kind == ProCloneOperationKind.HARMONIC_FILL) ==
-                                                (repairKind == ProAuthoredRepairKind.FILL)
+                                            it.kind == when (repairKind) {
+                                                ProAuthoredRepairKind.FILL -> ProCloneOperationKind.HARMONIC_FILL
+                                                ProAuthoredRepairKind.BLEND -> ProCloneOperationKind.SEAMLESS_BLEND
+                                                else -> ProCloneOperationKind.DONOR
+                                            }
                                         } ?: 0,
                                         brush = cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(maximumRadius)),
                                         donorChosen = currentCloneDonor(active) != null,
@@ -6753,7 +6792,9 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     if (ProAuthoredClone.basisFor(active) != null) {
                                         FlowRow(Modifier.fillMaxWidth()) {
-                                            ProAuthoredRepairKind.entries.forEach { kind ->
+                                            ProAuthoredRepairKind.entries.filter {
+                                                it != ProAuthoredRepairKind.BLEND || ProSeamlessBlend.supports(active)
+                                            }.forEach { kind ->
                                                 TextButton(
                                                     enabled = available && canEditLayer(selected) &&
                                                         active.visible && active.opacity > 0f,
@@ -6771,6 +6812,7 @@ internal fun ProWorkspaceScreenContent(
                                                             ProAuthoredRepairKind.HEAL -> "pro-sampled-heal"
                                                             ProAuthoredRepairKind.PATCH -> "pro-matched-patch"
                                                             ProAuthoredRepairKind.FILL -> "pro-fill-from-edges"
+                                                            ProAuthoredRepairKind.BLEND -> "pro-seamless-blend"
                                                         }
                                                     )
                                                 ) { Text(kind.title) }

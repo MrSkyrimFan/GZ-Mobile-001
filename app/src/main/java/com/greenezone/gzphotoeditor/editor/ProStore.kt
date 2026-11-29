@@ -60,6 +60,7 @@ object ProStore {
     private const val CUBIC_GRADIENT_VERSION = 41
     private const val LIQUIFY_PULL_VERSION = 42
     private const val SUBJECT_MATTE_REFINEMENT_VERSION = 43
+    private const val SEAMLESS_BLEND_VERSION = 44
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -390,7 +391,8 @@ object ProStore {
                 if (!layer.has(field)) continue
                 require(version >= firstVersion && layer.get("kind") == ProLayerKind.IMAGE.name)
                 val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(field),
-                    allowHarmonicFill = field == ProAuthoredCloneCodec.FIELD && version >= HARMONIC_FILL_VERSION)
+                    allowHarmonicFill = field == ProAuthoredCloneCodec.FIELD && version >= HARMONIC_FILL_VERSION,
+                    allowSeamlessBlend = field == ProAuthoredCloneCodec.FIELD && version >= SEAMLESS_BLEND_VERSION)
                 require(record.target.layerId == layer.get(LAYER_ID) &&
                     record.target.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                     record.target.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -404,6 +406,7 @@ object ProStore {
             if (version == firstVersion) require(records.keys.any { it.second == field })
         }
         if (version == HARMONIC_FILL_VERSION) require(records.values.any { it.hasHarmonicFill })
+        if (version == SEAMLESS_BLEND_VERSION) require(records.values.any { it.hasSeamlessBlend })
         return records
     }
 
@@ -684,6 +687,9 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.authoredClone?.recipe?.operations?.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND } == true
+                } -> SEAMLESS_BLEND_VERSION
                 document.layers.any { it.paintedMask?.subject?.refinement != null } -> SUBJECT_MATTE_REFINEMENT_VERSION
                 document.layers.any { it.liquify?.usesPull == true } -> LIQUIFY_PULL_VERSION
                 document.layers.any { it.hasCubicGradient() } -> CUBIC_GRADIENT_VERSION
@@ -822,7 +828,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SUBJECT_MATTE_REFINEMENT_VERSION) return null
+            if (version !in 1..SEAMLESS_BLEND_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1374,7 +1380,9 @@ object ProStore {
     }
 
     private fun JSONObject.usesAuthoredRepairWire(): Boolean {
-        if (optInt("version", -1) in setOf(AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION, HARMONIC_FILL_VERSION)) return true
+        if (optInt("version", -1) in setOf(
+                AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION, HARMONIC_FILL_VERSION, SEAMLESS_BLEND_VERSION
+            )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)
