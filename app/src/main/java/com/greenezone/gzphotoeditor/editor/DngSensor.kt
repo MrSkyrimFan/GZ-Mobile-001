@@ -13,7 +13,8 @@ import java.util.TreeMap
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
  * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
  * and signed horizontal and vertical black-level corrections. Supported stage-two gain maps
- * take effect in ActiveArea coordinates before demosaic.
+ * take effect in ActiveArea coordinates before demosaic. DNG row/column interleave fields
+ * map the full stored raster to logical sensor positions before any of these operations.
  *
  * This product includes DNG technology under license by Adobe.
  */
@@ -31,6 +32,10 @@ internal object DngSensor {
     private const val MAX_LINEARIZATION_ENTRIES = 65_536
     private const val BLACK_LEVEL_DELTA_H = 50_715
     private const val BLACK_LEVEL_DELTA_V = 50_716
+    private const val ROW_INTERLEAVE_FACTOR = 50_975
+    private const val COLUMN_INTERLEAVE_FACTOR = 52_547
+    private const val MIN_ROW_INTERLEAVE_BACKWARD = 0x01020000
+    private const val MIN_COLUMN_INTERLEAVE_BACKWARD = 0x01070100
     private const val OPCODE_LIST_2 = 51_009
     private const val DEFAULT_CROP_ORIGIN = 50_719
     private const val DEFAULT_CROP_SIZE = 50_720
@@ -233,7 +238,11 @@ internal object DngSensor {
                 valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
                     "DNG black-level deltas belong in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_2), "DNG OpcodeList2 belongs in the raw IFD.")
-                val geometry = readGeometry(raw, version)
+                valid(raw === ifd0 || (
+                    ifd0.integer(ROW_INTERLEAVE_FACTOR, shortOrLong, default = 1) == 1L &&
+                    ifd0.integer(COLUMN_INTERLEAVE_FACTOR, shortOrLong, default = 1) == 1L
+                ), "DNG interleaved sensor fields belong in the raw IFD.")
+                val geometry = readGeometry(raw, version, backward)
                 val gainMaps = if (raw.has(OPCODE_LIST_2)) {
                     val data = raw.undefined(OPCODE_LIST_2, DngGainMap.MAX_LIST_BYTES)
                     DngGainMap.read(data, version, geometry.active.width, geometry.active.height, checkActive)
@@ -283,7 +292,8 @@ internal object DngSensor {
 
     private data class Geometry(
         val width: Int, val height: Int, val active: ActiveArea, val crop: DefaultCrop,
-        val compression: Long, val bitsPerSample: Int
+        val compression: Long, val bitsPerSample: Int,
+        val rowInterleave: Int, val columnInterleave: Int
     )
     private data class Calibration(
         val neutral: DoubleArray?, val whiteXy: DoubleArray?, val matrix: DoubleArray, val illuminant: Int
@@ -346,7 +356,7 @@ internal object DngSensor {
         }
     }
 
-    private fun readGeometry(raw: Directory, version: Int): Geometry {
+    private fun readGeometry(raw: Directory, version: Int, backward: Int): Geometry {
         supported(raw.integer(254, LONG, default = 0) == 0L &&
             raw.integer(262, SHORT) == CFA.toLong() &&
             raw.integer(277, SHORT, default = 1) == 1L &&
@@ -368,16 +378,22 @@ internal object DngSensor {
         }
         supported(raw.integer(274, SHORT, default = 1) == 1L &&
             raw.integer(266, SHORT, default = 1) == 1L &&
-            raw.integer(317, SHORT, default = 1) == 1L &&
-            raw.integer(50_975, shortOrLong, default = 1) == 1L &&
-            raw.integer(52_547, shortOrLong, default = 1) == 1L,
+            raw.integer(317, SHORT, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
         val deferred = intArrayOf(338, 50_974, 51_008, 51_022, 51_125)
-        supported(deferred.none(raw::has), "DNG interleaving and opcodes are unsupported.")
+        supported(deferred.none(raw::has), "DNG extra samples, subtile blocks and these opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
         supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
             width * height <= MAX_PIXELS, "DNG dimensions exceed the supported sensor range.")
+        val rowInterleave = raw.integer(ROW_INTERLEAVE_FACTOR, shortOrLong, default = 1)
+        val columnInterleave = raw.integer(COLUMN_INTERLEAVE_FACTOR, shortOrLong, default = 1)
+        valid(rowInterleave in 1..height && columnInterleave in 1..width,
+            "A DNG interleave factor must fit its sensor dimension.")
+        supported(rowInterleave == 1L || backward >= MIN_ROW_INTERLEAVE_BACKWARD,
+            "DNG row interleaving requires backward version 1.2.0.0 or later.")
+        supported(columnInterleave == 1L || backward >= MIN_COLUMN_INTERLEAVE_BACKWARD,
+            "DNG column interleaving requires backward version 1.7.1.0.")
 
         val bounds = if (raw.has(50_829)) raw.integers(50_829, 4, shortOrLong)
             else longArrayOf(0, 0, height, width)
@@ -388,7 +404,8 @@ internal object DngSensor {
         supported(!raw.has(50_718) || raw.numbers(50_718, 2, intArrayOf(RATIONAL)).all { it == 1.0 },
             "Non-square DNG default scaling is unsupported.")
         val crop = readDefaultCrop(raw, active)
-        return Geometry(width.toInt(), height.toInt(), active, crop, compression, bitsPerSample.toInt())
+        return Geometry(width.toInt(), height.toInt(), active, crop, compression, bitsPerSample.toInt(),
+            rowInterleave.toInt(), columnInterleave.toInt())
     }
 
     private fun readDefaultCrop(raw: Directory, active: ActiveArea): DefaultCrop {
@@ -542,11 +559,29 @@ internal object DngSensor {
         checkActive: () -> Unit
     ): SensorSamples {
         val tiled = raw.has(322) || raw.has(323) || raw.has(324) || raw.has(325)
-        return if (tiled) {
+        val physical = if (tiled) {
             valid(!raw.has(273) && !raw.has(278) && !raw.has(279), "DNG mixes tile and strip tags.")
             readTiles(tiff, raw, geometry, checkActive)
         } else {
             readStrips(tiff, raw, geometry, checkActive)
+        }
+        val xOrder = interleaveOrder(geometry.width, geometry.columnInterleave, checkActive)
+        val yOrder = interleaveOrder(geometry.height, geometry.rowInterleave, checkActive)
+        if (xOrder == null && yOrder == null) return physical
+        // Storage groups full sensor coordinates by field, independently of strip/tile boundaries.
+        // The Frame still sees logical coordinates for CFA, black levels, GainMap and crop.
+        return SensorSamples { x, y -> physical.read(xOrder?.get(x) ?: x, yOrder?.get(y) ?: y) }
+    }
+
+    private fun interleaveOrder(length: Int, fields: Int, checkActive: () -> Unit): IntArray? {
+        if (fields == 1 || fields == length) return null
+        val quotient = length / fields
+        val remainder = length % fields
+        return IntArray(length) { logical ->
+            if (logical % 64 == 0) checkActive()
+            val field = logical % fields
+            // Earlier fields own one additional sample when the dimension is uneven.
+            field * quotient + minOf(field, remainder) + logical / fields
         }
     }
 
