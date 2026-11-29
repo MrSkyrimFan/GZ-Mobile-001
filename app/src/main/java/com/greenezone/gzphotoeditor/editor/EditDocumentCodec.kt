@@ -280,29 +280,32 @@ object EditDocumentCodec {
 
     private fun decodeInkPoints(value: String, range: IntRange): List<BrushPoint> {
         val points = ArrayList<BrushPoint>()
+        var lastSeparator = range.last
+        while (lastSeparator >= range.first && value[lastSeparator] != ';') lastSeparator--
         var start = range.first
         var tokens = 0
         while (start <= range.last && tokens < MAX_INK_POINTS) {
-            var end = start
-            var comma = -1
-            var malformed = false
-            while (end <= range.last && value[end] != ';') {
-                if (value[end] == ',') {
-                    if (comma != -1) malformed = true else comma = end
-                }
-                end++
-            }
-            if (!malformed && comma > start && comma < end - 1) {
-                val x = inkCoordinate(value, start, comma)
-                val y = inkCoordinate(value, comma + 1, end)
-                if (x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f) {
-                    points.add(BrushPoint(x, y))
-                }
-            }
+            // Only search with indexOf when a separator is known to be inside this field.
+            val end = if (start <= lastSeparator) value.indexOf(';', start) else range.last + 1
+            decodeInkPoint(value, start, end)?.let { points.add(it) }
             start = end + 1
             tokens++
         }
         return points
+    }
+
+    private fun decodeInkPoint(value: String, start: Int, end: Int): BrushPoint? {
+        var comma = -1
+        for (index in start until end) {
+            if (value[index] == ',') {
+                if (comma != -1) return null
+                comma = index
+            }
+        }
+        if (comma <= start || comma == end - 1) return null
+        val x = inkCoordinate(value, start, comma)
+        val y = inkCoordinate(value, comma + 1, end)
+        return if (x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f) BrushPoint(x, y) else null
     }
 
     private fun inkCoordinate(value: String, start: Int, end: Int): Float {
