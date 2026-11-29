@@ -18,7 +18,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -143,7 +147,7 @@ class AndroidRegularPanoramaRouteTest {
                     compose.onAllNodesWithTag("regular-panorama-move-up-1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithTag("regular-panorama-move-up-1").performScrollTo().performClick()
-                compose.onNodeWithTag("regular-panorama-stitch-submit").performScrollTo().performClick()
+                compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().performClick()
                 val state = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
                 opened[0] = state
                 owned += state.uri
@@ -295,16 +299,27 @@ class AndroidRegularPanoramaRouteTest {
             }
         }
         fun touch(tag: String) {
-            compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
                 .performTouchInput { click(center) }
         }
         fun feather(value: String) {
-            compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo().performTextReplacement(value)
+            val field = compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo()
+            field.performTextReplacement(value)
+            field.assertTextContains(value)
         }
         fun preview() {
             touch("regular-panorama-seam-preview-action")
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithTag("regular-panorama-seam-preview").fetchSemanticsNodes().isNotEmpty()
+            try {
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("regular-panorama-seam-preview").fetchSemanticsNodes().isNotEmpty()
+                }
+            } catch (failure: ComposeTimeoutException) {
+                val feedback = compose.onAllNodesWithTag("regular-panorama-status").fetchSemanticsNodes()
+                    .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                val field = compose.onNodeWithTag("regular-panorama-seam-feather").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.EditableText)?.text
+                throw AssertionError("Panorama preview did not settle: feather=" + field +
+                    ", status=" + feedback + ", private outputs=" + (stages() - otherStages).size, failure)
             }
             compose.onNodeWithTag("regular-panorama-seam-preview").performScrollTo().assertIsDisplayed()
         }
@@ -337,9 +352,8 @@ class AndroidRegularPanoramaRouteTest {
                 waitText("Panorama · Planar stitch")
                 choose()
                 feather("49")
-                compose.onNodeWithTag("regular-panorama-seam-preview-action").performScrollTo()
-                    .assertIsNotEnabled()
-                compose.onNodeWithTag("regular-panorama-stitch-submit").performScrollTo().assertIsNotEnabled()
+                compose.onNodeWithTag("regular-panorama-seam-preview-action").assertIsDisplayed().assertIsNotEnabled()
+                compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().assertIsNotEnabled()
                 assertEquals(retained, stages())
                 feather("0")
                 preview()
@@ -354,14 +368,14 @@ class AndroidRegularPanoramaRouteTest {
                 touch("regular-panorama-stitch-submit")
                 val changedShot = "A previewed shot changed or became unavailable. Build a new preview."
                 waitText(changedShot)
-                compose.onNodeWithText(changedShot).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText(changedShot).assertIsDisplayed()
                 assertEquals(retained, stages())
                 assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
                 replace(second, secondBytes)
 
                 preview()
                 assertEquals(1, (stages() - retained).size)
-                compose.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+                compose.onNodeWithText("Cancel").assertIsDisplayed().performTouchInput { click(center) }
                 waitText("Panorama · Planar stitch")
                 assertEquals(retained, stages())
                 assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })

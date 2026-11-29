@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -244,6 +246,7 @@ internal fun RegularPanoramaStitchPanel(
     onPrepared: (PreparedPanorama) -> Boolean
 ) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var selectedPhotos by remember { mutableStateOf(emptyList<ChosenPanoramaShot>()) }
     var direction by remember { mutableStateOf(RegularPanoramaSource.Direction.HORIZONTAL) }
@@ -326,6 +329,7 @@ internal fun RegularPanoramaStitchPanel(
     fun stitch(previewOnly: Boolean) {
         if (working || pickPending || selectedPhotos.size < 2) return
         val request = currentRequest() ?: return
+        focus.clearFocus()
         val existing = preview?.takeIf { !previewOnly && it.request == request }?.preparation
         if (existing == null) clearPreview() else preview = null
         working = true
@@ -371,81 +375,93 @@ internal fun RegularPanoramaStitchPanel(
 
     BackHandler(onBack = ::cancel)
     Surface(modifier.fillMaxSize().testTag("regular-panorama-stitch-panel")) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Stitch panorama", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = ::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
             }
-            Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG shots with consistent exposure and white balance.")
-            Text("Order adjacent shots along one row or column. Use this planar stitch for scenes that match by translation.")
-            Text("The stitched image supports up to a 1,400-pixel edge and 1.2 megapixels.")
-            TextButton(enabled = !working && !pickPending, onClick = {
-                pickPending = true
-                pick.launch(arrayOf("image/png"))
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose panorama shots…") }
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG shots with consistent exposure and white balance.")
+                Text("Order adjacent shots along one row or column. Use this planar stitch for scenes that match by translation.")
+                Text("The stitched image supports up to a 1,400-pixel edge and 1.2 megapixels.")
+                TextButton(enabled = !working && !pickPending, onClick = {
+                    pickPending = true
+                    pick.launch(arrayOf("image/png"))
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose panorama shots…") }
 
-            RegularPanoramaSource.Direction.entries.forEach { choice ->
-                val horizontal = choice == RegularPanoramaSource.Direction.HORIZONTAL
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                    selected = direction == choice, enabled = !working, role = Role.RadioButton,
-                    onClick = {
-                        if (!working && direction != choice) {
+                RegularPanoramaSource.Direction.entries.forEach { choice ->
+                    val horizontal = choice == RegularPanoramaSource.Direction.HORIZONTAL
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                        selected = direction == choice, enabled = !working, role = Role.RadioButton,
+                        onClick = {
+                            if (!working && direction != choice) {
+                                clearPreview()
+                                direction = choice
+                            }
+                        }
+                    ), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = direction == choice, onClick = null, enabled = !working)
+                        Text(if (horizontal) "Horizontal · left to right" else "Vertical · top to bottom")
+                    }
+                }
+                OutlinedTextField(
+                    value = overlapText,
+                    onValueChange = { value ->
+                        if (!working && value != overlapText && value.length <= 2 && value.all { it in '0'..'9' }) {
                             clearPreview()
-                            direction = choice
+                            overlapText = value
+                        }
+                    },
+                    enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Approximate overlap (%)") },
+                    supportingText = { Text("20–65% shared area between neighboring shots") }
+                )
+                OutlinedTextField(
+                    value = featherText,
+                    onValueChange = { value ->
+                        if (!working && value != featherText && value.length <= 2 && value.all { it in '0'..'9' }) {
+                            clearPreview()
+                            featherText = value
+                        }
+                    },
+                    enabled = !working, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-panorama-seam-feather"),
+                    label = { Text("Seam feather (pixels)") },
+                    supportingText = { Text("0–48 image pixels. 0 blends overlap with equal weights.") }
+                )
+                fun moveShot(from: Int, to: Int) {
+                    if (!working && to in selectedPhotos.indices) {
+                        clearPreview()
+                        selectedPhotos = selectedPhotos.toMutableList().also { entries -> entries.add(to, entries.removeAt(from)) }
+                    }
+                }
+                selectedPhotos.forEachIndexed { index, photo ->
+                    Column(Modifier.fillMaxWidth().testTag("regular-panorama-shot-" + index)) {
+                        Text((index + 1).toString() + ". " + photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = { moveShot(index, index - 1) },
+                                enabled = !working && index > 0,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-up-" + index)
+                            ) { Text("Move earlier") }
+                            TextButton(
+                                onClick = { moveShot(index, index + 1) },
+                                enabled = !working && index < selectedPhotos.lastIndex,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-down-" + index)
+                            ) { Text("Move later") }
                         }
                     }
-                ), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = direction == choice, onClick = null, enabled = !working)
-                    Text(if (horizontal) "Horizontal · left to right" else "Vertical · top to bottom")
                 }
-            }
-            OutlinedTextField(
-                value = overlapText,
-                onValueChange = { value ->
-                    if (!working && value != overlapText && value.length <= 2 && value.all { it in '0'..'9' }) {
-                        clearPreview()
-                        overlapText = value
-                    }
-                },
-                enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                label = { Text("Approximate overlap (%)") },
-                supportingText = { Text("20–65% shared area between neighboring shots") }
-            )
-            OutlinedTextField(
-                value = featherText,
-                onValueChange = { value ->
-                    if (!working && value != featherText && value.length <= 2 && value.all { it in '0'..'9' }) {
-                        clearPreview()
-                        featherText = value
-                    }
-                },
-                enabled = !working, singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("regular-panorama-seam-feather"),
-                label = { Text("Seam feather (pixels)") },
-                supportingText = { Text("0–48 image pixels. 0 blends overlap with equal weights.") }
-            )
-            fun moveShot(from: Int, to: Int) {
-                if (!working && to in selectedPhotos.indices) {
-                    clearPreview()
-                    selectedPhotos = selectedPhotos.toMutableList().also { entries -> entries.add(to, entries.removeAt(from)) }
-                }
-            }
-            selectedPhotos.forEachIndexed { index, photo ->
-                Column(Modifier.fillMaxWidth().testTag("regular-panorama-shot-" + index)) {
-                    Text((index + 1).toString() + ". " + photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = { moveShot(index, index - 1) },
-                            enabled = !working && index > 0,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-up-" + index)
-                        ) { Text("Move earlier") }
-                        TextButton(
-                            onClick = { moveShot(index, index + 1) },
-                            enabled = !working && index < selectedPhotos.lastIndex,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-down-" + index)
-                        ) { Text("Move later") }
-                    }
+
+                preview?.preparation?.preview?.let { image ->
+                    Image(
+                        bitmap = image,
+                        contentDescription = "Panorama seam preview",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).testTag("regular-panorama-seam-preview")
+                    )
                 }
             }
 
@@ -456,13 +472,6 @@ internal fun RegularPanoramaStitchPanel(
                 it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS
             }
             val ready = !working && !pickPending && selectedPhotos.size >= 2 && overlap != null && feather != null
-            preview?.preparation?.preview?.let { image ->
-                Image(
-                    bitmap = image,
-                    contentDescription = "Panorama seam preview",
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).testTag("regular-panorama-seam-preview")
-                )
-            }
             TextButton(
                 enabled = ready && preview == null,
                 onClick = { stitch(previewOnly = true) },
@@ -474,7 +483,8 @@ internal fun RegularPanoramaStitchPanel(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-stitch-submit")
             ) { Text(if (preview == null) "Stitch and open" else "Open previewed panorama") }
             status?.let {
-                Text(it, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+                Text(it, modifier = Modifier.fillMaxWidth().testTag("regular-panorama-status")
+                    .semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
     }
