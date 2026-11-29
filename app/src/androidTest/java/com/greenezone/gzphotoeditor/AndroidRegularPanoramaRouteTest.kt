@@ -719,8 +719,12 @@ class AndroidRegularPanoramaRouteTest {
                 assertArrayEquals(oldBytes, bytes(prior.uri))
                 val previousSource = RegularPanoramaSource.open(oldBytes.inputStream(), prior.precision)
                 val nextSource = RegularPanoramaSource.open(previewBytes.inputStream(), revised.precision)
-                assertEquals(previousSource.recipe.copy(feather = 0), nextSource.recipe)
+                assertEquals(previousSource.recipe.direction, nextSource.recipe.direction)
+                assertEquals(previousSource.recipe.overlapGuide, nextSource.recipe.overlapGuide)
+                assertEquals(previousSource.recipe.bounds, nextSource.recipe.bounds)
+                assertEquals(previousSource.recipe.inputs, nextSource.recipe.inputs)
                 assertEquals(16, previousSource.recipe.feather)
+                assertEquals(0, nextSource.recipe.feather)
                 val parked = catalog().drafts.single().ref
                 assertEquals(prior, runBlocking { (store.load(parked) as NativeWorkResult.Ok).value.state.regular })
                 assertEquals(prior.savedRef, ProjectStore.loadNamed(storage, originalName)?.project)
