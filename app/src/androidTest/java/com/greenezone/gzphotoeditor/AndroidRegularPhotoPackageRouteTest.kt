@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -72,6 +73,10 @@ class AndroidRegularPhotoPackageRouteTest {
                     val destination = receiving.png("developed", byteArrayOf(12, 25, 36, 49))
                     val name = "Portable DNG"
                     lateinit var mounted: NativeRegularState
+                    RegularPortablePhotoFile.open(receiving.storage, packageUri) {}.use { verified ->
+                        assertArrayEquals(original, receiving.read(verified.uri))
+                        assertEquals(captured.precision, verified.precision)
+                    }
                     receiving.withEditor(compose) { editor ->
                         editor.openOrdinary(prior)
                         val previous = editor.awaitRegular { it.uri == prior }
@@ -79,7 +84,7 @@ class AndroidRegularPhotoPackageRouteTest {
                         editor.waitText("This photo package could not be opened", substring = true)
                         assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
                         editor.openPhotoPackage(packageUri)
-                        editor.waitText("Photo package opened")
+                        awaitPackageOpened()
                         mounted = editor.awaitRegular {
                             it.precisionFormat == RegularPrecisionFormat.DNG && it.document == captured.document
                         }
@@ -153,7 +158,7 @@ class AndroidRegularPhotoPackageRouteTest {
                 RegularDngWorkspace(context).use { receiving ->
                     receiving.withEditor(compose) { editor ->
                         editor.openPhotoPackage(packageUri)
-                        editor.waitText("Photo package opened")
+                        awaitPackageOpened()
                         val restored = editor.awaitRegular { it.uri.authority == context.packageName + ".nativework" }
                         retained += restored.uri
                         assertNotEquals(sourceState.ownerId, restored.ownerId)
@@ -185,6 +190,19 @@ class AndroidRegularPhotoPackageRouteTest {
             .validateArtwork(context) {}
         val unknown = Uri.parse("content://" + context.packageName + ".nativework/unknown/original.photo")
         assertThrows(IllegalArgumentException::class.java) { NativeWorkFiles(context).derivativeSha(unknown) }
+    }
+
+    private fun awaitPackageOpened() {
+        compose.waitUntil(20_000L) {
+            for (reason in listOf("This photo package could not be opened", "Could not open photo",
+                "Current work was kept", "Could not open the work")) {
+                if (compose.onAllNodesWithText(reason, substring = true, useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()) {
+                    fail("The actual photo package UI reported: " + reason)
+                }
+            }
+            compose.onAllNodesWithText("Photo package opened", substring = false).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun raster(color: Int): ByteArray {

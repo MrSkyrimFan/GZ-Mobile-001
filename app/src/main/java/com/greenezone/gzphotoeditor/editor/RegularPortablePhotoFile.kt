@@ -161,7 +161,8 @@ internal object RegularPortablePhotoFile {
         if (bytes !in 1L..MAX_ORIGINAL_BYTES) throw IOException("The original exceeds the photo package byte budget.")
         val expected = input.readSha()
         val proof = recipe.precisionProof(expected, bytes)
-        val root = File(context.applicationContext.filesDir, FOLDER)
+        val app = context.applicationContext
+        val root = File(app.filesDir, FOLDER)
         val staging = reserve(root, bytes, checkActive)
         var final: File? = null
         try {
@@ -189,7 +190,7 @@ internal object RegularPortablePhotoFile {
             }.also { final = it }
             NativeWorkFiles.syncDirectory(root)
             val original = File(output, NAME)
-            val uri = FileProvider.getUriForFile(context, context.packageName + ".nativework", original)
+            val uri = FileProvider.getUriForFile(app, app.packageName + ".nativework", original)
             checkActive()
             return Imported(recipe, uri, proof, Fingerprint(expected, bytes), output).also { final = null }
         } finally {

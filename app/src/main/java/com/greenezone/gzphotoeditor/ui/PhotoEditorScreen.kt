@@ -1903,6 +1903,7 @@ fun PhotoEditorScreen(
     fun startPhotoPackage(action: RegularPhotoPackageAction) {
         if (busy || exporting || pendingDeparture != null || switchRequest != null ||
             photoPackageTransfer != null || cancelDraft()) return
+        notice = ""
         photoPackageTransfer = RegularPhotoPackageTransfer(WorkspaceOperationToken(photoOwnerId, contentRevision), action)
     }
 
