@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,9 +22,12 @@ import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 
 @Composable
-internal fun ProCanvasSizeDialog(size: ProPixelSize, onDismiss: () -> Unit, onApply: (ProPixelSize) -> Unit) {
+internal fun ProCanvasSizeDialog(
+    size: ProPixelSize, detail: String?, onDismiss: () -> Unit, onApply: (ProPixelSize) -> String?
+) {
     var width by remember(size) { mutableStateOf(size.width.toString()) }
     var height by remember(size) { mutableStateOf(size.height.toString()) }
+    var error by remember(size) { mutableStateOf<String?>(null) }
     val max = ProMath.MAX_EXPORT_EDGE
     val validWidth = width.toIntOrNull()?.takeIf { it in 1..max }
     val validHeight = height.toIntOrNull()?.takeIf { it in 1..max }
@@ -34,18 +38,32 @@ internal fun ProCanvasSizeDialog(size: ProPixelSize, onDismiss: () -> Unit, onAp
         title = { Text("Canvas size") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(width, { value -> if (value.length <= 4 && value.all { it in '0'..'9' }) width = value },
+                detail?.let { Text(it) }
+                OutlinedTextField(width, { value ->
+                    if (value.length <= 4 && value.all { it in '0'..'9' }) {
+                        width = value
+                        error = null
+                    }
+                },
                     singleLine = true, label = { Text("Width in pixels") }, keyboardOptions = keyboard,
                     isError = validWidth == null, modifier = Modifier.fillMaxWidth().testTag("pro-canvas-width"))
-                OutlinedTextField(height, { value -> if (value.length <= 4 && value.all { it in '0'..'9' }) height = value },
+                OutlinedTextField(height, { value ->
+                    if (value.length <= 4 && value.all { it in '0'..'9' }) {
+                        height = value
+                        error = null
+                    }
+                },
                     singleLine = true, label = { Text("Height in pixels") }, keyboardOptions = keyboard,
                     isError = validHeight == null, modifier = Modifier.fillMaxWidth().testTag("pro-canvas-height"))
                 Text("Enter 1 to $max pixels per side.")
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                if (validWidth != null && validHeight != null) onApply(ProPixelSize(validWidth, validHeight))
+                if (validWidth != null && validHeight != null) {
+                    error = onApply(ProPixelSize(validWidth, validHeight))
+                }
             }, enabled = validWidth != null && validHeight != null) { Text("Apply canvas size") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

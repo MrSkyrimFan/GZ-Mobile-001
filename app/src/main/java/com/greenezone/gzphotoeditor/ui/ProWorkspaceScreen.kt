@@ -5584,6 +5584,16 @@ internal fun ProWorkspaceScreenContent(
                                     commit(if (creating) updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated))
                                         else updated)
                                 }
+                                if (ProCanvasExtent.supportsPhotos(document)) {
+                                    val size = requireNotNull(document.canvasSize)
+                                    TextButton(onClick = {
+                                        if (ownsDocumentDeck()) canvasSizeEdit =
+                                            ProCanvasSizeEdit(document, saveTarget.workId, contentRevision)
+                                    }, enabled = available, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("pro-layered-canvas-size")) {
+                                        Text("Canvas extent · ${size.width} × ${size.height}")
+                                    }
+                                }
                             }
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
                                 if (activeGroup != null && section == ProSection.MASK) {
@@ -6921,19 +6931,35 @@ internal fun ProWorkspaceScreenContent(
         }
     )
     canvasSizeEdit?.let { edit ->
+        val blank = ProMath.sizedBlankCanvas(edit.document)
         ProCanvasSizeDialog(
             size = requireNotNull(edit.document.canvasSize),
+            detail = if (blank) null else
+                "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.",
             onDismiss = { if (canvasSizeEdit === edit) canvasSizeEdit = null },
-            onApply = { size ->
-                if (canvasSizeEdit === edit && section == ProSection.CANVAS && latestDocument === edit.document &&
-                    edit.workId == saveTarget.workId && edit.revision == contentRevision && canEditDocument()) {
+            onApply = applySize@{ size ->
+                if (canvasSizeEdit !== edit || section != ProSection.CANVAS || latestDocument !== edit.document ||
+                    edit.workId != saveTarget.workId || edit.revision != contentRevision || !canEditDocument()) {
+                    return@applySize "The canvas changed. Reopen Canvas size to try again."
+                }
+                if (blank) {
                     canvasSizeEdit = null
                     if (size != edit.document.canvasSize) {
                         val updated = edit.document.copy(canvasSize = size, sourceAspectRatio = null)
-                        if (updated.canvasAspectRatio != edit.document.canvasAspectRatio &&
-                            updated.layers.any { it.paintedMask?.attachment != null }) {
-                            notice = "Reset mask placement before changing canvas proportions."
-                        } else commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+                        commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+                    }
+                    return@applySize null
+                }
+                when (val change = ProCanvasExtent.resizePhotos(edit.document, size, exportPixelBudget)) {
+                    is ProCanvasExtentChange.Declined -> change.reason
+                    ProCanvasExtentChange.Unchanged -> {
+                        canvasSizeEdit = null
+                        null
+                    }
+                    is ProCanvasExtentChange.Changed -> {
+                        if (!commit(change.document)) return@applySize "Could not change the canvas size."
+                        canvasSizeEdit = null
+                        null
                     }
                 }
             }

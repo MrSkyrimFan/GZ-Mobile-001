@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCanvasSetup
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
@@ -330,6 +332,106 @@ class AndroidProAdvancedTransformTest {
         assertEquals(zoomed.session.history, snapshot(work).session.history)
     }
 
+    @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() = withWork { work, owned ->
+        val mainSource = bytes(work.photo)
+        val smallSource = media("extent-neighbor") { output ->
+            val bitmap = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888)
+            try {
+                val pixels = IntArray(12 * 8) { index -> if (index % 12 < 6) Color.GREEN else Color.YELLOW }
+                bitmap.setPixels(pixels, 0, 12, 0, 0, 12, 8)
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally { bitmap.recycle() }
+        }.also { owned += it }
+        val smallBytes = bytes(smallSource)
+        val originalSize = ProPixelSize(64, 64)
+        val largeSize = ProPixelSize(96, 80)
+        val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
+        val main = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f).withNewLayerId(), originalSize
+        )
+        val neighbor = ProImageGeometry.recordImport(
+            ProLayer(smallSource.toString(), name = "Neighbor", x = .84375f, y = .75f,
+                scale = .1875f, rotationDegrees = 90f).withNewLayerId(), ProPixelSize(12, 8)
+        )
+        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val neutral = requireNotNull(ProImageGeometry.reset(initial))
+        val seedName = "Extent source"
+        assertTrue(ProStore.save(work.context, seedName, initial, neutral))
+        option("Open project…")
+        tapText(seedName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
+        waitForEditableCanvas()
+        val initialPixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(RED, initialPixels[32 * 64 + 8])
+        assertEquals(BLUE, initialPixels[32 * 64 + 40])
+        assertEquals(Color.GREEN, initialPixels[45 * 64 + 54])
+        assertEquals(Color.YELLOW, initialPixels[51 * 64 + 54])
+        assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
+
+        rule.openProTool("Canvas")
+        val before = snapshot(work)
+        tag("pro-layered-canvas-size")
+        waitText("Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.")
+        val width = rule.onNodeWithTag("pro-canvas-width")
+        val height = rule.onNodeWithTag("pro-canvas-height")
+        width.performTextReplacement("40")
+        tapText("Apply canvas size")
+        waitText("Neighbor would exceed the supported photo placement range.")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        width.performTextReplacement("96")
+        height.performTextReplacement("80")
+        tapText("Apply canvas size")
+        rule.waitUntil(15_000) { work.document.value.canvasSize == largeSize }
+        val resized = snapshot(work)
+        assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
+        assertEquals(initial, resized.session.history.undo.last().document)
+        assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+        assertEquals(initial.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+        assertEquals(initial.layers, resized.document.layers.mapIndexed { index, layer ->
+            val previous = initial.layers[index]
+            layer.copy(x = previous.x, y = previous.y, scale = previous.scale)
+        })
+
+        val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = largeSize)
+        for (y in 0 until largeSize.height) for (x in 0 until largeSize.width) {
+            val expected = if (x < originalSize.width && y < originalSize.height)
+                initialPixels[y * originalSize.width + x] else Color.TRANSPARENT
+            assertEquals("Physical pixel ($x, $y)", expected, pixels[y * largeSize.width + x])
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(resized.document, saved.content.document)
+        assertEquals(neutral, saved.content.resetDocument)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == resized.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        option("Reset all edits")
+        rule.waitUntil(15_000) { work.document.value == neutral }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = largeSize))
+        assertArrayEquals(mainSource, bytes(work.photo))
+        assertArrayEquals(smallBytes, bytes(smallSource))
+    }
+
     @Test fun paintedAndAnalyticMaskBindingsUseTheSameAffineAsPhotoHitTesting() {
         val size = ProPixelSize(EDGE, EDGE)
         val ordinary = ProImageGeometry.recordImport(
@@ -408,7 +510,9 @@ class AndroidProAdvancedTransformTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPng(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, expectedSize: ProPixelSize = ProPixelSize(EDGE, EDGE)
+    ): IntArray {
         val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
         rule.runOnIdle { work.output = output }
         option("Export image…")
@@ -422,12 +526,14 @@ class AndroidProAdvancedTransformTest {
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported ${expectedSize.width} × ${expectedSize.height}.", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(EDGE, image.width)
-            assertEquals(EDGE, image.height)
-            return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+            assertEquals(expectedSize.width, image.width)
+            assertEquals(expectedSize.height, image.height)
+            return IntArray(expectedSize.pixelCount.toInt()).also {
+                image.getPixels(it, 0, expectedSize.width, 0, 0, expectedSize.width, expectedSize.height)
+            }
         } finally {
             image.recycle()
         }
