@@ -22,7 +22,7 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     return withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { source, w, h ->
         PrecisionPng16.writeLinearSrgb(
             w, h, destination, hasAlpha = source.hasAlpha,
-            exposureEv = exposure, cancelCheck = checkActive
+            exposureEv = exposure, cancelCheck = checkActive, sourceFormat = format
         ) { y, row -> source.read(y, row) }
     }
 }
@@ -55,7 +55,7 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
         PrecisionTiff16.writeLinearRgb(
             w, h, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
             hasAlpha = source.hasAlpha, exposureEv = exposure, cancelCheck = checkActive,
-            fillRow = readOutput
+            sourceFormat = format, fillRow = readOutput
         )
     }
 }
@@ -138,7 +138,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
         }
         val developed = if (document.precisionDetail.isNeutral) upright else {
             val detail = RegularDetail(width, height, upright.hasAlpha,
-                document.precisionDetail, working, upright.read)
+                document.precisionDetail, working, format, upright.read)
             RegularLinearRows(upright.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
         }
         return output(developed.retarget(working, colorSpace, checkActive), width, height)

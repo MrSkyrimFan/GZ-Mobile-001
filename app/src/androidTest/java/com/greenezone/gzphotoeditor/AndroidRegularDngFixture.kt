@@ -324,6 +324,9 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     fun sensor(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "dng", "image/x-adobe-dng", bytes)
 
+    fun nef(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "nef", "image/x-nikon-nef", bytes)
+
     fun png(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
 
@@ -351,7 +354,7 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF }
+internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -359,6 +362,15 @@ internal class RegularDngEditor(
     private val store: NativeWorkStore
 ) {
     fun openDng(uri: Uri?) = openInput("Open DNG…", uri, RegularFixtureInput.DNG)
+
+    fun openNef(uri: Uri?) {
+        tap("Options")
+        val command = "Open Nikon D1H NEF…"
+        waitText(command)
+        compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.NEF) }
+    }
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
@@ -542,6 +554,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val kind = if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
                         dngLaunches++
                         RegularFixtureInput.DNG
+                    } else if ("image/x-nikon-nef" in mimeTypes) {
+                        assertEquals(listOf("image/x-nikon-nef", "image/nef", "application/octet-stream"), mimeTypes.toList())
+                        RegularFixtureInput.NEF
                     } else {
                         assertTrue("image/tiff" in mimeTypes)
                         tiffLaunches++
