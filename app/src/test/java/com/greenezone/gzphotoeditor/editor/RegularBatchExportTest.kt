@@ -17,6 +17,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.text.Normalizer
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
@@ -352,6 +354,14 @@ class RegularBatchExportTest {
         assertEquals(listOf(1, 2), listOf(wire(standard).bytes[5].toInt(), wire(planned).bytes[5].toInt()))
         assertEquals(standard.snapshot, roundTrip(standard).snapshot)
         assertEquals(planned.snapshot, roundTrip(planned).snapshot)
+        val numberedPlan = planned.items[0].outputs[0].plan
+        val numberedAlias = Normalizer.normalize(numberedPlan.fileName.uppercase(Locale.ROOT), Normalizer.Form.NFD)
+        assertTrue(numberedPlan.matchesFileName(numberedAlias))
+        assertFalse(numberedPlan.matchesFileName("Other-001.png"))
+        val legacyPlan = standard.items[0].outputs[0].plan
+        assertTrue(legacyPlan.matchesFileName(legacyPlan.fileName.uppercase(Locale.ROOT)))
+        val withAccent = legacyPlan.copy(stem = "Café")
+        assertFalse(withAccent.matchesFileName(Normalizer.normalize(withAccent.fileName, Normalizer.Form.NFD)))
 
         val stage = accepted(planned.stage(planned.revision, id(201), stage(300)))
         val targetAlias = Attempt(id(301), Destination(scope, sourceB.uri, "dest:source"))
@@ -382,7 +392,7 @@ class RegularBatchExportTest {
 
     @Test fun numberedPrefixUsesPortablePathBoundariesAndFinalCatalogueOrdinal() {
         for (invalid in listOf("", "  ", ".", ".hidden", "dot.", "../file", "a/b", "a\\b",
-            "a\u202eb", "a\u0000b", "路".repeat(41))) {
+            "a\u202eb", "a\uDB40\uDC01b", "a\u0000b", "路".repeat(41))) {
             assertNull(RegularBatchNumberedNames.fromInput(invalid))
         }
         assertNull(RegularBatchNumberedNames.readCanonical("  Trip"))

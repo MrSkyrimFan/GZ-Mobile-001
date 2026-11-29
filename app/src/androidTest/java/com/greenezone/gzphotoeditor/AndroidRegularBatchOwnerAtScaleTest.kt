@@ -50,6 +50,7 @@ import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import java.io.IOException
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -215,7 +216,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
             val firstPng = prefix + "-001.png"
             val names = listOf(firstPng, prefix + "-001.jpg", prefix + "-002.png", prefix + "-002.jpg")
             val preexisting = byteArrayOf(12, 33, 40, 71, 98)
-            val collision = fixture.media(firstPng.uppercase(Locale.ROOT), preexisting)
+            val collisionName = Normalizer.normalize(firstPng.uppercase(Locale.ROOT), Normalizer.Form.NFD)
+            val collision = fixture.media(collisionName, preexisting)
             val delegate = MediaDocuments(fixture)
             fun displayName(uri: Uri): String = fixture.resolver.query(
                 uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
@@ -224,11 +226,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 it.getString(0)
             }
             val collidingName = displayName(collision)
-            assertTrue(collidingName != firstPng && collidingName.equals(firstPng, ignoreCase = true))
+            assertTrue(collidingName != firstPng && Normalizer.normalize(collidingName, Normalizer.Form.NFC)
+                .equals(firstPng, ignoreCase = true))
             val documents = object : RegularBatchDocuments by delegate {
                 // The MediaStore test adapter mirrors the SAF pre-create display-name rejection.
                 override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
-                    if (displayName(collision).equals(plan.fileName, ignoreCase = true)) {
+                    if (plan.matchesFileName(displayName(collision))) {
                         throw IOException("This batch filename already exists. No existing file was changed.")
                     }
                     return delegate.create(plan, beforeCreate)

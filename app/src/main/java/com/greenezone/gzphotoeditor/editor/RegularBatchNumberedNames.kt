@@ -20,8 +20,8 @@ internal value class RegularBatchNumberedNames private constructor(val prefix: S
             if (value.length > MAX_PREFIX_BYTES + 16) return null
             val prefix = Normalizer.normalize(value.trim(), Normalizer.Form.NFC)
             if (prefix.isBlank() || prefix.startsWith('.') || prefix.endsWith('.') ||
-                prefix.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() ||
-                    it in "<>:\"/\\|?*" } ||
+                prefix.any { it.isISOControl() || it in "<>:\"/\\|?*" } ||
+                prefix.codePoints().anyMatch { Character.getType(it) == Character.FORMAT.toInt() } ||
                 !Charsets.UTF_8.newEncoder().canEncode(prefix) ||
                 prefix.toByteArray(Charsets.UTF_8).size > MAX_PREFIX_BYTES) return null
             return RegularBatchNumberedNames(prefix)

@@ -34,6 +34,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             return name + "." + settings.format.extension
         }
         val mime: String get() = settings.format.mime
+
+        fun matchesFileName(existing: String): Boolean {
+            val compared = if (numbered) Normalizer.normalize(existing, Normalizer.Form.NFC) else existing
+            return compared.equals(fileName, ignoreCase = true)
+        }
     }
 
     data class Bytes(val sha256: String, val length: Long) {
