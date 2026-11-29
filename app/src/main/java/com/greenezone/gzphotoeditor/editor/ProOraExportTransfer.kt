@@ -191,10 +191,10 @@ internal class ProOraExportTransfer(private val context: Context) {
             }
         }
         val format = request.format
-        if (format == ProLayeredFormat.EMBEDDED_PRO) {
+        if (format.isNativePortable) {
             val file = verify(request.stage)
             val protected = request.protectedSourceUris.map(Uri::parse)
-            VerifiedNewDocument.write(context, destination, "Pro project package", request.stage.bytes,
+            VerifiedNewDocument.write(context, destination, "${format.label} ${format.outputNoun}", request.stage.bytes,
                 request.stage.sha256, file::inputStream, checkActive, protected, onWriting = onCopying)
             return
         }

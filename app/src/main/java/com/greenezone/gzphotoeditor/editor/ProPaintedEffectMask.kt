@@ -30,7 +30,14 @@ internal fun ProLayer.insetBevelSource(): ProMaskSourceRef? =
 
 internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
     paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource() ?: liquify?.source
-        ?: insetBevelSource() ?: localTone?.source
+        ?: insetBevelSource() ?: localTone?.source ?: originalIdentity
+
+internal fun ProLayer.declaredPhotoSources(): List<ProMaskSourceRef> = buildList {
+    addAll(listOfNotNull(paintedMask?.source, authoredClone?.source, authoredHeal?.source, liquify?.source, localTone?.source))
+    for (effect in effectStack?.effects.orEmpty()) {
+        addAll(listOfNotNull(effect.paintedMask?.source, effect.insetBevel?.source))
+    }
+}
 
 internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     val stack = effectStack ?: return this

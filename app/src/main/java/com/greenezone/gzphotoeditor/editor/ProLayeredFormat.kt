@@ -21,7 +21,11 @@ internal enum class ProLayeredFormat(
     PSD("PSD", "psd", ProPsdCodec.MIME, "document", ProPsdLimits.MAX_FILE_BYTES.toLong(),
         listOf("image/x-photoshop", "image/psd", "application/x-photoshop", "application/octet-stream")),
     EMBEDDED_PRO("Pro project", "gzpropack", EmbeddedProProjectFile.MIME, "package",
-        EmbeddedProProjectFile.MAX_BYTES, listOf("application/octet-stream"));
+        EmbeddedProProjectFile.MAX_BYTES, listOf("application/octet-stream")),
+    LINKED_PRO("Linked Pro project", "gzprolink", LinkedProProjectFile.MIME, "file",
+        EmbeddedProProjectFile.MAX_LINKED_BYTES, listOf("application/octet-stream"));
+
+    val isNativePortable: Boolean get() = this == EMBEDDED_PRO || this == LINKED_PRO
 
     val pickerTypes: Array<String> get() = (listOf(mime) + alternativeTypes).toTypedArray()
     val filename: String get() = "GZEditorPro_Pro.$extension"
@@ -60,6 +64,7 @@ internal enum class ProLayeredFormat(
             ProLayeredImportPlan(plan.assets, plan.selectedLayerId, plan.review, plan::materialize)
         }
         EMBEDDED_PRO -> throw IOException("This package requires its exact native originals.")
+        LINKED_PRO -> throw IOException("Choose the original photos before opening the linked Pro project.")
     }
 
     fun writeStage(
@@ -80,6 +85,10 @@ internal enum class ProLayeredFormat(
             EmbeddedProProjectFile.write(context, ProStore.SavedProject(document, reset), selectedId, output, checkActive)
             emptyList()
         }
+        LINKED_PRO -> {
+            LinkedProProjectFile.write(context, ProStore.SavedProject(document, reset), selectedId, output, checkActive)
+            emptyList()
+        }
     }
 
     fun verifyStage(context: Context, input: InputStream, checkActive: () -> Unit) {
@@ -87,6 +96,7 @@ internal enum class ProLayeredFormat(
             OPEN_RASTER -> ProOraArchive.read(input, checkActive)
             PSD -> ProPsdCodec.read(input, checkActive)
             EMBEDDED_PRO -> EmbeddedProProjectFile.verify(context, input, checkActive)
+            LINKED_PRO -> LinkedProProjectFile.read(context, input, checkActive)
         }
     }
 

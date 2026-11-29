@@ -19,6 +19,8 @@ internal object EmbeddedProProjectFile {
     const val MIME = "application/vnd.greenezone.pro+gzpropack"
     const val MAX_BYTES = 120L * 1024 * 1024
     private val magic = "GZPRO-EMBEDDED-1\n".toByteArray(Charsets.US_ASCII)
+    private val linkedMagic = "GZPRO-LINKED-1\n".toByteArray(Charsets.US_ASCII)
+    const val MAX_LINKED_BYTES = 6_010_000L
     private const val MAX_PROJECT_BYTES = 6_000_512
     private const val MAX_METADATA = MAX_PROJECT_BYTES + 8_192
     private const val MAX_ASSET_BYTES = 112L * 1024 * 1024
@@ -41,6 +43,24 @@ internal object EmbeddedProProjectFile {
             require(sources.keys == originals.mapTo(mutableSetOf()) { it.sha256 })
             return remap(project) { uri -> sources.getValue(digestSlot(uri)) }
         }
+
+        fun bindLinks(sources: Map<String, String>): ProStore.SavedProject {
+            require(sources.values.toSet().size == sources.size)
+            val relocated = relocate(sources)
+            val byUri = originals.associateBy { sources.getValue(it.sha256) }
+            fun bind(document: ProDocument): ProDocument = document.copy(layers = document.layers.map { layer ->
+                if (layer.kind == ProLayerKind.IMAGE) layer.copy(originalIdentity = byUri.getValue(layer.uri))
+                else layer
+            })
+            return ProStore.SavedProject(bind(relocated.document), bind(relocated.resetDocument))
+        }
+
+        fun usesOf(source: ProMaskSourceRef): Pair<List<String>, List<String>> {
+            fun names(document: ProDocument) = document.layers.filter { layer ->
+                layer.kind == ProLayerKind.IMAGE && digestSlot(layer.uri) == source.sha256
+            }.map { it.name }
+            return names(project.document) to names(project.resetDocument)
+        }
     }
 
     private data class Manifest(val recipe: Recipe, val artwork: List<Artwork>) {
@@ -51,6 +71,39 @@ internal object EmbeddedProProjectFile {
         context: Context, project: ProStore.SavedProject, selectedLayerId: String?,
         output: OutputStream, checkActive: () -> Unit
     ) {
+        val (recipe, uriByDigest) = capture(context, project, selectedLayerId, checkActive)
+        val originals = recipe.originals
+        val artworkStore = RegularCustomStickerStore(context)
+        val artwork = artworkIds(context, project).associateWith { artworkStore.portable(it, checkActive) }
+        val table = artwork.map { (id, source) -> Artwork(id, source.length) }
+        val manifest = Manifest(recipe, table)
+        if (manifest.totalBytes > MAX_ASSET_BYTES) throw assetLimit()
+
+        val metadata = encodeManifest(manifest)
+        if (context.cacheDir.usableSpace < metadata.size + manifest.totalBytes + EmbeddedProSources.STORAGE_RESERVE) {
+            throw IOException("There is not enough storage to prepare the Pro project package.")
+        }
+        val archive = DataOutputStream(output)
+        writeManifest(archive, magic, metadata)
+        for (original in originals) {
+            val input = context.contentResolver.openInputStream(uriByDigest.getValue(original.sha256))
+                ?: throw IOException("An original photo could not be reopened.")
+            input.use {
+                transfer(it, archive, original.bytes, original.sha256, checkActive)
+                if (it.read() != -1) throw IOException("An original photo changed while preparing the package.")
+            }
+        }
+        for (item in table) artwork.getValue(item.sha256).source().use { input ->
+            transfer(input, archive, item.bytes, item.sha256, checkActive)
+            if (input.read() != -1) throw IOException("A custom sticker changed while preparing the package.")
+        }
+        archive.flush()
+        checkActive()
+    }
+
+    private fun capture(
+        context: Context, project: ProStore.SavedProject, selectedLayerId: String?, checkActive: () -> Unit
+    ): Pair<Recipe, Map<String, Uri>> {
         requireStandalone(project)
         val photosByUri = photos(project).groupBy { it.uri }
         val referenceByUri = LinkedHashMap<String, ProMaskSourceRef>()
@@ -60,7 +113,7 @@ internal object EmbeddedProProjectFile {
             checkActive()
             val uri = Uri.parse(value)
             requireSupportedSource(context, uri)
-            val expected = (sameUri.flatMap(::boundSources) + listOfNotNull(EmbeddedProSources.proof(context, uri))).distinct()
+            val expected = (sameUri.flatMap { it.declaredPhotoSources() + listOfNotNull(it.originalIdentity) } + listOfNotNull(EmbeddedProSources.proof(context, uri))).distinct()
             if (expected.size > 1) throw IOException("The saved layers disagree about an original photo.")
             val decoded = ProMaskSource.open(context, uri, PROOF_EDGE, PROOF_PIXELS, expected.singleOrNull(), checkActive)
             val reference = try { decoded.source } finally { decoded.bitmap.recycle() }
@@ -75,34 +128,47 @@ internal object EmbeddedProProjectFile {
         check(originals.size <= MAX_ORIGINALS)
         val recipes = remap(project) { uri -> SLOT_PREFIX + referenceByUri.getValue(uri).sha256 }
         validateSelection(recipes.document, selectedLayerId)
-        val artworkStore = RegularCustomStickerStore(context)
-        val artwork = artworkIds(context, project).associateWith { artworkStore.portable(it, checkActive) }
-        val table = artwork.map { (id, source) -> Artwork(id, source.length) }
-        val manifest = Manifest(Recipe(recipes, selectedLayerId, originals), table)
-        if (manifest.totalBytes > MAX_ASSET_BYTES) throw assetLimit()
+        return Recipe(recipes, selectedLayerId, originals) to uriByDigest
+    }
 
-        val metadata = encodeManifest(manifest)
-        if (context.cacheDir.usableSpace < metadata.size + manifest.totalBytes + EmbeddedProSources.STORAGE_RESERVE) {
-            throw IOException("There is not enough storage to prepare the Pro project package.")
+    fun writeLink(
+        context: Context, project: ProStore.SavedProject, selectedLayerId: String?,
+        output: OutputStream, checkActive: () -> Unit
+    ) {
+        requireLinkOwners(project)
+        if (artworkIds(context, project).isNotEmpty()) {
+            throw IOException("Use a Pro package with originals to carry custom sticker artwork.")
         }
+        val (recipe, _) = capture(context, project, selectedLayerId, checkActive)
+        val manifest = encodeManifest(Manifest(recipe, emptyList()))
         val archive = DataOutputStream(output)
-        archive.write(magic)
-        archive.writeInt(metadata.size)
-        archive.write(hash(metadata))
-        archive.write(metadata)
-        for (original in originals) {
-            val input = context.contentResolver.openInputStream(uriByDigest.getValue(original.sha256))
-                ?: throw IOException("An original photo could not be reopened.")
-            input.use {
-                transfer(it, archive, original.bytes, original.sha256, checkActive)
-                if (it.read() != -1) throw IOException("An original photo changed while preparing the package.")
-            }
-        }
-        for (item in table) artwork.getValue(item.sha256).source().use { input ->
-            transfer(input, archive, item.bytes, item.sha256, checkActive)
-            if (input.read() != -1) throw IOException("A custom sticker changed while preparing the package.")
-        }
+        writeManifest(archive, linkedMagic, manifest)
         archive.flush()
+        checkActive()
+    }
+
+    fun readLink(context: Context, stream: InputStream, checkActive: () -> Unit): Recipe {
+        val input = DataInputStream(stream)
+        val manifest = readManifest(context, input, checkActive, linkedMagic)
+        requireLinkOwners(manifest.recipe.project)
+        if (manifest.artwork.isNotEmpty()) throw IOException("A linked Pro project cannot contain custom artwork.")
+        requireEnd(input, checkActive)
+        return manifest.recipe
+    }
+
+    private fun writeManifest(output: DataOutputStream, signature: ByteArray, metadata: ByteArray) {
+        output.write(signature)
+        output.writeInt(metadata.size)
+        output.write(hash(metadata))
+        output.write(metadata)
+    }
+
+    fun verifyLinkOriginal(
+        context: Context, uri: Uri, expected: ProMaskSourceRef, checkActive: () -> Unit
+    ) {
+        requireSupportedSource(context, uri)
+        val image = ProMaskSource.open(context, uri, PROOF_EDGE, PROOF_PIXELS, expected, checkActive).bitmap
+        image.recycle()
         checkActive()
     }
 
@@ -170,10 +236,13 @@ internal object EmbeddedProProjectFile {
         }.toByteArray().also { require(it.size <= MAX_METADATA) }
     }
 
-    private fun readManifest(context: Context, input: DataInputStream, checkActive: () -> Unit): Manifest {
+    private fun readManifest(
+        context: Context, input: DataInputStream, checkActive: () -> Unit, signature: ByteArray = magic
+    ): Manifest {
         checkActive()
-        if (!input.readExactly(magic.size).contentEquals(magic)) {
-            throw IOException("Choose a native Pro project package created by GZ Editor Pro.")
+        if (!input.readExactly(signature.size).contentEquals(signature)) {
+            val format = if (signature === linkedMagic) "linked Pro project" else "native Pro project package"
+            throw IOException("Choose a $format created by GZ Editor Pro.")
         }
         val count = input.readInt()
         if (count !in 1..MAX_METADATA) throw IOException("The Pro package manifest exceeds its size limit.")
@@ -235,6 +304,12 @@ internal object EmbeddedProProjectFile {
         }
     }
 
+    private fun requireLinkOwners(project: ProStore.SavedProject) {
+        if (photos(project).any { it.layerId == null || it.nativePlacementId == null || it.sourceSize == null }) {
+            throw IOException("A photo lacks stable source geometry. Use a Pro package with originals for this project.")
+        }
+    }
+
     private fun validateSelection(document: ProDocument, selection: String?) {
         if (selection != null && (!ProMath.validId(selection) || document.indexOfLayerId(selection) < 0)) {
             throw IOException("The Pro package contains an invalid selected layer.")
@@ -286,16 +361,9 @@ internal object EmbeddedProProjectFile {
     private fun validatePhoto(layer: ProLayer, source: ProMaskSourceRef) {
         validateSize(source.size)
         if (layer.sourceSize?.let { it != source.size } == true ||
-            boundSources(layer).any { it != source }) {
+            layer.declaredPhotoSources().any { it != source } ||
+            layer.originalIdentity?.let { it != source } == true) {
             throw IOException("An original photo no longer matches its editable Pro layer.")
-        }
-    }
-
-    private fun boundSources(layer: ProLayer): List<ProMaskSourceRef> = buildList {
-        addAll(listOfNotNull(layer.paintedMask?.source, layer.authoredClone?.source, layer.authoredHeal?.source,
-            layer.liquify?.source, layer.localTone?.source))
-        for (effect in layer.effectStack?.effects.orEmpty()) {
-            addAll(listOfNotNull(effect.paintedMask?.source, effect.insetBevel?.source))
         }
     }
 

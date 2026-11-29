@@ -34,6 +34,7 @@ internal fun ProOraReviewDialog(
             ProLayeredFormat.OPEN_RASTER -> "pro-openraster-review"
             ProLayeredFormat.PSD -> "pro-psd-review"
             ProLayeredFormat.EMBEDDED_PRO -> "pro-project-package-review"
+            ProLayeredFormat.LINKED_PRO -> "pro-linked-project-review"
         }),
         title = { Text(title) },
         text = {

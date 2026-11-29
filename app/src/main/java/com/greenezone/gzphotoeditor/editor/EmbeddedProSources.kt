@@ -173,6 +173,12 @@ internal object EmbeddedProSources {
         return ProMaskSourceRef(sha, file.length(), ProPixelSize(width.toInt(), height.toInt()))
     }
 
+    fun isAcceptedSource(context: Context, uri: Uri): Boolean = synchronized(lock) {
+        if (proof(context, uri) == null) return@synchronized false
+        val folder = File(File(context.filesDir, FOLDER), uri.pathSegments[1])
+        folder !in publishing && accepted(folder)
+    }
+
     fun packagedArtworkCandidates(context: Context, digest: String): List<File> = synchronized(lock) {
         require(NativeWorkFiles.validSha(digest))
         val root = File(context.filesDir, FOLDER)
