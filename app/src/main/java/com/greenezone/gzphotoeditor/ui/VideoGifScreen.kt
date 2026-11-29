@@ -30,7 +30,6 @@ import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -46,8 +45,6 @@ internal enum class VideoGifTab(val title: String) {
     TIMELINE("Timeline"), PLAYBACK("Playback"), ADJUST("Adjust"), LOOKS("Looks"),
     CAPTION("Caption"), CANVAS("Canvas"), OUTPUT("Output colors")
 }
-
-private data class GifVideoFileTransfer(val token: WorkspaceOperationToken, val action: LinkedGifVideoAction)
 
 private fun timeLabel(ms: Long): String = String.format(Locale.US, "%d:%02d.%02d",
     ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 10)
@@ -174,7 +171,7 @@ internal fun VideoGifScreenContent(
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
     var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
-    var linkedTransfer by remember { mutableStateOf<GifVideoFileTransfer?>(null) }
+    var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
     val savedName = custody.savedName
     val editingAvailable = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
@@ -348,7 +345,7 @@ internal fun VideoGifScreenContent(
         finishSlide()
         pauseAt(position)
         showSaved = false
-        linkedTransfer = GifVideoFileTransfer(custody.token(), action)
+        linkedTransfer = LinkedGifFileTransfer(custody.token(), action)
     }
 
     fun adoptLinkedFile(expected: WorkspaceOperationToken, document: GifDocument) {
@@ -356,30 +353,23 @@ internal fun VideoGifScreenContent(
         departure.request {
             busy = true
             scope.launch {
-                val acquired = mutableListOf<Uri>()
-                var adopted = false
                 try {
-                    withContext(Dispatchers.IO) {
-                        LinkedGifVideoFile.authorize(context, document, acquired) { ensureActive() }
-                    }
-                    if (custody.matches(expected)) departure.complete(::discardWorking) {
-                        commit(document, 0, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
-                        adopted = true
-                        lastExport = null
-                        collapsed = false
-                        chromeVisible = true
-                        tab = VideoGifTab.TIMELINE
-                        persistVideoSession()
-                        notice = "Linked GIF project opened"
+                    adoptLinkedGifSources(context, document) {
+                        custody.matches(expected) && departure.complete(::discardWorking) {
+                            commit(document, 0, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
+                            lastExport = null
+                            collapsed = false
+                            chromeVisible = true
+                            tab = VideoGifTab.TIMELINE
+                            if (document.video != null) persistVideoSession()
+                            notice = "Linked GIF project opened"
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    if (custody.matches(expected)) notice = "The original could not be verified. Your current edits are unchanged."
+                    if (custody.matches(expected)) notice = "The original media could not be verified. Your current edits are unchanged."
                 } finally {
-                    if (!adopted && acquired.isNotEmpty()) withContext(Dispatchers.IO + NonCancellable) {
-                        LinkedGifVideoFile.release(context, acquired)
-                    }
                     busy = false
                     departure.cancel()
                 }
