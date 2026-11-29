@@ -28,7 +28,8 @@ class ProProjectedSelectionRefinementTest {
         val rotated = ProProjectedSelectionRefinement(selection,
             ProAuthoredSelectionRefinement(artboard, ProAuthoredSelectionStep.SHRINK, 1),
             ProSelectionProjection(40.0, 0.0, 0.0, 136.0, -40.0, 0.0))
-        val whole = pixels(rotated, ProSelectionTile(40, 136))
+        val whole = pixels(rotated, ProSelectionTile(40, 128)) +
+            pixels(rotated, ProSelectionTile(40, 8, rowOffset = 128))
         val expect = IntArray(40 * 136) { i -> full[(39 - i % 40) * 136 + i / 40] }
         assertArrayEquals(expect, whole)
         val split = pixels(rotated, ProSelectionTile(14, 7, 20, 125))
