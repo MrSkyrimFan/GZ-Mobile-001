@@ -5,7 +5,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
+import android.util.Log
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -44,6 +46,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -281,9 +285,11 @@ class AndroidRegularPanoramaRouteTest {
                 replace(it, bytes)
             }
         }
+        lateinit var mountedActivity: MainActivity
         fun withEditor(pickers: PanoramaPickers, action: () -> Unit) {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
+                    mountedActivity = activity
                     activity.setContent {
                         CompositionLocalProvider(
                             LocalContext provides isolated(activity),
@@ -308,18 +314,52 @@ class AndroidRegularPanoramaRouteTest {
             field.assertTextContains(value)
         }
         fun preview() {
+            val button = compose.onNodeWithTag("regular-panorama-seam-preview-action")
+            val field = compose.onNodeWithTag("regular-panorama-seam-feather")
+            fun previewExists() =
+                compose.onAllNodesWithTag("regular-panorama-seam-preview").fetchSemanticsNodes().isNotEmpty()
+            fun status(): String? = compose.onAllNodesWithTag("regular-panorama-status").fetchSemanticsNodes()
+                .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+            fun viewState(): String {
+                val owner = field.fetchSemanticsNode()
+                val bounds = button.fetchSemanticsNode().boundsInWindow
+                val window = compose.runOnIdle {
+                    val view = mountedActivity.window.decorView
+                    val visible = Rect().also(view::getWindowVisibleDisplayFrame)
+                    val insets = ViewCompat.getRootWindowInsets(view)
+                    val ime = WindowInsetsCompat.Type.ime()
+                    "windowPx=${view.width}x${view.height}, visible=${visible.toShortString()}, " +
+                        "IME=${insets?.isVisible(ime)}/${insets?.getInsets(ime)?.bottom}"
+                }
+                return "feather=${owner.config.getOrNull(SemanticsProperties.EditableText)?.text}, " +
+                    "fieldFocused=${owner.config.getOrNull(SemanticsProperties.Focused)}, buttonBounds=$bounds, $window"
+            }
+            val priorFiles = stages()
+            val before = viewState()
+            Log.i("PanoramaPreviewTouch", "before physical Preview: " + before)
             touch("regular-panorama-seam-preview-action")
             try {
-                compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("regular-panorama-seam-preview").fetchSemanticsNodes().isNotEmpty()
-                }
+                compose.waitUntil(15_000) { previewExists() }
             } catch (failure: ComposeTimeoutException) {
-                val feedback = compose.onAllNodesWithTag("regular-panorama-status").fetchSemanticsNodes()
-                    .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
-                val field = compose.onNodeWithTag("regular-panorama-seam-feather").fetchSemanticsNode()
-                    .config.getOrNull(SemanticsProperties.EditableText)?.text
-                throw AssertionError("Panorama preview did not settle: feather=" + field +
-                    ", status=" + feedback + ", private outputs=" + (stages() - otherStages).size, failure)
+                val after = viewState()
+                val feedback = status()
+                val filesUnchanged = stages() == priorFiles
+                val accessibility = if (feedback == null && filesUnchanged && !previewExists()) {
+                    runCatching {
+                        // Diagnose delivery through the existing accessibility entry point.
+                        // The failed physical action remains a failed test.
+                        button.assertIsDisplayed().assertIsEnabled().performClick()
+                        compose.waitUntil(5_000) {
+                            val phase = status()
+                            previewExists() || (phase != null && phase != "Aligning and stitching…")
+                        }
+                        "preview=${previewExists()}, status=${status()}, newFiles=${(stages() - priorFiles).size}"
+                    }.getOrElse { "no settled result: " + it.message }
+                } else "unused after a working/error transition"
+                throw AssertionError(
+                    "Physical Panorama Preview did not settle. Before: $before. After: $after. " +
+                        "status=$feedback, filesUnchanged=$filesUnchanged, accessibility=$accessibility", failure
+                )
             }
             compose.onNodeWithTag("regular-panorama-seam-preview").performScrollTo().assertIsDisplayed()
         }
