@@ -682,6 +682,10 @@ internal fun ProWorkspaceScreenContent(
     var subjectBackgroundRequest by remember { mutableStateOf<ProSubjectBackgroundRequest?>(null) }
 
     val activeGroup = activeGroupId?.let { document.layerTree?.node(it) as? ProLayerNode.Group }
+    var groupMaskView by remember(ownerId, saveTarget.workId, section, chrome, expanded,
+        activeGroup?.id, activeGroup?.mask?.id, activeGroup?.mask?.enabled) {
+        mutableStateOf(ProEditableMaskView.COMPOSITE)
+    }
     val active = document.layers.getOrNull(selected).takeIf { activeGroup == null }
     val composedCubicEditing = cubicEditing?.takeIf { editing ->
         section == ProSection.STYLE && active?.let { layer ->
@@ -4881,6 +4885,18 @@ internal fun ProWorkspaceScreenContent(
     val artboardSize = remember(document.canvasAspectRatio, previewEdge, maxPreviewPixels) {
         ProMath.dimensions(document, previewEdge, maxPreviewPixels)
     }
+    val inspectedGroup = activeGroup?.takeIf {
+        section == ProSection.MASK && chrome && expanded && !showingFinishedOutput &&
+            groupMaskView != ProEditableMaskView.COMPOSITE && it.mask?.enabled == true
+    }
+    val inspectedGroupMask = inspectedGroup?.let { selectedGroup ->
+        val mask = (renderDocument.layerTree?.node(selectedGroup.id) as? ProLayerNode.Group)?.mask
+        mask?.takeIf { it.id == selectedGroup.mask?.id && it.enabled }
+    }
+    val groupMaskInspection = rememberProGroupMaskInspection(inspectedGroupMask, groupMaskView, artboardSize) {
+        notice = "There is not enough memory to inspect this group mask."
+        groupMaskView = ProEditableMaskView.COMPOSITE
+    }
     val selectionForRefinement = compoundSelection?.takeIf { it.operations.isNotEmpty() }
     val composedRefinementEpoch = refinementEpoch
     val nativeArtboardSize = ProMath.intendedCanvasSize(document)
@@ -5530,7 +5546,8 @@ internal fun ProWorkspaceScreenContent(
                     liquifyProtection = liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
-                    compoundCoverage = coveragePreview?.takeIf { it.first == visibleCompound }?.second,
+                    compoundCoverage = groupMaskInspection
+                        ?: coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                     subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                         subjectGuidance?.hints.orEmpty().map {
                             ProVisibleSubjectGuide(it.kind, it.points, it.radius)
@@ -5937,6 +5954,14 @@ internal fun ProWorkspaceScreenContent(
                                                 groupMaskStroke = null
                                                 groupMaskBrush = brush
                                             }
+                                        },
+                                        view = groupMaskView,
+                                        canInspect = available && groupMaskStroke == null,
+                                        onView = { view ->
+                                            if (ownsDocumentDeck() && section == ProSection.MASK && chrome &&
+                                                expanded && activeGroupId == group.id && groupMaskStroke == null &&
+                                                latestDocument.layerTree?.node(group.id) === group &&
+                                                group.mask?.enabled == true) groupMaskView = view
                                         }
                                     )
                                     if (!unlocked) Text("Unlock this group in Layers to edit its mask.",
