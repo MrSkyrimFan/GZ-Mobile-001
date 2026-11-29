@@ -90,6 +90,13 @@ private class ProLayerEditOwner(
     val revision: Long
 )
 
+private data class ProRefinementPreview(
+    val owner: ProSelectionRefinementTarget,
+    val spec: ProSelectionRefinementSpec,
+    val original: ProCompoundSelection,
+    val recipe: ProCompoundSelection
+)
+
 private data class ProCanvasSizeEdit(val document: ProDocument, val workId: Long, val revision: Long)
 
 private const val SUBJECT_GUIDE_RADIUS = .035f
@@ -395,6 +402,10 @@ internal fun ProWorkspaceScreenContent(
     var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
     var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
     var showSavedSelections by remember { mutableStateOf(false) }
+    var showRefinement by remember { mutableStateOf(false) }
+    var refinementEpoch by remember { mutableLongStateOf(0L) }
+    var refinementSpec by remember { mutableStateOf(ProSelectionRefinementSpec()) }
+    var refinementPreview by remember { mutableStateOf<ProRefinementPreview?>(null) }
     var channelEdit by remember { mutableStateOf<ProSavedSelectionEdit?>(null) }
     var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
@@ -485,7 +496,14 @@ internal fun ProWorkspaceScreenContent(
         return draft.hints.isNotEmpty() && draft != active?.paintedMask?.subject?.guidance
     }
 
+    fun closeRefinement() {
+        showRefinement = false
+        refinementEpoch++
+        refinementPreview = null
+    }
+
     fun clearToolDrafts() {
+        closeRefinement()
         canvasSizeEdit = null
         clearSubjectDraft()
         showOrderedEffects = false
@@ -530,6 +548,7 @@ internal fun ProWorkspaceScreenContent(
                 return
             }
             clearSubjectDraft()
+            closeRefinement()
             canvasSizeEdit = null
             showOrderedEffects = false
             orderedEffectsEpoch++
@@ -815,7 +834,7 @@ internal fun ProWorkspaceScreenContent(
         if (shape == null) return
         val operations = selection.operations + ProSelectionOperation(selectionCombine, shape)
         try {
-            compoundSelection = ProCompoundSelection(operations)
+            compoundSelection = ProCompoundSelection(operations, selection.refinement)
         } catch (_: IllegalArgumentException) {
             notice = "Undo a selection step before adding another shape."
         }
@@ -1306,6 +1325,7 @@ internal fun ProWorkspaceScreenContent(
             rename != null -> rename = null
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
+            showRefinement -> closeRefinement()
             showSavedSelections -> showSavedSelections = false
             grouping != null -> grouping = null
             preciseTarget != null -> preciseTarget = null
@@ -2388,10 +2408,27 @@ internal fun ProWorkspaceScreenContent(
     val artboardSize = remember(document.canvasAspectRatio, previewEdge, maxPreviewPixels) {
         ProMath.dimensions(document, previewEdge, maxPreviewPixels)
     }
-    val visibleCompound = compoundSelection?.takeIf {
+    val selectionForRefinement = compoundSelection?.takeIf { it.operations.isNotEmpty() }
+    val composedRefinementEpoch = refinementEpoch
+    val authoredArtboard = ProMath.intendedCanvasSize(document).takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
+    val refinementTarget = active?.layerId?.let { id ->
+        if (section != ProSection.SELECT || !showRefinement || selectionForRefinement == null || authoredArtboard == null) null
+        else ProSelectionRefinementTarget(ownerId, saveTarget.workId, id, contentRevision, composedRefinementEpoch,
+            authoredArtboard, sourceRevision)
+    }
+    val ownedRefinementPreview = refinementPreview?.takeIf {
+        it.owner == refinementTarget && it.original === selectionForRefinement && it.spec == refinementSpec
+    }
+    val visibleCompound = (ownedRefinementPreview?.recipe ?: compoundSelection)?.takeIf {
         section == ProSection.SELECT && it.operations.isNotEmpty() && !showingFinishedOutput
     }
     var coveragePreview by remember { mutableStateOf<Pair<ProCompoundSelection, Bitmap>?>(null) }
+
+    fun ownsRefinement(target: ProSelectionRefinementTarget): Boolean =
+        ownsDocumentDeck() && section == ProSection.SELECT && showRefinement && !showSavedSelections &&
+            target == refinementTarget && target.selectionRevision == refinementEpoch &&
+            selectionForRefinement != null && selectionForRefinement === compoundSelection
+
     LaunchedEffect(visibleCompound, artboardSize) {
         coveragePreview = null
         if (visibleCompound == null) return@LaunchedEffect
@@ -2409,6 +2446,7 @@ internal fun ProWorkspaceScreenContent(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OutOfMemoryError) {
+            if (refinementPreview?.recipe === visibleCompound) refinementPreview = null
             notice = "There is not enough memory to preview the combined selection."
         } finally { unowned?.recycle() }
     }
@@ -2726,7 +2764,8 @@ internal fun ProWorkspaceScreenContent(
                                             else beginMaskStroke(active, point, canvasW, canvasH)
                                             return@start
                                         }
-                                        if (grouping != null || !canEditLayer(selected)) return@start
+                                        if (grouping != null || !canEditLayer(selected) ||
+                                            section == ProSection.SELECT && showRefinement) return@start
                                         dragStart = historyEntry(latestDocument)
                                         if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                             active.visible && active.opacity > 0f) {
@@ -2832,7 +2871,7 @@ internal fun ProWorkspaceScreenContent(
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
                                 toolGestureOwner = maskGestureOwner ?: selectionGestureOwner ?: visibleSubjectFrame,
-                                compoundCoverage = coveragePreview?.takeIf { it.first === visibleCompound }?.second,
+                                compoundCoverage = coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                                 subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                                     subjectGuidance?.hints.orEmpty().map {
                                         ProVisibleSubjectGuide(it.kind, it.points, it.radius)
@@ -2844,7 +2883,7 @@ internal fun ProWorkspaceScreenContent(
                     }
                     if (chrome) {
                         if (hasWork && expanded) {
-                            key(section, showLayerProperties, showAdd, showSavedSelections) {
+                            key(section, showLayerProperties, showAdd, showSavedSelections, showRefinement) {
                                 ProActiveToolDeck(panelHeight) {
                                     if (section == ProSection.LAYERS) {
                                         if (showAdd) {
@@ -3316,7 +3355,52 @@ internal fun ProWorkspaceScreenContent(
                                         ) { Text("Add paint layer", color = EditorMint) }
                                     }
                                     ProSection.SELECT -> {
-                                        if (showSavedSelections) {
+                                        if (showRefinement) {
+                                            val target = refinementTarget
+                                            val base = selectionForRefinement
+                                            val previewed = ownedRefinementPreview?.takeIf {
+                                                coveragePreview?.first == it.recipe
+                                            }
+                                            TextButton(enabled = available, onClick = {
+                                                if (ownsDocumentDeck()) closeRefinement()
+                                            }) { Text("Back to selection") }
+                                            ProSelectionRefinementPanel(
+                                                target = target,
+                                                layerName = active.name,
+                                                state = target?.let {
+                                                    ProSelectionRefinementPanelState(it, refinementSpec, previewed?.spec,
+                                                        rendering = ownedRefinementPreview != null && previewed == null)
+                                                },
+                                                enabled = available,
+                                                unavailable = if (target == null) "Select a shape on this artboard first." else null,
+                                                onChange = { request, spec ->
+                                                    if (ownsRefinement(request) && refinementSpec != spec) {
+                                                        refinementPreview = null
+                                                        refinementSpec = spec
+                                                    }
+                                                },
+                                                onPreview = { request, spec ->
+                                                    if (ownsRefinement(request) && refinementSpec == spec && base != null) {
+                                                        val recipe = ProCompoundSelection(base.operations,
+                                                            ProAuthoredSelectionRefinement(request.artboard,
+                                                                ProAuthoredSelectionStep.valueOf(spec.kind.name), spec.radiusPx))
+                                                        refinementPreview = ProRefinementPreview(request, spec, base, recipe)
+                                                    }
+                                                },
+                                                onApply = { request, spec ->
+                                                    if (ownsRefinement(request) && refinementSpec == spec &&
+                                                        previewed != null && refinementPreview === previewed &&
+                                                        coveragePreview?.first == previewed.recipe) {
+                                                        compoundSelection = previewed.recipe
+                                                        closeRefinement()
+                                                        notice = "Selection refined."
+                                                    }
+                                                },
+                                                onRevert = { request ->
+                                                    if (ownsRefinement(request)) refinementPreview = null
+                                                }
+                                            )
+                                        } else if (showSavedSelections) {
                                             ProSavedSelectionsPanel(document.savedSelections,
                                                 canSave = currentSelectionRecipe() != null,
                                                 enabled = available,
@@ -3365,6 +3449,23 @@ internal fun ProWorkspaceScreenContent(
                                             }, modifier = Modifier.testTag("pro-saved-selections")) { Text("Saved selections") }
                                             val combined = compoundSelection
                                             if (combined != null) {
+                                                if (combined.operations.isNotEmpty()) {
+                                                    TextButton(
+                                                        enabled = available && authoredArtboard != null && active.layerId != null,
+                                                        onClick = {
+                                                            if (ownsDocumentDeck() && compoundSelection === combined) {
+                                                                cancelGesture()
+                                                                refinementEpoch++
+                                                                refinementPreview = null
+                                                                refinementSpec = combined.refinement?.let {
+                                                                    ProSelectionRefinementSpec(
+                                                                        ProSelectionRefinementKind.valueOf(it.step.name), it.radiusPx)
+                                                                } ?: ProSelectionRefinementSpec()
+                                                                showRefinement = true
+                                                            }
+                                                        }, modifier = Modifier.testTag("pro-selection-refinement-open")
+                                                    ) { Text("Refine selection") }
+                                                }
                                                 ProCompoundSelectionPanel(combined, selectionKind, selectionCombine,
                                                     enabled = available,
                                                     onKind = { kind ->
@@ -3382,7 +3483,9 @@ internal fun ProWorkspaceScreenContent(
                                                     onUndo = {
                                                         if (ownsActiveDeck() && compoundSelection === combined) {
                                                             cancelGesture()
-                                                            compoundSelection = ProCompoundSelection(combined.operations.dropLast(1))
+                                                            compoundSelection = if (combined.refinement != null) {
+                                                                ProCompoundSelection(combined.operations)
+                                                            } else ProCompoundSelection(combined.operations.dropLast(1))
                                                         }
                                                     },
                                                     onDiscard = {

@@ -55,16 +55,26 @@ internal object ProMaskStrokeCodec {
 
 /** Versioned group record with independent flags and optional authoring operations. */
 internal object ProGroupMaskCodec {
+    private const val REFINED_WIRE_VERSION = 2
+
     fun encode(mask: ProGroupMask): JSONObject = JSONObject()
-        .put("version", mask.version).put("id", mask.id).put("group", mask.groupId)
+        .put("version", if (mask.selection?.refinement != null) REFINED_WIRE_VERSION else mask.version).put("id", mask.id).put("group", mask.groupId)
         .put("artboard", JSONObject().put("width", mask.artboard.width).put("height", mask.artboard.height))
         .put("enabled", mask.enabled).put("density", mask.density).put("inverted", mask.inverted)
         .put("strokes", ProMaskStrokeCodec.encode(mask.coverage))
-        .apply { mask.selection?.let { put("operations", ProCompoundMaskCodec.encodeOperations(it)) } }
+        .apply {
+            mask.selection?.let { selection ->
+                put("operations", ProCompoundMaskCodec.encodeOperations(selection))
+                selection.refinement?.let { put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(it)) }
+            }
+        }
 
-    fun decode(json: JSONObject, expectedGroupId: String? = null): ProGroupMask {
-        require(json.length() == if (json.has("operations")) 9 else 8)
-        val version = ProGroupMask.VERSION.toLong()
+    fun decode(json: JSONObject, expectedGroupId: String? = null, allowRefinement: Boolean = false): ProGroupMask {
+        val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
+        val hasOperations = json.has("operations")
+        require(refinement == null || hasOperations)
+        require(json.length() == 8 + (if (hasOperations) 1 else 0) + (if (refinement != null) 1 else 0))
+        val version = (if (refinement != null) REFINED_WIRE_VERSION else ProGroupMask.VERSION).toLong()
         exactInteger(json.field("version"), version..version)
         val owner = json.field<String>("group")
         require(expectedGroupId == null || expectedGroupId == owner) { "Group-mask owner does not match" }
@@ -85,7 +95,7 @@ internal object ProGroupMaskCodec {
         ProMaskStrokeCodec.validateBudget(strokes, strictFields = true)
         operations?.let(ProCompoundMaskCodec::validateOperationBudget)
         return metadata.copy(
-            selection = operations?.let(ProCompoundMaskCodec::decodeOperations),
+            selection = operations?.let { ProCompoundMaskCodec.decodeOperations(it, refinement) },
             coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true)
         )
     }

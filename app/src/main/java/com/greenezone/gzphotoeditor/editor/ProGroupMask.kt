@@ -50,7 +50,7 @@ internal class ProGroupMaskSampler(
     checkActive: () -> Unit
 ) {
     private val active = mask.enabled && mask.density != 0
-    private val vector = if (active) mask.selection?.sampler(
+    private val vector = if (active) mask.selection?.coverageSampler(
         ProSelectionProjection.canvas(outputSize.width, outputSize.height)) else null
     private val paint = if (active && mask.coverage.strokes.isNotEmpty())
         mask.coverage.sampler(mask.artboard.width, mask.artboard.height, checkActive) else null
@@ -76,7 +76,7 @@ internal class ProGroupMaskSampler(
             if (base.size < tile.size) base = IntArray(tile.size)
             if (vector == null) base.fill(255, toIndex = tile.size)
             else {
-                vector.fill(tile, bytes, checkActive)
+                vector(tile, bytes, checkActive)
                 for (index in 0 until tile.size) base[index] = bytes[index].toInt() and 255
             }
             if (paint != null) {

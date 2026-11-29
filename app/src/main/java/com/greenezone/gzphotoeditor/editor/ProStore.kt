@@ -33,6 +33,7 @@ object ProStore {
     private const val SUBJECT_MASK_VERSION = 14
     private const val EFFECT_STACK_VERSION = 15
     private const val SIZED_CANVAS_VERSION = 16
+    private const val AUTHORED_REFINEMENT_VERSION = 17
     private const val EFFECT_RECORD_VERSION = 1
     private const val EFFECT_STACK = "effectStack"
     private const val SAVED_SELECTIONS = "savedSelections"
@@ -182,7 +183,7 @@ object ProStore {
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
-            require(version == EFFECT_STACK_VERSION)
+            require(version == EFFECT_STACK_VERSION || version == AUTHORED_REFINEMENT_VERSION)
             val stack = layer.getJSONObject(EFFECT_STACK)
             require(stack.length() == 4)
             val recordVersion = EFFECT_RECORD_VERSION.toLong()
@@ -261,7 +262,9 @@ object ProStore {
         return id
     }
 
-    private fun readHierarchy(roots: JSONArray, layers: JSONArray, allowGroupMask: Boolean): ProLayerTree {
+    private fun readHierarchy(
+        roots: JSONArray, layers: JSONArray, allowGroupMask: Boolean, allowRefinement: Boolean
+    ): ProLayerTree {
         val expected = List(layers.length()) { index ->
             readHierarchyId(layers.getJSONObject(index).get(LAYER_ID))
         }
@@ -298,7 +301,7 @@ object ProStore {
                         val opacity = unitFraction(node.get("opacity"))
                         val children = readSiblings(node.getJSONArray("children"), depth + 1)
                         clippingBase = id
-                        val mask = if (hasMask) ProGroupMaskCodec.decode(node.getJSONObject("mask"), id) else null
+                        val mask = if (hasMask) ProGroupMaskCodec.decode(node.getJSONObject("mask"), id, allowRefinement) else null
                         ProLayerNode.Group(id, name, children, locked, opacity, mask)
                     }
                     else -> throw IllegalArgumentException("Unknown Pro hierarchy node")
@@ -390,6 +393,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.hasAuthoredRefinement() -> AUTHORED_REFINEMENT_VERSION
                 ProMath.sizedBlankCanvas(document) -> SIZED_CANVAS_VERSION
                 document.layers.any { it.effectStack != null } -> EFFECT_STACK_VERSION
                 document.layers.any { it.paintedMask?.subject != null } -> SUBJECT_MASK_VERSION
@@ -438,6 +442,11 @@ object ProStore {
         } catch (_: Exception) { null }
     }
 
+    private fun ProDocument.hasAuthoredRefinement(): Boolean =
+        layers.any { it.compoundMask?.selection?.refinement != null } ||
+            layerTree?.groupMasks?.any { it.selection?.refinement != null } == true ||
+            savedSelections.channels.any { it.selection.refinement != null }
+
     private fun readSizedCanvas(obj: JSONObject, layers: JSONArray): ProDocument? {
         require(layers.length() == 0 && (obj.get("version") as Number).toDouble() == SIZED_CANVAS_VERSION.toDouble())
         val allowed = setOf("version", "aspect", "sourceAspectRatio", "canvasSize", "sourceCanvasSetup", "background", "layers")
@@ -462,7 +471,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SIZED_CANVAS_VERSION) return null
+            if (version !in 1..AUTHORED_REFINEMENT_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -477,7 +486,8 @@ object ProStore {
             }
             validateEffectBudget(array, version)
             validateMaskBudgets(array, roots, version)
-            val tree = roots?.let { readHierarchy(it, array, allowGroupMask = version >= GROUP_MASK_VERSION) }
+            val authoredRefinement = version == AUTHORED_REFINEMENT_VERSION
+            val tree = roots?.let { readHierarchy(it, array, version >= GROUP_MASK_VERSION, authoredRefinement) }
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
                 val raw = o.optDouble(key, default).toFloat()
@@ -571,7 +581,7 @@ object ProStore {
                     paintedMask = paintedMask,
                     compoundMask = if (o.has(COMPOUND_MASK)) {
                         require(version >= COMPOUND_MASK_VERSION)
-                        ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK))
+                        ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK), authoredRefinement)
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack() else null
                 )
@@ -581,7 +591,7 @@ object ProStore {
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
                 (version >= GROUP_MASK_VERSION && obj.has(SAVED_SELECTIONS))) {
-                ProSavedSelectionsCodec.decode(obj.getJSONObject(SAVED_SELECTIONS)).also {
+                ProSavedSelectionsCodec.decode(obj.getJSONObject(SAVED_SELECTIONS), authoredRefinement).also {
                     require(it.channels.isNotEmpty())
                 }
             } else {
@@ -601,7 +611,7 @@ object ProStore {
                     require(items.length() <= ProMath.MAX_LINKED_FINISHES)
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
                 }.orEmpty(), tree, savedSelections)
-                .takeIf { ProMath.valid(it) }
+                .takeIf { ProMath.valid(it) && (!authoredRefinement || it.hasAuthoredRefinement()) }
         } catch (_: Exception) { null }
     }
 
@@ -653,7 +663,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire()) return null
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -666,7 +676,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire()
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -947,6 +957,8 @@ object ProStore {
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
+    private fun JSONObject.usesAuthoredRefinementWire(): Boolean = optInt("version", -1) == AUTHORED_REFINEMENT_VERSION
+
     private fun JSONObject.usesSubjectWire(): Boolean {
         if (optInt("version", -1) == SUBJECT_MASK_VERSION) return true
         val layers = optJSONArray("layers") ?: return false
@@ -965,7 +977,8 @@ object ProStore {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
-            usesSizedCanvasWire() || optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
+            usesSizedCanvasWire() || usesAuthoredRefinementWire() ||
+            optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
         if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null

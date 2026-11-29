@@ -228,6 +228,82 @@ class AndroidProCompoundMaskGestureTest {
         }
     }
 
+    @Test fun nativeGrowRefinesTheActualLinkedMaskAndReopensExactPixels() = withWork { work, owned ->
+        val source = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.size == 1 }
+        waitForEditableCanvas()
+        val original = snapshot(work)
+        rule.openProTool("Select")
+        tapText("Combine shapes", scroll = true)
+        drawRectangle(.3125f, .3125f, .6875f, .6875f)
+
+        fun action(tag: String) = rule.onNodeWithTag(tag).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        action("pro-selection-refinement-open")
+        action("pro-selection-refinement-preview")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("pro-selection-refinement-apply") and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        action("pro-selection-refinement-apply")
+        assertEquals(original.document, snapshot(work).document)
+        tapText("Apply linked mask", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.layers.single().compoundMask?.selection?.refinement != null }
+        val installed = snapshot(work)
+        assertCheckpoint(original, installed)
+        val recipe = installed.mask.selection
+        val refinement = requireNotNull(recipe.refinement)
+        assertEquals(EDGE, refinement.artboard.width)
+        assertEquals(EDGE, refinement.artboard.height)
+        assertEquals(4, refinement.radiusPx)
+        assertEquals(com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep.GROW, refinement.step)
+        val rectangle = recipe.operations.single().shape as ProSelectionShape.Rectangle
+        val baseline = IntArray(EDGE * EDGE) { i ->
+            val x = i % EDGE
+            val y = i / EDGE
+            var hits = 0
+            for (row in 0..7) for (column in 0..7) {
+                val u = (x + (2 * column + 1) / 16.0) / EDGE
+                val v = (y + (2 * row + 1) / 16.0) / EDGE
+                if (u >= rectangle.left && u < rectangle.right && v >= rectangle.top && v < rectangle.bottom) hits++
+            }
+            (hits * 255 + 32) / 64
+        }
+        val exported = exportPng(work, owned, chooseFormat = true)
+        for (y in 0 until EDGE) for (x in 0 until EDGE) {
+            var alpha = 0
+            for (dy in -4..4) for (dx in -4..4) {
+                if (dx * dx + dy * dy > 16 || x + dx !in 0 until EDGE || y + dy !in 0 until EDGE) continue
+                alpha = maxOf(alpha, baseline[(y + dy) * EDGE + x + dx])
+            }
+            assertEquals("Native four-pixel disk at ($x,$y)", alpha, Color.alpha(exported[y * EDGE + x]))
+        }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(installed.document, saved.content.document)
+        val wire = JSONObject(ProStore.encode(saved.content.document))
+        assertEquals(17, wire.getInt("version"))
+        assertNull(ProStore.decode(wire.put("version", 11).toString()))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == saved.content.document }
+        waitForEditableCanvas()
+        assertArrayEquals(exported, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(source, bytes(work.photo))
+    }
+
     private fun drawRectangle(x0: Float, y0: Float, x1: Float, y1: Float) {
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()

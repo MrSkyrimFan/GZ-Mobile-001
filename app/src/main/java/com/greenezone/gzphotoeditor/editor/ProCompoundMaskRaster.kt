@@ -14,8 +14,8 @@ internal object ProCompoundMaskRaster {
     ) {
         val bounds = canvas.clipBounds
         if (!bounds.intersect(0, 0, width, height)) return
-        val sampler = selection.sampler(projection)
-        draw(canvas, bounds, forMask = true, cancel = cancel, fill = sampler::fill)
+        val sampler = selection.coverageSampler(projection)
+        draw(canvas, bounds, forMask = true, cancel = cancel, fill = sampler)
     }
 
     fun applyGroup(canvas: Canvas, width: Int, height: Int, mask: ProGroupMask, cancel: (() -> Unit)?) {
@@ -32,8 +32,8 @@ internal object ProCompoundMaskRaster {
     ): Bitmap {
         val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            val sampler = selection.sampler(ProSelectionProjection.canvas(width, height))
-            draw(Canvas(overlay), Rect(0, 0, width, height), forMask = false, cancel = checkActive, fill = sampler::fill)
+            val sampler = selection.coverageSampler(ProSelectionProjection.canvas(width, height))
+            draw(Canvas(overlay), Rect(0, 0, width, height), forMask = false, cancel = checkActive, fill = sampler)
             return overlay
         } catch (failure: Throwable) {
             overlay.recycle()
