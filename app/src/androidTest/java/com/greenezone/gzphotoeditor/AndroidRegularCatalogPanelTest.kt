@@ -205,7 +205,9 @@ class AndroidRegularCatalogPanelTest {
     }
 
     private fun click(tag: String) {
-        compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
+        val node = compose.onNodeWithTag(tag)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun withPanel(host: Host, test: () -> Unit) {
