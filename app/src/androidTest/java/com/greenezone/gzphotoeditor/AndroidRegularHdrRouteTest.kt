@@ -156,6 +156,28 @@ class AndroidRegularHdrRouteTest {
                     selectWhiteProof(editor, 2, intArrayOf(181, 168, 154))
                     compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed()
                         .assertIsEnabled().performTouchInput { click(center) }
+                    // FileProvider resolves its path irrespective of the URI query.
+                    val alias = opened.uri.buildUpon().encodedQuery("same-source=1").build()
+                    assertNotEquals(opened.uri, alias)
+                    assertArrayEquals(exact, workspace.read(alias))
+                    editor.deliverPngExport(alias) {
+                        val held = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                        assertEquals(RegularHdrWhitePoint.TWO, PhotoExportRequest.decode(held)?.hdrWhitePoint)
+                    }
+                    editor.waitText("Resume export")
+                    val blocked = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.RETRY, blocked.phase)
+                    assertEquals(opened.precision, PhotoExportRequest.decode(blocked)?.precision)
+                    assertEquals(RegularHdrWhitePoint.TWO, PhotoExportRequest.decode(blocked)?.hdrWhitePoint)
+                    assertArrayEquals(exact, workspace.read(opened.uri))
+                    assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                    compose.onNodeWithText("Discard request").assertIsEnabled().performClick()
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                    openToneDialog(editor)
+                    selectWhiteProof(editor, 2, intArrayOf(181, 168, 154))
+                    compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed()
+                        .assertIsEnabled().performTouchInput { click(center) }
                     val alternate = changeFirstSceneSample(exact)
                     assertEquals(exact.size, alternate.size)
                     assertNotEquals(sha(exact), RegularHdrSource.open(alternate.inputStream()).identity.sha256)

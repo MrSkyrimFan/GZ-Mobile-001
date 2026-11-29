@@ -5,6 +5,11 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructStat
 import androidx.activity.result.ActivityResult
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -65,6 +70,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.FileNotFoundException
 import java.io.IOException
 
 private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
@@ -544,16 +550,37 @@ internal class PhotoExportController(
     private suspend fun exportPrecision(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
         withContext(Dispatchers.IO) {
             val identity = requireNotNull(request.precision)
-            val input = resolver.openInputStream(request.source)
-                ?: throw IOException("The precision photo source is unavailable.")
-            val source = input.use { RegularDevelopSource.open(it, request.precisionFormat, identity) { ensureActive() } }
+            val white = request.hdrWhitePoint
+            var nativeStat: StructStat? = null
+            val source = if (white != null) {
+                val nativeAuthority = context.packageName + ".hdrmerge"
+                require(request.source.authority == nativeAuthority) { "The native HDR source authority is invalid." }
+                // The vault FileProvider can resolve multiple content URIs to one private file.
+                if (output.authority?.substringAfterLast('@').equals(nativeAuthority, ignoreCase = true)) {
+                    throw IOException("Choose a destination outside the native HDR source vault.")
+                }
+                val descriptor = resolver.openFileDescriptor(request.source, "r")
+                    ?: throw IOException("The native HDR source is unavailable.")
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                    val stat = Os.fstat(descriptor.fileDescriptor)
+                    require(OsConstants.S_ISREG(stat.st_mode)) { "The native HDR source is not a regular file." }
+                    nativeStat = stat
+                    RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
+                }
+            } else {
+                val input = resolver.openInputStream(request.source)
+                    ?: throw IOException("The precision photo source is unavailable.")
+                input.use {
+                    RegularDevelopSource.open(it, request.precisionFormat, identity) { ensureActive() }
+                }
+            }
             writeStagedImage(context.cacheDir,
                 openDestination = {
+                    nativeStat?.let { verifyHdrDestination(output, it) }
                     journal.copying(record)
                     resolver.openOutputStream(output, "wt")
                 },
                 checkActive = { ensureActive() }) { stream ->
-                val white = request.hdrWhitePoint
                 val space = request.tiffColorSpace
                 when {
                     white != null -> (source as RegularHdrSource).writeToneMappedSdrPng(
@@ -575,6 +602,22 @@ internal class PhotoExportController(
             }
             "${identity.width} × ${identity.height} · $format"
         }
+
+    private fun verifyHdrDestination(output: Uri, source: StructStat) {
+        val destination = try {
+            resolver.openFileDescriptor(output, "r")?.use { Os.fstat(it.fileDescriptor) }
+        } catch (_: FileNotFoundException) {
+            null // Some document providers expose only the requested write grant.
+        } catch (_: SecurityException) {
+            null
+        } catch (_: ErrnoException) {
+            null
+        }
+        if (destination != null && OsConstants.S_ISREG(destination.st_mode) &&
+            source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
+            throw IOException("Choose a destination outside the native HDR source vault.")
+        }
+    }
 
     private fun requireSupportedDimensions(settings: ExportSettings) {
         val size = settings.customSize ?: return
