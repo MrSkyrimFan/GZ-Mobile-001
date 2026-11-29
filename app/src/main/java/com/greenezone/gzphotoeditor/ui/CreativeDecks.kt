@@ -120,6 +120,9 @@ fun TextDeck(
                 }
             }
             item { DockChip("Edit words", false, enabled, onEdit) }
+            item(key = "caption-placement") {
+                RegularCaptionPlacementAction(document, index, enabled, onCommit)
+            }
             item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
                 onCommitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers + current.copy(x = (current.x + .06f).coerceAtMost(1f),

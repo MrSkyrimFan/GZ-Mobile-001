@@ -26,8 +26,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -169,6 +171,158 @@ class AndroidRegularCaptionOrderRouteTest {
         }
     }
 
+    @Test fun preciseCaptionPlacementIsAtomicAndRendersOnTheNamedStandaloneOwner() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource()
+        val name = "Precise caption fixture"
+        val sentinel = byteArrayOf(19, 33, 91)
+        val nearby = blue.copy(x = .2f, y = .66f, width = .18f, height = .25f)
+        val before = edit(listOf(placedCaption, nearby))
+        val wanted = placedCaption.copy(x = .72f, y = .4f, width = .48f, height = .20f, rotation = 33f)
+        val after = edit(listOf(wanted, nearby))
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("caption-placement-source", original)
+            val output = fixture.png("caption-placement-export", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, before))
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val initial = editor.awaitRegular { it.uri == source && it.document == before && it.savedRef != null }
+                selectText()
+                selectCaption("Text 1")
+                openPlacement()
+                placement("apply").assertIsDisplayed().assertIsNotEnabled()
+                setPlacement("x", "72")
+                setPlacement("width", "6.99")
+                placement("apply").assertIsDisplayed().assertIsNotEnabled()
+                placement("cancel").assertIsDisplayed().performTouchInput { click(center) }
+                placement("apply").assertDoesNotExist()
+                assertEquals(initial, editor.awaitRegular { it.ownerId == initial.ownerId })
+
+                openPlacement()
+                setPlacement("x", "72")
+                setPlacement("y", "40,0")
+                setPlacement("width", "48")
+                setPlacement("height", "20")
+                setPlacement("rotation", "33")
+                applyPlacement()
+                val moved = editor.awaitRegular { it.ownerId == initial.ownerId && it.document == after }
+                assertEquals(initial.history.undo + initial.document, moved.history.undo)
+                assertEquals(nearby, moved.document.creative.text[1])
+                selectSlotForAssertion("Text 1")
+                editor.undo()
+                editor.awaitRegular { it.ownerId == initial.ownerId && it.document == before }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == initial.ownerId && it.document == after }
+
+                tap("Options")
+                tap("Save project")
+                editor.waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                editor.awaitRegular { it.ownerId == initial.ownerId && it.savedRef == saved.project && it.clean == after }
+                assertEquals(after, saved.content.document)
+            }
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.savedRef != null && it.uri == source && it.document == after }
+                editor.openProject(name)
+                val reopened = editor.awaitRegular { it.ownerId != cold.ownerId && it.uri == source &&
+                    it.savedRef == cold.savedRef && it.document == after }
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 96 × 72", substring = true)
+                assertPreciseCaptionPixels(fixture.read(output))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+            }
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun precisePlacementOfASingleCaptionStaysOnTheSelectedCollageTile() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource()
+        val name = "Collage caption positions"
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("shared-caption-placement-source", original)
+            val hash = MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val identity = ProMaskSourceRef(hash, original.size.toLong(), ProPixelSize(96, 72))
+            val sibling = CollagePhoto(uri.toString(), edit(listOf(blue)), sourceIdentity = identity)
+            val selected = CollagePhoto(uri.toString(), edit(listOf(placedCaption)), sourceIdentity = identity)
+            val before = CollageDocument(listOf(sibling, selected))
+            val changed = edit(listOf(placedCaption.copy(x = .68f, rotation = -60f)))
+            val after = before.copy(photos = listOf(sibling, selected.copy(edits = changed)))
+            assertTrue(CollageStore.save(fixture.storage, name, before))
+            mountCollage(fixture) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == before }
+                editSecondTile()
+                selectText()
+                openPlacement()
+                setPlacement("x", "68")
+                setPlacement("rotation", "-60")
+                applyPlacement()
+                assertEquals(before, observed.get())
+                tap("Done")
+                compose.waitUntil(15_000) { observed.get() == after }
+                assertEquals(sibling, observed.get().photos[0])
+                assertEquals(identity, observed.get().photos[1].sourceIdentity)
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == before }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == after }
+                chooseCollageCommand("Save project")
+                dialogAction("Save")
+                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == after }
+            }
+            mountCollage(fixture) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == after }
+                assertEquals(sibling, observed.get().photos[0])
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    private fun openPlacement() {
+        compose.onNodeWithTag("regular-text-layers").performScrollToKey("caption-placement")
+        compose.onNodeWithTag("regular-caption-precise-placement").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        compose.onNodeWithText("Precise caption placement").assertIsDisplayed()
+    }
+
+    private fun placement(field: String) = compose.onNodeWithTag("regular-caption-placement-" + field)
+
+    private fun setPlacement(field: String, value: String) {
+        placement(field).performScrollTo().assertIsDisplayed().assertIsEnabled().performTextReplacement(value)
+    }
+
+    private fun applyPlacement() = placement("apply").assertIsDisplayed().assertIsEnabled()
+        .performTouchInput { click(center) }
+
+    private fun assertPreciseCaptionPixels(bytes: ByteArray) {
+        val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        try {
+            assertEquals(96, output.width)
+            assertEquals(72, output.height)
+            // Independent inverse geometry of the 46.08 × 14.4 backing at (69.12, 28.8),
+            // clockwise 33°. The along-axis points are interior and well clear of glyphs.
+            assertEquals(Red, output.getPixel(83, 39))
+            assertEquals(Red, output.getPixel(54, 19))
+            assertEquals(Base, output.getPixel(83, 19))
+            assertEquals(Base, output.getPixel(54, 40))
+            assertEquals(Base, output.getPixel(25, 17))
+            assertEquals(Blue, output.getPixel(19, 41))
+            assertEquals(Yellow, output.getPixel(88, 61))
+            val whiteGlyph = (22..35).sumOf { y ->
+                (62..76).count { x ->
+                    val color = output.getPixel(x, y)
+                    Color.red(color) > 230 && Color.green(color) > 230 && Color.blue(color) > 230
+                }
+            }
+            assertTrue("The white glyph must be visible inside its moved backing.", whiteGlyph >= 8)
+        } finally {
+            output.recycle()
+        }
+    }
+
     private fun selectText() {
         compose.onNodeWithTag("photo-tools", useUnmergedTree = true).performScrollToNode(hasText("Text", substring = false))
         tap("Text")
@@ -289,6 +443,8 @@ class AndroidRegularCaptionOrderRouteTest {
         val Red = 0xFFFF4F5A.toInt()
         val Blue = 0xFF56A6FF.toInt()
         val Yellow = 0xFFFFCE52.toInt()
+        val placedCaption = TextOverlay(content = "H", x = .33f, y = .28f, width = .50f, height = .28f,
+            size = .16f, bold = true, backdrop = TextBackdrop(color = Red, opacity = 1f))
         val red = TextOverlay(content = "Rear", x = .43f, width = .52f, height = .62f,
             size = .09f, backdrop = TextBackdrop(color = Red, opacity = 1f))
         val blue = TextOverlay(content = "Front", x = .57f, width = .52f, height = .62f,
