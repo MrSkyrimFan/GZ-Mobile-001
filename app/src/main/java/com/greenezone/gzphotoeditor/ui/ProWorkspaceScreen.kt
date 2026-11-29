@@ -2409,7 +2409,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun hasUnresolvedToolDraft(): Boolean {
         if (localTone.draft != null || localTone.working) {
-            notice = "Apply or cancel the current Dodge & burn draft first."
+            notice = if (localTone.draft?.layer?.localTone?.hasSharpen == true ||
+                localTone.draft?.owner?.layer?.localTone?.hasSharpen == true) {
+                "Apply or cancel the current local adjustment first."
+            } else "Apply or cancel the current Dodge & burn draft first."
             return true
         }
         if (retextureEdit?.changed == true || retextureApplying != null) {
@@ -3305,6 +3308,8 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
+                                                    previous.localTone?.hasSharpen == true ->
+                                                        "These local adjustments belong to the original photo. Add a new image layer for a different photo."
                                                     hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
                                                     heal != null -> "These heal strokes belong to the original photo. Add a new image layer for a different photo."
@@ -3939,7 +3944,11 @@ internal fun ProWorkspaceScreenContent(
         else localTone.expire(active, saveTarget.workId, sourceRevision, ::ownsLocalTone)
     }
 
-    val tonePresentation = localTone.draft?.takeIf { localTone.after && ownsLocalTone(it.owner) }
+    val toneDraft = localTone.draft?.takeIf { ownsLocalTone(it.owner) }
+    val tonePresentation = toneDraft?.takeIf { localTone.after }
+    val sharpenComparison = remember(toneDraft) {
+        toneDraft?.let { ProLocalSharpenComparison.capture(it.owner.layer, it.layer) }
+    }
     val toneLayerEdit = remember(tonePresentation) {
         tonePresentation?.let { ProLayerEditDraft(it.owner, it.layer) }
     }
@@ -4893,7 +4902,8 @@ internal fun ProWorkspaceScreenContent(
     val defringeComparisonLayerId = visibleSubjectDefringe?.owner?.layer?.layerId
     // An already-applied matte can reproduce an equal document with a new preview owner.
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
-        ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId) {
+        ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId,
+        sharpenComparison) {
         val draft = ordinaryLayerEdit
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
@@ -4912,7 +4922,8 @@ internal fun ProWorkspaceScreenContent(
                 } else {
                     ProRaster.renderBoundSources(context, renderDocument, w, h,
                         preview = true, inspection = maskInspection,
-                        defringeComparisonLayerId = defringeComparisonLayerId) { job.ensureActive() }
+                        defringeComparisonLayerId = defringeComparisonLayerId,
+                        sharpenComparison = sharpenComparison) { job.ensureActive() }
                 }
                 try { job.ensureActive(); rendered }
                 catch (cancelled: CancellationException) {
@@ -6771,7 +6782,12 @@ internal fun ProWorkspaceScreenContent(
                                                 frame != null && commit(withEditedLayer(rendered.owner, rendered.layer)).also { changed ->
                                                     if (changed) preview = frame.bitmap
                                                 }
-                                            }, accepted = { notice = "Dodge & burn edit applied." })
+                                            }, accepted = {
+                                                notice = if (draft.layer.localTone?.hasSharpen == true ||
+                                                    draft.owner.layer.localTone?.hasSharpen == true) {
+                                                    "Local adjustment applied."
+                                                } else "Dodge & burn edit applied."
+                                            })
                                         },
                                         onSelect = { id ->
                                             if (ownsDocumentDeck() && localTone.binding === toneOwner) {
@@ -6813,7 +6829,10 @@ internal fun ProWorkspaceScreenContent(
                                     )
                                 } else {
                                     if (ProLocalToneRecord.supports(active)) {
-                                        ProOpenLocalTone(available && active.visible && active.opacity > 0f && canEditLayer(selected)) {
+                                        ProOpenLocalTone(
+                                            enabled = available && active.visible && active.opacity > 0f && canEditLayer(selected),
+                                            canSharpen = active.sourceSize?.let { ProLocalToneRecord.supportsSharpen(it) } == true
+                                        ) {
                                             if (ownsDocumentDeck()) {
                                                 layerEditOwner(active)?.let {
                                                     retouchSource = null

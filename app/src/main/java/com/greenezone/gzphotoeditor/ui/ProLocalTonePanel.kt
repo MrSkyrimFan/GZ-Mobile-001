@@ -23,8 +23,8 @@ import com.greenezone.gzphotoeditor.editor.ProLocalToneRecord
 import kotlin.math.roundToInt
 
 @Composable
-internal fun ProOpenLocalTone(enabled: Boolean, onClick: () -> Unit) {
-    ToneAction("Dodge & burn", "open", enabled, onClick)
+internal fun ProOpenLocalTone(enabled: Boolean, canSharpen: Boolean = false, onClick: () -> Unit) {
+    ToneAction(if (canSharpen) "Dodge, burn & sharpen" else "Dodge & burn", "open", enabled, onClick)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -38,9 +38,11 @@ internal fun ProLocalTonePanel(
     val selected = layer.localTone?.strokes?.firstOrNull { it.id == tool.selectedId }
     val brush = tool.brush
     val frame = tool.binding
+    val canSharpen = layer.sourceSize?.let { ProLocalToneRecord.supportsSharpen(it) } == true
     val canEdit = enabled && tool.binding != null && !tool.drawing && !tool.working
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-local-tone-panel")) {
-        Text("Dodge & burn · ${layer.name}", color = EditorWhite, fontSize = 15.sp)
+        val title = if (canSharpen) "Dodge, burn & sharpen" else "Dodge & burn"
+        Text("$title · ${layer.name}", color = EditorWhite, fontSize = 15.sp)
         FlowRow(Modifier.fillMaxWidth()) {
             ToneAction("Back to repair", "back", !tool.working && draft == null, onBack)
             if (draft != null) {
@@ -56,11 +58,12 @@ internal fun ProLocalTonePanel(
             draft != null && !tool.after -> "Showing the layer before this edit."
             draft != null && !ready -> "Rendering tonal preview…"
             draft != null -> "Tonal preview ready."
+            brush.kind == ProLocalToneKind.SHARPEN -> "Tap or drag to bring out existing detail in the marked area."
             else -> "Tap or drag to lighten or darken midtones on the photo."
         }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-local-tone-status"))
         if (draft == null) {
             FlowRow(Modifier.fillMaxWidth()) {
-                for (kind in ProLocalToneKind.entries) {
+                for (kind in ProLocalToneKind.entries.filter { it != ProLocalToneKind.SHARPEN || canSharpen }) {
                     FilterChip(selected = brush.kind == kind, enabled = canEdit,
                         onClick = { tool.configure(frame, brush.copy(kind = kind)) },
                         label = { Text(kind.label) }, modifier = Modifier.heightIn(min = 48.dp)

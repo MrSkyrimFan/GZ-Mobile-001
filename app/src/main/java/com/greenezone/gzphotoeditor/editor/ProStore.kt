@@ -62,6 +62,7 @@ object ProStore {
     private const val SUBJECT_MATTE_REFINEMENT_VERSION = 43
     private const val SEAMLESS_BLEND_VERSION = 44
     private const val VECTOR_PERSPECTIVE_VERSION = 45
+    private const val LOCAL_SHARPEN_VERSION = 46
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -447,7 +448,8 @@ object ProStore {
             val layer = layers.getJSONObject(index)
             if (!layer.has(ProLocalToneCodec.FIELD)) continue
             require(version >= LOCAL_TONE_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
-            val record = ProLocalToneCodec.decode(layer.getJSONObject(ProLocalToneCodec.FIELD), remaining)
+            val record = ProLocalToneCodec.decode(layer.getJSONObject(ProLocalToneCodec.FIELD), remaining,
+                allowSharpen = version >= LOCAL_SHARPEN_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
                 record.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                 record.source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -456,6 +458,7 @@ object ProStore {
             records[index] = record
         }
         if (version == LOCAL_TONE_VERSION) require(records.isNotEmpty())
+        if (version == LOCAL_SHARPEN_VERSION) require(records.values.any { it.hasSharpen })
         return records
     }
 
@@ -688,6 +691,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.localTone?.hasSharpen == true } -> LOCAL_SHARPEN_VERSION
                 document.hasVectorPerspective() -> VECTOR_PERSPECTIVE_VERSION
                 document.layers.any { layer ->
                     layer.authoredClone?.recipe?.operations?.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND } == true
@@ -834,7 +838,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..VECTOR_PERSPECTIVE_VERSION) return null
+            if (version !in 1..LOCAL_SHARPEN_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1425,7 +1429,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesLocalToneWire(): Boolean {
-        if (optInt("version", -1) == LOCAL_TONE_VERSION) return true
+        if (optInt("version", -1) in setOf(LOCAL_TONE_VERSION, LOCAL_SHARPEN_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLocalToneCodec.FIELD) == true }
     }
