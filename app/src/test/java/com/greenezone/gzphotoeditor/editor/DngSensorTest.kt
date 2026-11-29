@@ -136,7 +136,6 @@ class DngSensorTest {
             "non-16-bit sensor" to source.edit { putShort(source.payload(258), 12) },
             "unsupported lossless Deflate sensor" to source.edit { putShort(source.payload(259), 8) },
             "future DNG version" to source.edit { put(source.payload(50_706) + 1, 8) },
-            "unsupported linearization table" to fixture(extraRaw = shorts(50_712, 1, 2)).bytes,
             "unsupported opcode" to fixture(extraRaw = datum(51_008, 7, 4, byteArrayOf(0, 0, 0, 0))).bytes,
             "unsupported row interleave" to fixture(extraRaw = shorts(50_975, 2)).bytes,
             "unsupported column interleave" to fixture(extraRaw = shorts(52_547, 2)).bytes
@@ -149,6 +148,61 @@ class DngSensorTest {
             DngSensor.decode(ByteArray(DngSensor.MAX_SOURCE_BYTES + 1)) { callbacks++ }
         }
         assertEquals(0, callbacks)
+    }
+
+    @Test fun linearizationPreservesStoredCodesAndAppliesUnsignedLookupBeforeBlackAndWhite() {
+        val table = shorts(50_712, 32, 128, 384, 640)
+        val stored = mapOf(
+            (0 to 0) to 0, (1 to 0) to 1, (0 to 1) to 2, (1 to 1) to 3,
+            (2 to 0) to 4, (3 to 0) to 65_535
+        )
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val wire = fixture(order = order, overrides = stored, extraRaw = table)
+            val frame = DngSensor.decode(wire.bytes)
+            assertEquals(4, frame.metadata.linearizationEntries)
+            for ((coordinate, code) in stored) assertEquals(code, frame.rawSample(coordinate.first, coordinate.second))
+            // Active-area black phases are 64,128,192,256. Each mapped value
+            // is normalized by WhiteLevel 1024 minus the largest phase black.
+            assertEquals(-32f / 768f, frame.linearSample(0, 0), 1e-7f)
+            assertEquals(0f, frame.linearSample(1, 0), 0f)
+            assertEquals(.25f, frame.linearSample(0, 1), 0f)
+            assertEquals(.5f, frame.linearSample(1, 1), 0f)
+            assertEquals(.75f, frame.linearSample(2, 0), 0f)
+            assertEquals(512f / 768f, frame.linearSample(3, 0), 1e-7f)
+        }
+
+        val compressed = JPEG_STRIPS_12.map { Base64.getDecoder().decode(it) }
+        val lossless = DngSensor.decode(fixture(jpegStrips = compressed, bitsPerSample = 12,
+            whiteLevel = 60_000, extraRaw = shorts(50_712, 1_000, 50_000)).bytes)
+        assertEquals(2, lossless.metadata.linearizationEntries)
+        assertEquals(60_000, lossless.metadata.whiteLevel)
+        assertEquals(256, lossless.rawSample(0, 0))
+        assertEquals((50_000 - 64).toFloat() / (60_000 - 256), lossless.linearSample(0, 0), 1e-7f)
+        val withoutWhite = DngSensor.decode(fixture(jpegStrips = compressed, bitsPerSample = 12,
+            whiteLevel = null, extraRaw = shorts(50_712, 1_000, 50_000)).bytes)
+        assertEquals(4_095, withoutWhite.metadata.whiteLevel)
+        assertEquals(1f, withoutWhite.linearSample(0, 0), 0f)
+    }
+
+    @Test fun malformedOutOfRawAndOversizedLinearizationTablesAreRejectedBeforePixels() {
+        val input = fixture(extraRaw = shorts(50_712, 32, 128, 384, 640))
+        val address = input.entry(50_712)
+        val malformed = listOf(
+            fixture(extraRaw = longs(50_712, 32, 128)).bytes,
+            input.edit { putInt(address + 4, 0) },
+            input.edit { putInt(address + 8, input.rawIfd) },
+            input.edit { putInt(address + 8, input.bytes.size - 2) },
+            fixture(preview = byteArrayOf(-1, 0, -1), extraCalibration = listOf(shorts(50_712, 32, 128))).bytes
+        )
+        for (bytes in malformed) assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(bytes) }
+
+        val arrayOffset = (input.bytes.size + 1) and -2
+        val count = 65_537
+        val oversized = input.edit {
+            putInt(address + 4, count)
+            putInt(address + 8, arrayOffset)
+        }.copyOf(arrayOffset + count * 2)
+        assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(oversized) }
     }
 
     @Test fun cancellationCannotPublishAnIncompleteFrameOrRow() {

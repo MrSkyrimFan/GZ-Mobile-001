@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -52,8 +53,11 @@ import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
+import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
+import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.TextOverlay
+import com.greenezone.gzphotoeditor.ui.CatalogBackupTags
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
 import com.greenezone.gzphotoeditor.ui.CatalogSyncTags
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -954,6 +958,151 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogBackupVerifiesDestinationAndRestoresRelinkedRecipesWithoutReplacingOpenWork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { original ->
+            Fixture(context).use { restored ->
+                val bytes = png(8, 21, stored = true)
+                val different = png(8, 72, stored = true)
+                assertEquals(bytes.size, different.size)
+                assertNotEquals(sha256(bytes), sha256(different))
+                val source = original.createMedia(bytes)
+                val alias = ContentUris.withAppendedId(
+                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentUris.parseId(source))
+                assertNotEquals(source, alias)
+                assertArrayEquals(bytes, original.read(alias))
+                val output = original.createMedia(byteArrayOf())
+                val sentinelBytes = byteArrayOf(12, 23, 34)
+                val sentinel = original.createMedia(sentinelBytes)
+                val linked = restored.createMedia(bytes)
+                val other = restored.createMedia(different)
+                val sourceAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
+                    sha256(bytes), bytes.size.toLong())
+                val retainedAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), other.toString(),
+                    sha256(different), different.size.toLong())
+                val sourceId = UUID.randomUUID()
+                val copyId = UUID.randomUUID()
+                val retainedId = UUID.randomUUID()
+                val smartId = UUID.randomUUID()
+                fun accept(value: RegularCatalog.Update) = (value as RegularCatalog.Update.Accepted).catalog
+                original.changeCatalog { initial ->
+                    val recipe = EditDocument(grade = Grade(exposure = .2f),
+                        masks = listOf(LocalMask(centerX = .41f, exposure = .16f)))
+                    var current = accept(initial.importOriginal(sourceAsset, sourceId, UUID.randomUUID(), "Archived photo", recipe))
+                    current = accept(current.updateItem(sourceId, 1, RegularCatalog.Metadata(
+                        "Archived photo", rating = 4, flag = RegularCatalog.Flag.PICKED, tags = setOf("night"))))
+                    current = accept(current.virtualCopy(sourceId, 2, copyId, UUID.randomUUID(), "Archived copy",
+                        recipe.copy(grade = Grade(exposure = .5f))))
+                    current.createSmartCollection(smartId, "Night picks",
+                        RegularCatalog.SmartRule(4, RegularCatalog.Flag.PICKED, setOf("night")))
+                }
+                restored.changeCatalog {
+                    it.importOriginal(retainedAsset, retainedId, UUID.randomUUID(), "Existing project")
+                }
+                val archived = original.catalog().dehydrate()
+                val retained = restored.catalog().dehydrate()
+                fun openBackup() {
+                    openCatalog()
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                    panelAction(Tags.BACKUP)
+                }
+
+                val sender = PickerResults(allowCatalogBackup = true)
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, original, sender)
+                    openCatalog()
+                    select(sourceId)
+                    panelAction(Tags.OPEN_EDITS)
+                    val current = awaitNative(original) { it.uri == source }
+                    tap("Golden")
+                    val dirty = awaitNative(original) { it.ownerId == current.ownerId && it.document != current.document }
+                    openBackup()
+                    fun exportTo(uri: Uri?) {
+                        panelAction(CatalogBackupTags.WRITE)
+                        deliver(sender, ActivityResultContracts.CreateDocument::class.java, uri)
+                    }
+                    exportTo(null)
+                    assertEquals(0, original.read(output).size)
+                    exportTo(alias)
+                    awaitText("Choose a new, empty document for the backup.")
+                    assertArrayEquals(bytes, original.read(source))
+                    exportTo(sentinel)
+                    awaitText("Choose a new, empty document for the backup.")
+                    assertArrayEquals(sentinelBytes, original.read(sentinel))
+                    exportTo(output)
+                    awaitText("Catalog backup verified.")
+                    val written = original.read(output)
+                    val decoded = RegularCatalogCodec.read(written.inputStream())
+                    assertEquals(written.size.toLong(), decoded.identity.byteLength)
+                    assertEquals(archived, decoded.catalog.dehydrate())
+                    assertEquals(archived, original.catalog().dehydrate())
+                    assertEquals(dirty, original.native())
+                }
+
+                val corrupted = original.createMedia(original.read(output).also {
+                    it[it.lastIndex] = (it[it.lastIndex].toInt() xor 1).toByte()
+                })
+                original.replace(source, different) // The old link now serves unrelated bytes on restore.
+                val receiver = PickerResults(allowCatalogBackup = true)
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, restored, receiver)
+                    openCatalog()
+                    select(retainedId)
+                    panelAction(Tags.OPEN_ORIGINAL)
+                    val current = awaitNative(restored) { it.uri == other }
+                    tap("Golden")
+                    val dirty = awaitNative(restored) { it.ownerId == current.ownerId && it.document != current.document }
+                    openBackup()
+                    fun readArchive(uri: Uri) {
+                        panelAction(CatalogBackupTags.READ)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, uri)
+                    }
+                    readArchive(corrupted)
+                    awaitText("Could not verify this catalog backup. Your catalog is unchanged.")
+                    assertEquals(retained, restored.catalog().dehydrate())
+
+                    fun chooseOriginal(uri: Uri) {
+                        val link = CatalogBackupTags.link(sourceAsset.id)
+                        compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                        panelAction(link)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, uri)
+                    }
+                    readArchive(output)
+                    awaitText("One original photo needs relinking.")
+                    compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                    chooseOriginal(other)
+                    awaitText("The selected photo does not match the backup source.")
+                    compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                    chooseOriginal(linked)
+                    awaitText("Original photo verified.")
+                    panelAction(CatalogBackupTags.CANCEL)
+                    assertEquals(retained, restored.catalog().dehydrate())
+                    assertEquals(dirty, restored.native())
+
+                    readArchive(output)
+                    awaitText("One original photo needs relinking.")
+                    chooseOriginal(linked)
+                    awaitText("Original photo verified.")
+                    panelAction(CatalogBackupTags.RESTORE)
+                    awaitText("Catalog backup restored.")
+                    val merged = restored.catalog()
+                    assertEquals(3, merged.itemCount)
+                    assertEquals(retained.items.single(), merged.item(retainedId))
+                    assertEquals(sourceAsset.copy(uri = linked.toString()), merged.sourceAsset(sourceAsset.id))
+                    assertEquals(archived.items.single { it.id == sourceId }, merged.item(sourceId))
+                    assertEquals(archived.items.single { it.id == copyId }, merged.item(copyId))
+                    assertEquals(archived.collections.single(), merged.collection(smartId))
+                    assertEquals(setOf(sourceId, copyId), merged.query(RegularCatalog.Query(smartId)).map { it.id }.toSet())
+                    assertEquals(dirty, restored.native())
+                }
+                assertArrayEquals(different, original.read(source))
+                assertArrayEquals(bytes, restored.read(linked))
+                assertArrayEquals(different, restored.read(other))
+                assertArrayEquals(sentinelBytes, original.read(sentinel))
+            }
+        }
+    }
+
     private fun awaitCurrentCopyOutcome(fixture: Fixture): String {
         var latest: String? = null
         fun visible(tag: String): Boolean = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -1082,7 +1231,7 @@ class AndroidRegularCatalogRouteTest {
         return requireNotNull(match)
     }
 
-    private class PickerResults : ActivityResultRegistryOwner {
+    private class PickerResults(private val allowCatalogBackup: Boolean = false) : ActivityResultRegistryOwner {
         @Volatile var pendingContract: Class<*>? = null
             private set
         private var code: Int? = null
@@ -1095,8 +1244,19 @@ class AndroidRegularCatalogRouteTest {
             ) {
                 check(code == null)
                 when (contract) {
-                    is ActivityResultContracts.OpenDocument ->
-                        assertEquals(listOf("image/jpeg", "image/png"), (input as Array<*>).toList())
+                    is ActivityResultContracts.OpenDocument -> {
+                        val types = (input as Array<*>).toList()
+                        if (allowCatalogBackup && RegularCatalogBackupIo.MIME in types)
+                            assertEquals(listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"), types)
+                        else assertEquals(listOf("image/jpeg", "image/png"), types)
+                    }
+                    is ActivityResultContracts.CreateDocument -> {
+                        check(allowCatalogBackup)
+                        assertEquals(RegularCatalogBackupIo.NAME, input)
+                        val intent = contract.createIntent(InstrumentationRegistry.getInstrumentation().targetContext, input as String)
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertEquals(RegularCatalogBackupIo.MIME, intent.type)
+                    }
                     is ActivityResultContracts.PickVisualMedia -> Unit
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent

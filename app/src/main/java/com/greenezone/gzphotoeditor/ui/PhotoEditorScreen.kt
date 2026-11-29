@@ -379,6 +379,7 @@ fun PhotoEditorScreen(
     val regularCatalogStore = remember(context) { RegularCatalogStore(context) }
     var showCatalog by remember(context) { mutableStateOf(false) }
     var showRegularBatch by remember(context) { mutableStateOf(false) }
+    var showRegularCatalogBackup by remember(context) { mutableStateOf(false) }
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
     var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
@@ -1452,6 +1453,7 @@ fun PhotoEditorScreen(
     fun refreshRegularCatalog() {
         if (busy || exporting || catalogBusy || pendingDeparture != null || cancelDraft()) return
         showCatalog = true
+        showRegularCatalogBackup = false
         catalogBusy = true
         catalogStatus = null
         catalogSnapshot = null
@@ -3012,6 +3014,7 @@ fun PhotoEditorScreen(
                         sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
                     }) else null,
                     onBatchExport = { showRegularBatch = true },
+                    onBackup = { showRegularCatalogBackup = true },
                     onEditMetadata = { target, metadata ->
                         mutateRegularCatalog("Photo details saved.") { current ->
                             if (!target.matches(current.item(target.itemId))) {
@@ -3054,6 +3057,17 @@ fun PhotoEditorScreen(
                         }
                     }
                 )
+            )
+            if (showRegularCatalogBackup) RegularCatalogBackupDialog(
+                snapshot = snapshot, editorSource = sourceUri, store = regularCatalogStore,
+                sourceLimit = CATALOG_MEDIA_LIMIT,
+                onSnapshot = { latest ->
+                    catalogSnapshot = latest
+                    if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
+                    if (catalogSelectedCollection?.let(latest.catalog::collection) == null) catalogSelectedCollection = null
+                    catalogStatus = null
+                },
+                onClose = { showRegularCatalogBackup = false }
             )
         }
         return

@@ -66,7 +66,8 @@ internal data class RegularCatalogPanelActions(
     val onSaveSmartCollection: ((RegularCatalogCollectionTarget?, String, RegularCatalog.SmartRule) -> Unit)? = null,
     val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
     val onSyncAdjustments: ((RegularCatalogAdjustments.Anchor, List<RegularCatalogAdjustments.Anchor>,
-        Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null
+        Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null,
+    val onBackup: (() -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -91,6 +92,7 @@ internal object RegularCatalogPanelTags {
     const val CREATE_SMART = "regular-catalog-smart-create"
     const val EDIT_SMART = "regular-catalog-smart-edit"
     const val SYNC = "regular-catalog-sync"
+    const val BACKUP = "regular-catalog-backup"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -204,6 +206,11 @@ internal fun RegularCatalogPanel(
                             CatalogAction("Add current photo", RegularCatalogPanelTags.ADD_CURRENT, !busy,
                                 add, Modifier.weight(1f))
                         }
+                    }
+                }
+                actions.onBackup?.let { backup ->
+                    item(key = RegularCatalogPanelTags.BACKUP) {
+                        CatalogAction("Catalog backup…", RegularCatalogPanelTags.BACKUP, !busy, backup)
                     }
                 }
                 actions.onFindDuplicates?.let { scan ->

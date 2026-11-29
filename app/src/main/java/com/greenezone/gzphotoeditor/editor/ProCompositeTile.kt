@@ -53,6 +53,27 @@ internal class ProCompositeTile(val width: Int, val height: Int) {
         }
     }
 
+    /** Keeps the original backdrop where coverage is zero and otherwise mixes its premultiplied change. */
+    internal fun mixBackdropChange(
+        after: ProCompositeTile, opacity: Float, coverage: FloatArray?, checkActive: () -> Unit
+    ) {
+        require(after !== this && after.width == width && after.height == height)
+        require(opacity in 0f..1f && (coverage == null || coverage.size == size))
+        for (index in 0 until size) {
+            if (index % width == 0) checkActive()
+            val mask = coverage?.get(index) ?: 1f
+            require(mask in 0f..1f)
+            val weight = opacity * mask
+            if (weight == 0f) continue
+            val start = index * 4
+            for (component in start until start + 4) {
+                val before = samples[component]
+                samples[component] = if (weight == 1f) after.samples[component]
+                    else before * (1f - weight) + after.samples[component] * weight
+            }
+        }
+    }
+
     companion object { const val MAX_EDGE = 128 }
 }
 
@@ -64,7 +85,7 @@ internal data class ProTileStyle(
     val blend: ProTileBlend = ProTileBlend.NORMAL
 )
 
-/** Reference renderer for isolated groups and clipping runs that preserve base coverage. */
+/** Linear reference for isolated groups, pass-through groups and alpha-preserving clipping. */
 internal object ProGroupTileCompositor {
     fun composite(
         tree: ProLayerTree,
@@ -79,6 +100,19 @@ internal object ProGroupTileCompositor {
             while (position < nodes.size) {
                 checkActive()
                 val node = nodes[position++]
+                if (node is ProLayerNode.Group && node.compositing == ProGroupCompositing.PASS_THROUGH) {
+                    val settings = style(node.id)
+                    require(settings.blend == ProTileBlend.NORMAL && settings.opacity in 0f..1f)
+                    val opacity = settings.opacity * node.opacity
+                    if (opacity == 1f && settings.coverage == null) {
+                        render(node.children, destination)
+                    } else if (opacity != 0f) {
+                        val after = destination.copy()
+                        render(node.children, after)
+                        destination.mixBackdropChange(after, opacity, settings.coverage, checkActive)
+                    }
+                    continue
+                }
                 val contribution = ProCompositeTile(result.width, result.height)
                 val groupOpacity = when (node) {
                     is ProLayerNode.Layer -> {

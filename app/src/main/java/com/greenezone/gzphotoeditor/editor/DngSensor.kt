@@ -10,7 +10,7 @@ import java.util.TreeMap
 /**
  * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are 16-bit unsigned.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
- * Output is camera-linear sensor data in ActiveArea coordinates.
+ * Output is camera-linear sensor data in ActiveArea coordinates, including optional DNG lookup linearization.
  *
  * This product includes DNG technology under license by Adobe.
  */
@@ -24,6 +24,8 @@ internal object DngSensor {
     private const val ASCII = 2
     private const val CAMERA_CALIBRATION_SIGNATURE = 50_931
     private const val PROFILE_CALIBRATION_SIGNATURE = 50_932
+    private const val LINEARIZATION_TABLE = 50_712
+    private const val MAX_LINEARIZATION_ENTRIES = 65_536
     private const val FORWARD_MATRIX_1 = 50_964
     private const val MIN_FORWARD_MATRIX_VERSION = 0x01020000
     private const val MAX_CALIBRATION_SIGNATURE_BYTES = 1_024
@@ -88,7 +90,8 @@ internal object DngSensor {
         val calibrationSupport: CalibrationSupport,
         analogBalance: DoubleArray?,
         activeCameraCalibration: DoubleArray?,
-        forwardMatrix1: DoubleArray?
+        forwardMatrix1: DoubleArray?,
+        val linearizationEntries: Int
     ) {
         val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
         val asShotNeutral: List<Double> = Collections.unmodifiableList(asShotNeutral.toList())
@@ -102,7 +105,8 @@ internal object DngSensor {
 
     class Frame private constructor(
         val metadata: Metadata,
-        private val samples: SensorSamples
+        private val samples: SensorSamples,
+        private val linearization: ShortArray?
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
@@ -147,7 +151,10 @@ internal object DngSensor {
         private fun linearAt(x: Int, y: Int): Double {
             val blackIndex = (y % metadata.blackRepeatRows) * metadata.blackRepeatColumns +
                 x % metadata.blackRepeatColumns
-            return ((readSample(x, y) - black[blackIndex]) / denominator).coerceAtMost(1.0)
+            val stored = readSample(x, y)
+            // Adobe DNG 1.7.1.0, Chapter 5: apply the lookup before subtracting black.
+            val decoded = linearization?.let { it[minOf(stored, it.lastIndex)].toInt() and 65_535 } ?: stored
+            return ((decoded - black[blackIndex]) / denominator).coerceAtMost(1.0)
         }
 
         private fun interpolate(x: Int, y: Int, channel: Int): Double {
@@ -194,7 +201,12 @@ internal object DngSensor {
                     child
                 }
 
+                valid(raw === ifd0 || !ifd0.has(LINEARIZATION_TABLE),
+                    "DNG LinearizationTable belongs in the raw IFD.")
                 val geometry = readGeometry(raw, version)
+                val linearization = if (raw.has(LINEARIZATION_TABLE)) {
+                    raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
+                } else null
                 val calibration = readCalibration(ifd0)
                 val bayer = readBayer(raw)
                 val blackRepeat = if (raw.has(50_713)) raw.integers(50_713, 2, shortType)
@@ -206,7 +218,8 @@ internal object DngSensor {
                     else DoubleArray(blackCount)
                 val maxSample = (1L shl geometry.bitsPerSample) - 1
                 val white = raw.integer(50_717, shortOrLong, default = maxSample)
-                valid(white in 1L..maxSample && black.all { it >= 0 && it < white },
+                val maxReference = if (linearization == null) maxSample else 65_535L
+                valid(white in 1L..maxReference && black.all { it >= 0 && it < white },
                     "DNG black and white levels do not define a valid sensor range.")
                 val samples = readSensorSamples(tiff, raw, geometry, checkActive)
                 val transforms = inspectCalibration(ifd0, raw, calibration.illuminant, version)
@@ -216,10 +229,10 @@ internal object DngSensor {
                     geometry.active, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(), black,
                     calibration.neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
-                    transforms.forwardMatrix1
+                    transforms.forwardMatrix1, linearization?.size ?: 0
                 )
                 checkActive()
-                return Frame(metadata, samples)
+                return Frame(metadata, samples, linearization)
             }
         }
     }
@@ -276,8 +289,8 @@ internal object DngSensor {
             raw.integer(50_975, shortOrLong, default = 1) == 1L &&
             raw.integer(52_547, shortOrLong, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(338, 50_712, 50_715, 50_716, 50_974, 51_008, 51_009, 51_022, 51_125)
-        supported(deferred.none(raw::has), "DNG interleaving, linearization and opcodes are unsupported.")
+        val deferred = intArrayOf(338, 50_715, 50_716, 50_974, 51_008, 51_009, 51_022, 51_125)
+        supported(deferred.none(raw::has), "DNG interleaving, black deltas and opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
         supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
@@ -520,6 +533,16 @@ internal object DngSensor {
 
         fun integer(tag: Int, types: IntArray, default: Long? = null): Long =
             if (!has(tag) && default != null) default else integers(tag, 1, types).single()
+
+        fun unsignedShortTable(tag: Int, maxCount: Int, checkActive: () -> Unit): ShortArray {
+            val field = field(tag)
+            valid(field.type == SHORT, "DNG LinearizationTable must contain unsigned SHORT values.")
+            supported(field.count in 1L..maxCount.toLong(), "DNG LinearizationTable exceeds the supported range.")
+            return ShortArray(field.count.toInt()) { index ->
+                if (index % 256 == 0) checkActive()
+                tiff.u16(field.offset + index * 2).toShort()
+            }
+        }
 
         fun integers(tag: Int, count: Int, types: IntArray): LongArray {
             val field = checkedField(tag, count, types)

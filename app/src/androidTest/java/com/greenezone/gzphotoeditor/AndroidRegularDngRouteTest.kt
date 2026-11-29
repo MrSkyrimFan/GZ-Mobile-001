@@ -48,6 +48,16 @@ class AndroidRegularDngRouteTest {
             intArrayOf(29_385, 32_571, 50_114)
         )
 
+    @Test fun actualLinearizedDngDevelopsStoredCodesIntoVerifiedPng16AndReopensItsSource() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.linearizedSensor(),
+            RegularDngTestBytes.linearizationIdentity,
+            // Normalized green = (450 - 64)/(1024 - 64). The fixture neutral is
+            // proportional to camera RGB, so Bradford maps it to gray at sRGB D65.
+            // A -1 EV step multiplies by .5 before the sRGB transfer and rounding.
+            intArrayOf(31_830, 31_830, 31_830)
+        )
+
     private fun verifyCalibratedDngRoute(
         sourceBytes: ByteArray,
         identity: RegularPrecisionSource.Identity,
