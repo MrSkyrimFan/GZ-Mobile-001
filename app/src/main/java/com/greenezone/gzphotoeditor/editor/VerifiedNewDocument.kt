@@ -15,8 +15,16 @@ internal object VerifiedNewDocument {
         context: Context, uri: Uri, label: String, bytes: Long, sha256: String,
         source: () -> InputStream, checkActive: () -> Unit, protectedOriginals: List<Uri> = emptyList(),
         onWriting: () -> Unit = {}
+    ) = writeBounded(context, uri, label, bytes, sha256, source, checkActive,
+        160L * 1024 * 1024, protectedOriginals, onWriting)
+
+    internal fun writeBounded(
+        context: Context, uri: Uri, label: String, bytes: Long, sha256: String,
+        source: () -> InputStream, checkActive: () -> Unit, maximumBytes: Long,
+        protectedOriginals: List<Uri> = emptyList(), onWriting: () -> Unit = {}
     ) {
-        require(uri.scheme == "content" && bytes in 1L..(160L * 1024 * 1024) && NativeWorkFiles.validSha(sha256))
+        require(maximumBytes in 1L..(1024L * 1024 * 1024))
+        require(uri.scheme == "content" && bytes in 1L..maximumBytes && NativeWorkFiles.validSha(sha256))
         val resolver = context.contentResolver
         fun checkedEmpty(descriptor: ParcelFileDescriptor): Pair<Long, Long> {
             val stat = Os.fstat(descriptor.fileDescriptor)

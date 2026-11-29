@@ -24,6 +24,7 @@ internal object EmbeddedGifFile {
     private val magic = "GZGIF-PACKAGE-1\n".toByteArray(Charsets.US_ASCII)
     private const val MAX_RECIPE_BYTES = 2_500_000
     private const val MAX_MEDIA_BYTES = 768L * 1024 * 1024
+    private val maxArchiveBytes = MAX_MEDIA_BYTES + MAX_RECIPE_BYTES + magic.size + Int.SIZE_BYTES
     private const val MAX_VAULT_BYTES = 2 * MAX_MEDIA_BYTES
     private const val RESERVE_BYTES = 72L * 1024 * 1024
     private const val STALE_STAGE_MS = 24L * 60 * 60 * 1000
@@ -54,8 +55,8 @@ internal object EmbeddedGifFile {
             require(destination.scheme == "content")
             if (destination.authority == context.packageName + ".nativework")
                 throw IOException("Choose a document outside the app's original-media storage.")
-            VerifiedNewDocument.write(context, destination, "GIF package", bytes, sha256,
-                { file.inputStream() }, checkActive, protectedOriginals = originals)
+            VerifiedNewDocument.writeBounded(context, destination, "GIF package", bytes, sha256,
+                { file.inputStream() }, checkActive, maxArchiveBytes, protectedOriginals = originals)
         }
 
         override fun close() { file.delete() }
