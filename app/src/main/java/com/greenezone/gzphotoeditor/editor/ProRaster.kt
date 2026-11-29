@@ -606,6 +606,11 @@ object ProRaster {
             }
         }
 
+        fun contributes(node: ProLayerNode, layer: ProLayer?): Boolean = when (node) {
+            is ProLayerNode.Group -> node.opacity != 0f
+            is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
+        }
+
         fun renderGroups(nodes: List<ProLayerNode>, destination: Bitmap) {
             val groupCanvas = Canvas(destination)
             var position = 0
@@ -630,11 +635,7 @@ object ProRaster {
                     renderLayer(baseIndex, requireNotNull(baseLayer), destination, groupCanvas)
                     continue
                 }
-                val contributes = when (node) {
-                    is ProLayerNode.Group -> node.opacity != 0f
-                    is ProLayerNode.Layer -> baseLayer?.let { it.visible && it.opacity > 0f } == true
-                }
-                if (!contributes && inspection == null) {
+                if (!contributes(node, baseLayer) && inspection == null) {
                     while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
                     continue
                 }
@@ -687,18 +688,38 @@ object ProRaster {
             if (tree == null || onlyMask) {
                 document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
             } else {
-                fun concurrentScratch(nodes: List<ProLayerNode>): Int =
-                    nodes.indices.maxOfOrNull { index ->
-                        val node = nodes[index]
-                        if (node is ProLayerNode.Group && !node.visible) return@maxOfOrNull 0
+                fun concurrentScratch(nodes: List<ProLayerNode>): Int {
+                    var peak = 0
+                    var position = 0
+                    while (position < nodes.size) {
+                        val node = nodes[position++]
+                        val firstClip = position
+                        var liveClip = false
+                        while (true) {
+                            val clip = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                            if (clip.clippingBase != node.id) break
+                            position++
+                            if (!liveClip) {
+                                val layer = document.layers.getOrNull(document.indexOfLayerId(clip.id))
+                                liveClip = contributes(clip, layer)
+                            }
+                        }
+                        if (node is ProLayerNode.Group && !node.visible) continue
+                        if (node is ProLayerNode.Layer && position == firstClip) continue
+                        val layer = if (node is ProLayerNode.Layer) {
+                            document.layers.getOrNull(document.indexOfLayerId(node.id))
+                        } else null
+                        if (!contributes(node, layer) && inspection == null) continue
                         val nested = if (node is ProLayerNode.Group) {
                             val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
                                 !ProPassThroughGroupRaster.needsBackdropCopy(node)
                             concurrentScratch(node.children) + if (direct) 0 else 1
-                        } else 0
-                        val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
-                        if (next?.clippingBase == node.id) maxOf(nested, 2) else nested
-                    } ?: 0
+                        } else 1
+                        // Clip overlays are allocated after the nested group has released its scratch.
+                        peak = maxOf(peak, nested, if (liveClip) 2 else 0)
+                    }
+                    return peak
+                }
                 val scratchBytes = width.toLong() * height * 4 * concurrentScratch(tree.roots)
                 require(scratchBytes <= 32L * 1024 * 1024) {
                     "This group composition exceeds the current rendering budget."
