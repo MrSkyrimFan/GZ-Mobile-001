@@ -50,7 +50,8 @@ data class ProPaintedMask(
     val enabled: Boolean = true,
     val subject: ProSubjectMatte? = null,
     val colorRange: ProColorRangeMask? = null,
-    val importedPixelMask: ProImportedPixelMask? = null
+    val importedPixelMask: ProImportedPixelMask? = null,
+    val attachment: ProPaintedMaskAttachment? = null
 ) {
     init {
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
@@ -467,7 +468,8 @@ object ProMath {
                     (item.paintedMask?.let { painted ->
                         item.kind == ProLayerKind.IMAGE && item.mask == null &&
                             painted.layerId == item.layerId && painted.placementId == item.nativePlacementId &&
-                            painted.source.size == item.sourceSize
+                            painted.source.size == item.sourceSize &&
+                            (painted.attachment?.belongsIn(item, document.canvasAspectRatio) != false)
                     } != false) &&
                     (item.compoundMask?.let { compound ->
                         item.mask == null && item.paintedMask == null && compound.selection.operations.isNotEmpty() &&

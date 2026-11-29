@@ -13,7 +13,8 @@ internal class ProPaintedMaskProjection(
     layer: ProLayer,
     canvasWidth: Int,
     canvasHeight: Int,
-    decodedSize: ProPixelSize = requireNotNull(layer.sourceSize)
+    decodedSize: ProPixelSize = requireNotNull(layer.sourceSize),
+    attachedPose: ProMaskArtboardPose? = null
 ) {
     private val edited = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(layer.edits))
     private val sourceX: DoubleArray
@@ -25,8 +26,9 @@ internal class ProPaintedMaskProjection(
 
     init {
         require(layer.kind == ProLayerKind.IMAGE)
-        val frame = ProMath.bounds(layer, canvasWidth, canvasHeight)
-        val precision = layer.advancedPrecision?.let {
+        val frame = attachedPose?.bounds(layer.aspect, canvasWidth, canvasHeight)
+            ?: ProMath.bounds(layer, canvasWidth, canvasHeight)
+        val precision = layer.advancedPrecision?.takeIf { attachedPose == null }?.let {
             requireNotNull(ProLayerPrecision.projection(layer, canvasWidth, canvasHeight))
         }
         val editedToCanvas = if (precision != null) ProLayerPrecision.androidMatrix(
@@ -34,7 +36,8 @@ internal class ProPaintedMaskProjection(
         ) else Matrix().apply {
             setScale((frame.right - frame.left) / edited.width, (frame.bottom - frame.top) / edited.height)
             postTranslate(frame.left, frame.top)
-            postRotate(layer.rotationDegrees, layer.x * canvasWidth, layer.y * canvasHeight)
+            postRotate(attachedPose?.rotationDegrees ?: layer.rotationDegrees,
+                (attachedPose?.x ?: layer.x) * canvasWidth, (attachedPose?.y ?: layer.y) * canvasHeight)
         }
         check(editedToCanvas.invert(toEdited))
         val neutral = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(EditDocument()))

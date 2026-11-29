@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
+import com.greenezone.gzphotoeditor.editor.isLinkedToPhoto
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -93,7 +94,9 @@ internal fun ProEditableMaskPanel(
     onBrush: (ProEditableMaskBrush) -> Unit,
     onCreate: () -> Unit,
     onSetMaskEnabled: (Boolean) -> Unit,
-    paintingUnavailable: String? = null
+    paintingUnavailable: String? = null,
+    onSetLinked: ((Boolean) -> Unit)? = null,
+    onResetPlacement: (() -> Unit)? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -145,6 +148,22 @@ internal fun ProEditableMaskPanel(
         TextButton(onClick = { onSetMaskEnabled(!mask.enabled) }, enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-toggle")) {
             Text(if (mask.enabled) "Disable mask" else "Enable mask", color = if (enabled) EditorMint else EditorMuted)
+        }
+
+        if (target == ProEditableMaskTarget.MASK && onSetLinked != null) {
+            val linked = mask.isLinkedToPhoto
+            Text(if (linked) "Mask follows photo" else "Mask fixed on canvas",
+                color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-mask-placement-status"))
+            TextButton(onClick = { onSetLinked(!linked) }, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-link-toggle")) {
+                Text(if (linked) "Unlink mask" else "Link mask")
+            }
+            if (onResetPlacement != null) {
+                TextButton(onClick = onResetPlacement, enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-reset-placement")) {
+                    Text("Reset mask placement")
+                }
+            }
         }
 
         val reason = when {
