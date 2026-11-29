@@ -77,6 +77,7 @@ internal fun ProLiquifyPanel(
             applying && mode == ProLiquifyMode.PUSH -> "Applying the push stroke…"
             applying -> "Applying ${mode.label.lowercase()}…"
             mode == ProLiquifyMode.PUSH -> "Drag on the photo to push pixels. Each completed drag adds an Undo step."
+            mode == ProLiquifyMode.PULL -> "Drag to pull nearby pixels opposite your movement. Each completed stroke can be undone."
             mode == ProLiquifyMode.EXPAND -> "Tap or drag to expand a local area."
             mode == ProLiquifyMode.SHRINK -> "Tap or drag to shrink a local area."
             mode == ProLiquifyMode.FREEZE -> "Paint the area to protect from later Liquify strokes."

@@ -4425,7 +4425,8 @@ internal fun ProWorkspaceScreenContent(
         val sample = ProMath.canvasToImageNormalized(draft.owner.layer, draft.width, draft.height, point)
         if (sample == null) {
             liquifyStroke = null
-            liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH) "Keep the push stroke inside the selected photo."
+            liquifyMessage = if (!draft.brush.mode.usesSinglePoint)
+                "Keep the ${draft.brush.mode.label.lowercase()} stroke inside the selected photo."
                 else "Keep the brush inside the selected photo."
             return
         }
@@ -4433,7 +4434,8 @@ internal fun ProWorkspaceScreenContent(
         if (picked == draft.points.last()) return
         if (draft.points.size == ProLiquifyStroke.MAX_POINTS) {
             liquifyStroke = null
-            liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH) "This push stroke is too long. Try two shorter drags."
+            liquifyMessage = if (!draft.brush.mode.usesSinglePoint)
+                "This ${draft.brush.mode.label.lowercase()} stroke is too long. Try two shorter drags."
                 else "This Liquify stroke is too long. Try two shorter drags."
             return
         }
@@ -4457,7 +4459,8 @@ internal fun ProWorkspaceScreenContent(
             ProLiquifyRecord(draft.binding.layerId, draft.binding.placementId, draft.binding.source,
                 owner.layer.liquify?.strokes.orEmpty() + stroke, owner.layer.liquify?.material)
         } catch (_: IllegalArgumentException) {
-            liquifyMessage = if (mode == ProLiquifyMode.PUSH) "This push exceeds the warp limit. Try a shorter drag or a wider brush."
+            liquifyMessage = if (!mode.usesSinglePoint)
+                "This ${mode.label.lowercase()} exceeds the warp limit. Try a shorter drag or a wider brush."
                 else "This Liquify stroke exceeds the limit. Try a shorter stroke or a wider brush."
             return
         }
@@ -4492,8 +4495,8 @@ internal fun ProWorkspaceScreenContent(
             if (liquifyApplying === apply) liquifyMessage = "There is not enough memory to apply this stroke."
         } catch (_: Exception) {
             if (liquifyApplying === apply) {
-                liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH)
-                    "Could not verify the original photo. The push was canceled."
+                liquifyMessage = if (!draft.brush.mode.usesSinglePoint)
+                    "Could not verify the original photo. The ${draft.brush.mode.label.lowercase()} was canceled."
                 else "Could not verify the original photo. The stroke was canceled."
             }
         } finally {

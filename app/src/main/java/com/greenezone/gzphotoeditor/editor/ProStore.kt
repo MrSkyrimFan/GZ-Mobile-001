@@ -58,6 +58,7 @@ object ProStore {
     private const val PAINTED_ATTACHMENT_VERSION = 39
     private const val BRUSH_BRISTLES_VERSION = 40
     private const val CUBIC_GRADIENT_VERSION = 41
+    private const val LIQUIFY_PULL_VERSION = 42
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -411,7 +412,8 @@ object ProStore {
             if (!layer.has(ProLiquifyCodec.FIELD)) continue
             require(version >= LIQUIFY_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
             val record = ProLiquifyCodec.decode(layer.getJSONObject(ProLiquifyCodec.FIELD), remaining,
-                allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial)
+                allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial,
+                allowPull = version >= LIQUIFY_PULL_VERSION)
             remainingMaterial -= record.material?.pointCount ?: 0
             require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
@@ -424,6 +426,7 @@ object ProStore {
         if (version == LIQUIFY_VERSION) require(records.isNotEmpty())
         if (version == LIQUIFY_MODES_VERSION) require(records.values.any { it.usesShapeModes })
         if (version == MATERIAL_RETEXTURE_VERSION) require(records.values.any { it.material != null })
+        if (version == LIQUIFY_PULL_VERSION) require(records.values.any { it.usesPull })
         return records
     }
 
@@ -676,6 +679,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.liquify?.usesPull == true } -> LIQUIFY_PULL_VERSION
                 document.layers.any { it.hasCubicGradient() } -> CUBIC_GRADIENT_VERSION
                 document.layers.any { it.hasBristlesTip() } -> BRUSH_BRISTLES_VERSION
                 document.layers.any { it.paintedMask?.attachment != null } -> PAINTED_ATTACHMENT_VERSION
@@ -812,7 +816,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..CUBIC_GRADIENT_VERSION) return null
+            if (version !in 1..LIQUIFY_PULL_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1404,7 +1408,9 @@ object ProStore {
     }
 
     private fun JSONObject.usesLiquifyWire(): Boolean {
-        if (optInt("version", -1) in setOf(LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION)) return true
+        if (optInt("version", -1) in setOf(
+                LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION
+            )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }
     }

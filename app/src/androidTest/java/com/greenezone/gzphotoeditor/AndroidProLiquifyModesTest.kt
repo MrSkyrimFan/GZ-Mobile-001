@@ -108,6 +108,95 @@ class AndroidProLiquifyModesTest {
         } finally { input.recycle() }
     }
 
+    @Test
+    fun pullUsesNativeV42WithMaterialBristlesAndGradientWithoutChangingEarlierRecords() {
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/pull", layerId = id(1)), size, placementId = id(2)
+        )
+        val pull = ProLiquifyStroke(id(21), .20f, 70,
+            listOf(ProMaskPoint(.484375f, .5f), center), ProLiquifyMode.PULL)
+        val material = ProMaterialRetexture(period = 12, relief = 80).addStroke(listOf(center), .22f, paints = true)
+        val record = ProLiquifyRecord(id(1), id(2), source, listOf(stamp(22, ProLiquifyMode.FREEZE, .22f), pull), material)
+        val drawing = ProLayer("", name = "Bristles", kind = ProLayerKind.DRAWING, layerId = id(23))
+            .withBrushStroke(InkStroke(listOf(BrushPoint(.5f, .5f)), Color.BLUE, .08f),
+                ProBrushDynamics(ProBrushSettings(tip = ProBrushTip.BRISTLES), listOf(255)))
+        val contour = ProCubicContour(id(24), true, listOf(
+            ProCubicNode(id(25), ProGeometryPoint(.25, .25)), ProCubicNode(id(26), ProGeometryPoint(.75, .25)),
+            ProCubicNode(id(27), ProGeometryPoint(.5, .75))
+        ))
+        val vector = ProCubicPath(id(28), id(29), size, listOf(contour),
+            ProVectorStyle(gradientFill = ProBackdropGradient(Color.RED, Color.BLUE, 30)))
+        val shape = ProLayer("", kind = ProLayerKind.SHAPE, name = "Gradient", layerId = id(29), cubicPath = vector)
+        val doc = ProDocument(listOf(layer.copy(liquify = record), drawing, shape),
+            background = ProBackground.TRANSPARENT, canvasSize = size)
+        val native = ProStore.encode(doc)
+        assertEquals(42, JSONObject(native).getInt("version"))
+        assertEquals(doc, ProStore.decode(native))
+        assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+        val nested = ProLiquifyCodec.encode(record)
+        assertEquals(4, nested.getInt("version"))
+        assertEquals("PULL", nested.getJSONArray("strokes").getJSONObject(1).getString("mode"))
+        assertEquals(record, ProLiquifyCodec.decode(nested, 20, allowMaterial = true,
+            remainingMaterialPoints = 20, allowPull = true))
+        fun reject(change: (JSONObject, JSONObject, JSONObject) -> Unit) {
+            val root = JSONObject(native)
+            val warp = root.getJSONArray("layers").getJSONObject(0).getJSONObject("liquify")
+            val gesture = warp.getJSONArray("strokes").getJSONObject(1)
+            change(root, warp, gesture)
+            assertNull(ProStore.decode(root.toString()))
+        }
+        reject { root, _, _ -> root.put("version", 41) }
+        reject { root, _, _ -> root.put("version", 42.5) }
+        reject { _, warp, _ -> warp.put("version", 3) }
+        reject { _, _, gesture -> gesture.put("mode", "PUSH") }
+        reject { _, _, gesture -> gesture.getJSONArray("points").remove(1) }
+        reject { _, _, gesture -> gesture.put("mode", "Unknown") }
+
+        val older = ProLiquifyRecord(id(1), id(2), source, record.strokes.take(1), material)
+        val materialOnly = doc.copy(layers = listOf(layer.copy(liquify = older)))
+        assertEquals(3, ProLiquifyCodec.encode(older).getInt("version"))
+        val materialWire = ProStore.encode(materialOnly)
+        assertEquals(34, JSONObject(materialWire).getInt("version"))
+        assertEquals(materialWire, ProStore.encode(requireNotNull(ProStore.decode(materialWire))))
+        val mixedOlder = ProStore.encode(doc.copy(layers = listOf(layer.copy(liquify = older), drawing, shape)))
+        assertEquals(41, JSONObject(mixedOlder).getInt("version"))
+        assertEquals(mixedOlder, ProStore.encode(requireNotNull(ProStore.decode(mixedOlder))))
+        assertNull(ProStore.decode(JSONObject(mixedOlder).put("version", 42).toString()))
+    }
+
+    @Test
+    fun matchedDirectionalStrokesMoveOppositePremultipliedSamplesAndRespectFreeze() {
+        val red = Color.argb(64, 255, 0, 0)
+        val blue = Color.argb(160, 0, 0, 255)
+        val original = IntArray(96 * 96) { if (it % 96 < 48) red else blue }
+        val input = Bitmap.createBitmap(original, 96, 96, Bitmap.Config.ARGB_8888)
+        val path = listOf(ProMaskPoint(.484375f, .5f), center)
+        val push = ProLiquifyStroke(id(30), .20f, 100, path, ProLiquifyMode.PUSH)
+        val pull = ProLiquifyStroke(id(31), .20f, 100, path, ProLiquifyMode.PULL)
+        val freeze = stamp(32, ProLiquifyMode.FREEZE, .22f)
+        val thaw = stamp(33, ProLiquifyMode.THAW, .22f)
+        fun rendered(vararg strokes: ProLiquifyStroke): IntArray {
+            val result = ProLiquifyRaster.render(input, record(*strokes))
+            return try {
+                IntArray(original.size).also { result.getPixels(it, 0, 96, 0, 0, 96, 96) }
+            } finally { result.recycle() }
+        }
+        try {
+            val pushed = rendered(push)
+            val pulled = rendered(pull)
+            val leftOfBoundary = 48 * 96 + 47
+            val rightOfBoundary = 48 * 96 + 48
+            assertEquals(red, pushed[rightOfBoundary])
+            assertEquals(blue, pulled[leftOfBoundary])
+            assertEquals(red, pushed[leftOfBoundary])
+            assertEquals(blue, pulled[rightOfBoundary])
+            assertEquals(red, pulled[48 * 96 + 12])
+            assertEquals(blue, pulled[5 * 96 + 60])
+            assertArrayEquals(original, rendered(freeze, pull))
+            assertArrayEquals(pulled, rendered(freeze, thaw, pull))
+        } finally { input.recycle() }
+    }
+
     private fun insertLegacyRecord(baseline: String, legacy: JSONObject, version: Int): String {
         val root = JSONObject(baseline)
         val oldLayers = root.getJSONArray("layers")

@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProLiquifyMode
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -41,6 +42,7 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -139,6 +141,93 @@ class AndroidProLiquifyGestureTest {
         waitText("Drag on the photo to push pixels. Each completed drag adds an Undo step.")
         tag("pro-liquify-clear")
         rule.waitUntil(15_000) { work.document.value == before.document && canvasPixel(.58f, .5f) == Color.BLUE }
+        assertArrayEquals(originalBytes, bytes(work.photo))
+    }
+
+    @Test fun actualPullMovesTheSameSourceInTheOppositeDirectionAndReopensExactly() = withWork { work, owned ->
+        val originalBytes = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val before = snapshot(work)
+        assertEquals(Color.RED, canvasPixel(.46f, .5f))
+        assertEquals(Color.BLUE, canvasPixel(.58f, .5f))
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        drawStroke(.42f, .5f, .68f, .5f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify != null }
+        rule.waitUntil(15_000) { canvasPixel(.58f, .5f) == Color.RED }
+        val pushed = snapshot(work)
+        assertEquals(ProLiquifyMode.PUSH, pushed.record.strokes.single().mode)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document && canvasPixel(.58f, .5f) == Color.BLUE }
+
+        val restored = snapshot(work)
+        tag("pro-liquify-mode-pull")
+        waitText("Drag to pull nearby pixels opposite your movement. Each completed stroke can be undone.")
+        dab(.5f, .5f)
+        canvas.performTouchInput {
+            val span = minOf(width, height) * .12f
+            down(0, center - Offset(span, 0f))
+            updatePointerTo(0, center + Offset(span, 0f))
+            move()
+            down(1, center + Offset(0f, span))
+            up(1)
+            up(0)
+        }
+        assertEquals(restored.document, snapshot(work).document)
+        assertEquals(restored.session.history, snapshot(work).session.history)
+
+        drawStroke(.42f, .5f, .68f, .5f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.singleOrNull()?.mode == ProLiquifyMode.PULL }
+        rule.waitUntil(15_000) { canvasPixel(.46f, .5f) == Color.BLUE }
+        val pulled = snapshot(work)
+        val originalPush = pushed.record.strokes.single()
+        val stroke = pulled.record.strokes.single()
+        assertEquals(originalPush.radius, stroke.radius)
+        assertEquals(originalPush.strength, stroke.strength)
+        assertEquals(originalPush.points.first().x, stroke.points.first().x, .02f)
+        assertEquals(originalPush.points.last().x, stroke.points.last().x, .02f)
+        assertEquals(before.layer.layerId, pulled.record.layerId)
+        assertEquals(before.layer.nativePlacementId, pulled.record.placementId)
+        val sha = MessageDigest.getInstance("SHA-256").digest(originalBytes).joinToString("") { "%02x".format(it) }
+        assertEquals(sha, pulled.record.source.sha256)
+        assertEquals(originalBytes.size.toLong(), pulled.record.source.bytes)
+        assertEquals(restored.session.history.undo.size + 1, pulled.session.history.undo.size)
+        assertEquals(restored.document, pulled.session.history.undo.last().document)
+        assertEquals(restored.session.sourceRevision, pulled.session.sourceRevision)
+
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.BLUE, pixels[32 * EDGE + 29])
+        assertEquals(Color.RED, pixels[5 * EDGE + 29])
+        assertEquals(Color.RED, pixels[32 * EDGE + 4])
+        assertEquals(Color.BLUE, pixels[32 * EDGE + 57])
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == restored.document && canvasPixel(.46f, .5f) == Color.RED }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == pulled.document && canvasPixel(.46f, .5f) == Color.BLUE }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(pulled.document, saved.content.document)
+        assertEquals(42, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == pulled.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertEquals(stroke, snapshot(work).record.strokes.single())
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
