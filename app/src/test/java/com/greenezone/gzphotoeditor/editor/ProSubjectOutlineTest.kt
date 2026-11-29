@@ -110,8 +110,8 @@ class ProSubjectOutlineTest {
     }
 
     private fun project(layer: ProLayer): ProDocument {
-        val photo = ProImageGeometry.recordImport(ProLayer("content://fixture/original", name = "Subject", layerId = id(1)),
-            size, placementId = id(5))
+        val photo = ProLayer("content://fixture/original", name = "Subject", layerId = id(1),
+            aspect = size.aspect, sourceSize = size, sourcePlacement = ProSourcePlacement(id(5), .5f, .5f, 1f))
         return ProDocument(listOf(photo, layer), background = ProBackground.TRANSPARENT, canvasSize = size)
     }
 

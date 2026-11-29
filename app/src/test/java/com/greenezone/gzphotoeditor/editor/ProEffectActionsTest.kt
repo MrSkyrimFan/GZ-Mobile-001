@@ -111,7 +111,8 @@ class ProEffectActionsTest {
     }
 
     private fun photo(number: Int, name: String, uri: String): ProLayer =
-        ProImageGeometry.recordImport(ProLayer(uri, name = name, layerId = id(number)), size, placementId = id(number + 500))
+        ProLayer(uri, name = name, layerId = id(number), aspect = size.aspect, sourceSize = size,
+            sourcePlacement = ProSourcePlacement(id(number + 500), .5f, .5f, 1f))
 
     private fun withEffects(layer: ProLayer, effects: List<ProEffectInstance>): ProLayer =
         layer.copy(effectStack = ProEffectStack(requireNotNull(layer.effectOwner()), effects))
