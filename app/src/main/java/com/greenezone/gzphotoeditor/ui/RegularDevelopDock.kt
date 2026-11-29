@@ -3,14 +3,17 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,13 +63,17 @@ internal fun RegularDevelopDock(
     widePreviewReady: Boolean = false,
     widePreviewBefore: Boolean = false,
     onWidePreviewChange: ((Boolean) -> Unit)? = null,
-    lensCalibrationAccess: RegularLensProfileAccess? = null
+    lensCalibrationAccess: RegularLensProfileAccess? = null,
+    onAutoWhiteBalance: (() -> Unit)? = null,
+    onAutoTone: (() -> Unit)? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
     var profileOpen by remember(inputProfile) { mutableStateOf(false) }
     var lensCalibrationOpen by remember(lensCalibrationAccess != null) { mutableStateOf(false) }
     var curveOpen by remember { mutableStateOf(false) }
+    var componentCurvesOpen by remember { mutableStateOf(false) }
+    var mixerOpen by remember { mutableStateOf(false) }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
@@ -78,21 +85,44 @@ internal fun RegularDevelopDock(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DevelopControl.entries.forEach { item ->
-            DockChip(item.label, item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen,
+            DockChip(item.label,
+                item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen && !componentCurvesOpen && !mixerOpen,
                 enabled = enabled) {
-                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen) {
+                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen || componentCurvesOpen || mixerOpen) {
                     onCancel()
                     control = item
                     proofOpen = false
                     profileOpen = false
                     lensCalibrationOpen = false
                     curveOpen = false
+                    componentCurvesOpen = false
+                    mixerOpen = false
                 }
             }
         }
         DockChip("Master curve", curveOpen, enabled = enabled) {
             onCancel()
             curveOpen = !curveOpen
+            mixerOpen = false
+            componentCurvesOpen = false
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
+        }
+        DockChip("RGB curves", componentCurvesOpen, enabled = enabled) {
+            onCancel()
+            componentCurvesOpen = !componentCurvesOpen
+            mixerOpen = false
+            curveOpen = false
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
+        }
+        DockChip("Color mixer", mixerOpen, enabled = enabled) {
+            onCancel()
+            mixerOpen = !mixerOpen
+            curveOpen = false
+            componentCurvesOpen = false
             proofOpen = false
             profileOpen = false
             lensCalibrationOpen = false
@@ -100,7 +130,9 @@ internal fun RegularDevelopDock(
         DockChip("Proof", proofOpen, enabled = enabled) {
             onCancel()
             proofOpen = !proofOpen
+            mixerOpen = false
             curveOpen = false
+            componentCurvesOpen = false
             profileOpen = false
             lensCalibrationOpen = false
         }
@@ -108,7 +140,9 @@ internal fun RegularDevelopDock(
             DockChip("Color profile", profileOpen, enabled = enabled) {
                 onCancel()
                 profileOpen = !profileOpen
+                mixerOpen = false
                 curveOpen = false
+                componentCurvesOpen = false
                 proofOpen = false
                 lensCalibrationOpen = false
             }
@@ -117,7 +151,9 @@ internal fun RegularDevelopDock(
             DockChip("Lens calibration", lensCalibrationOpen, enabled = enabled) {
                 onCancel()
                 lensCalibrationOpen = !lensCalibrationOpen
+                mixerOpen = false
                 curveOpen = false
+                componentCurvesOpen = false
                 profileOpen = false
                 proofOpen = false
             }
@@ -131,6 +167,30 @@ internal fun RegularDevelopDock(
             onCancel = onCancel,
             onCommit = { onCommit(document.copy(precisionCurve = it)) },
             onSlide = { onSlide(document.copy(precisionCurve = it)) },
+            onFinish = onFinish
+        )
+        return
+    }
+    if (componentCurvesOpen) {
+        RegularComponentCurveControls(
+            curves = document.precisionComponentCurves,
+            enabled = enabled,
+            isActive = { componentCurvesOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionComponentCurves = it)) },
+            onSlide = { onSlide(document.copy(precisionComponentCurves = it)) },
+            onFinish = onFinish
+        )
+        return
+    }
+    if (mixerOpen) {
+        RegularPrecisionColorMixerControls(
+            mixer = document.precisionColorMixer,
+            enabled = enabled,
+            isActive = { mixerOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionColorMixer = it)) },
+            onSlide = { onSlide(document.copy(precisionColorMixer = it)) },
             onFinish = onFinish
         )
         return
@@ -266,13 +326,29 @@ internal fun RegularDevelopDock(
             Text("Relative to this photo’s existing white balance.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
+        if (control == DevelopControl.WARMTH && onAutoWhiteBalance != null) {
+            TextButton(
+                onClick = onAutoWhiteBalance, enabled = enabled,
+                modifier = Modifier.padding(horizontal = 8.dp).testTag("regular-develop-auto-white-balance")
+            ) { Text("Auto white balance") }
+        }
         val paused = control.manualLens && lens.calibrationProfile != null
         if (paused) {
             Text("Remove the calibration to adjust the manual lens settings.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
+        val autoTone: (@Composable () -> Unit)? = if (control == DevelopControl.EXPOSURE && onAutoTone != null) {
+            {
+                TextButton(
+                    onClick = onAutoTone, enabled = enabled,
+                    modifier = Modifier.height(44.dp).testTag("regular-develop-auto-tone"),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) { Text("Auto tone", maxLines = 1) }
+            }
+        } else null
         SingleAdjustment(label, value, min, max, enabled && !paused,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
+            inlineAction = autoTone,
             valueSuffix = when {
                 control == DevelopControl.STRAIGHTEN -> "°"
                 adjustsToneBand -> " EV"

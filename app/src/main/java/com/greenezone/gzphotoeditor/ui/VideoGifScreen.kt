@@ -309,7 +309,9 @@ internal fun VideoGifScreenContent(
     fun compareDisplayFraming() {
         if (!enabled || custody.identity.project == null) return
         finishSlide()
+        val captionTick = inspectedCaptionTick
         pauseAt(position)
+        inspectedCaptionTick = captionTick
         val captured = custody.current
         val token = custody.token()
         val frame = position
@@ -326,7 +328,9 @@ internal fun VideoGifScreenContent(
                             captured.copy(video = originalVideo.copy(uri = lease.uri.toString(), fingerprint = null))
                         }
                         val corrected = inspectLegacyGifFraming(context, input) ?: return@withLock null
-                        val images = previewGifFraming(context, input, corrected, frame) { operation.ensureActive() }
+                        val images = previewGifFraming(context, input, corrected, frame, captionTick) {
+                            operation.ensureActive()
+                        }
                         pendingImages = images
                         GifFramingOffer(token, captured, corrected.copy(video = corrected.video?.copy(
                             uri = originalVideo.uri, fingerprint = originalVideo.fingerprint)), images)

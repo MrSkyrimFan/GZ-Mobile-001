@@ -89,7 +89,7 @@ internal class RegularPrecisionToneRows(
             2.0.pow(edits.shadowsEv * (1.0 - smoothStep((y - SHADOW_FLOOR) / (SHADOW_END - SHADOW_FLOOR))))
         y >= HIGHLIGHT_CEILING -> highlightCeilingGain
         y > HIGHLIGHT_START && edits.highlightsEv != 0f ->
-            2.0.pow(edits.highlightsEv * smoothStep((y - HIGHLIGHT_START) / (HIGHLIGHT_CEILING - HIGHLIGHT_START)))
+            2.0.pow(edits.highlightsEv * regularPrecisionHighlightWeight(y))
         else -> 1.0
     }
 
@@ -98,7 +98,13 @@ internal class RegularPrecisionToneRows(
     private companion object {
         const val SHADOW_FLOOR = .015
         const val SHADOW_END = .18
-        const val HIGHLIGHT_START = .30
-        const val HIGHLIGHT_CEILING = .80
     }
+}
+
+private const val HIGHLIGHT_START = .30
+private const val HIGHLIGHT_CEILING = .80
+
+internal fun regularPrecisionHighlightWeight(luma: Double): Double {
+    val band = ((luma - HIGHLIGHT_START) / (HIGHLIGHT_CEILING - HIGHLIGHT_START)).coerceIn(0.0, 1.0)
+    return band * band * (3.0 - 2.0 * band)
 }

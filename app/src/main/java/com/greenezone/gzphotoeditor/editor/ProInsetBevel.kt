@@ -91,7 +91,7 @@ internal class ProInsetBevelHalo {
 }
 
 
-internal fun readInsetBevelSource(
+internal fun readSpatialEffectSource(
     context: Context, layer: ProLayer, expected: ProMaskSourceRef?, checkActive: () -> Unit
 ): ProMaskSourceRef {
     val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, expected, checkActive)

@@ -111,6 +111,11 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
+import com.greenezone.gzphotoeditor.editor.recommendAutoTone
+import com.greenezone.gzphotoeditor.editor.profiledRows
+import com.greenezone.gzphotoeditor.editor.retarget
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
@@ -335,7 +340,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -733,6 +738,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.NIKON_D1H_NEF -> "Nikon D1H NEF"
                         RegularPrecisionFormat.NIKON_D2H_NEF -> "Nikon D2H NEF"
                         RegularPrecisionFormat.CANON_350D_CR2 -> "Canon EOS 350D CR2"
+                        RegularPrecisionFormat.CANON_450D_CR2 -> "Canon EOS 450D CR2"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
@@ -746,7 +752,8 @@ fun PhotoEditorScreen(
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H, PhotoDepartureKind.PICK_CANON_350D,
+                            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
+                            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_450D,
                             PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
@@ -918,6 +925,60 @@ fun PhotoEditorScreen(
             } catch (error: Exception) {
                 notice = "Auto WB failed: " + (error.message ?: "unknown error")
             } finally { busy = false }
+        }
+    }
+
+    fun autoPrecisionAdjust(source: RegularDevelopSource, whiteBalance: Boolean) {
+        if (busy || exporting || precisionSource !== source || cancelDraft()) return
+        val owner = photoOwnerId
+        val revision = contentRevision
+        val epoch = gestureEpoch
+        val captured = document
+        val label = if (whiteBalance) "Auto white balance" else "Auto tone"
+        fun ownsResult() = photoOwnerId == owner && precisionSource === source && contentRevision == revision &&
+            gestureEpoch == epoch && photoToolsExpanded && !exporting && pendingDeparture == null &&
+            !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
+        busy = true
+        scope.launch {
+            try {
+                val updated = withContext(Dispatchers.Default) {
+                    val cancellation = currentCoroutineContext()
+                    val checkActive = { cancellation.ensureActive() }
+                    if (whiteBalance) {
+                        val srgb = PrecisionTiff16.ColorSpace.SRGB
+                        val profile = captured.precisionProfile
+                        val unadjustedSrgb = if (profile.isNeutral) source.linearRows(srgb, checkActive) else {
+                            val input = requireNotNull(source.inputWorkingProfile())
+                            source.profiledRows(profile, checkActive).retarget(profile.working(input).space, srgb, checkActive)
+                        }
+                        val identity = source.identity
+                        RegularPrecisionAutoWhiteBalance.estimateFromLinearSrgb(
+                            identity.width, identity.height, unadjustedSrgb, checkActive
+                        )?.let { captured.copy(precisionWhiteBalance = it) }
+                    } else {
+                        source.recommendAutoTone(captured, context.cacheDir, checkActive)?.let {
+                            captured.copy(grade = captured.grade.copy(exposure = it.exposure), precisionTone = it.tone)
+                        }
+                    }
+                }
+                if (!ownsResult()) return@launch
+                when {
+                    updated == null -> notice = if (whiteBalance) "No reliable neutral areas found for auto white balance."
+                        else "This photo has too little tone variation for auto tone."
+                    updated == captured -> notice = if (whiteBalance && captured.precisionWhiteBalance.isNeutral)
+                        "White balance already looks neutral." else "$label is already applied."
+                    commit(updated) -> {
+                        activeLook = "custom"
+                        notice = "$label applied"
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (ownsResult()) notice = "$label could not read this photo. Your edits are kept."
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -2551,7 +2612,8 @@ fun PhotoEditorScreen(
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H, PhotoDepartureKind.PICK_CANON_350D ->
+            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
+            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_450D ->
                 photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
@@ -2852,6 +2914,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_NEF -> RegularPrecisionFormat.NIKON_D1H_NEF
                     PhotoDepartureKind.PICK_NIKON_D2H -> RegularPrecisionFormat.NIKON_D2H_NEF
                     PhotoDepartureKind.PICK_CANON_350D -> RegularPrecisionFormat.CANON_350D_CR2
+                    PhotoDepartureKind.PICK_CANON_450D -> RegularPrecisionFormat.CANON_450D_CR2
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
@@ -2861,7 +2924,7 @@ fun PhotoEditorScreen(
             }
             if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
                 kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
-                kind == PhotoDepartureKind.PICK_CANON_350D) {
+                kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_450D) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
@@ -2869,7 +2932,7 @@ fun PhotoEditorScreen(
                             arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
                         PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
                             arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
-                        PhotoDepartureKind.PICK_CANON_350D ->
+                        PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_450D ->
                             arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
                         else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
                     }
@@ -3578,6 +3641,9 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_350D_RAW, "Open Canon EOS 350D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_350D, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_450D_RAW, "Open Canon EOS 450D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_450D, null, null)
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                         })
@@ -3714,6 +3780,12 @@ fun PhotoEditorScreen(
                         onCommit = { if (ownsDevelopInput()) commit(it) },
                         onSlide = { if (ownsDevelopInput()) slide(it) },
                         onFinish = { if (ownsDevelopInput()) finishSlide() },
+                        onAutoWhiteBalance = {
+                            if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = true) }
+                        },
+                        onAutoTone = {
+                            if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = false) }
+                        },
                         inputProfile = precisionSource?.inputWorkingProfile(),
                         widePreviewRequested = widePreviewRequested,
                         widePreviewActive = widePreviewActive,

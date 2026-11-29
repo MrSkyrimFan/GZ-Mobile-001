@@ -52,6 +52,7 @@ internal fun EditDocument.supportsPrecisionRecipe(): Boolean {
         grade = Grade(exposure = exposure), precisionLens = precisionLens, precisionDetail = precisionDetail,
         precisionProfile = precisionProfile, precisionPerspective = precisionPerspective,
         precisionWhiteBalance = precisionWhiteBalance, precisionTone = precisionTone, precisionCurve = precisionCurve,
-        precisionSaturation = precisionSaturation
+        precisionSaturation = precisionSaturation, precisionComponentCurves = precisionComponentCurves,
+        precisionColorMixer = precisionColorMixer
     )
 }

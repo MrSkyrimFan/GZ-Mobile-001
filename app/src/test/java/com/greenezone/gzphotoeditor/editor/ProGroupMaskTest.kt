@@ -147,6 +147,31 @@ class ProGroupMaskTest {
         assertArrayEquals(byteArrayOf(91, 91), output.copyOfRange(tile.size, output.size))
     }
 
+    @Test fun groupPressureUsesItsReferenceArtboardAndAppliesDensityAfterPaintAtAnyOutputSize() {
+        val reference = ProPixelSize(96, 48)
+        val stroke = ProMaskStroke(
+            listOf(ProMaskPoint(.5f, .5f)), .125f, target = 0, pressureSamples = listOf(192)
+        )
+        val record = requireNotNull(mask(artboard = reference).append(stroke))
+        for (size in listOf(reference, ProPixelSize(60, 60))) {
+            val region = ProSelectionTile(21, 19, size.width / 2 - 10, size.height / 2 - 9)
+            for ((density, centerAlpha) in listOf(255 to 63, 128 to 159)) {
+                val expected = ByteArray(region.size) { index ->
+                    val x = region.columnOffset + index % region.width
+                    val y = region.rowOffset + index / region.width
+                    val dx = ((x + .5) / size.width - .5) * 96
+                    val dy = ((y + .5) / size.height - .5) * 48
+                    if (dx * dx + dy * dy <= 36.0) centerAlpha.toByte() else 0xff.toByte()
+                }
+                val current = record.copy(density = density)
+                assertArrayEquals(expected, render(current, size, region))
+                val seam = ProSelectionTile(3, 3, size.width / 2 - 1, size.height / 2 - 1)
+                assertArrayEquals(ByteArray(9) { centerAlpha.toByte() }, render(current, size, seam))
+                assertArrayEquals(ByteArray(9) { 0xff.toByte() }, render(current.copy(enabled = false), size, seam))
+            }
+        }
+    }
+
     private fun render(record: ProGroupMask, size: ProPixelSize, tile: ProSelectionTile): ByteArray =
         ByteArray(tile.size).also { requireNotNull(record.samplerFor(GROUP_ID, size)).fill(tile, it) }
 

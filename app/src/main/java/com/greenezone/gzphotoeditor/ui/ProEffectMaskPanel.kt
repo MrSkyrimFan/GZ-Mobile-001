@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +51,19 @@ internal fun ProEffectMaskPanel(
             val conceal = ProEditableMaskBrushMode.CONCEAL
             DockChip("Reveal effect", brush.mode == reveal, enabled = enabled) { onBrush(brush.copy(mode = reveal)) }
             DockChip("Conceal effect", brush.mode == conceal, enabled = enabled) { onBrush(brush.copy(mode = conceal)) }
+            val partial = ProEditableMaskBrushMode.PARTIAL
+            DockChip("Partial effect", brush.mode == partial, enabled = enabled) { onBrush(brush.copy(mode = partial)) }
+            Text(
+                if (brush.penPressure) "Pen pressure · On" else "Pen pressure · Off",
+                color = if (brush.penPressure && enabled) EditorMint else EditorMuted,
+                fontSize = 13.sp,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("pro-effect-mask-pen-pressure")
+                    .selectable(brush.penPressure, enabled, role = Role.Checkbox) {
+                        onBrush(brush.copy(penPressure = !brush.penPressure))
+                    }
+                    .padding(horizontal = 10.dp, vertical = 12.dp)
+            )
         }
         FlowRow(Modifier.fillMaxWidth()) {
             for (item in ProEditableMaskView.entries) {
@@ -66,6 +81,20 @@ internal fun ProEffectMaskPanel(
         }
         Text("Paint on the selected photo. Each stroke updates the effect and adds one Undo step.",
             color = EditorMuted, fontSize = 13.sp)
+        if (brush.mode == ProEditableMaskBrushMode.PARTIAL) {
+            Text("Effect coverage · ${(brush.partialCoverage * 100f / 255f).roundToInt()}%",
+                color = EditorWhite, fontSize = 13.sp)
+            Slider(brush.partialCoverage.toFloat(),
+                { onBrush(brush.copy(partialCoverage = it.roundToInt())) },
+                enabled = enabled, valueRange = 1f..254f,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag("pro-effect-mask-coverage").semantics { contentDescription = "Effect mask coverage" })
+        }
+        Text("Brush opacity · ${brush.opacityPercent}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.opacityPercent.toFloat(), { onBrush(brush.copy(opacityPercent = it.roundToInt())) },
+            enabled = enabled, valueRange = 1f..100f,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("pro-effect-mask-opacity").semantics { contentDescription = "Effect mask brush opacity" })
         Text("Brush radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
         Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
             valueRange = .01f..0.5f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

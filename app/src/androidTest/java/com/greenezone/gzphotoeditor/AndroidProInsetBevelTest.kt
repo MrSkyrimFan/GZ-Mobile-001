@@ -274,6 +274,157 @@ class AndroidProInsetBevelTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+    @Test fun displacementReadsPreviousEffectsAcrossTilesAndScalesPhotoPixels() {
+        val width = 1040
+        val height = 128
+        val size = ProPixelSize(width, height)
+        val source = ProMaskSourceRef("a".repeat(64), 42L, size)
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/displacement").withNewLayerId(), size)
+        val owner = requireNotNull(layer.effectOwner())
+        val placement = requireNotNull(layer.nativePlacementId)
+        val displacement = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE, amount = 1f / 16f,
+            displacement = ProDisplacement(placement, source))
+        val threshold = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.THRESHOLD, amount = .4f)
+
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        fun pixel(x: Int, y: Int): Int = if (y < 64) {
+            if (x == 1023) gray(128) else Color.BLACK
+        } else when (x) {
+            1018, 1019 -> if (y == 96) Color.argb(173, 255, 255, 255) else Color.WHITE
+            1034, 1035 -> gray(79)
+            else -> gray(20)
+        }
+        fun document(vararg effects: ProEffectInstance) = ProDocument(
+            listOf(layer.copy(effectStack = ProEffectStack(owner, effects.toList()))),
+            background = ProBackground.TRANSPARENT, canvasSize = size)
+        fun sample(doc: ProDocument, x: Int, y: Int, scale: Int = 1): Int {
+            val w = width / scale
+            val h = height / scale
+            val render = ProRaster.renderWithLoader(doc, w, h, preview = scale != 1) { _, _, _ ->
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { input ->
+                    val pixels = IntArray(w * h) { i -> pixel((i % w) * scale, (i / w) * scale) }
+                    input.setPixels(pixels, 0, w, 0, 0, w, h)
+                }
+            }
+            return try { render.getPixel(x, y) } finally { render.recycle() }
+        }
+        val ordered = document(threshold, displacement)
+        // x1023 maps 128/255 of one pixel across the tile boundary into opaque black.
+        // The prior threshold turns x1023 white. Reordering instead thresholds the interpolated gray 64.
+        assertEquals(gray(127), sample(ordered, 1023, 32))
+        assertEquals(Color.BLACK, sample(document(displacement, threshold), 1023, 32))
+        assertEquals(Color.BLACK, sample(ordered, 1024, 32))
+        val mask = ProPaintedEffectMask(UUID.randomUUID().toString(), displacement.id, owner.id, placement,
+            source, ProMaskCoverage(listOf(ProMaskStroke(
+                listOf(ProMaskPoint(1023.5f / width, 32.5f / height)), .06f, 0
+            ))))
+        assertEquals(Color.WHITE, sample(document(threshold, displacement.copy(maskId = mask.id, paintedMask = mask)),
+            1023, 32))
+
+        val long = document(displacement.copy(amount = 1f))
+        // The same paired source witness lands 16 px away at native scale and 8 px away in a half-size preview.
+        assertEquals(gray(79), sample(long, 1018, 100))
+        assertEquals(gray(79), sample(long, 509, 50, scale = 2))
+        assertEquals(173, Color.alpha(sample(long, 1018, 96)))
+        // A fully transparent tap contributes the destination RGB even when hidden RGB bits are present.
+        val prior = intArrayOf(Color.RED, 0x0000ff00)
+        val colors = IntArray(2)
+        fillProDisplacedRgb(ProEffectTile(0, 0, 2, 1), intArrayOf(gray(128), 0), prior, colors, 1f) {}
+        assertEquals(Color.RED and 0xFFFFFF, colors[0] and 0xFFFFFF)
+
+        assertTrue(ProEffectActions.capture(ordered, owner.id) is ProActionCapture.Declined)
+        val action = ProEffectAction(UUID.randomUUID().toString(), "Point threshold",
+            ProEffectActionPattern(owner.scope, listOf(ProPortableEffect(ProPixelEffect.THRESHOLD, .4f, 255, true))))
+        assertTrue(ProEffectActions.preflight(ordered, setOf(owner.id), action) is ProActionPreflight.Declined)
+        val wire = ProStore.encode(ordered)
+        assertEquals(62, JSONObject(wire).getInt("version"))
+        assertEquals(ordered, ProStore.decode(wire))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 61).toString()))
+    }
+
+    @Test fun sourceOwnedDisplacementReordersUndoesAndReopensFromARealProject() =
+        withWork(sourcePixel = { index ->
+            val value = when (index % EDGE) {
+                30 -> 104
+                36 -> 80
+                37 -> 160
+                else -> 20
+            }
+            Color.rgb(value, value, value)
+        }) { work, owned ->
+            val original = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            rule.openProTool("Effects")
+            tapText("Effect stack", scroll = true)
+            tag("pro-effects-add")
+            tag("pro-effects-add-threshold")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.singleOrNull()?.kind == ProPixelEffect.THRESHOLD &&
+                    work.session.value.history.undo.lastOrNull()?.document?.layers?.singleOrNull()?.effectStack == null &&
+                    work.session.value.history.undo.isNotEmpty()
+            }
+            val initial = snapshot(work)
+            tag("pro-effects-add")
+            tag("pro-effects-add-displacement")
+            waitText("Displacement preview ready.")
+            assertEquals(initial.document, snapshot(work).document)
+            rule.onNodeWithTag("pro-effects-displacement-width").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+            waitText("Displacement preview ready.")
+            tag("pro-effects-displacement-apply")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.lastOrNull()?.displacement != null &&
+                    work.session.value.history.undo.lastOrNull()?.document == initial.document
+            }
+            val applied = snapshot(work)
+            val effect = requireNotNull(applied.layer.effectStack).effects.last()
+            val binding = requireNotNull(effect.displacement)
+            assertEquals(1f, effect.amount, 0f)
+            assertEquals(initial.layer.nativePlacementId, binding.placementId)
+            assertEquals(initial.layer.layerId, applied.layer.layerId)
+            assertEquals(initial.session.sourceRevision, applied.session.sourceRevision)
+            assertEquals(MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it) },
+                binding.source.sha256)
+            val originalOrder = exportPng(work, owned, chooseFormat = true)
+            val mixed = Color.rgb(134, 134, 134)
+            assertEquals(mixed, originalOrder[32 * EDGE + 30])
+            tag("pro-effects-move-up")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.firstOrNull()?.id == effect.id &&
+                    work.session.value.history.undo.lastOrNull()?.document == applied.document
+            }
+            val reordered = snapshot(work)
+            val newOrder = exportPng(work, owned, chooseFormat = false)
+            assertEquals(Color.BLACK, newOrder[32 * EDGE + 30])
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == reordered.document }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(reordered.document, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(newOrder, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
     private fun tag(id: String) =
         rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
@@ -339,7 +490,7 @@ class AndroidProInsetBevelTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(sourcePixel: ((Int) -> Int)? = null, test: (Work, MutableList<Uri>) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-inset-bevel-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -353,7 +504,9 @@ class AndroidProInsetBevelTest {
             val photo = media("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
-                    val pixels = IntArray(EDGE * EDGE) { index -> if (index % EDGE in 8..55) GRAY else 0 }
+                    val pixels = IntArray(EDGE * EDGE) { index ->
+                        sourcePixel?.invoke(index) ?: if (index % EDGE in 8..55) GRAY else 0
+                    }
                     bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {

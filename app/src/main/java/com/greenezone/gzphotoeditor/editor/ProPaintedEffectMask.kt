@@ -14,8 +14,13 @@ data class ProPaintedEffectMask(
     init {
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
-        require(coverage.strokes.all { it.opacityPercent == 100 })
+        require(coverage.strokes.all {
+            it.reservedPressureDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
+        })
     }
+
+    internal val hasPressure: Boolean get() = coverage.strokes.any { it.pressureSamples != null }
+    internal val hasOpacity: Boolean get() = coverage.strokes.any { it.opacityPercent < 100 }
 
     internal fun belongsTo(layer: ProLayer, effect: ProEffectInstance): Boolean =
         layer.kind == ProLayerKind.IMAGE && layer.layerId == layerId && layer.nativePlacementId == placementId &&
@@ -28,25 +33,29 @@ internal fun ProLayer.effectMaskSource(): ProMaskSourceRef? =
 internal fun ProLayer.insetBevelSource(): ProMaskSourceRef? =
     effectStack?.effects?.firstNotNullOfOrNull { it.insetBevel?.source }
 
+internal fun ProLayer.displacementSource(): ProMaskSourceRef? =
+    effectStack?.effects?.firstNotNullOfOrNull { it.displacement?.source }
+
 internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
     paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource() ?: liquify?.source
-        ?: insetBevelSource() ?: localTone?.source ?: originalIdentity
+        ?: insetBevelSource() ?: displacementSource() ?: localTone?.source ?: originalIdentity
 
 internal fun ProLayer.declaredPhotoSources(): List<ProMaskSourceRef> = buildList {
     addAll(listOfNotNull(paintedMask?.source, authoredClone?.source, authoredHeal?.source, liquify?.source, localTone?.source))
     for (effect in effectStack?.effects.orEmpty()) {
-        addAll(listOfNotNull(effect.paintedMask?.source, effect.insetBevel?.source))
+        addAll(listOfNotNull(effect.paintedMask?.source, effect.spatialSource))
     }
 }
 
 internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     val stack = effectStack ?: return this
-    if (stack.effects.none { it.paintedMask != null || it.insetBevel != null }) return this
+    if (stack.effects.none { it.paintedMask != null || it.spatialSource != null }) return this
     val placement = requireNotNull(nativePlacementId)
     return copy(effectStack = ProEffectStack(stack.owner, stack.effects.map { effect ->
         val mask = effect.paintedMask?.copy(placementId = placement)
         val bevel = effect.insetBevel?.copy(placementId = placement)
-        effect.copy(paintedMask = mask, insetBevel = bevel)
+        effect.copy(paintedMask = mask, insetBevel = bevel,
+            displacement = effect.displacement?.copy(placementId = placement))
     }))
 }
 

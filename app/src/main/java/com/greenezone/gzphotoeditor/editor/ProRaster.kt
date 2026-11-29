@@ -146,19 +146,31 @@ object ProRaster {
 
     private class OrderedEffectTiles(
         stack: ProEffectStack, private val checkActive: () -> Unit,
-        private val masks: ProEffectMaskReader? = null
+        private val masks: ProEffectMaskReader? = null, private val displacementScale: Float? = null
     ) {
         private val sampler = requireNotNull(stack.samplerFor(stack.owner))
         private val pixels = IntArray(ProEffectTile.MAX_PIXELS)
         private val widestBevel = stack.effects.asSequence()
             .filter { it.insetBevel != null && it.enabled && it.strength != 0 }.maxOfOrNull { it.amount }
         private val inset = widestBevel?.let { ProInsetBevelHalo() }
+        val gutter: Int = stack.effects.firstOrNull {
+            it.displacement != null && it.enabled && it.strength != 0
+        }?.let {
+            kotlin.math.ceil(ProDisplacement.sourceDistance(it.amount) * requireNotNull(displacementScale)).toInt()
+        } ?: 0
 
         fun read(source: Bitmap, tile: ProEffectTile): IntArray {
             checkActive()
-            source.getPixels(pixels, 0, tile.width, tile.left, tile.top, tile.width, tile.height)
-            if (inset != null && widestBevel != null) inset.prepare(source, tile, widestBevel, checkActive)
-            check(sampler.fillImage(tile, pixels, pixels, masks, inset, checkActive))
+            val width = minOf(source.width - tile.left, tile.width + gutter)
+            val region = tile.copy(width = width)
+            source.getPixels(pixels, 0, width, tile.left, tile.top, width, tile.height)
+            if (inset != null && widestBevel != null) inset.prepare(source, region, widestBevel, checkActive)
+            check(sampler.fillImage(region, pixels, pixels, masks, inset, checkActive, displacementScale))
+            if (width != tile.width) {
+                for (row in 1 until tile.height) {
+                    pixels.copyInto(pixels, row * tile.width, row * width, row * width + tile.width)
+                }
+            }
             return pixels
         }
     }
@@ -194,9 +206,9 @@ object ProRaster {
         }
     }
 
-    private fun renderOrderedImage(
+    internal fun renderOrderedImage(
         source: Bitmap, stack: ProEffectStack, canReuse: Boolean, checkActive: () -> Unit,
-        masks: ProEffectMaskReader? = null
+        masks: ProEffectMaskReader? = null, displacementScale: Float = 1f
     ): Bitmap {
         checkActive()
         val output = if (canReuse && source.isMutable && source.config == Bitmap.Config.ARGB_8888) source
@@ -204,9 +216,11 @@ object ProRaster {
             setHasAlpha(source.hasAlpha())
         }
         try {
-            val tiles = OrderedEffectTiles(stack, checkActive, masks)
+            require(displacementScale > 0f && displacementScale <= 1f)
+            val tiles = OrderedEffectTiles(stack, checkActive, masks, displacementScale)
             val tileWidth = minOf(512, source.width)
-            val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / tileWidth)
+            val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / (tileWidth + tiles.gutter))
+            // Right-only taps never read a previously written core, even with an in-place bitmap.
             for (top in 0 until source.height step tileHeight) {
                 val height = minOf(tileHeight, source.height - top)
                 for (left in 0 until source.width step tileWidth) {
@@ -606,6 +620,11 @@ object ProRaster {
             }
         }
 
+        fun contributes(node: ProLayerNode, layer: ProLayer?): Boolean = when (node) {
+            is ProLayerNode.Group -> node.opacity != 0f
+            is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
+        }
+
         fun renderGroups(nodes: List<ProLayerNode>, destination: Bitmap) {
             val groupCanvas = Canvas(destination)
             var position = 0
@@ -630,11 +649,7 @@ object ProRaster {
                     renderLayer(baseIndex, requireNotNull(baseLayer), destination, groupCanvas)
                     continue
                 }
-                val contributes = when (node) {
-                    is ProLayerNode.Group -> node.opacity != 0f
-                    is ProLayerNode.Layer -> baseLayer?.let { it.visible && it.opacity > 0f } == true
-                }
-                if (!contributes && inspection == null) {
+                if (!contributes(node, baseLayer) && inspection == null) {
                     while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
                     continue
                 }
@@ -687,18 +702,38 @@ object ProRaster {
             if (tree == null || onlyMask) {
                 document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
             } else {
-                fun concurrentScratch(nodes: List<ProLayerNode>): Int =
-                    nodes.indices.maxOfOrNull { index ->
-                        val node = nodes[index]
-                        if (node is ProLayerNode.Group && !node.visible) return@maxOfOrNull 0
+                fun concurrentScratch(nodes: List<ProLayerNode>): Int {
+                    var peak = 0
+                    var position = 0
+                    while (position < nodes.size) {
+                        val node = nodes[position++]
+                        val firstClip = position
+                        var liveClip = false
+                        while (true) {
+                            val clip = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                            if (clip.clippingBase != node.id) break
+                            position++
+                            if (!liveClip) {
+                                val layer = document.layers.getOrNull(document.indexOfLayerId(clip.id))
+                                liveClip = contributes(clip, layer)
+                            }
+                        }
+                        if (node is ProLayerNode.Group && !node.visible) continue
+                        if (node is ProLayerNode.Layer && position == firstClip) continue
+                        val layer = if (node is ProLayerNode.Layer) {
+                            document.layers.getOrNull(document.indexOfLayerId(node.id))
+                        } else null
+                        if (!contributes(node, layer) && inspection == null) continue
                         val nested = if (node is ProLayerNode.Group) {
                             val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
                                 !ProPassThroughGroupRaster.needsBackdropCopy(node)
                             concurrentScratch(node.children) + if (direct) 0 else 1
-                        } else 0
-                        val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
-                        if (next?.clippingBase == node.id) maxOf(nested, 2) else nested
-                    } ?: 0
+                        } else 1
+                        // Clip overlays are allocated after the nested group has released its scratch.
+                        peak = maxOf(peak, nested, if (liveClip) 2 else 0)
+                    }
+                    return peak
+                }
                 val scratchBytes = width.toLong() * height * 4 * concurrentScratch(tree.roots)
                 require(scratchBytes <= 32L * 1024 * 1024) {
                     "This group composition exceeds the current rendering budget."
@@ -910,7 +945,14 @@ object ProRaster {
                     ProEffectImageMaskTiles(stack, layer, ProPixelSize(source.width, source.height),
                         toned.width, toned.height, checkActive)
                 } else null
-                renderOrderedImage(toned, stack, canReuse = toned !== source, checkActive = checkActive, masks = masks)
+                val scale = stack.effects.firstNotNullOfOrNull { it.displacement }?.let { style ->
+                    val rotated = layer.edits.quarterTurns % 2 != 0
+                    val decodedWidth = if (rotated) source.height else source.width
+                    val originalWidth = if (rotated) style.source.size.height else style.source.size.width
+                    (decodedWidth.toFloat() / originalWidth).coerceAtMost(1f)
+                } ?: 1f
+                renderOrderedImage(toned, stack, canReuse = toned !== source, checkActive = checkActive,
+                    masks = masks, displacementScale = scale)
             } ?: toned
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))

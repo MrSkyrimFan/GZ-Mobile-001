@@ -65,5 +65,5 @@ internal fun RegularPrecisionFormat.supportsLensCalibration(): Boolean = when (t
     RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16, RegularPrecisionFormat.DNG -> true
     RegularPrecisionFormat.HDR_FLOAT, RegularPrecisionFormat.FOCUS_FLOAT, RegularPrecisionFormat.PANORAMA_FLOAT,
     RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
-    RegularPrecisionFormat.CANON_350D_CR2 -> false
+    RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_450D_CR2 -> false
 }

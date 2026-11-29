@@ -150,7 +150,8 @@ private data class ProEffectMaskRequest(val owner: ProLayerEditOwner, val effect
 
 private data class ProEffectMaskStroke(
     val editor: ProEffectMaskEditor, val owner: ProLayerEditOwner, val brush: ProEditableMaskBrush,
-    val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>
+    val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>,
+    val pressureSamples: List<Int>?
 )
 
 private class ProColorRangeFrame(
@@ -333,14 +334,21 @@ private data class ProGroupMaskStroke(
     val owner: ProGroupEdit,
     val mask: ProGroupMask,
     val brush: ProEditableMaskBrush,
-    val points: List<ProMaskPoint>
+    val points: List<ProMaskPoint>,
+    val pressureSamples: List<Int>?
 ) {
-    fun maskedGroup(): ProGroupMask? =
-        mask.append(ProMaskStroke(points, brush.radius, brush.coverage, brush.hardness))
+    fun maskedGroup(): ProGroupMask? {
+        val pressure = pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
+        if (pressure?.all { it == 0 } == true) return null
+        return mask.append(ProMaskStroke(
+            points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure
+        ))
+    }
 }
 
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
+private data class ProSpatialEffectOpening(val owner: ProLayerEditOwner, val displacement: Boolean)
 private data class ProInsetBevelDraft(val owner: ProLayerEditOwner, val effectId: String)
 private data class ProInsetBevelApply(
     val edit: ProInsetBevelDraft, val draft: ProLayerEditDraft, val source: ProMaskSourceRef
@@ -353,7 +361,8 @@ private data class ProMaskStrokeDraft(
     val projection: ProPaintedMaskProjection,
     val width: Int,
     val height: Int,
-    val points: List<ProMaskPoint>
+    val points: List<ProMaskPoint>,
+    val pressureSamples: List<Int>? = null
 )
 
 private data class ProBrushDraft(
@@ -611,7 +620,7 @@ internal fun ProWorkspaceScreenContent(
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
-    var insetBevelOpening by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var insetBevelOpening by remember { mutableStateOf<ProSpatialEffectOpening?>(null) }
     var insetBevelDraft by remember { mutableStateOf<ProInsetBevelDraft?>(null) }
     var insetBevelApply by remember { mutableStateOf<ProInsetBevelApply?>(null) }
     var insetBevelError by remember { mutableStateOf<String?>(null) }
@@ -786,7 +795,8 @@ internal fun ProWorkspaceScreenContent(
     val composedGroupMaskPainting = groupMaskPainting
     val maskGestureOwner = if (section == ProSection.MASK) remember(
         maskTarget, selected, active?.layerId, active?.paintedMask?.id, activeGroup?.id,
-        activeGroup?.mask?.id, groupMaskPainting, contentRevision, ownerId, saveTarget.workId
+        activeGroup?.mask?.id, groupMaskPainting, groupMaskBrush.penPressure.takeIf { activeGroup != null },
+        contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
@@ -2063,12 +2073,27 @@ internal fun ProWorkspaceScreenContent(
         } else notice = "This project cannot store another group mask edit."
     }
 
-    fun startGroupMaskStroke(group: ProLayerNode.Group?, point: BrushPoint): Boolean {
+    fun publishGroupMaskStroke(draft: ProGroupMaskStroke) {
+        val pressure = draft.pressureSamples
+        if (pressure != null && pressure.any { it != 255 } && pressure.any { it != 0 }) {
+            val reserve = ProMaskPressureReplay.reserve(draft.points, draft.brush.radius, draft.mask.artboard)
+            if (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.pressureDabCount(draft.owner.original) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                groupMaskStroke = null
+                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                return
+            }
+        }
+        groupMaskStroke = draft
+    }
+
+    fun startGroupMaskStroke(group: ProLayerNode.Group?, point: BrushPoint, input: ProBrushInput): Boolean {
         if (section != ProSection.MASK || !composedGroupMaskPainting || !groupMaskPainting ||
             group == null || groupMaskStroke != null || group.opacity == 0f) return false
         val mask = group.mask?.takeIf { it.enabled && it.density > 0 } ?: return false
         val owner = groupEdit(group.id) ?: return false
-        if (owner.original.layerTree?.canEdit(group.id) != true) return false
+        val tree = owner.original.layerTree ?: return false
+        if (tree.node(group.id) !== group || !tree.canEdit(group.id)) return false
         if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
             mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
             ProMath.paintedPointCount(document) >= ProMath.MAX_PAINTED_POINTS) {
@@ -2076,20 +2101,23 @@ internal fun ProWorkspaceScreenContent(
             return false
         }
         groupDensityEdit = null
-        groupMaskStroke = ProGroupMaskStroke(
-            owner, mask, groupMaskBrush, listOf(ProMaskPoint(point.x, point.y)))
+        val brush = groupMaskBrush
+        val pressure = input.maskPenPressure?.takeIf { brush.penPressure }?.let { listOf(it) }
+        publishGroupMaskStroke(ProGroupMaskStroke(
+            owner, mask, brush, listOf(ProMaskPoint(point.x, point.y)), pressure))
         return true
     }
 
-    fun extendGroupMaskStroke(point: BrushPoint) {
+    fun extendGroupMaskStroke(point: BrushPoint, input: ProBrushInput) {
         val draft = groupMaskStroke ?: return
-        val sample = ProMaskPoint(point.x, point.y)
-        if (sample == draft.points.last()) return
-        val points = draft.points + sample
         if (!ownsGroupEdit(draft.owner) || section != ProSection.MASK || !groupMaskPainting) {
             groupMaskStroke = null
             return
         }
+        val sample = ProMaskPoint(point.x, point.y)
+        val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
+        if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
+        val points = draft.points + sample
         if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE ||
             draft.mask.coverage.strokes.sumOf { it.points.size } + points.size > ProMaskCoverage.MAX_POINTS ||
             ProMath.paintedPointCount(draft.owner.original) + points.size > ProMath.MAX_PAINTED_POINTS) {
@@ -2097,7 +2125,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
             return
         }
-        groupMaskStroke = draft.copy(points = points)
+        val pressures = draft.pressureSamples?.let { it + requireNotNull(pressure) }
+        publishGroupMaskStroke(draft.copy(points = points, pressureSamples = pressures))
     }
 
     fun finishGroupMaskStroke(cancel: Boolean) {
@@ -2737,15 +2766,6 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun publishMaskStroke(draft: ProMaskStrokeDraft) {
-        if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
-            maskTarget != ProEditableMaskTarget.MASK) return
-        val brush = draft.brush
-        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent)
-        val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
-        layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
-    }
-
     fun finishMaskStroke(cancel: Boolean) {
         val stroke = maskStroke ?: return
         maskStroke = null
@@ -2753,7 +2773,27 @@ internal fun ProWorkspaceScreenContent(
         finishLayerEdit(draft, cancel || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK)
     }
 
-    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+    fun publishMaskStroke(draft: ProMaskStrokeDraft) {
+        if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
+            maskTarget != ProEditableMaskTarget.MASK) return
+        val brush = draft.brush
+        val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
+        if (pressure?.all { it == 0 } == true) return
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent, pressure)
+        if (pressure != null) {
+            val reserve = stroke.reservedPressureDabs(draft.mask.source.size)
+            if (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.pressureDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                finishMaskStroke(cancel = true)
+                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                return
+            }
+        }
+        val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
+        layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
+    }
+
+    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int, input: ProBrushInput): Boolean {
         if (composedSection != ProSection.MASK || section != composedSection ||
             composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
             maskStroke != null || maskCorrectionReview != null || colorRangeRefinementReview != null ||
@@ -2768,20 +2808,22 @@ internal fun ProWorkspaceScreenContent(
         }
         val projection = ProRaster.maskPreviewProjection(layer, width, height, usePhotoMaskPlacement = true)
         val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
-        val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample))
+        val pressure = input.maskPenPressure?.takeIf { maskBrush.penPressure }?.let { listOf(it) }
+        val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample), pressure)
         maskStroke = next
         publishMaskStroke(next)
         return true
     }
 
-    fun extendMaskStroke(point: BrushPoint) {
+    fun extendMaskStroke(point: BrushPoint, input: ProBrushInput) {
         val draft = maskStroke ?: return
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK) {
             finishMaskStroke(cancel = true)
             return
         }
         val sample = draft.projection.pointAt(point.x * draft.width, point.y * draft.height) ?: return
-        if (sample == draft.points.last()) return
+        val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
+        if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
         val points = draft.points + sample
         val used = draft.mask.coverage.strokes.sumOf { it.points.size }
         if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE || used + points.size > ProMaskCoverage.MAX_POINTS ||
@@ -2790,7 +2832,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
             return
         }
-        val next = draft.copy(points = points)
+        val pressures = draft.pressureSamples?.let { it + requireNotNull(pressure) }
+        val next = draft.copy(points = points, pressureSamples = pressures)
         maskStroke = next
         publishMaskStroke(next)
     }
@@ -2870,7 +2913,9 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun beginEffectMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+    fun beginEffectMaskStroke(
+        layer: ProLayer?, point: BrushPoint, width: Int, height: Int, input: ProBrushInput
+    ): Boolean {
         val editor = effectMaskEditor ?: return false
         if (effectMaskStroke != null || layer == null || !layer.visible || layer.opacity <= 0f ||
             !ownsEffectMaskEditor(editor, layer)) return false
@@ -2884,11 +2929,13 @@ internal fun ProWorkspaceScreenContent(
         }
         val projection = ProRaster.maskPreviewProjection(layer, width, height)
         val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
-        effectMaskStroke = ProEffectMaskStroke(editor, owner, effectMaskBrush, projection, width, height, listOf(sample))
+        val pressure = input.maskPenPressure?.takeIf { effectMaskBrush.penPressure }?.let { listOf(it) }
+        effectMaskStroke = ProEffectMaskStroke(editor, owner, effectMaskBrush, projection, width, height,
+            listOf(sample), pressure)
         return true
     }
 
-    fun extendEffectMaskStroke(point: BrushPoint) {
+    fun extendEffectMaskStroke(point: BrushPoint, input: ProBrushInput) {
         val draft = effectMaskStroke ?: return
         val layer = draft.owner.layer
         if (!ownsLayerEdit(draft.owner) || !ownsEffectMaskEditor(draft.editor, layer)) {
@@ -2896,7 +2943,8 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val sample = draft.projection.pointAt(point.x * draft.width, point.y * draft.height) ?: return
-        if (sample == draft.points.last()) return
+        val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
+        if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
         val points = draft.points + sample
         val mask = selectedEffectOn(layer)?.paintedMask ?: return
         val used = mask.coverage.strokes.sumOf { it.points.size }
@@ -2906,7 +2954,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "The stroke exceeded this effect mask’s capacity. Try a shorter stroke."
             return
         }
-        effectMaskStroke = draft.copy(points = points)
+        val pressures = draft.pressureSamples?.let { it + requireNotNull(pressure) }
+        effectMaskStroke = draft.copy(points = points, pressureSamples = pressures)
     }
 
     fun finishEffectMaskStroke(cancel: Boolean) {
@@ -2917,7 +2966,18 @@ internal fun ProWorkspaceScreenContent(
         val effect = selectedEffectOn(layer) ?: return
         val mask = effect.paintedMask ?: return
         val brush = draft.brush
-        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness)
+        val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
+        if (pressure?.all { it == 0 } == true) return
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness,
+            opacityPercent = brush.opacityPercent, pressureSamples = pressure)
+        if (pressure != null) {
+            val reserve = stroke.reservedPressureDabs(mask.source.size)
+            if (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.pressureDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                return
+            }
+        }
         val changed = mask.copy(coverage = ProMaskCoverage(mask.coverage.strokes + stroke))
         val stack = requireNotNull(layer.effectStack)
         val next = stack.replace(effect.copy(paintedMask = changed)) ?: return
@@ -3887,6 +3947,7 @@ internal fun ProWorkspaceScreenContent(
                                     val liquify = previous.liquify
                                     val hasFilterMask = previous.effectMaskSource() != null
                                     val hasBevel = previous.insetBevelSource() != null
+                                    val hasDisplacement = previous.displacementSource() != null
                                     val hasLocalTone = previous.localTone != null
                                     val expected = previous.boundPhotoSource()
                                     val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
@@ -3899,6 +3960,7 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
+                                                    hasDisplacement -> "The displacement belongs to the original photo. Add a new image layer for a different photo."
                                                     previous.localTone?.hasSpatialStroke == true ->
                                                         "These local adjustments belong to the original photo. Add a new image layer for a different photo."
                                                     hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
@@ -3913,7 +3975,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
-                                        placementId = if (hasFilterMask || hasBevel || liquify != null || hasLocalTone)
+                                        placementId = if (hasFilterMask || hasBevel || hasDisplacement || liquify != null || hasLocalTone)
                                             requireNotNull(previous.nativePlacementId)
                                             else (clone ?: heal)?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
@@ -4473,38 +4535,41 @@ internal fun ProWorkspaceScreenContent(
     fun ownsInsetBevel(owner: ProLayerEditOwner): Boolean =
         section == ProSection.PIXEL && showOrderedEffects && ownsLayerEdit(owner)
 
-    val bevelOwner = insetBevelOpening ?: insetBevelDraft?.owner
+    val bevelOwner = insetBevelOpening?.owner ?: insetBevelDraft?.owner
     val visibleBevelOwner = bevelOwner?.takeIf(::ownsInsetBevel)
     LaunchedEffect(bevelOwner, visibleBevelOwner) {
         if (bevelOwner != null && visibleBevelOwner == null &&
-            (insetBevelOpening === bevelOwner || insetBevelDraft?.owner === bevelOwner)) closeInsetBevel()
+            (insetBevelOpening?.owner === bevelOwner || insetBevelDraft?.owner === bevelOwner)) closeInsetBevel()
     }
 
-    fun openInsetBevel(layer: ProLayer) {
+    fun openSpatialEffect(layer: ProLayer, displacement: Boolean) {
         if (!ownsDocumentDeck() || section != ProSection.PIXEL || !showOrderedEffects ||
             !ProInsetBevel.supports(layer) || !layer.visible || layer.opacity == 0f ||
             insetBevelOpening != null || insetBevelDraft != null ||
+            (displacement && layer.displacementSource() != null) ||
             latestDocument.layers.sumOf { it.effectStack?.effects?.size ?: 0 } >= ProMath.MAX_EFFECT_INSTANCES ||
             (layer.effectStack?.effects?.size ?: 0) >= ProEffectStack.MAX_EFFECTS) return
         cancelDeckSlider()
         val owner = layerEditOwner(layer) ?: return
-        insetBevelOpening = owner
+        insetBevelOpening = ProSpatialEffectOpening(owner, displacement)
     }
 
     LaunchedEffect(insetBevelOpening) {
-        val owner = insetBevelOpening ?: return@LaunchedEffect
+        val opening = insetBevelOpening ?: return@LaunchedEffect
+        val owner = opening.owner
         val layer = owner.layer
         try {
             val source = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                readInsetBevelSource(context, layer, layer.boundPhotoSource()) { job.ensureActive() }
+                readSpatialEffectSource(context, layer, layer.boundPhotoSource()) { job.ensureActive() }
             }
-            if (insetBevelOpening === owner && ownsInsetBevel(owner)) {
+            if (insetBevelOpening === opening && ownsInsetBevel(owner)) {
                 val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
                 val stack = identified.effectStack ?: ProEffectStack(requireNotNull(identified.effectOwner()))
-                val style = ProInsetBevel(requireNotNull(identified.nativePlacementId), source)
+                val placementId = requireNotNull(identified.nativePlacementId)
                 val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), ProPixelEffect.NONE,
-                    insetBevel = style)
+                    insetBevel = if (opening.displacement) null else ProInsetBevel(placementId, source),
+                    displacement = if (opening.displacement) ProDisplacement(placementId, source) else null)
                 val modeled = stack.append(effect) ?: return@LaunchedEffect
                 insetBevelDraft = ProInsetBevelDraft(owner, effect.id)
                 layerEditDraft = ProLayerEditDraft(owner, identified.copy(effectStack = modeled))
@@ -4513,7 +4578,7 @@ internal fun ProWorkspaceScreenContent(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (insetBevelOpening === owner) insetBevelError = "Could not verify the original photo."
+            if (insetBevelOpening === opening) insetBevelError = "Could not verify the original photo."
         }
     }
 
@@ -4535,16 +4600,18 @@ internal fun ProWorkspaceScreenContent(
             insetBevelApply != null) return
         val draft = layerEditDraft?.takeIf { it.owner === edit.owner && layerEditFrame?.draft === it } ?: return
         val effect = draft.layer.effectStack?.effects?.singleOrNull { it.id == edit.effectId } ?: return
-        insetBevelApply = ProInsetBevelApply(edit, draft, requireNotNull(effect.insetBevel).source)
+        insetBevelApply = ProInsetBevelApply(edit, draft, requireNotNull(effect.spatialSource))
     }
 
     LaunchedEffect(insetBevelApply) {
         val apply = insetBevelApply ?: return@LaunchedEffect
         val edit = apply.edit
+        val displacement = apply.draft.layer.effectStack?.effects?.singleOrNull { it.id == edit.effectId }
+            ?.displacement != null
         try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                readInsetBevelSource(context, edit.owner.layer, apply.source) { job.ensureActive() }
+                readSpatialEffectSource(context, edit.owner.layer, apply.source) { job.ensureActive() }
             }
             if (insetBevelApply === apply && insetBevelDraft === edit && ownsInsetBevel(edit.owner) &&
                 layerEditDraft === apply.draft) {
@@ -4553,13 +4620,16 @@ internal fun ProWorkspaceScreenContent(
                     frame?.let { preview = it.bitmap }
                     closeInsetBevel()
                     selectedOrderedEffect = edit.effectId
-                    notice = "Inset bevel applied."
-                } else insetBevelError = "The current layer cannot retain this bevel."
+                    notice = if (displacement) "Displacement applied." else "Inset bevel applied."
+                } else insetBevelError = if (displacement) "The current layer cannot retain this displacement."
+                    else "The current layer cannot retain this bevel."
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (insetBevelApply === apply) insetBevelError = "Could not verify the original photo. The bevel draft is still open."
+            if (insetBevelApply === apply) insetBevelError = if (displacement) {
+                "Could not verify the original photo. The displacement draft is still open."
+            } else "Could not verify the original photo. The bevel draft is still open."
         } finally {
             if (insetBevelApply === apply) insetBevelApply = null
         }
@@ -6015,7 +6085,7 @@ internal fun ProWorkspaceScreenContent(
                         },
                         dragStart = start@{ point, input ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
-                                beginEffectMaskStroke(active, point, canvasW, canvasH)
+                                beginEffectMaskStroke(active, point, canvasW, canvasH, input)
                                 return@start
                             }
                             if (section == ProSection.RETOUCH && localTone.isOpen) {
@@ -6037,8 +6107,8 @@ internal fun ProWorkspaceScreenContent(
                                 return@start
                             }
                             if (section == ProSection.MASK) {
-                                if (activeGroup != null) startGroupMaskStroke(activeGroup, point)
-                                else beginMaskStroke(active, point, canvasW, canvasH)
+                                if (activeGroup != null) startGroupMaskStroke(activeGroup, point, input)
+                                else beginMaskStroke(active, point, canvasW, canvasH, input)
                                 return@start
                             }
                             if (grouping != null || !canEditLayer(selected) ||
@@ -6063,7 +6133,7 @@ internal fun ProWorkspaceScreenContent(
                         },
                         drag = drag@{ start, point, input ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
-                                extendEffectMaskStroke(point)
+                                extendEffectMaskStroke(point, input)
                                 return@drag
                             }
                             if (section == ProSection.RETOUCH && localTone.isOpen) {
@@ -6084,7 +6154,7 @@ internal fun ProWorkspaceScreenContent(
                                 return@drag
                             }
                             if (section == ProSection.MASK) {
-                                if (activeGroup != null) extendGroupMaskStroke(point) else extendMaskStroke(point)
+                                if (activeGroup != null) extendGroupMaskStroke(point, input) else extendMaskStroke(point, input)
                                 return@drag
                             }
                             val before = dragStart?.document
@@ -6177,7 +6247,7 @@ internal fun ProWorkspaceScreenContent(
                                 }
                                 true
                             } else if (section == ProSection.PIXEL && effectMaskEditor != null) {
-                                if (beginEffectMaskStroke(active, point, canvasW, canvasH)) {
+                                if (beginEffectMaskStroke(active, point, canvasW, canvasH, input)) {
                                     finishEffectMaskStroke(cancel = false)
                                 }
                                 true
@@ -6218,10 +6288,10 @@ internal fun ProWorkspaceScreenContent(
                                     if (it) finishSubjectStroke(cancel = false)
                                 }
                             } else if (activeGroup != null) {
-                                startGroupMaskStroke(activeGroup, point).also {
+                                startGroupMaskStroke(activeGroup, point, input).also {
                                     if (it) finishGroupMaskStroke(cancel = false)
                                 }
-                            } else beginMaskStroke(active, point, canvasW, canvasH).also {
+                            } else beginMaskStroke(active, point, canvasW, canvasH, input).also {
                                 if (it) finishMaskStroke(cancel = false)
                             }
                         }
@@ -6240,6 +6310,7 @@ internal fun ProWorkspaceScreenContent(
                         selectionGestureOwner ?: visibleSubjectFrame,
                     cubicEditing = composedCubicEditing,
                     captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
+                    filterMaskPressure = section == ProSection.PIXEL && effectMaskEditor != null && effectMaskBrush.penPressure,
                     moveGuides = showMoveGuides,
                     rulerSize = nativeArtboardSize.takeIf {
                         chrome && artboardRulers && section == ProSection.MOVE && !showingFinishedOutput
@@ -6680,7 +6751,8 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onBrushChange = { brush ->
-                                            if (unlocked && groupMaskPainting && ownsDocumentDeck()) {
+                                            if (unlocked && groupMaskPainting && ownsDocumentDeck() &&
+                                                activeGroupId == group.id && latestDocument.layerTree?.node(group.id) === group) {
                                                 groupMaskStroke = null
                                                 groupMaskBrush = brush
                                             }
@@ -7867,12 +7939,13 @@ internal fun ProWorkspaceScreenContent(
                                     ProInsetBevelDraftPanel(active.name, effect,
                                         ready = draft != null && layerEditFrame?.draft === draft,
                                         working = insetBevelApply != null, error = insetBevelError,
+                                        displacement = insetBevelOpening?.displacement ?: (effect?.displacement != null),
                                         onWidth = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(amount = amount) } } },
                                         onStrength = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(strength = amount) } } },
                                         onApply = { edit?.let(::applyInsetBevel) },
                                         onCancel = {
                                             if (ownsDocumentDeck() && ownsInsetBevel(visibleBevelOwner) &&
-                                                (insetBevelOpening === visibleBevelOwner ||
+                                                (insetBevelOpening?.owner === visibleBevelOwner ||
                                                     insetBevelDraft?.owner === visibleBevelOwner)) closeInsetBevel()
                                         })
                                 } else {
@@ -7983,7 +8056,11 @@ internal fun ProWorkspaceScreenContent(
                                                 (active.effectStack?.effects?.size ?: 0) < ProEffectStack.MAX_EFFECTS,
                                             unavailable = if (target == null) "This layer is unavailable for effects." else null,
                                             onAddInsetBevel = if (ProInsetBevel.supports(active) && active.visible && active.opacity > 0f) {
-                                                { request -> if (ownsEffectLayer(request)) openInsetBevel(active) }
+                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active, displacement = false) }
+                                            } else null,
+                                            onAddDisplacement = if (ProInsetBevel.supports(active) && active.visible &&
+                                                active.opacity > 0f && active.displacementSource() == null) {
+                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active, displacement = true) }
                                             } else null,
                                             onAdd = { request, kind ->
                                                 if (ownsEffectLayer(request)) {
@@ -8012,7 +8089,7 @@ internal fun ProWorkspaceScreenContent(
                                             onBrightnessRange = { request, range ->
                                                 if (ownsSelectedEffect(request)) {
                                                     updateEffect(request) { effect ->
-                                                        if (effect.insetBevel != null) effect
+                                                        if (effect.spatialSource != null) effect
                                                         else effect.copy(brightnessRange = range)
                                                     }
                                                 }

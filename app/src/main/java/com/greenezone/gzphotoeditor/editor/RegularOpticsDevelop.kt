@@ -18,7 +18,8 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
         document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
-        document.precisionSaturation.isNeutral) {
+        document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
+        document.precisionColorMixer.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
     return withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { source, w, h ->
@@ -47,7 +48,8 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     if (!sharpenOutput && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
         document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
-        document.precisionSaturation.isNeutral) {
+        document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
+        document.precisionColorMixer.isNeutral) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
@@ -72,7 +74,8 @@ internal fun RegularDevelopSource.developedProxy(
     if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
         document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
-        document.precisionSaturation.isNeutral) {
+        document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
+        document.precisionColorMixer.isNeutral) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
@@ -163,12 +166,22 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
                 val effect = RegularPrecisionCurveRows(width, height, curve, working, adjusted)
                 RegularLinearRows(adjusted.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
             }
-            val saturation = document.precisionSaturation
-            val saturated = if (saturation.isNeutral) curved else {
-                val effect = RegularPrecisionSaturationRows(width, height, saturation.amount, working, curved)
+            val componentCurves = document.precisionComponentCurves
+            val components = if (componentCurves.isNeutral) curved else {
+                val effect = RegularPrecisionChannelCurveRows(width, height, componentCurves, curved)
                 RegularLinearRows(curved.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
             }
-            return output(saturated.retarget(working, colorSpace, checkActive), width, height)
+            val saturation = document.precisionSaturation
+            val saturated = if (saturation.isNeutral) components else {
+                val effect = RegularPrecisionSaturationRows(width, height, saturation.amount, working, components)
+                RegularLinearRows(components.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+            }
+            val mixer = document.precisionColorMixer
+            val mixed = if (mixer.isNeutral) saturated else {
+                val effect = RegularPrecisionColorMixerRows(width, height, mixer, working, saturated)
+                RegularLinearRows(saturated.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+            }
+            return output(mixed.retarget(working, colorSpace, checkActive), width, height)
         }
         if (perspective.straighten == 0f) return deliver(upright)
         val directory = requireNotNull(scratchDirectory) { "Straighten needs private scratch storage." }

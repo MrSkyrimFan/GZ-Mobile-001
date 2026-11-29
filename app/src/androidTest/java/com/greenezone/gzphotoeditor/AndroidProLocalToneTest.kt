@@ -592,6 +592,233 @@ class AndroidProLocalToneTest {
         assertEquals(4, reads)
     }
 
+    @Test fun nativeLocalGrainKeepsExactAlphaAndSupportThroughHistoryAndNamedReopen() =
+        withWork(sourceBitmap = ::grainBitmap) { work, owned ->
+            val original = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val initial = snapshot(work)
+            val baseline = exportPng(work, owned, chooseFormat = true)
+
+            fun openGrain() {
+                rule.openProTool("Repair")
+                if (rule.onAllNodesWithTag("pro-local-tone-panel").fetchSemanticsNodes().isEmpty()) {
+                    tag("pro-local-tone-open")
+                }
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-local-tone-mode-grain") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            fun set(tag: String, value: Float) {
+                rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            }
+            fun paint() {
+                canvas.performTouchInput {
+                    val offset = (.5f / EDGE) * minOf(width, height)
+                    click(center + Offset(offset, offset))
+                }
+                waitText("Tonal preview ready.")
+            }
+
+            openGrain()
+            tag("pro-local-tone-mode-grain")
+            set("pro-local-tone-radius", .12f)
+            set("pro-local-tone-strength", 100f)
+            paint()
+            tag("pro-local-tone-cancel")
+            assertEquals(initial.document, snapshot(work).document)
+            assertEquals(initial.session.history, snapshot(work).session.history)
+            assertArrayEquals(original, bytes(work.photo))
+
+            paint()
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().localTone?.strokes?.size == 1 &&
+                    work.session.value.history.undo.size == initial.session.history.undo.size + 1 &&
+                    work.session.value.history.undo.lastOrNull()?.document == initial.document
+            }
+            val applied = snapshot(work)
+            val record = requireNotNull(applied.layer.localTone)
+            val stroke = record.strokes.single()
+            assertEquals(ProLocalToneKind.GRAIN, stroke.kind)
+            assertEquals(100, stroke.strength)
+            assertEquals(initial.layer.layerId, record.layerId)
+            assertEquals(initial.layer.nativePlacementId, record.placementId)
+            assertEquals(ProPixelSize(EDGE, EDGE), record.source.size)
+            assertEquals(original.size.toLong(), record.source.bytes)
+            assertEquals(MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it) },
+                record.source.sha256)
+            assertEquals(initial.document, applied.session.history.undo.last().document)
+            assertEquals(initial.session.history.undo.size + 1, applied.session.history.undo.size)
+            assertEquals(initial.session.sourceRevision, applied.session.sourceRevision)
+
+            val point = stroke.cover.points.single()
+            val seed = requireNotNull(stroke.grainSeed)
+            val operation = UUID.fromString(stroke.id)
+            assertEquals(java.lang.Long.toUnsignedString(operation.mostSignificantBits xor operation.leastSignificantBits, 16)
+                .padStart(16, '0'), seed)
+            val pixels = exportPng(work, owned, chooseFormat = false)
+            assertEquals(128, Color.alpha(pixels[32 * EDGE + 31]))
+            assertEquals(0, pixels[32 * EDGE + 33])
+            var changed = 0
+            var outside = 0
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                val index = y * EDGE + x
+                assertEquals("alpha at ($x, $y)", Color.alpha(baseline[index]), Color.alpha(pixels[index]))
+                val dx = (x + .5) / EDGE - point.x
+                val dy = (y + .5) / EDGE - point.y
+                val distance = kotlin.math.hypot(dx, dy)
+                if (distance > stroke.cover.radius + .001) {
+                    outside++
+                    assertEquals("outside the brush at ($x, $y)", baseline[index], pixels[index])
+                }
+                if (x in 30..34 && y in 30..34 && Color.alpha(baseline[index]) == 255) {
+                    assertTrue("inside the solid brush radius at ($x, $y)", distance < stroke.cover.radius * .75)
+                    val expected = grainPixelOracle(baseline[index], x, y, seed, strength = 100)
+                    assertEquals("native sample ($x, $y)", expected, pixels[index])
+                    if (expected != baseline[index]) changed++
+                }
+            }
+            assertTrue("independent native texture changed several opaque samples", changed > 4)
+            assertTrue("outside-brush witness count", outside > 3700)
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(applied.document, saved.content.document)
+            assertEquals(59, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+
+            openGrain()
+            tag("pro-local-tone-stroke-${stroke.id}")
+            set("pro-local-tone-stroke-strength", 50f)
+            waitText("Tonal preview ready.")
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().localTone?.strokes?.single()?.strength == 50 }
+            assertEquals(listOf(stroke.copy(strength = 50)), snapshot(work).layer.localTone?.strokes)
+            val revised = exportPng(work, owned, chooseFormat = false)
+            for (y in 30..34) for (x in 30..34) {
+                val index = y * EDGE + x
+                if (Color.alpha(baseline[index]) == 255)
+                    assertEquals("revised native sample ($x, $y)",
+                        grainPixelOracle(baseline[index], x, y, seed, strength = 50), revised[index])
+            }
+            assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun grainV59KeepsOlderSourceAndGroupPressureWireAndRejectsForgedRecipes() {
+        val size = ProPixelSize(EDGE, EDGE)
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/verified-grain").withNewLayerId(), size)
+        val layerId = requireNotNull(layer.layerId)
+        val placement = requireNotNull(layer.nativePlacementId)
+        val source = ProMaskSourceRef("ab".repeat(32), 1024L, size)
+        val brush = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .125f, 0, pressureSamples = listOf(128))
+        val photo = layer.copy(paintedMask = ProPaintedMask(UUID.randomUUID().toString(), layerId,
+            placement, source, ProMaskCoverage(listOf(brush))))
+        val groupId = UUID.randomUUID().toString()
+        val ordinary = ProGroupMask(UUID.randomUUID().toString(), groupId, size)
+        val pressure = requireNotNull(ordinary.append(brush))
+        val local = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 255)
+        val strokes = ProLocalToneKind.entries.filterNot { it == ProLocalToneKind.GRAIN }.map { kind ->
+            ProLocalToneStroke(UUID.randomUUID().toString(), kind, 65, local)
+        }
+        val grain = ProLocalToneStroke("11111111-1111-4111-8111-111111111111", ProLocalToneKind.GRAIN, 100, local)
+        fun document(mask: ProGroupMask, plan: List<ProLocalToneStroke>) =
+            ProDocument(layers = listOf(photo.copy(localTone = ProLocalToneRecord(layerId, placement, source, plan))),
+                canvasSize = size, layerTree = ProLayerTree(listOf(ProLayerNode.Group(groupId, "Pressure",
+                    listOf(ProLayerNode.Layer(layerId)), mask = mask))))
+        fun tonal(root: JSONObject) = root.getJSONArray("layers").getJSONObject(0).getJSONObject("localTone")
+        fun effect(root: JSONObject, index: Int) = tonal(root).getJSONArray("strokes").getJSONObject(index)
+        fun corrupted(data: String, change: (JSONObject) -> Unit) =
+            JSONObject(data).apply(change).toString()
+
+        val withoutGroupPressure = document(ordinary, strokes)
+        val withGroupPressure = document(pressure, strokes)
+        val withGrain = document(pressure, strokes + grain)
+        val v57 = ProStore.encode(withoutGroupPressure)
+        val v58 = ProStore.encode(withGroupPressure)
+        val v59 = ProStore.encode(withGrain)
+        for ((version, wire) in listOf(57 to v57, 58 to v58, 59 to v59)) {
+            val raw = JSONObject(wire)
+            assertEquals(version, raw.getInt("version"))
+            assertEquals(if (version == 59) 4 else 3, tonal(raw).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        }
+        assertEquals("9000000000005000", effect(JSONObject(v59), strokes.size).getString("grainSeed"))
+        assertEquals(withGrain, ProStore.decode(v59))
+        val duplicate = withGrain.layers.single().withNewLayerId()
+        val copy = requireNotNull(duplicate.localTone).strokes.last()
+        assertNotEquals(grain.id, copy.id)
+        assertEquals(grain.grainSeed, copy.grainSeed)
+
+        val projectWire = ProStore.encodeProject(withGrain, withoutGroupPressure).toString(Charsets.UTF_8)
+        val project = requireNotNull(ProStore.decodeProject(projectWire))
+        assertEquals(withGrain, project.document)
+        assertEquals(withoutGroupPressure, project.resetDocument)
+        assertNull(ProStore.decodeProject(corrupted(projectWire) {
+            it.put("resetDocument", JSONObject().put("empty", true).put("version", 59))
+        }))
+        assertNull(ProStore.decode(corrupted(v59) { it.put("version", 58) }))
+        assertNull(ProStore.decode(corrupted(v59) { tonal(it).put("version", 3) }))
+        assertNull(ProStore.decode(corrupted(v58) { it.put("version", 59) }))
+        assertNull(ProStore.decode(corrupted(v58) {
+            it.put("version", 59)
+            tonal(it).put("version", 4)
+        }))
+        assertNull(ProStore.decode(corrupted(v59) { effect(it, strokes.size).remove("grainSeed") }))
+        assertNull(ProStore.decode(corrupted(v59) { effect(it, strokes.size).put("grainSeed", "F000000000005000") }))
+        assertNull(ProStore.decode(corrupted(v59) { effect(it, 0).put("grainSeed", "9000000000005000") }))
+    }
+
+    private fun grainBitmap(): Bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).apply {
+        val pixels = IntArray(EDGE * EDGE) { index ->
+            when (index) {
+                32 * EDGE + 31 -> Color.argb(128, 112, 96, 80)
+                32 * EDGE + 33 -> Color.TRANSPARENT
+                else -> Color.rgb(126, 100, 76)
+            }
+        }
+        setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
+    }
+
+    private fun grainPixelOracle(input: Int, x: Int, y: Int, seed: String, strength: Int): Int {
+        fun hex(value: String) = java.math.BigInteger(value, 16)
+        val modulus = java.math.BigInteger.ONE.shiftLeft(64)
+        val coord = java.math.BigInteger.valueOf(x.toLong()).shiftLeft(32).add(java.math.BigInteger.valueOf(y.toLong()))
+        var sample = hex(seed).xor(coord)
+        sample = sample.xor(sample.shiftRight(30)).multiply(hex("bf58476d1ce4e5b9")).mod(modulus)
+        sample = sample.xor(sample.shiftRight(27)).multiply(hex("94d049bb133111eb")).mod(modulus)
+        sample = sample.xor(sample.shiftRight(31))
+        val twoBytes = sample.shiftRight(48).toInt()
+        val signed = (twoBytes / 256 - twoBytes % 256) * 24.0 * strength / (255 * 100)
+        val delta = (kotlin.math.sign(signed) * kotlin.math.floor(kotlin.math.abs(signed) + .5)).toInt()
+        return Color.argb(Color.alpha(input), Color.red(input) + delta,
+            Color.green(input) + delta, Color.blue(input) + delta)
+    }
+
     private fun blurBitmap(): Bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).apply {
         val pixels = IntArray(EDGE * EDGE) { i ->
             val gray = when (i) {

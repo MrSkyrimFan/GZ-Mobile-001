@@ -61,6 +61,7 @@ data class ProPaintedMask(
             (subject == null && colorRange == null && importedPixelMask.size == source.size))
         require(colorRangeRefinement == null ||
             (colorRange != null && ProColorRangeRefinement.supports(colorRange.size)))
+        require(coverage.strokes.all { it.reservedPressureDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
     }
 
     internal val hasRasterCoverage: Boolean get() =
@@ -338,6 +339,24 @@ object ProMath {
         return (layerMasks + groupMasks + effectMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
     }
 
+    internal fun pressureDabCount(document: ProDocument): Int {
+        val photoDabs = document.layers.sumOf { layer ->
+            val layerMask = layer.paintedMask?.let { mask ->
+                mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
+            } ?: 0
+            val effectMasks = layer.effectStack?.effects.orEmpty().sumOf { effect ->
+                effect.paintedMask?.let { mask ->
+                    mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
+                } ?: 0
+            }
+            layerMask + effectMasks
+        }
+        val groupDabs = document.layerTree?.groupMasks.orEmpty().sumOf { mask ->
+            mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.artboard) }
+        }
+        return photoDabs + groupDabs
+    }
+
     private fun validMaskBudgets(document: ProDocument): Boolean {
         val groups = document.layerTree?.groupMasks.orEmpty()
         val effectMaskIds = document.layers.flatMap { layer ->
@@ -347,6 +366,7 @@ object ProMath {
         if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
             return false
         }
+        if (pressureDabCount(document) > ProMaskPressureReplay.MAX_DOCUMENT_DABS) return false
         val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
         val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
@@ -372,6 +392,8 @@ object ProMath {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
                 val bevel = effect.insetBevel
                 if (bevel != null && (!bevel.belongsTo(layer) || bevel.source != expected)) return false
+                val displacement = effect.displacement
+                if (displacement != null && (!displacement.belongsTo(layer) || displacement.source != expected)) return false
                 val mask = effect.paintedMask
                 if (mask == null && effect.maskId != null) return false
                 if (mask != null && (!mask.belongsTo(layer, effect) || mask.source != expected || !masks.add(mask.id))) {

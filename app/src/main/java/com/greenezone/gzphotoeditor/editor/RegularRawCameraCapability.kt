@@ -28,14 +28,26 @@ internal enum class RegularRawCameraCapability(
     ),
     CANON_EOS_350D_LOSSLESS_12(
         "Canon EOS 350D", "Canon", "Canon EOS 350D DIGITAL", RegularPrecisionFormat.CANON_350D_CR2,
-        Canon350DCr2Sensor.SENSOR_WIDTH, Canon350DCr2Sensor.SENSOR_HEIGHT,
-        Canon350DCr2Sensor.CROP_LEFT, Canon350DCr2Sensor.CROP_TOP,
-        Canon350DCr2Sensor.WIDTH, Canon350DCr2Sensor.HEIGHT, 4095, "RGGB",
+        CanonCr2Layout.EOS_350D.sensorWidth, CanonCr2Layout.EOS_350D.sensorHeight,
+        CanonCr2Layout.EOS_350D.cropLeft, CanonCr2Layout.EOS_350D.cropTop,
+        CanonCr2Layout.EOS_350D.outputWidth, CanonCr2Layout.EOS_350D.outputHeight, 4095, "RGGB",
         "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38"
+    ),
+    CANON_EOS_450D_LOSSLESS_14(
+        "Canon EOS 450D", "Canon", "Canon EOS 450D", RegularPrecisionFormat.CANON_450D_CR2,
+        CanonCr2Layout.EOS_450D.sensorWidth, CanonCr2Layout.EOS_450D.sensorHeight,
+        CanonCr2Layout.EOS_450D.cropLeft, CanonCr2Layout.EOS_450D.cropTop,
+        CanonCr2Layout.EOS_450D.outputWidth, CanonCr2Layout.EOS_450D.outputHeight, 15319, "RGGB",
+        "e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a"
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
     val blackLevel: Int get() = if (this == CANON_EOS_350D_LOSSLESS_12) 255 else 0
+    val canonLayout: CanonCr2Layout? get() = when (this) {
+        CANON_EOS_350D_LOSSLESS_12 -> CanonCr2Layout.EOS_350D
+        CANON_EOS_450D_LOSSLESS_14 -> CanonCr2Layout.EOS_450D
+        else -> null
+    }
     private val colors = LongArray(4) { "RGB".indexOf(mosaic[it]).toLong() }
 
     fun matchesCfa(pattern: LongArray): Boolean = colors.contentEquals(pattern)
@@ -46,8 +58,9 @@ internal enum class RegularRawCameraCapability(
 
     fun acceptsIdentity(source: RegularPrecisionSource.Identity): Boolean {
         if (!matchesDimensions(source.width, source.height)) return false
-        val sourceBytes = if (this == CANON_EOS_350D_LOSSLESS_12)
-            Canon350DCr2Sensor.MIN_BYTES.toLong()..Canon350DCr2Sensor.MAX_BYTES.toLong()
+        val canon = canonLayout
+        val sourceBytes = if (canon != null)
+            CanonCr2Sensor.MIN_BYTES.toLong()..canon.sourceLimit.toLong()
         else (rowBytes.toLong() * sensorHeight + 8)..NikonPackedNefSensor.MAX_BYTES.toLong()
         return source.byteLength in sourceBytes
     }
@@ -70,6 +83,11 @@ internal enum class RegularRawCameraCapability(
             -.8645, 1.5881, .2975,
             -.1530, .1719, .7642
         )
+        CANON_EOS_450D_LOSSLESS_14 -> listOf(
+            .5784, -.0262, -.0821,
+            -.7539, 1.5064, .2672,
+            -.1982, .2681, .7427
+        )
     }
 
     companion object {
@@ -83,15 +101,23 @@ internal inline fun RegularRawCameraCapability.writeCameraRow(
     y: Int, left: Int, count: Int, target: FloatArray, redGain: Double, blueGain: Double,
     sample: (Int, Int) -> Int, checkActive: () -> Unit
 ) {
-    require(y in 0 until height && count in 1..width && left in 0..width - count && target.size == count * 3)
-    val sensorY = y + cropTop
     val black = blackLevel
     val range = (whiteLevel - black).toDouble()
+    writeDemosaicedCameraRow(y, left, count, target, redGain, blueGain,
+        { x, row -> sample(x, row).toDouble() }, { (it - black) / range }, checkActive)
+}
+
+internal inline fun RegularRawCameraCapability.writeDemosaicedCameraRow(
+    y: Int, left: Int, count: Int, target: FloatArray, redGain: Double, blueGain: Double,
+    sample: (Int, Int) -> Double, normalize: (Double) -> Double, checkActive: () -> Unit
+) {
+    require(y in 0 until height && count in 1..width && left in 0..width - count && target.size == count * 3)
+    val sensorY = y + cropTop
     checkActive()
     for (column in 0 until count) {
         if ((column and 63) == 0) checkActive()
         val x = column + left + cropLeft
-        val center = sample(x, sensorY).toDouble()
+        val center = sample(x, sensorY)
         val across = (sample(x - 1, sensorY) + sample(x + 1, sensorY)) / 2.0
         val along = (sample(x, sensorY - 1) + sample(x, sensorY + 1)) / 2.0
         val red: Double
@@ -110,9 +136,9 @@ internal inline fun RegularRawCameraCapability.writeCameraRow(
             red = if (redAcross) across else along
             blue = if (redAcross) along else across
         }
-        target[column * 3] = ((red - black) / range * redGain).toFloat()
-        target[column * 3 + 1] = ((green - black) / range).toFloat()
-        target[column * 3 + 2] = ((blue - black) / range * blueGain).toFloat()
+        target[column * 3] = (normalize(red) * redGain).toFloat()
+        target[column * 3 + 1] = normalize(green).toFloat()
+        target[column * 3 + 2] = (normalize(blue) * blueGain).toFloat()
     }
     checkActive()
 }

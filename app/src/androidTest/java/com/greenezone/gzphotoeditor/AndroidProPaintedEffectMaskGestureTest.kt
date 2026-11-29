@@ -190,6 +190,101 @@ class AndroidProPaintedEffectMaskGestureTest {
         assertEquals(2, work.outputPickers)
     }
 
+    @Test fun partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen() =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.BLUE } }) { work, owned ->
+            val source = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effects-add")
+            tag("pro-effects-add-threshold")
+            rule.onNodeWithTag("pro-effects-amount").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.75f)) }
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.single()?.amount == .75f }
+            tag("pro-effect-mask-open")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.single()?.paintedMask != null }
+            val empty = snapshot(work)
+            assertTrue(empty.mask.coverage.strokes.isEmpty())
+            rule.waitUntil(15_000) { canvasPixel(.25f, .50f) == Color.BLACK }
+
+            tapText("Partial effect", scroll = true)
+            rule.onNodeWithTag("pro-effect-mask-coverage").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(128f) }
+            tapCanvas(.25f, .50f)
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.single()
+                    ?.paintedMask?.coverage?.strokes?.size == 1 &&
+                    work.session.value.history.undo.size == empty.session.history.undo.size + 1
+            }
+            val fullOpacity = snapshot(work)
+            assertCheckpoint(empty, fullOpacity)
+            val first = fullOpacity.mask.coverage.strokes.single()
+            assertEquals(128, first.target)
+            assertEquals(100, first.opacityPercent)
+            assertEquals(22, JSONObject(ProStore.encode(fullOpacity.document)).getInt("version"))
+
+            rule.onNodeWithTag("pro-effect-mask-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(50f)) }
+            tapCanvas(.50f, .50f)
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.single()
+                    ?.paintedMask?.coverage?.strokes?.size == 2 &&
+                    work.session.value.history.undo.size == fullOpacity.session.history.undo.size + 1
+            }
+            val varied = snapshot(work)
+            assertCheckpoint(fullOpacity, varied)
+            val last = varied.mask.coverage.strokes.last()
+            assertEquals(128, last.target)
+            assertEquals(50, last.opacityPercent)
+            assertNull(last.pressureSamples)
+            assertEquals(fullOpacity.layer.paintedMask, varied.layer.paintedMask)
+            assertEquals(fullOpacity.mask.id, varied.mask.id)
+            val before = Color.rgb(0, 0, 127)
+            val halfway = Color.rgb(0, 0, 63)
+            rule.waitUntil(15_000) {
+                canvasPixel(.25f, .50f) == before && canvasPixel(.50f, .50f) == halfway
+            }
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            assertEquals(before, pixels[32 * EDGE + 16])
+            assertEquals(halfway, pixels[32 * EDGE + 32])
+            assertEquals(Color.BLACK, pixels[32 * EDGE + 51])
+            assertTrue(pixels.all { Color.alpha(it) == 255 })
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == fullOpacity.document && canvasPixel(.50f, .50f) == Color.BLACK }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == varied.document && canvasPixel(.50f, .50f) == halfway }
+            val wire = JSONObject(ProStore.encode(varied.document))
+            assertEquals(61, wire.getInt("version"))
+            assertEquals(varied.document, ProStore.decode(wire.toString()))
+            assertNull(ProStore.decode(JSONObject(wire.toString()).put("version", 22).toString()))
+            assertNull(ProStore.decode(JSONObject(ProStore.encode(fullOpacity.document)).put("version", 61).toString()))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(varied.document, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(varied.mask, snapshot(work).mask)
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(source, bytes(work.photo))
+        }
+
     @Test fun actualBrightnessRangeFollowsEffectOrderAndKeepsExactNativeIdentity() =
         withWork(sourcePixels = ::brightnessSource) { work, owned ->
             val unchangedSource = bytes(work.photo)
@@ -270,8 +365,9 @@ class AndroidProPaintedEffectMaskGestureTest {
             val owner = requireNotNull(reordered.layer.effectOwner())
             val portable = ProEffectAction("34579af4-2c45-4dff-bae5-324925fb7920", "Plain inversion",
                 ProEffectActionPattern(owner.scope, listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true))))
-            val capture = ProEffectActions.capture(reordered.document, owner.id)
-            assertTrue(capture is ProActionCapture.Declined && capture.message.contains("brightness range"))
+            val capture = ProEffectActions.capture(reordered.document, owner.id) as ProActionCapture.Ready
+            assertEquals(listOf(range, null), capture.pattern.effects.map { it.brightnessRange })
+            assertEquals(reordered.effects.map(ProPortableEffect::from), capture.pattern.effects)
             val replacement = ProEffectActions.preflight(reordered.document, setOf(owner.id), portable)
             assertTrue(replacement is ProActionPreflight.Declined && replacement.message.contains("brightness range"))
             val append = ProEffectActions.preflight(reordered.document, setOf(owner.id), portable, ProEffectActionMode.APPEND)

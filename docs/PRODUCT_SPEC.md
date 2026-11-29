@@ -1,6 +1,6 @@
 # GZ Editor Pro product requirements
 
-> **Current engineering — November 28, 2026.** PR #78 is the current merged qualification at `d5f64951875f8a858a8bdad78be7f020a0988890` with 457 ordinary tests on each Android API and three separate process recovery paths. Pro uses Regular’s inline interaction. Requirements and acceptance remain in the continuous pre-Video program. The supplied handset checks keep their PR #68 v28 scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner requirements — professional workspaces and simple navigation
 

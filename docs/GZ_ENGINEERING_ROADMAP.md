@@ -1,6 +1,6 @@
 # GZ Editor Pro — complete product roadmap
 
-> **Current engineering — November 28, 2026.** PR #78 is the current merged qualification at `d5f64951875f8a858a8bdad78be7f020a0988890` with 457 ordinary tests on each Android API and three separate process recovery paths. Pro uses Regular’s inline interaction. Requirements and acceptance remain in the continuous pre-Video program. The supplied handset checks keep their PR #68 v28 scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 <a id="current-sequence--exact-u1-qualification-then-remaining-r12"></a>
 
@@ -22,7 +22,7 @@ Read this roadmap with [product requirements](PRODUCT_SPEC.md), [work ledger](WO
 
 ## Current engineering state
 
-PR #78 is the current merged qualification at `d5f64951875f8a858a8bdad78be7f020a0988890` with 457 ordinary tests on each Android API and three separate process recovery paths. Pro uses Regular’s inline interaction. Requirements and acceptance remain in the continuous pre-Video program. The supplied handset checks keep their PR #68 v28 scope. [Current qualification](WORK_LEDGER.md#qualified-pr-76-and-current-pr-78-integration).
+The ledger records the latest exact Android qualification and subsequent integration. The supplied handset checks retain their PR #68 v28 scope. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 Earlier unmentioned supplied phone checks retain their owner-reported scope. The latest November 28 statement credits the supplied v28 Pro functional script and earlier focused GIF observation; Pro's tool navigation remains explicitly unaccepted. B2 preparation and response misses, F03 quantitative matched-workload evidence, RV5 provider stage/retry ownership, broader device/process-loss evidence, formal workspace locks and release remain open. [Current owner evidence](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md).
 

@@ -13,12 +13,27 @@ class RegularCanonNativeLatticeTest {
         for (format in RegularPrecisionFormat.entries.filter { it != RegularPrecisionFormat.CANON_350D_CR2 }) {
             assertFalse(identity.matchesFormat(format))
         }
-        assertFalse(identity.copy(byteLength = Canon350DCr2Sensor.MIN_BYTES.toLong() - 1)
+        assertFalse(identity.copy(byteLength = CanonCr2Sensor.MIN_BYTES.toLong() - 1)
             .matchesFormat(RegularPrecisionFormat.CANON_350D_CR2))
-        assertFalse(identity.copy(byteLength = Canon350DCr2Sensor.MAX_BYTES.toLong() + 1)
+        assertFalse(identity.copy(byteLength = CanonCr2Layout.EOS_350D.sourceLimit.toLong() + 1)
             .matchesFormat(RegularPrecisionFormat.CANON_350D_CR2))
         assertThrows(IllegalArgumentException::class.java) { identity.copy(width = 3455) }
         assertTrue(PrecisionPng16.supportsOutputDimensions(3456, 2304, RegularPrecisionFormat.CANON_350D_CR2))
         assertFalse(PrecisionPng16.supportsOutputDimensions(3456, 2304, RegularPrecisionFormat.DNG))
+    }
+
+    @Test fun fourteenBitCanonHasAnIndependentNativeSizeAndByteRange() {
+        val camera = RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+        val identity = RegularPrecisionSource.Identity(camera.sampleSha256, 17_582_091, 4272, 2848)
+        assertTrue(identity.matchesFormat(RegularPrecisionFormat.CANON_450D_CR2))
+        assertFalse(identity.matchesFormat(RegularPrecisionFormat.CANON_350D_CR2))
+        assertFalse(identity.matchesFormat(RegularPrecisionFormat.DNG))
+        assertTrue(PrecisionPng16.supportsOutputDimensions(4272, 2848, RegularPrecisionFormat.CANON_450D_CR2))
+        assertFalse(PrecisionPng16.supportsOutputDimensions(4272, 2848, RegularPrecisionFormat.CANON_350D_CR2))
+        assertFalse(identity.copy(byteLength = CanonCr2Sensor.MIN_BYTES.toLong() - 1)
+            .matchesFormat(RegularPrecisionFormat.CANON_450D_CR2))
+        assertThrows(IllegalArgumentException::class.java) {
+            identity.copy(byteLength = CanonCr2Layout.EOS_450D.sourceLimit.toLong() + 1)
+        }
     }
 }

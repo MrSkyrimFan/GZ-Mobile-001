@@ -63,6 +63,8 @@ import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrPng
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorMixerEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -88,6 +90,7 @@ private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val NIKON_D1H_NEF_SCHEMA = "nikon-d1h-nef-to-srgb-png16-v1"
 private const val NIKON_D2H_NEF_SCHEMA = "nikon-d2h-nef-to-srgb-png16-v1"
 private const val CANON_350D_CR2_SCHEMA = "canon-350d-cr2-to-srgb-png16-v1"
+private const val CANON_450D_CR2_SCHEMA = "canon-450d-cr2-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
@@ -136,7 +139,8 @@ internal data class PhotoExportRequest(
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
             tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral &&
             edits.precisionPerspective.isNeutral && edits.precisionWhiteBalance.isNeutral &&
-            edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral))
+            edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral &&
+            edits.precisionComponentCurves.isNeutral && edits.precisionColorMixer.isNeutral))
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
@@ -185,7 +189,8 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF -> NIKON_D1H_NEF_SCHEMA
                 precisionFormat == RegularPrecisionFormat.NIKON_D2H_NEF -> NIKON_D2H_NEF_SCHEMA
-            precisionFormat == RegularPrecisionFormat.CANON_350D_CR2 -> CANON_350D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_350D_CR2 -> CANON_350D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 -> CANON_450D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -213,6 +218,8 @@ internal data class PhotoExportRequest(
             if (!edits.precisionTone.isNeutral) put("tone", edits.precisionTone.wire())
             if (!edits.precisionCurve.isNeutral) put("masterCurve", edits.precisionCurve.wire())
             if (!edits.precisionSaturation.isNeutral) put("saturation", edits.precisionSaturation.wire())
+            if (!edits.precisionComponentCurves.isNeutral) put("componentCurves", edits.precisionComponentCurves.wire())
+            if (!edits.precisionColorMixer.isNeutral) put("colorMixer", edits.precisionColorMixer.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -226,7 +233,8 @@ internal data class PhotoExportRequest(
                 if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
                     photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone") ||
-                    photo.has("masterCurve") || photo.has("saturation")) {
+                    photo.has("masterCurve") || photo.has("saturation") || photo.has("componentCurves") ||
+                    photo.has("colorMixer")) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
                     decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
@@ -312,18 +320,26 @@ internal data class PhotoExportRequest(
             val saturation = if (photo.has("saturation")) {
                 RegularPrecisionSaturationEdits.read(photo.get("saturation") as String) ?: return null
             } else RegularPrecisionSaturationEdits()
+            val componentCurves = if (photo.has("componentCurves")) {
+                RegularPrecisionChannelCurvesEdits.read(photo.get("componentCurves") as String) ?: return null
+            } else RegularPrecisionChannelCurvesEdits()
+            val mixer = if (photo.has("colorMixer")) {
+                RegularPrecisionColorMixerEdits.read(photo.get("colorMixer") as String) ?: return null
+            } else RegularPrecisionColorMixerEdits.NEUTRAL
             val optional = (if (lens.isManualNeutral) 0 else 1) + (if (calibration == null) 0 else 1) +
                 (if (detail.isNeutral) 0 else 1) + (if (profile.isNeutral) 0 else 1) +
                 (if (perspective.isNeutral) 0 else 1) + (if (whiteBalance.isNeutral) 0 else 1) +
                 (if (tone.isNeutral) 0 else 1) + (if (curve.isNeutral) 0 else 1) +
-                (if (saturation.isNeutral) 0 else 1)
+                (if (saturation.isNeutral) 0 else 1) + (if (componentCurves.isNeutral) 0 else 1) +
+                (if (mixer.isNeutral) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
                 NIKON_D1H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D1H_NEF
                 NIKON_D2H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D2H_NEF
-            CANON_350D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_350D_CR2
+                CANON_350D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_350D_CR2
+                CANON_450D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_450D_CR2
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -353,7 +369,8 @@ internal data class PhotoExportRequest(
                 EditDocument(grade = Grade(exposure = exposure), precisionLens = lens.copy(calibrationProfile = calibration),
                     precisionDetail = detail, precisionProfile = profile, precisionPerspective = perspective,
                     precisionWhiteBalance = whiteBalance, precisionTone = tone, precisionCurve = curve,
-                    precisionSaturation = saturation),
+                    precisionSaturation = saturation, precisionComponentCurves = componentCurves,
+                    precisionColorMixer = mixer),
                 identity,
                 format,
                 tiffSpace,

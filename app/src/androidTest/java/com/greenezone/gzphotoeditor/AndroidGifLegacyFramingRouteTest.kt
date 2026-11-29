@@ -8,17 +8,24 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.GifAspect
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
+import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifTimedCaption
+import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.correctedLegacyGifFraming
@@ -123,6 +130,85 @@ class AndroidGifLegacyFramingRouteTest {
             compose.waitUntil(15_000) { current.value == upgraded }
             assertEquals(oldPayload, savedFile.readText())
             assertEquals(old, GifStore.loadNamed(storage, currentName))
+            assertArrayEquals(sample, requireNotNull(target.contentResolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            target.contentResolver.delete(source, null, null)
+            region.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun actualFramingComparisonKeepsTheInspectedCaptionKeyWithinTheSameSourceFrame() {
+        val sample = instrument.context.assets.open("gif_aspect_anamorphic.mp4").use { it.readBytes() }
+        val region = Files.createTempDirectory(target.cacheDir.toPath(), "gz-framing-caption-").toFile()
+        val nonce = UUID.randomUUID().toString().take(8)
+        val storage = object : ContextWrapper(target) {
+            override fun getFilesDir(): File = File(region, "files").also { it.mkdirs() }
+            override fun getCacheDir(): File = File(region, "cache").also { it.mkdirs() }
+        }
+        val source = publish(sample, nonce)
+        try {
+            val probed = VideoGifSource.document(storage, source)
+            val clip = requireNotNull(probed.video)
+            assertEquals(256, requireNotNull(clip.displayWidth))
+            val key = GifCaptionAppearanceKey(2, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+            val cue = GifTimedCaption(UUID.randomUUID().toString(), "GZ CAPTION", 0, 12,
+                GifCaptionPlacement.BOTTOM, GifCaptionAppearanceKeys(listOf(key)))
+            val legacy = probed.copy(size = GifSize.SMALL, fit = GifFit.FILL,
+                video = clip.copy(displayWidth = null, displayHeight = null, fps = 8),
+                timedCaptions = GifTimedCaptions(listOf(cue)))
+            val schedule = requireNotNull(legacy.captionSchedule())
+            val first = requireNotNull(schedule.firstPartFor(cue.id))
+            val keyed = requireNotNull(schedule.partForKey(cue, key))
+            assertEquals(0, first.sourceIndex)
+            assertEquals(first.sourceIndex, keyed.sourceIndex)
+            assertTrue(keyed.start > first.start)
+            assertEquals(GifCaptionTone.WHITE, requireNotNull(first.appearance).tone)
+            assertEquals(GifCaptionTone.CYAN, requireNotNull(keyed.appearance).tone)
+            val name = "Caption framing $nonce"
+            assertTrue(GifStore.save(storage, name, legacy))
+            val originalNamed = requireNotNull(GifStore.loadNamed(storage, name))
+
+            val current = mutableStateOf(GifDocument())
+            compose.setContent {
+                CompositionLocalProvider(LocalContext provides storage) {
+                    VideoGifScreen(current.value, { current.value = it }, {}, {}, {})
+                }
+            }
+            command("workspace-command-open_project")
+            tap(name)
+            compose.waitUntil(15_000) { current.value == legacy }
+            val descriptions = listOf("Current GIF framing", "Corrected GIF framing")
+            fun topCyan(description: String): Int {
+                val image = compose.onNodeWithContentDescription(description).assertIsDisplayed().captureToImage()
+                val colors = image.toPixelMap()
+                var count = 0
+                for (y in 0 until image.height * 2 / 5) for (x in 0 until image.width) {
+                    val pixel = colors[x, y]
+                    if (pixel.red in .51f.. .64f && pixel.green >= .89f && pixel.blue >= .94f) count++
+                }
+                return count
+            }
+
+            command("workspace-command-review_framing")
+            waitText("Compare GIF framing")
+            val initial = descriptions.map(::topCyan)
+            tap("Keep current")
+
+            compose.onNodeWithText("Caption").performScrollTo().assertIsDisplayed().performClick()
+            waitText("Preview key 1")
+            compose.onNodeWithText("Preview key 1").performScrollTo().assertIsDisplayed()
+                .performTouchInput { click(center) }
+            command("workspace-command-review_framing")
+            waitText("Compare GIF framing")
+            val selected = descriptions.map(::topCyan)
+            for (i in descriptions.indices) {
+                assertTrue("${descriptions[i]} must show the chosen cyan top caption at the same source frame. " +
+                    "Normal=${initial[i]}, key=${selected[i]}", selected[i] >= initial[i] + 4)
+            }
+            tap("Keep current")
+            assertEquals(legacy, current.value)
+            assertEquals(originalNamed, GifStore.loadNamed(storage, name))
             assertArrayEquals(sample, requireNotNull(target.contentResolver.openInputStream(source)).use { it.readBytes() })
         } finally {
             target.contentResolver.delete(source, null, null)

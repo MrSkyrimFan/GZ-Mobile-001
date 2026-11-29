@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
@@ -130,6 +131,107 @@ class AndroidRegularDngDefaultCropTest {
         }
     }
 
+    @Test fun actualInterleavedFieldsDecodeTheLogicalBayerCropAndReopenNamed() {
+        val bytes = Base64.getDecoder().decode(INTERLEAVED)
+        val identity = RegularPrecisionSource.Identity("bf62143df498b29da92d98ff26124d74848e39edd424bba5d282717c20babafc", 621, 3, 2)
+        val rejected = bytes.copyOf().apply {
+            // LONG ColumnInterleaveFactor, with the rest of the physical source untouched.
+            ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(342, 8)
+        }
+        assertEquals(identity.byteLength, bytes.size.toLong())
+        assertEquals(identity.byteLength, rejected.size.toLong())
+        assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) })
+        val frame = DngSensor.decode(bytes)
+        assertEquals("1.7.1.0", frame.metadata.backwardVersion)
+        assertEquals(DngSensor.ActiveArea(1, 1, 6, 6), frame.metadata.activeArea)
+        val logical = intArrayOf(
+            131, 293, 165, 339, 223,
+            309, 500, 351, 554, 417,
+            185, 355, 235, 417, 309,
+            383, 582, 441, 652, 523,
+            279, 457, 345, 535, 435
+        )
+        assertArrayEquals(logical, IntArray(25) { frame.rawSample(it % 5, it / 5) })
+        val neutral = EditDocument()
+        val edited = EditDocument(grade = Grade(exposure = -1f))
+        val project = "DNG interleaved fields"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            val original = fixture.sensor("interleaved-dng", bytes)
+            val invalid = fixture.sensor("interleaved-out-of-range", rejected)
+            val ordinaryBytes = RegularDngTestBytes.regularPng()
+            val ordinary = fixture.png("ordinary-before-interleaved-reopen", ordinaryBytes)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.png("interleaved-dng-export", sentinel)
+            lateinit var savedOwner: String
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(original)
+                editor.exposureValue("+0.00")
+                val opened = editor.awaitRegular { it.uri == original && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
+                assertEquals(neutral, opened.document)
+                editor.setExposure(-1f, "-1.00")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == edited }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == neutral }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == edited }
+                editor.saveProject(project)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                val saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project &&
+                    it.document == edited && it.clean == edited }
+                assertEquals(edited, named.content.document)
+                assertEquals(listOf(neutral), saved.history.undo)
+                savedOwner = saved.ownerId
+
+                editor.openDng(invalid)
+                editor.waitText("This DNG is unsupported or unreadable. Your current work is unchanged.")
+                assertEquals(saved, editor.awaitRegular { it.ownerId == savedOwner })
+                assertArrayEquals(sentinel, fixture.read(output))
+                assertArrayEquals(bytes, fixture.read(original))
+                assertArrayEquals(rejected, fixture.read(invalid))
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.exposureValue("-1.00")
+                val cold = editor.awaitRegular { it.uri == original && it.ownerId == savedOwner &&
+                    it.document == edited && it.precision == identity }
+                editor.openOrdinary(ordinary)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                }
+                val other = editor.awaitRegular { it.uri == ordinary }
+                assertNull(other.precision)
+                editor.openProject(project)
+                editor.exposureValue("-1.00")
+                val reopened = editor.awaitRegular { it.uri == original && it.precision == identity &&
+                    it.ownerId != cold.ownerId && it.ownerId != other.ownerId && it.savedRef == cold.savedRef }
+                assertEquals(RegularPrecisionFormat.DNG, reopened.precisionFormat)
+                assertEquals(edited, reopened.document)
+                assertEquals(edited, reopened.clean)
+                assertEquals(listOf(neutral), reopened.history.undo)
+
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                editor.sendExport(output) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(identity, request.precision)
+                    assertEquals(RegularPrecisionFormat.DNG, request.precisionFormat)
+                    assertEquals(edited, request.edits)
+                    assertArrayEquals(sentinel, fixture.read(output))
+                }
+                editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                assertCropPixels(fixture.read(output))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                assertArrayEquals(bytes, fixture.read(original))
+                assertArrayEquals(rejected, fixture.read(invalid))
+                assertArrayEquals(ordinaryBytes, fixture.read(ordinary))
+            }
+        }
+    }
+
     private fun assertCropPixels(bytes: ByteArray) {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
@@ -180,6 +282,19 @@ class AndroidRegularDngDefaultCropTest {
     }
 
     private companion object {
+        // The known logical lattice below, independently packed by listing physical row fields
+        // [0,3,6,1,4,2,5] and column fields [0,2,4,6,1,3,5] across three TIFF strips.
+        const val INTERLEAVED =
+            "SUkqAAgAAAAcAP4ABAABAAAAAAAAAAABBAABAAAABwAAAAEBBAABAAAABwAAAAIBAwABAAAADAAAAAMBAwABAAAAAQAAAA" +
+            "YBAwABAAAAI4AAAAoBAwABAAAAAQAAABEBBAADAAAAXgEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAwAA" +
+            "ABcBBAADAAAAagEAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQcBABTGAgAYAAAAdg" +
+            "EAABnGAwACAAAAAgACABrGAwAEAAAAjgEAAB3GBAABAAAAAAQAAB/GBQACAAAAlgEAACDGBAACAAAApgEAACHGCgAJAAAA" +
+            "rgEAACjGBQADAAAA9gEAAFrGAwABAAAAFQAAAI3GBAAEAAAADgIAAB/HAwABAAAAAwAAAEPNBAABAAAAAgAAAAAAAAAeAg" +
+            "AAQAIAAGICAAAhAAAAIQAAAAsAAABJbmRlcGVuZGVudCBJbnNldCBCYXllcgAQABgAIAAoAAMAAAADAAAABQAAAAUAAAAD" +
+            "AAAAAgAAAB8yAAB3DwAAt/7//9YAAABK+P//dw8AALsA8//aaA0A6ycZANpoDQCnjgAA2mgNAMECAACBMQAA5/X//4ExAA" +
+            "DBAgAAmwIAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAABgAAAAYAAADqfqfqfqfqfqfqf+pxYxoepwuQ6xNf" +
+            "6n6n6n6n6n6n6n8A6nElFT6nCDClDf/qckYozqcX8bkgv+px9CKupxNRXxofAOpxySF+pxFxWRs/"
+
         const val PROJECT = "DNG default crop fixture"
         val IDENTITY = RegularPrecisionSource.Identity(
             "cbf7270a7f2b8501eff82b73ee6c7d323757231eb9479db6bc8c402d6807558d", 597, 3, 2

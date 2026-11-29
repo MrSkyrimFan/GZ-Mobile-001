@@ -162,10 +162,12 @@ class AndroidProOraInteropTest {
             val expected = rendered(project)
             assertEquals(Color.RED, expected[32 * 64 + 48])
             assertEquals(0, expected[32 * 64 + 8])
+            val lockedTree = ProLayerTree(listOf(ProLayerNode.Layer(photoId), group.copy(locked = true)))
             val refusal = assertThrows(ProPsdRejected::class.java) {
-                ProPsdNativeBridge.prepareExport(context, project, "Hidden group PSD")
+                ProPsdNativeBridge.prepareExport(context, project.withLayerTree(lockedTree), "Locked group PSD")
             }
             assertTrue(refusal.message.orEmpty().contains("hidden group", ignoreCase = true))
+            assertTrue(refusal.message.orEmpty().contains("no lock"))
             val transfer = ProOraInterop.prepareExport(context, project, "Hidden group ORA")
             val archive = ByteArrayOutputStream().also { ProOraArchive.write(transfer, it) }.toByteArray()
             val reloaded = ProOraArchive.read(ByteArrayInputStream(archive))

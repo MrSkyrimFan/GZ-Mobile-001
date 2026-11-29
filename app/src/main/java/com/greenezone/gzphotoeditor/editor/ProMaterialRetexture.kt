@@ -15,7 +15,7 @@ internal data class ProMaterialRetexture(
         require(coverage.strokes.size <= MAX_STROKES && pointCount <= MAX_POINTS)
         require(coverage.strokes.all {
             it.points.size <= MAX_STROKE_POINTS && it.radius in ProLiquifyStroke.MIN_RADIUS..ProLiquifyStroke.MAX_RADIUS &&
-                it.hardness == BRUSH_HARDNESS && (it.target == 0 || it.target == 255)
+                it.hardness == BRUSH_HARDNESS && it.pressureSamples == null && (it.target == 0 || it.target == 255)
         })
     }
 

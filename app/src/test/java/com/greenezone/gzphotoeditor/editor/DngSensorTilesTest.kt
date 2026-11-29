@@ -103,6 +103,67 @@ class DngSensorTilesTest {
         }
     }
 
+    @Test fun rowAndColumnFieldsShareTheLogicalLatticeAcrossPackedAndLosslessTiles() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val ordinary = DngSensor.decode(fixture(order).bytes)
+            val packed = fixture(order, packedDepth = 14, rowFields = 4, columnFields = 3)
+            val jpeg = fixture(order, compressed = true, rowFields = 4, columnFields = 3)
+            val frames = listOf(packed, jpeg).map { DngSensor.decode(it.bytes) }
+            for ((index, frame) in frames.withIndex()) {
+                assertEquals(DngSensor.ActiveArea(1, 1, 20, 18), frame.metadata.activeArea)
+                assertEquals(17, frame.width)
+                assertEquals(19, frame.height)
+                assertEquals(if (index == 0) 16_383 else 65_535, frame.metadata.whiteLevel)
+                // Every raw sample is checked against the logical lattice rather than the other decoder.
+                // Logical (0,0) maps to stored (7,6); logical (10,2) crosses both 16px tile edges.
+                assertEquals(raw(1, 1), frame.rawSample(0, 0))
+                assertEquals(raw(11, 3), frame.rawSample(10, 2))
+                for (y in 0 until frame.height) for (x in 0 until frame.width) {
+                    assertEquals("format $index sample ($x, $y)", raw(x + 1, y + 1), frame.rawSample(x, y))
+                }
+            }
+            for (y in 0 until ordinary.height) {
+                val scanline = FloatArray(ordinary.width * 3)
+                val rendered = FloatArray(ordinary.width * 3)
+                ordinary.writeCameraRgbRow(y, scanline)
+                frames.last().writeCameraRgbRow(y, rendered)
+                assertArrayEquals(scanline, rendered, 0f)
+            }
+        }
+    }
+
+    @Test fun rowOnlyFieldsAcceptedAtVersionTwelveAndMalformedDemandsCannotReturnPixels() {
+        val rowOnly = fixture(ByteOrder.LITTLE_ENDIAN, tiled = false, packedDepth = 12, rowFields = 4,
+            backward = byteArrayOf(1, 2, 0, 0))
+        val frame = DngSensor.decode(rowOnly.bytes)
+        assertEquals("1.2.0.0", frame.metadata.backwardVersion)
+        assertEquals(raw(1, 1), frame.rawSample(0, 0))
+        assertEquals(raw(17, 19), frame.rawSample(16, 18))
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(rowOnly.edit { position(rowOnly.data.getValue(50_707)); put(byteArrayOf(1, 1, 0, 0)) })
+        }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(rowOnly.edit { putShort(rowOnly.data.getValue(50_975), 0) })
+        }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(rowOnly.edit { putShort(rowOnly.data.getValue(50_975), 22) })
+        }
+
+        val both = fixture(ByteOrder.BIG_ENDIAN, rowFields = 4, columnFields = 3)
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(both.edit { position(both.data.getValue(50_707)); put(byteArrayOf(1, 7, 0, 0)) })
+        }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(both.edit { putInt(both.data.getValue(52_547), 20) })
+        }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(both.edit { putShort(both.entry.getValue(52_547) + 2, 1) })
+        }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(both.edit { putShort(both.entry.getValue(52_547), 50_975.toShort()) })
+        }
+    }
+
     @Test fun incompleteMixedOverlappingAndUnpaddedLayoutsFailBeforeReturningPixels() {
         val input = fixture(ByteOrder.LITTLE_ENDIAN)
         val bad = listOf(
@@ -148,7 +209,10 @@ class DngSensorTilesTest {
         compressed: Boolean = false,
         extraStripTag: Boolean = false,
         jpegComponents: Int = 1,
-        packedDepth: Int? = null
+        packedDepth: Int? = null,
+        rowFields: Int = 1,
+        columnFields: Int = 1,
+        backward: ByteArray = byteArrayOf(1, 7, 1, 0)
     ): Wire {
         fun values(tag: Int, type: Int, vararg elements: Int): Field {
             val size = if (type == 3) 2 else 4
@@ -159,12 +223,17 @@ class DngSensorTilesTest {
         }
         fun shorts(tag: Int, vararg elements: Int) = values(tag, 3, *elements)
         val rowsPerStrip = if (packedDepth != null) 8 else 21
+        // Write the concatenated fields in order. This builds the storage→logical order directly,
+        // independently of the inverse division and remainder in the decoder.
+        val ys = (0 until rowFields).flatMap { field -> (field until 21 step rowFields).toList() }
+        val xs = (0 until columnFields).flatMap { field -> (field until 19 step columnFields).toList() }
+        fun stored(x: Int, y: Int) = raw(xs.getOrElse(x) { x }, ys.getOrElse(y) { y })
         val blocks = if (tiled) {
-            List(4) { tile -> IntArray(256) { i -> raw((tile % 2) * 16 + i % 16, (tile / 2) * 16 + i / 16) } }
+            List(4) { tile -> IntArray(256) { i -> stored((tile % 2) * 16 + i % 16, (tile / 2) * 16 + i / 16) } }
         } else {
             List((21 + rowsPerStrip - 1) / rowsPerStrip) { strip ->
                 val start = strip * rowsPerStrip
-                IntArray(19 * minOf(rowsPerStrip, 21 - start)) { raw(it % 19, start + it / 19) }
+                IntArray(19 * minOf(rowsPerStrip, 21 - start)) { stored(it % 19, start + it / 19) }
             }
         }
         val encoded = blocks.map { samples ->
@@ -185,6 +254,9 @@ class DngSensorTilesTest {
             shorts(259, if (compressed) 7 else 1), shorts(262, 32_803), shorts(274, 1),
             shorts(33_421, 2, 2), Field(33_422, 1, 4, byteArrayOf(0, 1, 1, 2)),
             Field(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)), Field(50_708, 2, model.size, model),
+            Field(50_707, 1, 4, backward).takeIf { rowFields != 1 || columnFields != 1 },
+            shorts(50_975, rowFields).takeIf { rowFields != 1 },
+            values(52_547, 4, columnFields).takeIf { columnFields != 1 },
             values(50_721, 10, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1),
             values(50_728, 5, 1, 1, 1, 1, 1, 1), shorts(50_778, 21),
             values(50_829, 4, 1, 1, 20, 18),
