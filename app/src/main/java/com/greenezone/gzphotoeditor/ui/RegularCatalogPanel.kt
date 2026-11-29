@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -18,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,6 +126,11 @@ internal fun RegularCatalogPanel(
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var deleteSmart by remember { mutableStateOf<RegularCatalog.Collection?>(null) }
     var syncDraft by remember { mutableStateOf<CatalogSyncDraft?>(null) }
+    var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
+    val selectedTarget = selectedItemId?.let(catalog::item)?.target()
+    LaunchedEffect(selectedTarget) {
+        if (nameDraft?.target != selectedTarget) nameDraft = null
+    }
     val startSync = if (actions.onSyncAdjustments != null && catalog.itemCount > 1) ({
         item: RegularCatalog.Item ->
         syncDraft = CatalogSyncDraft(item, catalog.query().filter { it.id != item.id })
@@ -194,7 +203,9 @@ internal fun RegularCatalogPanel(
                         }
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
-                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync)
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync) {
+                                    nameDraft = it
+                                }
                             }
                         }
                     }
@@ -284,8 +295,22 @@ internal fun RegularCatalogPanel(
                 items(visible, key = { RegularCatalogPanelTags.item(it.id) }) { item ->
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
-                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions, startSync)
+                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions, startSync) {
+                        nameDraft = it
+                    }
                 }
+            }
+        }
+    }
+    nameDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
+        CatalogNameDialog(draft, !busy, onChange = { nameDraft = draft.copy(value = it) }, onCancel = {
+            nameDraft = null
+        }) { value ->
+            nameDraft = null
+            when (draft.action) {
+                NameAction.RENAME -> actions.onRename(draft.target, value)
+                NameAction.COPY -> actions.onVirtualCopy(draft.target, value)
+                NameAction.COPY_CURRENT -> requireNotNull(draft.currentCopy)(value)
             }
         }
     }
@@ -331,8 +356,55 @@ private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? 
 private enum class NameAction { RENAME, COPY, COPY_CURRENT }
 
 private data class NameDraft(
-    val action: NameAction, val value: String, val currentCopy: ((String) -> Unit)? = null
+    val target: RegularCatalogItemTarget,
+    val action: NameAction,
+    val value: String,
+    val currentCopy: ((String) -> Unit)? = null
 )
+
+private fun RegularCatalog.Item.target() = RegularCatalogItemTarget(id, version, sourceAssetId, head.id)
+
+@Composable
+private fun CatalogNameDialog(
+    draft: NameDraft,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSubmit: (String) -> Unit
+) {
+    val value = draft.value.trim()
+    val valid = value.length in 1..RegularCatalog.MAX_NAME_CHARS &&
+        value.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(value)
+    val title = when (draft.action) {
+        NameAction.RENAME -> "Rename catalog photo"
+        NameAction.COPY -> "Create virtual copy"
+        NameAction.COPY_CURRENT -> "Copy current edits"
+    }
+    AlertDialog(
+        onDismissRequest = { if (enabled) onCancel() },
+        modifier = Modifier.widthIn(max = 320.dp),
+        title = { Text(title) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                OutlinedTextField(draft.value, onChange, enabled = enabled, singleLine = true,
+                    label = { Text("Name") },
+                    modifier = Modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.NAME))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSubmit(value) }, enabled = enabled && valid,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.SUBMIT_NAME)) {
+                Text(if (draft.action == NameAction.RENAME) "Save name" else "Create copy")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CANCEL_NAME)) {
+                Text("Cancel")
+            }
+        }
+    )
+}
 
 @Composable
 private fun CatalogItem(
@@ -342,11 +414,11 @@ private fun CatalogItem(
     sourceName: String?,
     busy: Boolean,
     actions: RegularCatalogPanelActions,
-    startSync: ((RegularCatalog.Item) -> Unit)?
+    startSync: ((RegularCatalog.Item) -> Unit)?,
+    onNameRequested: (NameDraft) -> Unit
 ) {
-    var draft by remember(item.id, item.version, selected) { mutableStateOf<NameDraft?>(null) }
     var editMetadata by remember(item.id, item.version, selected) { mutableStateOf(false) }
-    val target = RegularCatalogItemTarget(item.id, item.version, item.sourceAssetId, item.head.id)
+    val target = item.target()
     val provenance = when (item.origin) {
         RegularCatalog.ItemOrigin.Original -> "Original item"
         is RegularCatalog.ItemOrigin.VirtualCopy -> if (sourceName == null) "Virtual copy"
@@ -374,11 +446,11 @@ private fun CatalogItem(
                 CatalogAction("Rename", RegularCatalogPanelTags.RENAME, !busy,
                     {
                         editMetadata = false
-                        draft = NameDraft(NameAction.RENAME, item.metadata.name)
+                        onNameRequested(NameDraft(target, NameAction.RENAME, item.metadata.name))
                     }, Modifier.weight(1f))
                 CatalogAction("Create virtual copy", RegularCatalogPanelTags.COPY, !busy, {
                     editMetadata = false
-                    draft = NameDraft(NameAction.COPY, copyName)
+                    onNameRequested(NameDraft(target, NameAction.COPY, copyName))
                 }, Modifier.weight(1f))
             }
             startSync?.let { sync ->
@@ -387,7 +459,7 @@ private fun CatalogItem(
             actions.offerCurrentEditsCopy(target)?.let { offer ->
                 CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {
                     editMetadata = false
-                    draft = NameDraft(NameAction.COPY_CURRENT, copyName, offer)
+                    onNameRequested(NameDraft(target, NameAction.COPY_CURRENT, copyName, offer))
                 })
             }
             if (collection != null && item.id in collection.itemIds) {
@@ -400,7 +472,6 @@ private fun CatalogItem(
             }
             actions.onEditMetadata?.let { save ->
                 CatalogAction("Edit photo details", "regular-catalog-edit-details", !busy, {
-                    draft = null
                     editMetadata = !editMetadata
                 })
                 if (editMetadata) {
@@ -408,30 +479,6 @@ private fun CatalogItem(
                         editMetadata = false
                         save(target, metadata)
                     }
-                }
-            }
-            draft?.let { current ->
-                OutlinedTextField(
-                    value = current.value, onValueChange = { draft = current.copy(value = it) },
-                    enabled = !busy, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag(RegularCatalogPanelTags.NAME),
-                    label = { Text("Name") }
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CatalogAction("Cancel", RegularCatalogPanelTags.CANCEL_NAME, !busy,
-                        { draft = null }, Modifier.weight(1f))
-                    val value = current.value.trim()
-                    val valid = value.length in 1..RegularCatalog.MAX_NAME_CHARS &&
-                        value.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(value)
-                    CatalogAction(if (current.action == NameAction.RENAME) "Save name" else "Create copy",
-                        RegularCatalogPanelTags.SUBMIT_NAME, !busy && valid, {
-                            draft = null
-                            when (current.action) {
-                                NameAction.RENAME -> actions.onRename(target, value)
-                                NameAction.COPY -> actions.onVirtualCopy(target, value)
-                                NameAction.COPY_CURRENT -> requireNotNull(current.currentCopy)(value)
-                            }
-                        }, Modifier.weight(1f))
                 }
             }
         }
