@@ -31,6 +31,7 @@ object GifStore {
         require(GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.video?.fingerprint != null -> 11
                 doc.photoTrack?.frames?.any { it.sourceIdentity != null } == true -> 10
                 doc.encodingPalette != GifEncodingPalette.DEFAULT -> 9
                 doc.video?.pingPong == true -> 8
@@ -88,6 +89,9 @@ object GifStore {
                     clip.displayHeight?.let { put("displayHeight", it) }
                     put("isGif", clip.isGif); put("loopCount", clip.loopCount)
                     put("times", JSONArray(clip.sourceTimesMs))
+                    clip.fingerprint?.let { source ->
+                        put("fingerprint", JSONObject().put("sha256", source.sha256).put("bytes", source.bytes))
+                    }
                 })
             }
         }.toString().also { require(it.length <= MAX_BYTES) }
@@ -99,13 +103,24 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..10 || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..11 || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
             if (array.length() > GifMath.MAX_FRAMES) return null
             val list = (0 until array.length()).map { array.optString(it, "") }
             val v = obj.optJSONObject("video")
+            val fingerprint = if (v?.has("fingerprint") == true) {
+                if (version != 11) return null
+                val source = v.getJSONObject("fingerprint")
+                require(source.length() == 2)
+                val bytes = source.get("bytes")
+                require(bytes is Int || bytes is Long)
+                GifVideoFingerprint(source.get("sha256") as String, (bytes as Number).toLong())
+            } else {
+                if (version == 11) return null
+                null
+            }
             if (version < 8 && v?.has("pingPong") == true) return null
             if (version == 8 && v?.optBoolean("pingPong", false) != true) return null
             val clip = if (v != null && obj.optInt("version") >= 2) {
@@ -127,7 +142,8 @@ object GifStore {
                     loopCount = v.optInt("loopCount", -1),
                     displayWidth = if (version >= 5 && v.has("displayWidth")) v.getInt("displayWidth") else null,
                     displayHeight = if (version >= 5 && v.has("displayHeight")) v.getInt("displayHeight") else null,
-                    pingPong = version >= 8 && v.optBoolean("pingPong", false)
+                    pingPong = version >= 8 && v.optBoolean("pingPong", false),
+                    fingerprint = fingerprint
                 )
             } else null
             fun <T : Enum<T>> find(items: Array<T>, key: String, fallback: T): T =
@@ -208,6 +224,7 @@ object GifStore {
         val uri = Uri.parse(clip.uri)
         val source = when {
             // v2 saved edit parameters without frame timestamps or geometry.
+            clip.fingerprint != null -> return document
             clip.sourceTimesMs.isEmpty() -> VideoGifSource.inspect(context, uri)
             version < 4 && !clip.isGif -> {
                 // v3 used container duration. Keep existing projects readable offline.

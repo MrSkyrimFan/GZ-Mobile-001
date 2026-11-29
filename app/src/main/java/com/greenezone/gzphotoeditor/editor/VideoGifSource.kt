@@ -30,7 +30,8 @@ data class GifVideoClip(
     val loopCount: Int = -1,
     val displayWidth: Int? = null,
     val displayHeight: Int? = null,
-    val pingPong: Boolean = false
+    val pingPong: Boolean = false,
+    val fingerprint: GifVideoFingerprint? = null
 ) {
     internal val schedule by lazy { GifVideoMath.schedule(this) }
     internal val hasCorrectedGeometry get() = displayWidth != null && displayHeight != null
