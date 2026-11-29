@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,11 +30,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,7 +61,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -3058,751 +3054,722 @@ fun PhotoEditorScreen(
         !activePrivacy.kind.usesBrush && zoom <= 1.001f
     val controlsInsetCanvas = cropTab || selectedTab == EditTab.PRIVACY
 
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080B10)).clipToBounds(),
-        contentAlignment = Alignment.Center
-    ) {
-        if (selectedImage != null) {
-            val viewportInsets = when {
-                !controlsInsetCanvas -> Modifier
-                chromeVisible -> with(LocalDensity.current) {
-                    Modifier.padding(top = topChromeHeight.toDp(), bottom = bottomChromeHeight.toDp())
+    RegularPhotoWorkspaceFrame(
+        showEmptyPhotoFooter = original == null,
+        showChrome = chromeVisible || original == null,
+        measureExpandedDock = controlsInsetCanvas,
+        busy = busy,
+        exporting = exporting,
+        onHeaderHeight = { topChromeHeight = it },
+        onDockHeight = { bottomChromeHeight = it },
+        canvas = {
+            if (selectedImage != null) {
+                val viewportInsets = when {
+                    !controlsInsetCanvas -> Modifier
+                    chromeVisible -> with(LocalDensity.current) {
+                        Modifier.padding(top = topChromeHeight.toDp(), bottom = bottomChromeHeight.toDp())
+                    }
+                    else -> Modifier.statusBarsPadding().navigationBarsPadding()
                 }
-                else -> Modifier.statusBarsPadding().navigationBarsPadding()
-            }
-            // Keep the crop and privacy previews and their hit targets in the same
-            // exposed area below the header and above the expanded dock.
-            Box(Modifier.fillMaxSize().then(viewportInsets)) {
-                val stableCoordinates = previewState.beforeImage ?: selectedImage
-                Image(
-                    bitmap = selectedImage.asImageBitmap(),
-                    contentDescription = "Photo editing canvas. Tap to hide or show tools.",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                        .padding(cropInset)
-                        .semantics {
-                            onClick(label = "Hide or show editing controls") {
-                                chromeVisible = !chromeVisible
-                                true
-                            }
-                        }
-                        .pointerInput(selectedImage) {
-                            detectTapGestures(onTap = { chromeVisible = !chromeVisible })
-                        }
-                        .pointerInput(selectedImage, brushSelected) {
-                            detectTransformGestures { _, pan, pinch, _ ->
-                                if (!brushSelected && (!cropTab || compare) && !textEditing &&
-                                    !shapeEditing && !drawingActive) {
-                                    transformPhoto(pinch, pan, size.width.toFloat(), size.height.toFloat())
+                // Keep the crop and privacy previews and their hit targets in the same
+                // exposed area below the header and above the expanded dock.
+                Box(Modifier.fillMaxSize().then(viewportInsets)) {
+                    val stableCoordinates = previewState.beforeImage ?: selectedImage
+                    Image(
+                        bitmap = selectedImage.asImageBitmap(),
+                        contentDescription = "Photo editing canvas. Tap to hide or show tools.",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                            .padding(cropInset)
+                            .semantics {
+                                onClick(label = "Hide or show editing controls") {
+                                    chromeVisible = !chromeVisible
+                                    true
                                 }
                             }
-                        }
-                        .graphicsLayer {
-                            scaleX = zoom
-                            scaleY = zoom
-                            translationX = panX
-                            translationY = panY
-                        }
-                )
-                val privacyProjection = if (brushSelected || privacyRegionSelected) {
-                    val input = original
-                    if (input != null && activePrivacy != null)
-                        PrivacyMath.projection(input.width, input.height, document, activePrivacy)
-                    else null
-                } else null
-                if (brushSelected && activePrivacy != null) {
-                    val guideStrokes = if (privacyProjection == null) activePrivacy.strokes
-                        else activePrivacy.strokes.map { stroke ->
-                            stroke.copy(points = stroke.points.map(privacyProjection::toView))
-                        }
-                    BrushOverlay(
-                        bitmapWidth = stableCoordinates.width,
-                        bitmapHeight = stableCoordinates.height,
-                        mask = LocalMask(
-                            kind = MaskKind.BRUSH,
-                            strokes = guideStrokes,
-                            radius = activePrivacy.brushSize * (privacyProjection?.radiusScale ?: 1f),
-                            feather = activePrivacy.feather
-                        ),
-                        enabled = !busy,
-                        onStart = ::startPaint,
-                        onContinue = ::continuePaint,
-                        onFinish = ::finishPaint,
-                        onTap = { chromeVisible = !chromeVisible },
-                        showGuides = !editingBlurBrush,
-                        onCancel = ::cancelPaint,
-                        zoom = zoom,
-                        pan = Offset(panX, panY),
-                        onTransform = ::transformPhoto
-                    )
-                }
-                if (privacyRegionSelected && activePrivacy != null) {
-                    PrivacyRegionOverlay(
-                        imageWidth = stableCoordinates.width,
-                        imageHeight = stableCoordinates.height,
-                        mark = activePrivacy,
-                        projection = privacyProjection,
-                        canMove = true,
-                        showGuides = true,
-                        onMove = ::movePrivacy,
-                        onFinished = ::finishSlide,
-                        onTap = { chromeVisible = !chromeVisible },
-                        onCanceled = { cancelDraft() },
-                        targetKey = Triple(photoOwnerId, selectedPrivacy, gestureEpoch)
-                    )
-                }
-                if (cropEditing) {
-                    CropFrameOverlay(
-                        imageWidth = selectedImage.width,
-                        imageHeight = selectedImage.height,
-                        frame = CropMath.displayFrame(selectedImage.width, selectedImage.height, document),
-                        aspectRatio = document.crop.ratio.takeIf {
-                            document.cropFrameRatioLocked || document.cropFrame == null
-                        },
-                        imageInset = cropInset,
-                        showGuides = true,
-                        onChange = ::moveCrop,
-                        onFinished = ::finishSlide,
-                        onCanceled = { cancelDraft() },
-                        onTap = { chromeVisible = !chromeVisible },
-                        targetKey = photoOwnerId to gestureEpoch
-                    )
-                }
-                if (textEditing) {
-                    val layer = document.creative.text.getOrNull(creativeTools.textIndex)
-                    if (layer != null) EditableObjectOverlay(
-                        imageWidth = stableCoordinates.width,
-                        imageHeight = stableCoordinates.height,
-                        centerX = layer.x, centerY = layer.y,
-                        width = layer.width, height = layer.height,
-                        showGuides = true,
-                        onChanged = ::moveCreative,
-                        onFinished = ::finishSlide,
-                        onTap = { chromeVisible = !chromeVisible },
-                        onCanceled = { cancelDraft() },
-                        targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
-                    )
-                }
-                activeSticker?.let { layer ->
-                    EditableObjectOverlay(
-                        imageWidth = stableCoordinates.width, imageHeight = stableCoordinates.height,
-                        centerX = layer.x, centerY = layer.y, width = layer.width, height = layer.height,
-                        showGuides = true,
-                        onChanged = { x, y, w, h -> moveSticker(layer.id, x, y, w, h) },
-                        onFinished = ::finishSlide, onCanceled = { cancelDraft() },
-                        onTap = { chromeVisible = !chromeVisible },
-                        targetKey = listOf(photoOwnerId, layer.id, gestureEpoch)
-                    )
-                }
-                if (shapeEditing) {
-                    val layer = document.creative.shapes.getOrNull(creativeTools.shapeIndex)
-                    if (layer != null) EditableObjectOverlay(
-                        imageWidth = stableCoordinates.width,
-                        imageHeight = stableCoordinates.height,
-                        centerX = layer.x, centerY = layer.y,
-                        width = layer.width, height = layer.height,
-                        showGuides = true,
-                        onChanged = ::moveCreative,
-                        onFinished = ::finishSlide,
-                        onTap = { chromeVisible = !chromeVisible },
-                        onCanceled = { cancelDraft() },
-                        targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
-                    )
-                }
-                if (drawingActive) {
-                    DrawTouchOverlay(
-                        imageWidth = stableCoordinates.width,
-                        imageHeight = stableCoordinates.height,
-                        ink = currentInk,
-                        onStart = ::startInk,
-                        onMove = ::continueInk,
-                        onFinish = ::finishInk,
-                        onTap = { chromeVisible = !chromeVisible },
-                        onCancel = ::cancelInk
-                    )
-                }
-            }
-        } else {
-            Text("Choose Options → New Photo to begin.", color = EditorMuted,
-                modifier = Modifier.padding(28.dp))
-        }
-
-        if (original == null) {
-            Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding()
-                    .padding(start = 16.dp, bottom = 60.dp))
-        }
-
-        if (chromeVisible || original == null) {
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                .onSizeChanged { topChromeHeight = it.height }
-                .background(Brush.verticalGradient(
-                    listOf(Color(0xE5090C13), Color(0xC5090C13), Color.Transparent)))
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-                ))) {
-                val hasPhoto = original != null && sourceUri != null
-                val isHdrMerge = precisionSource is RegularHdrSource
-                val isFocusStack = precisionSource is RegularFocusSource
-                val isPanorama = precisionSource is RegularPanoramaSource
-                val photoReason = "Open a photo first."
-                val child = onDoneCollagePhoto != null
-                EditorWorkspaceHeader(
-                    workspace = WorkspaceMode.PHOTO,
-                    commands = buildList {
-                        add(WorkspaceCommand(WorkspaceCommandId.NEW, "New Photo", onInvoke = ::openPicker))
-                        if (!child && recoverStandaloneRegular) {
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open 16-bit PNG…") {
-                                requestDeparture(PhotoDepartureKind.PICK_PRECISION, null, null)
-                            })
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
-                                requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
-                            })
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
-                                requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
-                            })
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_HDR, "Merge HDR…") {
-                                requestDeparture(PhotoDepartureKind.MERGE_HDR, null, null)
-                            })
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_FOCUS, "Focus stack…") {
-                                requestDeparture(PhotoDepartureKind.STACK_FOCUS, null, null)
-                            })
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_PANORAMA, "Stitch panorama…") {
-                                requestDeparture(PhotoDepartureKind.STITCH_PANORAMA, null, null)
-                            })
-                        }
-                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
-                            if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
-                        if (!child && recoverStandaloneRegular) {
-                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_CATALOG, "Catalog…",
-                                onInvoke = ::refreshRegularCatalog))
-                        }
-                        if (isFocusStack) {
-                            add(WorkspaceCommand(WorkspaceCommandId.FOCUS_MAP, "Focus source map") {
-                                if (!busy && !exporting && !cancelDraft()) {
-                                    focusMapToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
-                                }
-                            })
-                        }
-                        if (isPanorama) {
-                            add(WorkspaceCommand(WorkspaceCommandId.PANORAMA_PLACEMENT, "Panorama placement") {
-                                if (!busy && !exporting && !cancelDraft()) {
-                                    panoramaPlacementToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
-                                }
-                            })
-                        }
-                        add(WorkspaceCommand(WorkspaceCommandId.SAVE,
-                            if (child) "Save photo project" else "Save project", hasPhoto,
-                            if (hasPhoto) null else photoReason, onInvoke = { saveProject() }))
-                        add(WorkspaceCommand(WorkspaceCommandId.SAVE_AS,
-                            if (child) "Save photo project as…" else "Save project as…", hasPhoto,
-                            if (hasPhoto) null else photoReason, onInvoke = { saveProject(true) }))
-                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
-                            hasPhoto && !child && !isHdrMerge, when {
-                                child -> "Choose Done and export from the collage."
-                                !hasPhoto -> photoReason
-                                isHdrMerge -> "Save this HDR merge as a project to keep its scene-linear values."
-                                else -> null
-                            }, onInvoke = {
-                                val precision = precisionSource
-                                if (precision == null) photoExport.openDialog()
-                                else if (precision !is RegularHdrSource) photoExport.requestPrecision(
-                                    sourceUri, precision.identity, document, photoOwnerId, precision.format
-                                )
-                            }))
-                        if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
-                            add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
-                                if (!busy && !exporting && !cancelDraft()) {
-                                    tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
-                                }
-                            })
-                        }
-                        add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
-                            if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
-                        add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
-                            if (child) onDeleteCollageWork != null else hasPhoto,
-                            if (child) "Return to the collage to delete it." else "There is no working photo to delete.",
-                            onInvoke = {
-                                if (child) onDeleteCollageWork?.invoke() else { photoDeleteError = null; showPhotoDelete = true }
-                            }))
-                        add(WorkspaceCommand(WorkspaceCommandId.HELP, "Help", onInvoke = { showPhotoHelp = true }))
-                    },
-                    canUndo = history.undo.isNotEmpty(), canRedo = history.redo.isNotEmpty(),
-                    onUndo = {
-                        history.undo(document)?.let { (previous, changes) ->
-                            document = previous; history = changes
-                            contentRevision += 1; activeLook = "custom"
-                        }
-                    },
-                    onRedo = {
-                        history.redo(document)?.let { (next, changes) ->
-                            document = next; history = changes
-                            contentRevision += 1; activeLook = "custom"
-                        }
-                    },
-                    onChooseWorkspace = ::chooseWorkspace,
-                    menuExpanded = optionsExpanded, onMenuExpandedChange = { optionsExpanded = it },
-                    enabled = !busy && !exporting && gestureStart == null,
-                    onBack = if (child) ::requestTileBack else if (hasPhoto ||
-                        workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
-                    workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
-                )
-                if (isHdrMerge) Text("Scene-linear HDR · SDR preview", color = EditorWhite,
-                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
-                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
-                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            }
-
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .then(if (controlsInsetCanvas) {
-                        Modifier.onSizeChanged { bottomChromeHeight = it.height }
-                    } else Modifier)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                    ))
-                    .background(Color(0xE5090C13))
-            ) {
-                if (original != null && photoToolsExpanded && precisionSource != null) {
-                    RegularDevelopDock(
-                        document = document, enabled = !busy && !exporting,
-                        proof = outputProof,
-                        proofReady = original?.let {
-                            previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
-                        } == true,
-                        onProofChange = { outputProof = it },
-                        onCancel = { cancelDraft() },
-                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
-                        inputProfile = precisionSource?.inputWorkingProfile(),
-                        widePreviewRequested = widePreviewRequested,
-                        widePreviewActive = widePreviewActive,
-                        widePreviewReady = widePreviewReady,
-                        widePreviewBefore = wideBefore,
-                        onWidePreviewChange = { widePreviewRequested = it }
-                    )
-                } else if (original != null && photoToolsExpanded) {
-                    RegularPhotoDock(
-                        state = RegularDockState(
-                            tab = selectedTab,
-                            document = document,
-                            original = original,
-                            thumbnails = previewState.filterThumbs,
-                            savedLooks = savedLooks,
-                            activeLook = activeLook,
-                            busy = busy || exporting,
-                            privacyIndex = selectedPrivacy,
-                            isStandalone = onDoneCollagePhoto == null,
-                            showHistogram = false,
-                            creativeTool = creativeTools,
-                            cropSize = cropImageSize
-                        ),
-                        actions = RegularDockActions(
-                            onTab = {
-                                cancelDraft()
-                                selectedTab = it
-                                if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
-                                    it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
-                                    zoom = 1f
-                                    panX = 0f
-                                    panY = 0f
-                                }
-                            },
-                            onSelectPrivacy = { cancelDraft(); selectedPrivacy = it },
-                            onAddPrivacy = ::addPrivacy,
-                            onDeletePrivacy = ::removePrivacy,
-                            onUndoPrivacyStroke = { privacyStrokeEdit(false) },
-                            onClearPrivacy = { privacyStrokeEdit(true) },
-                            onCommit = {
-                                if (commit(it)) activeLook = "custom"
-                            },
-                            onSlide = ::slide,
-                            onSlideFinished = ::finishSlide,
-                            onSelectLook = ::applyLook,
-                            onAutoTone = ::autoTone,
-                            onAutoWB = ::autoWB,
-                            onSaveLook = ::saveLook,
-                            onSaveProject = { saveProject() },
-                            onProjects = ::openProjects,
-                            onOpen = ::openPicker,
-                            onCollage = { chooseWorkspace(WorkspaceMode.COLLAGE) },
-                            onCreativeTool = { cancelDraft(); creativeTools = it },
-                            onNewText = { editWords(true) },
-                            onEditText = { editWords(false) },
-                            onAddSticker = ::openStickerBrowser,
-                            onHistogram = {},
-                            onCommitAndSelect = { next, selected ->
-                                if (commit(next)) {
-                                    activeLook = "custom"
-                                    creativeTools = selected
+                            .pointerInput(selectedImage) {
+                                detectTapGestures(onTap = { chromeVisible = !chromeVisible })
+                            }
+                            .pointerInput(selectedImage, brushSelected) {
+                                detectTransformGestures { _, pan, pinch, _ ->
+                                    if (!brushSelected && (!cropTab || compare) && !textEditing &&
+                                        !shapeEditing && !drawingActive) {
+                                        transformPhoto(pinch, pan, size.width.toFloat(), size.height.toFloat())
+                                    }
                                 }
                             }
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                translationX = panX
+                                translationY = panY
+                            }
+                    )
+                    val privacyProjection = if (brushSelected || privacyRegionSelected) {
+                        val input = original
+                        if (input != null && activePrivacy != null)
+                            PrivacyMath.projection(input.width, input.height, document, activePrivacy)
+                        else null
+                    } else null
+                    if (brushSelected && activePrivacy != null) {
+                        val guideStrokes = if (privacyProjection == null) activePrivacy.strokes
+                            else activePrivacy.strokes.map { stroke ->
+                                stroke.copy(points = stroke.points.map(privacyProjection::toView))
+                            }
+                        BrushOverlay(
+                            bitmapWidth = stableCoordinates.width,
+                            bitmapHeight = stableCoordinates.height,
+                            mask = LocalMask(
+                                kind = MaskKind.BRUSH,
+                                strokes = guideStrokes,
+                                radius = activePrivacy.brushSize * (privacyProjection?.radiusScale ?: 1f),
+                                feather = activePrivacy.feather
+                            ),
+                            enabled = !busy,
+                            onStart = ::startPaint,
+                            onContinue = ::continuePaint,
+                            onFinish = ::finishPaint,
+                            onTap = { chromeVisible = !chromeVisible },
+                            showGuides = !editingBlurBrush,
+                            onCancel = ::cancelPaint,
+                            zoom = zoom,
+                            pan = Offset(panX, panY),
+                            onTransform = ::transformPhoto
                         )
-                    )
-                }
-                if (original != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { compare = !compare }, enabled = !busy && !exporting) {
-                            Text(if (compare) "Edited" else "Before", color = EditorWhite)
-                        }
-                        if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }) {
-                            Text("Fit canvas", color = EditorMint)
-                        }
-                        if (onDoneCollagePhoto != null) {
-                            TextButton(onClick = { if (!busy && !exporting) {
-                                cancelDraft(); onCancelCollagePhoto?.invoke()
-                            } }, enabled = !busy && !exporting) { Text("Cancel", color = EditorWhite) }
-                            TextButton(onClick = ::finishCollageTile, enabled = !busy && !exporting) {
-                                Text("Done", color = EditorMint)
-                            }
-                        }
+                    }
+                    if (privacyRegionSelected && activePrivacy != null) {
+                        PrivacyRegionOverlay(
+                            imageWidth = stableCoordinates.width,
+                            imageHeight = stableCoordinates.height,
+                            mark = activePrivacy,
+                            projection = privacyProjection,
+                            canMove = true,
+                            showGuides = true,
+                            onMove = ::movePrivacy,
+                            onFinished = ::finishSlide,
+                            onTap = { chromeVisible = !chromeVisible },
+                            onCanceled = { cancelDraft() },
+                            targetKey = Triple(photoOwnerId, selectedPrivacy, gestureEpoch)
+                        )
+                    }
+                    if (cropEditing) {
+                        CropFrameOverlay(
+                            imageWidth = selectedImage.width,
+                            imageHeight = selectedImage.height,
+                            frame = CropMath.displayFrame(selectedImage.width, selectedImage.height, document),
+                            aspectRatio = document.crop.ratio.takeIf {
+                                document.cropFrameRatioLocked || document.cropFrame == null
+                            },
+                            imageInset = cropInset,
+                            showGuides = true,
+                            onChange = ::moveCrop,
+                            onFinished = ::finishSlide,
+                            onCanceled = { cancelDraft() },
+                            onTap = { chromeVisible = !chromeVisible },
+                            targetKey = photoOwnerId to gestureEpoch
+                        )
+                    }
+                    if (textEditing) {
+                        val layer = document.creative.text.getOrNull(creativeTools.textIndex)
+                        if (layer != null) EditableObjectOverlay(
+                            imageWidth = stableCoordinates.width,
+                            imageHeight = stableCoordinates.height,
+                            centerX = layer.x, centerY = layer.y,
+                            width = layer.width, height = layer.height,
+                            showGuides = true,
+                            onChanged = ::moveCreative,
+                            onFinished = ::finishSlide,
+                            onTap = { chromeVisible = !chromeVisible },
+                            onCanceled = { cancelDraft() },
+                            targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
+                        )
+                    }
+                    activeSticker?.let { layer ->
+                        EditableObjectOverlay(
+                            imageWidth = stableCoordinates.width, imageHeight = stableCoordinates.height,
+                            centerX = layer.x, centerY = layer.y, width = layer.width, height = layer.height,
+                            showGuides = true,
+                            onChanged = { x, y, w, h -> moveSticker(layer.id, x, y, w, h) },
+                            onFinished = ::finishSlide, onCanceled = { cancelDraft() },
+                            onTap = { chromeVisible = !chromeVisible },
+                            targetKey = listOf(photoOwnerId, layer.id, gestureEpoch)
+                        )
+                    }
+                    if (shapeEditing) {
+                        val layer = document.creative.shapes.getOrNull(creativeTools.shapeIndex)
+                        if (layer != null) EditableObjectOverlay(
+                            imageWidth = stableCoordinates.width,
+                            imageHeight = stableCoordinates.height,
+                            centerX = layer.x, centerY = layer.y,
+                            width = layer.width, height = layer.height,
+                            showGuides = true,
+                            onChanged = ::moveCreative,
+                            onFinished = ::finishSlide,
+                            onTap = { chromeVisible = !chromeVisible },
+                            onCanceled = { cancelDraft() },
+                            targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
+                        )
+                    }
+                    if (drawingActive) {
+                        DrawTouchOverlay(
+                            imageWidth = stableCoordinates.width,
+                            imageHeight = stableCoordinates.height,
+                            ink = currentInk,
+                            onStart = ::startInk,
+                            onMove = ::continueInk,
+                            onFinish = ::finishInk,
+                            onTap = { chromeVisible = !chromeVisible },
+                            onCancel = ::cancelInk
+                        )
                     }
                 }
-                WorkspaceToolsBar(
-                    expanded = photoToolsExpanded && original != null,
-                    onOpenTools = { photoToolsExpanded = true },
-                    onToggleExpanded = { photoToolsExpanded = !photoToolsExpanded },
-                    target = if (original == null) "Open a photo to use tools."
-                        else if (onDoneCollagePhoto != null) "Selected collage photo" else "Current photo",
-                    enabled = original != null && !busy && !exporting
-                )
-            }
-        }
-
-        if (busy || exporting) {
-            Row(
-                Modifier.align(Alignment.Center)
-                    .background(Color(0xD9212930), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = EditorMint, strokeWidth = 2.dp
-                )
-                Text(if (exporting) "Exporting locally…" else "Processing…",
-                    color = EditorWhite, fontSize = 13.sp)
-            }
-        }
-    }
-
-    if (onDoneCollagePhoto == null) {
-        PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
-    }
-    stickerPickerToken?.let { request ->
-        RegularStickerBrowser(
-            onDismiss = { if (stickerPickerToken == request) stickerPickerToken = null },
-            onLibraryProblem = { notice = it }
-        ) place@{ artwork ->
-            val input = original ?: return@place false
-            val layers = document.creative.stickers
-            if (stickerPickerToken != request || request.ownerId != photoOwnerId ||
-                request.contentRevision != contentRevision || selectedTab != EditTab.STICKERS ||
-                precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
-                busy || exporting || pendingDeparture != null || layers.size >= StickerOverlay.LIMIT) return@place false
-            val bounds = PhotoGeometryPlan(input.width, input.height, PhotoGeometry.from(document))
-            val edge = minOf(bounds.width, bounds.height) * .24f
-            val longerArtworkEdge = maxOf(artwork.width, artwork.height)
-            val placed = StickerOverlay(UUID.randomUUID(), artwork.ref, artwork.sha256,
-                width = (edge * artwork.width / longerArtworkEdge / bounds.width).coerceAtLeast(StickerOverlay.MIN_SIZE),
-                height = (edge * artwork.height / longerArtworkEdge / bounds.height).coerceAtLeast(StickerOverlay.MIN_SIZE))
-            val next = document.copy(creative = document.creative.copy(stickers = layers + placed))
-            if (!commit(next)) return@place false
-            creativeTools = creativeTools.copy(stickerId = placed.id)
-            activeLook = "custom"
-            stickerPickerToken = null
-            true
-        }
-    }
-
-    if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
-        (precisionSource as? RegularFocusSource)?.let { source ->
-            RegularFocusMapDialog(source) { focusMapToken = null }
-        }
-    }
-
-    if (panoramaPlacementToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
-        (precisionSource as? RegularPanoramaSource)?.let { source ->
-            RegularPanoramaPlacementDialog(source) { panoramaPlacementToken = null }
-        }
-    }
-
-    tiffExportToken?.let { token ->
-        val inputProfile = precisionSource?.inputWorkingProfile()
-        val selected = inputProfile?.let(document.precisionProfile::working)
-            ?.takeIf { !document.precisionProfile.isNeutral }
-        Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
-            if (tiffExportToken == token) {
-                tiffExportToken = null
-                val precision = precisionSource
-                if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
-                    precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
-                    photoExport.requestPrecision(sourceUri, precision.identity, document,
-                        photoOwnerId, precision.format, colorSpace)
-                }
-            }
-        })
-    }
-    if (showPhotoHelp) PhotoHelpDialog { showPhotoHelp = false }
-    if (showPhotoDelete) WorkspaceDeleteDialog(
-        message = "Clear the current photo and its editing history?",
-        onConfirm = {
-            if (!busy && !exporting && sourceUri != null) {
-                val owner = photoOwnerId
-                val standalone = standaloneRegularRoot(owner)
-                if (standalone != null) {
-                    val revision = contentRevision
-                    closeStandaloneRegular(standalone, delete = true,
-                        stillOwned = { showPhotoDelete && photoOwnerId == owner && contentRevision == revision },
-                        onFailure = { photoDeleteError = nativeWorkMessage(it) })
-                } else if (nativeActive?.state?.regular?.ownerId == owner) {
-                    busy = true
-                    scope.launch {
-                        try {
-                            if (revokeWorkingOwner(owner)) closeCurrentPhoto(recoveryResolved = true)
-                            else photoDeleteError = "Could not clear the working session. Current work is still open."
-                        } finally { busy = false }
-                    }
-                } else if (photoExport.resolveNativeDraft(owner)) closeCurrentPhoto(recoveryResolved = true)
-                else photoDeleteError = "Could not clear this photo's recovery record. Current work is still open."
+            } else {
+                Text("Choose Options → New Photo to begin.", color = EditorMuted,
+                    modifier = Modifier.padding(28.dp))
             }
         },
-        onCancel = { showPhotoDelete = false; photoDeleteError = null },
-        busy = busy || exporting,
-        error = photoDeleteError
-    )
-    if (showPhotoReset) AlertDialog(
-        onDismissRequest = { showPhotoReset = false },
-        title = { Text("Reset all edits?") },
-        text = { Text("Reset edits on the current photo input. The input stays available and you can undo the reset.") },
-        confirmButton = { TextButton(onClick = {
-            commit(EditDocument()); activeLook = "none"; showPhotoReset = false
-        }) { Text("Reset") } },
-        dismissButton = { TextButton(onClick = { showPhotoReset = false }) { Text("Cancel") } }
-    )
-    if (showTextDialog) {
-        TextEditDialog(
-            content = textDraft,
-            onContent = { textDraft = it },
-            onSave = ::saveWords,
-            onDismiss = { showTextDialog = false }
-        )
-    }
-    if (showSaveLook) {
-        SaveNameDialog(
-            title = "Save my look",
-            description = "Save your color and curve settings for other photos. " +
-                "Your original remains unchanged.",
-            name = draftName,
-            onName = { draftName = it },
-            onSave = {
-                if (SavedLooks.save(context, draftName, document.grade)) {
-                    savedLooks = SavedLooks.load(context)
-                    showSaveLook = false
-                    notice = "Custom look saved"
-                } else notice = "Give the look a name (up to twenty saved)."
-            },
-            onDismiss = { showSaveLook = false }
-        )
-    }
-
-    if (showSaveProject && photoCollision == null) {
-        SaveNameDialog(
-            title = if (onDoneCollagePhoto != null) "Save photo project" else "Save editable project",
-            description = "Stores your edits and a local reference to this photo. Keep the original photo available.",
-            name = draftName,
-            onName = { draftName = it; projectSaveError = null },
-            error = projectSaveError,
-            onSave = {
-                val target = activePhotoProject
-                performPhotoSave(if (!photoSaveAs && target != null)
-                    ProjectSaveIntent.Update(target) else ProjectSaveIntent.Create(draftName))
-            },
-            onDismiss = ::cancelDeparture
-        )
-    }
-    photoRetryIntent?.let { retry ->
-        AlertDialog(
-            onDismissRequest = ::cancelDeparture,
-            title = { Text("Project was not saved") },
-            text = { Text(projectSaveError ?: "Your working edits remain open.") },
-            confirmButton = { Column {
-                if (photoRetryAllowed) TextButton(onClick = { performPhotoSave(retry) }, enabled = !busy) {
-                    Text("Retry")
+        header = {
+            val hasPhoto = original != null && sourceUri != null
+            val isHdrMerge = precisionSource is RegularHdrSource
+            val isFocusStack = precisionSource is RegularFocusSource
+            val isPanorama = precisionSource is RegularPanoramaSource
+            val photoReason = "Open a photo first."
+            val child = onDoneCollagePhoto != null
+            EditorWorkspaceHeader(
+                workspace = WorkspaceMode.PHOTO,
+                commands = buildList {
+                    add(WorkspaceCommand(WorkspaceCommandId.NEW, "New Photo", onInvoke = ::openPicker))
+                    if (!child && recoverStandaloneRegular) {
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open 16-bit PNG…") {
+                            requestDeparture(PhotoDepartureKind.PICK_PRECISION, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
+                            requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
+                            requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_HDR, "Merge HDR…") {
+                            requestDeparture(PhotoDepartureKind.MERGE_HDR, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_FOCUS, "Focus stack…") {
+                            requestDeparture(PhotoDepartureKind.STACK_FOCUS, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_PANORAMA, "Stitch panorama…") {
+                            requestDeparture(PhotoDepartureKind.STITCH_PANORAMA, null, null)
+                        })
+                    }
+                    add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
+                        if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
+                    if (!child && recoverStandaloneRegular) {
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CATALOG, "Catalog…",
+                            onInvoke = ::refreshRegularCatalog))
+                    }
+                    if (isFocusStack) {
+                        add(WorkspaceCommand(WorkspaceCommandId.FOCUS_MAP, "Focus source map") {
+                            if (!busy && !exporting && !cancelDraft()) {
+                                focusMapToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    if (isPanorama) {
+                        add(WorkspaceCommand(WorkspaceCommandId.PANORAMA_PLACEMENT, "Panorama placement") {
+                            if (!busy && !exporting && !cancelDraft()) {
+                                panoramaPlacementToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    add(WorkspaceCommand(WorkspaceCommandId.SAVE,
+                        if (child) "Save photo project" else "Save project", hasPhoto,
+                        if (hasPhoto) null else photoReason, onInvoke = { saveProject() }))
+                    add(WorkspaceCommand(WorkspaceCommandId.SAVE_AS,
+                        if (child) "Save photo project as…" else "Save project as…", hasPhoto,
+                        if (hasPhoto) null else photoReason, onInvoke = { saveProject(true) }))
+                    add(WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
+                        hasPhoto && !child && !isHdrMerge, when {
+                            child -> "Choose Done and export from the collage."
+                            !hasPhoto -> photoReason
+                            isHdrMerge -> "Save this HDR merge as a project to keep its scene-linear values."
+                            else -> null
+                        }, onInvoke = {
+                            val precision = precisionSource
+                            if (precision == null) photoExport.openDialog()
+                            else if (precision !is RegularHdrSource) photoExport.requestPrecision(
+                                sourceUri, precision.identity, document, photoOwnerId, precision.format
+                            )
+                        }))
+                    if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
+                            if (!busy && !exporting && !cancelDraft()) {
+                                tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
+                        if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
+                    add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
+                        if (child) onDeleteCollageWork != null else hasPhoto,
+                        if (child) "Return to the collage to delete it." else "There is no working photo to delete.",
+                        onInvoke = {
+                            if (child) onDeleteCollageWork?.invoke() else { photoDeleteError = null; showPhotoDelete = true }
+                        }))
+                    add(WorkspaceCommand(WorkspaceCommandId.HELP, "Help", onInvoke = { showPhotoHelp = true }))
+                },
+                canUndo = history.undo.isNotEmpty(), canRedo = history.redo.isNotEmpty(),
+                onUndo = {
+                    history.undo(document)?.let { (previous, changes) ->
+                        document = previous; history = changes
+                        contentRevision += 1; activeLook = "custom"
+                    }
+                },
+                onRedo = {
+                    history.redo(document)?.let { (next, changes) ->
+                        document = next; history = changes
+                        contentRevision += 1; activeLook = "custom"
+                    }
+                },
+                onChooseWorkspace = ::chooseWorkspace,
+                menuExpanded = optionsExpanded, onMenuExpandedChange = { optionsExpanded = it },
+                enabled = !busy && !exporting && gestureStart == null,
+                onBack = if (child) ::requestTileBack else if (hasPhoto ||
+                    workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
+                workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
+            )
+            if (isHdrMerge) Text("Scene-linear HDR · SDR preview", color = EditorWhite,
+                fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
+                fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
+                fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+        },
+        dock = {
+            if (original != null && photoToolsExpanded && precisionSource != null) {
+                RegularDevelopDock(
+                    document = document, enabled = !busy && !exporting,
+                    proof = outputProof,
+                    proofReady = original?.let {
+                        previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
+                    } == true,
+                    onProofChange = { outputProof = it },
+                    onCancel = { cancelDraft() },
+                    onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
+                    inputProfile = precisionSource?.inputWorkingProfile(),
+                    widePreviewRequested = widePreviewRequested,
+                    widePreviewActive = widePreviewActive,
+                    widePreviewReady = widePreviewReady,
+                    widePreviewBefore = wideBefore,
+                    onWidePreviewChange = { widePreviewRequested = it }
+                )
+            } else if (original != null && photoToolsExpanded) {
+                RegularPhotoDock(
+                    state = RegularDockState(
+                        tab = selectedTab,
+                        document = document,
+                        original = original,
+                        thumbnails = previewState.filterThumbs,
+                        savedLooks = savedLooks,
+                        activeLook = activeLook,
+                        busy = busy || exporting,
+                        privacyIndex = selectedPrivacy,
+                        isStandalone = onDoneCollagePhoto == null,
+                        showHistogram = false,
+                        creativeTool = creativeTools,
+                        cropSize = cropImageSize
+                    ),
+                    actions = RegularDockActions(
+                        onTab = {
+                            cancelDraft()
+                            selectedTab = it
+                            if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
+                                it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
+                                zoom = 1f
+                                panX = 0f
+                                panY = 0f
+                            }
+                        },
+                        onSelectPrivacy = { cancelDraft(); selectedPrivacy = it },
+                        onAddPrivacy = ::addPrivacy,
+                        onDeletePrivacy = ::removePrivacy,
+                        onUndoPrivacyStroke = { privacyStrokeEdit(false) },
+                        onClearPrivacy = { privacyStrokeEdit(true) },
+                        onCommit = {
+                            if (commit(it)) activeLook = "custom"
+                        },
+                        onSlide = ::slide,
+                        onSlideFinished = ::finishSlide,
+                        onSelectLook = ::applyLook,
+                        onAutoTone = ::autoTone,
+                        onAutoWB = ::autoWB,
+                        onSaveLook = ::saveLook,
+                        onSaveProject = { saveProject() },
+                        onProjects = ::openProjects,
+                        onOpen = ::openPicker,
+                        onCollage = { chooseWorkspace(WorkspaceMode.COLLAGE) },
+                        onCreativeTool = { cancelDraft(); creativeTools = it },
+                        onNewText = { editWords(true) },
+                        onEditText = { editWords(false) },
+                        onAddSticker = ::openStickerBrowser,
+                        onHistogram = {},
+                        onCommitAndSelect = { next, selected ->
+                            if (commit(next)) {
+                                activeLook = "custom"
+                                creativeTools = selected
+                            }
+                        }
+                    )
+                )
+            }
+            if (original != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { compare = !compare }, enabled = !busy && !exporting) {
+                        Text(if (compare) "Edited" else "Before", color = EditorWhite)
+                    }
+                    if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }) {
+                        Text("Fit canvas", color = EditorMint)
+                    }
+                    if (onDoneCollagePhoto != null) {
+                        TextButton(onClick = { if (!busy && !exporting) {
+                            cancelDraft(); onCancelCollagePhoto?.invoke()
+                        } }, enabled = !busy && !exporting) { Text("Cancel", color = EditorWhite) }
+                        TextButton(onClick = ::finishCollageTile, enabled = !busy && !exporting) {
+                            Text("Done", color = EditorMint)
+                        }
+                    }
                 }
-                TextButton(onClick = {
-                    photoRetryIntent = null; photoSaveAs = true; draftName = ""
-                    projectSaveError = null; showSaveProject = true
-                }, enabled = !busy) { Text("Save as…") }
-            } },
-            dismissButton = { TextButton(onClick = ::cancelDeparture) { Text("Cancel") } }
-        )
-    }
-    photoCollision?.let { collision ->
-        AlertDialog(
-            onDismissRequest = ::cancelDeparture,
-            title = { Text("Replace saved project?") },
-            text = { Text("Replace “" + collision.name + "” with this photo project? Its original media stays unchanged.") },
-            confirmButton = { TextButton(onClick = {
-                photoCollision = null
-                performPhotoSave(ProjectSaveIntent.Replace(collision))
-            }, enabled = !busy) { Text("Replace") } },
-            dismissButton = { TextButton(onClick = ::cancelDeparture) { Text("Cancel") } }
-        )
-    }
-    if (showProjects) {
-        ProjectsDialog(
-            projects = savedProjects,
-            selectedProject = selectedProject,
-            enabled = !busy,
-            onSelect = { if (!busy) selectedProject = it },
-            onOpen = {
-                val expected = selectedProject
-                val captured = pendingDeparture
-                val readable = savedProjects.any { it.project == expected && it.readable }
-                if (expected != null && readable && captured != null && departureOwned(captured) && !busy) {
-                    busy = true
-                    scope.launch {
-                        val loaded = withContext(Dispatchers.IO) { ProjectStore.loadNamed(context, expected) }
-                        busy = false
-                        if (pendingDeparture != captured || !departureOwned(captured)) return@launch
-                        if (loaded == null) {
-                            cancelDeparture()
-                            notice = "Could not open that project. Your photo is unchanged."
-                        } else {
-                            val manifest = loaded.content.linkedWork
-                            if (manifest == null) {
-                                showProjects = false
-                                openPreparedPhoto(PhotoReplacement(loaded.content.image, loaded.content.document,
-                                    loaded.project.name, loaded.project))
-                            } else {
-                                var staged: PreparedNamedWorkspace? = null
-                                var adopted = false
-                                busy = true
+            }
+            WorkspaceToolsBar(
+                expanded = photoToolsExpanded && original != null,
+                onOpenTools = { photoToolsExpanded = true },
+                onToggleExpanded = { photoToolsExpanded = !photoToolsExpanded },
+                target = if (original == null) "Open a photo to use tools."
+                    else if (onDoneCollagePhoto != null) "Selected collage photo" else "Current photo",
+                enabled = original != null && !busy && !exporting
+            )
+        }
+    )
+
+    RegularPhotoOverlayLayers(
+        editor = {
+            if (onDoneCollagePhoto == null) {
+                PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
+            }
+            stickerPickerToken?.let { request ->
+                RegularStickerBrowser(
+                    onDismiss = { if (stickerPickerToken == request) stickerPickerToken = null },
+                    onLibraryProblem = { notice = it }
+                ) place@{ artwork ->
+                    val input = original ?: return@place false
+                    val layers = document.creative.stickers
+                    if (stickerPickerToken != request || request.ownerId != photoOwnerId ||
+                        request.contentRevision != contentRevision || selectedTab != EditTab.STICKERS ||
+                        precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                        busy || exporting || pendingDeparture != null || layers.size >= StickerOverlay.LIMIT) return@place false
+                    val bounds = PhotoGeometryPlan(input.width, input.height, PhotoGeometry.from(document))
+                    val edge = minOf(bounds.width, bounds.height) * .24f
+                    val longerArtworkEdge = maxOf(artwork.width, artwork.height)
+                    val placed = StickerOverlay(UUID.randomUUID(), artwork.ref, artwork.sha256,
+                        width = (edge * artwork.width / longerArtworkEdge / bounds.width).coerceAtLeast(StickerOverlay.MIN_SIZE),
+                        height = (edge * artwork.height / longerArtworkEdge / bounds.height).coerceAtLeast(StickerOverlay.MIN_SIZE))
+                    val next = document.copy(creative = document.creative.copy(stickers = layers + placed))
+                    if (!commit(next)) return@place false
+                    creativeTools = creativeTools.copy(stickerId = placed.id)
+                    activeLook = "custom"
+                    stickerPickerToken = null
+                    true
+                }
+            }
+
+            if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
+                (precisionSource as? RegularFocusSource)?.let { source ->
+                    RegularFocusMapDialog(source) { focusMapToken = null }
+                }
+            }
+
+            if (panoramaPlacementToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
+                (precisionSource as? RegularPanoramaSource)?.let { source ->
+                    RegularPanoramaPlacementDialog(source) { panoramaPlacementToken = null }
+                }
+            }
+
+            tiffExportToken?.let { token ->
+                val inputProfile = precisionSource?.inputWorkingProfile()
+                val selected = inputProfile?.let(document.precisionProfile::working)
+                    ?.takeIf { !document.precisionProfile.isNeutral }
+                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
+                    if (tiffExportToken == token) {
+                        tiffExportToken = null
+                        val precision = precisionSource
+                        if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
+                            precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
+                            photoExport.requestPrecision(sourceUri, precision.identity, document,
+                                photoOwnerId, precision.format, colorSpace)
+                        }
+                    }
+                })
+            }
+            if (showPhotoHelp) PhotoHelpDialog { showPhotoHelp = false }
+            if (showPhotoDelete) WorkspaceDeleteDialog(
+                message = "Clear the current photo and its editing history?",
+                onConfirm = {
+                    if (!busy && !exporting && sourceUri != null) {
+                        val owner = photoOwnerId
+                        val standalone = standaloneRegularRoot(owner)
+                        if (standalone != null) {
+                            val revision = contentRevision
+                            closeStandaloneRegular(standalone, delete = true,
+                                stillOwned = { showPhotoDelete && photoOwnerId == owner && contentRevision == revision },
+                                onFailure = { photoDeleteError = nativeWorkMessage(it) })
+                        } else if (nativeActive?.state?.regular?.ownerId == owner) {
+                            busy = true
+                            scope.launch {
                                 try {
-                                    staged = prepareNamedWorkspace(manifest, loaded.project)
-                                    if (staged != null && publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
-                                            stillOwned = { pendingDeparture == captured && departureOwned(captured) })) {
-                                        adopted = true
-                                        cancelDeparture()
-                                    }
-                                } finally {
-                                    if (!adopted) staged?.photo?.discard()
-                                    try {
-                                        withContext(NonCancellable) {
-                                            staged?.let { nativeStore.release(it.work) }
+                                    if (revokeWorkingOwner(owner)) closeCurrentPhoto(recoveryResolved = true)
+                                    else photoDeleteError = "Could not clear the working session. Current work is still open."
+                                } finally { busy = false }
+                            }
+                        } else if (photoExport.resolveNativeDraft(owner)) closeCurrentPhoto(recoveryResolved = true)
+                        else photoDeleteError = "Could not clear this photo's recovery record. Current work is still open."
+                    }
+                },
+                onCancel = { showPhotoDelete = false; photoDeleteError = null },
+                busy = busy || exporting,
+                error = photoDeleteError
+            )
+            if (showPhotoReset) AlertDialog(
+                onDismissRequest = { showPhotoReset = false },
+                title = { Text("Reset all edits?") },
+                text = { Text("Reset edits on the current photo input. The input stays available and you can undo the reset.") },
+                confirmButton = { TextButton(onClick = {
+                    commit(EditDocument()); activeLook = "none"; showPhotoReset = false
+                }) { Text("Reset") } },
+                dismissButton = { TextButton(onClick = { showPhotoReset = false }) { Text("Cancel") } }
+            )
+            if (showTextDialog) {
+                TextEditDialog(
+                    content = textDraft,
+                    onContent = { textDraft = it },
+                    onSave = ::saveWords,
+                    onDismiss = { showTextDialog = false }
+                )
+            }
+            if (showSaveLook) {
+                SaveNameDialog(
+                    title = "Save my look",
+                    description = "Save your color and curve settings for other photos. " +
+                        "Your original remains unchanged.",
+                    name = draftName,
+                    onName = { draftName = it },
+                    onSave = {
+                        if (SavedLooks.save(context, draftName, document.grade)) {
+                            savedLooks = SavedLooks.load(context)
+                            showSaveLook = false
+                            notice = "Custom look saved"
+                        } else notice = "Give the look a name (up to twenty saved)."
+                    },
+                    onDismiss = { showSaveLook = false }
+                )
+            }
+        },
+        projects = {
+            if (showSaveProject && photoCollision == null) {
+                SaveNameDialog(
+                    title = if (onDoneCollagePhoto != null) "Save photo project" else "Save editable project",
+                    description = "Stores your edits and a local reference to this photo. Keep the original photo available.",
+                    name = draftName,
+                    onName = { draftName = it; projectSaveError = null },
+                    error = projectSaveError,
+                    onSave = {
+                        val target = activePhotoProject
+                        performPhotoSave(if (!photoSaveAs && target != null)
+                            ProjectSaveIntent.Update(target) else ProjectSaveIntent.Create(draftName))
+                    },
+                    onDismiss = ::cancelDeparture
+                )
+            }
+            photoRetryIntent?.let { retry ->
+                AlertDialog(
+                    onDismissRequest = ::cancelDeparture,
+                    title = { Text("Project was not saved") },
+                    text = { Text(projectSaveError ?: "Your working edits remain open.") },
+                    confirmButton = { Column {
+                        if (photoRetryAllowed) TextButton(onClick = { performPhotoSave(retry) }, enabled = !busy) {
+                            Text("Retry")
+                        }
+                        TextButton(onClick = {
+                            photoRetryIntent = null; photoSaveAs = true; draftName = ""
+                            projectSaveError = null; showSaveProject = true
+                        }, enabled = !busy) { Text("Save as…") }
+                    } },
+                    dismissButton = { TextButton(onClick = ::cancelDeparture) { Text("Cancel") } }
+                )
+            }
+            photoCollision?.let { collision ->
+                AlertDialog(
+                    onDismissRequest = ::cancelDeparture,
+                    title = { Text("Replace saved project?") },
+                    text = { Text("Replace “" + collision.name + "” with this photo project? Its original media stays unchanged.") },
+                    confirmButton = { TextButton(onClick = {
+                        photoCollision = null
+                        performPhotoSave(ProjectSaveIntent.Replace(collision))
+                    }, enabled = !busy) { Text("Replace") } },
+                    dismissButton = { TextButton(onClick = ::cancelDeparture) { Text("Cancel") } }
+                )
+            }
+            if (showProjects) {
+                ProjectsDialog(
+                    projects = savedProjects,
+                    selectedProject = selectedProject,
+                    enabled = !busy,
+                    onSelect = { if (!busy) selectedProject = it },
+                    onOpen = {
+                        val expected = selectedProject
+                        val captured = pendingDeparture
+                        val readable = savedProjects.any { it.project == expected && it.readable }
+                        if (expected != null && readable && captured != null && departureOwned(captured) && !busy) {
+                            busy = true
+                            scope.launch {
+                                val loaded = withContext(Dispatchers.IO) { ProjectStore.loadNamed(context, expected) }
+                                busy = false
+                                if (pendingDeparture != captured || !departureOwned(captured)) return@launch
+                                if (loaded == null) {
+                                    cancelDeparture()
+                                    notice = "Could not open that project. Your photo is unchanged."
+                                } else {
+                                    val manifest = loaded.content.linkedWork
+                                    if (manifest == null) {
+                                        showProjects = false
+                                        openPreparedPhoto(PhotoReplacement(loaded.content.image, loaded.content.document,
+                                            loaded.project.name, loaded.project))
+                                    } else {
+                                        var staged: PreparedNamedWorkspace? = null
+                                        var adopted = false
+                                        busy = true
+                                        try {
+                                            staged = prepareNamedWorkspace(manifest, loaded.project)
+                                            if (staged != null && publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
+                                                    stillOwned = { pendingDeparture == captured && departureOwned(captured) })) {
+                                                adopted = true
+                                                cancelDeparture()
+                                            }
+                                        } finally {
+                                            if (!adopted) staged?.photo?.discard()
+                                            try {
+                                                withContext(NonCancellable) {
+                                                    staged?.let { nativeStore.release(it.work) }
+                                                }
+                                            } finally {
+                                                busy = false
+                                            }
                                         }
-                                    } finally {
-                                        busy = false
                                     }
                                 }
                             }
                         }
-                    }
-                }
-            },
-            onDelete = {
-                val expected = selectedProject
-                val captured = pendingDeparture
-                if (expected != null && captured != null && departureOwned(captured) && !busy) {
-                    projectDeleteRef = expected
-                    showProjects = false
-                }
-            },
-            onDismiss = ::cancelDeparture,
-            workingDrafts = if (onDoneCollagePhoto == null) workingDrafts(NativeWorkMode.REGULAR) else emptyList(),
-            onOpenWorkingDraft = { id ->
-                pendingDeparture?.takeIf { departureOwned(it) }?.let {
-                    openWorkingDraft(id, NativeWorkMode.REGULAR, it)
-                }
-            }
-        )
-    }
-    projectDeleteRef?.let { expected ->
-        val closeConfirmation = {
-            if (!busy) {
-                projectDeleteRef = null
-                showProjects = true
-            }
-        }
-        AlertDialog(
-            onDismissRequest = closeConfirmation,
-            title = { Text("Delete saved project?") },
-            text = { Text("Delete “" + expected.name + "” from saved projects. Your original photo stays on your phone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val pending = pendingDeparture
-                    if (!busy && projectDeleteRef == expected && pending != null && departureOwned(pending)) {
-                        val deleteEpoch = photoUiEpoch
-                        busy = true
-                        scope.launch {
-                            val (deleted, refreshed) = withContext(Dispatchers.IO) {
-                                val result = ProjectStore.deleteNamed(context, expected)
-                                result to ProjectStore.listMetadata(context)
-                            }
-                            busy = false
-                            if (deleted && activePhotoProject?.id == expected.id) activePhotoProject = null
-                            if (photoUiEpoch != deleteEpoch || pendingDeparture != pending ||
-                                !departureOwned(pending)) return@launch
-                            projectDeleteRef = null
-                            if (refreshed == null) {
-                                cancelDeparture()
-                                notice = if (deleted) "Project reference removed. Could not refresh saved projects."
-                                    else "Could not read saved projects. Your photo is unchanged."
-                            } else {
-                                savedProjects = refreshed
-                                selectedProject = null
-                                showProjects = true
-                                notice = if (deleted) "Project reference removed."
-                                    else "The saved project changed or could not be deleted."
-                            }
+                    },
+                    onDelete = {
+                        val expected = selectedProject
+                        val captured = pendingDeparture
+                        if (expected != null && captured != null && departureOwned(captured) && !busy) {
+                            projectDeleteRef = expected
+                            showProjects = false
+                        }
+                    },
+                    onDismiss = ::cancelDeparture,
+                    workingDrafts = if (onDoneCollagePhoto == null) workingDrafts(NativeWorkMode.REGULAR) else emptyList(),
+                    onOpenWorkingDraft = { id ->
+                        pendingDeparture?.takeIf { departureOwned(it) }?.let {
+                            openWorkingDraft(id, NativeWorkMode.REGULAR, it)
                         }
                     }
-                }, enabled = !busy) { Text("Delete saved project") }
-            },
-            dismissButton = {
-                TextButton(onClick = closeConfirmation, enabled = !busy) { Text("Cancel") }
+                )
             }
-        )
-    }
-    if (showRegularExit) WorkspaceDepartureDialog(
-        message = "Save this photo project, discard the unsaved changes, or cancel.",
-        onSave = { showRegularExit = false; saveProject() },
-        onDiscard = {
-            pendingDeparture = pendingDeparture?.copy(discard = true)
-            continueDeparture()
-        },
-        onCancel = ::cancelDeparture
-    )
-    if (showTileExit) WorkspaceDepartureDialog(
-        title = "Apply tile changes?",
-        message = if (tileWorkspace == null) "Apply the changes to this tile or discard them and return to the collage."
-            else "Resolve this tile first. The collage will remain open until its own departure is resolved.",
-        saveLabel = "Apply to tile",
-        discardLabel = "Discard tile changes",
-        onSave = {
-            val mode = tileWorkspace
-            if (mode == null) finishCollageTile()
-            else {
-                val entry = initialCollagePhoto
-                if (entry != null) {
-                    showTileExit = false
-                    onRequestCollageWorkspace?.invoke(mode,
-                        entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document,
-                            sourceIdentity = if (sourceUri == null) entry.sourceIdentity else collageSourceIdentity))
+            projectDeleteRef?.let { expected ->
+                val closeConfirmation = {
+                    if (!busy) {
+                        projectDeleteRef = null
+                        showProjects = true
+                    }
                 }
+                AlertDialog(
+                    onDismissRequest = closeConfirmation,
+                    title = { Text("Delete saved project?") },
+                    text = { Text("Delete “" + expected.name + "” from saved projects. Your original photo stays on your phone.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val pending = pendingDeparture
+                            if (!busy && projectDeleteRef == expected && pending != null && departureOwned(pending)) {
+                                val deleteEpoch = photoUiEpoch
+                                busy = true
+                                scope.launch {
+                                    val (deleted, refreshed) = withContext(Dispatchers.IO) {
+                                        val result = ProjectStore.deleteNamed(context, expected)
+                                        result to ProjectStore.listMetadata(context)
+                                    }
+                                    busy = false
+                                    if (deleted && activePhotoProject?.id == expected.id) activePhotoProject = null
+                                    if (photoUiEpoch != deleteEpoch || pendingDeparture != pending ||
+                                        !departureOwned(pending)) return@launch
+                                    projectDeleteRef = null
+                                    if (refreshed == null) {
+                                        cancelDeparture()
+                                        notice = if (deleted) "Project reference removed. Could not refresh saved projects."
+                                            else "Could not read saved projects. Your photo is unchanged."
+                                    } else {
+                                        savedProjects = refreshed
+                                        selectedProject = null
+                                        showProjects = true
+                                        notice = if (deleted) "Project reference removed."
+                                            else "The saved project changed or could not be deleted."
+                                    }
+                                }
+                            }
+                        }, enabled = !busy) { Text("Delete saved project") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = closeConfirmation, enabled = !busy) { Text("Cancel") }
+                    }
+                )
             }
         },
-        onDiscard = {
-            showTileExit = false
-            val mode = tileWorkspace
-            if (mode == null) onCancelCollagePhoto?.invoke()
-            else onRequestCollageWorkspace?.invoke(mode, null)
-        },
-        onCancel = { showTileExit = false; tileWorkspace = null }
+        departure = {
+            if (showRegularExit) WorkspaceDepartureDialog(
+                message = "Save this photo project, discard the unsaved changes, or cancel.",
+                onSave = { showRegularExit = false; saveProject() },
+                onDiscard = {
+                    pendingDeparture = pendingDeparture?.copy(discard = true)
+                    continueDeparture()
+                },
+                onCancel = ::cancelDeparture
+            )
+            if (showTileExit) WorkspaceDepartureDialog(
+                title = "Apply tile changes?",
+                message = if (tileWorkspace == null) "Apply the changes to this tile or discard them and return to the collage."
+                    else "Resolve this tile first. The collage will remain open until its own departure is resolved.",
+                saveLabel = "Apply to tile",
+                discardLabel = "Discard tile changes",
+                onSave = {
+                    val mode = tileWorkspace
+                    if (mode == null) finishCollageTile()
+                    else {
+                        val entry = initialCollagePhoto
+                        if (entry != null) {
+                            showTileExit = false
+                            onRequestCollageWorkspace?.invoke(mode,
+                                entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document,
+                                    sourceIdentity = if (sourceUri == null) entry.sourceIdentity else collageSourceIdentity))
+                        }
+                    }
+                },
+                onDiscard = {
+                    showTileExit = false
+                    val mode = tileWorkspace
+                    if (mode == null) onCancelCollagePhoto?.invoke()
+                    else onRequestCollageWorkspace?.invoke(mode, null)
+                },
+                onCancel = { showTileExit = false; tileWorkspace = null }
+            )
+        }
     )
 }
