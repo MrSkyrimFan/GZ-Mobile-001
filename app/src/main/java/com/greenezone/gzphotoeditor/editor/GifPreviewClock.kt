@@ -55,6 +55,11 @@ internal fun GifDocument.previewRoute(
     nativeFailed: Boolean
 ): GifPreviewRoute {
     val clip = video ?: return GifPreviewRoute.NONE
+    if (timedCaptions != null) return when {
+        clip.isGif -> GifPreviewRoute.GIF_MOVIE
+        playing && clip.sourceTimesMs.isNotEmpty() -> GifPreviewRoute.BITMAP_CODEC
+        else -> GifPreviewRoute.BITMAP_RETRIEVER
+    }
     if (playing && !nativeFailed && canPlayContinuousVideo()) {
         return if (canPlaySourceDirectly()) GifPreviewRoute.NATIVE_SOURCE
         else GifPreviewRoute.SCHEDULED_CODEC

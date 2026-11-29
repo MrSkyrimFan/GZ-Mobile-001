@@ -40,6 +40,9 @@ import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularLensEdits
+import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import com.greenezone.gzphotoeditor.editor.supportsPrecisionRecipe
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
@@ -86,6 +89,9 @@ internal data class PhotoExportRequest(
     init {
         require(precisionFormat != RegularPrecisionFormat.HDR_FLOAT) {
             "Native HDR export requires an explicit output conversion."
+        }
+        require(edits.precisionProfile.isNeutral || (precision != null && precisionFormat.supportsWorkingProfile())) {
+            "This photo cannot export working-profile edits."
         }
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
             tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral))
@@ -152,6 +158,7 @@ internal data class PhotoExportRequest(
             put("exposureBits", edits.grade.exposure.toRawBits())
             if (!edits.precisionLens.isNeutral) put("lens", edits.precisionLens.wire())
             if (!edits.precisionDetail.isNeutral) put("detail", edits.precisionDetail.wire())
+            if (!edits.precisionProfile.isNeutral) put("profile", edits.precisionProfile.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -218,7 +225,11 @@ internal data class PhotoExportRequest(
             val detail = if (photo.has("detail")) {
                 RegularDetailEdits.read(photo.get("detail") as String) ?: return null
             } else RegularDetailEdits()
-            val optional = (if (lens.isNeutral) 0 else 1) + (if (detail.isNeutral) 0 else 1)
+            val profile = if (photo.has("profile")) {
+                RegularProfileEdits.read(photo.get("profile") as String) ?: return null
+            } else RegularProfileEdits()
+            val optional = (if (lens.isNeutral) 0 else 1) + (if (detail.isNeutral) 0 else 1) +
+                (if (profile.isNeutral) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -247,7 +258,8 @@ internal data class PhotoExportRequest(
             return PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
-                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens, precisionDetail = detail),
+                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens, precisionDetail = detail,
+                    precisionProfile = profile),
                 identity,
                 format,
                 tiffSpace
@@ -575,6 +587,7 @@ internal fun rememberPhotoExportController(
 @Composable
 internal fun Tiff16ExportDialog(
     onDismiss: () -> Unit,
+    workingProfile: RegularWorkingProfile? = null,
     onProfile: (PrecisionTiff16.ColorSpace) -> Unit
 ) {
     AlertDialog(
@@ -583,6 +596,7 @@ internal fun Tiff16ExportDialog(
         text = {
             Column {
                 Text("Choose the color profile to embed in the original-size image.")
+                workingProfile?.let { Text("Current working profile · " + it.label) }
                 TextButton(onClick = { onProfile(PrecisionTiff16.ColorSpace.SRGB) }) { Text("sRGB") }
                 TextButton(onClick = { onProfile(PrecisionTiff16.ColorSpace.DISPLAY_P3) }) { Text("Display P3") }
             }

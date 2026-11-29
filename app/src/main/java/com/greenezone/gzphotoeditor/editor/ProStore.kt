@@ -39,6 +39,8 @@ object ProStore {
     private const val ADVANCED_PRECISION_VERSION = 20
     private const val COLOR_RANGE_VERSION = 21
     private const val FILTER_MASK_VERSION = 22
+    private const val PASS_THROUGH_GROUP_VERSION = 23
+    private const val GROUP_COMPOSITING = "compositing"
     private const val FILTER_MASK = "filterMask"
     private const val EFFECT_RECORD_VERSION = 1
     private const val EFFECT_STACK = "effectStack"
@@ -352,6 +354,9 @@ object ProStore {
                         put("opacity", node.opacity.toDouble())
                         put("children", node.children.toHierarchyJson())
                         node.mask?.let { put("mask", ProGroupMaskCodec.encode(it)) }
+                        if (node.compositing == ProGroupCompositing.PASS_THROUGH) {
+                            put(GROUP_COMPOSITING, node.compositing.name)
+                        }
                     }
                 }
             })
@@ -367,7 +372,8 @@ object ProStore {
     }
 
     private fun readHierarchy(
-        roots: JSONArray, layers: JSONArray, allowGroupMask: Boolean, allowRefinement: Boolean
+        roots: JSONArray, layers: JSONArray, allowGroupMask: Boolean, allowRefinement: Boolean,
+        allowPassThrough: Boolean
     ): ProLayerTree {
         val expected = List(layers.length()) { index ->
             readHierarchyId(layers.getJSONObject(index).get(LAYER_ID))
@@ -397,16 +403,22 @@ object ProStore {
                     }
                     "group" -> {
                         val hasMask = node.has("mask")
-                        require(depth <= ProLayerTree.MAX_GROUP_DEPTH &&
-                            node.length() == (if (hasMask) 7 else 6) && (!hasMask || allowGroupMask))
+                        val hasCompositing = node.has(GROUP_COMPOSITING)
+                        val expectedFields = 6 + (if (hasMask) 1 else 0) + (if (hasCompositing) 1 else 0)
+                        require(depth <= ProLayerTree.MAX_GROUP_DEPTH && node.length() == expectedFields &&
+                            (!hasMask || allowGroupMask) && (!hasCompositing || allowPassThrough))
+                        val compositing = if (hasCompositing) {
+                            require(node.get(GROUP_COMPOSITING) == ProGroupCompositing.PASS_THROUGH.name)
+                            ProGroupCompositing.PASS_THROUGH
+                        } else ProGroupCompositing.ISOLATED
                         require(++groups <= ProLayerTree.MAX_GROUPS)
                         val name = node.get("name") as String
                         require(name.isNotBlank() && name.length <= 42)
                         val opacity = unitFraction(node.get("opacity"))
                         val children = readSiblings(node.getJSONArray("children"), depth + 1)
-                        clippingBase = id
+                        clippingBase = id.takeIf { compositing == ProGroupCompositing.ISOLATED }
                         val mask = if (hasMask) ProGroupMaskCodec.decode(node.getJSONObject("mask"), id, allowRefinement) else null
-                        ProLayerNode.Group(id, name, children, locked, opacity, mask)
+                        ProLayerNode.Group(id, name, children, locked, opacity, mask, compositing)
                     }
                     else -> throw IllegalArgumentException("Unknown Pro hierarchy node")
                 }
@@ -501,6 +513,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.hasPassThroughGroups == true -> PASS_THROUGH_GROUP_VERSION
                 document.layers.any { it.effectMaskSource() != null } -> FILTER_MASK_VERSION
                 document.layers.any { it.paintedMask?.colorRange != null } -> COLOR_RANGE_VERSION
                 document.hasAdvancedPrecision() -> ADVANCED_PRECISION_VERSION
@@ -593,7 +606,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..FILTER_MASK_VERSION) return null
+            if (version !in 1..PASS_THROUGH_GROUP_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -611,8 +624,12 @@ object ProStore {
             validateEffectBudget(array, version)
             validateMaskBudgets(array, roots, version)
             val authoredRefinement = version >= AUTHORED_REFINEMENT_VERSION
-            val tree = roots?.let { readHierarchy(it, array, version >= GROUP_MASK_VERSION, authoredRefinement) }
+            val tree = roots?.let {
+                readHierarchy(it, array, version >= GROUP_MASK_VERSION, authoredRefinement,
+                    allowPassThrough = version >= PASS_THROUGH_GROUP_VERSION)
+            }
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
+            if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
                 val raw = o.optDouble(key, default).toFloat()
                 if (!raw.isFinite() || raw < lo || raw > hi) throw IllegalArgumentException(key)
@@ -1085,7 +1102,7 @@ object ProStore {
     } catch (_: Exception) { null }
 
     private fun JSONObject.usesLayerHierarchy(): Boolean =
-        has(LAYER_TREE) || optInt("version", -1) == LAYER_TREE_VERSION
+        has(LAYER_TREE) || optInt("version", -1) in setOf(LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

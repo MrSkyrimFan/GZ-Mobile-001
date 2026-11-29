@@ -562,6 +562,17 @@ object ProRaster {
                     while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
                     continue
                 }
+                if (node is ProLayerNode.Group && node.compositing == ProGroupCompositing.PASS_THROUGH) {
+                    check(!hasRun)
+                    if (ProPassThroughGroupRaster.needsBackdropCopy(node)) {
+                        val after = requireNotNull(destination.copy(Bitmap.Config.ARGB_8888, true))
+                        try {
+                            renderGroups(node.children, after)
+                            ProPassThroughGroupRaster.composite(destination, after, node, cancel ?: {})
+                        } finally { after.recycle() }
+                    } else renderGroups(node.children, destination)
+                    continue
+                }
                 require(baseLayer?.kind != ProLayerKind.ADJUSTMENT) {
                     "An adjustment layer cannot supply standalone clipping coverage."
                 }
@@ -603,7 +614,11 @@ object ProRaster {
                 fun concurrentScratch(nodes: List<ProLayerNode>): Int =
                     nodes.indices.maxOfOrNull { index ->
                         val node = nodes[index]
-                        val nested = if (node is ProLayerNode.Group) 1 + concurrentScratch(node.children) else 0
+                        val nested = if (node is ProLayerNode.Group) {
+                            val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
+                                !ProPassThroughGroupRaster.needsBackdropCopy(node)
+                            concurrentScratch(node.children) + if (direct) 0 else 1
+                        } else 0
                         val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
                         if (next?.clippingBase == node.id) maxOf(nested, 2) else nested
                     } ?: 0

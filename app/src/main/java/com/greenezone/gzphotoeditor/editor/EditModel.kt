@@ -163,7 +163,8 @@ data class EditDocument(
     // Explicit old crop frames are authoritative even when accompanied by a preset name.
     val cropFrameRatioLocked: Boolean = false,
     val precisionLens: RegularLensEdits = RegularLensEdits(),
-    val precisionDetail: RegularDetailEdits = RegularDetailEdits()
+    val precisionDetail: RegularDetailEdits = RegularDetailEdits(),
+    val precisionProfile: RegularProfileEdits = RegularProfileEdits()
 )
 
 data class Look(val name: String, val grade: Grade)

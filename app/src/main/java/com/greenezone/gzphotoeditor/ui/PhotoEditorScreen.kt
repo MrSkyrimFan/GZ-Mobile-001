@@ -104,6 +104,7 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.inputWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
@@ -3216,7 +3217,8 @@ fun PhotoEditorScreen(
                         proofReady = original?.let { previewState.processedStamp == PreviewStamp(it, document, outputProof) } == true,
                         onProofChange = { outputProof = it },
                         onCancel = { cancelDraft() },
-                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide
+                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
+                        inputProfile = precisionSource?.inputWorkingProfile()
                     )
                 } else if (original != null && photoToolsExpanded) {
                     RegularPhotoDock(
@@ -3339,7 +3341,10 @@ fun PhotoEditorScreen(
     }
 
     tiffExportToken?.let { token ->
-        Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, onProfile = { colorSpace ->
+        val inputProfile = precisionSource?.inputWorkingProfile()
+        val selected = inputProfile?.let(document.precisionProfile::working)
+            ?.takeIf { !document.precisionProfile.isNeutral }
+        Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
             if (tiffExportToken == token) {
                 tiffExportToken = null
                 val precision = precisionSource

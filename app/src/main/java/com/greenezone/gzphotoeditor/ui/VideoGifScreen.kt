@@ -151,8 +151,10 @@ internal fun VideoGifScreenContent(
     var collapsed by remember { mutableStateOf(session.videoCollapsed) }
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(session.videoChromeVisible) }
+    var inspectedCaptionTick by remember(document) { mutableStateOf<Long?>(null) }
 
     fun pauseAt(frame: Int) {
+        inspectedCaptionTick = null
         playing = false
         seek = frame
         position = frame
@@ -480,6 +482,7 @@ internal fun VideoGifScreenContent(
                 } else {
                     GifFramePreview(document, diagnosticOperation, playing, seek,
                         editedCodecFailed = editedCodecFailed, readerOwner = videoReaderOwner,
+                        inspectedCaptionTick = inspectedCaptionTick,
                         onFrame = { position = it },
                         onEnd = { pauseAt(it) },
                         onError = { playing = false; notice = "Preview unavailable. $it" },
@@ -573,7 +576,28 @@ internal fun VideoGifScreenContent(
                                     }
                                     VideoGifTab.ADJUST -> GradeAdjustmentDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
                                     VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
-                                    VideoGifTab.CAPTION -> GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
+                                    VideoGifTab.CAPTION -> {
+                                        GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
+                                        val schedule = remember(document) { document.captionSchedule() }
+                                        val duration = schedule?.duration ?: remember(clip) {
+                                            GifVideoMath.frameDelaysMs(clip).sumOf {
+                                                com.greenezone.gzphotoeditor.editor.GifCaptionSchedule.toTicks(it).toLong()
+                                            }
+                                        }
+                                        GifTimedCaptionDeck(document.timedCaptions, duration, enabled,
+                                            onCommit = { next ->
+                                                if (custody.current === document) {
+                                                    finishSlide()
+                                                    if (custody.current === document) commit(document.copy(timedCaptions = next))
+                                                }
+                                            },
+                                            onInspect = { cue ->
+                                                schedule?.firstPartFor(cue.id)?.let { part ->
+                                                    pauseAt(part.sourceIndex)
+                                                    inspectedCaptionTick = part.start
+                                                }
+                                            })
+                                    }
                                     VideoGifTab.CANVAS -> {
                                         GifOptions {
                                             GifSize.entries.forEach { size ->

@@ -29,6 +29,7 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_FLOAT_VERSION
             RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_FLOAT_VERSION
         }
+        state.regular?.let(::validateWorkingProfileUse)
         if (version != VERSION) {
             require(state.link == null)
             if (version in HDR_FLOAT_VERSION..PANORAMA_FLOAT_VERSION) {
@@ -158,12 +159,26 @@ internal class NativeWorkCodec(
             json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) },
             precision = precision,
             precisionFormat = format
-        ).also { if (it.precision != null) validatePrecisionRegular(it) }
+        ).also {
+            validateWorkingProfileUse(it)
+            if (it.precision != null) validatePrecisionRegular(it)
+        }
     }
 
     private fun JSONObject.precisionInteger(key: String): Long {
         val number = opt(key) as? Number ?: throw IllegalArgumentException("Invalid precision source " + key + ".")
         return number.toLong().also { require(it.toDouble() == number.toDouble()) }
+    }
+
+    private fun NativeRegularState.documents(): Sequence<EditDocument> =
+        sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence()
+
+    private fun validateWorkingProfileUse(state: NativeRegularState) {
+        if (state.precision == null || !state.precisionFormat.supportsWorkingProfile()) {
+            require(state.documents().all { it.precisionProfile.isNeutral }) {
+                "This source cannot reopen working-profile edits."
+            }
+        }
     }
 
     private fun validatePrecisionRegular(state: NativeRegularState) {
@@ -198,9 +213,7 @@ internal class NativeWorkCodec(
             val identity = requireNotNull(state.precision)
             require(identity.width >= 2 && identity.height >= 2) { "Invalid DNG active dimensions." }
         }
-        val documents = sequenceOf(state.document, state.entry, state.clean, state.reset) +
-            state.history.undo.asSequence() + state.history.redo.asSequence()
-        require(documents.all(EditDocument::supportsPrecisionRecipe)) {
+        require(state.documents().all(EditDocument::supportsPrecisionRecipe)) {
             "This precision source can only reopen supported development edits."
         }
     }

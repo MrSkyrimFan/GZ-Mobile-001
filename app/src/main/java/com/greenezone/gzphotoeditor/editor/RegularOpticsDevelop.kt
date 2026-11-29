@@ -10,7 +10,7 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     destination: OutputStream, document: EditDocument, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral && document.precisionProfile.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
     val source = developedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
@@ -25,7 +25,7 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     document: EditDocument, checkActive: () -> Unit
 ): PrecisionTiff16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral && document.precisionProfile.isNeutral) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     val source = developedRows(colorSpace, document, checkActive)
@@ -39,7 +39,8 @@ internal fun RegularDevelopSource.developedProxy(
     maxEdge: Int, document: EditDocument, checkActive: () -> Unit, proof: RegularOutputProof? = null
 ): PrecisionPng16.DisplayProxy {
     val exposure = document.grade.exposure
-    if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+    if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
+        document.precisionProfile.isNeutral) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
@@ -89,14 +90,19 @@ private fun RegularDevelopSource.developedRows(
     checkActive: () -> Unit
 ): RegularLinearRows {
     require(document.supportsPrecisionRecipe())
-    val source = linearRows(colorSpace, checkActive)
+    val profile = document.precisionProfile
+    val working = if (profile.isNeutral) colorSpace else
+        profile.working(requireNotNull(inputWorkingProfile()) { "This source cannot use a working-profile edit." }).space
+    val source = if (profile.isNeutral) linearRows(colorSpace, checkActive) else profiledRows(profile, checkActive)
     val optical = if (document.precisionLens.isNeutral) source else {
         val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
             document.precisionLens.calibration(), source.read)
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
-    if (document.precisionDetail.isNeutral) return optical
-    val detail = RegularDetail(identity.width, identity.height, optical.hasAlpha,
-        document.precisionDetail, colorSpace, optical.read)
-    return RegularLinearRows(optical.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+    val developed = if (document.precisionDetail.isNeutral) optical else {
+        val detail = RegularDetail(identity.width, identity.height, optical.hasAlpha,
+            document.precisionDetail, working, optical.read)
+        RegularLinearRows(optical.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+    }
+    return developed.retarget(working, colorSpace, checkActive)
 }

@@ -3813,6 +3813,11 @@ internal fun ProWorkspaceScreenContent(
                                                         if (applyGroupEdit(target) { it.ungroup(group.id) }) clearToolDrafts()
                                                     }
                                                 },
+                                                onGroupCompositing = { group, compositing ->
+                                                    groupEdit(group.id)?.let { target ->
+                                                        applyGroupEdit(target) { it.groupCompositing(group.id, compositing) }
+                                                    }
+                                                },
                                                 onVisibility = { layer ->
                                                     if (ownsDocumentDeck() && grouping == null) {
                                                         toggleLayerVisibility(document.indexOfLayerId(layer.id))

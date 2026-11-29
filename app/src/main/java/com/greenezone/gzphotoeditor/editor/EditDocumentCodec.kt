@@ -14,6 +14,8 @@ object EditDocumentCodec {
     private const val PRECISION_LENS_KEY = "precision.lens"
     private const val PRECISION_DETAIL_VERSION = "4"
     private const val PRECISION_DETAIL_KEY = "precision.detail"
+    private const val PRECISION_PROFILE_VERSION = "5"
+    private const val PRECISION_PROFILE_KEY = "precision.profile"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -66,6 +68,13 @@ object EditDocumentCodec {
         val fields = RecipeFields(maxChars)
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
         fields["version"] = when {
+            !document.precisionProfile.isNeutral -> {
+                require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
+                fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
+                if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
+                if (!document.precisionLens.isNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
+                PRECISION_PROFILE_VERSION
+            }
             !document.precisionDetail.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Detail adjustments require a high-bit recipe." }
                 fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
@@ -309,17 +318,27 @@ object EditDocumentCodec {
             if (index <= 0) null else line.substring(0, index) to line.substring(index + 1)
         }.toMap()
         val version = fields["version"]
-        if (version != PRECISION_DETAIL_VERSION && fields.containsKey(PRECISION_DETAIL_KEY)) return null
-        val detail = if (version == PRECISION_DETAIL_VERSION) {
-            fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
-        } else RegularDetailEdits()
+        if (version != PRECISION_PROFILE_VERSION && fields.containsKey(PRECISION_PROFILE_KEY)) return null
+        val profile = if (version == PRECISION_PROFILE_VERSION) {
+            fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
+        } else RegularProfileEdits()
+        val detail = when (version) {
+            PRECISION_DETAIL_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
+            PRECISION_PROFILE_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
+                ?: RegularDetailEdits()
+            else -> {
+                if (fields.containsKey(PRECISION_DETAIL_KEY)) return null
+                RegularDetailEdits()
+            }
+        }
         val lens = when (version) {
             LEGACY_VERSION, ANCHORED_PRIVACY_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
             PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
-            PRECISION_DETAIL_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null }
+            PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION ->
+                fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null }
                 ?: RegularLensEdits()
             else -> return null
         }
@@ -513,7 +532,9 @@ object EditDocumentCodec {
             creative = CreativeDocument(texts, ink, shapes),
             cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
             precisionLens = lens,
-            precisionDetail = detail
-        ).takeIf { (lens.isNeutral && detail.isNeutral) || it.supportsPrecisionRecipe() }
+            precisionDetail = detail,
+            precisionProfile = profile
+        ).takeIf { (lens.isNeutral && detail.isNeutral && profile.isNeutral) || it.supportsPrecisionRecipe() }
+            ?.takeIf { version != PRECISION_PROFILE_VERSION || encode(it) == content }
     }
 }

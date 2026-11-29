@@ -20,6 +20,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 
 private enum class DevelopControl(val label: String) {
     EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette"),
@@ -36,29 +37,47 @@ internal fun RegularDevelopDock(
     onCancel: () -> Unit,
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
-    onFinish: () -> Unit
+    onFinish: () -> Unit,
+    inputProfile: RegularWorkingProfile? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
+    var profileOpen by remember(inputProfile) { mutableStateOf(false) }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp)
+            .testTag("regular-develop-tools"),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DevelopControl.entries.forEach { item ->
-            DockChip(item.label, item == control && !proofOpen, enabled = enabled) {
-                if (item != control || proofOpen) {
+            DockChip(item.label, item == control && !proofOpen && !profileOpen, enabled = enabled) {
+                if (item != control || proofOpen || profileOpen) {
                     onCancel()
                     control = item
                     proofOpen = false
+                    profileOpen = false
                 }
             }
         }
         DockChip("Proof", proofOpen, enabled = enabled) {
             onCancel()
             proofOpen = !proofOpen
+            profileOpen = false
         }
+        if (inputProfile != null) {
+            DockChip("Color profile", profileOpen, enabled = enabled) {
+                onCancel()
+                profileOpen = !profileOpen
+                proofOpen = false
+            }
+        }
+    }
+    if (profileOpen && inputProfile != null) {
+        RegularWorkingProfileControls(inputProfile, document.precisionProfile, enabled) { edits ->
+            onCommit(document.copy(precisionProfile = edits))
+        }
+        return
     }
     if (proofOpen) {
         val srgb = PrecisionTiff16.ColorSpace.SRGB

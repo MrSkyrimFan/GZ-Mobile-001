@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
@@ -79,6 +80,7 @@ internal fun ProHierarchyPanel(
     onGroupOpacityFinished: (ProHierarchyTarget.Group) -> Unit,
     onSetGroupLocked: (ProHierarchyTarget.Group, Boolean) -> Unit,
     onUngroup: (ProHierarchyTarget.Group) -> Unit,
+    onGroupCompositing: (ProHierarchyTarget.Group, ProGroupCompositing) -> Unit,
     onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
     groupOpacityDraft: Float? = null,
     thumbnail: (@Composable (ProLayer) -> Unit)? = null,
@@ -132,12 +134,14 @@ internal fun ProHierarchyPanel(
             val ungroupable = remember(tree, selectedGroup) { tree?.ungroup(selectedGroup.id) != null }
             ProGroupProperties(
                 group, selectedRow.lockedByGroup, enabled, ungroupable,
+                canPassThrough = tree?.canPassThrough(group.id) == true,
                 opacity = groupOpacityDraft ?: group.opacity,
                 onRename = { onRenameGroup(selectedGroup) },
                 onOpacity = { onGroupOpacity(selectedGroup, it) },
                 onOpacityFinished = { onGroupOpacityFinished(selectedGroup) },
                 onLock = { onSetGroupLocked(selectedGroup, !group.locked) },
-                onUngroup = { onUngroup(selectedGroup) }
+                onUngroup = { onUngroup(selectedGroup) },
+                onCompositing = { onGroupCompositing(selectedGroup, it) }
             )
         }
 
@@ -153,12 +157,14 @@ private fun ProGroupProperties(
     lockedByGroup: Boolean,
     enabled: Boolean,
     ungroupable: Boolean,
+    canPassThrough: Boolean,
     opacity: Float,
     onRename: () -> Unit,
     onOpacity: (Float) -> Unit,
     onOpacityFinished: () -> Unit,
     onLock: () -> Unit,
-    onUngroup: () -> Unit
+    onUngroup: () -> Unit,
+    onCompositing: (ProGroupCompositing) -> Unit
 ) {
     val editable = enabled && !lockedByGroup && !group.locked
     val value = "${(opacity * 100).roundToInt()}%"
@@ -181,6 +187,19 @@ private fun ProGroupProperties(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-ungroup")) {
                 Text("Ungroup")
             }
+        }
+        val passThrough = group.compositing == ProGroupCompositing.PASS_THROUGH
+        val mode = if (passThrough) "Pass through" else "Isolated"
+        TextButton(
+            onClick = {
+                onCompositing(if (passThrough) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH)
+            },
+            enabled = editable && (passThrough || canPassThrough),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-compositing")
+                .semantics { stateDescription = mode }
+        ) { Text("Compositing · $mode") }
+        if (!canPassThrough) {
+            Text("Release clipping above this group to use Pass through.", color = EditorMuted, fontSize = 12.sp)
         }
         Text("Group opacity · $value", color = EditorWhite, fontSize = 13.sp)
         Slider(
@@ -239,7 +258,8 @@ private fun ProHierarchyRows(
             }
             val summary = if (layer == null) {
                 val group = row.node as ProLayerNode.Group
-                listOfNotNull("Group", "${(group.opacity * 100).roundToInt()}% opacity", lock)
+                listOfNotNull("Group", "Pass through".takeIf { group.compositing == ProGroupCompositing.PASS_THROUGH },
+                    "${(group.opacity * 100).roundToInt()}% opacity", lock)
             } else {
                 listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
                     layer.blend.label, "${(layer.opacity * 100).roundToInt()}%", lock)
