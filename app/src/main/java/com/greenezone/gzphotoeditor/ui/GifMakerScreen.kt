@@ -802,8 +802,7 @@ internal fun GifMakerScreenContent(
     }
     LaunchedEffect(document.frames, document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity,
         index, document.fit, document.aspect, document.size, displayedCue) {
-        val uri = document.frames.getOrNull(index)
-        if (uri == null) { preview = null; return@LaunchedEffect }
+        if (index !in document.frames.indices) { preview = null; return@LaunchedEffect }
         try {
             val frame = withContext(Dispatchers.Default) {
                 val decoding = currentCoroutineContext()
@@ -822,8 +821,8 @@ internal fun GifMakerScreenContent(
             preview = null
             playing = false
             val verified = document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null
-            notice = "Photo " + (index + 1) + if (verified) " unavailable. Relink its original source."
-                else " unavailable. Remove or replace it."
+            notice = if (verified) "Photo ${index + 1} unavailable. Relink its original source."
+                else "Photo ${index + 1} unavailable. Remove or replace it."
         }
     }
     LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
