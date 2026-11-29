@@ -97,7 +97,8 @@ internal fun ProEditableMaskPanel(
     onSetMaskEnabled: (Boolean) -> Unit,
     paintingUnavailable: String? = null,
     onSetLinked: ((Boolean) -> Unit)? = null,
-    onResetPlacement: (() -> Unit)? = null
+    onResetPlacement: (() -> Unit)? = null,
+    onEditCorrections: (() -> Unit)? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -206,6 +207,12 @@ internal fun ProEditableMaskPanel(
             }
         }
 
+        if (onEditCorrections != null) {
+            TextButton(enabled = enabled && reason == null, onClick = onEditCorrections,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-corrections-open")) {
+                Text("Edit mask corrections…")
+            }
+        }
         if (onSetLinked != null) {
             val linked = mask.isLinkedToPhoto
             Text(if (linked) "Mask follows photo" else "Mask fixed on canvas",

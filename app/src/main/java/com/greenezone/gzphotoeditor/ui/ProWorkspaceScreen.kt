@@ -247,6 +247,18 @@ private data class ProLayerEditDraft(
     val sliderControl: Any? = null
 )
 
+private data class ProMaskCorrectionReview(
+    val owner: ProLayerEditOwner,
+    val mask: ProPaintedMask,
+    val previousView: ProEditableMaskView,
+    val index: Int? = null,
+    val draft: ProLayerEditDraft? = null,
+    val after: Boolean = false,
+    val issue: String? = null
+)
+
+private class ProMaskCorrectionApply(val review: ProMaskCorrectionReview)
+
 private data class ProHierarchySelection(
     val original: ProDocument,
     val editable: ProDocument,
@@ -609,6 +621,8 @@ internal fun ProWorkspaceScreenContent(
     var maskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var maskPreparation by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
+    var maskCorrectionReview by remember { mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy()) }
+    var maskCorrectionApply by remember { mutableStateOf<ProMaskCorrectionApply?>(null) }
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
     var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var advancedTransformOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
@@ -808,6 +822,16 @@ internal fun ProWorkspaceScreenContent(
         insetBevelError = null
     }
 
+    fun closeMaskCorrectionReview() {
+        val review = maskCorrectionReview ?: return
+        maskCorrectionApply = null
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        maskCorrectionReview = null
+        if (section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK) {
+            maskView = review.previousView
+        }
+    }
+
     fun closeEffectMask() {
         effectMaskEditor = null
         effectMaskRequest = null
@@ -849,6 +873,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun clearToolDrafts() {
+        closeMaskCorrectionReview()
         localTone.close()
         clearCloneTool()
         closeAdvancedTransform()
@@ -910,6 +935,7 @@ internal fun ProWorkspaceScreenContent(
                 return
             }
             closeLiquify()
+            closeMaskCorrectionReview()
             clearSubjectDraft()
             subjectBackgroundLayerId = null
             closeRefinement()
@@ -2018,12 +2044,13 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
-            insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
+            maskCorrectionReview != null || insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
             liquifyStroke != null || liquifyApplying != null || liquifyAreaCapture != null || retextureGesture != null ||
             layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         closeAdvancedTransform()
+        closeMaskCorrectionReview()
         pendingEffectSlider = null
         closeInsetBevel()
         localTone.drawingOff()
@@ -2238,6 +2265,92 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun ownsMaskCorrectionReview(review: ProMaskCorrectionReview): Boolean =
+        maskCorrectionReview === review && section == ProSection.MASK && chrome && expanded &&
+            maskTarget == ProEditableMaskTarget.MASK && maskView == ProEditableMaskView.COMPOSITE &&
+            ownsLayerEdit(review.owner)
+
+    fun openMaskCorrectionReview(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.MASK || !chrome || !expanded ||
+            maskTarget != ProEditableMaskTarget.MASK || maskCorrectionReview != null ||
+            maskStroke != null || layerEditDraft != null || !layer.visible || layer.opacity <= 0f) return
+        val mask = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() } ?: return
+        val owner = layerEditOwner(layer) ?: return
+        maskCorrectionReview = ProMaskCorrectionReview(owner, mask, maskView)
+        maskView = ProEditableMaskView.COMPOSITE
+    }
+
+    fun chooseMaskCorrection(review: ProMaskCorrectionReview, index: Int, stroke: ProMaskStroke) {
+        if (!ownsDocumentDeck() || !ownsMaskCorrectionReview(review) || review.index != null ||
+            maskCorrectionApply != null || layerEditDraft != null) return
+        val reduced = review.mask.removeCorrection(index, stroke) ?: return
+        val draft = ProLayerEditDraft(review.owner, review.owner.layer.copy(paintedMask = reduced))
+        layerEditDraft = draft
+        maskCorrectionReview = review.copy(index = index, draft = draft, after = true, issue = null)
+    }
+
+    fun compareMaskCorrection(review: ProMaskCorrectionReview, after: Boolean) {
+        if (!ownsDocumentDeck() || !ownsMaskCorrectionReview(review) || maskCorrectionApply != null ||
+            review.draft == null || review.after == after || layerEditDraft !== review.draft.takeIf { review.after }) return
+        layerEditDraft = review.draft.takeIf { after }
+        maskCorrectionReview = review.copy(after = after)
+    }
+
+    fun returnToMaskCorrections(review: ProMaskCorrectionReview, issue: String? = null) {
+        if (maskCorrectionReview !== review) return
+        maskCorrectionApply = null
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        maskCorrectionReview = review.copy(index = null, draft = null, after = false, issue = issue)
+    }
+
+    fun confirmMaskCorrection(review: ProMaskCorrectionReview) {
+        val draft = review.draft ?: return
+        if (ownsDocumentDeck() && ownsMaskCorrectionReview(review) && review.after && maskCorrectionApply == null &&
+            layerEditDraft === draft && layerEditFrame?.draft === draft) {
+            maskCorrectionApply = ProMaskCorrectionApply(review)
+        }
+    }
+
+    val composingMaskCorrectionReview = maskCorrectionReview?.takeIf(::ownsMaskCorrectionReview)
+    LaunchedEffect(maskCorrectionReview, composingMaskCorrectionReview) {
+        val review = maskCorrectionReview
+        if (review != null && !ownsMaskCorrectionReview(review)) closeMaskCorrectionReview()
+    }
+    LaunchedEffect(maskCorrectionApply) {
+        val request = maskCorrectionApply ?: return@LaunchedEffect
+        val review = request.review
+        val draft = review.draft ?: return@LaunchedEffect
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val checked = ProMaskSource.open(context, Uri.parse(review.owner.layer.uri), 1, 1, review.mask.source) {
+                    job.ensureActive()
+                }
+                checked.bitmap.recycle()
+            }
+            val frame = layerEditFrame
+            if (maskCorrectionApply === request && ownsMaskCorrectionReview(review) && review.after &&
+                layerEditDraft === draft && frame?.draft === draft &&
+                commit(withEditedLayer(review.owner, draft.layer))) {
+                preview = frame.bitmap
+                closeMaskCorrectionReview()
+                notice = "Mask correction removed."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            if (maskCorrectionApply === request && ownsMaskCorrectionReview(review)) {
+                returnToMaskCorrections(review, "Not enough memory to verify the photo. The mask correction was kept.")
+            }
+        } catch (_: Exception) {
+            if (maskCorrectionApply === request && ownsMaskCorrectionReview(review)) {
+                returnToMaskCorrections(review, "Could not verify the original photo. The mask correction was kept.")
+            }
+        } finally {
+            if (maskCorrectionApply === request) maskCorrectionApply = null
+        }
+    }
+
     fun publishMaskStroke(draft: ProMaskStrokeDraft) {
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
             maskTarget != ProEditableMaskTarget.MASK) return
@@ -2257,7 +2370,7 @@ internal fun ProWorkspaceScreenContent(
     fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (composedSection != ProSection.MASK || section != composedSection ||
             composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
-            maskStroke != null ||
+            maskStroke != null || maskCorrectionReview != null ||
             layerEditDraft != null || layer == null || !layer.visible || layer.opacity == 0f) return false
         val mask = layer.paintedMask?.takeIf { it.enabled } ?: return false
         val owner = layerEditOwner(layer) ?: return false
@@ -2734,6 +2847,7 @@ internal fun ProWorkspaceScreenContent(
             channelEdit != null -> channelEdit = null
             insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
+            maskCorrectionReview != null -> closeMaskCorrectionReview()
             retextureEdit != null -> closeRetexture()
             liquifyStrokeReview != null -> closeLiquifyStrokeReview()
             liquifyAreaCapture != null -> {
@@ -5440,7 +5554,11 @@ internal fun ProWorkspaceScreenContent(
                     (if (authoredRepairKind != null) currentCloneDonor(active)?.position?.marker else retouchSource)
                         .takeUnless { showingFinishedOutput },
                     actions = ProCanvasActions(
-                        toggleControls = { if (polygonSelection == null && liquifyAreaCapture == null) chrome = !chrome },
+                        toggleControls = {
+                            if (polygonSelection == null && liquifyAreaCapture == null && maskCorrectionReview == null) {
+                                chrome = !chrome
+                            }
+                        },
                         hold = { point ->
                             if (section == ProSection.LAYERS) {
                                 ProHitMath.pick(document, point.x, point.y, canvasW, canvasH)
@@ -5703,7 +5821,8 @@ internal fun ProWorkspaceScreenContent(
                     },
                     polygonVertices = polygonSelection?.takeIf { !showingFinishedOutput && ownsPolygon(it) }
                         ?.draft?.vertices.orEmpty(),
-                    lockControlsVisible = polygonSelection != null || composingLiquifyAreaCapture != null,
+                    lockControlsVisible = polygonSelection != null || composingLiquifyAreaCapture != null ||
+                        composingMaskCorrectionReview != null,
                     liquifyArea = if (showLiquify && chrome && expanded && retextureEdit == null && liquifyStrokeReview == null) {
                         ProLiquifyAreaGuide(liquifyArea?.takeIf { it.first === currentLiquifyBinding(active) }?.second,
                             composingLiquifyAreaCapture?.first)
@@ -6732,6 +6851,17 @@ internal fun ProWorkspaceScreenContent(
                                 TextButton(enabled = available, onClick = {
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
+                            } else if (composingMaskCorrectionReview != null) {
+                                val review = composingMaskCorrectionReview
+                                ProMaskCorrectionsPanel(active.name, review.mask.coverage.strokes, review.index,
+                                    after = review.after, ready = review.draft?.let { layerEditFrame?.draft === it } == true,
+                                    verifying = maskCorrectionApply?.review === review, enabled = available,
+                                    issue = review.issue,
+                                    onReview = { index, stroke -> chooseMaskCorrection(review, index, stroke) },
+                                    onCompare = { compareMaskCorrection(review, it) },
+                                    onRemove = { confirmMaskCorrection(review) },
+                                    onReturnToList = { returnToMaskCorrections(review) },
+                                    onClose = { if (maskCorrectionReview === review) closeMaskCorrectionReview() })
                             } else if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
                                 val placementMask = active.paintedMask
                                 val placementOwner = if (placementMask == null) null else layerEditOwner(active)
@@ -6782,6 +6912,9 @@ internal fun ProWorkspaceScreenContent(
                                     } else null,
                                     onResetPlacement = if (placementOwner != null && placementMask != null && placementMask.attachment != null) {
                                         { changeMaskAttachment(placementOwner, placementMask, null) }
+                                    } else null,
+                                    onEditCorrections = if (placementMask?.coverage?.strokes?.isNotEmpty() == true) {
+                                        { openMaskCorrectionReview(active) }
                                     } else null
                                 )
                             } else ProAnalyticMaskPanel(
