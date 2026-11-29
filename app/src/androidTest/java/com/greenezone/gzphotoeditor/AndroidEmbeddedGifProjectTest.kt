@@ -8,7 +8,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Movie
 import android.net.Uri
+import android.os.Process
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -40,12 +42,14 @@ import com.greenezone.gzphotoeditor.ui.GifMakerScreen
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class AndroidEmbeddedGifProjectTest {
@@ -56,6 +60,13 @@ class AndroidEmbeddedGifProjectTest {
 
     @Suppress("DEPRECATION")
     @Test fun photoPackageOpensFromTheEmptyWorkspaceAndReexportsAfterRemovingItsExternalOriginals() {
+        val phase = InstrumentationRegistry.getArguments().getString("embeddedGifProcessPhase")
+        require(phase == null || phase == "seed" || phase == "reopen")
+        if (phase == "reopen") {
+            reopenAfterExternalStop()
+            return
+        }
+        var keepForReopen = false
         val owned = mutableListOf<Uri>()
         val name = "Packed GIF " + UUID.randomUUID().toString().take(8)
         val mounted = mutableStateOf(true)
@@ -139,26 +150,30 @@ class AndroidEmbeddedGifProjectTest {
             deliver(picker, 5, output)
             await("GIF exported · 4 frames · no watermark")
             val exported = bytes(output)
-            val timing = GifSourceMetadata.read(exported.inputStream(), output.toString())
-            assertEquals(listOf(310, 210, 110, 210), GifVideoMath.frameDelaysMs(timing))
-            val movie = requireNotNull(Movie.decodeStream(exported.inputStream()))
-            val frame = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
-            try {
-                assertEquals(480, movie.width())
-                assertEquals(480, movie.height())
-                for ((time, color) in listOf(150 to Color.RED, 410 to Color.BLUE, 560 to Color.RED, 720 to Color.BLUE)) {
-                    frame.eraseColor(Color.TRANSPARENT)
-                    movie.setTime(time)
-                    movie.draw(Canvas(frame), 0f, 0f)
-                    assertEquals("Decoded center at " + time, color, frame.getPixel(240, 240))
-                }
-            } finally { frame.recycle() }
+            verifyOutput(exported, output)
             assertArrayEquals(packed, bytes(archive))
+            if (phase == "seed") {
+                val receipt = processReceipt()
+                check(!receipt.exists())
+                val record = JSONObject().put("pid", Process.myPid()).put("name", name)
+                    .put("native", NativeWorkFiles.digest(GifStore.encode(adopted).toByteArray(Charsets.UTF_8)))
+                    .put("red", NativeWorkFiles.digest(redBytes)).put("blue", NativeWorkFiles.digest(blueBytes))
+                    .put("output", NativeWorkFiles.digest(exported))
+                FileOutputStream(receipt).use { sink ->
+                    sink.write(record.toString().toByteArray(Charsets.UTF_8))
+                    sink.fd.sync()
+                }
+                NativeWorkFiles.syncDirectory(context.filesDir)
+                keepForReopen = true
+                Log.i("GzGifPackageProcess", "seed pid=" + Process.myPid() + " saved=" + record.getString("native"))
+            }
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
-            GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
-            releaseManaged(managed)
+            if (!keepForReopen) {
+                GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
+                releaseManaged(managed)
+            }
             owned.forEach { resolver.delete(it, null, null) }
         }
     }
@@ -199,6 +214,80 @@ class AndroidEmbeddedGifProjectTest {
                 }
             }
         } finally { owned.forEach { resolver.delete(it, null, null) } }
+    }
+
+    private fun reopenAfterExternalStop() {
+        val receipt = processReceipt()
+        check(NativeWorkFiles.regular(receipt) && receipt.length() in 1..4096L)
+        val record = JSONObject(receipt.readText())
+        val name = record.getString("name")
+        check(name.matches(Regex("Packed GIF [0-9a-f]{8}")))
+        assertNotEquals(record.getInt("pid"), Process.myPid())
+        val owned = mutableListOf<Uri>()
+        val mounted = mutableStateOf(true)
+        val document = mutableStateOf(GifDocument())
+        val picker = Picker()
+        var managed = emptyList<Uri>()
+        try {
+            val output = media(owned, "cold.gif", "image/gif")
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                    MaterialTheme {
+                        if (document.value.frames.isNotEmpty() && document.value.video == null) {
+                            GifMakerScreen(document.value, { document.value = it }, {}, {})
+                        } else {
+                            VideoGifScreen(document.value, { document.value = it }, {}, {}, {})
+                        }
+                    }
+                }
+            }
+            option("Open project…")
+            await(name)
+            tap(name)
+            rule.waitUntil(25_000) { document.value.frames.size == 3 }
+            val reopened = rule.runOnIdle { document.value }
+            assertEquals(record.getString("native"),
+                NativeWorkFiles.digest(GifStore.encode(reopened).toByteArray(Charsets.UTF_8)))
+            managed = reopened.frames.map(Uri::parse).distinct()
+            assertEquals(2, managed.size)
+            assertEquals(record.getString("red"), NativeWorkFiles.digest(bytes(managed[0])))
+            assertEquals(record.getString("blue"), NativeWorkFiles.digest(bytes(managed[1])))
+            option("Export GIF…")
+            deliver(picker, 1, output)
+            await("GIF exported · 4 frames · no watermark")
+            val exported = bytes(output)
+            verifyOutput(exported, output)
+            assertEquals(record.getString("output"), NativeWorkFiles.digest(exported))
+            Log.i("GzGifPackageProcess", "reopen pid=" + Process.myPid() + " oldPid=" + record.getInt("pid") +
+                " saved=" + record.getString("native"))
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
+            releaseManaged(managed)
+            owned.forEach { resolver.delete(it, null, null) }
+            receipt.delete()
+        }
+    }
+
+    private fun processReceipt() = File(context.filesDir, "gif-embedded-process-fixture.json")
+
+    @Suppress("DEPRECATION")
+    private fun verifyOutput(exported: ByteArray, output: Uri) {
+        val timing = GifSourceMetadata.read(exported.inputStream(), output.toString())
+        assertEquals(listOf(310, 210, 110, 210), GifVideoMath.frameDelaysMs(timing))
+        val movie = requireNotNull(Movie.decodeStream(exported.inputStream()))
+        val frame = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        try {
+            assertEquals(480, movie.width())
+            assertEquals(480, movie.height())
+            for ((time, color) in listOf(150 to Color.RED, 410 to Color.BLUE, 560 to Color.RED, 720 to Color.BLUE)) {
+                frame.eraseColor(Color.TRANSPARENT)
+                movie.setTime(time)
+                movie.draw(Canvas(frame), 0f, 0f)
+                assertEquals("Decoded center at " + time, color, frame.getPixel(240, 240))
+            }
+        } finally { frame.recycle() }
     }
 
     private fun releaseManaged(uris: List<Uri>) {

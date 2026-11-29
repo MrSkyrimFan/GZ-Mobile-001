@@ -1016,7 +1016,7 @@ internal fun VideoGifScreenContent(
                     if (ownsFile()) {
                         linkedTransfer = null
                         adoptProjectFile(transfer.token, packaged = false) { commit ->
-                            adoptLinkedGifSources(context, next, commit)
+                            adoptLinkedGifSources(context, next) { commit(next) }
                         }
                     }
                 }, onFinish = { message ->
