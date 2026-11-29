@@ -7,6 +7,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,10 +24,14 @@ private enum class CaptionMove(val label: String, val tag: String, val step: Int
     BACKWARD("Send caption backward", "backward", -1)
 }
 
-private data class CaptionTarget(val document: EditDocument, val index: Int, val enabled: Boolean) {
+private class CaptionTarget(val document: EditDocument, val index: Int, val enabled: Boolean) {
+    override fun equals(other: Any?): Boolean =
+        other is CaptionTarget && document === other.document && index == other.index && enabled == other.enabled
+
+    override fun hashCode(): Int = (System.identityHashCode(document) * 31 + index) * 31 + enabled.hashCode()
+
     fun sameSelection(live: CaptionTarget): Boolean =
-        enabled && live.enabled && document === live.document && index == live.index &&
-            index in document.creative.text.indices
+        enabled && this == live && index in document.creative.text.indices
 
     fun canMove(move: CaptionMove): Boolean = index + move.step in document.creative.text.indices
 }
@@ -38,9 +43,13 @@ internal fun RegularCaptionOrderMenu(
     enabled: Boolean,
     onCommit: (EditDocument, Int) -> Unit
 ) {
-    val live by rememberUpdatedState(CaptionTarget(document, index, enabled))
+    val target = CaptionTarget(document, index, enabled)
+    val live by rememberUpdatedState(target)
     val commit by rememberUpdatedState(onCommit)
     var opened by remember { mutableStateOf<CaptionTarget?>(null) }
+    DisposableEffect(target) {
+        onDispose { if (opened == target) opened = null }
+    }
     Box {
         TextButton(
             onClick = { if (live.enabled && live.index in live.document.creative.text.indices) opened = live },

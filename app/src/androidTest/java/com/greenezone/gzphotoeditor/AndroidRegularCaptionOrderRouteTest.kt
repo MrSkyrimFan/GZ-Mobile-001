@@ -170,7 +170,7 @@ class AndroidRegularCaptionOrderRouteTest {
     }
 
     private fun selectText() {
-        compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text", substring = false))
+        compose.onNodeWithTag("photo-tools", useUnmergedTree = true).performScrollToNode(hasText("Text", substring = false))
         tap("Text")
     }
 
@@ -239,7 +239,7 @@ class AndroidRegularCaptionOrderRouteTest {
         tap("Photo 2")
         compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected", substring = false))
         tap("Edit selected")
-        compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun chooseCollageCommand(label: String) {
