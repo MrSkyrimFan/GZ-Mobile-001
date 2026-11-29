@@ -1,0 +1,55 @@
+name: Compare actual Canon 350D sensor pixels with independent dcraw
+on:
+  push:
+    branches: ["diag/p80-canon350d-existing-decoder"]
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Check exact original and compare all decoded sensor samples
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p canon-decoder-receipt
+          export GZ_CANON_RECEIPT="$PWD/canon-decoder-receipt"
+          git rev-parse HEAD > "$GZ_CANON_RECEIPT/wrapper.txt"
+          git rev-parse 'HEAD^' > "$GZ_CANON_RECEIPT/application-commit.txt"
+          grep -Fx 'aadb9547cda1554234cbbf5f15550b8f3d0f5b79' "$GZ_CANON_RECEIPT/application-commit.txt"
+          git rev-parse 'HEAD^:app/src/main/java/com/greenezone/gzphotoeditor/editor/DngLosslessJpeg.kt' > "$GZ_CANON_RECEIPT/source-decoder.txt"
+          grep -Fx '3ff5c8cbabccba43c1003ea25cf47b0235b65402' "$GZ_CANON_RECEIPT/source-decoder.txt"
+          GZ_CANON_REFERENCE="$(mktemp --suffix=.CR2)"
+          export GZ_CANON_REFERENCE
+          trap 'rm -f "$GZ_CANON_REFERENCE"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 95 --max-filesize 16000000 \
+            'https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%20350D%20-%20RAW%20%283%3A2%29.CR2' --output "$GZ_CANON_REFERENCE"
+          sha256sum "$GZ_CANON_REFERENCE" | tee "$GZ_CANON_RECEIPT/source-sha.txt"
+          grep -F '8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38' "$GZ_CANON_RECEIPT/source-sha.txt"
+          set +e
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*Canon350DDecoderReferenceProbe' --tests '*DngLosslessJpegTest'
+          gradle_status="$?"
+          set -e
+          find app/build/test-results/testDebugUnitTest -maxdepth 1 -name 'TEST-*.xml' -exec cp {} "$GZ_CANON_RECEIPT/" \;
+          exit "$gradle_status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canon350d-existing-decoder
+          path: canon-decoder-receipt/
+          if-no-files-found: error
