@@ -505,9 +505,13 @@ internal fun VideoGifScreenContent(
                     GifVerifiedVideo.snapshot(context, uri, source.isGif, fingerprint) { loading.ensureActive() }.use {
                         if (!relink) {
                             val inspected = VideoGifSource.inspect(context, it.uri)
+                            // Legacy projects have no owned display pair until framing is explicitly adopted.
+                            val displayMatches = !source.hasCorrectedGeometry ||
+                                (inspected.displayWidth == source.displayWidth &&
+                                    inspected.displayHeight == source.displayHeight)
                             check(inspected.isGif == source.isGif && inspected.width == source.width &&
                                 inspected.height == source.height && inspected.durationMs == source.durationMs &&
-                                inspected.sourceTimesMs == source.sourceTimesMs) {
+                                inspected.sourceTimesMs == source.sourceTimesMs && displayMatches) {
                                 "The source timing or geometry changed since this edit was opened."
                             }
                         }
