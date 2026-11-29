@@ -1090,9 +1090,11 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Read the [entire current handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) and its blueprint/audit/research, compare live main with its exact baseline and preserve newer authorized work. Align actual applicable project-local instructions without creating another master plan.
+The staged integration preserves all 749 Android method identities from corrected PR #81 and adds 25, for 774 expected ordinary methods before the pending Collage scope. Sorted identity SHA-256 is `860bd0c759618e47c908f420fc9ebaa403873fa8b25ed8ca050072186b5904bd`. The qualified main remains PR #80. The corrected intermediate run and both earlier red archives remain in [Current 749-method integration](#current-749-method-integration).
 
-First implement A: reuse Regular's inline Tools/strip/active-deck pattern in Pro, with inline Layers and explicit targets. Baseline source is `PhotoEditorScreen`/`EditorDock` versus `ProWorkspaceScreen`/`ProStudioMenus`/`ProGradePanel`; keep `EditorWorkspaceHeader` and qualified native controllers. Establish root/shared-file ownership, actual navigation baseline and complete UI/output/custody exits before edits. Full populated panels, real touch, landscape/busy states and accessibility require evidence beyond previous header fixtures.
+Complete the targeted Collage process-stop proof and resolve its actual outcome. Address the confirmed P10 ordered displacement gap in the current effect renderer with bounded sampling from the preceding stage across tile boundaries. Preserve the already-verified scoped work on the staging ref. Qualify the consolidated application candidate once these dependencies are resolved, then qualify its exact merge under the complete blueprint. The existing professional, GIF and handset requirements remain in force.
+
+The Batch A ledger below records the intake and original implementation, which already progressed through the previous integrated checkpoints.
 
 ### Batch A — inline Pro tools and Layers
 
