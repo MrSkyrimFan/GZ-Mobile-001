@@ -406,6 +406,13 @@ class AndroidProPaintedMaskGestureTest {
             val original = bytes(fixture.source)
             val initialMask = createMask(fixture)
             val initial = rule.runOnIdle { fixture.document.value to fixture.session.value }
+            fun awaitCommittedStroke(count: Int) {
+                // The document callback precedes the composed session/history callback.
+                rule.waitUntil(15_000) {
+                    mask(fixture).coverage.strokes.size == count &&
+                        fixture.session.value.history.undo.size == initial.second.history.undo.size + count
+                }
+            }
             setProgress("pro-mask-brush-radius", .06f)
             tapTag("pro-mask-brush-mode-conceal")
             tapTag("pro-mask-pen-pressure")
@@ -421,21 +428,21 @@ class AndroidProPaintedMaskGestureTest {
                 Triple(.66f, .50f, 192),
                 Triple(.84f, .50f, 192)
             ))
-            rule.waitUntil(15_000) { mask(fixture).coverage.strokes.size == 1 }
+            awaitCommittedStroke(1)
             val authored = requireNotNull(mask(fixture).coverage.strokes.single().pressureSamples)
             assertEquals(64, authored.first())
             assertEquals(192, authored.last())
             assertEquals(initial.first, fixture.session.value.history.undo.last().document)
             assertEquals(initial.second.history.undo.size + 1, fixture.session.value.history.undo.size)
             dab(.50f, .75f)
-            rule.waitUntil(15_000) { mask(fixture).coverage.strokes.size == 2 }
+            awaitCommittedStroke(2)
             assertNull(mask(fixture).coverage.strokes.last().pressureSamples)
             stylus(listOf(Triple(.50f, .25f, 255)))
-            rule.waitUntil(15_000) { mask(fixture).coverage.strokes.size == 3 }
+            awaitCommittedStroke(3)
             assertNull(mask(fixture).coverage.strokes.last().pressureSamples)
             val beforeHold = fixture.session.value.history
             stylus(listOf(Triple(.80f, .25f, 0), Triple(.80f, .25f, 192)))
-            rule.waitUntil(15_000) { mask(fixture).coverage.strokes.size == 4 }
+            awaitCommittedStroke(4)
             val raised = mask(fixture).coverage.strokes.last()
             assertEquals(1, raised.points.size)
             assertEquals(listOf(192), raised.pressureSamples)
