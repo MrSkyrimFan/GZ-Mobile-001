@@ -764,6 +764,13 @@ class AndroidProPaintedMaskGestureTest {
         assertEquals(authored.first, ProStore.decode(wire))
         assertNull(ProStore.decode(JSONObject(wire).put("version", legacyVersion).toString()))
         assertNull(ProStore.decode(JSONObject(ProStore.encode(beforeZero.first)).put("version", 60).toString()))
+        val oversize = JSONObject(wire)
+        // Keep the owner and encoded pressure samples exact. This one physical stroke
+        // exceeds its replay budget even though the rest of the document fits.
+        oversize.getJSONArray("layers").getJSONObject(0).getJSONObject("effectStack")
+            .getJSONArray("instances").getJSONObject(0).getJSONObject("filterMask")
+            .getJSONArray("strokes").getJSONObject(1).put("radius", .00002)
+        assertNull(ProStore.decode(oversize.toString()))
 
         fun history(description: String) {
             rule.onNodeWithContentDescription(description, substring = false)

@@ -14,7 +14,9 @@ data class ProPaintedEffectMask(
     init {
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
-        require(coverage.strokes.all { it.opacityPercent == 100 })
+        require(coverage.strokes.all {
+            it.opacityPercent == 100 && it.reservedPressureDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
+        })
     }
 
     internal val hasPressure: Boolean get() = coverage.strokes.any { it.pressureSamples != null }

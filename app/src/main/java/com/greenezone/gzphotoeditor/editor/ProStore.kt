@@ -1588,7 +1588,7 @@ object ProStore {
     private fun JSONObject.usesEffectWire(): Boolean {
         if (optInt("version", -1) in setOf(
                 EFFECT_STACK_VERSION, FILTER_MASK_VERSION, INSET_BEVEL_VERSION, CONDITIONAL_EFFECT_VERSION,
-                CHANNEL_EFFECT_RANGE_VERSION
+                CHANNEL_EFFECT_RANGE_VERSION, FILTER_STROKE_PRESSURE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }
@@ -1666,7 +1666,7 @@ object ProStore {
 
     private fun JSONObject.usesLocalToneWire(): Boolean {
         if (optInt("version", -1) in setOf(
-                LOCAL_TONE_VERSION, LOCAL_SHARPEN_VERSION, LOCAL_BLUR_VERSION, LOCAL_GRAIN_VERSION, FILTER_STROKE_PRESSURE_VERSION
+                LOCAL_TONE_VERSION, LOCAL_SHARPEN_VERSION, LOCAL_BLUR_VERSION, LOCAL_GRAIN_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLocalToneCodec.FIELD) == true }
