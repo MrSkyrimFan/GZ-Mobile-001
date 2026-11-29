@@ -139,7 +139,7 @@ internal class ProPsdImageResource(val id: Int, name: ByteArray, data: ByteArray
 
 internal data class ProPsdNote(val recordName: String, val detail: String, val layerId: Int? = null)
 
-/** The editor model uses bottom-to-top order. PSD records are written in the reverse order. */
+/** The editor and PSD file both store layers in bottom-to-top paint order. */
 internal class ProPsdDocument(
     val size: ProPixelSize,
     layers: List<ProPsdLayer>,

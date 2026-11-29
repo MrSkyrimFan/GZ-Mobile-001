@@ -72,6 +72,22 @@ class ProPsdCodecTest {
             DataInputStream(ByteArrayInputStream(section)).use { layers ->
                 assertEquals(section.size - 8, layers.readInt())
                 assertEquals(-2, layers.readShort().toInt())
+                assertEquals(-2, layers.readInt())
+                assertEquals(2, layers.readInt())
+                assertEquals(-1, layers.readInt())
+                assertEquals(4, layers.readInt())
+                assertEquals(3, layers.readUnsignedShort())
+                repeat(3) { index ->
+                    assertEquals(index, layers.readShort().toInt())
+                    assertEquals(4, layers.readInt())
+                }
+                assertEquals("8BIM", ascii(layers, 4))
+                assertEquals("smud", ascii(layers, 4))
+                assertEquals(255, layers.readUnsignedByte())
+                assertEquals(0, layers.readUnsignedByte())
+                assertEquals(8, layers.readUnsignedByte())
+                assertEquals(0, layers.readUnsignedByte())
+                layers.skipNBytes(layers.readInt().toLong())
                 assertEquals(3, layers.readInt())
                 assertEquals(-1, layers.readInt())
                 assertEquals(5, layers.readInt())
@@ -183,6 +199,12 @@ class ProPsdCodecTest {
         }
         val layers = data {
             writeShort(-2)
+            fixtureRecord(-2, 2, -1, 4, lowChannels, "smud", 255, 0, 8, data {
+                writeInt(0)
+                writeInt(0)
+                pascalLayer("Lower")
+                tag("lyid", data { writeInt(if (duplicateIds) topId else lowerId) })
+            })
             fixtureRecord(3, -1, 5, 2, topChannels, blend, 179, clipping, 11, data {
                 if (userMask) withSize(byteArrayOf(9)) else writeInt(0)
                 withSize(data { repeat(8) { writeInt(0x0000ffff) } })
@@ -193,21 +215,15 @@ class ProPsdCodecTest {
                     write(name.toByteArray(Charsets.UTF_16BE))
                 })
                 tag("lyid", data { writeInt(topId) })
-                tag("lspf", data { writeInt(7) })
+                tag("lspf", data { writeInt(Int.MIN_VALUE) })
                 tag("GZid", uuid.toByteArray(Charsets.US_ASCII))
                 tag("lclr", ByteArray(8))
                 unsupportedTag?.let { tag(it, data { writeInt(1) }) }
             })
-            fixtureRecord(-2, 2, -1, 4, lowChannels, "smud", 255, 0, 8, data {
-                writeInt(0)
-                writeInt(0)
-                pascalLayer("Lower")
-                tag("lyid", data { writeInt(if (duplicateIds) topId else lowerId) })
-            })
-            (topChannels + lowChannels).forEach { (_, bytes) -> write(bytes) }
+            (lowChannels + topChannels).forEach { (_, bytes) -> write(bytes) }
         }
         withSize(data {
-            val padded = if (layers.size % 2 == 0) layers else layers + 0.toByte()
+            val padded = layers + ByteArray((4 - layers.size % 4) % 4)
             withSize(padded)
             writeInt(0)
         })
