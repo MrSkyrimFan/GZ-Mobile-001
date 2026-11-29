@@ -23,8 +23,9 @@ internal object RegularPortablePhotoFile {
     private val magic = "GZREGULAR-PHOTO-1\n".toByteArray(Charsets.US_ASCII)
     private val artworkMagic = "GZREGULAR-PHOTO-2\n".toByteArray(Charsets.US_ASCII)
     private val linkedMagic = "GZREGULAR-PHOTO-3\n".toByteArray(Charsets.US_ASCII)
+    private val linkedManagedMagic = "GZREGULAR-PHOTO-7\n".toByteArray(Charsets.US_ASCII)
     private enum class ManagedPhoto(
-        version: Int, val format: RegularPrecisionFormat, val wireName: String, val label: String,
+        val version: Int, val format: RegularPrecisionFormat, val wireName: String, val label: String,
         val maxOriginals: Int, val maxOriginalBytes: Long
     ) {
         HDR(4, RegularPrecisionFormat.HDR_FLOAT, "hdr", "HDR bracket",
@@ -67,6 +68,17 @@ internal object RegularPortablePhotoFile {
         val original: Fingerprint,
         val artwork: Map<String, Long>
     )
+
+    data class LinkedManagedOriginals(
+        val recipeSha: String, val format: RegularPrecisionFormat, val master: Fingerprint, val originals: List<Fingerprint>
+    )
+
+    private data class ManagedRelink(val media: List<Uri>, val expected: LinkedManagedOriginals)
+
+    class LinkedManagedOriginalsRequired(val link: LinkedManagedOriginals) :
+        IOException("Choose every exact original used by this photo package.")
+
+    class LinkedManagedOriginalsMismatch : IOException("The selected files do not match every exact original in this package.")
 
     class LinkedOriginalRequired(val link: LinkedOriginal) : IOException("Choose this photo package's exact original.")
     class LinkedOriginalMismatch : IOException("That file does not match this photo package's original.")
@@ -169,8 +181,7 @@ internal object RegularPortablePhotoFile {
         require(source.scheme == "content")
         val managed = ManagedPhoto.entries.firstOrNull { it.format == recipe.precisionFormat }
         if (managed != null) {
-            if (!withOriginal) throw IOException("Choose a photo package with originals to keep the ${managed.label}.")
-            return createManaged(context, source, recipe, expectedOriginal, managed, checkActive)
+            return createManaged(context, source, recipe, expectedOriginal, managed, withOriginal, checkActive)
         }
         recipe.precisionProof(expectedOriginal.sha, expectedOriginal.bytes)
         val cache = context.cacheDir
@@ -249,27 +260,49 @@ internal object RegularPortablePhotoFile {
     }
 
     fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Imported =
-        read(context, stream, null, null, checkActive)
+        read(context, stream, null, null, null, checkActive)
 
     fun openLinked(
         context: Context, packageUri: Uri, originalUri: Uri, expectedLink: LinkedOriginal, checkActive: () -> Unit
     ): Imported {
         require(packageUri.scheme == "content" && originalUri.scheme == "content")
         return requireNotNull(context.contentResolver.openInputStream(packageUri)).use { stream ->
-            read(context, stream, originalUri, expectedLink, checkActive)
+            read(context, stream, originalUri, expectedLink, null, checkActive)
+        }
+    }
+
+    fun openLinkedManaged(
+        context: Context, packageUri: Uri, originals: List<Uri>, expected: LinkedManagedOriginals,
+        checkActive: () -> Unit
+    ): Imported {
+        require(packageUri.scheme == "content")
+        if (originals.size != expected.originals.size || originals.distinct().size != originals.size ||
+            originals.any { it.scheme != "content" }) throw LinkedManagedOriginalsMismatch()
+        return requireNotNull(context.contentResolver.openInputStream(packageUri)).use { stream ->
+            read(context, stream, null, null, ManagedRelink(originals, expected), checkActive)
         }
     }
 
     private fun read(
-        context: Context, stream: InputStream, linkedUri: Uri?, expectedLink: LinkedOriginal?, checkActive: () -> Unit
+        context: Context, stream: InputStream, linkedUri: Uri?, expectedLink: LinkedOriginal?,
+        managedRelink: ManagedRelink?, checkActive: () -> Unit
     ): Imported {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
         val header = input.readBytesExactly(magic.size)
-        val managed = ManagedPhoto.entries.firstOrNull { header.contentEquals(it.magic) }
+        val linkedManaged = header.contentEquals(linkedManagedMagic)
+        if ((managedRelink != null && !linkedManaged) || (expectedLink != null && linkedManaged)) {
+            throw LinkedPackageChanged()
+        }
+        val managed = if (linkedManaged) {
+            val version = input.readUnsignedByte()
+            ManagedPhoto.entries.firstOrNull { it.version == version } ?: throw NativeWorkUnavailable()
+        } else {
+            ManagedPhoto.entries.firstOrNull { header.contentEquals(it.magic) }
+        }
         if (managed != null) {
             if (expectedLink != null) throw LinkedPackageChanged()
-            return readManaged(context, input, managed, checkActive)
+            return readManaged(context, input, managed, linkedManaged, managedRelink, checkActive)
         }
         val linked = header.contentEquals(linkedMagic)
         val containsArtwork = header.contentEquals(artworkMagic)
@@ -393,7 +426,7 @@ internal object RegularPortablePhotoFile {
 
     private fun createManaged(
         context: Context, source: Uri, recipe: RegularPortablePhotoRecipe, expected: Fingerprint,
-        managed: ManagedPhoto, checkActive: () -> Unit
+        managed: ManagedPhoto, withOriginal: Boolean, checkActive: () -> Unit
     ): Export {
         requireManagedRecipe(recipe, managed)
         recipe.validateBundledArtwork(context, checkActive)
@@ -405,8 +438,9 @@ internal object RegularPortablePhotoFile {
         val recipeBytes = recipe.encode(checkActive)
         val mediaBytes = expected.bytes + bracket.sumOf { it.identity.byteLength }
         val cache = context.cacheDir
+        val archiveSpace = if (withOriginal) mediaBytes else expected.bytes
         if (mediaBytes > MAX_TOTAL_MEDIA_BYTES || cache.usableSpace - STORAGE_RESERVE <
-            mediaBytes + expected.bytes + recipeBytes.size + 32_768L) throw NativeWorkLimit()
+            archiveSpace + expected.bytes + recipeBytes.size + 32_768L) throw NativeWorkLimit()
 
         val portable = File.createTempFile("regular-master-location-", ".part", cache)
         var archive: File? = null
@@ -417,7 +451,8 @@ internal object RegularPortablePhotoFile {
             val hash = MessageDigest.getInstance("SHA-256")
             FileOutputStream(path).use { raw ->
                 val out = DataOutputStream(DigestOutputStream(raw, hash).buffered(65_536))
-                out.write(managed.magic)
+                out.write(if (withOriginal) managed.magic else linkedManagedMagic)
+                if (!withOriginal) out.writeByte(managed.version)
                 out.writeInt(recipeBytes.size)
                 out.write(NativeWorkFiles.digest(recipeBytes).toByteArray(Charsets.US_ASCII))
                 out.write(recipeBytes)
@@ -436,8 +471,14 @@ internal object RegularPortablePhotoFile {
                 for (input in bracket) {
                     val uri = Uri.parse(input.uri)
                     requireNotNull(context.contentResolver.openInputStream(uri)).use { original ->
-                        if (copyExact(original, out, input.identity.byteLength, checkActive) != input.identity.sha256 ||
-                            original.read() != -1) throw IOException("An original in this ${managed.label} changed. Open the exact inputs again.")
+                        val bytes = input.identity.byteLength
+                        val sha = input.identity.sha256
+                        val matches = if (withOriginal) {
+                            copyExact(original, out, bytes, checkActive) == sha && original.read() == -1
+                        } else {
+                            capture(original, null, bytes, checkActive) == Fingerprint(sha, bytes)
+                        }
+                        if (!matches) throw IOException("An original in this ${managed.label} changed. Open the exact inputs again.")
                     }
                 }
                 checkActive()
@@ -454,9 +495,10 @@ internal object RegularPortablePhotoFile {
     }
 
     private fun readManaged(
-        context: Context, input: DataInputStream, managed: ManagedPhoto, checkActive: () -> Unit
+        context: Context, input: DataInputStream, managed: ManagedPhoto, linked: Boolean,
+        relink: ManagedRelink?, checkActive: () -> Unit
     ): Imported {
-        val recipe = readRecipe(input, checkActive).first
+        val (recipe, recipeSha) = readRecipe(input, checkActive)
         requireManagedRecipe(recipe, managed)
         recipe.validateBundledArtwork(context, checkActive)
         val bodyBytes = input.readLong()
@@ -471,6 +513,11 @@ internal object RegularPortablePhotoFile {
         if (originals.map(Fingerprint::sha).distinct().size != originals.size ||
             originalsBytes > managed.maxOriginalBytes ||
             originalsBytes + portableProof.bytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
+        if (linked) {
+            val expected = LinkedManagedOriginals(recipeSha, managed.format, portableProof, originals)
+            if (relink == null) throw LinkedManagedOriginalsRequired(expected)
+            if (relink.expected != expected) throw LinkedPackageChanged()
+        }
 
         val app = context.applicationContext
         val root = File(app.filesDir, FOLDER)
@@ -486,10 +533,11 @@ internal object RegularPortablePhotoFile {
                 refs.map { it.uri } != originals.indices.map { portableInput(managed, it) }) throw NativeWorkUnavailable()
             val target = File(root, UUID.randomUUID().toString())
             val nativeAuthority = app.packageName + ".nativework"
+            if (relink != null) retainLinkedOriginals(app, staging, relink.media, originals, managed, checkActive)
             val locations = originals.mapIndexed { index, original ->
                 val name = original.sha + managed.originalSuffix
                 val file = File(staging, name)
-                writeIncoming(input, file, original, checkActive)
+                if (!linked) writeIncoming(input, file, original, checkActive)
                 val source = file.inputStream().use { candidate ->
                     when (managed) {
                         ManagedPhoto.HDR -> RegularHdrDevelop.openBracket(candidate, original.bytes, checkActive)
@@ -533,6 +581,31 @@ internal object RegularPortablePhotoFile {
                 final?.let(::remove)
             }
         }
+    }
+
+    private fun retainLinkedOriginals(
+        context: Context, staging: File, selected: List<Uri>, originals: List<Fingerprint>, managed: ManagedPhoto,
+        checkActive: () -> Unit
+    ) {
+        val remaining = originals.toMutableSet()
+        val scratch = File(staging, "source-relink.part")
+        for (uri in selected) {
+            checkActive()
+            val maximum = remaining.maxOf(Fingerprint::bytes)
+            val exact = requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                FileOutputStream(scratch).use { raw ->
+                    val buffered = raw.buffered(65_536)
+                    val proof = capture(input, buffered, maximum, checkActive)
+                    buffered.flush()
+                    raw.fd.sync()
+                    proof
+                }
+            }
+            if (!remaining.remove(exact)) throw LinkedManagedOriginalsMismatch()
+            Files.move(scratch.toPath(), File(staging, exact.sha + managed.originalSuffix).toPath(),
+                StandardCopyOption.ATOMIC_MOVE)
+        }
+        if (remaining.isNotEmpty()) throw LinkedManagedOriginalsMismatch()
     }
 
     private fun writeIncoming(input: InputStream, target: File, expected: Fingerprint, checkActive: () -> Unit) {
@@ -678,6 +751,7 @@ internal object RegularPortablePhotoFile {
         File(folder, NAME).delete()
         File(folder, PROOF).delete()
         File(folder, MANAGED_FORMAT).delete()
+        File(folder, "source-relink.part").delete()
         File(folder, READY_ARTWORK).delete()
         File(folder, ACCEPTED_ARTWORK).delete()
         ManagedPhoto.entries.forEach { File(folder, it.stageName).delete() }

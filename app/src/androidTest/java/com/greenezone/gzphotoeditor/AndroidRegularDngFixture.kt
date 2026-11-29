@@ -439,6 +439,12 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.PACKAGE_ORIGINAL) }
     }
 
+    fun choosePackageOriginals(uris: List<Uri>) {
+        tap("Choose originals…")
+        compose.waitUntil(15_000) { pickers.packageOriginalsReady }
+        compose.runOnIdle { pickers.deliverPackageOriginals(uris) }
+    }
+
     fun sendPhotoPackage(destination: Uri, retry: Boolean = false, withOriginal: Boolean = true) {
         if (retry) tap("Choose another destination") else requestPhotoPackage(withOriginal)
         compose.waitUntil(25_000) { pickers.packageDestinationReady }
@@ -579,6 +585,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     @Volatile private var input: PendingInput? = null
     @Volatile private var destinationCode: Int? = null
     @Volatile private var bracketCode: Int? = null
+    @Volatile private var packageOriginalsCode: Int? = null
     @Volatile private var packageDestinationCode: Int? = null
     val packageDestinationReady get() = packageDestinationCode != null
     val bracketReady get() = bracketCode != null
@@ -625,9 +632,15 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     this@RegularDngPickers.input = PendingInput(requestCode, kind)
                 }
                 is ActivityResultContracts.OpenMultipleDocuments -> {
-                    check(bracketCode == null)
-                    assertEquals(listOf("image/png"), (input as Array<*>).toList())
-                    bracketCode = requestCode
+                    val types = (input as Array<*>).toList()
+                    if (types == listOf("image/*", "application/octet-stream")) {
+                        check(packageOriginalsCode == null)
+                        packageOriginalsCode = requestCode
+                    } else {
+                        check(bracketCode == null)
+                        assertEquals(listOf("image/png"), types)
+                        bracketCode = requestCode
+                    }
                 }
                 is ActivityResultContracts.CreateDocument -> {
                     assertEquals("GZEditorPro_Photo.gzphotopack", input)
@@ -671,6 +684,23 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         val result = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
         val data = uri?.let { Intent().setData(it).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         activityResultRegistry.dispatchResult(launch.code, result, data)
+    }
+
+    val packageOriginalsReady get() = packageOriginalsCode != null
+
+    fun deliverPackageOriginals(photos: List<Uri>) {
+        val code = requireNotNull(packageOriginalsCode)
+        packageOriginalsCode = null
+        if (photos.isEmpty()) {
+            activityResultRegistry.dispatchResult(code, Activity.RESULT_CANCELED, null)
+            return
+        }
+        val clip = ClipData.newRawUri("Original photos", photos.first())
+        photos.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().apply {
+            clipData = clip
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
     }
 
     fun deliverBracket(photos: List<Uri>) {
