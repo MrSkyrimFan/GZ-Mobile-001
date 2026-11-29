@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -273,6 +274,7 @@ object VideoGifSource {
             val h = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt()
             require(w > 0 && h > 0) { "This file has no readable video track" }
             val clip = withVideoTrack(context, uri) { extractor, format ->
+                requireHdrDecode(format, reader, w, h)
                 val duration = durationMs(format) ?: containerDuration
                 require(duration > 0) { "This video has no readable duration" }
                 val rotation = format.integer(MediaFormat.KEY_ROTATION)
@@ -290,6 +292,39 @@ object VideoGifSource {
             require(GifVideoMath.valid(clip)) { "Video dimensions or duration are unsupported" }
             return clip
         } finally { reader.release() }
+    }
+
+    private fun requireHdrDecode(format: MediaFormat, reader: MediaMetadataRetriever, width: Int, height: Int) {
+        val transfer = format.integer(MediaFormat.KEY_COLOR_TRANSFER)
+        if (transfer != MediaFormat.COLOR_TRANSFER_ST2084 && transfer != MediaFormat.COLOR_TRANSFER_HLG) return
+
+        // The GIF renderer consumes device-decoded SDR bitmaps. The presence of a video
+        // track or advertised HEVC support does not make a Main 10 frame readable.
+        val decoder = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).findDecoderForFormat(format)
+        }.getOrNull()
+        val edge = 256.0 / maxOf(width, height)
+        val scale = minOf(1.0, edge)
+        val targetWidth = (width * scale).roundToInt().coerceAtLeast(1)
+        val targetHeight = (height * scale).roundToInt().coerceAtLeast(1)
+        val sample = runCatching {
+            val option = MediaMetadataRetriever.OPTION_CLOSEST
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val params = MediaMetadataRetriever.BitmapParams().apply {
+                    preferredConfig = Bitmap.Config.ARGB_8888
+                }
+                reader.getScaledFrameAtTime(0L, option, targetWidth, targetHeight, params)
+            } else reader.getScaledFrameAtTime(0L, option, targetWidth, targetHeight)
+        }.getOrNull()
+        if (sample == null) {
+            Log.w("GzGifHdrAdmission", "Unreadable HDR preview transfer=$transfer decoder=$decoder")
+            throw IOException("This device could not decode the HDR video for GIF. Your current work stays open.")
+        }
+        try {
+            if (sample.config != Bitmap.Config.ARGB_8888 || sample.colorSpace?.isSrgb != true) {
+                throw IOException("This device could not supply SDR frames from the HDR video for GIF.")
+            }
+        } finally { sample.recycle() }
     }
 
     private fun MediaFormat.integer(key: String): Int? =
