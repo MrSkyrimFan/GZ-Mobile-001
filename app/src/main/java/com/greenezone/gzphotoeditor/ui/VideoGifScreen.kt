@@ -465,226 +465,229 @@ internal fun VideoGifScreenContent(
         .windowInsetsPadding(WindowInsets.safeDrawing)) {
         val compactHeight = maxHeight < 420.dp
         val deckHeight = maxHeight * if (compactHeight) .42f else .38f
-        VideoGifWorkspaceLayout(content = {
-            if (chromeVisible || clip == null) EditorWorkspaceHeader(
-                workspace = WorkspaceMode.GIF,
-                commands = listOfNotNull(
-                        WorkspaceCommand(WorkspaceCommandId.NEW, "New photo sequence", enabled) {
-                            requestCommand(::choosePhotoSequence)
+        // Export owns the decoder and screen until it finishes or stops. A compact
+        // progress view avoids relaying out the disabled editor and its closing menu.
+        if (!exporting) {
+            VideoGifWorkspaceLayout(content = {
+                if (chromeVisible || clip == null) EditorWorkspaceHeader(
+                    workspace = WorkspaceMode.GIF,
+                    commands = listOfNotNull(
+                            WorkspaceCommand(WorkspaceCommandId.NEW, "New photo sequence", enabled) {
+                                requestCommand(::choosePhotoSequence)
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open video…", enabled) { requestCommand(::chooseVideo) },
+                            WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
+                            if (enabled) null else "Finish the current operation first") { openProjects() },
+                        if (savedName != null && clip != null && !clip.isGif && !clip.hasCorrectedGeometry &&
+                            clip.sourceTimesMs.isNotEmpty()) {
+                            WorkspaceCommand(WorkspaceCommandId.REVIEW_FRAMING, "Compare display framing…", enabled,
+                                onInvoke = ::compareDisplayFraming)
+                        } else null,
+                        WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project", enabled && GifMath.valid(document),
+                            if (!GifMath.valid(document)) "Open a supported source before saving" else null) { beginSave() },
+                        WorkspaceCommand(WorkspaceCommandId.SAVE_AS, "Save project as…", enabled && GifMath.valid(document),
+                            if (!GifMath.valid(document)) "Open a supported source before saving" else null) { beginSave(true) },
+                        WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export GIF…",
+                            enabled && (GifMath.valid(document) || gifExport.request != null),
+                            if (!GifMath.valid(document) && gifExport.request == null)
+                                "Open a supported source before exporting." else null) { startExport() },
+                        lastExport?.let { uri ->
+                            WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
+                                pauseAt(position)
+                                outputPreview = uri
+                            }
                         },
-                        WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Open video…", enabled) { requestCommand(::chooseVideo) },
-                        WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
-                    WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
-                        if (enabled) null else "Finish the current operation first") { openProjects() },
-                    if (savedName != null && clip != null && !clip.isGif && !clip.hasCorrectedGeometry &&
-                        clip.sourceTimesMs.isNotEmpty()) {
-                        WorkspaceCommand(WorkspaceCommandId.REVIEW_FRAMING, "Compare display framing…", enabled,
-                            onInvoke = ::compareDisplayFraming)
-                    } else null,
-                    WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project", enabled && GifMath.valid(document),
-                        if (!GifMath.valid(document)) "Open a supported source before saving" else null) { beginSave() },
-                    WorkspaceCommand(WorkspaceCommandId.SAVE_AS, "Save project as…", enabled && GifMath.valid(document),
-                        if (!GifMath.valid(document)) "Open a supported source before saving" else null) { beginSave(true) },
-                    WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export GIF…",
-                        enabled && (GifMath.valid(document) || gifExport.request != null),
-                        if (!GifMath.valid(document) && gifExport.request == null)
-                            "Open a supported source before exporting." else null) { startExport() },
-                    lastExport?.let { uri ->
-                        WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
-                            pauseAt(position)
-                            outputPreview = uri
-                        }
-                    },
-                    WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", enabled && clip != null,
-                        if (clip == null) "Open a source to reset edits." else null, ::resetAllEdits),
-                    WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", deleteUnavailable == null,
-                        deleteUnavailable, ::deleteWork),
-                    WorkspaceCommand(WorkspaceCommandId.HELP, "Help") { pauseAt(position); showHelp = true }
-                ),
-                allowWhileBusy = if (deleteUnavailable == null) setOf(WorkspaceCommandId.DELETE) else emptySet(),
-                canUndo = enabled && history.undo.isNotEmpty(), canRedo = enabled && history.redo.isNotEmpty(),
-                onUndo = { restore(history.undo(snapshot())) }, onRedo = { restore(history.redo(snapshot())) },
-                onChooseWorkspace = ::requestSwitch, menuExpanded = showMenu,
-                onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack)
+                        WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", enabled && clip != null,
+                            if (clip == null) "Open a source to reset edits." else null, ::resetAllEdits),
+                        WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", deleteUnavailable == null,
+                            deleteUnavailable, ::deleteWork),
+                        WorkspaceCommand(WorkspaceCommandId.HELP, "Help") { pauseAt(position); showHelp = true }
+                    ),
+                    allowWhileBusy = if (deleteUnavailable == null) setOf(WorkspaceCommandId.DELETE) else emptySet(),
+                    canUndo = enabled && history.undo.isNotEmpty(), canRedo = enabled && history.redo.isNotEmpty(),
+                    onUndo = { restore(history.undo(snapshot())) }, onRedo = { restore(history.redo(snapshot())) },
+                    onChooseWorkspace = ::requestSwitch, menuExpanded = showMenu,
+                    onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack)
 
-            if (notice.isNotBlank()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(notice, color = EditorWhite, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    // The success text is published before finally clears exporting.
-                    // Do not expose a clickable link until openSource() can accept it.
-                    if (enabled && lastExport != null && notice == "GIF saved") TextButton(onClick = {
-                        lastExport?.let { uri -> requestCommand { openSource(uri) } }
-                    }) { Text("Edit saved GIF", color = EditorMint) }
-                    TextButton(onClick = { notice = "" }) { Text("Dismiss", color = EditorMuted) }
+                if (notice.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(notice, color = EditorWhite, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        // The success text is published before finally clears exporting.
+                        // Do not expose a clickable link until openSource() can accept it.
+                        if (enabled && lastExport != null && notice == "GIF saved") TextButton(onClick = {
+                            lastExport?.let { uri -> requestCommand { openSource(uri) } }
+                        }) { Text("Edit saved GIF", color = EditorMint) }
+                        TextButton(onClick = { notice = "" }) { Text("Dismiss", color = EditorMuted) }
+                    }
                 }
-            }
-            if (clip == null) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Select one video to turn into a GIF", color = EditorWhite,
-                        fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text("Use Options to open a video, GIF or saved project.", color = EditorMuted)
-                    Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
-                }
-            } else {
-                if (busy || exporting || deletion.working) {
-                    // Suspend decoding, frame caches and thumbnail bitmaps while
-                    // replacing the source or encoding output, particularly on
-                    // low-memory Android 10 devices.
-                    Box(Modifier.weight(1f).fillMaxWidth())
+                if (clip == null) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Select one video to turn into a GIF", color = EditorWhite,
+                            fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Text("Use Options to open a video, GIF or saved project.", color = EditorMuted)
+                        Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
+                    }
                 } else {
-                    GifFramePreview(document, diagnosticOperation, playing, seek,
-                        editedCodecFailed = editedCodecFailed, readerOwner = videoReaderOwner,
-                        inspectedCaptionTick = inspectedCaptionTick,
-                        onFrame = { position = it },
-                        onEnd = { pauseAt(it) },
-                        onError = { playing = false; notice = "Preview unavailable. $it" },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                            .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
-                            .semantics {
-                                customActions = listOf(CustomAccessibilityAction("Show editing controls") {
-                                    chromeVisible = true; true
+                    if (busy || deletion.working) {
+                        // Suspend decoding, frame caches and thumbnail bitmaps while
+                        // replacing the source, particularly on low-memory Android 10 devices.
+                        Box(Modifier.weight(1f).fillMaxWidth())
+                    } else {
+                        GifFramePreview(document, diagnosticOperation, playing, seek,
+                            editedCodecFailed = editedCodecFailed, readerOwner = videoReaderOwner,
+                            inspectedCaptionTick = inspectedCaptionTick,
+                            onFrame = { position = it },
+                            onEnd = { pauseAt(it) },
+                            onError = { playing = false; notice = "Preview unavailable. $it" },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                                .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
+                                .semantics {
+                                    customActions = listOf(CustomAccessibilityAction("Show editing controls") {
+                                        chromeVisible = true; true
+                                    })
                                 })
-                            })
-                }
-                if (chromeVisible) {
-                    val controls = Modifier.fillMaxWidth().background(EditorSurface)
-                    val controlsViewport = if (compactHeight) {
-                        controls.heightIn(max = deckHeight).verticalScroll(rememberScrollState())
-                    } else controls
-                    Column(controlsViewport, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = enabled && count > 1, onClick = {
-                                if (playing) pauseAt(position) else {
-                                    seek = if (activeFrame == count - 1) 0 else activeFrame
-                                    playing = true
-                                }
-                            }) { Text(if (playing) "Pause" else "Play", color = EditorMint) }
-                            FilterChip(selected = clip.reverse, enabled = enabled && count > 1,
-                                onClick = {
-                                    val resume = playing
-                                    val index = if (resume && activeFrame > 0) count - 1 - activeFrame else 0
-                                    commit(document.copy(video = clip.copy(reverse = !clip.reverse)), index)
-                                    playing = resume
-                                },
-                                label = { Text("Reverse") })
-                        }
-                        if (!collapsed) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                    }
+                    if (chromeVisible) {
+                        val controls = Modifier.fillMaxWidth().background(EditorSurface)
+                        val controlsViewport = if (compactHeight) {
+                            controls.heightIn(max = deckHeight).verticalScroll(rememberScrollState())
+                        } else controls
+                        Column(controlsViewport, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
-                                val (w, h) = GifMath.dimensions(document)
-                                Text("${w} × ${h}  ·  ${timeLabel(time.getOrElse(activeFrame) { 0L })}",
-                                    fontSize = 12.sp, color = EditorMuted, modifier = Modifier.weight(1f))
+                                TextButton(enabled = enabled && count > 1, onClick = {
+                                    if (playing) pauseAt(position) else {
+                                        seek = if (activeFrame == count - 1) 0 else activeFrame
+                                        playing = true
+                                    }
+                                }) { Text(if (playing) "Pause" else "Play", color = EditorMint) }
+                                FilterChip(selected = clip.reverse, enabled = enabled && count > 1,
+                                    onClick = {
+                                        val resume = playing
+                                        val index = if (resume && activeFrame > 0) count - 1 - activeFrame else 0
+                                        commit(document.copy(video = clip.copy(reverse = !clip.reverse)), index)
+                                        playing = resume
+                                    },
+                                    label = { Text("Reverse") })
+                            }
+                            if (!collapsed) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    val (w, h) = GifMath.dimensions(document)
+                                    Text("${w} × ${h}  ·  ${timeLabel(time.getOrElse(activeFrame) { 0L })}",
+                                        fontSize = 12.sp, color = EditorMuted, modifier = Modifier.weight(1f))
 
-                            }
-                            GifOptions {
-                                VideoGifTab.entries.forEach { item ->
-                                    DockChip(item.title, tab == item, enabled) { tab = item }
                                 }
-                            }
-                            val panel = Modifier.fillMaxWidth()
-                            val panelViewport = if (compactHeight) panel
-                                else panel.heightIn(max = deckHeight).verticalScroll(rememberScrollState())
-                            Column(panelViewport.padding(vertical = 5.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                when (tab) {
-                                    VideoGifTab.TIMELINE -> GifTimeline(clip, activeFrame, count, enabled,
-                                        onSeek = ::pauseAt, onTrim = { next, end ->
-                                            val index = if (end != next.reverse) GifVideoMath.frameCount(next) - 1 else 0
-                                            slide(document.copy(video = next), index)
-                                        }, onFinish = ::finishSlide)
-                                    VideoGifTab.PLAYBACK -> {
-                                        GifOptions {
-                                            GifVideoMath.FRAME_RATES.forEach { fps ->
-                                                DockChip(
-                                                    if (fps == 0) "Source timing" else "$fps FPS",
-                                                    clip.fps == fps,
-                                                    enabled && GifVideoMath.fitsFrameBudget(clip, fps)
-                                                ) {
-                                                    commit(document.copy(video = clip.copy(fps = fps)), 0)
-                                                }
-                                            }
-                                        }
-                                        GifOptions {
-                                            GifVideoMath.SPEEDS.forEach { speed ->
-                                                DockChip("${speed}%", clip.speedPercent == speed, enabled) {
-                                                    commit(document.copy(video = clip.copy(speedPercent = speed)))
-                                                }
-                                            }
-                                        }
-                                        GifOptions {
-                                            val ping = clip.copy(pingPong = !clip.pingPong)
-                                            DockChip("Ping-pong", clip.pingPong,
-                                                enabled && GifVideoMath.fitsFrameBudget(ping)) {
-                                                if (custody.current === document) commit(document.copy(video = ping), 0)
-                                            }
-                                            DockChip("Play once", document.loopCount == -1, enabled) {
-                                                commit(document.copy(forever = false, repeatCount = null))
-                                            }
-                                            DockChip("Loop forever", document.loopCount == 0, enabled) {
-                                                commit(document.copy(forever = true, repeatCount = null))
-                                            }
-                                            if (clip.loopCount > 0) DockChip("Repeat ${clip.loopCount}×",
-                                                document.loopCount == clip.loopCount, enabled) {
-                                                commit(document.copy(forever = false, repeatCount = clip.loopCount))
-                                            }
-                                        }
+                                GifOptions {
+                                    VideoGifTab.entries.forEach { item ->
+                                        DockChip(item.title, tab == item, enabled) { tab = item }
                                     }
-                                    VideoGifTab.ADJUST -> GradeAdjustmentDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
-                                    VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
-                                    VideoGifTab.CAPTION -> {
-                                        GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
-                                        val schedule = remember(document) { document.captionSchedule() }
-                                        val duration = schedule?.duration ?: remember(clip) {
-                                            GifVideoMath.frameDelaysMs(clip).sumOf {
-                                                com.greenezone.gzphotoeditor.editor.GifCaptionSchedule.toTicks(it).toLong()
-                                            }
-                                        }
-                                        GifTimedCaptionDeck(document.timedCaptions, duration, enabled,
-                                            onCommit = { next ->
-                                                if (custody.current === document) {
-                                                    finishSlide()
-                                                    if (custody.current === document) commit(document.copy(timedCaptions = next))
+                                }
+                                val panel = Modifier.fillMaxWidth()
+                                val panelViewport = if (compactHeight) panel
+                                    else panel.heightIn(max = deckHeight).verticalScroll(rememberScrollState())
+                                Column(panelViewport.padding(vertical = 5.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    when (tab) {
+                                        VideoGifTab.TIMELINE -> GifTimeline(clip, activeFrame, count, enabled,
+                                            onSeek = ::pauseAt, onTrim = { next, end ->
+                                                val index = if (end != next.reverse) GifVideoMath.frameCount(next) - 1 else 0
+                                                slide(document.copy(video = next), index)
+                                            }, onFinish = ::finishSlide)
+                                        VideoGifTab.PLAYBACK -> {
+                                            GifOptions {
+                                                GifVideoMath.FRAME_RATES.forEach { fps ->
+                                                    DockChip(
+                                                        if (fps == 0) "Source timing" else "$fps FPS",
+                                                        clip.fps == fps,
+                                                        enabled && GifVideoMath.fitsFrameBudget(clip, fps)
+                                                    ) {
+                                                        commit(document.copy(video = clip.copy(fps = fps)), 0)
+                                                    }
                                                 }
-                                            },
-                                            onInspect = { cue ->
-                                                schedule?.firstPartFor(cue.id)?.let { part ->
-                                                    pauseAt(part.sourceIndex)
-                                                    inspectedCaptionTick = part.start
+                                            }
+                                            GifOptions {
+                                                GifVideoMath.SPEEDS.forEach { speed ->
+                                                    DockChip("${speed}%", clip.speedPercent == speed, enabled) {
+                                                        commit(document.copy(video = clip.copy(speedPercent = speed)))
+                                                    }
                                                 }
-                                            })
-                                    }
-                                    VideoGifTab.OUTPUT -> GifOutputColorDeck(
-                                        document.encodingPalette, enabled && GifMath.valid(document),
-                                        onColors = { next -> commit(document.copy(encodingPalette = next)) },
-                                        onPreview = { startExport(previewEncoded = true) })
-                                    VideoGifTab.CANVAS -> {
-                                        GifOptions {
-                                            GifSize.entries.forEach { size ->
-                                                DockChip(size.label, document.size == size, enabled) { commit(document.copy(size = size)) }
+                                            }
+                                            GifOptions {
+                                                val ping = clip.copy(pingPong = !clip.pingPong)
+                                                DockChip("Ping-pong", clip.pingPong,
+                                                    enabled && GifVideoMath.fitsFrameBudget(ping)) {
+                                                    if (custody.current === document) commit(document.copy(video = ping), 0)
+                                                }
+                                                DockChip("Play once", document.loopCount == -1, enabled) {
+                                                    commit(document.copy(forever = false, repeatCount = null))
+                                                }
+                                                DockChip("Loop forever", document.loopCount == 0, enabled) {
+                                                    commit(document.copy(forever = true, repeatCount = null))
+                                                }
+                                                if (clip.loopCount > 0) DockChip("Repeat ${clip.loopCount}×",
+                                                    document.loopCount == clip.loopCount, enabled) {
+                                                    commit(document.copy(forever = false, repeatCount = clip.loopCount))
+                                                }
                                             }
                                         }
-                                        GifOptions {
-                                            GifAspect.entries.forEach { aspect ->
-                                                DockChip(aspect.label, document.aspect == aspect, enabled) { commit(document.copy(aspect = aspect)) }
+                                        VideoGifTab.ADJUST -> GradeAdjustmentDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
+                                        VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
+                                        VideoGifTab.CAPTION -> {
+                                            GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
+                                            val schedule = remember(document) { document.captionSchedule() }
+                                            val duration = schedule?.duration ?: remember(clip) {
+                                                GifVideoMath.frameDelaysMs(clip).sumOf {
+                                                    com.greenezone.gzphotoeditor.editor.GifCaptionSchedule.toTicks(it).toLong()
+                                                }
                                             }
+                                            GifTimedCaptionDeck(document.timedCaptions, duration, enabled,
+                                                onCommit = { next ->
+                                                    if (custody.current === document) {
+                                                        finishSlide()
+                                                        if (custody.current === document) commit(document.copy(timedCaptions = next))
+                                                    }
+                                                },
+                                                onInspect = { cue ->
+                                                    schedule?.firstPartFor(cue.id)?.let { part ->
+                                                        pauseAt(part.sourceIndex)
+                                                        inspectedCaptionTick = part.start
+                                                    }
+                                                })
                                         }
-                                        GifOptions {
-                                            GifFit.entries.forEach { fit ->
-                                                DockChip(fit.label, document.fit == fit, enabled) { commit(document.copy(fit = fit)) }
+                                        VideoGifTab.OUTPUT -> GifOutputColorDeck(
+                                            document.encodingPalette, enabled && GifMath.valid(document),
+                                            onColors = { next -> commit(document.copy(encodingPalette = next)) },
+                                            onPreview = { startExport(previewEncoded = true) })
+                                        VideoGifTab.CANVAS -> {
+                                            GifOptions {
+                                                GifSize.entries.forEach { size ->
+                                                    DockChip(size.label, document.size == size, enabled) { commit(document.copy(size = size)) }
+                                                }
                                             }
-                                        }
-                                        val edits = document.edits
-                                        GifOptions {
-                                            DockChip("Rotate 90°", false, enabled) {
-                                                setEdits(edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4))
+                                            GifOptions {
+                                                GifAspect.entries.forEach { aspect ->
+                                                    DockChip(aspect.label, document.aspect == aspect, enabled) { commit(document.copy(aspect = aspect)) }
+                                                }
                                             }
-                                            DockChip("Mirror", edits.mirrored, enabled) { setEdits(edits.copy(mirrored = !edits.mirrored)) }
-                                            DockChip("Flip vertical", edits.flipVertical, enabled) { setEdits(edits.copy(flipVertical = !edits.flipVertical)) }
+                                            GifOptions {
+                                                GifFit.entries.forEach { fit ->
+                                                    DockChip(fit.label, document.fit == fit, enabled) { commit(document.copy(fit = fit)) }
+                                                }
+                                            }
+                                            val edits = document.edits
+                                            GifOptions {
+                                                DockChip("Rotate 90°", false, enabled) {
+                                                    setEdits(edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4))
+                                                }
+                                                DockChip("Mirror", edits.mirrored, enabled) { setEdits(edits.copy(mirrored = !edits.mirrored)) }
+                                                DockChip("Flip vertical", edits.flipVertical, enabled) { setEdits(edits.copy(flipVertical = !edits.flipVertical)) }
+                                            }
                                         }
                                     }
                                 }
@@ -692,25 +695,25 @@ internal fun VideoGifScreenContent(
                         }
                     }
                 }
-            }
-        }, footer = {
-            if (chromeVisible || clip == null) Box(Modifier.fillMaxWidth().background(EditorSurface)) {
-                WorkspaceToolsBar(expanded = clip != null && !collapsed,
-                    onOpenTools = { toolsMenuOpen = true },
-                    onToggleExpanded = { collapsed = !collapsed },
-                    target = if (clip == null) "Open a source to edit" else tab.title,
-                    enabled = enabled && clip != null)
-                DropdownMenu(expanded = toolsMenuOpen, onDismissRequest = { toolsMenuOpen = false }) {
-                    VideoGifTab.entries.forEach { choice ->
-                        DropdownMenuItem(text = { Text(choice.title) }, onClick = {
-                            tab = choice
-                            collapsed = false
-                            toolsMenuOpen = false
-                        })
+            }, footer = {
+                if (chromeVisible || clip == null) Box(Modifier.fillMaxWidth().background(EditorSurface)) {
+                    WorkspaceToolsBar(expanded = clip != null && !collapsed,
+                        onOpenTools = { toolsMenuOpen = true },
+                        onToggleExpanded = { collapsed = !collapsed },
+                        target = if (clip == null) "Open a source to edit" else tab.title,
+                        enabled = enabled && clip != null)
+                    DropdownMenu(expanded = toolsMenuOpen, onDismissRequest = { toolsMenuOpen = false }) {
+                        VideoGifTab.entries.forEach { choice ->
+                            DropdownMenuItem(text = { Text(choice.title) }, onClick = {
+                                tab = choice
+                                collapsed = false
+                                toolsMenuOpen = false
+                            })
+                        }
                     }
                 }
-            }
-        })
+            })
+        }
         if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp)
             .then(if (exporting) Modifier.traceGifStartProgress(gifExport) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally) {
