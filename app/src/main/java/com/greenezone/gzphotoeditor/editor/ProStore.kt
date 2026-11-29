@@ -38,6 +38,8 @@ object ProStore {
     private const val AUTHORED_CLONE_VERSION = 19
     private const val ADVANCED_PRECISION_VERSION = 20
     private const val COLOR_RANGE_VERSION = 21
+    private const val FILTER_MASK_VERSION = 22
+    private const val FILTER_MASK = "filterMask"
     private const val EFFECT_RECORD_VERSION = 1
     private const val EFFECT_STACK = "effectStack"
     private const val SAVED_SELECTIONS = "savedSelections"
@@ -156,6 +158,12 @@ object ProStore {
                     require(sampledPixels <= ProColorRangeMask.MAX_DOCUMENT_PIXELS)
                 }
             }
+            layer.optJSONObject(EFFECT_STACK)?.getJSONArray("instances")?.let { instances ->
+                for (position in 0 until instances.length()) {
+                    val effect = instances.getJSONObject(position)
+                    if (effect.has(FILTER_MASK)) countPaint(effect.getJSONObject(FILTER_MASK), strict = true)
+                }
+            }
             if (version >= COMPOUND_MASK_VERSION && layer.has(COMPOUND_MASK)) {
                 countVector(layer.getJSONObject(COMPOUND_MASK))
             }
@@ -187,9 +195,16 @@ object ProStore {
             for (effect in effects) {
                 encoded.put(JSONObject().put("id", effect.id).put("kind", effect.kind.name)
                     .put("amountBits", effect.amount.toBits()).put("strength", effect.strength)
-                    .put("enabled", effect.enabled))
+                    .put("enabled", effect.enabled).apply {
+                        effect.paintedMask?.let { put(FILTER_MASK, it.toNativeJson()) }
+                    })
             }
         })
+
+    private fun ProPaintedEffectMask.toNativeJson(): JSONObject = JSONObject()
+        .put("id", id).put("effect", effectId).put("layer", layerId).put("placement", placementId)
+        .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
+        .put("strokes", ProMaskStrokeCodec.encode(coverage))
 
     private fun effectAmount(record: JSONObject): Float {
         val bits = exactInteger(record.get("amountBits"), Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong())
@@ -198,6 +213,7 @@ object ProStore {
 
     private fun validateEffectBudget(layers: JSONArray, version: Int) {
         val ids = mutableSetOf<String>()
+        val masks = mutableSetOf<String>()
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -212,16 +228,37 @@ object ProStore {
             val instances = stack.getJSONArray("instances")
             require(instances.length() in 1..ProEffectStack.MAX_EFFECTS &&
                 ids.size + instances.length() <= ProMath.MAX_EFFECT_INSTANCES)
+            var layerSource = layer.optJSONObject(PAINTED_MASK)?.readPaintedSource()
             for (instance in 0 until instances.length()) {
                 val record = instances.getJSONObject(instance)
-                require(record.length() == 5 && ids.add(readHierarchyId(record.get("id"))))
+                val effectId = readHierarchyId(record.get("id"))
+                val hasMask = record.has(FILTER_MASK)
+                require(record.length() == if (hasMask) 6 else 5)
+                require(ids.add(effectId))
                 require(ProPixelEffect.valueOf(record.get("kind") as String) != ProPixelEffect.NONE)
                 effectAmount(record)
                 exactInteger(record.get("strength"), 0L..255L)
                 require(record.get("enabled") is Boolean)
+                if (hasMask) {
+                    require(version >= FILTER_MASK_VERSION && scope == ProEffectScope.LAYER_CONTENT)
+                    val mask = record.getJSONObject(FILTER_MASK)
+                    val keys = setOf("id", "effect", "layer", "placement", "source", "strokes")
+                    require(mask.keys().asSequence().toSet() == keys)
+                    require(masks.add(readHierarchyId(mask.get("id"))))
+                    require(mask.get("effect") == effectId && mask.get("layer") == id)
+                    require(mask.get("placement") == layer.getJSONObject("sourcePlacement").get("id"))
+                    val encoded = mask.getJSONObject("source")
+                    require(encoded.keys().asSequence().toSet() == setOf("width", "height", "sha256", "bytes"))
+                    val source = mask.readPaintedSource()
+                    require(source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
+                    require(layerSource == null || layerSource == source)
+                    layerSource = source
+                }
             }
         }
+        require(ids.intersect(masks).isEmpty())
         if (version == EFFECT_STACK_VERSION) require(ids.isNotEmpty())
+        if (version == FILTER_MASK_VERSION) require(masks.isNotEmpty())
     }
 
     /** Decodes the stable records after the whole document's effect preflight. */
@@ -269,8 +306,14 @@ object ProStore {
         val instances = getJSONArray("instances")
         return ProEffectStack(owner, List(instances.length()) { index ->
             val item = instances.getJSONObject(index)
+            val mask = item.optJSONObject(FILTER_MASK)?.let {
+                ProPaintedEffectMask(it.getString("id"), it.getString("effect"), it.getString("layer"),
+                    it.getString("placement"), it.readPaintedSource(),
+                    ProMaskStrokeCodec.decode(it.getJSONArray("strokes"), strictFields = true))
+            }
             ProEffectInstance(item.get("id") as String, ProPixelEffect.valueOf(item.get("kind") as String),
-                effectAmount(item), exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean)
+                effectAmount(item), exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
+                maskId = mask?.id, paintedMask = mask)
         })
     }
 
@@ -458,6 +501,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.effectMaskSource() != null } -> FILTER_MASK_VERSION
                 document.layers.any { it.paintedMask?.colorRange != null } -> COLOR_RANGE_VERSION
                 document.hasAdvancedPrecision() -> ADVANCED_PRECISION_VERSION
                 document.layers.any { it.authoredClone != null } -> AUTHORED_CLONE_VERSION
@@ -549,7 +593,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..COLOR_RANGE_VERSION) return null
+            if (version !in 1..FILTER_MASK_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -1056,7 +1100,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesEffectWire(): Boolean {
-        if (optInt("version", -1) == EFFECT_STACK_VERSION) return true
+        if (optInt("version", -1) in setOf(EFFECT_STACK_VERSION, FILTER_MASK_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }
     }

@@ -135,8 +135,9 @@ internal fun ProLayer.withNewLayerId(): ProLayer {
     val stack = effectStack ?: return identified
     val owner = requireNotNull(identified.effectOwner())
     val copied = stack.effects.map { effect ->
-        require(effect.maskId == null)
-        effect.copy(id = UUID.randomUUID().toString())
+        val effectId = UUID.randomUUID().toString()
+        val mask = effect.paintedMask?.copy(id = UUID.randomUUID().toString(), effectId = effectId, layerId = id)
+        effect.copy(id = effectId, maskId = mask?.id, paintedMask = mask)
     }
     return identified.copy(effectStack = ProEffectStack(owner, copied))
 }
@@ -305,12 +306,18 @@ object ProMath {
     internal fun paintedPointCount(document: ProDocument): Int {
         val layerMasks = document.layers.mapNotNull { it.paintedMask?.coverage }
         val groupMasks = document.layerTree?.groupMasks.orEmpty().map { it.coverage }
-        return (layerMasks + groupMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
+        val effectMasks = document.layers.flatMap { layer ->
+            layer.effectStack?.effects.orEmpty().mapNotNull { it.paintedMask?.coverage }
+        }
+        return (layerMasks + groupMasks + effectMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
     }
 
     private fun validMaskBudgets(document: ProDocument): Boolean {
         val groups = document.layerTree?.groupMasks.orEmpty()
-        val ids = document.layers.mapNotNull { it.paintedMask?.id } + groups.map { it.id }
+        val effectMaskIds = document.layers.flatMap { layer ->
+            layer.effectStack?.effects.orEmpty().mapNotNull { it.paintedMask?.id }
+        }
+        val ids = document.layers.mapNotNull { it.paintedMask?.id } + groups.map { it.id } + effectMaskIds
         if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
             return false
         }
@@ -328,14 +335,21 @@ object ProMath {
 
     private fun validEffectStacks(document: ProDocument): Boolean {
         val ids = mutableSetOf<String>()
+        val masks = mutableSetOf<String>()
         for (layer in document.layers) {
             val stack = layer.effectStack ?: continue
             if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            val expected = layer.boundPhotoSource()
             for (effect in stack.effects) {
-                if (effect.maskId != null || !ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                val mask = effect.paintedMask
+                if (mask == null && effect.maskId != null) return false
+                if (mask != null && (!mask.belongsTo(layer, effect) || mask.source != expected || !masks.add(mask.id))) {
+                    return false
+                }
             }
         }
-        return true
+        return ids.intersect(masks).isEmpty()
     }
 
     private fun validCubicPaths(document: ProDocument): Boolean {

@@ -22,7 +22,8 @@ data class GifDocument(
     val repeatCount: Int? = null,
     val photoTrack: GifPhotoTrack? = null,
     val photoDirection: GifPhotoDirection = GifPhotoDirection.FORWARD,
-    val photoSpeedPercent: Int = 100
+    val photoSpeedPercent: Int = 100,
+    val timedCaptions: GifTimedCaptions? = null
 ) {
     val loopCount: Int get() = if (forever) 0 else repeatCount ?: -1
 
@@ -30,6 +31,13 @@ data class GifDocument(
 
     internal fun photoPlayback(): List<GifPhotoPlaybackFrame>? =
         photoTrack?.playback(photoDirection, photoSpeedPercent)
+
+    internal fun captionSchedule(): GifCaptionSchedule? {
+        val track = timedCaptions ?: return null
+        val delays = video?.let(GifVideoMath::frameDelaysMs) ?: photoPlayback()?.map { it.delayCentiseconds * 10 }
+            ?: List(frames.size) { delayMs }
+        return delays.takeIf { it.isNotEmpty() }?.let { GifCaptionSchedule(it, track) }
+    }
 }
 data class GifUndoStack<T>(
     val undo: List<T> = emptyList(),
@@ -60,6 +68,7 @@ object GifMath {
             } ?: (doc.photoDirection == GifPhotoDirection.FORWARD && doc.photoSpeedPercent == 100))
 
     fun outputFrameCount(doc: GifDocument): Int {
+        doc.captionSchedule()?.let { return it.outputFrameCount }
         val video = doc.video
         if (video != null) return GifVideoMath.frameCount(video)
         val count = doc.frames.size

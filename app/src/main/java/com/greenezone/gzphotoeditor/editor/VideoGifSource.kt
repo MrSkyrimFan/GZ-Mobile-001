@@ -150,7 +150,8 @@ private val neutralGifEdits = EditDocument()
 internal fun supportsBorrowedGifArgb(doc: GifDocument): Boolean {
     val clip = doc.video ?: return false
     return !clip.isGif && !clip.reverse && clip.sourceTimesMs.isNotEmpty() &&
-        doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE && doc.edits == neutralGifEdits
+        doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE && doc.edits == neutralGifEdits &&
+        doc.timedCaptions == null
 }
 
 object VideoGifSource {

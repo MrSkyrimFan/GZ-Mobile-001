@@ -144,14 +144,17 @@ object ProRaster {
     private fun ProEffectStack?.active(): ProEffectStack? =
         this?.takeIf { stack -> stack.effects.any { it.enabled && it.strength != 0 } }
 
-    private class OrderedEffectTiles(stack: ProEffectStack, private val checkActive: () -> Unit) {
+    private class OrderedEffectTiles(
+        stack: ProEffectStack, private val checkActive: () -> Unit,
+        private val masks: ProEffectMaskReader? = null
+    ) {
         private val sampler = requireNotNull(stack.samplerFor(stack.owner))
         private val pixels = IntArray(ProEffectTile.MAX_PIXELS)
 
         fun read(source: Bitmap, tile: ProEffectTile): IntArray {
             checkActive()
             source.getPixels(pixels, 0, tile.width, tile.left, tile.top, tile.width, tile.height)
-            check(sampler.fill(tile, pixels, pixels, checkActive = checkActive))
+            check(sampler.fill(tile, pixels, pixels, masks, checkActive))
             return pixels
         }
     }
@@ -188,7 +191,8 @@ object ProRaster {
     }
 
     private fun renderOrderedImage(
-        source: Bitmap, stack: ProEffectStack, canReuse: Boolean, checkActive: () -> Unit
+        source: Bitmap, stack: ProEffectStack, canReuse: Boolean, checkActive: () -> Unit,
+        masks: ProEffectMaskReader? = null
     ): Bitmap {
         checkActive()
         val output = if (canReuse && source.isMutable && source.config == Bitmap.Config.ARGB_8888) source
@@ -196,7 +200,7 @@ object ProRaster {
             setHasAlpha(source.hasAlpha())
         }
         try {
-            val tiles = OrderedEffectTiles(stack, checkActive)
+            val tiles = OrderedEffectTiles(stack, checkActive, masks)
             val tileWidth = minOf(512, source.width)
             val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / tileWidth)
             for (top in 0 until source.height step tileHeight) {
@@ -293,7 +297,7 @@ object ProRaster {
     ): Bitmap {
         val uri = Uri.parse(layer.uri)
         require(uri.scheme == "content")
-        val expected = layer.paintedMask?.source ?: layer.authoredClone?.source
+        val expected = layer.boundPhotoSource()
         return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
         else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
     }
@@ -772,8 +776,13 @@ object ProRaster {
                 renderClonedImage(cooked, it, canReuse = cooked !== source, checkActive = cancel ?: {})
             } ?: cooked
             cloned = retouched
-            val filtered = layer.effectStack.active()?.let {
-                renderOrderedImage(retouched, it, canReuse = retouched !== source, checkActive = cancel ?: {})
+            val filtered = layer.effectStack.active()?.let { stack ->
+                val checkActive = cancel ?: {}
+                val masks = if (stack.effects.any { it.paintedMask != null }) {
+                    ProEffectImageMaskTiles(stack, layer, ProPixelSize(source.width, source.height),
+                        retouched.width, retouched.height, checkActive)
+                } else null
+                renderOrderedImage(retouched, stack, canReuse = retouched !== source, checkActive = checkActive, masks = masks)
             } ?: retouched
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))

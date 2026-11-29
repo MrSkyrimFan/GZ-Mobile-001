@@ -7,6 +7,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Movie
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
@@ -288,6 +290,75 @@ class AndroidGifDepartureContractTest {
         assertEquals(listOf(9, 9, 17, 18, 17, 9), readGifDelays(bytes(output)))
         assertEquals(timed, GifStore.loadNamed(context, "Exact photo holds")?.content)
         originalBytes.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun timedPhotoCaptionSplitsHoldsAndChangesOnlyItsEncodedTimeRange() = isolated { context ->
+        val red = photo("gz-timed-caption-red.png", Color.RED)
+        val blue = photo("gz-timed-caption-blue.png", Color.BLUE)
+        val originals = listOf(red, blue).associateWith(::bytes)
+        val sentinel = byteArrayOf(11, 42, 79)
+        val output = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-timed-caption.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        val initial = GifDocument(frames = listOf(red.toString(), blue.toString()), size = GifSize.SMALL)
+        val legacy = GifStore.encode(initial)
+        mount(context.filesDir, initial, picker)
+
+        rule.onNodeWithText("Captions", substring = false).performScrollTo().performClick()
+        rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().performClick()
+        rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("TIMED")
+        rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+        rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
+        rule.onNodeWithTag("gif-timed-caption-apply").assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.timedCaptions != null }
+        val edited = current
+        val cue = requireNotNull(edited.timedCaptions).items.single()
+        assertEquals(10L, cue.start)
+        assertEquals(50L, cue.end)
+        assertEquals("TIMED", cue.text)
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":7,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":7", "\"version\":6")))
+        assertEquals(legacy, GifStore.encode(initial))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Timed photo caption")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) { GifStore.loadNamed(context, "Timed photo caption")?.content == edited }
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(output))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) {
+            bytes(output).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+        }
+        val gif = bytes(output)
+        assertEquals(listOf(10, 25, 15, 20), readGifDelays(gif))
+        val movie = requireNotNull(Movie.decodeByteArray(gif, 0, gif.size))
+        fun whitePixels(atMs: Int): Int {
+            movie.setTime(atMs)
+            val bitmap = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                movie.draw(Canvas(bitmap), 0f, 0f)
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                return pixels.count { pixel ->
+                    Color.red(pixel) >= 224 && Color.green(pixel) >= 224 && Color.blue(pixel) >= 224
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        assertEquals(0, whitePixels(50))
+        assertTrue(whitePixels(210) > 40)
+        assertTrue(whitePixels(415) > 40)
+        assertEquals(0, whitePixels(560))
+        assertEquals(edited, GifStore.loadNamed(context, "Timed photo caption")?.content)
+        originals.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
     }
 
     private fun ByteArray.startsWithGif(): Boolean =

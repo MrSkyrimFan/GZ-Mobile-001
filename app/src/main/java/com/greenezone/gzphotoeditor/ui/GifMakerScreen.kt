@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
+import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
@@ -88,7 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class GifTool(val label: String) {
-    FRAMES("Photos"), TIMING("Timing"), SIZE("Canvas")
+    FRAMES("Photos"), TIMING("Timing"), SIZE("Canvas"), CAPTIONS("Captions")
 }
 
 internal enum class GifWorkspaceRoute { VIDEO, PHOTOS }
@@ -427,6 +428,7 @@ internal fun GifMakerScreenContent(
         ))
     }
     var playing by remember { mutableStateOf(false) }
+    var captionTick by remember(document) { mutableStateOf<Long?>(null) }
     var trimStartId by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var notice by remember { mutableStateOf("") }
@@ -706,7 +708,25 @@ internal fun GifMakerScreenContent(
             nativeOwnerId = custody.identity.ownerId)
     }
 
-    LaunchedEffect(document.frames, index, document.fit, document.aspect, document.size) {
+    val timed = remember(document) { document.captionSchedule() }
+    val playbackPositions = remember(document.frames, document.photoTrack, document.photoDirection,
+        document.photoSpeedPercent) {
+        val track = document.photoTrack
+        val plan = document.photoPlayback()
+        if (track == null || plan == null) document.frames.indices.toList()
+        else {
+            val positions = track.frames.mapIndexed { position, item -> item.id to position }.toMap()
+            plan.map { positions.getValue(it.frame.id) }
+        }
+    }
+    val displayedCue = timed?.let {
+        if (captionTick != null) it.partAt(requireNotNull(captionTick))?.caption
+        else {
+            val firstOccurrence = playbackPositions.indexOf(index)
+            if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().caption
+        }
+    }
+    LaunchedEffect(document.frames, index, document.fit, document.aspect, document.size, displayedCue) {
         val uri = document.frames.getOrNull(index)
         if (uri == null) { preview = null; return@LaunchedEffect }
         try {
@@ -714,7 +734,7 @@ internal fun GifMakerScreenContent(
                 val source = ImagePipeline.decode(
                     resolver, Uri.parse(uri), document.size.maxEdge * 2, 1_100_000L)
                 try {
-                    GifEncoder.renderFrame(source, document)
+                    GifEncoder.renderFrame(source, document, timedCaption = displayedCue)
                 } finally {
                     if (!source.isRecycled) source.recycle()
                 }
@@ -729,8 +749,28 @@ internal fun GifMakerScreenContent(
         }
     }
     LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
-        document.photoTrack, document.photoDirection, document.photoSpeedPercent, document.repeatCount) {
+        document.photoTrack, document.photoDirection, document.photoSpeedPercent, document.repeatCount, timed) {
         if (!playing || document.frames.size < 2) return@LaunchedEffect
+        if (timed != null) {
+            var occurrence = timed.partAt(captionTick ?: -1L)?.sourceIndex
+                ?: playbackPositions.indexOf(index).coerceAtLeast(0)
+            var remainingLoops = document.repeatCount ?: 0
+            while (playing) {
+                index = playbackPositions[occurrence]
+                for (part in timed.periodParts(occurrence)) {
+                    captionTick = part.start
+                    delay(part.delay * 10L)
+                }
+                occurrence++
+                if (occurrence == playbackPositions.size) {
+                    if (document.forever || remainingLoops > 0) {
+                        occurrence = 0
+                        if (!document.forever) remainingLoops--
+                    } else playing = false
+                }
+            }
+            return@LaunchedEffect
+        }
         val plan = document.photoPlayback()
         if (plan == null) {
             while (playing) {
@@ -854,7 +894,9 @@ internal fun GifMakerScreenContent(
                                 .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 document.frames.forEachIndexed { n, _ ->
                                     DockChip("Photo " + (n + 1), n == index, enabled = enabled) {
-                                        playing = false; index = n
+                                        playing = false
+                                        captionTick = null
+                                        index = n
                                     }
                                 }
                             }
@@ -980,6 +1022,26 @@ internal fun GifMakerScreenContent(
                                     commit(document.copy(forever = false))
                                 }
                             }
+                        }
+                        GifTool.CAPTIONS -> {
+                            val duration = timed?.duration ?: (document.photoPlayback()
+                                ?.sumOf { it.delayCentiseconds.toLong() }
+                                ?: document.frames.size.toLong() * GifCaptionSchedule.toTicks(document.delayMs))
+                            GifTimedCaptionDeck(document.timedCaptions, duration, enabled && document.frames.size >= 2,
+                                onCommit = {
+                                    if (custody.current === document) {
+                                        playing = false
+                                        finishPhotoTiming()
+                                        if (custody.current === document) commit(document.copy(timedCaptions = it))
+                                    }
+                                },
+                                onInspect = { cue ->
+                                    timed?.firstPartFor(cue.id)?.let { part ->
+                                        playing = false
+                                        captionTick = part.start
+                                        index = playbackPositions[part.sourceIndex]
+                                    }
+                                })
                         }
                         GifTool.SIZE -> {
                             Row(Modifier.horizontalScroll(rememberScrollState())
