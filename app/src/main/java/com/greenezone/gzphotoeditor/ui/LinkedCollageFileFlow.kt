@@ -1,9 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -183,36 +181,16 @@ internal fun LinkedCollageFileFlow(
                 scope.launch {
                     working = "Verifying linked original photos…"
                     error = null
-                    val acquired = mutableListOf<Uri>()
-                    var adopted = false
                     try {
                         val document = withContext(Dispatchers.IO) {
-                            val resolver = context.contentResolver
-                            val resolved = LinkedCollageFile.resolved(context, opened, chosen) { ensureActive() }
-                            for (uri in chosen.values.toSet()) {
-                                ensureActive()
-                                if (DocumentsContract.isDocumentUri(context, uri) &&
-                                    resolver.persistedUriPermissions.none { it.isReadPermission && it.uri == uri }) {
-                                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    acquired += uri
-                                }
-                            }
-                            resolved
+                            LinkedCollageFile.resolved(context, opened, chosen) { ensureActive() }
                         }
-                        if (currentOwner()) {
-                            openDocument(document)
-                            adopted = true
-                        }
+                        if (currentOwner()) openDocument(document)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        if (currentOwner()) error = "An original photo changed or could not be kept available. Choose it again."
+                        if (currentOwner()) error = "An original photo changed. Choose it again."
                     } finally {
-                        if (!adopted) acquired.forEach { uri ->
-                            try {
-                                context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            } catch (_: SecurityException) { }
-                        }
                         working = null
                     }
                 }

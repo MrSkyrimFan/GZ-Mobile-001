@@ -1,8 +1,10 @@
 package com.greenezone.gzphotoeditor.editor
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.system.Os
 import android.system.OsConstants
 import java.io.IOException
@@ -90,10 +92,27 @@ internal object LinkedCollageFile {
         })
     }
 
-    fun verifyRestorable(context: Context, document: CollageDocument, checkActive: () -> Unit) {
+    fun authorizeRestore(
+        context: Context, document: CollageDocument, acquired: MutableList<Uri>, checkActive: () -> Unit
+    ) {
+        val resolver = context.contentResolver
         for (photo in document.photos.distinctBy { it.uri to it.sourceIdentity }) {
-            verifyPhoto(context, Uri.parse(photo.uri), checkNotNull(photo.sourceIdentity), checkActive)
+            val uri = Uri.parse(photo.uri)
+            verifyPhoto(context, uri, checkNotNull(photo.sourceIdentity), checkActive)
+            if (!DocumentsContract.isDocumentUri(context, uri)) continue
+            fun hasReadGrant() = resolver.persistedUriPermissions.any { it.isReadPermission && it.uri == uri }
+            if (!hasReadGrant()) {
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                acquired += uri
+            }
+            if (!hasReadGrant()) throw IOException("An original photo could not be kept available.")
         }
+    }
+
+    fun releaseRestoreGrants(context: Context, acquired: List<Uri>) {
+        for (uri in acquired) try {
+            context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) { }
     }
 
     fun writeFresh(context: Context, uri: Uri, bytes: ByteArray, checkActive: () -> Unit) {
@@ -121,7 +140,12 @@ internal object LinkedCollageFile {
             }
         }
         val original = digest(bytes)
-        val observed = resolver.openInputStream(uri)?.use { input ->
+        val readDescriptor = resolver.openFileDescriptor(uri, "r")
+            ?: throw IOException("The linked collage destination could not be reopened.")
+        val observed = ParcelFileDescriptor.AutoCloseInputStream(readDescriptor).use { input ->
+            val stat = Os.fstat(readDescriptor.fileDescriptor)
+            if (!OsConstants.S_ISREG(stat.st_mode) || before != (stat.st_dev to stat.st_ino) ||
+                stat.st_size != bytes.size.toLong()) throw IOException("The linked collage destination changed during readback.")
             val proof = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(32_768)
             var read = 0
@@ -135,7 +159,7 @@ internal object LinkedCollageFile {
             }
             read == bytes.size && MessageDigest.isEqual(original, proof.digest())
         }
-        if (observed != true) throw IOException("The linked collage write could not be verified.")
+        if (!observed) throw IOException("The linked collage write could not be verified.")
     }
 
     private fun validateArtwork(context: Context, document: CollageDocument) {

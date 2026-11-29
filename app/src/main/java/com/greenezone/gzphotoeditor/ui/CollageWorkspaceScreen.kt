@@ -107,6 +107,7 @@ import com.greenezone.gzphotoeditor.editor.copyStagedImage
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -517,14 +518,16 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
-        resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false) {
+        resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false,
+        onCommitted: () -> Unit = {}) {
         val destination = departure.destination
         val sourceRecovery = destination is CollageDestination.Recover || destination is CollageDestination.Linked
         if (sourceRecovery && !recoveryVerified) {
             if (recoveringTileEdit || pendingDeparture?.token != departure.token || !valid(departure)) return
             recoveringTileEdit = true
             scope.launch {
-                var verified = false
+                val acquired = mutableListOf<Uri>()
+                var committed = false
                 try {
                     withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
@@ -533,13 +536,15 @@ internal fun CollageWorkspaceScreenContent(
                                 checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
                                 check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
                             }
-                            is CollageDestination.Linked -> LinkedCollageFile.verifyRestorable(context, destination.document) {
-                                coroutine.ensureActive()
-                            }
+                            is CollageDestination.Linked -> LinkedCollageFile.authorizeRestore(context, destination.document,
+                                acquired) { coroutine.ensureActive() }
                             else -> error("Invalid collage recovery destination.")
                         }
                     }
-                    verified = true
+                    if (pendingDeparture?.token == departure.token && valid(departure)) {
+                        completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true,
+                            onCommitted = { committed = true })
+                    }
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
@@ -550,9 +555,10 @@ internal fun CollageWorkspaceScreenContent(
                     }
                 } finally {
                     recoveringTileEdit = false
+                    if (!committed && acquired.isNotEmpty()) withContext(Dispatchers.IO + NonCancellable) {
+                        LinkedCollageFile.releaseRestoreGrants(context, acquired)
+                    }
                 }
-                if (verified && pendingDeparture?.token == departure.token && valid(departure))
-                    completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true)
             }
             return
         }
@@ -621,7 +627,10 @@ internal fun CollageWorkspaceScreenContent(
             clearDeparture()
             conflictNotice = failureMessage ?:
                 "The workspace could not be opened. Your collage and unapplied tile edits are still open."
-        } else if (destination == CollageDestination.Back) onBack()
+        } else {
+            onCommitted()
+            if (destination == CollageDestination.Back) onBack()
+        }
     }
 
     fun requestDeparture(destination: CollageDestination, candidate: CollageDocument = latestDocument,
