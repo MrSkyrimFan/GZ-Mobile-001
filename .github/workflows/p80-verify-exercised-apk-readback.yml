@@ -1,0 +1,33 @@
+name: Verify the exact exercised PR 80 handset-variant APK from retained bytes
+on:
+  push:
+    branches: ["diag/p80-verify-exercised-apk-readback"]
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install the existing Android signing verification tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "build-tools;36.0.0"
+      - name: Read existing artifact and verify ZIP, APK identity and signing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/p80-verify-exercised-apk-readback.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-pr80-exercised-apk-readback
+          path: exercised-apk-proof/
+          if-no-files-found: error
