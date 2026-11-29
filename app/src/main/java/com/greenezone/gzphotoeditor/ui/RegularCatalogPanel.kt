@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import java.util.UUID
 
 internal data class RegularCatalogItemTarget(
@@ -56,7 +57,10 @@ internal data class RegularCatalogPanelActions(
     val onBatchExport: (() -> Unit)? = null,
     val onEditMetadata: ((RegularCatalogItemTarget, RegularCatalog.Metadata) -> Unit)? = null,
     val onFilterChange: ((RegularCatalogFilters) -> Unit)? = null,
-    val offerCurrentEditsCopy: (RegularCatalogItemTarget) -> ((String) -> Unit)? = { null }
+    val offerCurrentEditsCopy: (RegularCatalogItemTarget) -> ((String) -> Unit)? = { null },
+    val onFindDuplicates: (() -> Unit)? = null,
+    val onCancelDuplicates: (() -> Unit)? = null,
+    val onCloseDuplicates: (() -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -75,6 +79,8 @@ internal object RegularCatalogPanelTags {
     const val NAME = "regular-catalog-name"
     const val SUBMIT_NAME = "regular-catalog-submit-name"
     const val CANCEL_NAME = "regular-catalog-cancel-name"
+    const val FIND_DUPLICATES = "regular-catalog-find-duplicates"
+    const val CLOSE_DUPLICATES = "regular-catalog-close-duplicates"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -94,7 +100,8 @@ internal fun RegularCatalogPanel(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
     status: String? = null,
-    filters: RegularCatalogFilters = RegularCatalogFilters()
+    filters: RegularCatalogFilters = RegularCatalogFilters(),
+    duplicateReport: RegularCatalogDuplicates.Report? = null
 ) {
     var collectionChooser by remember { mutableStateOf(false) }
     var editFilters by remember { mutableStateOf(false) }
@@ -108,15 +115,24 @@ internal fun RegularCatalogPanel(
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Catalog", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                actions.onBatchExport?.let { openBatch ->
+                actions.onBatchExport?.takeIf {
+                    duplicateReport == null && actions.onCancelDuplicates == null
+                }?.let { openBatch ->
                     TextButton(onClick = openBatch, enabled = !busy,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-catalog-batch-export")) {
                         Text("Batch export…")
                     }
                 }
-                TextButton(onClick = actions.onClose, enabled = !busy,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CLOSE)) {
-                    Text("Close")
+                val cancel = actions.onCancelDuplicates
+                if (cancel != null) {
+                    TextButton(onClick = cancel, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Cancel check")
+                    }
+                } else {
+                    TextButton(onClick = actions.onClose, enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CLOSE)) {
+                        Text("Close")
+                    }
                 }
             }
             val feedback = status?.takeIf(String::isNotBlank) ?: if (busy) "Working…" else null
@@ -130,6 +146,39 @@ internal fun RegularCatalogPanel(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (duplicateReport != null) {
+                    item(key = RegularCatalogPanelTags.CLOSE_DUPLICATES) {
+                        actions.onCloseDuplicates?.let {
+                            CatalogAction("Back to catalog", RegularCatalogPanelTags.CLOSE_DUPLICATES, !busy, it)
+                        }
+                    }
+                    item(key = "duplicate-summary") {
+                        val count = duplicateReport.groups.size
+                        val result = when (count) {
+                            0 -> "No byte-verified duplicates found."
+                            1 -> "1 verified duplicate group"
+                            else -> "$count verified duplicate groups"
+                        }
+                        Text(result, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))
+                        val unavailable = duplicateReport.unavailableSources
+                        if (unavailable > 0) {
+                            Text("Files that changed or could not be read: $unavailable",
+                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+                        }
+                    }
+                    duplicateReport.groups.forEachIndexed { index, group ->
+                        item(key = "duplicate-group-$index") {
+                            Text("${group.itemIds.size} registered sources with matching bytes",
+                                style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(12.dp))
+                        }
+                        items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
+                            catalog.item(itemId)?.let { item ->
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions)
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
                 item(key = "import") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CatalogAction("Import photos…", RegularCatalogPanelTags.IMPORT, !busy,
@@ -138,6 +187,12 @@ internal fun RegularCatalogPanel(
                             CatalogAction("Add current photo", RegularCatalogPanelTags.ADD_CURRENT, !busy,
                                 add, Modifier.weight(1f))
                         }
+                    }
+                }
+                actions.onFindDuplicates?.let { scan ->
+                    item(key = RegularCatalogPanelTags.FIND_DUPLICATES) {
+                        CatalogAction("Find byte duplicates…", RegularCatalogPanelTags.FIND_DUPLICATES,
+                            !busy && catalog.sourceCount > 1, scan)
                     }
                 }
                 if (collections.isNotEmpty() || selectedCollectionId != null) {

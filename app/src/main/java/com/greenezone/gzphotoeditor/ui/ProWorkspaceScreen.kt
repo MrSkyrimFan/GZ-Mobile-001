@@ -5355,7 +5355,10 @@ internal fun ProWorkspaceScreenContent(
                                                 brushOpacity * 100, 1f, 100f, true,
                                                 onReset = { brushOpacity = 1f }, onChange = { brushOpacity = it / 100 },
                                                 onFinished = {}, valueSuffix = "%")
-                                            if (brushDynamicsEnabled) ProBrushDynamicsDeck(brushSettings) { brushSettings = it }
+                                            if (brushDynamicsEnabled) {
+                                                ProBrushDynamicsDeck(brushSettings, brushSize, brushOpacity, brushColor, eraserMode,
+                                                    ProMath.intendedCanvasSize(document), available) { brushSettings = it }
+                                            }
                                             Row(Modifier.horizontalScroll(rememberScrollState())
                                                 .padding(horizontal = 9.dp)) {
                                                 DockChip("Undo brush stroke", false,

@@ -46,6 +46,7 @@ object ProStore {
     private const val LIQUIFY_MODES_VERSION = 27
     private const val SUBJECT_DEFRINGE_VERSION = 28
     private const val BACKDROP_GRADIENT_VERSION = 29
+    private const val BRUSH_TEXTURE_VERSION = 30
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -565,6 +566,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.hasTexturedTip() } -> BRUSH_TEXTURE_VERSION
                 document.layers.any { it.backdropGradient != null } -> BACKDROP_GRADIENT_VERSION
                 document.layers.any { it.paintedMask?.subject?.defringe != null } -> SUBJECT_DEFRINGE_VERSION
                 document.layers.any { it.liquify?.usesShapeModes == true } -> LIQUIFY_MODES_VERSION
@@ -674,10 +676,13 @@ object ProStore {
         )
     }
 
+    private fun ProLayer.hasTexturedTip(): Boolean =
+        brushDynamics.any { it.dynamics.settings.tip != ProBrushTip.SMOOTH }
+
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..BACKDROP_GRADIENT_VERSION) return null
+            if (version !in 1..BRUSH_TEXTURE_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -809,7 +814,8 @@ object ProStore {
                     liquify = parsedLiquify[idx],
                     brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
                         require(version >= BRUSH_DYNAMICS_VERSION && o.get("kind") == ProLayerKind.DRAWING.name)
-                        ProBrushDynamicsCodec.decode(o.getJSONArray(ProBrushDynamicsCodec.FIELD), edits.creative.strokes)
+                        ProBrushDynamicsCodec.decode(o.getJSONArray(ProBrushDynamicsCodec.FIELD), edits.creative.strokes,
+                            allowTexturedTip = version >= BRUSH_TEXTURE_VERSION)
                     } else emptyList(),
                     backdropGradient = o.readBackdropGradient(version)
                 )
@@ -817,6 +823,7 @@ object ProStore {
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
             if (version == BRUSH_DYNAMICS_VERSION && layers.none { it.brushDynamics.isNotEmpty() }) return null
             if (version == BACKDROP_GRADIENT_VERSION && layers.none { it.backdropGradient != null }) return null
+            if (version == BRUSH_TEXTURE_VERSION && layers.none { it.hasTexturedTip() }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -1247,7 +1254,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesBrushDynamicsWire(): Boolean {
-        if (optInt("version", -1) == BRUSH_DYNAMICS_VERSION) return true
+        if (optInt("version", -1) in setOf(BRUSH_DYNAMICS_VERSION, BRUSH_TEXTURE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProBrushDynamicsCodec.FIELD) == true }
     }

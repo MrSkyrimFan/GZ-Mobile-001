@@ -105,6 +105,7 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.inputWorkingProfile
@@ -152,7 +153,9 @@ import com.greenezone.gzphotoeditor.editor.PrivacyRaster
 import com.greenezone.gzphotoeditor.editor.SavedLooks
 import com.greenezone.gzphotoeditor.editor.SavedPhotoProjectMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -377,6 +380,9 @@ fun PhotoEditorScreen(
     var showRegularBatch by remember(context) { mutableStateOf(false) }
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
+    var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
+    var catalogDuplicateJob by remember(context) { mutableStateOf<Job?>(null) }
+    var catalogDuplicateCancelling by remember(context) { mutableStateOf(false) }
     var catalogBusy by remember(context) { mutableStateOf(false) }
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
     var catalogSelectedItem by remember(context) { mutableStateOf<UUID?>(null) }
@@ -1448,6 +1454,7 @@ fun PhotoEditorScreen(
         catalogBusy = true
         catalogStatus = null
         catalogSnapshot = null
+        catalogDuplicateReport = null
         scope.launch {
             try {
                 when (val result = regularCatalogStore.load()) {
@@ -1467,6 +1474,59 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun cancelRegularCatalogDuplicateScan() {
+        val scan = catalogDuplicateJob ?: return
+        catalogDuplicateCancelling = true
+        catalogStatus = "Finishing canceled duplicate check…"
+        scan.cancel()
+    }
+
+    fun findRegularCatalogDuplicates() {
+        val expected = catalogSnapshot ?: return
+        if (!showCatalog || catalogBusy || catalogDuplicateJob != null || catalogPickerRequest != null ||
+            busy || exporting || pendingDeparture != null) return
+        catalogDuplicateReport = null
+        catalogStatus = "Checking original files…"
+        val owner = WorkspaceOperationToken(photoOwnerId, contentRevision)
+        val task = scope.launch(start = CoroutineStart.LAZY) {
+            val job = currentCoroutineContext()[Job]
+            try {
+                val report = RegularCatalogDuplicates.scan(expected.catalog, CATALOG_MEDIA_LIMIT) {
+                    resolver.openInputStream(Uri.parse(it))
+                }
+                val latest = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
+                if (catalogDuplicateJob !== job || !showCatalog || owner.ownerId != photoOwnerId ||
+                    owner.contentRevision != contentRevision) return@launch
+                when {
+                    latest == null -> catalogStatus = "Could not verify the current catalog. Your photo is unchanged."
+                    latest.identity != expected.identity -> {
+                        catalogSnapshot = latest
+                        catalogStatus = "The catalog changed. Run the duplicate check again."
+                    }
+                    else -> {
+                        catalogDuplicateReport = report
+                        catalogSelectedItem = null
+                        catalogStatus = null
+                    }
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: Exception) {
+                if (catalogDuplicateJob === job)
+                    catalogStatus = "Could not check the catalog's original files. Your photo is unchanged."
+            } finally {
+                if (catalogDuplicateJob === job) {
+                    if (catalogDuplicateCancelling && catalogStatus == "Finishing canceled duplicate check…")
+                        catalogStatus = null
+                    catalogDuplicateCancelling = false
+                    catalogDuplicateJob = null
+                }
+            }
+        }
+        catalogDuplicateJob = task
+        task.start()
+    }
+
     fun mutateRegularCatalog(
         success: String,
         selectAfter: UUID? = null,
@@ -1474,7 +1534,9 @@ fun PhotoEditorScreen(
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
-        if (!showCatalog || catalogBusy || busy || exporting || pendingDeparture != null) return
+        if (!showCatalog || catalogBusy || (catalogDuplicateJob != null && !catalogDuplicateCancelling) ||
+            busy || exporting || pendingDeparture != null) return
+        catalogDuplicateReport = null
         catalogBusy = true
         catalogStatus = null
         scope.launch {
@@ -2874,9 +2936,14 @@ fun PhotoEditorScreen(
     }
 
     if (showCatalog && pendingDeparture == null) {
-        val operationInProgress = catalogBusy || catalogPickerRequest != null
+        val scanningDuplicates = catalogDuplicateJob != null && !catalogDuplicateCancelling
+        val operationInProgress = catalogBusy || catalogPickerRequest != null || scanningDuplicates
         BackHandler {
-            if (!operationInProgress) showCatalog = false
+            when {
+                scanningDuplicates -> cancelRegularCatalogDuplicateScan()
+                catalogDuplicateReport != null -> catalogDuplicateReport = null
+                !operationInProgress -> showCatalog = false
+            }
         }
         val snapshot = catalogSnapshot
         if (snapshot == null) {
@@ -2904,6 +2971,7 @@ fun PhotoEditorScreen(
                 busy = operationInProgress,
                 status = catalogStatus,
                 filters = catalogFilters,
+                duplicateReport = catalogDuplicateReport,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
                 actions = RegularCatalogPanelActions(
                     onClose = { showCatalog = false },
@@ -2945,6 +3013,9 @@ fun PhotoEditorScreen(
                         }
                     },
                     offerCurrentEditsCopy = ::offerCurrentCatalogEditsCopy,
+                    onFindDuplicates = if (catalogDuplicateJob == null) ::findRegularCatalogDuplicates else null,
+                    onCancelDuplicates = if (scanningDuplicates) ::cancelRegularCatalogDuplicateScan else null,
+                    onCloseDuplicates = { catalogDuplicateReport = null },
                     onFilterChange = { filters ->
                         catalogFilters = filters
                         if (snapshot.catalog.query(filters.query(catalogSelectedCollection))

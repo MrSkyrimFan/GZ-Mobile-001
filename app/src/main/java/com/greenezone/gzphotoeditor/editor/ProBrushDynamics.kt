@@ -8,7 +8,8 @@ data class ProBrushSettings(
     val hardness: Float = .75f,
     val spacing: Float = .22f,
     val stabilization: Float = 0f,
-    val pressure: Boolean = false
+    val pressure: Boolean = false,
+    val tip: ProBrushTip = ProBrushTip.SMOOTH
 ) {
     init {
         require(flow in .05f..1f && hardness in 0f..1f &&
@@ -36,6 +37,9 @@ data class ProBrushStrokeDynamics(val index: Int, val dynamics: ProBrushDynamics
 internal object ProBrushStampPlan {
     const val MAX_STAMPS = 4096
 
+    fun fullPressureDiameter(thickness: Float, width: Int, height: Int): Double =
+        thickness.coerceIn(.0015f, .16f) * minOf(width, height).toDouble()
+
     private data class Sample(val x: Double, val y: Double, val pressure: Double)
 
     /** Distances are in canvas pixels and scale with the artboard's short edge. */
@@ -45,8 +49,7 @@ internal object ProBrushStampPlan {
     ) {
         val (settings, pressure) = record
         require(stroke.points.size == pressure.size)
-        val short = minOf(width, height).toDouble()
-        val radius = .5 * stroke.thickness.coerceIn(.0015f, .16f) * short
+        val radius = .5 * fullPressureDiameter(stroke.thickness, width, height)
         val points = ArrayList<Sample>(stroke.points.size)
         for ((index, raw) in stroke.points.withIndex()) {
             val x = raw.x.toDouble() * width

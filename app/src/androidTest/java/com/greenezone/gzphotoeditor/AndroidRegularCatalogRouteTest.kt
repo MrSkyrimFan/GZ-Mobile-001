@@ -595,6 +595,98 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogChecksCurrentBytesOfSeparateOriginalsAndPreservesEditingOwnership() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 32, stored = true)
+            val substitute = png(8, 67, stored = true)
+            assertEquals(bytes.size, substitute.size)
+            assertNotEquals(sha256(bytes), sha256(substitute))
+            val source = fixture.createMedia(bytes)
+            val matching = fixture.createMedia(bytes)
+            val changed = fixture.createMedia(bytes)
+            val unrelated = fixture.createMedia(substitute)
+            fun asset(uri: Uri, content: ByteArray = bytes) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(content), content.size.toLong())
+            val first = asset(source)
+            val second = asset(matching)
+            val third = asset(changed)
+            val different = asset(unrelated, substitute)
+            val firstId = UUID.randomUUID()
+            val repeatedId = UUID.randomUUID()
+            val secondId = UUID.randomUUID()
+            val thirdId = UUID.randomUUID()
+            val differentId = UUID.randomUUID()
+            val virtualId = UUID.randomUUID()
+            fixture.changeCatalog { start ->
+                var current = start
+                val originals = listOf(
+                    Triple(first, firstId, "Original registration"),
+                    Triple(first, repeatedId, "Same file registered again"),
+                    Triple(second, secondId, "Separately stored duplicate"),
+                    Triple(third, thirdId, "Replaceable duplicate"),
+                    Triple(different, differentId, "Different bytes in the same dimensions")
+                )
+                for ((file, item, name) in originals) {
+                    current = (current.importOriginal(file, item, UUID.randomUUID(), name)
+                        as RegularCatalog.Update.Accepted).catalog
+                }
+                current.virtualCopy(firstId, 1, virtualId, UUID.randomUUID(), "Virtual copy of registration")
+            }
+            val savedCatalog = fixture.catalog().dehydrate()
+            val keepEdits = "Save this photo project, discard the unsaved changes, or cancel."
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(firstId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == source }
+                tap("Golden")
+                val dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+                assertEquals("regular-catalog:" + first.id, dirty.sourceId)
+
+                openCatalog()
+                panelAction(Tags.FIND_DUPLICATES)
+                awaitText("1 verified duplicate group")
+                awaitText("3 registered sources with matching bytes")
+                for (itemId in listOf(firstId, secondId, thirdId)) {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(itemId))
+                    compose.onNodeWithTag(Tags.item(itemId)).assertIsDisplayed()
+                }
+                assertEquals(dirty, fixture.native())
+                assertEquals(savedCatalog, fixture.catalog().dehydrate())
+
+                // The catalog still records the old digest. Reading actual provider
+                // bytes must remove this file from results even though its size matches.
+                fixture.replace(changed, substitute)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CLOSE_DUPLICATES)
+                panelAction(Tags.CLOSE_DUPLICATES)
+                panelAction(Tags.FIND_DUPLICATES)
+                awaitText("Files that changed or could not be read: 1")
+                awaitText("2 registered sources with matching bytes")
+                select(secondId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                awaitText(keepEdits)
+                tap("Cancel")
+                assertEquals(dirty, fixture.native())
+                compose.onNodeWithTag(Tags.item(secondId)).assertIsSelected()
+
+                panelAction(Tags.OPEN_ORIGINAL)
+                awaitText(keepEdits)
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                val adopted = awaitNative(fixture) { it.ownerId != dirty.ownerId && it.uri == matching }
+                assertEquals("regular-catalog:" + second.id, adopted.sourceId)
+                assertEquals(EditDocument(), adopted.document)
+                assertEquals(savedCatalog, fixture.catalog().dehydrate())
+                assertArrayEquals(bytes, fixture.read(source))
+                assertArrayEquals(bytes, fixture.read(matching))
+                assertArrayEquals(substitute, fixture.read(changed))
+                assertArrayEquals(substitute, fixture.read(unrelated))
+            }
+        }
+    }
+
     private fun awaitRetry(fixture: Fixture, attempt: String) {
         compose.waitUntil(15_000) {
             fixture.pendingExport()?.let { it.id == attempt && it.phase == PendingExportPhase.RETRY } == true
