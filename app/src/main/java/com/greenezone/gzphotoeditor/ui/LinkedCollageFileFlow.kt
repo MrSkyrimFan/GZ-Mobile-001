@@ -149,7 +149,7 @@ internal fun LinkedCollageFileFlow(
     if (opened != null) {
         val ready = sources.size == opened.links.size
         AlertDialog(
-            onDismissRequest = { if (working == null && requested == null) finish(null) },
+            onDismissRequest = { if (requested == null) finish(null) },
             title = { Text("Relink original photos") },
             text = {
                 Column(Modifier.heightIn(max = 310.dp).verticalScroll(rememberScrollState()),
@@ -195,13 +195,16 @@ internal fun LinkedCollageFileFlow(
                     }
                 }
             }) { Text("Open linked collage") } },
-            dismissButton = { TextButton(enabled = working == null && requested == null,
+            dismissButton = { TextButton(enabled = requested == null,
                 onClick = { finish(null) }) { Text("Cancel") } }
         )
     } else {
         working?.let { status ->
-            AlertDialog(onDismissRequest = {}, title = { Text("Linked collage") },
-                text = { Text(status) }, confirmButton = {})
+            val writing = status == "Writing linked collage…"
+            AlertDialog(onDismissRequest = { if (!writing) finish(null) }, title = { Text("Linked collage") },
+                text = { Text(status) }, confirmButton = {
+                    if (!writing) TextButton(onClick = { finish(null) }) { Text("Cancel") }
+                })
         }
     }
 }

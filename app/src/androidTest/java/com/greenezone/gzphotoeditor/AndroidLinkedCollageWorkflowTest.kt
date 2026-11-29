@@ -135,6 +135,13 @@ class AndroidLinkedCollageWorkflowTest {
             rule.runOnIdle { restored.deliver(wrong) }
             waitFor("Choose the original photo with the matching bytes.")
             assertTrue(current.photos.isEmpty())
+            rule.onNodeWithText("Cancel", substring = false).performClick()
+            assertTrue(current.photos.isEmpty())
+            option("Open project…")
+            rule.onNodeWithText("Open linked collage file…").performScrollTo().performClick()
+            rule.waitUntil(15_000) { restored.importCount == 2 }
+            rule.runOnIdle { restored.deliver(archive) }
+            waitFor("Relink original photos")
             rule.onNodeWithText("Choose original 1…").performScrollTo().performClick()
             rule.waitUntil(15_000) { restored.sourceCount == 2 }
             rule.runOnIdle { restored.deliver(copy) }

@@ -554,9 +554,12 @@ internal fun CollageWorkspaceScreenContent(
                         } else "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
                     }
                 } finally {
-                    recoveringTileEdit = false
-                    if (!committed && acquired.isNotEmpty()) withContext(Dispatchers.IO + NonCancellable) {
-                        LinkedCollageFile.releaseRestoreGrants(context, acquired)
+                    try {
+                        if (!committed && acquired.isNotEmpty()) withContext(Dispatchers.IO + NonCancellable) {
+                            LinkedCollageFile.releaseRestoreGrants(context, acquired)
+                        }
+                    } finally {
+                        recoveringTileEdit = false
                     }
                 }
             }

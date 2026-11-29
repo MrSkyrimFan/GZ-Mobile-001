@@ -96,17 +96,19 @@ internal object LinkedCollageFile {
         context: Context, document: CollageDocument, acquired: MutableList<Uri>, checkActive: () -> Unit
     ) {
         val resolver = context.contentResolver
+        val required = mutableSetOf<Uri>()
         for (photo in document.photos.distinctBy { it.uri to it.sourceIdentity }) {
             val uri = Uri.parse(photo.uri)
             verifyPhoto(context, uri, checkNotNull(photo.sourceIdentity), checkActive)
             if (!DocumentsContract.isDocumentUri(context, uri)) continue
-            fun hasReadGrant() = resolver.persistedUriPermissions.any { it.isReadPermission && it.uri == uri }
-            if (!hasReadGrant()) {
+            required += uri
+            if (resolver.persistedUriPermissions.none { it.isReadPermission && it.uri == uri }) {
                 resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 acquired += uri
             }
-            if (!hasReadGrant()) throw IOException("An original photo could not be kept available.")
         }
+        val readable = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+        if (!readable.containsAll(required)) throw IOException("An original photo could not be kept available.")
     }
 
     fun releaseRestoreGrants(context: Context, acquired: List<Uri>) {
