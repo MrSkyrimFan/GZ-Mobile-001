@@ -110,6 +110,8 @@ class AndroidCollageExportStageProcessTest {
                 tap("Collage maker")
                 option("Open project…")
                 tap(PROJECT, scroll = true)
+                compose.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 compose.waitUntil(25_000) {
                     compose.onAllNodesWithContentDescription("Photo collage preview", substring = false)
                         .fetchSemanticsNodes().isNotEmpty()
