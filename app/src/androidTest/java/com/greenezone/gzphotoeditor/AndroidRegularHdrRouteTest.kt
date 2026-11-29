@@ -51,8 +51,12 @@ class AndroidRegularHdrRouteTest {
                         RegularHdrSource.open(it, opened.precision)
                     }
                     assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), decoded.recipe.crop)
-                    assertEquals(listOf(sha(referenceBytes), sha(shortBytes)),
+                    assertEquals(listOf(sha(shortBytes), sha(referenceBytes)),
                         decoded.recipe.inputs.map { it.identity.sha256 })
+                    assertEquals(listOf(-1.0, 0.0), decoded.recipe.inputs.map { it.stops })
+                    assertEquals(listOf(RegularHdrAlignment.Offset(3, -2), RegularHdrAlignment.Offset(0, 0)),
+                        decoded.recipe.inputs.map { it.offset })
+                    assertEquals(sha(referenceBytes), decoded.recipe.referenceSha256)
                     val row = FloatArray(61 * 3)
                     decoded.readLinearRow(26, row)
                     assertEquals(1.25f, row[31 * 3], .00015f)

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -304,24 +303,16 @@ internal fun RegularFocusMapDialog(source: RegularFocusSource, onDismiss: () -> 
         val map = source.focusMap(320)
         Bitmap.createBitmap(map.straightArgb, map.width, map.height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Focus source map") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).testTag("regular-focus-map"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Image(bitmap = bitmap, contentDescription = "Color-coded source selection for each stack pixel",
-                    modifier = Modifier.fillMaxWidth())
-                Text("Each color identifies a focus photo. Dim areas use the reference because focus was uncertain.")
-                source.recipe.inputs.forEachIndexed { index, input ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(12.dp).background(Color(source.focusColor(index))))
-                        val reference = if (input.identity.sha256 == source.recipe.referenceSha256) " · Reference" else ""
-                        Text("Focus photo " + (index + 1) + " · " + input.identity.sha256.take(8) + reference)
-                    }
-                }
+    RegularCompositeInspectionDialog("Focus source map", "regular-focus-map", onDismiss) {
+        Image(bitmap = bitmap, contentDescription = "Color-coded source selection for each stack pixel",
+            modifier = Modifier.fillMaxWidth().heightIn(max = 215.dp))
+        Text("Each color identifies a focus photo. Dim areas use the reference because focus was uncertain.")
+        source.recipe.inputs.forEachIndexed { index, input ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(12.dp).background(Color(source.focusColor(index))))
+                val reference = if (input.identity.sha256 == source.recipe.referenceSha256) " · Reference" else ""
+                Text("Focus photo " + (index + 1) + " · " + input.identity.sha256.take(8) + reference)
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
-    )
+        }
+    }
 }

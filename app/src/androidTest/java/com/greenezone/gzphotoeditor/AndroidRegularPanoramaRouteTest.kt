@@ -165,6 +165,7 @@ class AndroidRegularPanoramaRouteTest {
 
                 option("Panorama placement")
                 compose.onNodeWithTag("regular-panorama-placement").assertIsDisplayed()
+                compose.onNodeWithText("Horizontal planar stitch · 114 × 63 px").assertIsDisplayed()
                 tap("Close")
                 compose.onNodeWithContentDescription("Adjust Exposure")
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(-.5f)) }
@@ -211,6 +212,7 @@ class AndroidRegularPanoramaRouteTest {
                 assertEquals(RegularPrecisionFormat.PANORAMA_FLOAT, reopened.precisionFormat)
                 option("Panorama placement")
                 compose.onNodeWithTag("regular-panorama-placement").assertIsDisplayed()
+                compose.onNodeWithText("Horizontal planar stitch · 114 × 63 px").assertIsDisplayed()
                 tap("Close")
             }
             assertArrayEquals(firstBytes, requireNotNull(resolver.openInputStream(first)).use { it.readBytes() })

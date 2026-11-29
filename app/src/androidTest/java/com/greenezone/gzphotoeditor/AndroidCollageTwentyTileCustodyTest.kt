@@ -23,6 +23,7 @@ import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import java.io.ByteArrayOutputStream
@@ -54,7 +55,7 @@ class AndroidCollageTwentyTileCustodyTest {
             }))
         try {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(original) }
-            val source = ProMaskSourceRef(sha(original), original.size.toLong(), 32, 32)
+            val source = ProMaskSourceRef(sha(original), original.size.toLong(), ProPixelSize(32, 32))
             val colors = List(20) { i -> Color.rgb(31 + i * 9, 79 + i * 4, 216 - i * 6) }
             val entries = colors.map { rgb ->
                 CollagePhoto(uri.toString(), EditDocument(creative = CreativeDocument(

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -333,23 +332,15 @@ internal fun RegularPanoramaStitchPanel(
 
 @Composable
 internal fun RegularPanoramaPlacementDialog(source: RegularPanoramaSource, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Panorama placement") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).testTag("regular-panorama-placement"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val bounds = source.recipe.bounds
-                val horizontal = source.recipe.direction == RegularPanoramaSource.Direction.HORIZONTAL
-                Text((if (horizontal) "Horizontal" else "Vertical") + " planar stitch · " +
-                    bounds.width + " × " + bounds.height + " px")
-                Text("Shot offsets are measured from the first photo. Uncovered corners stay transparent.")
-                source.recipe.inputs.forEachIndexed { index, input ->
-                    Text("Shot " + (index + 1) + " · " + input.identity.sha256.take(8) +
-                        " · X " + input.position.x + " px · Y " + input.position.y + " px")
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
-    )
+    RegularCompositeInspectionDialog("Panorama placement", "regular-panorama-placement", onDismiss) {
+        val bounds = source.recipe.bounds
+        val horizontal = source.recipe.direction == RegularPanoramaSource.Direction.HORIZONTAL
+        Text((if (horizontal) "Horizontal" else "Vertical") + " planar stitch · " +
+            bounds.width + " × " + bounds.height + " px")
+        Text("Shot offsets are measured from the first photo. Uncovered corners stay transparent.")
+        source.recipe.inputs.forEachIndexed { index, input ->
+            Text("Shot " + (index + 1) + " · " + input.identity.sha256.take(8) +
+                " · X " + input.position.x + " px · Y " + input.position.y + " px")
+        }
+    }
 }
