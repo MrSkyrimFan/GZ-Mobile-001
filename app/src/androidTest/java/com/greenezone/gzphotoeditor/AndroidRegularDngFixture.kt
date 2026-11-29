@@ -345,6 +345,15 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
         return uri
     }
 
+    fun photoPackage(role: String, bytes: ByteArray = byteArrayOf()): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "gzphotopack",
+            com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME, bytes)
+
+    fun removeOwned(uri: Uri) {
+        assertEquals(1, resolver.delete(uri, null, null))
+        assertTrue(owned.remove(uri))
+    }
+
     fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
     override fun close() {
@@ -354,7 +363,7 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF }
+internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, PHOTO_PACKAGE }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -390,6 +399,16 @@ internal class RegularDngEditor(
         option(command)
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
+    }
+
+    fun openPhotoPackage(uri: Uri) = openInput("Open photo package…", uri, RegularFixtureInput.PHOTO_PACKAGE)
+
+    fun requestPhotoPackage() = option("Save photo package with original…")
+
+    fun sendPhotoPackage(destination: Uri, retry: Boolean = false) {
+        if (retry) tap("Choose another destination") else requestPhotoPackage()
+        compose.waitUntil(25_000) { pickers.packageDestinationReady }
+        compose.runOnIdle { pickers.deliverPackageDestination(destination) }
     }
 
     fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
@@ -526,6 +545,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     @Volatile private var input: PendingInput? = null
     @Volatile private var destinationCode: Int? = null
     @Volatile private var bracketCode: Int? = null
+    @Volatile private var packageDestinationCode: Int? = null
+    val packageDestinationReady get() = packageDestinationCode != null
     val bracketReady get() = bracketCode != null
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
@@ -551,7 +572,10 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                 is ActivityResultContracts.OpenDocument -> {
                     check(this@RegularDngPickers.input == null)
                     val mimeTypes = input as Array<*>
-                    val kind = if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
+                    val kind = if (com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME in mimeTypes) {
+                        assertEquals(listOf(com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME), mimeTypes.toList())
+                        RegularFixtureInput.PHOTO_PACKAGE
+                    } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
                         dngLaunches++
                         RegularFixtureInput.DNG
                     } else if ("image/x-nikon-nef" in mimeTypes) {
@@ -568,6 +592,11 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     check(bracketCode == null)
                     assertEquals(listOf("image/png"), (input as Array<*>).toList())
                     bracketCode = requestCode
+                }
+                is ActivityResultContracts.CreateDocument -> {
+                    assertEquals("GZEditorPro_Photo.gzphotopack", input)
+                    check(packageDestinationCode == null)
+                    packageDestinationCode = requestCode
                 }
                 is ActivityResultContracts.PickVisualMedia -> {
                     check(this@RegularDngPickers.input == null)
@@ -618,6 +647,12 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                 clipData = clip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
+    }
+
+    fun deliverPackageDestination(uri: Uri) {
+        val code = checkNotNull(packageDestinationCode)
+        packageDestinationCode = null
+        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri))
     }
 
     fun deliverDestination(uri: Uri) {
