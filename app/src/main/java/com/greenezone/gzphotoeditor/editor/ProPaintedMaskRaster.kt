@@ -37,6 +37,7 @@ internal object ProPaintedMaskRaster {
         val tileHeight = minOf(TILE_EDGE, bounds.height())
         val values = IntArray(tileWidth * tileHeight)
         val subject = mask.subject?.mask
+        val subjectOpacity = mask.subject?.opacity?.lookup()
         val sampled = mask.colorRange
         val imported = mask.importedPixelMask
         val subjectScratch = subject?.let { IntArray(values.size) }
@@ -60,7 +61,7 @@ internal object ProPaintedMaskRaster {
                             sampler.apply(region, values, checkActive)
                         }
                         subject != null -> {
-                            subject.write(region, values, checkActive, requireNotNull(subjectScratch))
+                            subject.write(region, values, checkActive, requireNotNull(subjectScratch), subjectOpacity)
                             sampler.apply(region, values, checkActive)
                         }
                         else -> sampler.write(region, values, checkActive)

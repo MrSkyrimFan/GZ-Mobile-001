@@ -94,6 +94,11 @@ private data class ProSubjectDefringeEdit(
     val token: Any = Any()
 )
 
+private data class ProSubjectOpacityEdit(
+    val owner: ProLayerEditOwner, val settings: ProSubjectOpacity?,
+    val after: Boolean = true, val token: Any = Any()
+)
+
 private data class ProCloneDonorPosition(
     val workId: Long, val sourceRevision: Long, val target: ProCloneTarget,
     val point: ProMaskPoint, val marker: BrushPoint
@@ -475,6 +480,7 @@ internal fun ProWorkspaceScreenContent(
     var groupMaskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var subjectFrame by remember { mutableStateOf<ProSubjectFrame?>(null) }
     var subjectDefringe by remember { mutableStateOf<ProSubjectDefringeEdit?>(null) }
+    var subjectOpacityEdit by remember { mutableStateOf<ProSubjectOpacityEdit?>(null) }
     var subjectOutline by remember { mutableStateOf<ProSubjectOutlineRequest?>(null) }
     var subjectOutlineResult by remember {
         mutableStateOf<Pair<ProSubjectOutlineRequest, ProSubjectOutlineResult>?>(null)
@@ -683,6 +689,7 @@ internal fun ProWorkspaceScreenContent(
     fun clearSubjectDraft() {
         cancelSubjectTask()
         subjectDefringe = null
+        subjectOpacityEdit = null
         subjectFrame = null
         subjectGuidance = null
         subjectStroke = null
@@ -2240,6 +2247,11 @@ internal fun ProWorkspaceScreenContent(
             notice = "Wait for the selected items to finish arranging."
             return true
         }
+        val detail = subjectOpacityEdit
+        if (detail != null && detail.settings != detail.owner.layer.paintedMask?.subject?.opacity) {
+            notice = "Apply or cancel the current detail draft first."
+            return true
+        }
         val defringe = subjectDefringe
         if (defringe != null && defringe.settings != defringe.owner.layer.paintedMask?.subject?.defringe) {
             notice = "Apply or cancel the current defringe draft first."
@@ -2477,6 +2489,10 @@ internal fun ProWorkspaceScreenContent(
             showLiquify -> closeLiquify()
             subjectBackgroundRequest != null -> subjectBackgroundRequest = null
             subjectBackgroundLayerId != null -> subjectBackgroundLayerId = null
+            subjectOpacityEdit != null -> {
+                cancelSubjectTask()
+                subjectOpacityEdit = null
+            }
             subjectDefringe != null -> {
                 cancelSubjectTask()
                 subjectDefringe = null
@@ -3770,12 +3786,15 @@ internal fun ProWorkspaceScreenContent(
     }
     val visibleSubjectFrame = subjectFrame?.takeIf { section == ProSection.SUBJECT && ownsLayerEdit(it.owner) }
     val visibleSubjectDefringe = subjectDefringe?.takeIf { it.owner === visibleSubjectFrame?.owner && !showLiquify }
-    val shownMatte = if (visibleSubjectDefringe != null) {
-        visibleSubjectDefringe.owner.layer.paintedMask?.subject?.copy(
+    val visibleSubjectOpacity = subjectOpacityEdit?.takeIf { it.owner === visibleSubjectFrame?.owner && !showLiquify }
+    val shownMatte = when {
+        visibleSubjectDefringe != null -> visibleSubjectDefringe.owner.layer.paintedMask?.subject?.copy(
             defringe = visibleSubjectDefringe.settings.takeIf { visibleSubjectDefringe.after }
         )
-    } else subjectResult?.takeIf {
-        subjectView == ProSubjectPreview.AFTER && it.guidance == subjectGuidance
+        visibleSubjectOpacity != null -> visibleSubjectOpacity.owner.layer.paintedMask?.subject?.let { prior ->
+            if (visibleSubjectOpacity.after) prior.copy(opacity = visibleSubjectOpacity.settings) else prior
+        }
+        else -> subjectResult?.takeIf { subjectView == ProSubjectPreview.AFTER && it.guidance == subjectGuidance }
     }
     fun subjectLayer(frame: ProSubjectFrame, matte: ProSubjectMatte?): ProLayer {
         val original = frame.owner.layer
@@ -3788,9 +3807,76 @@ internal fun ProWorkspaceScreenContent(
         visibleSubjectFrame?.let { subjectLayer(it, shownMatte) }
     }
     val subjectPreviewReady = subjectRenderLayer != null && subjectDisplayed === subjectRenderLayer
+    fun openSubjectOpacity(frame: ProSubjectFrame) {
+        if (frame !== visibleSubjectFrame || !ownsDocumentDeck() || !ownsLayerEdit(frame.owner) ||
+            !subjectPreviewReady || subjectTask != null || subjectStroke != null || showLiquify ||
+            subjectOutline != null || subjectDefringe != null || subjectOpacityEdit != null ||
+            subjectBackgroundLayerId != null || hasUnappliedSubjectGuides()) return
+        val painted = frame.owner.layer.paintedMask ?: return
+        val subject = painted.subject?.takeIf { painted.enabled && it.atNativeResolution && it.mask.hasFractionalCoverage }
+            ?: return
+        subjectOpacityEdit = ProSubjectOpacityEdit(frame.owner, subject.opacity)
+    }
+
+    fun onSubjectOpacityEvent(edit: ProSubjectOpacityEdit, event: ProSubjectOpacityEvent) {
+        val current = subjectOpacityEdit?.takeIf { it.token === edit.token } ?: return
+        if (event == ProSubjectOpacityEvent.Cancel) {
+            cancelSubjectTask()
+            subjectOpacityEdit = null
+            return
+        }
+        if (subjectTask != null || visibleSubjectOpacity?.owner !== current.owner ||
+            !ownsDocumentDeck() || !ownsLayerEdit(current.owner)) return
+        when (event) {
+            is ProSubjectOpacityEvent.Preview -> subjectOpacityEdit = current.copy(after = event.after)
+            is ProSubjectOpacityEvent.Amount -> subjectOpacityEdit = current.copy(
+                settings = event.percent.takeIf { it != 0 }?.let(::ProSubjectOpacity), after = true
+            )
+            ProSubjectOpacityEvent.Apply -> {
+                if (current !== edit || !edit.after || !subjectPreviewReady) return
+                val layer = edit.owner.layer
+                val painted = layer.paintedMask ?: return
+                val matte = painted.subject ?: return
+                if (matte.opacity == edit.settings) return
+                val token = Any()
+                subjectTask = token
+                subjectJob = scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val job = currentCoroutineContext()
+                            ProMaskSource.snapshot(context, Uri.parse(layer.uri), painted.source) {
+                                job.ensureActive()
+                            }.use { job.ensureActive() }
+                        }
+                        if (subjectTask !== token || subjectOpacityEdit !== edit ||
+                            section != ProSection.SUBJECT || !ownsLayerEdit(edit.owner)) return@launch
+                        val revised = layer.copy(paintedMask = painted.copy(subject = matte.copy(opacity = edit.settings)))
+                        if (commit(withEditedLayer(edit.owner, revised))) {
+                            subjectOpacityEdit = null
+                            notice = if (edit.settings == null) "Detail opacity reset." else "Translucent detail updated."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (subjectTask === token && subjectOpacityEdit === edit && ownsLayerEdit(edit.owner)) {
+                            notice = "The original photo could not be verified. The current layer is unchanged."
+                        }
+                    } finally {
+                        if (subjectTask === token) {
+                            subjectTask = null
+                            subjectJob = null
+                        }
+                    }
+                }
+            }
+            ProSubjectOpacityEvent.Cancel -> Unit
+        }
+    }
+
     fun openSubjectDefringe(frame: ProSubjectFrame) {
         if (frame !== visibleSubjectFrame || !ownsLayerEdit(frame.owner) || !subjectPreviewReady ||
-            subjectTask != null || subjectStroke != null || showLiquify || subjectOutline != null) return
+            subjectTask != null || subjectStroke != null || showLiquify || subjectOutline != null ||
+            subjectOpacityEdit != null) return
         if (hasUnappliedSubjectGuides()) {
             notice = "Apply or clear the current subject guides before cleaning the edge."
             return
@@ -3860,13 +3946,15 @@ internal fun ProWorkspaceScreenContent(
 
     fun ownsSubjectControls(layerId: String): Boolean =
         section == ProSection.SUBJECT && ownsDocumentDeck() && visibleSubjectFrame?.basis?.layerId == layerId &&
-            visibleSubjectFrame === subjectFrame && subjectDefringe == null && subjectBackgroundLayerId == null
+            visibleSubjectFrame === subjectFrame && subjectDefringe == null && subjectOpacityEdit == null &&
+            subjectBackgroundLayerId == null
 
     fun mayEditSubject(layerId: String): Boolean = ownsSubjectControls(layerId) && subjectPreviewReady
 
     fun openSubjectBackground(layer: ProLayer) {
         if (!ownsDocumentDeck() || section != ProSection.SUBJECT || subjectTask != null ||
-            subjectStroke != null || showLiquify || subjectDefringe != null || addPickerOwner != null) return
+            subjectStroke != null || showLiquify || subjectDefringe != null || subjectOpacityEdit != null ||
+            addPickerOwner != null) return
         if (hasUnappliedSubjectGuides()) {
             notice = "Apply or clear the current subject guides before changing its background."
             return
@@ -3915,6 +4003,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun openSubjectOutline(layer: ProLayer) {
+        if (subjectOpacityEdit != null) return
         if (!ownsDocumentDeck() || section != ProSection.SUBJECT || subjectTask != null) return
         if (hasUnappliedSubjectGuides()) {
             notice = "Apply or clear the current subject guides before using an outline."
@@ -4140,6 +4229,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun openLiquify(layer: ProLayer) {
+        if (subjectOpacityEdit != null) return
         if (!ownsDocumentDeck() || section != ProSection.SUBJECT || !layer.visible || layer.opacity <= 0f) return
         if (hasUnappliedSubjectGuides()) {
             notice = "Apply or clear the subject guides before opening Liquify."
@@ -4357,7 +4447,10 @@ internal fun ProWorkspaceScreenContent(
                 if (!ownsSubjectTask(frame, token) || subjectGuidance !== guides) return@launch
                 when (result) {
                     is ProSubjectResult.Extracted -> {
-                        subjectResult = ProSubjectMatte(result.mask, guides)
+                        val previousDetail = frame.owner.layer.paintedMask?.subject?.opacity?.takeIf {
+                            result.mask.sampleSize == frame.basis.source.size && result.mask.hasFractionalCoverage
+                        }
+                        subjectResult = ProSubjectMatte(result.mask, guides, opacity = previousDetail)
                         subjectView = ProSubjectPreview.AFTER
                     }
                     ProSubjectResult.KeepHintRequired -> subjectMessage = "Paint a Keep guide on the subject."
@@ -6056,12 +6149,19 @@ internal fun ProWorkspaceScreenContent(
                                 val backdrop = cutout?.takeIf { it.layerId == subjectBackgroundLayerId }
                                     ?.let { ProSubjectBackground.target(document, it.layerId) }
                                 val edgeEdit = visibleSubjectDefringe
+                                val detail = visibleSubjectOpacity
                                 if (backdrop != null && cutout != null) {
                                     val gradientOwner = remember(document, ownerId, saveTarget.workId,
                                         composedContentRevision, session.contentRevision, active.layerId) { Any() }
                                     ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, gradientOwner, available) {
                                         onSubjectBackgroundAction(active, it)
                                     }
+                                } else if (detail != null) {
+                                    ProSubjectOpacityPanel(active.name, detail.settings?.amount ?: 0, detail.after,
+                                        ready = subjectPreviewReady,
+                                        changed = detail.settings != detail.owner.layer.paintedMask?.subject?.opacity,
+                                        enabled = available && subjectTask == null,
+                                        onEvent = { onSubjectOpacityEvent(detail, it) })
                                 } else if (edgeEdit != null) {
                                     ProSubjectDefringePanel(active.name, edgeEdit.settings, edgeEdit.after,
                                         ready = edgeEdit.after && subjectPreviewReady,
@@ -6145,6 +6245,10 @@ internal fun ProWorkspaceScreenContent(
                                         active.paintedMask.subject?.atNativeResolution == true) {
                                         ProOpenSubjectDefringe(available && subjectPreviewReady && subjectTask == null &&
                                             subjectStroke == null) { openSubjectDefringe(frame) }
+                                        if (active.paintedMask.subject?.mask?.hasFractionalCoverage == true) {
+                                            ProOpenSubjectOpacity(available && subjectPreviewReady && subjectTask == null &&
+                                                subjectStroke == null) { openSubjectOpacity(frame) }
+                                        }
                                     }
                                     val guides = subjectGuidance
                                     val result = subjectResult

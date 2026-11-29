@@ -53,6 +53,7 @@ object ProStore {
     private const val MATERIAL_RETEXTURE_VERSION = 34
     private const val COLOR_RANGE_SET_VERSION = 35
     private const val INSET_BEVEL_VERSION = 36
+    private const val SUBJECT_OPACITY_VERSION = 37
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -140,6 +141,7 @@ object ProStore {
         var vectorPoints = 0
         var subjectSamples = 0L
         var hasSubjectDefringe = false
+        var hasSubjectOpacity = false
         var sampledPixels = 0L
         var hasColorRangeSetOperations = false
         var importedSamples = 0L
@@ -171,9 +173,11 @@ object ProStore {
                         layer.getJSONObject("sourceSize").readPaintedSourceSize() == source.size)
                     val subject = mask.getJSONObject(ProSubjectMatteCodec.FIELD)
                     subjectSamples += ProSubjectMatteCodec.validateBudget(subject, basis,
-                        allowDefringe = version >= SUBJECT_DEFRINGE_VERSION)
+                        allowDefringe = version >= SUBJECT_DEFRINGE_VERSION,
+                        allowOpacity = version >= SUBJECT_OPACITY_VERSION)
                     require(subjectSamples <= ProMath.MAX_SUBJECT_SAMPLES)
                     hasSubjectDefringe = hasSubjectDefringe || ProSubjectMatteCodec.hasDefringe(subject)
+                    hasSubjectOpacity = hasSubjectOpacity || ProSubjectMatteCodec.hasOpacity(subject)
                 }
                 if (mask.has(ProColorRangeCodec.FIELD)) {
                     require(version >= COLOR_RANGE_VERSION && !mask.has(ProSubjectMatteCodec.FIELD))
@@ -212,6 +216,7 @@ object ProStore {
 
         if (version == SUBJECT_MASK_VERSION) require(subjectSamples > 0)
         if (version == SUBJECT_DEFRINGE_VERSION) require(hasSubjectDefringe)
+        if (version == SUBJECT_OPACITY_VERSION) require(hasSubjectOpacity)
         if (version == COLOR_RANGE_VERSION) require(sampledPixels > 0L)
         if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
         if (version == IMPORTED_PIXEL_MASK_VERSION) require(importedSamples > 0L)
@@ -636,6 +641,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask?.subject?.opacity != null } -> SUBJECT_OPACITY_VERSION
                 document.layers.any { it.insetBevelSource() != null } -> INSET_BEVEL_VERSION
                 document.layers.any { it.paintedMask?.colorRange?.usesSetOperations == true } -> COLOR_RANGE_SET_VERSION
                 document.layers.any { it.liquify?.material != null } -> MATERIAL_RETEXTURE_VERSION
@@ -762,7 +768,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..INSET_BEVEL_VERSION) return null
+            if (version !in 1..SUBJECT_OPACITY_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1286,7 +1292,7 @@ object ProStore {
     private fun JSONObject.usesAuthoredRefinementWire(): Boolean = optInt("version", -1) == AUTHORED_REFINEMENT_VERSION
 
     private fun JSONObject.usesSubjectWire(): Boolean {
-        if (optInt("version", -1) in setOf(SUBJECT_MASK_VERSION, SUBJECT_DEFRINGE_VERSION)) return true
+        if (optInt("version", -1) in setOf(SUBJECT_MASK_VERSION, SUBJECT_DEFRINGE_VERSION, SUBJECT_OPACITY_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.has(ProSubjectMatteCodec.FIELD) == true
