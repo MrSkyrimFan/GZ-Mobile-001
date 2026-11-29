@@ -5,8 +5,10 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.KeyEvent
+import android.view.View
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
@@ -137,10 +141,10 @@ class AndroidRegularShapeActionsRouteTest {
                 assertEquals(redInFront, reopened.document.creative.shapes)
                 selectShapes()
                 selectShape("Rectangle 3")
-                openShapeActions()
-                compose.onNodeWithTag("regular-shape-action-forward").assertIsDisplayed().assertIsNotEnabled()
-                compose.onNodeWithTag("regular-shape-action-backward").assertIsDisplayed().assertIsEnabled()
-                dismissFocusedShapeMenuWithBack()
+                openAndDismissFocusedShapeMenuWithBack {
+                    compose.onNodeWithTag("regular-shape-action-forward").assertIsDisplayed().assertIsNotEnabled()
+                    compose.onNodeWithTag("regular-shape-action-backward").assertIsDisplayed().assertIsEnabled()
+                }
                 editor.sendOrdinaryPng(redOutput) { assertArrayEquals(sentinel, workspace.read(redOutput)) }
                 editor.waitText("Saved 96 × 72", substring = true)
                 assertPixels(workspace.read(redOutput), Red)
@@ -376,27 +380,54 @@ class AndroidRegularShapeActionsRouteTest {
             .performTouchInput { click(center) }
     }
 
-    private fun dismissFocusedShapeMenuWithBack() {
+    private fun openAndDismissFocusedShapeMenuWithBack(assertMenu: () -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var editorDecor: View? = null
         var popupId: Int? = null
         var lastWindows = ""
         try {
+            // Share the existing focus budget between the named dialog handing input back
+            // to this activity and the Shape popup acquiring it after the real tap.
             compose.waitUntil(timeoutMillis = 8_000) {
+                val waitingForEditor = editorDecor == null
+                val namedDialogRetired = !waitingForEditor || compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
                 compose.runOnIdle {
+                    val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<MainActivity>().singleOrNull()
+                    val decor = activity?.window?.decorView
                     val windows = WindowInspector.getGlobalWindowViews()
-                    lastWindows = windows.joinToString { view ->
+                    lastWindows = "editor=${activity?.let { System.identityHashCode(it) }} " + windows.joinToString { view ->
                         "${view.javaClass.simpleName}:attached=${view.isAttachedToWindow},focused=${view.hasWindowFocus()}"
                     }
-                    // Compose UI 1.11 adds its PopupLayout as the root of the actual popup window.
-                    popupId = windows.singleOrNull { view ->
-                        view.javaClass.name == "androidx.compose.ui.window.PopupLayout" &&
-                            view.isAttachedToWindow && view.hasWindowFocus()
-                    }?.let { System.identityHashCode(it) }
-                    popupId != null
+                    if (waitingForEditor) {
+                        editorDecor = decor?.takeIf { namedDialogRetired && it.isAttachedToWindow && it.hasWindowFocus() }
+                    } else if (decor === editorDecor && decor != null) {
+                        popupId = windows.singleOrNull { view ->
+                            // The subwindow's application token belongs to the exact reopened editor.
+                            view.javaClass.name == "androidx.compose.ui.window.PopupLayout" &&
+                                view.isAttachedToWindow && view.hasWindowFocus() &&
+                                view.applicationWindowToken == decor.windowToken
+                        }?.let { System.identityHashCode(it) }
+                    }
                 }
+                if (waitingForEditor && editorDecor != null) {
+                    Log.i("GzExactShapeBack", "Reopened editor window=${System.identityHashCode(editorDecor)} regained input focus.")
+                    openShapeActions()
+                    assertMenu()
+                }
+                popupId != null
             }
         } catch (timeout: ComposeTimeoutException) {
-            Log.e("GzExactShapeBack", "Shape popup did not gain input focus. App window roots: $lastWindows")
+            val phase = if (editorDecor == null) "reopened editor focus" else "Shape popup focus"
+            val systemFocus = runCatching {
+                val descriptor = instrumentation.uiAutomation.executeShellCommand("dumpsys -t 2 window windows")
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { reader ->
+                    reader.lineSequence().map { it.trim() }.filter {
+                        it.startsWith("mCurrentFocus=") || it.startsWith("mFocusedApp=")
+                    }.take(6).joinToString()
+                }
+            }.getOrElse { it.javaClass.simpleName }
+            Log.e("GzExactShapeBack", "Timed out awaiting $phase. App roots: $lastWindows. System focus: $systemFocus")
             throw timeout
         }
         Log.i("GzExactShapeBack", "Focused Shape actions window=$popupId. Sending hardware Back.")
