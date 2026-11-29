@@ -113,6 +113,7 @@ internal object RegularPortablePhotoFile {
                 if (artwork.isNotEmpty()) acceptArtwork(directory)
             } catch (_: IOException) {
             } catch (_: SecurityException) {
+            } catch (_: android.system.ErrnoException) {
             } finally {
                 publishingArtwork.remove(directory)
             }
