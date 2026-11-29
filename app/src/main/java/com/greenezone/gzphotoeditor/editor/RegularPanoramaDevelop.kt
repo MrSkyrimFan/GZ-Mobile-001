@@ -71,7 +71,28 @@ internal object RegularPanoramaDevelop {
         }
         val bounds = RegularPanoramaSource.measure(inputs)
         val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, featherPixels, inputs)
-        val images = inputs.zip(rasters).map { (input, raster) ->
+        return render(recipe, rasters)
+    }
+
+    /** Reuses the exact adopted camera inputs and coordinates; it does not search for new offsets. */
+    fun reblend(
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, checkActive: () -> Unit = {}
+    ): Prepared {
+        val previous = retained.recipe
+        require(featherPixels in 0..MAX_FEATHER_PIXELS && featherPixels != previous.feather)
+        require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
+            shot.uri == recorded.uri && shot.source.identity == recorded.identity && !shot.source.frame.info.hasAlpha
+        }) { "A retained panorama shot no longer matches its recorded source." }
+        val recipe = RegularPanoramaSource.Recipe(
+            previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs
+        )
+        val rasters = shots.map { unpack(it.source, checkActive, estimateAlignment = false) }
+        checkActive()
+        return render(recipe, rasters)
+    }
+
+    private fun render(recipe: RegularPanoramaSource.Recipe, rasters: List<Raster>): Prepared {
+        val images = recipe.inputs.zip(rasters).map { (input, raster) ->
             val contribution = RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
                 RegularPanoramaMerge.Transform(1.0, 0.0, input.position.x.toDouble(),
                     0.0, 1.0, input.position.y.toDouble()))
@@ -81,21 +102,25 @@ internal object RegularPanoramaDevelop {
                 pixel[3] = 1f
             }
         }
-        return Prepared(recipe, RegularPanoramaMerge.plan(images, featherPixels.toDouble()))
+        return Prepared(recipe, RegularPanoramaMerge.plan(images, recipe.feather.toDouble()))
     }
 
-    private fun unpack(source: RegularPrecisionSource, checkActive: () -> Unit): Raster {
+    private fun unpack(
+        source: RegularPrecisionSource, checkActive: () -> Unit, estimateAlignment: Boolean = true
+    ): Raster {
         val width = source.identity.width
         val height = source.identity.height
         val rgb = FloatArray(width * height * 3)
-        val luma = FloatArray(width * height)
+        val luma = FloatArray(if (estimateAlignment) width * height else 0)
         val row = FloatArray(width * 3)
         for (y in 0 until height) {
             checkActive()
             source.frame.writeLinearSrgbRow(y, row, checkActive)
             row.copyInto(rgb, y * row.size)
-            for (x in 0 until width) {
-                luma[y * width + x] = .2126f * row[x * 3] + .7152f * row[x * 3 + 1] + .0722f * row[x * 3 + 2]
+            if (estimateAlignment) {
+                for (x in 0 until width) {
+                    luma[y * width + x] = .2126f * row[x * 3] + .7152f * row[x * 3 + 1] + .0722f * row[x * 3 + 2]
+                }
             }
         }
         return Raster(width, height, rgb, luma)

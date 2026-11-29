@@ -81,6 +81,52 @@ class RegularPanoramaDevelopTest {
         assertEquals("The guided overlap has too little usable detail.", error.message)
     }
 
+    @Test
+    fun retainedReblendChangesOnlyOverlapPixelsAndRejectsAnySubstitutedInput() {
+        val delta = .020f
+        val first = shot("top", 0, 0)
+        val second = read("bottom", frame { x, y -> scene(x - 4, y + 39) + delta })
+        val inputs = listOf(first, second)
+        fun native(prepared: RegularPanoramaDevelop.Prepared): RegularPanoramaSource {
+            val output = ByteArrayOutputStream()
+            RegularPanoramaSource.write(output, prepared.recipe, prepared.plan)
+            return RegularPanoramaSource.open(output.toByteArray().inputStream())
+        }
+        val before = native(RegularPanoramaDevelop.prepare(inputs, RegularPanoramaSource.Direction.VERTICAL, 46))
+        val after = native(RegularPanoramaDevelop.reblend(before, inputs, 0))
+        assertEquals(before.recipe.inputs, after.recipe.inputs)
+        assertEquals(before.recipe.bounds, after.recipe.bounds)
+        assertEquals(before.recipe.direction, after.recipe.direction)
+        assertEquals(before.recipe.overlapGuide, after.recipe.overlapGuide)
+        assertEquals(0, after.recipe.feather)
+        assertEquals(before.overlapPixels, after.overlapPixels)
+        assertEquals(before.uncoveredPixels, after.uncoveredPixels)
+        val oldRow = FloatArray(64 * 4)
+        val newRow = FloatArray(64 * 4)
+        before.copyRow(20, oldRow)
+        after.copyRow(20, newRow)
+        assertEquals(scene(20, 20), newRow[24 * 4], .00015f)
+        assertEquals(oldRow[24 * 4], newRow[24 * 4], 0f)
+        before.copyRow(40, oldRow)
+        after.copyRow(40, newRow)
+        // Source 1 is beyond the old 16 px feather, source 2 is 1.5 px inside its edge.
+        assertEquals(scene(20, 40) + delta * (1.5f / 17.5f), oldRow[24 * 4], .00015f)
+        assertEquals(scene(20, 40) + delta / 2f, newRow[24 * 4], .00015f)
+        assertEquals(1f, newRow[24 * 4 + 3], 0f)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.reblend(before, inputs.reversed(), 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.reblend(before, listOf(first, shot("bottom", -4, 39)), 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.reblend(before, inputs, before.recipe.feather)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            RegularPanoramaDevelop.reblend(before, inputs, 0) { error("cancel") }
+        }
+    }
+
     private fun shot(label: String, left: Int, top: Int) =
         read(label, frame { x, y -> scene(left + x, top + y) })
 

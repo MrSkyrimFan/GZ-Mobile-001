@@ -78,7 +78,8 @@ class RegularPanoramaFileProvider : FileProvider()
 internal class PreparedPanorama internal constructor(
     val uri: Uri,
     val identity: RegularPrecisionSource.Identity,
-    private val file: File
+    private val file: File,
+    val reblendInputs: List<RegularPanoramaSource.Input>? = null
 ) {
     /** Only the preparation owner may discard before submitting native adoption. */
     fun discard() {
@@ -98,7 +99,7 @@ private data class PanoramaBlendRequest(
 
 private class PanoramaPreview(val request: PanoramaBlendRequest, val preparation: PanoramaPreparation)
 
-private class PanoramaPreparation(
+internal class PanoramaPreparation(
     val stage: PreparedPanorama,
     val inputs: List<RegularPanoramaSource.Input>,
     val preview: ImageBitmap?
@@ -116,7 +117,8 @@ private suspend fun preparePanorama(
     direction: RegularPanoramaSource.Direction,
     overlap: Int,
     feather: Int,
-    showPreview: Boolean
+    showPreview: Boolean,
+    retained: RegularPanoramaSource? = null
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -144,13 +146,17 @@ private suspend fun preparePanorama(
                 }
                 var total = 0L
                 var totalPixels = 0L
-                val sources = selected.map { uri ->
+                val sources = selected.mapIndexed { index, uri ->
                     ensureActive()
                     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
                     if (!showPreview) keepPanoramaReadGrant(context, uri)
                     val source = context.contentResolver.openInputStream(uri)?.use { input ->
                         RegularPanoramaDevelop.openShot(input, RegularPanoramaSource.MAX_INPUT_BYTES - total, ::ensureActive)
                     } ?: throw IOException("A selected panorama shot is unavailable.")
+                    val recorded = retained?.recipe?.inputs?.get(index)
+                    if (recorded != null && (recorded.uri != uri.toString() || recorded.identity != source.identity)) {
+                        throw IOException("A retained panorama shot changed.")
+                    }
                     total += source.identity.byteLength
                     totalPixels += source.identity.width.toLong() * source.identity.height
                     require(total <= RegularPanoramaSource.MAX_INPUT_BYTES &&
@@ -159,7 +165,9 @@ private suspend fun preparePanorama(
                     }
                     RegularPanoramaDevelop.Shot(uri.toString(), source)
                 }
-                val prepared = RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, ::ensureActive)
+                val prepared = if (retained == null) {
+                    RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, ::ensureActive)
+                } else RegularPanoramaDevelop.reblend(retained, sources, feather, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -182,7 +190,8 @@ private suspend fun preparePanorama(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(custody, custody.packageName + ".panoramastitch", final)
-                    val result = PreparedPanorama(uri, verified.identity, final)
+                    val preserved = verified.recipe.inputs.takeIf { retained != null }
+                    val result = PreparedPanorama(uri, verified.identity, final, preserved)
                     unsubmitted = result
                     ownsFinal = false
                     PanoramaPreparation(result, verified.recipe.inputs, preview)
@@ -200,6 +209,13 @@ private suspend fun preparePanorama(
     }
 }
 
+internal suspend fun preparePanoramaReblend(
+    context: Context, retained: RegularPanoramaSource, feather: Int
+): PanoramaPreparation = preparePanorama(
+    context, retained.recipe.inputs.map { Uri.parse(it.uri) },
+    retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained
+)
+
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
     try {
         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -208,12 +224,20 @@ private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
     }
 }
 
-private suspend fun recheckPanoramaPreview(context: Context, preview: PanoramaPreparation) {
+private suspend fun recheckPanoramaPreview(context: Context, preview: PanoramaPreparation) =
+    verifyPanoramaInputs(context, preview.inputs, retainReadGrants = true)
+
+internal suspend fun verifyPanoramaReblend(context: Context, prepared: PreparedPanorama) =
+    verifyPanoramaInputs(context, requireNotNull(prepared.reblendInputs), retainReadGrants = false)
+
+private suspend fun verifyPanoramaInputs(
+    context: Context, inputs: List<RegularPanoramaSource.Input>, retainReadGrants: Boolean
+) {
     val coroutine = currentCoroutineContext()
     runInterruptible(Dispatchers.IO) {
         val buffer = ByteArray(32 * 1024)
         val digest = MessageDigest.getInstance("SHA-256")
-        for (input in preview.inputs) {
+        for (input in inputs) {
             coroutine.ensureActive()
             val identity = input.identity
             val source = context.contentResolver.openInputStream(Uri.parse(input.uri))
@@ -232,7 +256,7 @@ private suspend fun recheckPanoramaPreview(context: Context, preview: PanoramaPr
             val sha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             if (sha256 != identity.sha256) throw IOException("The previewed panorama shot changed.")
         }
-        for (input in preview.inputs) {
+        if (retainReadGrants) for (input in inputs) {
             coroutine.ensureActive()
             keepPanoramaReadGrant(context, Uri.parse(input.uri))
         }
@@ -492,13 +516,28 @@ internal fun RegularPanoramaStitchPanel(
 
 
 @Composable
-internal fun RegularPanoramaPlacementDialog(source: RegularPanoramaSource, onDismiss: () -> Unit) {
+internal fun RegularPanoramaPlacementDialog(
+    source: RegularPanoramaSource,
+    onReblended: ((PreparedPanorama) -> Boolean)? = null,
+    onDismiss: () -> Unit
+) {
+    var reblend by remember(source.identity) { mutableStateOf(false) }
+    if (reblend && onReblended != null) {
+        RegularPanoramaReblendDialog(source, onCancel = { reblend = false }, onAdopt = onReblended)
+        return
+    }
     RegularCompositeInspectionDialog("Panorama placement", "regular-panorama-placement", onDismiss) {
         val bounds = source.recipe.bounds
         val horizontal = source.recipe.direction == RegularPanoramaSource.Direction.HORIZONTAL
         Text((if (horizontal) "Horizontal" else "Vertical") + " planar stitch · " +
             bounds.width + " × " + bounds.height + " px")
         Text("Seam feather · " + source.recipe.feather + " px")
+        if (onReblended != null) {
+            TextButton(onClick = { reblend = true },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-reblend-open")) {
+                Text("Reblend seam…")
+            }
+        }
         Text("Shot offsets are measured from the first photo. Uncovered corners stay transparent.")
         source.recipe.inputs.forEachIndexed { index, input ->
             Text("Shot " + (index + 1) + " · " + input.identity.sha256.take(8) +
