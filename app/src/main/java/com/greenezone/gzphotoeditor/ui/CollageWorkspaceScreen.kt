@@ -1244,25 +1244,30 @@ internal fun CollageWorkspaceScreenContent(
                     }
                 }
                 val readable = withContext(Dispatchers.IO) {
-                    val canRead = try {
-                        resolver.openInputStream(uri)?.use { true } == true
+                    fun openReadback() = try {
+                        resolver.openInputStream(uri)
                     } catch (_: SecurityException) {
-                        false
+                        null
                     } catch (_: java.io.FileNotFoundException) {
-                        false
+                        null
                     } catch (_: UnsupportedOperationException) {
-                        false
+                        null
                     }
+
+                    val wasReadable = openReadback()?.use { true } == true
                     copyStagedImage(stage.file, openDestination = {
                         exportJournal.copying(pending)
                         resolver.openOutputStream(uri, "wt")
                     }, checkActive = { ensureActive() })
-                    if (canRead) {
-                        exportStages.verifyDestination(stage, { resolver.openInputStream(uri) }) { ensureActive() }
+
+                    // A newly created destination may gain a readable file only after its first write.
+                    val readback = openReadback()
+                    if (readback != null || wasReadable) {
+                        exportStages.verifyDestination(stage, { readback }) { ensureActive() }
                     }
                     check(exportJournal.discard(pending)) { "Collage export request changed before confirmation." }
                     exportStages.delete(pending)
-                    canRead
+                    readback != null
                 }
                 pendingExport = null
                 val status = if (readable) "Collage saved" else "Collage written"
