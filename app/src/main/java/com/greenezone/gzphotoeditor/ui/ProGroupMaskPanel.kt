@@ -110,6 +110,17 @@ internal fun ProGroupMaskPanel(
                         onChange = { onBrushChange(brush.copy(partialCoverage = (it * 255 / 100).roundToInt())) },
                         onFinished = {}, valueSuffix = "%")
                 }
+                val pressureEnabled = available && canPaint
+                Text(
+                    if (brush.penPressure) "Pen pressure · On" else "Pen pressure · Off",
+                    color = if (brush.penPressure && pressureEnabled) EditorMint else EditorMuted,
+                    fontSize = 13.sp,
+                    modifier = maskAction("pen-pressure")
+                        .selectable(brush.penPressure, pressureEnabled, role = Role.Checkbox) {
+                            onBrushChange(brush.copy(penPressure = !brush.penPressure))
+                        }
+                        .padding(horizontal = 10.dp, vertical = 12.dp)
+                )
             }
         }
         Row(

@@ -2,6 +2,11 @@ package com.greenezone.gzphotoeditor
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPaintedMask
+import com.greenezone.gzphotoeditor.editor.ProSourcePlacement
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskCodec
 import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
@@ -182,6 +187,108 @@ class AndroidProGroupMaskCodecTest {
         roots.getJSONObject(2).getJSONObject("mask").put("strokes", JSONArray(LEGACY_STROKES))
         assertNull(ProStore.decode(json.toString()))
     }
+
+    @Test fun nativeGroupPressureRequiresItsOwnWireAndPreservesLegacyPhotoAndReset() {
+        val artboard = ProPixelSize(64, 64)
+        val brush = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .125f, 0, pressureSamples = listOf(128))
+        val refinement = ProAuthoredSelectionRefinement(artboard, ProAuthoredSelectionStep.FEATHER, 2)
+        val selection = ProCompoundSelection(
+            listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(.1, .1, .9, .9))),
+            refinement
+        )
+        val ordinary = ProGroupMask(MASK_ID, GROUP_ID, artboard, selection = selection)
+        val authored = requireNotNull(ordinary.append(brush))
+        val legacyWire = ProGroupMaskCodec.encode(ordinary).toString()
+        assertEquals(2, JSONObject(legacyWire).getInt("version"))
+        assertEquals(ordinary, ProGroupMaskCodec.decode(JSONObject(legacyWire), GROUP_ID, allowRefinement = true))
+        assertEquals(legacyWire, ProGroupMaskCodec.encode(ordinary).toString())
+
+        val groupWire = ProGroupMaskCodec.encode(authored).toString()
+        assertEquals(3, JSONObject(groupWire).getInt("version"))
+        assertEquals("gA==", stroke(JSONObject(groupWire)).getString("pressure"))
+        assertEquals(authored, ProGroupMaskCodec.decode(
+            JSONObject(groupWire), GROUP_ID, allowRefinement = true, allowPressure = true))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.decode(JSONObject(groupWire), GROUP_ID, allowRefinement = true)
+        }
+        for (badPressure in listOf("AA==", "/w==", "gB==", "gA", "gAA=")) {
+            val malformed = JSONObject(groupWire)
+            stroke(malformed).put("pressure", badPressure)
+            assertThrows(badPressure, IllegalArgumentException::class.java) {
+                ProGroupMaskCodec.decode(malformed, GROUP_ID, allowRefinement = true, allowPressure = true)
+            }
+        }
+        val unneeded3 = JSONObject(legacyWire).put("version", 3)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.decode(unneeded3, GROUP_ID, allowRefinement = true, allowPressure = true)
+        }
+        val wrongGroup = JSONObject(groupWire).put("group", OTHER_GROUP)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.decode(wrongGroup, GROUP_ID, allowRefinement = true, allowPressure = true)
+        }
+
+        val photo = photoWithPressure(artboard, listOf(brush))
+        val reset = documentWithMask(photo, ordinary)
+        val working = documentWithMask(photo, authored)
+        val resetWire = ProStore.encode(reset)
+        assertEquals(57, JSONObject(resetWire).getInt("version"))
+        assertEquals(resetWire, ProStore.encode(requireNotNull(ProStore.decode(resetWire))))
+        val workingWire = ProStore.encode(working)
+        assertEquals(58, JSONObject(workingWire).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(workingWire).put("version", 57).toString()))
+        assertNull(ProStore.decode(JSONObject(resetWire).put("version", 58).toString()))
+        val projectWire = ProStore.encodeProject(working, reset).toString(Charsets.UTF_8)
+        val project = requireNotNull(ProStore.decodeProject(projectWire))
+        assertEquals(working, project.document)
+        assertEquals(reset, project.resetDocument)
+        assertEquals(resetWire, ProStore.encode(project.resetDocument))
+        assertEquals(workingWire, ProStore.encode(project.document))
+        assertNull(ProStore.decodeProject(JSONObject(projectWire)
+            .put("resetDocument", JSONObject(workingWire).put("version", 57)).toString()))
+        assertNull(ProStore.decodeProject(JSONObject(projectWire)
+            .put("resetDocument", JSONObject().put("empty", true).put("version", 58)).toString()))
+        val groupRecord = workingWire.indexOf("\"group\":\"$GROUP_ID\"")
+        assertTrue(groupRecord >= 0)
+        val groupPressure = workingWire.indexOf("\"pressure\":\"gA==\"", startIndex = groupRecord)
+        assertTrue(groupPressure > groupRecord)
+        val repeated = workingWire.substring(0, groupPressure) + "\"pressure\":\"gA==\"," +
+            workingWire.substring(groupPressure)
+        assertNull(ProStore.decode(repeated))
+    }
+
+    @Test fun groupAndPhotoPressureShareOneBoundedReplayBudget() {
+        val size = ProPixelSize(64, 64)
+        val stroke = ProMaskStroke(listOf(ProMaskPoint(0f, .5f), ProMaskPoint(1f, .5f)), .00025f, 0,
+            pressureSamples = listOf(64, 192))
+        val photo = photoWithPressure(size, listOf(stroke, stroke))
+        val group = ProGroupMask(MASK_ID, GROUP_ID, size,
+            coverage = ProMaskCoverage(listOf(stroke, stroke)))
+        val document = documentWithMask(photo, group)
+        val wire = ProStore.encode(document)
+        assertEquals(document, ProStore.decode(wire))
+
+        val oversized = ProMaskStroke(stroke.points, .00020f, 0, pressureSamples = stroke.pressureSamples)
+        assertNull(group.append(oversized))
+        val hostile = JSONObject(wire)
+        val strokes = hostile.getJSONArray("layerTree").getJSONObject(0).getJSONObject("mask").getJSONArray("strokes")
+        strokes.put(JSONObject(strokes.getJSONObject(0).toString()))
+        assertNull(ProStore.decode(hostile.toString()))
+    }
+
+    private fun photoWithPressure(size: ProPixelSize, strokes: List<ProMaskStroke>): ProLayer {
+        val layerId = "30000000-0000-0000-0000-000000000001"
+        val placement = ProSourcePlacement("40000000-0000-0000-0000-000000000001", .5f, .5f, 1f)
+        val source = ProMaskSourceRef("ab".repeat(32), 72, size)
+        return ProLayer("content://fixture/group-pressure", layerId = layerId, sourceSize = size,
+            sourcePlacement = placement,
+            paintedMask = ProPaintedMask("50000000-0000-0000-0000-000000000001", layerId, placement.id,
+                source, ProMaskCoverage(strokes)))
+    }
+
+    private fun documentWithMask(layer: ProLayer, mask: ProGroupMask): ProDocument =
+        ProDocument(layers = listOf(layer), canvasSize = mask.artboard,
+            layerTree = ProLayerTree(listOf(ProLayerNode.Group(mask.groupId, "Pressure group",
+                listOf(ProLayerNode.Layer(requireNotNull(layer.layerId))), mask = mask))))
 
     private fun coverage(mask: ProGroupMask): Int {
         val buffer = ByteArray(1)

@@ -74,6 +74,7 @@ object ProStore {
     private const val SAVED_COLOR_RANGES_VERSION = 55
     private const val COLOR_RANGE_REFINEMENT_VERSION = 56
     private const val PAINTED_STROKE_PRESSURE_VERSION = 57
+    private const val GROUP_STROKE_PRESSURE_VERSION = 58
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -177,6 +178,7 @@ object ProStore {
         var hasAttachment = false
         var hasStrokeOpacity = false
         var hasStrokePressure = false
+        var hasGroupStrokePressure = false
         var sampledPixels = 0L
         var hasColorRangeSetOperations = false
         var hasColorRangeRefinement = false
@@ -288,7 +290,6 @@ object ProStore {
         if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
         if (version == COLOR_RANGE_REFINEMENT_VERSION) require(hasColorRangeRefinement)
         if (version == IMPORTED_PIXEL_MASK_VERSION) require(importedSamples > 0L)
-        if (version < GROUP_MASK_VERSION || roots == null) return
         fun countGroupMasks(nodes: JSONArray, depth: Int) {
             require(depth <= ProLayerTree.MAX_GROUP_DEPTH + 1 &&
                 nodes.length() <= ProLayerTree.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
@@ -297,13 +298,16 @@ object ProStore {
                 if (node.optString("kind") != "group") continue
                 if (node.has("mask")) {
                     val mask = node.getJSONObject("mask")
-                    countPaint(mask.getJSONArray("strokes"), strict = true)
+                    val strokes = mask.getJSONArray("strokes")
+                    countPaint(strokes, strict = true, allowPressure = version >= GROUP_STROKE_PRESSURE_VERSION)
+                    hasGroupStrokePressure = hasGroupStrokePressure || ProMaskStrokeCodec.hasPressure(strokes)
                     if (mask.has("operations")) countVector(mask)
                 }
                 countGroupMasks(node.getJSONArray("children"), depth + 1)
             }
         }
-        countGroupMasks(roots, 1)
+        if (version >= GROUP_MASK_VERSION && roots != null) countGroupMasks(roots, 1)
+        if (version == GROUP_STROKE_PRESSURE_VERSION) require(hasGroupStrokePressure)
     }
 
     private val ProEffectStack.hasChannelRange: Boolean get() =
@@ -679,7 +683,7 @@ object ProStore {
 
     private fun readHierarchy(
         roots: JSONArray, layers: JSONArray, allowGroupMask: Boolean, allowRefinement: Boolean,
-        allowPassThrough: Boolean, allowVisibility: Boolean
+        allowPassThrough: Boolean, allowVisibility: Boolean, allowGroupPressure: Boolean
     ): ProLayerTree {
         val expected = List(layers.length()) { index ->
             readHierarchyId(layers.getJSONObject(index).get(LAYER_ID))
@@ -725,7 +729,9 @@ object ProStore {
                         val opacity = unitFraction(node.get("opacity"))
                         val children = readSiblings(node.getJSONArray("children"), depth + 1)
                         clippingBase = id.takeIf { compositing == ProGroupCompositing.ISOLATED }
-                        val mask = if (hasMask) ProGroupMaskCodec.decode(node.getJSONObject("mask"), id, allowRefinement) else null
+                        val mask = if (hasMask) ProGroupMaskCodec.decode(
+                            node.getJSONObject("mask"), id, allowRefinement, allowPressure = allowGroupPressure
+                        ) else null
                         ProLayerNode.Group(id, name, children, locked, opacity, mask, compositing, visible = !hidden)
                     }
                     else -> throw IllegalArgumentException("Unknown Pro hierarchy node")
@@ -835,6 +841,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupMasks?.any { it.hasPressure } == true -> GROUP_STROKE_PRESSURE_VERSION
                 document.layers.any { layer -> layer.paintedMask?.coverage?.strokes?.any {
                     it.pressureSamples != null
                 } == true } -> PAINTED_STROKE_PRESSURE_VERSION
@@ -1003,7 +1010,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PAINTED_STROKE_PRESSURE_VERSION) return null
+            if (version !in 1..GROUP_STROKE_PRESSURE_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1038,7 +1045,8 @@ object ProStore {
             val tree = roots?.let {
                 readHierarchy(it, array, version >= GROUP_MASK_VERSION, authoredRefinement,
                     allowPassThrough = version >= PASS_THROUGH_GROUP_VERSION,
-                    allowVisibility = version >= GROUP_VISIBILITY_VERSION)
+                    allowVisibility = version >= GROUP_VISIBILITY_VERSION,
+                    allowGroupPressure = version >= GROUP_STROKE_PRESSURE_VERSION)
             }
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
@@ -1547,7 +1555,7 @@ object ProStore {
 
     private fun JSONObject.usesLayerHierarchy(): Boolean =
         has(LAYER_TREE) || optInt("version", -1) in setOf(
-            LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION)
+            LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION, GROUP_STROKE_PRESSURE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

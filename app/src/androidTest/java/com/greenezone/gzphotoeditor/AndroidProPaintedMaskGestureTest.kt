@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -36,6 +37,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProColorRangeMask
 import com.greenezone.gzphotoeditor.editor.ProColorRangeOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangePick
@@ -47,6 +50,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -73,6 +77,7 @@ class AndroidProPaintedMaskGestureTest {
         val session = mutableStateOf(ProWorkspaceSession())
         val additionalMedia = mutableListOf<Uri>()
         val chosenPhotos = mutableListOf<Uri>()
+        val chosenMultiplePhotos = mutableListOf<Uri>()
         var nextPhoto = source
         var nextOutput = output
     }
@@ -535,6 +540,167 @@ class AndroidProPaintedMaskGestureTest {
             assertArrayEquals(original, bytes(fixture.source))
         }
 
+    @Test fun groupPressureUsesOnlyTheGroupMaskAndSurvivesUndoAndNamedOpen() = withFixture { fixture ->
+        val blueBytes = bytes(fixture.source)
+        val red = media("gz-group-pressure-upper") { stream ->
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.argb(128, 255, 0, 0))
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            } finally {
+                bitmap.recycle()
+            }
+        }.also { fixture.additionalMedia += it }
+        val redBytes = bytes(red)
+        option("New Photo")
+        rule.waitUntil(15_000) { fixture.document.value.layers.size == 1 }
+        waitForEditableCanvas()
+        rule.runOnIdle { fixture.nextPhoto = red }
+        rule.openProTool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Add Photo", scroll = true)
+        rule.waitUntil(15_000) { fixture.document.value.layers.size == 2 }
+        waitForEditableCanvas()
+        rule.runOnIdle {
+            assertEquals(listOf(fixture.source), fixture.chosenPhotos)
+            assertEquals(listOf(red), fixture.chosenMultiplePhotos)
+        }
+        tapTag("pro-group-select")
+        tapTag("pro-layer-1")
+        tapTag("pro-layer-0")
+        tapTag("pro-group-create")
+        rule.waitUntil(15_000) { fixture.document.value.layerTree?.roots?.singleOrNull() is ProLayerNode.Group }
+
+        fun group(document: ProDocument = fixture.document.value) =
+            requireNotNull(document.layerTree).roots.single() as ProLayerNode.Group
+        fun groupMask() = requireNotNull(group().mask)
+
+        rule.openProTool("Mask")
+        tapTag("pro-group-mask-create")
+        rule.waitUntil(15_000) { group().mask != null }
+        tapTag("pro-group-mask-paint")
+        rule.onNodeWithTag("pro-group-mask-pen-pressure").assertIsNotSelected()
+        val created = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        fun awaitStroke(count: Int) {
+            rule.waitUntil(15_000) {
+                groupMask().coverage.strokes.size == count &&
+                    fixture.session.value.history.undo.size == created.second.history.undo.size + count
+            }
+        }
+
+        stylus(listOf(Triple(.50f, .80f, 64)))
+        awaitStroke(1)
+        assertNull(groupMask().coverage.strokes.single().pressureSamples)
+        val ordinary = fixture.document.value
+        assertEquals(13, JSONObject(ProStore.encode(ordinary)).getInt("version"))
+
+        tapTag("pro-group-mask-pen-pressure")
+        rule.onNodeWithTag("pro-group-mask-pen-pressure").assertIsSelected()
+        val beforeZero = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
+        stylus(listOf(Triple(.14f, .14f, 0)))
+        rule.runOnIdle { assertEquals(beforeZero, fixture.document.value to fixture.session.value.history) }
+        stylus(listOf(
+            Triple(.16f, .50f, 64), Triple(.34f, .50f, 64),
+            Triple(.66f, .50f, 192), Triple(.84f, .50f, 192)
+        ))
+        awaitStroke(2)
+        val pressure = requireNotNull(groupMask().coverage.strokes[1].pressureSamples)
+        assertEquals(64, pressure.first())
+        assertEquals(192, pressure.last())
+        assertEquals(ordinary, fixture.session.value.history.undo.last().document)
+
+        dab(.50f, .25f)
+        awaitStroke(3)
+        assertNull(groupMask().coverage.strokes.last().pressureSamples)
+        stylus(listOf(Triple(.25f, .25f, 255)))
+        awaitStroke(4)
+        assertNull(groupMask().coverage.strokes.last().pressureSamples)
+        val beforeRaised = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        val area = canvas.fetchSemanticsNode().boundsInRoot
+        assertTrue(android.view.ViewConfiguration.get(rule.activity).scaledTouchSlop > 1)
+        val onePixel = 1f / minOf(area.width, area.height)
+        stylus(listOf(Triple(.80f, .25f, 0), Triple(.80f + onePixel, .25f, 192)))
+        awaitStroke(5)
+        val raised = groupMask().coverage.strokes.last()
+        assertEquals(1, raised.points.size)
+        assertEquals(listOf(192), raised.pressureSamples)
+        val authored = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        assertEquals(beforeRaised.first, authored.second.history.undo.last().document)
+        assertEquals(created.first.layers, authored.first.layers)
+        assertEquals(created.second.sourceRevision, authored.second.sourceRevision)
+        assertEquals(group(created.first).id, group(authored.first).id)
+        assertEquals(group(created.first).mask?.id, groupMask().id)
+        assertEquals(ProPixelSize(64, 64), groupMask().artboard)
+        assertEquals(58, JSONObject(ProStore.encode(authored.first)).getInt("version"))
+
+        fun history(description: String) {
+            rule.onNodeWithContentDescription(description, substring = false)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun separateOutput() {
+            val uri = media("gz-group-pressure-output") { it.write(byteArrayOf(31, 47, 59, 71)) }
+                .also { fixture.additionalMedia += it }
+            rule.runOnIdle { fixture.nextOutput = uri }
+        }
+        fun verify(bitmap: Bitmap, raisedAlpha: Int) {
+            // The upper half-alpha red and opaque lower blue first compose to one opaque purple.
+            // Group-mask alpha is applied once after that compositing.
+            for ((x, y, alpha) in listOf(
+                Triple(16, 32, 191), Triple(48, 32, 63), Triple(51, 16, raisedAlpha), Triple(9, 9, 255),
+                Triple(32, 51, 0), Triple(32, 16, 0), Triple(16, 16, 0)
+            )) {
+                val actual = bitmap.getPixel(x, y)
+                assertTrue("Wrong alpha at ($x,$y): expected $alpha, got ${Color.alpha(actual)}",
+                    kotlin.math.abs(Color.alpha(actual) - alpha) <= if (alpha in 1..254) 1 else 0)
+                if (alpha > 0) {
+                    assertTrue(kotlin.math.abs(Color.red(actual) - 128) <= 3)
+                    assertEquals(0, Color.green(actual))
+                    assertTrue(kotlin.math.abs(Color.blue(actual) - 127) <= 3)
+                }
+            }
+        }
+
+        history("Undo")
+        rule.waitUntil(15_000) { fixture.document.value == beforeRaised.first }
+        exportPng(fixture, awaitPublication = true) { verify(it, 255) }
+        history("Redo")
+        rule.waitUntil(15_000) { fixture.document.value == authored.first }
+        separateOutput()
+        var pixels = IntArray(0)
+        exportPng(fixture, choosePng = false, awaitPublication = true) { bitmap ->
+            verify(bitmap, 63)
+            pixels = bitmapPixels(bitmap)
+        }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(fixture.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
+        val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+        assertEquals(authored.first, saved.content.document)
+        rule.runOnIdle {
+            fixture.document.value = ProDocument()
+            fixture.session.value = ProWorkspaceSession()
+            fixture.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(fixture.name, scroll = true)
+        rule.waitUntil(15_000) {
+            fixture.document.value == authored.first && fixture.session.value.saveTarget.savedRef == saved.project
+        }
+        assertEquals(pressure, groupMask().coverage.strokes[1].pressureSamples)
+        assertEquals(listOf(192), groupMask().coverage.strokes.last().pressureSamples)
+        separateOutput()
+        exportPng(fixture, awaitPublication = true) { bitmap ->
+            verify(bitmap, 63)
+            assertArrayEquals(pixels, bitmapPixels(bitmap))
+        }
+        assertArrayEquals(blueBytes, bytes(fixture.source))
+        assertArrayEquals(redBytes, bytes(red))
+    }
+
     private fun stylus(samples: List<Triple<Float, Float, Int>>) {
         val area = canvas.fetchSemanticsNode().boundsInRoot
         val edge = minOf(area.width, area.height)
@@ -652,7 +818,10 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
-    private fun exportPng(fixture: Fixture, choosePng: Boolean = true, verify: (Bitmap) -> Unit) {
+    private fun exportPng(
+        fixture: Fixture, choosePng: Boolean = true, awaitPublication: Boolean = false,
+        verify: (Bitmap) -> Unit
+    ) {
         val output = rule.runOnIdle { fixture.nextOutput }
         option("Export image…")
         if (choosePng) {
@@ -660,6 +829,16 @@ class AndroidProPaintedMaskGestureTest {
             tapText("PNG · Lossless")
         }
         tapText("Save PNG")
+        if (awaitPublication) {
+            val end = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
+            val journal = PendingExportJournal(fixture.context.filesDir)
+            // The previous successful export can leave the same notice visible.
+            rule.waitUntil(15_000) {
+                val current = runCatching { bytes(output) }.getOrNull()
+                current != null && current.size > end.size && current.takeLast(end.size) == end &&
+                    journal.read(ExportWorkspace.PRO) == null
+            }
+        }
         waitText("Exported 64 × 64.", substring = true)
         val bitmap = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
@@ -751,6 +930,14 @@ class AndroidProPaintedMaskGestureTest {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
+                if (contract is ActivityResultContracts.PickMultipleVisualMedia) {
+                    check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    val selected = fixture.nextPhoto.also { fixture.chosenMultiplePhotos += it }
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().apply {
+                        clipData = ClipData.newRawUri("Group pressure source", selected)
+                    })
+                    return
+                }
                 val result = when (contract) {
                     is ActivityResultContracts.PickVisualMedia -> {
                         check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)

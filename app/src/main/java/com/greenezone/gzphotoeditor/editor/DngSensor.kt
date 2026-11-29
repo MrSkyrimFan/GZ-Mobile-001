@@ -12,7 +12,8 @@ import java.util.TreeMap
  * packed unsigned 12- or 14-bit values or word-aligned 16-bit values.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
  * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
- * and signed horizontal and vertical black-level corrections.
+ * and signed horizontal and vertical black-level corrections. Supported stage-two gain maps
+ * take effect in ActiveArea coordinates before demosaic.
  *
  * This product includes DNG technology under license by Adobe.
  */
@@ -30,6 +31,7 @@ internal object DngSensor {
     private const val MAX_LINEARIZATION_ENTRIES = 65_536
     private const val BLACK_LEVEL_DELTA_H = 50_715
     private const val BLACK_LEVEL_DELTA_V = 50_716
+    private const val OPCODE_LIST_2 = 51_009
     private const val DEFAULT_CROP_ORIGIN = 50_719
     private const val DEFAULT_CROP_SIZE = 50_720
     private const val FORWARD_MATRIX_1 = 50_964
@@ -118,7 +120,8 @@ internal object DngSensor {
         val metadata: Metadata,
         private val samples: SensorSamples,
         private val linearization: ShortArray?,
-        private val blackDeltas: BlackDeltas?
+        private val blackDeltas: BlackDeltas?,
+        private val gainMaps: List<DngGainMap>
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
@@ -175,7 +178,10 @@ internal object DngSensor {
             // Adobe DNG 1.7.1.0, Chapter 5: apply the lookup before subtracting black.
             val decoded = linearization?.let { it[minOf(stored, it.lastIndex)].toInt() and 65_535 } ?: stored
             val pixelBlack = blackDeltas?.at(x, y, black[blackIndex]) ?: black[blackIndex]
-            return ((decoded - pixelBlack) / denominator).coerceAtMost(1.0)
+            var linear = ((decoded - pixelBlack) / denominator).coerceAtMost(1.0)
+            if (gainMaps.isEmpty()) return linear
+            for (map in gainMaps) linear = map.apply(x, y, linear)
+            return linear
         }
 
         private fun interpolate(x: Int, y: Int, channel: Int): Double {
@@ -226,7 +232,12 @@ internal object DngSensor {
                     "DNG LinearizationTable belongs in the raw IFD.")
                 valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
                     "DNG black-level deltas belong in the raw IFD.")
+                valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_2), "DNG OpcodeList2 belongs in the raw IFD.")
                 val geometry = readGeometry(raw, version)
+                val gainMaps = if (raw.has(OPCODE_LIST_2)) {
+                    val data = raw.undefined(OPCODE_LIST_2, DngGainMap.MAX_LIST_BYTES)
+                    DngGainMap.read(data, version, geometry.active.width, geometry.active.height, checkActive)
+                } else emptyList()
                 val linearization = if (raw.has(LINEARIZATION_TABLE)) {
                     raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
                 } else null
@@ -262,7 +273,7 @@ internal object DngSensor {
                     transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack
                 )
                 checkActive()
-                return Frame(metadata, samples, linearization, deltas)
+                return Frame(metadata, samples, linearization, deltas, gainMaps)
             }
         }
     }
@@ -358,7 +369,7 @@ internal object DngSensor {
             raw.integer(50_975, shortOrLong, default = 1) == 1L &&
             raw.integer(52_547, shortOrLong, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(338, 50_974, 51_008, 51_009, 51_022, 51_125)
+        val deferred = intArrayOf(338, 50_974, 51_008, 51_022, 51_125)
         supported(deferred.none(raw::has), "DNG interleaving and opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
@@ -615,6 +626,13 @@ internal object DngSensor {
         fun has(tag: Int): Boolean = tag in fields
         fun count(tag: Int): Long = field(tag).count
 
+        fun undefined(tag: Int, maxBytes: Int): ByteArray {
+            val field = field(tag)
+            valid(field.type == 7, "DNG opcode data must be an UNDEFINED TIFF field.")
+            supported(field.count <= maxBytes, "The DNG opcode list exceeds the supported byte limit.")
+            return tiff.copyFieldBytes(field)
+        }
+
         fun ascii(tag: Int): String {
             val field = field(tag)
             valid(field.type == 2 && field.count in 2L..256L, "Invalid DNG ASCII field.")
@@ -690,6 +708,8 @@ internal object DngSensor {
             supported(u16(2) != 43, "BigTIFF DNG is unsupported.")
             valid(u16(2) == 42, "Invalid classic TIFF magic.")
         }
+
+        fun copyFieldBytes(field: Field): ByteArray = bytes.copyOfRange(field.offset, field.offset + field.count.toInt())
 
         fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
         fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL

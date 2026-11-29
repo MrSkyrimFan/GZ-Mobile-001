@@ -333,10 +333,16 @@ private data class ProGroupMaskStroke(
     val owner: ProGroupEdit,
     val mask: ProGroupMask,
     val brush: ProEditableMaskBrush,
-    val points: List<ProMaskPoint>
+    val points: List<ProMaskPoint>,
+    val pressureSamples: List<Int>?
 ) {
-    fun maskedGroup(): ProGroupMask? =
-        mask.append(ProMaskStroke(points, brush.radius, brush.coverage, brush.hardness))
+    fun maskedGroup(): ProGroupMask? {
+        val pressure = pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
+        if (pressure?.all { it == 0 } == true) return null
+        return mask.append(ProMaskStroke(
+            points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure
+        ))
+    }
 }
 
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
@@ -787,7 +793,8 @@ internal fun ProWorkspaceScreenContent(
     val composedGroupMaskPainting = groupMaskPainting
     val maskGestureOwner = if (section == ProSection.MASK) remember(
         maskTarget, selected, active?.layerId, active?.paintedMask?.id, activeGroup?.id,
-        activeGroup?.mask?.id, groupMaskPainting, contentRevision, ownerId, saveTarget.workId
+        activeGroup?.mask?.id, groupMaskPainting, groupMaskBrush.penPressure.takeIf { activeGroup != null },
+        contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
@@ -2064,12 +2071,27 @@ internal fun ProWorkspaceScreenContent(
         } else notice = "This project cannot store another group mask edit."
     }
 
-    fun startGroupMaskStroke(group: ProLayerNode.Group?, point: BrushPoint): Boolean {
+    fun publishGroupMaskStroke(draft: ProGroupMaskStroke) {
+        val pressure = draft.pressureSamples
+        if (pressure != null && pressure.any { it != 255 } && pressure.any { it != 0 }) {
+            val reserve = ProMaskPressureReplay.reserve(draft.points, draft.brush.radius, draft.mask.artboard)
+            if (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.pressureDabCount(draft.owner.original) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                groupMaskStroke = null
+                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                return
+            }
+        }
+        groupMaskStroke = draft
+    }
+
+    fun startGroupMaskStroke(group: ProLayerNode.Group?, point: BrushPoint, input: ProBrushInput): Boolean {
         if (section != ProSection.MASK || !composedGroupMaskPainting || !groupMaskPainting ||
             group == null || groupMaskStroke != null || group.opacity == 0f) return false
         val mask = group.mask?.takeIf { it.enabled && it.density > 0 } ?: return false
         val owner = groupEdit(group.id) ?: return false
-        if (owner.original.layerTree?.canEdit(group.id) != true) return false
+        val tree = owner.original.layerTree ?: return false
+        if (tree.node(group.id) !== group || !tree.canEdit(group.id)) return false
         if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
             mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
             ProMath.paintedPointCount(document) >= ProMath.MAX_PAINTED_POINTS) {
@@ -2077,20 +2099,23 @@ internal fun ProWorkspaceScreenContent(
             return false
         }
         groupDensityEdit = null
-        groupMaskStroke = ProGroupMaskStroke(
-            owner, mask, groupMaskBrush, listOf(ProMaskPoint(point.x, point.y)))
+        val brush = groupMaskBrush
+        val pressure = input.maskPenPressure?.takeIf { brush.penPressure }?.let { listOf(it) }
+        publishGroupMaskStroke(ProGroupMaskStroke(
+            owner, mask, brush, listOf(ProMaskPoint(point.x, point.y)), pressure))
         return true
     }
 
-    fun extendGroupMaskStroke(point: BrushPoint) {
+    fun extendGroupMaskStroke(point: BrushPoint, input: ProBrushInput) {
         val draft = groupMaskStroke ?: return
-        val sample = ProMaskPoint(point.x, point.y)
-        if (sample == draft.points.last()) return
-        val points = draft.points + sample
         if (!ownsGroupEdit(draft.owner) || section != ProSection.MASK || !groupMaskPainting) {
             groupMaskStroke = null
             return
         }
+        val sample = ProMaskPoint(point.x, point.y)
+        val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
+        if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
+        val points = draft.points + sample
         if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE ||
             draft.mask.coverage.strokes.sumOf { it.points.size } + points.size > ProMaskCoverage.MAX_POINTS ||
             ProMath.paintedPointCount(draft.owner.original) + points.size > ProMath.MAX_PAINTED_POINTS) {
@@ -2098,7 +2123,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
             return
         }
-        groupMaskStroke = draft.copy(points = points)
+        val pressures = draft.pressureSamples?.let { it + requireNotNull(pressure) }
+        publishGroupMaskStroke(draft.copy(points = points, pressureSamples = pressures))
     }
 
     fun finishGroupMaskStroke(cancel: Boolean) {
@@ -6052,7 +6078,7 @@ internal fun ProWorkspaceScreenContent(
                                 return@start
                             }
                             if (section == ProSection.MASK) {
-                                if (activeGroup != null) startGroupMaskStroke(activeGroup, point)
+                                if (activeGroup != null) startGroupMaskStroke(activeGroup, point, input)
                                 else beginMaskStroke(active, point, canvasW, canvasH, input)
                                 return@start
                             }
@@ -6099,7 +6125,7 @@ internal fun ProWorkspaceScreenContent(
                                 return@drag
                             }
                             if (section == ProSection.MASK) {
-                                if (activeGroup != null) extendGroupMaskStroke(point) else extendMaskStroke(point, input)
+                                if (activeGroup != null) extendGroupMaskStroke(point, input) else extendMaskStroke(point, input)
                                 return@drag
                             }
                             val before = dragStart?.document
@@ -6233,7 +6259,7 @@ internal fun ProWorkspaceScreenContent(
                                     if (it) finishSubjectStroke(cancel = false)
                                 }
                             } else if (activeGroup != null) {
-                                startGroupMaskStroke(activeGroup, point).also {
+                                startGroupMaskStroke(activeGroup, point, input).also {
                                     if (it) finishGroupMaskStroke(cancel = false)
                                 }
                             } else beginMaskStroke(active, point, canvasW, canvasH, input).also {
@@ -6695,7 +6721,8 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onBrushChange = { brush ->
-                                            if (unlocked && groupMaskPainting && ownsDocumentDeck()) {
+                                            if (unlocked && groupMaskPainting && ownsDocumentDeck() &&
+                                                activeGroupId == group.id && latestDocument.layerTree?.node(group.id) === group) {
                                                 groupMaskStroke = null
                                                 groupMaskBrush = brush
                                             }
