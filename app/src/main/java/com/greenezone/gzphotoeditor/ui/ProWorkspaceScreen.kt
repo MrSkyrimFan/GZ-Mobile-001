@@ -5652,6 +5652,30 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsDocumentDeck()) toggleLayerVisibility(index)
                                         }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
                                     }
+                                    if (selection != null && !showArrangement && selection.targets.size == 2) {
+                                        val reviewedHistory = history
+                                        key(sliderControl, selection) {
+                                            ProRectangleBooleanPanel(
+                                                document = selection.editable,
+                                                ids = selection.targets.mapTo(mutableSetOf()) { it.id },
+                                                enabled = available,
+                                                onApply = applyBoolean@{ plan, operation ->
+                                                    if (!ownsDocumentDeck() || grouping !== selection || showArrangement ||
+                                                        selection.original !== latestDocument || history !== reviewedHistory)
+                                                        return@applyBoolean false
+                                                    val next = ProRectangleBoolean.apply(plan, selection.editable, operation)
+                                                        ?: return@applyBoolean false
+                                                    val index = next.indexOfLayerId(requireNotNull(plan.lower.layerId))
+                                                    if (index < 0 || !commit(next, nextSelection = index))
+                                                        return@applyBoolean false
+                                                    clearToolDrafts()
+                                                    activeGroupId = null
+                                                    finishedOutput = false
+                                                    true
+                                                }
+                                            )
+                                        }
+                                    }
                                     if (active != null && selection == null && canEditLayer(selected)) {
                                         val actionsOwner = layerEditOwner(active)
                                         fun withListTarget(action: (ProLayerEditOwner) -> Unit) {
