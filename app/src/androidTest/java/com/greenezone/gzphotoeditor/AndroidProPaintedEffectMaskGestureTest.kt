@@ -531,7 +531,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             val rightMask = ProPaintedEffectMask(id(6), id(7), id(1), id(2), source, ProMaskCoverage(listOf(
                 ProMaskStroke(listOf(ProMaskPoint(.75f, .50f)), .10f, 0)
             )))
-            val invert = ProEffectInstance(id(5), ProPixelEffect.INVERT, strength = .75f,
+            val invert = ProEffectInstance(id(5), ProPixelEffect.INVERT, strength = 191,
                 maskId = leftMask.id, paintedMask = leftMask)
             val threshold = ProEffectInstance(id(7), ProPixelEffect.THRESHOLD, amount = .75f,
                 maskId = rightMask.id, paintedMask = rightMask)
