@@ -65,6 +65,11 @@ internal class EditedVideoPreviewReader private constructor(
     private var inputEnded = false
     private var lastIndex = -1
     private var started = false
+    private var diagnosticInput = 0
+    private var diagnosticOutput = 0
+    private var diagnosticFormats = 0
+    private var diagnosticFlushes = 0
+    internal val diagnosticCodecName: String get() = decoder.canonicalName
     internal val sampleRowStorageBytes: Int get() = sampleAxes?.rowStorageBytes ?: 0
 
     override fun frame(atMs: Long, edge: Int): Bitmap = readFrame(atMs, edge,
@@ -118,7 +123,10 @@ internal class EditedVideoPreviewReader private constructor(
         val packed = if (first < target || shared != null && prefetch) storage(width, height) else null
         if (!started || lastIndex < 0 || first <= lastIndex || clip.reverse ||
             times[first] - times[lastIndex] > 1_000L) {
-            if (started) decoder.flush()
+            if (started) {
+                decoder.flush()
+                diagnosticFlushes++
+            }
             extractor.seekTo(times[first] * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             started = true
             inputEnded = false
@@ -130,11 +138,18 @@ internal class EditedVideoPreviewReader private constructor(
             feedAvailableInput()
             val output = decoder.dequeueOutputBuffer(info, 3_000)
             if (output < 0) {
-                if (SystemClock.uptimeMillis() - lastOutput > 2_500L) {
+                if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) diagnosticFormats++
+                val pausedFor = SystemClock.uptimeMillis() - lastOutput
+                if (pausedFor > 2_500L) {
+                    Log.w("GzGifCodecDiag", "stall codec=" + diagnosticCodecName + " source=" + clip.width +
+                        "x" + clip.height + " timeMs=" + atMs + " pendingMs=" + pausedFor +
+                        " packets=" + diagnosticInput + " outputs=" + diagnosticOutput +
+                        " formats=" + diagnosticFormats + " flushes=" + diagnosticFlushes + " eos=" + inputEnded)
                     throw IOException("Edited video decoder stopped producing frames")
                 }
                 continue
             }
+            diagnosticOutput++
             lastOutput = SystemClock.uptimeMillis()
             val end = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
             var retainedIndex = -1
@@ -206,6 +221,7 @@ internal class EditedVideoPreviewReader private constructor(
                 return
             }
             decoder.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
+            diagnosticInput++
             extractor.advance()
         }
     }
@@ -707,6 +723,7 @@ internal class EditedVideoPreviewReader private constructor(
             // Scalar access remains a test oracle for exact bulk-row pixel equivalence.
             bulkSampleRows: Boolean = true,
             reversePreviewWindow: ReversePreviewWindow? = null,
+            diagnosticCodec: String? = null,
             checkActive: () -> Unit
         ): EditedVideoPreviewReader {
             if (clip.isGif || clip.sourceTimesMs.isEmpty()) throw IOException("Video timestamps unavailable")
@@ -728,7 +745,9 @@ internal class EditedVideoPreviewReader private constructor(
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
                     MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                 extractor.selectTrack(track)
-                val decoder = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
+                val decoder = if (diagnosticCodec == null)
+                    MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
+                else MediaCodec.createByCodecName(diagnosticCodec)
                 try {
                     decoder.configure(format, null, null, 0)
                     decoder.start()
