@@ -3491,7 +3491,8 @@ fun PhotoEditorScreen(
                         isStandalone = onDoneCollagePhoto == null,
                         showHistogram = false,
                         creativeTool = creativeTools,
-                        cropSize = cropImageSize
+                        cropSize = cropImageSize,
+                        lookSource = sourceUri
                     ),
                     actions = RegularDockActions(
                         onTab = {
@@ -3518,6 +3519,7 @@ fun PhotoEditorScreen(
                         onAutoTone = ::autoTone,
                         onAutoWB = ::autoWB,
                         onSaveLook = ::saveLook,
+                        onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
                         onSaveProject = { saveProject() },
                         onProjects = ::openProjects,
                         onOpen = ::openPicker,
