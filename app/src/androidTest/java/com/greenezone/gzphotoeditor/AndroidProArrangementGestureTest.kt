@@ -24,13 +24,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProArrangementAction
+import com.greenezone.gzphotoeditor.editor.ProArrangementResult
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProLayerArrangement
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -133,9 +141,55 @@ class AndroidProArrangementGestureTest {
         val initialFirstGap = topBoxes[1].left - topBoxes[0].right
         val initialSecondGap = topBoxes[2].left - topBoxes[1].right
         assertTrue("The fixture must require a genuine horizontal move", abs(initialFirstGap - initialSecondGap) > 2)
+        val expectedOwners = listOf(0, 2, 3).map { requireNotNull(aligned.document.layers[it].layerId) }
+        val startedAt = aligned.session.contentRevision
+        val originalX = aligned.document.layers[2].x
+        val notices = listOf(
+            "Selected items distributed.",
+            "The selected items already have that arrangement.",
+            "Every selected item must have visible pixels on the artboard.",
+            "There is not enough room between the end items to distribute equal gaps.",
+            "The selected items cannot reach that arrangement inside the artboard.",
+            "Not enough memory to measure the selected items.",
+            "Could not measure the selected items. Their positions were kept.",
+        )
+        val noticeMatcher = notices.map { hasText(it, substring = false) }.reduce { one, other -> one or other }
+        var resultNotice: String? = null
         tag("pro-arrange-horizontal_gaps")
-        rule.waitUntil(15_000) { work.document.value.layers[2].x != aligned.document.layers[2].x }
+        val waitFailure = runCatching {
+            rule.waitUntil(15_000) {
+                val notice = rule.onAllNodes(noticeMatcher).fetchSemanticsNodes().firstOrNull()
+                if (notice != null) resultNotice = notice.config.getOrNull(SemanticsProperties.Text)
+                    ?.joinToString { it.text }
+                work.document.value.layers[2].x != originalX || resultNotice != null
+            }
+        }.exceptionOrNull()
         val distributed = snapshot(work)
+        if (waitFailure != null || distributed.document.layers[2].x == originalX) {
+            val modeledLayers = aligned.document.layers.map { layer ->
+                if (layer.layerId == null) layer.withNewLayerId() else layer
+            }
+            val tree = ProLayerTree(modeledLayers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+            val probe = runCatching {
+                ProLayerArrangement.arrange(aligned.document.copy(layers = modeledLayers, layerTree = tree),
+                    expectedOwners.toSet(), ProArrangementAction.HORIZONTAL_GAPS, {}) { model, size, checkActive ->
+                    ProRaster.renderBoundSources(work.context, model, size.width, size.height,
+                        preview = false, cancel = checkActive)
+                }
+            }.fold(onSuccess = { result -> when (result) {
+                is ProArrangementResult.Applied -> "apply x=" + result.document.layers[2].x
+                is ProArrangementResult.Declined -> "declined: " + result.message
+                ProArrangementResult.Unchanged -> "unchanged"
+            } }, onFailure = { problem -> problem.javaClass.simpleName + ": " + problem.message })
+            throw AssertionError(
+                "Horizontal arrangement did not move the photo. notice=$resultNotice; " +
+                    "gaps=$initialFirstGap/$initialSecondGap; expectedOwners=$expectedOwners; " +
+                    "layerOwners=${distributed.document.layers.map { it.layerId }}; " +
+                    "revision=$startedAt/${distributed.session.contentRevision}; " +
+                    "x=$originalX/${distributed.document.layers[2].x}; direct engine=$probe",
+                waitFailure
+            )
+        }
         assertCheckpoint(aligned, distributed)
         assertEquals(aligned.document.layers.map { it.y }, distributed.document.layers.map { it.y })
         assertEquals(aligned.document.layers[0], distributed.document.layers[0])
