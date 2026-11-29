@@ -41,7 +41,8 @@ internal fun RegularMasterCurveControls(
     onCancel: () -> Unit,
     onCommit: (RegularPrecisionCurveEdits) -> Unit,
     onSlide: (RegularPrecisionCurveEdits) -> Unit,
-    onFinish: () -> Unit
+    onFinish: () -> Unit,
+    tagPrefix: String = "regular-master-curve"
 ) {
     var knot by remember { mutableStateOf(MasterCurveKnot.MIDPOINT) }
     var revision by remember { mutableIntStateOf(0) }
@@ -68,7 +69,7 @@ internal fun RegularMasterCurveControls(
 
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
-            .testTag("regular-master-curve-points"),
+            .testTag("$tagPrefix-points"),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         MasterCurveKnot.entries.forEach { item ->
@@ -90,7 +91,7 @@ internal fun RegularMasterCurveControls(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CurveThumb(points, Modifier.size(72.dp).testTag("regular-master-curve-graph"))
+        CurveThumb(points, Modifier.size(72.dp).testTag("$tagPrefix-graph"))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             key(capturedRevision) {
