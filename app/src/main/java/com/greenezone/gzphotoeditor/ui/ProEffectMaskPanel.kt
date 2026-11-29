@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -49,10 +51,17 @@ internal fun ProEffectMaskPanel(
             val conceal = ProEditableMaskBrushMode.CONCEAL
             DockChip("Reveal effect", brush.mode == reveal, enabled = enabled) { onBrush(brush.copy(mode = reveal)) }
             DockChip("Conceal effect", brush.mode == conceal, enabled = enabled) { onBrush(brush.copy(mode = conceal)) }
-            DockChip("Pen pressure", brush.penPressure, enabled = enabled,
-                modifier = Modifier.testTag("pro-effect-mask-pen-pressure")) {
-                onBrush(brush.copy(penPressure = !brush.penPressure))
-            }
+            Text(
+                if (brush.penPressure) "Pen pressure · On" else "Pen pressure · Off",
+                color = if (brush.penPressure && enabled) EditorMint else EditorMuted,
+                fontSize = 13.sp,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("pro-effect-mask-pen-pressure")
+                    .selectable(brush.penPressure, enabled, role = Role.Checkbox) {
+                        onBrush(brush.copy(penPressure = !brush.penPressure))
+                    }
+                    .padding(horizontal = 10.dp, vertical = 12.dp)
+            )
         }
         FlowRow(Modifier.fillMaxWidth()) {
             for (item in ProEditableMaskView.entries) {
