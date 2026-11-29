@@ -35,6 +35,7 @@ object ProStore {
     private const val SIZED_CANVAS_VERSION = 16
     private const val AUTHORED_REFINEMENT_VERSION = 17
     private const val CUBIC_PATH_VERSION = 18
+    private const val AUTHORED_CLONE_VERSION = 19
     private const val EFFECT_RECORD_VERSION = 1
     private const val EFFECT_STACK = "effectStack"
     private const val SAVED_SELECTIONS = "savedSelections"
@@ -215,7 +216,7 @@ object ProStore {
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(ProCubicPathCodec.FIELD)) continue
-            require(version == CUBIC_PATH_VERSION && layer.get("kind") == ProLayerKind.SHAPE.name)
+            require(version >= CUBIC_PATH_VERSION && layer.get("kind") == ProLayerKind.SHAPE.name)
             val owner = readHierarchyId(layer.get(LAYER_ID))
             val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner)
             require(ids.add(budget.pathId))
@@ -224,6 +225,27 @@ object ProStore {
             require(contours <= ProMath.MAX_DOCUMENT_CUBIC_CONTOURS && nodes <= ProMath.MAX_DOCUMENT_CUBIC_NODES)
         }
         if (version == CUBIC_PATH_VERSION) require(ids.isNotEmpty())
+    }
+
+    private fun prepareAuthoredClones(layers: JSONArray, version: Int): Map<Int, ProAuthoredCloneCodec.Prepared> {
+        val ids = mutableSetOf<String>()
+        val records = mutableMapOf<Int, ProAuthoredCloneCodec.Prepared>()
+        var donorPixels = 0
+        for (index in 0 until layers.length()) {
+            val layer = layers.getJSONObject(index)
+            if (!layer.has(ProAuthoredCloneCodec.FIELD)) continue
+            require(version == AUTHORED_CLONE_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
+            val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(ProAuthoredCloneCodec.FIELD))
+            require(record.target.layerId == layer.get(LAYER_ID) &&
+                record.target.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
+                record.target.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
+            require(record.operationIds.all(ids::add))
+            donorPixels += record.donorPixels
+            require(donorPixels <= ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS)
+            records[index] = record
+        }
+        if (version == AUTHORED_CLONE_VERSION) require(records.isNotEmpty())
+        return records
     }
 
     private fun JSONObject.readEffectStack(): ProEffectStack {
@@ -353,6 +375,7 @@ object ProStore {
                 put("effect", layer.effect.name); put("effectAmount", layer.effectAmount.toDouble())
                 layer.effectStack?.let { put(EFFECT_STACK, it.toNativeJson()) }
                 layer.cubicPath?.let { put(ProCubicPathCodec.FIELD, ProCubicPathCodec.encode(it)) }
+                layer.authoredClone?.let { put(ProAuthoredCloneCodec.FIELD, ProAuthoredCloneCodec.encode(it)) }
                 layer.mask?.let { mask ->
                     val obj = JSONObject().apply {
                         put("kind", mask.kind.name)
@@ -413,6 +436,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.authoredClone != null } -> AUTHORED_CLONE_VERSION
                 document.layers.any { it.cubicPath != null } -> CUBIC_PATH_VERSION
                 document.hasAuthoredRefinement() -> AUTHORED_REFINEMENT_VERSION
                 ProMath.sizedBlankCanvas(document) -> SIZED_CANVAS_VERSION
@@ -492,7 +516,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..CUBIC_PATH_VERSION) return null
+            if (version !in 1..AUTHORED_CLONE_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -505,6 +529,7 @@ object ProStore {
                 require(!obj.has(LAYER_TREE))
                 null
             }
+            val authoredClones = prepareAuthoredClones(array, version)
             validateCubicBudget(array, version)
             validateEffectBudget(array, version)
             validateMaskBudgets(array, roots, version)
@@ -589,7 +614,7 @@ object ProStore {
                     effect = value(o.optString("effect", ""), ProPixelEffect.NONE),
                     effectAmount = unit(o, "effectAmount", .5, 0f, 1f),
                     sourceSize = when {
-                        paintedMask != null -> o.getJSONObject("sourceSize").readPaintedSourceSize()
+                        paintedMask != null || idx in authoredClones -> o.getJSONObject("sourceSize").readPaintedSourceSize()
                         version >= PIXEL_GEOMETRY_VERSION -> o.pixelSize("sourceSize")
                         else -> null
                     },
@@ -608,7 +633,8 @@ object ProStore {
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack() else null,
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
                         ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)))
-                    } else null
+                    } else null,
+                    authoredClone = authoredClones[idx]?.decode()
                 )
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
@@ -689,7 +715,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire()) return null
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredCloneWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -702,7 +728,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire()
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredCloneWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -1005,11 +1031,17 @@ object ProStore {
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProCubicPathCodec.FIELD) == true }
     }
 
+    private fun JSONObject.usesAuthoredCloneWire(): Boolean {
+        if (optInt("version", -1) == AUTHORED_CLONE_VERSION) return true
+        val layers = optJSONArray("layers") ?: return false
+        return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProAuthoredCloneCodec.FIELD) == true }
+    }
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
-            usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() ||
+            usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredCloneWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null

@@ -80,7 +80,8 @@ data class ProLayer(
     val paintedMask: ProPaintedMask? = null,
     val compoundMask: ProCompoundMask? = null,
     val effectStack: ProEffectStack? = null,
-    val cubicPath: ProCubicPath? = null
+    val cubicPath: ProCubicPath? = null,
+    val authoredClone: ProAuthoredClone? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -280,7 +281,7 @@ object ProMath {
     private val layerIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private const val NIL_LAYER_ID = "00000000-0000-0000-0000-000000000000"
 
-    private fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
+    internal fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
 
     fun validSourceAspect(ratio: Float): Boolean = ratio in MIN_SOURCE_ASPECT..MAX_SOURCE_ASPECT
     private fun validHierarchy(document: ProDocument): Boolean {
@@ -366,7 +367,7 @@ object ProMath {
             } &&
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
-            validCubicPaths(document) &&
+            validCubicPaths(document) && ProAuthoredClone.valid(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

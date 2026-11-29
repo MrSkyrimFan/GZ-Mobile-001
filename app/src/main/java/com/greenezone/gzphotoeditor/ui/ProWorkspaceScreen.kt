@@ -90,6 +90,29 @@ private class ProLayerEditOwner(
     val revision: Long
 )
 
+private data class ProCloneDonorPosition(
+    val workId: Long, val sourceRevision: Long, val target: ProCloneTarget,
+    val point: ProMaskPoint, val marker: BrushPoint
+)
+
+private data class ProCloneDonor(val position: ProCloneDonorPosition, val source: ProMaskSourceRef)
+
+private data class ProCloneDonorRequest(val owner: ProLayerEditOwner, val position: ProCloneDonorPosition)
+
+private data class ProContinuousCloneGesture(
+    val owner: ProLayerEditOwner,
+    val donor: ProCloneDonor,
+    val brush: ProCloneBrush,
+    val canvasWidth: Int,
+    val canvasHeight: Int,
+    val points: List<ProMaskPoint>,
+    val exceedsBudget: Boolean = false
+)
+
+private data class ProContinuousCloneCapture(
+    val gesture: ProContinuousCloneGesture, val id: String, val stroke: ProCloneStroke
+)
+
 private data class ProCubicGesture(
     val owner: ProLayerEditOwner,
     val editing: ProCubicEditing,
@@ -421,6 +444,12 @@ internal fun ProWorkspaceScreenContent(
     var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
     var retouchSourceImage by remember { mutableStateOf<BrushPoint?>(null) }
+    var showContinuousClone by remember { mutableStateOf(false) }
+    var cloneDonor by remember { mutableStateOf<ProCloneDonor?>(null) }
+    var cloneDonorRequest by remember { mutableStateOf<ProCloneDonorRequest?>(null) }
+    var cloneBrush by remember { mutableStateOf(ProCloneBrush()) }
+    var cloneGesture by remember { mutableStateOf<ProContinuousCloneGesture?>(null) }
+    var cloneCapture by remember { mutableStateOf<ProContinuousCloneCapture?>(null) }
     var retouchKind by remember { mutableStateOf(session.retouchKind) }
     var retouchRadius by remember { mutableFloatStateOf(session.retouchRadius) }
     var retouchStrength by remember { mutableFloatStateOf(session.retouchStrength) }
@@ -521,7 +550,16 @@ internal fun ProWorkspaceScreenContent(
         refinementPreview = null
     }
 
+    fun clearCloneTool() {
+        cloneGesture = null
+        cloneCapture = null
+        cloneDonorRequest = null
+        cloneDonor = null
+        showContinuousClone = false
+    }
+
     fun clearToolDrafts() {
+        clearCloneTool()
         cubicEditing = null
         cubicGesture = null
         closeRefinement()
@@ -562,7 +600,7 @@ internal fun ProWorkspaceScreenContent(
         selected = index
     }
     fun selectTool(tool: ProSection) {
-        if (busy || exporting || pendingDeparture != null) return
+        if (busy || exporting || pendingDeparture != null || cloneCapture != null) return
         if (tool != section) {
             if (section == ProSection.SUBJECT && hasUnappliedSubjectGuides()) {
                 notice = "Apply the cutout or clear its guides before switching tools."
@@ -570,6 +608,7 @@ internal fun ProWorkspaceScreenContent(
             }
             clearSubjectDraft()
             closeRefinement()
+            clearCloneTool()
             cubicEditing = null
             cubicGesture = null
             canvasSizeEdit = null
@@ -620,7 +659,7 @@ internal fun ProWorkspaceScreenContent(
     fun historyEntry(current: ProDocument = document) =
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
-    fun canEditDocument() = !busy && !exporting && pendingDeparture == null
+    fun canEditDocument() = !busy && !exporting && pendingDeparture == null && cloneCapture == null
 
     fun commit(
         next: ProDocument,
@@ -632,7 +671,7 @@ internal fun ProWorkspaceScreenContent(
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
-                it.effectStack != null || it.cubicPath != null }) &&
+                it.effectStack != null || it.cubicPath != null || it.authoredClone != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -664,8 +703,8 @@ internal fun ProWorkspaceScreenContent(
         val index = selected
         val layer = document.layers.getOrNull(index) ?: return
         if (!canEditLayer(index) || layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
-        val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null, compoundMask = null)
-            .withNewLayerId()
+        val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null, compoundMask = null,
+            authoredClone = null).withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement)
@@ -673,7 +712,7 @@ internal fun ProWorkspaceScreenContent(
             val placement = layer.sourcePlacement?.copy(id = java.util.UUID.randomUUID().toString())
             renamed.copy(sourcePlacement = placement)
         }
-        val duplicate = layer.paintedMask?.let { mask ->
+        val duplicateWithMask = layer.paintedMask?.let { mask ->
             copy.copy(paintedMask = mask.rebound(java.util.UUID.randomUUID().toString(),
                 requireNotNull(copy.layerId), requireNotNull(copy.nativePlacementId)))
         } ?: layer.compoundMask?.let { compound ->
@@ -682,6 +721,14 @@ internal fun ProWorkspaceScreenContent(
                 orientedSourceSize = copy.sourceSize
             )))
         } ?: copy
+        val duplicate = layer.authoredClone?.let { clone ->
+            if (ProAuthoredClone.documentDonorPixels(document) + clone.donorPixels >
+                ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS) {
+                notice = "This project cannot hold another copy of the selected clone strokes."
+                return
+            }
+            duplicateWithMask.copy(authoredClone = clone.rebound(duplicateWithMask))
+        } ?: duplicateWithMask
         val duplicateId = requireNotNull(duplicate.layerId)
         val tree = document.layerTree
         val next = if (tree != null) {
@@ -749,6 +796,146 @@ internal fun ProWorkspaceScreenContent(
 
     fun withEditedLayer(owner: ProLayerEditOwner, updated: ProLayer): ProDocument =
         owner.document.copy(layers = owner.document.layers.toMutableList().also { it[owner.index] = updated })
+
+    fun currentCloneDonor(layer: ProLayer?): ProCloneDonor? =
+        cloneDonor?.takeIf { donor ->
+            donor.position.workId == saveTarget.workId && donor.position.sourceRevision == sourceRevision &&
+                layer?.let { ProAuthoredClone.basisFor(it) } == donor.position.target
+        }
+
+    fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+        if (section != ProSection.RETOUCH || !showContinuousClone || layer == null ||
+            !layer.visible || layer.opacity <= 0f) return false
+        val owner = layerEditOwner(layer) ?: return false
+        val target = ProAuthoredClone.basisFor(layer) ?: return false
+        val image = ProMath.canvasToImageNormalized(layer, width, height, point)
+        if (image == null) {
+            notice = "Tap inside the selected photo to set the donor."
+        } else {
+            cloneDonor = null
+            cloneDonorRequest = ProCloneDonorRequest(owner, ProCloneDonorPosition(
+                saveTarget.workId, sourceRevision, target, ProMaskPoint(image.x, image.y), point))
+            notice = ""
+        }
+        return true
+    }
+
+    LaunchedEffect(cloneDonorRequest) {
+        val request = cloneDonorRequest ?: return@LaunchedEffect
+        val layer = request.owner.layer
+        try {
+            val source = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1,
+                    layer.authoredClone?.source ?: layer.paintedMask?.source) { job.ensureActive() }
+                try { opened.source } finally { opened.bitmap.recycle() }
+            }
+            if (cloneDonorRequest === request && request.position.sourceRevision == sourceRevision &&
+                source.size == request.position.target.size && ownsLayerEdit(request.owner)) {
+                cloneDonor = ProCloneDonor(request.position, source)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (cloneDonorRequest === request) notice = "Could not verify the selected photo. Tap to set the donor again."
+        } finally {
+            if (cloneDonorRequest === request) cloneDonorRequest = null
+        }
+    }
+
+    fun beginClone(layer: ProLayer?, point: BrushPoint, width: Int, height: Int) {
+        if (section != ProSection.RETOUCH || !showContinuousClone || layer == null ||
+            !layer.visible || layer.opacity <= 0f) return
+        val owner = layerEditOwner(layer) ?: return
+        val donor = currentCloneDonor(layer)
+        if (donor == null) {
+            notice = if (cloneDonorRequest != null) "Checking the original photo."
+                else "Tap the original photo to set a donor first."
+            return
+        }
+        val image = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
+        cloneGesture = ProContinuousCloneGesture(owner, donor, cloneBrush, width, height,
+            listOf(ProMaskPoint(image.x, image.y)))
+    }
+
+    fun extendClone(point: BrushPoint) {
+        val draft = cloneGesture ?: return
+        if (draft.exceedsBudget || !ownsLayerEdit(draft.owner)) return
+        val image = ProMath.canvasToImageNormalized(draft.owner.layer, draft.canvasWidth, draft.canvasHeight, point)
+            ?: return
+        val next = ProMaskPoint(image.x, image.y)
+        if (next == draft.points.last()) return
+        cloneGesture = if (draft.points.size == ProMaskCoverage.MAX_POINTS_PER_STROKE)
+            draft.copy(exceedsBudget = true) else draft.copy(points = draft.points + next)
+    }
+
+    fun finishClone(cancel: Boolean) {
+        val draft = cloneGesture ?: return
+        cloneGesture = null
+        val owner = draft.owner
+        if (cancel || !ownsLayerEdit(owner) || draft.donor !== currentCloneDonor(owner.layer)) return
+        if (draft.exceedsBudget) {
+            notice = "This clone stroke is too long. Try two shorter strokes."
+            return
+        }
+        val brush = draft.brush
+        val stroke = ProCloneStroke(draft.donor.position.point,
+            ProMaskStroke(draft.points, brush.radius, 255, brush.hardness), brush.strength)
+        val target = draft.donor.position.target
+        val id = java.util.UUID.randomUUID().toString()
+        val old = owner.layer.authoredClone?.recipe ?: ProCloneRecipe()
+        val donorPixels = stroke.donorRegionFor(target)?.pixelCount ?: 0
+        if (donorPixels !in 1..ProAuthoredClone.MAX_PATCH_PIXELS ||
+            ProAuthoredClone.documentDonorPixels(owner.document) + donorPixels >
+                ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS || !old.canAppend(target, id, stroke)) {
+            notice = "This clone stroke exceeds the capture limit. Try a smaller brush or shorter stroke."
+            return
+        }
+        cloneCapture = ProContinuousCloneCapture(draft, id, stroke)
+    }
+
+    LaunchedEffect(cloneCapture) {
+        val capture = cloneCapture ?: return@LaunchedEffect
+        val draft = capture.gesture
+        val owner = draft.owner
+        val layer = owner.layer
+        val target = draft.donor.position.target
+        val prior = layer.authoredClone
+        try {
+            val record = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), target.size.edge,
+                    target.size.pixelCount, draft.donor.source) { job.ensureActive() }
+                try {
+                    check(opened.source.size == target.size && opened.bitmap.width == target.size.width &&
+                        opened.bitmap.height == target.size.height)
+                    val patch = requireNotNull(ProCloneDonorPatch.capture(target, owner.revision, capture.stroke,
+                        { job.ensureActive() }) { region, pixels ->
+                        opened.bitmap.getPixels(pixels, 0, region.width, region.left, region.top,
+                            region.width, region.height)
+                    })
+                    val previous = prior?.recipe?.operations.orEmpty()
+                    ProAuthoredClone(opened.source, ProCloneRecipe(previous +
+                        ProCloneOperation(capture.id, capture.stroke, patch)))
+                } finally {
+                    opened.bitmap.recycle()
+                }
+            }
+            if (cloneCapture !== capture) return@LaunchedEffect
+            cloneCapture = null
+            if (section == ProSection.RETOUCH && showContinuousClone && ownsLayerEdit(owner) &&
+                draft.donor === currentCloneDonor(layer) &&
+                commit(withEditedLayer(owner, layer.copy(authoredClone = record)))) {
+                notice = "Clone stroke applied."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (cloneCapture === capture) notice = "Could not read the original photo. This stroke was canceled."
+        } finally {
+            if (cloneCapture === capture) cloneCapture = null
+        }
+    }
 
     fun finishLayerEdit(draft: ProLayerEditDraft, cancel: Boolean) {
         if (layerEditDraft?.owner !== draft.owner) return
@@ -1123,10 +1310,13 @@ internal fun ProWorkspaceScreenContent(
         val before = dragStart
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
-            layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
+            cloneGesture != null || cloneCapture != null || layerEditDraft != null ||
+            before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         pendingEffectSlider = null
         cubicGesture = null
+        cloneGesture = null
+        cloneCapture = null
         subjectStroke = null
         cancelSubjectTask()
         groupOpacityEdit = null
@@ -1435,6 +1625,11 @@ internal fun ProWorkspaceScreenContent(
             channelEdit != null -> channelEdit = null
             showRefinement -> closeRefinement()
             showSavedSelections -> showSavedSelections = false
+            cloneCapture != null || cloneGesture != null -> {
+                cancelGesture()
+                notice = "Unfinished clone stroke canceled."
+            }
+            showContinuousClone -> clearCloneTool()
             grouping != null -> grouping = null
             preciseTarget != null -> preciseTarget = null
             confirmDelete -> confirmDelete = false
@@ -1943,20 +2138,24 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     val previous = retained.layers[index]
                                     val mask = previous.paintedMask
-                                    val size = if (mask == null) ProImageGeometry.sourceSize(resolver, uri)
+                                    val clone = previous.authoredClone
+                                    val expected = mask?.source ?: clone?.source
+                                    val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
                                     else {
                                         val job = currentCoroutineContext()
                                         val verified = try {
-                                            ProMaskSource.open(context, uri, 1, 1, mask.source) { job.ensureActive() }
+                                            ProMaskSource.open(context, uri, 1, 1, expected) { job.ensureActive() }
                                         } catch (_: ProMaskSource.Changed) {
                                             throw IllegalArgumentException(
-                                                "This mask belongs to the original photo. Add a new image layer for a different photo."
+                                                if (clone != null) "These clone strokes belong to the original photo. Add a new image layer for a different photo."
+                                                else "This mask belongs to the original photo. Add a new image layer for a different photo."
                                             )
                                         }
                                         try { verified.source.size } finally { verified.bitmap.recycle() }
                                     }
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
+                                        placementId = clone?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
                                     val layer = if (mask == null) imported else imported.copy(
                                         paintedMask = mask.rebound(mask.id, requireNotNull(imported.layerId),
@@ -2829,7 +3028,8 @@ internal fun ProWorkspaceScreenContent(
                             ProCanvasSurface(live ?: bitmap, displaySize, document.background.argb,
                                 section, active.takeUnless { showingFinishedOutput }, viewport, chrome, canEdit,
                                 draftSelection.takeUnless { showingFinishedOutput },
-                                retouchSource.takeUnless { showingFinishedOutput },
+                                (if (showContinuousClone) currentCloneDonor(active)?.position?.marker else retouchSource)
+                                    .takeUnless { showingFinishedOutput },
                                 actions = ProCanvasActions(
                                     toggleControls = { chrome = !chrome },
                                     hold = { point ->
@@ -2846,7 +3046,8 @@ internal fun ProWorkspaceScreenContent(
                                                 } ?: document.background.argb) or -0x1000000
                                                 notice = "Brush color sampled from canvas."
                                             }
-                                        } else if (section == ProSection.RETOUCH && active?.kind == ProLayerKind.IMAGE &&
+                                        } else if (section == ProSection.RETOUCH && !showContinuousClone &&
+                                            active?.kind == ProLayerKind.IMAGE &&
                                             active.visible && active.opacity > 0f) {
                                             val target = ProMath.canvasToImageNormalized(active, canvasW, canvasH, point)
                                             val source = retouchSourceImage
@@ -2863,6 +3064,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     },
                                     dragStart = start@{ point ->
+                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                            beginClone(active, point, canvasW, canvasH)
+                                            return@start
+                                        }
                                         if (composedCubicEditing != null) {
                                             beginCubicPoint(composedCubicEditing, point, canvasW, canvasH)
                                             return@start
@@ -2902,6 +3107,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     },
                                     drag = drag@{ start, point ->
+                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                            extendClone(point)
+                                            return@drag
+                                        }
                                         if (composedCubicEditing != null) {
                                             updateCubicPoint(point)
                                             return@drag
@@ -2935,6 +3144,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     },
                                     dragEnd = end@{ cancel ->
+                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                            finishClone(cancel)
+                                            return@end
+                                        }
                                         if (cubicGesture != null) {
                                             finishCubicPoint(cancel)
                                             return@end
@@ -2976,7 +3189,9 @@ internal fun ProWorkspaceScreenContent(
                                     changeView = { viewport = it },
                                     beginObject = if (composedCubicEditing == null) ::beginObjectEdit else null,
                                     tapTool = { point ->
-                                        if (composedCubicEditing != null) {
+                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                            setCloneDonor(active, point, canvasW, canvasH)
+                                        } else if (composedCubicEditing != null) {
                                             if (beginCubicPoint(composedCubicEditing, point, canvasW, canvasH)) {
                                                 finishCubicPoint(cancel = false)
                                             }
@@ -2995,7 +3210,9 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
-                                toolGestureOwner = cubicGestureOwner ?: maskGestureOwner ?: selectionGestureOwner ?: visibleSubjectFrame,
+                                toolGestureOwner = if (section == ProSection.RETOUCH && showContinuousClone) {
+                                    Triple(saveTarget.workId, sourceRevision, active?.layerId)
+                                } else cubicGestureOwner ?: maskGestureOwner ?: selectionGestureOwner ?: visibleSubjectFrame,
                                 cubicEditing = composedCubicEditing,
                                 compoundCoverage = coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                                 subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
@@ -3853,27 +4070,56 @@ internal fun ProWorkspaceScreenContent(
                                             onApply = ::applySubject
                                         )
                                     }
-                                    ProSection.RETOUCH -> ProRetouchPanel(
-                                        layer = active,
-                                        mode = retouchKind,
-                                        onMode = {
-                                            retouchKind = it
-                                            retouchSource = null
-                                            retouchSourceImage = null
-                                        },
-                                        radius = retouchRadius,
-                                        onRadius = { retouchRadius = it },
-                                        strength = retouchStrength,
-                                        onStrength = { retouchStrength = it },
-                                        sourceChosen = retouchSource != null,
-                                        onClearSource = { retouchSource = null; retouchSourceImage = null },
-                                        onUndoMark = {
-                                            changeLayer { it.copy(retouches = it.retouches.dropLast(1)) }
-                                        },
-                                        onClearMarks = {
-                                            changeLayer { it.copy(retouches = emptyList()) }
+                                    ProSection.RETOUCH -> {
+                                        if (showContinuousClone && ProAuthoredClone.basisFor(active) != null) {
+                                            ProAuthoredClonePanel(
+                                                layerName = active.name,
+                                                strokeCount = active.authoredClone?.recipe?.operations?.size ?: 0,
+                                                brush = cloneBrush,
+                                                donorChosen = currentCloneDonor(active) != null,
+                                                checkingDonor = cloneDonorRequest != null,
+                                                enabled = available && cloneGesture == null && canEditLayer(selected),
+                                                capturing = cloneCapture != null,
+                                                onBrush = { if (ownsDocumentDeck() && cloneGesture == null) cloneBrush = it },
+                                                onClearDonor = { if (ownsDocumentDeck() && cloneGesture == null) cloneDonor = null },
+                                                onBack = { if (ownsDocumentDeck()) clearCloneTool() }
+                                            )
+                                        } else {
+                                            if (ProAuthoredClone.basisFor(active) != null) {
+                                                TextButton(enabled = available && canEditLayer(selected) &&
+                                                    active.visible && active.opacity > 0f, onClick = {
+                                                    if (ownsDocumentDeck() && layerEditOwner(active) != null) {
+                                                        retouchSource = null
+                                                        retouchSourceImage = null
+                                                        showContinuousClone = true
+                                                        notice = ""
+                                                    }
+                                                }, modifier = Modifier.heightIn(min = 48.dp)
+                                                    .testTag("pro-continuous-clone")) { Text("Continuous clone") }
+                                            }
+                                            ProRetouchPanel(
+                                                layer = active,
+                                                mode = retouchKind,
+                                                onMode = {
+                                                    retouchKind = it
+                                                    retouchSource = null
+                                                    retouchSourceImage = null
+                                                },
+                                                radius = retouchRadius,
+                                                onRadius = { retouchRadius = it },
+                                                strength = retouchStrength,
+                                                onStrength = { retouchStrength = it },
+                                                sourceChosen = retouchSource != null,
+                                                onClearSource = { retouchSource = null; retouchSourceImage = null },
+                                                onUndoMark = {
+                                                    changeLayer { it.copy(retouches = it.retouches.dropLast(1)) }
+                                                },
+                                                onClearMarks = {
+                                                    changeLayer { it.copy(retouches = emptyList()) }
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
                                     ProSection.PIXEL -> {
                                         val supportsStack = active.kind == ProLayerKind.IMAGE ||
                                             active.kind == ProLayerKind.ADJUSTMENT

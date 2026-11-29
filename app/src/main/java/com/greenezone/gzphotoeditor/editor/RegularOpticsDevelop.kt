@@ -36,14 +36,14 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
 }
 
 internal fun RegularDevelopSource.developedProxy(
-    maxEdge: Int, document: EditDocument, checkActive: () -> Unit
+    maxEdge: Int, document: EditDocument, checkActive: () -> Unit, proof: RegularOutputProof? = null
 ): PrecisionPng16.DisplayProxy {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+    if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
-    val source = developedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
+    val source = developedRows(proof?.target ?: PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
     val sourceWidth = identity.width
     val sourceHeight = identity.height
     val longer = maxOf(sourceWidth, sourceHeight)
@@ -55,9 +55,11 @@ internal fun RegularDevelopSource.developedProxy(
     val pixels = IntArray(width * height)
     val row = FloatArray(sourceWidth * channels)
     val factor = 2.0.pow(exposure.toDouble())
+    val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha) }
+    val displayGain = if (proofRow == null) factor else 1.0
 
     fun color(linear: Float): Int {
-        val adjusted = (linear * factor).coerceIn(0.0, 1.0)
+        val adjusted = (linear * displayGain).coerceIn(0.0, 1.0)
         val mapped = if (adjusted <= .0031308) 12.92 * adjusted
             else 1.055 * adjusted.pow(1.0 / 2.4) - .055
         return (255 * mapped).roundToInt()
@@ -66,12 +68,15 @@ internal fun RegularDevelopSource.developedProxy(
     for (y in 0 until height) {
         checkActive()
         source.read((2 * y + 1) * sourceHeight / (2 * height), row)
+        proofRow?.prepare(row, checkActive)
         for (x in 0 until width) {
             if (x % 64 == 0) checkActive()
-            val offset = (2 * x + 1) * sourceWidth / (2 * width) * channels
+            val sourceX = (2 * x + 1) * sourceWidth / (2 * width)
+            val offset = sourceX * channels
             val alpha = if (source.hasAlpha) (row[offset + 3] * 255).roundToInt() else 255
-            pixels[y * width + x] = (alpha shl 24) or (color(row[offset]) shl 16) or
-                (color(row[offset + 1]) shl 8) or color(row[offset + 2])
+            val rgb = if (proofRow?.isMarked(sourceX) == true) RegularProofRow.WARNING_RGB
+                else (color(row[offset]) shl 16) or (color(row[offset + 1]) shl 8) or color(row[offset + 2])
+            pixels[y * width + x] = (alpha shl 24) or rgb
         }
     }
     checkActive()

@@ -104,6 +104,7 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.LocalMask
@@ -426,6 +427,7 @@ fun PhotoEditorScreen(
     var sourceUri by remember { mutableStateOf<Uri?>(null) }
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
+    var outputProof by remember(sourceUri, precisionSource) { mutableStateOf<RegularOutputProof?>(null) }
     var catalogIdentity by remember { mutableStateOf<CatalogMediaIdentity?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
@@ -2495,7 +2497,7 @@ fun PhotoEditorScreen(
     val loadedPrecision = precisionSource
     val previewOriginal = original
     if (loadedPrecision != null && previewOriginal != null) {
-        RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, document) { notice = it }
+        RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, document, outputProof) { notice = it }
     } else {
         RenderRegularPhotoPreview(
             state = previewState,
@@ -2771,8 +2773,11 @@ fun PhotoEditorScreen(
     // The last processed image may be a cropped preview from another tool.
     // Only attach handles when the matching uncropped image is actually shown.
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
-    val selectedImage = if (compare) previewState.beforeImage ?: original
-        else readyCrop?.bitmap ?: previewState.processed ?: original
+    val selectedImage = when {
+        compare -> previewState.beforeImage ?: original
+        precisionSource != null && previewState.processedStamp?.proof != outputProof -> original
+        else -> readyCrop?.bitmap ?: previewState.processed ?: original
+    }
     val cropEditing = readyCrop != null && !compare && !busy && !exporting && zoom <= 1.001f
     val cropInset = if (cropTab) 16.dp else 0.dp
     val cropImageSize = readyCrop?.bitmap?.let { it.width to it.height } ?: original?.let {
@@ -3061,6 +3066,9 @@ fun PhotoEditorScreen(
                 if (original != null && photoToolsExpanded && precisionSource != null) {
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
+                        proof = outputProof,
+                        proofReady = original?.let { previewState.processedStamp == PreviewStamp(it, document, outputProof) } == true,
+                        onProofChange = { outputProof = it },
                         onCancel = { cancelDraft() },
                         onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide
                     )

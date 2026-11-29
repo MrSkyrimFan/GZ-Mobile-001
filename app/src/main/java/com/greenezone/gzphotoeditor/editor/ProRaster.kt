@@ -293,9 +293,9 @@ object ProRaster {
     ): Bitmap {
         val uri = Uri.parse(layer.uri)
         require(uri.scheme == "content")
-        val painted = layer.paintedMask
-        return if (painted == null) ImagePipeline.decode(resolver, uri, edge, pixels)
-        else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, painted.source, cancel ?: {}).bitmap
+        val expected = layer.paintedMask?.source ?: layer.authoredClone?.source
+        return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
+        else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
     }
 
     internal data class MaskInspection(val layerId: String, val overlay: Boolean)
@@ -699,6 +699,38 @@ object ProRaster {
         return edge to pixels
     }
 
+    private fun renderClonedImage(
+        source: Bitmap, clone: ProAuthoredClone, canReuse: Boolean, checkActive: () -> Unit
+    ): Bitmap {
+        checkActive()
+        val size = ProPixelSize(source.width, source.height)
+        val sampler = requireNotNull(clone.recipe.samplerFor(clone.target, size, checkActive))
+        val output = if (canReuse && source.isMutable && source.config == Bitmap.Config.ARGB_8888) source
+        else Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(source.hasAlpha())
+        }
+        try {
+            val tileWidth = minOf(256, size.width)
+            val tileHeight = minOf(size.height, ProCloneRetouchSampler.MAX_TILE_PIXELS / tileWidth)
+            val pixels = IntArray(tileWidth * tileHeight)
+            for (top in 0 until size.height step tileHeight) {
+                val height = minOf(tileHeight, size.height - top)
+                for (left in 0 until size.width step tileWidth) {
+                    val width = minOf(tileWidth, size.width - left)
+                    checkActive()
+                    source.getPixels(pixels, 0, width, left, top, width, height)
+                    sampler.fill(ProCloneRegion(left, top, width, height), pixels, pixels, checkActive)
+                    output.setPixels(pixels, 0, width, left, top, width, height)
+                }
+            }
+            checkActive()
+            return output
+        } catch (failure: Throwable) {
+            if (output !== source) output.recycle()
+            throw failure
+        }
+    }
+
     private fun prepareImage(
         index: Int, layer: ProLayer, width: Int, height: Int, preview: Boolean,
         previewSourceLimit: Long?, cancel: (() -> Unit)?,
@@ -714,6 +746,7 @@ object ProRaster {
         }
         var edited: Bitmap? = null
         var prepared: Bitmap? = null
+        var cloned: Bitmap? = null
         var result: Bitmap? = null
         try {
             val corrected = ImagePipeline.render(source, layer.edits, cancel)
@@ -721,15 +754,21 @@ object ProRaster {
             val cooked = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)
             prepared = cooked
-            val filtered = layer.effectStack.active()?.let {
-                renderOrderedImage(cooked, it, canReuse = cooked !== source, checkActive = cancel ?: {})
+            val retouched = layer.authoredClone?.let {
+                check(it.belongsTo(layer))
+                renderClonedImage(cooked, it, canReuse = cooked !== source, checkActive = cancel ?: {})
             } ?: cooked
+            cloned = retouched
+            val filtered = layer.effectStack.active()?.let {
+                renderOrderedImage(retouched, it, canReuse = retouched !== source, checkActive = cancel ?: {})
+            } ?: retouched
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))
         } finally {
-            if (source !== edited && source !== prepared && source !== result) source.recycle()
-            if (edited !== prepared && edited !== result) edited?.recycle()
-            if (prepared !== result) prepared?.recycle()
+            if (source !== edited && source !== prepared && source !== cloned && source !== result) source.recycle()
+            if (edited !== prepared && edited !== cloned && edited !== result) edited?.recycle()
+            if (prepared !== cloned && prepared !== result) prepared?.recycle()
+            if (cloned !== result) cloned?.recycle()
         }
     }
 }

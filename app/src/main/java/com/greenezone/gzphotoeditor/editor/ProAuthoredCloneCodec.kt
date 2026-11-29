@@ -1,0 +1,142 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.util.Base64
+import java.nio.ByteBuffer
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal object ProAuthoredCloneCodec {
+    const val FIELD = "authoredClone"
+    private const val VERSION = 1
+    private val recordFields = setOf("version", "layer", "placement", "source", "strokes")
+    private val sourceFields = setOf("sha256", "bytes", "width", "height")
+    private val strokeFields = setOf("id", "donor", "points", "radius", "hardness", "strength",
+        "revision", "sha256", "argb")
+
+    fun encode(record: ProAuthoredClone): JSONObject = JSONObject().apply {
+        put("version", VERSION)
+        put("layer", record.target.layerId)
+        put("placement", record.target.placementId)
+        put("source", JSONObject().apply {
+            put("sha256", record.source.sha256)
+            put("bytes", record.source.bytes)
+            put("width", record.source.size.width)
+            put("height", record.source.size.height)
+        })
+        put("strokes", JSONArray().also { array ->
+            record.recipe.operations.forEach { op ->
+                array.put(JSONObject().apply {
+                    put("id", op.id)
+                    put("donor", op.stroke.donor.encode())
+                    put("points", JSONArray().also { points ->
+                        op.stroke.destination.points.forEach { points.put(it.encode()) }
+                    })
+                    put("radius", op.stroke.destination.radius.toRawBits())
+                    put("hardness", op.stroke.destination.hardness.toRawBits())
+                    put("strength", op.stroke.strength)
+                    put("revision", op.donor.ref.contentRevision)
+                    put("sha256", op.donor.ref.sha256)
+                    val raw = ByteBuffer.allocate(op.donor.ref.region.pixelCount * Int.SIZE_BYTES)
+                    raw.asIntBuffer().put(op.donor.copyPixels())
+                    put("argb", Base64.encodeToString(raw.array(), Base64.NO_WRAP))
+                })
+            }
+        })
+    }
+
+    private data class Pending(
+        val id: String, val stroke: ProCloneStroke, val ref: ProCloneDonorRef, val argb: String
+    )
+
+    internal class Prepared internal constructor(
+        private val decodeBlock: () -> ProAuthoredClone,
+        val donorPixels: Int,
+        val operationIds: Set<String>,
+        val target: ProCloneTarget
+    ) {
+        fun decode(): ProAuthoredClone = decodeBlock()
+    }
+
+    /** Reserve all metadata, points and aggregate donor bytes before decoding any patch. */
+    fun prepare(json: JSONObject): Prepared {
+        require(json.keys().asSequence().toSet() == recordFields)
+        require(int(json.get("version"), VERSION..VERSION) == VERSION)
+        val sourceObject = json.getJSONObject("source")
+        require(sourceObject.keys().asSequence().toSet() == sourceFields)
+        val dimensions = ProPixelSize(int(sourceObject.get("width"), 1..Int.MAX_VALUE),
+            int(sourceObject.get("height"), 1..Int.MAX_VALUE))
+        require(dimensions.pixelCount <= ProAuthoredClone.MAX_SOURCE_PIXELS)
+        val source = ProMaskSourceRef(sourceObject.get("sha256") as String,
+            long(sourceObject.get("bytes"), 1..ProMaskSource.MAX_BYTES), dimensions)
+        val layerId = json.get("layer") as String
+        require(ProMath.validId(layerId))
+        val target = ProCloneTarget(layerId, json.get("placement") as String, 0, dimensions)
+        val strokes = json.getJSONArray("strokes")
+        require(strokes.length() in 1..ProCloneRecipe.MAX_STROKES)
+        var pointCount = 0
+        var pixels = 0
+        val ids = mutableSetOf<String>()
+        val pending = List(strokes.length()) { index ->
+            val op = strokes.getJSONObject(index)
+            require(op.keys().asSequence().toSet() == strokeFields)
+            val id = op.get("id") as String
+            require(ProMath.validId(id) && ids.add(id))
+            val points = op.getJSONArray("points")
+            require(points.length() in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
+            pointCount += points.length()
+            require(pointCount <= ProCloneRecipe.MAX_POINTS)
+            val stroke = ProCloneStroke(
+                donor = op.getJSONArray("donor").point(),
+                destination = ProMaskStroke(List(points.length()) { points.getJSONArray(it).point() },
+                    float(op.get("radius")), 255, float(op.get("hardness"))),
+                strength = int(op.get("strength"), 1..255)
+            )
+            require(stroke.destination.radius in ProAuthoredClone.MIN_RADIUS..ProAuthoredClone.MAX_RADIUS)
+            val footprint = requireNotNull(stroke.donorRegionFor(target))
+            require(footprint.pixelCount <= ProAuthoredClone.MAX_PATCH_PIXELS)
+            pixels += footprint.pixelCount
+            require(pixels <= ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS)
+            val encoded = op.get("argb") as String
+            val bytes = footprint.pixelCount * Int.SIZE_BYTES
+            require(encoded.length == ((bytes + 2) / 3) * 4)
+            val ref = ProCloneDonorRef(target, long(op.get("revision"), 0..MAX_WIRE_REVISION),
+                footprint, op.get("sha256") as String)
+            Pending(id, stroke, ref, encoded)
+        }
+        return Prepared(
+            decodeBlock = {
+                ProAuthoredClone(source, ProCloneRecipe(pending.map { op ->
+                    val bytes = Base64.decode(op.argb, Base64.NO_WRAP)
+                    require(bytes.size == op.ref.region.pixelCount * Int.SIZE_BYTES &&
+                        Base64.encodeToString(bytes, Base64.NO_WRAP) == op.argb)
+                    val pixelsOut = IntArray(op.ref.region.pixelCount)
+                    ByteBuffer.wrap(bytes).asIntBuffer().get(pixelsOut)
+                    val patch = requireNotNull(ProCloneDonorPatch.restore(op.ref, pixelsOut))
+                    ProCloneOperation(op.id, op.stroke, patch)
+                }))
+            }, donorPixels = pixels, operationIds = ids.toSet(), target = target
+        )
+    }
+
+    private const val MAX_WIRE_REVISION = 9_007_199_254_740_991L
+
+    private fun ProMaskPoint.encode() = JSONArray().put(x.toRawBits()).put(y.toRawBits())
+
+    private fun JSONArray.point(): ProMaskPoint {
+        require(length() == 2)
+        return ProMaskPoint(float(get(0)), float(get(1)))
+    }
+
+    private fun float(value: Any): Float =
+        Float.fromBits(int(value, Int.MIN_VALUE..Int.MAX_VALUE)).also { require(it.isFinite()) }
+
+    private fun int(value: Any, range: IntRange): Int =
+        long(value, range.first.toLong()..range.last.toLong()).toInt()
+
+    private fun long(value: Any, range: LongRange): Long {
+        val number = value as Number
+        val exact = number.toLong()
+        require(exact in range && number.toDouble() == exact.toDouble())
+        return exact
+    }
+}

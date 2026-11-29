@@ -335,6 +335,62 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
+    @Test fun outputProofChangesOnlyTheScreenAndKeepsTheNativeExportRecipe() {
+        WorkspaceFixture(target).use { fixture ->
+            val original = sourcePng(16)
+            val source = fixture.createMedia("proof-source", original)
+            val destination = fixture.createMedia("proof-output", SENTINEL)
+            val pickers = EditorPickers()
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        CompositionLocalProvider(
+                            LocalContext provides fixture.contextFor(activity),
+                            LocalActivityResultRegistryOwner provides pickers
+                        ) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                PhotoEditorScreen(recoverStandaloneRegular = true)
+                            }
+                        }
+                    }
+                }
+
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                exposureValue("+0.00")
+                val baseline = awaitRegular(fixture.store) { it.uri == source }
+                fun proofChoice(label: String) {
+                    compose.onNodeWithText(label, substring = false).performScrollTo()
+                        .assertIsDisplayed().performClick()
+                }
+                proofChoice("Proof")
+                proofChoice("Display P3")
+                waitText("Output proof · Display P3")
+                proofChoice("Mark clipping")
+                waitText("Output proof · Display P3")
+                proofChoice("sRGB")
+                waitText("Output proof · sRGB")
+                assertEquals(baseline, awaitRegular(fixture.store) { it.uri == source })
+
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                val request = requireNotNull(PhotoExportRequest.decode(requireNotNull(journal.read(ExportWorkspace.PHOTO))))
+                assertEquals(EditDocument(), request.edits)
+                assertNull(request.tiffColorSpace)
+                compose.runOnIdle { pickers.deliverDestination(destination) }
+                waitText("Saved 3 × 1 · 16-bit PNG", substring = true)
+                assertPrecisionOutput(fixture.read(destination), intArrayOf(
+                    32_768, 0, 65_535, 0, 32_769, 1, 2_047, 32_769, 32_770, 2_048, 65_535, 65_535
+                ))
+                proofChoice("Off")
+                compose.onNodeWithTag("regular-output-proof-state").assertDoesNotExist()
+                assertEquals(baseline, awaitRegular(fixture.store) { it.uri == source })
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
     private data class PrecisionCheckpoint(val catalog: NativeWorkCatalog, val work: NativeWorkLoaded) {
         val regular: NativeRegularState get() = requireNotNull(work.state.regular)
     }
