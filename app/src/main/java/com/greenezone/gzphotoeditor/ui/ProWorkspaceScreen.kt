@@ -1630,6 +1630,10 @@ internal fun ProWorkspaceScreenContent(
             notice = "Clear this photo’s Liquify strokes before applying a linked selection mask."
             return
         }
+        if (layer.advancedPrecision?.hasPerspective == true) {
+            notice = "Reset vector perspective to attach a linked selection. Your draft is still available."
+            return
+        }
         val owner = layerEditOwner(layer) ?: return
         val selection = compoundSelection?.takeIf { it.operations.isNotEmpty() } ?: return
         val identified = if (layer.layerId == null) layer.withNewLayerId() else layer

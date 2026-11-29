@@ -511,6 +511,16 @@ class AndroidProCubicPathGestureTest {
             val badAxis = JSONObject(native)
             record(badAxis).put("perspectiveX", "7ff8000000000000")
             assertNull(ProStore.decode(badAxis.toString()))
+            val linkedRecipe = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(.3, .3, .7, .7))))
+            val mask = requireNotNull(ProCompoundMask.attach(linkedRecipe, layer, EDGE, EDGE))
+            val masked = initial.copy(layers = listOf(layer.copy(compoundMask = mask)))
+            val maskedWire = ProStore.encode(masked)
+            assertEquals(masked, ProStore.decode(maskedWire))
+            val illegalPair = JSONObject(maskedWire).put("version", 45)
+            illegalPair.getJSONArray("layers").getJSONObject(0)
+                .put("advancedPrecision", record(JSONObject(native)))
+            assertNull(ProStore.decode(illegalPair.toString()))
 
             rule.runOnIdle {
                 work.document.value = ProDocument()
@@ -524,6 +534,19 @@ class AndroidProCubicPathGestureTest {
                 work.document.value == edited.document && work.session.value.saveTarget.savedRef == saved.project
             }
             assertArrayEquals(pixels, export(work, owned, chooseFormat = true))
+            val protected = snapshot(work)
+            rule.openProTool("Select")
+            text("Combine shapes", scroll = true)
+            canvas.performTouchInput {
+                val edge = minOf(width, height) * .2f
+                swipe(center - Offset(edge, edge), center + Offset(edge, edge), durationMillis = 350)
+            }
+            text("Apply linked mask", scroll = true)
+            waitText("Reset vector perspective to attach a linked selection. Your draft is still available.")
+            assertEquals(protected.document, snapshot(work).document)
+            assertEquals(protected.session.history, snapshot(work).session.history)
+            rule.onNodeWithText("Apply linked mask").assertIsEnabled()
+
             rule.openProTool("Shapes")
             tag("pro-cubic-edit-nodes")
             val reopened = snapshot(work)

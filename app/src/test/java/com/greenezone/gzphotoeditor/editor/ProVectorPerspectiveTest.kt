@@ -42,6 +42,31 @@ class ProVectorPerspectiveTest {
         assertFalse(ProLayerPrecision.accepts(regular.copy(kind = ProLayerKind.IMAGE, cubicPath = null), pose))
     }
 
+    @Test fun linkedSelectionCannotDiscardPerspectiveAndAffineCoverageStillProjects() {
+        val plain = owner()
+        val recipe = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(.3, .3, .7, .7))))
+        val existing = requireNotNull(ProCompoundMask.attach(recipe, plain, 128, 128))
+        val masked = plain.copy(compoundMask = existing)
+        val perspective = ProPrecisionTransform(perspectiveX = .2, perspectiveY = -.1)
+        assertFalse(ProLayerPrecision.supportsVectorPerspective(masked))
+        assertFalse(ProLayerPrecision.accepts(masked, perspective))
+        assertFalse(ProLayerPrecision.validLayer(masked.copy(advancedPrecision = perspective)))
+        assertNull(ProCompoundMask.attach(recipe, plain.copy(advancedPrecision = perspective), 128, 128))
+        assertNull(existing.projectionFor(masked.copy(advancedPrecision = perspective), 128, 128))
+
+        val affine = masked.copy(advancedPrecision = ProPrecisionTransform(scaleX = 1.25, skewX = .1))
+        assertTrue(ProLayerPrecision.validLayer(affine))
+        val projection = requireNotNull(existing.projectionFor(affine, 128, 128))
+        val sample = recipe.sampler(projection)
+        val alpha = ByteArray(1)
+        sample.fill(ProSelectionTile(1, 1, columnOffset = 64, rowOffset = 64), alpha)
+        assertEquals(255, alpha[0].toInt() and 255)
+        sample.fill(ProSelectionTile(1, 1, columnOffset = 8, rowOffset = 8), alpha)
+        assertEquals(0, alpha[0].toInt() and 255)
+        assertEquals(recipe, existing.selection)
+    }
+
     private fun owner(handle: ProGeometryPoint? = null, stroke: ProVectorStroke? = null): ProLayer {
         fun id(n: Int) = "f41ec520-9f91-4b49-b09e-" + n.toString().padStart(12, '0')
         val nodes = listOf(

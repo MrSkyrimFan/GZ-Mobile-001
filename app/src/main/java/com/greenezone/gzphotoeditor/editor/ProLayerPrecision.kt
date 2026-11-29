@@ -33,7 +33,8 @@ internal object ProLayerPrecision {
         }
 
     fun supportsVectorPerspective(layer: ProLayer): Boolean =
-        layer.kind == ProLayerKind.SHAPE && layer.cubicPath != null && supports(layer)
+        layer.kind == ProLayerKind.SHAPE && layer.cubicPath != null && layer.mask == null &&
+            layer.compoundMask == null && layer.paintedMask == null && supports(layer)
 
     fun accepts(layer: ProLayer, pose: ProPrecisionTransform): Boolean {
         if (!valid(pose, allowPerspective = supportsVectorPerspective(layer))) return false
