@@ -911,7 +911,8 @@ internal fun ProWorkspaceScreenContent(
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
                     it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null ||
-                    it.brushDynamics.isNotEmpty() || it.backdropGradient != null || it.localTone != null }) &&
+                    it.brushDynamics.isNotEmpty() || it.backdropGradient != null || it.localTone != null ||
+                    it.paintedMask?.attachment != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, nextSelection, nextTarget))
         resetDocument = nextReset
@@ -1978,6 +1979,24 @@ internal fun ProWorkspaceScreenContent(
         if (next != layout) commit(identified.withLayerTree(next))
     }
 
+    fun changeMaskAttachment(owner: ProLayerEditOwner, mask: ProPaintedMask, linked: Boolean?) {
+        if (!ownsDocumentDeck() || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK ||
+            !ownsLayerEdit(owner) || owner.layer.paintedMask !== mask || maskStroke != null) return
+        val changed = if (linked == null) mask.copy(attachment = null)
+            else mask.withPhotoLink(owner.layer, owner.document.canvasAspectRatio, linked)
+        if (changed == null) {
+            notice = "This mask position is outside the supported range."
+            return
+        }
+        if (changed != mask && commit(withEditedLayer(owner, owner.layer.copy(paintedMask = changed)))) {
+            notice = when (linked) {
+                true -> "Mask linked at its current position."
+                false -> "Mask fixed on the canvas."
+                null -> "Mask placement reset to the photo."
+            }
+        }
+    }
+
     fun beginEditableMask(layer: ProLayer) {
         if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
             layer.paintedMask != null || layer.compoundMask != null || layer.kind != ProLayerKind.IMAGE) return
@@ -2053,7 +2072,7 @@ internal fun ProWorkspaceScreenContent(
             notice = "This mask is full. Undo a stroke before painting again."
             return false
         }
-        val projection = ProRaster.maskPreviewProjection(layer, width, height)
+        val projection = ProRaster.maskPreviewProjection(layer, width, height, usePhotoMaskPlacement = true)
         val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
         val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample))
         maskStroke = next
@@ -2414,8 +2433,14 @@ internal fun ProWorkspaceScreenContent(
                 val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
                 update(dialog.copy(selection = entry.id, error = null, preflight = action?.let {
-                    ProEffectActions.preflight(target.document, target.ids, it)
+                    ProEffectActions.preflight(target.document, target.ids, it, dialog.mode)
                 }))
+            }
+            is ProEffectActionEvent.SetMode -> {
+                val entry = dialog.selected as? ProActionLibraryEntry.Available ?: return
+                if (event.mode == dialog.mode) return
+                update(dialog.copy(mode = event.mode, error = null,
+                    preflight = ProEffectActions.preflight(target.document, target.ids, entry.action, event.mode)))
             }
             ProEffectActionEvent.StartSave -> if (dialog.capture is ProActionCapture.Ready &&
                 dialog.entries.size < ProActionLibrary.MAX_ACTIONS) {
@@ -2432,7 +2457,7 @@ internal fun ProWorkspaceScreenContent(
                     val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
                         .sortedBy { ProEffectAction.nameKey(it.name) }
                     dialog.copy(entries = entries, selection = action.id, requestedName = null, error = null,
-                        preflight = ProEffectActions.preflight(target.document, target.ids, action))
+                        preflight = ProEffectActions.preflight(target.document, target.ids, action, dialog.mode))
                 }
             }
             ProEffectActionEvent.StartRemove -> if (dialog.selected is ProActionLibraryEntry.Available) {
@@ -2447,8 +2472,10 @@ internal fun ProWorkspaceScreenContent(
                         confirmRemove = false, preflight = null, error = null)
                 }
             }
-            ProEffectActionEvent.Apply -> {
-                val plan = (dialog.preflight as? ProActionPreflight.Ready)?.plan ?: return
+            is ProEffectActionEvent.Apply -> {
+                val plan = event.plan
+                if (dialog.busy || dialog.requestedName != null || dialog.confirmRemove ||
+                    (dialog.preflight as? ProActionPreflight.Ready)?.plan !== plan) return
                 when (val result = ProEffectActions.apply(plan, latestDocument)) {
                     ProActionApplication.Unchanged -> Unit
                     is ProActionApplication.Declined -> update(dialog.copy(error = result.message))
@@ -5713,7 +5740,7 @@ internal fun ProWorkspaceScreenContent(
                                     TextButton(enabled = available && active.opacity > 0f, onClick = {
                                         preciseTarget = layerEditOwner(active)
                                     }) { Text("Precise transform") }
-                                    if (ProLayerPrecision.supports(active)) {
+                                    if (ProLayerPrecision.supports(active) && active.paintedMask?.attachment == null) {
                                         TextButton(
                                             enabled = available && active.opacity > 0f && canEditLayer(selected),
                                             onClick = {
@@ -5726,6 +5753,10 @@ internal fun ProWorkspaceScreenContent(
                                             modifier = Modifier.heightIn(min = 48.dp)
                                                 .testTag("pro-advanced-transform-open")
                                         ) { Text("Advanced transform") }
+                                    } else if (active.paintedMask?.attachment != null) {
+                                        Text("Reset mask placement in Mask to use advanced transforms.",
+                                            color = EditorMuted, fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 14.dp))
                                     }
                                     ProMoveGuideToggle(moveGuideSnap,
                                         enabled = available && active.opacity > 0f && layerEditDraft == null) {
@@ -6129,6 +6160,10 @@ internal fun ProWorkspaceScreenContent(
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
                             } else if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
+                                val placementMask = active.paintedMask
+                                val placementOwner = if (placementMask == null) null else layerEditOwner(active)
+                                val canPlace = placementOwner != null &&
+                                    ProPaintedMaskAttachment.supports(active, document.canvasAspectRatio)
                                 ProEditableMaskPanel(
                                     layer = active, target = maskTarget, view = maskView, brush = maskBrush,
                                     enabled = available,
@@ -6168,6 +6203,12 @@ internal fun ProWorkspaceScreenContent(
                                     },
                                     paintingUnavailable = if (!active.visible || active.opacity <= 0f) {
                                         "Show the image layer to paint its mask."
+                                    } else null,
+                                    onSetLinked = if (canPlace && placementOwner != null && placementMask != null) {
+                                        { linked -> changeMaskAttachment(placementOwner, placementMask, linked) }
+                                    } else null,
+                                    onResetPlacement = if (placementOwner != null && placementMask != null && placementMask.attachment != null) {
+                                        { changeMaskAttachment(placementOwner, placementMask, null) }
                                     } else null
                                 )
                             } else ProAnalyticMaskPanel(
@@ -6875,7 +6916,10 @@ internal fun ProWorkspaceScreenContent(
                     canvasSizeEdit = null
                     if (size != edit.document.canvasSize) {
                         val updated = edit.document.copy(canvasSize = size, sourceAspectRatio = null)
-                        commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+                        if (updated.canvasAspectRatio != edit.document.canvasAspectRatio &&
+                            updated.layers.any { it.paintedMask?.attachment != null }) {
+                            notice = "Reset mask placement before changing canvas proportions."
+                        } else commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
                     }
                 }
             }

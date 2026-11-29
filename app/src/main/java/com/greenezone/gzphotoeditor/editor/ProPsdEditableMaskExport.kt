@@ -24,7 +24,7 @@ internal object ProPsdEditableMaskExport {
             val id = layer.layerId ?: throw ProPsdRejected("A PSD pixel mask has no stable layer identity.")
             checkActive()
             val supported = layer.kind == ProLayerKind.IMAGE && layer.sourceSize == base.size &&
-                painted.layerId == id && painted.placementId == layer.nativePlacementId &&
+                painted.layerId == id && painted.placementId == layer.nativePlacementId && painted.attachment == null &&
                 ProPsdLimits.supports(base.size) && layer.edits == EditDocument() && layer.rotationDegrees == 0f &&
                 layer.advancedPrecision == null && layer.mask == null && layer.compoundMask == null &&
                 layer.retouches.isEmpty() && layer.authoredClone == null && layer.authoredHeal == null &&

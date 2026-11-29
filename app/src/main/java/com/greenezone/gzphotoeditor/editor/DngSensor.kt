@@ -8,7 +8,8 @@ import java.util.Collections
 import java.util.TreeMap
 
 /**
- * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are 16-bit unsigned.
+ * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are
+ * packed unsigned 12- or 14-bit values or word-aligned 16-bit values.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
  * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
  * and signed horizontal and vertical black-level corrections.
@@ -325,8 +326,8 @@ internal object DngSensor {
         val compression = raw.integer(259, SHORT, default = UNCOMPRESSED)
         val bitsPerSample = raw.integer(258, SHORT)
         when (compression) {
-            UNCOMPRESSED -> supported(bitsPerSample == 16L,
-                "Uncompressed DNG requires unsigned 16-bit samples.")
+            UNCOMPRESSED -> supported(bitsPerSample == 12L || bitsPerSample == 14L || bitsPerSample == 16L,
+                "Uncompressed DNG requires unsigned 12-, 14-, or 16-bit samples.")
             LOSSLESS_JPEG -> {
                 supported(version >= MIN_STANDARD_JPEG_DNG_VERSION,
                     "DNG versions before 1.1 require a different lossless JPEG decoder.")
@@ -528,15 +529,21 @@ internal object DngSensor {
         kind: String,
         checkActive: () -> Unit
     ): BlockSamples {
+        val bits = geometry.bitsPerSample
+        val rowBytes = (width * bits + 7) / 8
         val ranges = IntArray(offsets.size) { index ->
             checkActive()
             if (geometry.compression == UNCOMPRESSED) {
-                valid(lengths[index] == heights[index].toLong() * width * 2, "DNG $kind byte count is incorrect.")
+                valid(lengths[index] == heights[index].toLong() * rowBytes, "DNG $kind byte count is incorrect.")
             }
             tiff.reserve(offsets[index], lengths[index], "raw $kind")
         }
         if (geometry.compression == UNCOMPRESSED) {
-            return BlockSamples { block, index -> tiff.u16(ranges[block] + index * 2) }
+            if (bits == 16) return BlockSamples { block, index -> tiff.u16(ranges[block] + index * 2) }
+            return BlockSamples { block, index ->
+                val row = ranges[block] + index / width * rowBytes
+                tiff.packedSample(row, index % width, bits)
+            }
         }
         val decoded = Array(offsets.size) { index ->
             tiff.decodeLosslessBlock(
@@ -652,6 +659,20 @@ internal object DngSensor {
 
         fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
         fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL
+
+        // DNG 1.7.1.0, BitsPerSample: packed depths use MSB-first FillOrder 1
+        // independently of TIFF field endianness. TIFF starts each scanline on a byte.
+        fun packedSample(rowOffset: Int, x: Int, bits: Int): Int {
+            val firstBit = x * bits
+            val from = rowOffset + firstBit / 8
+            val usedBits = firstBit % 8 + bits
+            val bytesNeeded = (usedBits + 7) / 8
+            var word = 0
+            for (index in 0 until bytesNeeded) {
+                word = (word shl 8) or (bytes[from + index].toInt() and 255)
+            }
+            return (word ushr (bytesNeeded * 8 - usedBits)) and ((1 shl bits) - 1)
+        }
 
         fun decodeLosslessBlock(
             offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, checkActive: () -> Unit

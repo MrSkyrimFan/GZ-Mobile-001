@@ -312,6 +312,10 @@ object ProRaster {
 
     internal data class MaskInspection(val layerId: String, val overlay: Boolean)
 
+    private data class InspectPaintedMask(
+        val projection: ProPaintedMaskProjection, val mask: ProPaintedMask, val bounds: Rect? = null
+    )
+
     internal fun renderBoundSources(
         context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
         inspection: MaskInspection? = null, cancel: (() -> Unit)? = null
@@ -432,7 +436,7 @@ object ProRaster {
         output.setHasAlpha(!onlyMask && document.background == ProBackground.TRANSPARENT)
         val canvas = Canvas(output)
         canvas.drawColor(if (onlyMask) Color.BLACK else document.background.argb)
-        var inspectProjection: Pair<ProPaintedMaskProjection, ProPaintedMask>? = null
+        var inspectProjection: InspectPaintedMask? = null
         fun renderLayer(index: Int, committed: ProLayer, target: Bitmap, canvas: Canvas, isolate: Boolean = false) {
             cancel?.invoke()
             val inspectThis = inspection != null && inspection.layerId == committed.layerId &&
@@ -511,9 +515,18 @@ object ProRaster {
             var retained = prepared != null
             try {
                 if (!retained) retained = images?.keep(index, image) == true
+                val mask = layer.paintedMask
+                val attachment = mask?.attachment
+                val maskPose = attachment?.resolve(layer)
+                val contentGeometry = if (attachment != null) {
+                    ProPaintedMaskProjection(layer, width, height, image.decodedSize)
+                } else null
                 val projection = if (inspectThis) {
-                    ProPaintedMaskProjection(layer, width, height, image.decodedSize).also {
-                        inspectProjection = it to requireNotNull(layer.paintedMask)
+                    ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose).also {
+                        val inspectionBounds = if (contentGeometry == null) null
+                            else if (onlyMask) Rect(0, 0, width, height)
+                            else contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
+                        inspectProjection = InspectPaintedMask(it, requireNotNull(mask), inspectionBounds)
                     }
                 } else null
                 if (onlyMask || !drawable) return
@@ -532,10 +545,10 @@ object ProRaster {
                     } finally { canvas.restoreToCount(saved) }
                     return
                 }
-                val painted = layer.paintedMask?.takeIf { it.enabled && it.hasRasterCoverage }
+                val painted = mask?.takeIf { it.enabled && it.hasRasterCoverage }
                 if (painted != null) {
-                    val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize)
-                    val bounds = geometry.canvasBounds()
+                    val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose)
+                    val bounds = (contentGeometry ?: geometry).canvasBounds()
                     if (!bounds.isEmpty) {
                         val isolated = canvas.saveLayer(RectF(bounds), paint)
                         try {
@@ -656,8 +669,9 @@ object ProRaster {
                 }
                 renderGroups(tree.roots, output)
             }
-            inspectProjection?.let { (projection, mask) ->
-                ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel)
+            inspectProjection?.let { (projection, mask, bounds) ->
+                ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel,
+                    inspectionBounds = bounds)
             }
             return output
         } catch (problem: Throwable) {
@@ -731,11 +745,14 @@ object ProRaster {
         } finally { canvas.restoreToCount(transform) }
     }
 
-    internal fun maskPreviewProjection(layer: ProLayer, width: Int, height: Int): ProPaintedMaskProjection {
+    internal fun maskPreviewProjection(
+        layer: ProLayer, width: Int, height: Int, usePhotoMaskPlacement: Boolean = false
+    ): ProPaintedMaskProjection {
         val source = requireNotNull(layer.sourceSize)
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview = true)
         val (w, h) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
-        return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h))
+        val pose = if (usePhotoMaskPlacement) layer.paintedMask?.attachment?.resolve(layer) else null
+        return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h), pose)
     }
 
     private fun imageDecodeBudget(layer: ProLayer, width: Int, height: Int, preview: Boolean): Pair<Int, Long> {

@@ -16,6 +16,17 @@ class ProBrushTipTest {
     }
 
     @Test
+    fun bristlesDepositParallelFilamentsWithFixedInterruptedSections() {
+        val tip = ProBrushTip.BRISTLES
+        assertEquals(0, ProBrushTipCoverage.alpha(tip, 0, 0, 1f))
+        assertEquals(22, ProBrushTipCoverage.alpha(tip, 40, 48, 1f))
+        for (x in 40..56) assertEquals(196, ProBrushTipCoverage.alpha(tip, x, 50, 1f))
+        assertEquals(85, ProBrushTipCoverage.alpha(tip, 32, 50, 1f))
+        assertEquals(85, ProBrushTipCoverage.alpha(tip, 75, 50, 1f))
+        assertTrue(ProBrushTipCoverage.alpha(tip, 75, 50, 0f) in 34..38)
+    }
+
+    @Test
     fun reportedFullPressureDiameterUsesTheArtboardShortEdgeAndStableLimits() {
         assertEquals(12.0, ProBrushStampPlan.fullPressureDiameter(.06f, 400, 200), 0.0001)
         assertEquals(12.0, ProBrushStampPlan.fullPressureDiameter(.06f, 200, 400), 0.0001)
