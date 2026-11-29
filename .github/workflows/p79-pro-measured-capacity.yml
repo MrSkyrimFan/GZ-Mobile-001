@@ -1,0 +1,73 @@
+name: Measure full 12MP and bounded 24MP Pro behavior
+on:
+  push:
+    branches: ["diag/p79-pro-measured-capacity"]
+jobs:
+  owner-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 64
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 29
+            profile: standard
+            heapOverride: '256'
+            avdHeap: 256
+            ram: 2048
+          - api: 35
+            profile: standard
+            heapOverride: ''
+            avdHeap: 192
+            ram: 2048
+          - api: 35
+            profile: full12
+            heapOverride: '384'
+            avdHeap: 384
+            ram: 3072
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
+      GZ_CI_HEAP_MIB: ${{ matrix.heapOverride }}
+      GZ_CAPACITY_PROFILE: ${{ matrix.profile }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Gradle 9.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure real Pro import, edit, PNG export and cancellation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: ${{ matrix.ram }}M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.avdHeap }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/p79-pro-measured-capacity.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p79-pro-measured-capacity-${{ matrix.profile }}-api-${{ matrix.api }}
+          path: p79-pro-measured-capacity/
+          if-no-files-found: error
