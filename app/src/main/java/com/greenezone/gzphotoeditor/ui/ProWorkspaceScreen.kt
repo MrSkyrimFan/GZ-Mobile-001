@@ -4222,8 +4222,9 @@ internal fun ProWorkspaceScreenContent(
         } else "Source for image layer " + (missing.position + 1) + " is unavailable."
     }
     val defringeComparisonLayerId = visibleSubjectDefringe?.owner?.layer?.layerId
+    // An already-applied matte can reproduce an equal document with a new preview owner.
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
-        ordinaryLayerEdit, maskInspection, defringeComparisonLayerId) {
+        ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId) {
         val draft = ordinaryLayerEdit
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null

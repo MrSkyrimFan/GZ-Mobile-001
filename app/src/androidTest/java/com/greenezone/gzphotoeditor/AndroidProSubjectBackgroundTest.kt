@@ -58,7 +58,7 @@ class AndroidProSubjectBackgroundTest {
         }
         val mounted = mutableStateOf(true)
         val generation = mutableIntStateOf(0)
-        val name = "Subject background " + System.nanoTime().toString().takeLast(10)
+        val name = "Subject background " + System.nanoTime().toString().takeLast(8)
         val owned = mutableListOf<Uri>()
         var hasContent = false
         try {
@@ -200,7 +200,10 @@ class AndroidProSubjectBackgroundTest {
             rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
                 .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             waitText("Editable Pro project saved")
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == name }
+            val ref = requireNotNull(rule.runOnIdle { session.value.saveTarget.savedRef })
             val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(ref, saved.project)
             assertEquals(edited, saved.content.document)
             assertEquals(14, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
             rule.runOnIdle {
