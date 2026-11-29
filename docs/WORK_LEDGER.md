@@ -3,6 +3,8 @@
 > **Current direction — November 29, 2026.** PR #80 at `dec941e810ce` is the latest fully engineering-qualified merge. Its 638 ordinary tests and all three external process-recovery paths passed on Android 10 and Android 15. The subsequent 749-method pre-Video candidate is in qualification. Owner handset evidence remains scoped to PR #68 v28. [Current integration](#current-749-method-integration) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion).
 
 
+<a id="current-engineering-qualification"></a>
+
 ## Exact qualification and integrated development on November 29
 
 The exact merged PR #80 application `dec941e810ce21cbb951c43f1100ca6aba95f831` passed Verify, 638/638 ordinary methods and all three separate external process routes on each Android version. Both raw archives retain the exact inventory SHA-256 `203e75f34bafbeb89ddb402e9cd47aa71cbe43a3f36cda4a32aa079e5f2a1459`. Native Regular Open in the twelve-project instrumented scope showed zero list decodes, a single decode per selected project and warm median 36.322740 ms on Android 10 and 78.324334 ms on Android 15. The current application retains the product limits. The workflow attached the separate exercised v28 test APK and the owner’s integrated handset package remains pending. [Exact merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46249664187) · [Android 10 raw](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46249664187/artifacts/15307135598) · [Android 15 raw](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46249664187/artifacts/15306864841).

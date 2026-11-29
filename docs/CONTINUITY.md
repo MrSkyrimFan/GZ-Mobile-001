@@ -1,6 +1,6 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Current direction — November 28, 2026.** PR #78 is the exact merged qualification at `d5f64951875f` with 457 Android cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner direction — continuous pre-Video completion
 
@@ -8,7 +8,7 @@ The owner reports the supplied v28 functions work and rejects Pro's different/co
 
 Start with [AGENTS](../AGENTS.md), [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [current Codex handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
 
-The latest exact merge qualification is PR #78 **d5f64951875f8a858a8bdad78be7f020a0988890**, with 457 cases on each API and all three process routes. Earlier handset evidence remains scoped to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Exact application status](WORK_LEDGER.md#qualified-pr-76-and-current-pr-78-integration).
+The qualification record pins the exact application revisions, Android results and exercised APK. The supplied handset evidence belongs to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 [Continue the pre-Video program](WORK_LEDGER.md#next-engineering-action--pre-video-completion): editable masks and all remaining Pro and required Regular/shared/GIF/Collage scope through internal reviewed integrations. One coherent owner delivery replaces routine intermediate relays. Preserve all 77 families and children; no completion percentage or full workspace acceptance is inferred.
 
