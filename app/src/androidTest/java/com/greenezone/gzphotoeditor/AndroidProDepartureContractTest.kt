@@ -11,12 +11,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.ProBackground
@@ -213,8 +215,10 @@ class AndroidProDepartureContractTest {
             // A no-source adjustment is authored content. Reset keeps its canvas,
             // while Delete clears the working owner and leaves the named save intact.
             rule.onNodeWithText("Options").performClick()
-            rule.onNodeWithText("Reset all edits").performClick()
+            rule.onNodeWithTag("workspace-command-reset").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
             rule.waitUntil(15_000) { current.layers.isEmpty() }
+            rule.onNodeWithText("Pro edits reset. Undo restores the previous work.").assertIsDisplayed()
             rule.runOnIdle {
                 assertTrue(currentSession.documentEstablished)
                 assertEquals(saved, ProStore.load(context, name))
