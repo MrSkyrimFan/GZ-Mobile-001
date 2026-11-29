@@ -1,7 +1,7 @@
 name: Measure actual ten-bit HDR input GIF conversion
 on:
   push:
-    branches: ["diag/prevideo-gif-hdr-source-profile"]
+    branches: ["diag/prevideo-gif-hdr-source-profile-main10"]
 jobs:
   owner-path:
     runs-on: ubuntu-latest
