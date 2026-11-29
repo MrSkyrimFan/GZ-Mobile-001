@@ -122,7 +122,8 @@ class AndroidGifHdrAdmissionTest {
                 }
                 rule.waitUntil(22_000) {
                     rule.onAllNodesWithText("This device could not decode the HDR video for GIF.",
-                        substring = true).fetchSemanticsNodes().isNotEmpty()
+                        substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                        rule.onAllNodes(hasContentDescription("Undo") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                 }
                 rule.runOnIdle { assertEquals(protected, selected.value) }
                 rule.onNodeWithContentDescription("Undo").assertIsEnabled()
@@ -132,6 +133,10 @@ class AndroidGifHdrAdmissionTest {
                     assertArrayEquals(inputBytes[index], contents(Uri.parse(uri)))
                 }
             }
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(original, selected.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(protected, selected.value) }
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()

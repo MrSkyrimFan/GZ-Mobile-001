@@ -761,6 +761,7 @@ internal fun GifMakerScreenContent(
 
     fun openSource(uri: Uri) {
         openingProject = true
+        notice = ""
         scope.launch {
             try {
                 try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
