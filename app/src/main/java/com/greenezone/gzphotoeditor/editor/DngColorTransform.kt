@@ -120,6 +120,18 @@ internal class DngColorTransform private constructor(
             11_844.0 / 330_415, -50_337.0 / 660_830, 316_169.0 / 330_415
         )
 
+        /** Adapts existing linear D65 working RGB without reading camera metadata. */
+        internal fun workingWhiteAdaptation(space: Space, target: Chromaticity): DoubleArray {
+            require(target.x > 0.0 && target.y > 0.0 && target.x + target.y < 1.0)
+            val white = doubleArrayOf(target.x / target.y, 1.0, (1.0 - target.x - target.y) / target.y)
+            val targetCones = apply(bradford, white)
+            val gains = DoubleArray(3) { targetCones[it] / d65Cones[it] }
+            require(gains.all { it.isFinite() && it > 0.0 })
+            val adaptation = product(inverseBradford, product(diagonal(gains), bradford))
+            val xyzToRgb = if (space == Space.LINEAR_SRGB) xyzToSrgb else xyzToP3
+            return product(xyzToRgb, product(adaptation, inverse(xyzToRgb)))
+        }
+
         fun fromVerifiedFrame(frame: DngSensor.Frame, space: Space): VerifiedFrame =
             VerifiedFrame.bind(frame, space)
 

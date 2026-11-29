@@ -36,7 +36,8 @@ private enum class DevelopControl(val label: String, val manualLens: Boolean = f
     BLUE("Blue fringe", manualLens = true),
     LIGHT("Vignette", manualLens = true),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
-    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten")
+    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
+    WARMTH("Warmth"), TINT("Tint")
 }
 
 @Composable
@@ -65,6 +66,7 @@ internal fun RegularDevelopDock(
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
+    val whiteBalance = document.precisionWhiteBalance
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp)
             .testTag("regular-develop-tools"),
@@ -178,6 +180,8 @@ internal fun RegularDevelopDock(
         DevelopControl.UPRIGHT -> perspective.vertical
         DevelopControl.HORIZONTAL_UPRIGHT -> perspective.horizontal
         DevelopControl.STRAIGHTEN -> perspective.straighten
+        DevelopControl.WARMTH -> whiteBalance.warmth
+        DevelopControl.TINT -> whiteBalance.tint
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -193,6 +197,8 @@ internal fun RegularDevelopDock(
             DevelopControl.UPRIGHT -> document.copy(precisionPerspective = perspective.copy(vertical = amount))
             DevelopControl.HORIZONTAL_UPRIGHT -> document.copy(precisionPerspective = perspective.copy(horizontal = amount))
             DevelopControl.STRAIGHTEN -> document.copy(precisionPerspective = perspective.copy(straighten = amount))
+            DevelopControl.WARMTH -> document.copy(precisionWhiteBalance = whiteBalance.copy(warmth = amount))
+            DevelopControl.TINT -> document.copy(precisionWhiteBalance = whiteBalance.copy(tint = amount))
         }
     }
     val min = when (control) {
@@ -215,6 +221,10 @@ internal fun RegularDevelopDock(
         if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT ||
             control == DevelopControl.STRAIGHTEN) {
             Text("Uncovered edges stay transparent.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        if (control == DevelopControl.WARMTH || control == DevelopControl.TINT) {
+            Text("Relative to this photo’s existing white balance.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
         val paused = control.manualLens && lens.calibrationProfile != null

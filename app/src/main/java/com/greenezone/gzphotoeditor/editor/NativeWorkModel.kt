@@ -54,8 +54,10 @@ internal data class NativeRegularState(
             "The verified precision source does not match this format."
         }
         val recipes = sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence()
-        require(precision != null || recipes.all { it.precisionPerspective.straighten == 0f }) {
-            "High-bit straighten requires a verified precision source."
+        require(precision != null || recipes.all {
+            it.precisionPerspective.straighten == 0f && it.precisionWhiteBalance.isNeutral
+        }) {
+            "High-bit adjustments require a verified precision source."
         }
         require(recipes.mapNotNull { it.precisionLens.calibrationProfile }
             .all { it.matchesSource(precisionFormat, precision) }) {
