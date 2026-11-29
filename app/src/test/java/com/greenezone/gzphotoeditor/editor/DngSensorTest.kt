@@ -73,6 +73,92 @@ class DngSensorTest {
         assertEquals(4f / 3f, rgb(limits, 0)[2], 1e-7f)
     }
 
+    @Test fun integerDefaultCropRetainsAbsoluteBayerAndBlackPhaseAndNeighbors() {
+        val active = DngSensor.ActiveArea(1, 1, 6, 6)
+        val expectedCrop = DngSensor.DefaultCrop(1, 1, 3, 2)
+        val overrides = buildMap {
+            for (y in 0..4) for (x in 0..4) {
+                val black = ((y and 1) * 2 + (x and 1) + 1) * 64
+                put(x to y, black + 100 + 11 * x * x + 3 * x * y + 17 * y * y)
+            }
+        }
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val preview = if (order == ByteOrder.BIG_ENDIAN) byteArrayOf(-1, 0, -1) else null
+            for (pattern in listOf("RGGB", "GRBG", "GBRG", "BGGR")) {
+                val full = DngSensor.decode(fixture(order, pattern, preview, overrides, cropSize = null).bytes)
+                val raw = fixture(order, pattern, preview, overrides,
+                    extraRaw = fractions(50_719, 5, 3, 3, 5, 5), cropSize = shorts(50_720, 3, 2))
+                val crop = DngSensor.decode(raw.bytes)
+                assertEquals(active, crop.metadata.activeArea)
+                assertEquals(DngSensor.DefaultCrop(0, 0, 5, 5), full.metadata.defaultCrop)
+                assertEquals(expectedCrop, crop.metadata.defaultCrop)
+                assertEquals(5, crop.width)
+                assertEquals(5, crop.height)
+                assertEquals(full.rawSample(1, 1), crop.rawSample(1, 1))
+                assertEquals(full.metadata.maximumBlackLevel, crop.metadata.maximumBlackLevel, 0.0)
+                for (space in DngColorTransform.Space.entries) {
+                    val fullColor = DngColorTransform.fromVerifiedFrame(full, space)
+                    val cropColor = DngColorTransform.fromVerifiedFrame(crop, space)
+                    assertEquals(3, cropColor.width)
+                    assertEquals(2, cropColor.height)
+                    for (y in 0 until cropColor.height) {
+                        val untrimmed = FloatArray(15)
+                        val trimmed = FloatArray(9)
+                        fullColor.writeLinearRgbRow(1 + y, untrimmed)
+                        cropColor.writeLinearRgbRow(y, trimmed)
+                        assertArrayEquals(untrimmed.copyOfRange(3, 12), trimmed, 0f)
+                    }
+                }
+                if (pattern == "RGGB") {
+                    val span = FloatArray(9)
+                    crop.writeCameraRgbSpan(1, 1, 3, span)
+                    // R uses the four diagonal samples, including support left/above
+                    // the crop. G uses all four axials and B is the native sample.
+                    assertArrayEquals(floatArrayOf(159f / 384f, 145f / 768f, 131f / 576f),
+                        span.copyOfRange(0, 3), 1e-7f)
+                    val sentinel = FloatArray(9) { -7f }
+                    var calls = 0
+                    assertThrows(CancellationException::class.java) {
+                        crop.writeCameraRgbSpan(1, 1, 3, sentinel) {
+                            if (++calls == 3) throw CancellationException()
+                        }
+                    }
+                    assertArrayEquals(FloatArray(9) { -7f }, sentinel, 0f)
+                }
+            }
+        }
+    }
+
+    @Test fun defaultCropTagsRejectFractionalMalformedAndOutsideRecords() {
+        val origin = shorts(50_719, 1, 1)
+        val cropped = fixture(extraRaw = origin, cropSize = longs(50_720, 3, 2))
+        val malformed = listOf(
+            fixture(extraRaw = origin, cropSize = longs(50_720, 5, 2)).bytes,
+            fixture(extraRaw = origin, cropSize = longs(50_720, 0, 2)).bytes,
+            fixture(extraRaw = origin, cropSize = longs(50_720, -1, 2)).bytes,
+            fixture(extraRaw = shorts(50_719, 1), cropSize = longs(50_720, 3, 2)).bytes,
+            fixture(extraRaw = fractions(50_719, 5, 1, 0, 1, 1), cropSize = longs(50_720, 3, 2)).bytes,
+            fixture(extraRaw = fractions(50_719, 10, 1, 1, 1, 1), cropSize = longs(50_720, 3, 2)).bytes,
+            cropped.edit { putInt(cropped.entry(50_720) + 8, cropped.payload(50_719)) }
+        )
+        malformed.forEach { bytes ->
+            assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(bytes) }
+        }
+        val unsupported = listOf(
+            fixture(extraRaw = fractions(50_719, 5, 1, 2, 1, 1), cropSize = longs(50_720, 3, 2)).bytes,
+            fixture(extraRaw = origin, cropSize = fractions(50_720, 5, 7, 2, 2, 1)).bytes,
+            fixture(extraRaw = origin, cropSize = longs(50_720, 1, 2)).bytes,
+            fixture(extraRaw = origin, cropSize = null).bytes,
+            fixture(extraRaw = origin, cropSize = longs(50_720, 3, 2),
+                additionalRaw = listOf(fractions(50_718, 5, 1, 1, 2, 1))).bytes
+        )
+        unsupported.forEach { bytes ->
+            assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(bytes) }
+        }
+        val rationalSize = DngSensor.decode(fixture(cropSize = fractions(50_720, 5, 9, 3, 4, 2)).bytes)
+        assertEquals(DngSensor.DefaultCrop(0, 0, 3, 2), rationalSize.metadata.defaultCrop)
+    }
+
     @Test fun rawSubIfdWinsOverAnUnrelatedEmbeddedPreviewAndOwnsInputBytes() {
         val first = fixture(preview = byteArrayOf(-1, 0, -1))
         val second = fixture(preview = byteArrayOf(0, -1, 0))
@@ -609,7 +695,8 @@ class DngSensorTest {
         jpegStrips: List<ByteArray>? = null,
         bitsPerSample: Int = 16,
         whiteLevel: Int? = 1_024,
-        additionalRaw: List<Entry> = emptyList()
+        additionalRaw: List<Entry> = emptyList(),
+        cropSize: Entry? = longs(50_720, 5, 5)
     ): Fixture {
         val rawRows = rowsPerStrip ?: 7
         val groups = (0 until 7).chunked(rawRows)
@@ -627,8 +714,9 @@ class DngSensorTest {
                 }.toByte()
             }.toByteArray()),
             shorts(50_713, 2, 2), shorts(50_714, 64, 128, 192, 256),
-            longs(50_720, 5, 5), longs(50_829, 1, 1, 6, 6)
-        ) + listOfNotNull(rowsPerStrip?.let { longs(278, it) }, whiteLevel?.let { longs(50_717, it) }, extraRaw) + additionalRaw
+            longs(50_829, 1, 1, 6, 6)
+        ) + listOfNotNull(rowsPerStrip?.let { longs(278, it) }, whiteLevel?.let { longs(50_717, it) },
+            extraRaw, cropSize) + additionalRaw
         val calibration = listOf(
             datum(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)),
             datum(50_708, 2, 18, "Independent Bayer\u0000".toByteArray(Charsets.US_ASCII)),
