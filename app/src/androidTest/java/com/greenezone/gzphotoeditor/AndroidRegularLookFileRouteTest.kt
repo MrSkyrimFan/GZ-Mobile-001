@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -284,7 +285,11 @@ class AndroidRegularLookFileRouteTest {
             val (code, mode) = requireNotNull(picker.pending)
             assertEquals(expected, mode)
             picker.pending = null
-            assertTrue(picker.activityResultRegistry.dispatchResult(code, uri))
+            val dispatched = if (mode == Mode.PNG_EXPORT) {
+                val resultCode = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
+                picker.activityResultRegistry.dispatchResult(code, resultCode, uri?.let { Intent().setData(it) })
+            } else picker.activityResultRegistry.dispatchResult(code, uri)
+            assertTrue(dispatched)
         }
     }
 
