@@ -89,7 +89,8 @@ internal class Canon350DCr2Sensor private constructor(
                 (sensor < colorData + 1164 && colorData < sensor + 34))
                 throw CanonCr2Malformed("Canon sensor metadata overlaps the MakerNote directory or another sensor field.")
             val red = tiff.u16(colorData + 50)
-            // ColorData1 records both greens. Its reference as-shot transform uses the first.\n            val green = tiff.u16(colorData + 52)
+            // ColorData1 records both greens. Its reference as-shot transform uses the first.
+            val green = tiff.u16(colorData + 52)
             val blue = tiff.u16(colorData + 56)
             if (green !in 1..8192 || red.toDouble() / green !in .125..8.0 || blue.toDouble() / green !in .125..8.0)
                 throw CanonCr2Unsupported("This Canon CR2 white balance is outside the supported calibration.")
@@ -130,7 +131,7 @@ internal class Canon350DCr2Sensor private constructor(
 
             fun directory(address: Long, upper: Int): Map<Int, Field> {
                 val start = offset(address, 2, upper)
-                if (start and 1 != 0) throw CanonCr2Malformed("A Canon TIFF directory is unaligned.")
+                if ((start and 1) != 0) throw CanonCr2Malformed("A Canon TIFF directory is unaligned.")
                 val count = u16(start)
                 if (count !in 1..MAX_ENTRIES) throw CanonCr2Malformed("A Canon TIFF directory exceeds its entry bound.")
                 offset(address, 6L + count * 12, upper)
