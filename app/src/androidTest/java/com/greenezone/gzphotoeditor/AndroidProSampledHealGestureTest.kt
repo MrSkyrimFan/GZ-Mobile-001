@@ -192,9 +192,9 @@ class AndroidProSampledHealGestureTest {
             assertEquals(original.session.contentRevision + 1L, applied.session.contentRevision)
             assertEquals(original.session.sourceRevision, applied.session.sourceRevision)
             val repaired = exportPng(work, owned, chooseFormat = true)
-            val center = markY * EDGE + markX
-            assertNotEquals(Color.MAGENTA, repaired[center])
-            assertTrue(kotlin.math.abs(Color.red(repaired[center]) - Color.red(clean[center])) <= 3)
+            val markIndex = markY * EDGE + markX
+            assertNotEquals(Color.MAGENTA, repaired[markIndex])
+            assertTrue(kotlin.math.abs(Color.red(repaired[markIndex]) - Color.red(clean[markIndex])) <= 3)
             for (i in repaired.indices) {
                 val x = i % EDGE
                 val y = i / EDGE
