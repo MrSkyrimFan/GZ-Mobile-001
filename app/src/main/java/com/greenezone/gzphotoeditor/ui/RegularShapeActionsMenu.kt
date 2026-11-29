@@ -31,6 +31,12 @@ private enum class ShapeAction(val label: String, val tag: String) {
 private class ShapeActionTarget(val document: EditDocument, val index: Int, val enabled: Boolean) {
     private val size get() = document.creative.shapes.size
 
+    override fun equals(other: Any?): Boolean =
+        other is ShapeActionTarget && document === other.document && index == other.index && enabled == other.enabled
+
+    override fun hashCode(): Int =
+        31 * (31 * System.identityHashCode(document) + index) + enabled.hashCode()
+
     fun matches(other: ShapeActionTarget): Boolean =
         enabled && other.enabled && document === other.document && index == other.index && index in 0 until size
 
