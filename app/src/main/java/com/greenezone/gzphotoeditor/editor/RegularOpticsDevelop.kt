@@ -107,6 +107,9 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     output: (RegularLinearRows, Int, Int) -> T
 ): T {
     require(document.supportsPrecisionRecipe())
+    document.precisionLens.calibrationProfile?.let {
+        require(it.matchesSource(format, identity)) { "The lens calibration does not match this source." }
+    }
     val profile = document.precisionProfile
     val working = if (profile.isNeutral) colorSpace else
         profile.working(requireNotNull(inputWorkingProfile()) { "This source cannot use a working-profile edit." }).space

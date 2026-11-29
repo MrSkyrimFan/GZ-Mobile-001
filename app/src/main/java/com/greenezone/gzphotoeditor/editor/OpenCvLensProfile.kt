@@ -53,6 +53,13 @@ internal object OpenCvLensProfile {
                         }
                         explicitPinhole = true
                     }
+                    "distortion_model" -> {
+                        require(reader.peek() == JsonToken.STRING) { "Invalid distortion model." }
+                        require(reader.nextString() in setOf("pinhole", "brown-conrady", "plumb_bob")) {
+                            "This calibration uses an unsupported distortion model."
+                        }
+                        explicitPinhole = true
+                    }
                     else -> reader.skipMetadata(0)
                 }
             }

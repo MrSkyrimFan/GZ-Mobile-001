@@ -22,7 +22,10 @@ data class RegularLensProfile internal constructor(
         require(!calibration(width, height).neutral) { "This profile has no optical correction." }
     }
 
-    internal fun fits(width: Int, height: Int): Boolean = this.width == width && this.height == height
+    private fun fits(width: Int, height: Int): Boolean = this.width == width && this.height == height
+
+    internal fun matchesSource(format: RegularPrecisionFormat, source: RegularPrecisionSource.Identity?): Boolean =
+        source != null && format.supportsLensCalibration() && fits(source.width, source.height)
 
     internal fun calibration(width: Int, height: Int): RegularLensCalibration {
         require(fits(width, height)) { "The lens calibration does not match this source size." }

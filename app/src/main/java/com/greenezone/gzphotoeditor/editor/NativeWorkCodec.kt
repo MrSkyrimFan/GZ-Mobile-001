@@ -213,12 +213,9 @@ internal class NativeWorkCodec(
             val identity = requireNotNull(state.precision)
             require(identity.width >= 2 && identity.height >= 2) { "Invalid DNG active dimensions." }
         }
-        val identity = requireNotNull(state.precision)
-        require(state.documents().all { document ->
-            document.supportsPrecisionRecipe() && document.precisionLens.calibrationProfile?.let {
-                state.precisionFormat.supportsLensCalibration() && it.fits(identity.width, identity.height)
-            } != false
-        }) { "This precision source can only reopen supported development edits." }
+        require(state.documents().all(EditDocument::supportsPrecisionRecipe)) {
+            "This precision source can only reopen supported development edits."
+        }
     }
 
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {

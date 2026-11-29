@@ -30,6 +30,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -577,6 +578,10 @@ class AndroidRegularPrecisionRouteTest {
                 assertEquals(manual.document, corrected.copy(
                     precisionLens = corrected.precisionLens.copy(calibrationProfile = null)))
                 assertEquals(manual.history.undo + manual.document, edited.history.undo)
+                assertThrows(IllegalArgumentException::class.java) { edited.copy(precision = null) }
+                assertThrows(IllegalArgumentException::class.java) {
+                    manual.copy(precision = null, history = manual.history.copy(redo = listOf(corrected)))
+                }
 
                 compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
                 awaitRegular(fixture.store) { it.document == manual.document }
@@ -631,6 +636,9 @@ class AndroidRegularPrecisionRouteTest {
                 val offFormat = JSONObject(wire.payload).put("precisionSchema", "focus-stack-to-srgb-png16-v1")
                 val corruptFormat = wire.copy(payload = offFormat.toString()).encode()
                 assertNull(PhotoExportRequest.decode(pending.copy(recipe = corruptFormat)))
+                val ordinaryWire = JSONObject().put("source", source.toString()).put("edits",
+                    EditDocumentCodec.encode(corrected))
+                assertNull(PhotoExportRequest.decode(pending.copy(recipe = wire.copy(payload = ordinaryWire.toString()).encode())))
                 assertArrayEquals(SENTINEL, fixture.read(destination))
                 compose.runOnIdle { pickers.deliverDestination(destination) }
                 waitText("Saved 5 × 5 · 16-bit PNG", substring = true)

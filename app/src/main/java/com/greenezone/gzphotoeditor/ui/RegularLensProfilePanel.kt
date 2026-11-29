@@ -69,6 +69,10 @@ internal fun RegularLensProfilePanel(access: RegularLensProfileAccess, enabled: 
         val original = requested
         requested = null
         if (uri != null && original != null && liveAccess.target() == original) {
+            if (uri.scheme != "content" || uri.authority.isNullOrEmpty()) {
+                notice = "Choose a calibration file from the Android file picker."
+                return@rememberLauncherForActivityResult
+            }
             loading = true
             scope.launch {
                 try {

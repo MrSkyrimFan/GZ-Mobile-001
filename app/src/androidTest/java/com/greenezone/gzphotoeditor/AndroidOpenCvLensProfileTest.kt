@@ -48,6 +48,7 @@ class AndroidOpenCvLensProfileTest {
         val unsupported = listOf(
             pinhole.replace("    \"fisheye_model\": false,\n", ""),
             pinhole.replace("false", "true"),
+            pinhole.replace("\"fisheye_model\": false,", "\"distortion_model\": \"equidistant\","),
             pinhole.replace("\"image_width\": 5,", "\"image_width\": 5, \"image_width\": 5,"),
             pinhole.replace("[6, 0, 2", "[6, 1, 2"),
             pinhole.replace("\"cols\": 1, \"dt\": \"f\"", "\"cols\": 1, \"dt\": \"2f\""),

@@ -47,7 +47,6 @@ import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
-import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.supportsPrecisionRecipe
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
@@ -99,8 +98,9 @@ internal data class PhotoExportRequest(
             "This photo cannot export working-profile edits."
         }
         edits.precisionLens.calibrationProfile?.let {
-            require(precision != null && precisionFormat.supportsLensCalibration() &&
-                it.fits(precision.width, precision.height)) { "The lens calibration does not match this source." }
+            require(it.matchesSource(precisionFormat, precision)) {
+                "The lens calibration does not match this source."
+            }
         }
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
             tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral &&
