@@ -68,7 +68,11 @@ class ProLayerTreeTest {
 
         val moveLower = ProLayerParentMove(lower.id, group.id, ProLayerParentDirection.INTO_ABOVE)
         val insertedBottom = requireNotNull(original.reparentLayer(moveLower))
-        assertEquals(listOf(moveLower), original.parentMoves(lower.id))
+        val leaveOuter = ProLayerParentMove(lower.id, ancestor.id, ProLayerParentDirection.OUT_BELOW)
+        assertEquals(listOf(moveLower, leaveOuter), original.parentMoves(lower.id))
+        val leftOuter = requireNotNull(original.reparentLayer(leaveOuter))
+        assertEquals(listOf(lower, ancestor.copy(children = listOf(group, upper)), untouched), leftOuter.roots)
+        assertEquals(original.paintOrder, leftOuter.paintOrder)
         assertEquals(original.paintOrder, insertedBottom.paintOrder)
         assertEquals(ancestor.copy(children = listOf(group.copy(children = listOf(lower, child, childClip)), upper)),
             insertedBottom.node(ancestor.id))
