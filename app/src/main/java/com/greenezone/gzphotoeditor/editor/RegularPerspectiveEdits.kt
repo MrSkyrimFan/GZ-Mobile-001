@@ -1,27 +1,39 @@
 package com.greenezone.gzphotoeditor.editor
 
-/** Signed convergence on the original-size native Develop canvas. */
-data class RegularPerspectiveEdits(val vertical: Float = 0f, val horizontal: Float = 0f) {
+/** Signed convergence and horizon rotation on the original-size native Develop canvas. */
+data class RegularPerspectiveEdits(
+    val vertical: Float = 0f,
+    val horizontal: Float = 0f,
+    val straighten: Float = 0f
+) {
     init {
         require(vertical.isPerspectiveAmount() && horizontal.isPerspectiveAmount())
+        require(straighten in -MAX_STRAIGHTEN_DEGREES..MAX_STRAIGHTEN_DEGREES &&
+            straighten.toRawBits() != Int.MIN_VALUE)
     }
 
-    val isNeutral: Boolean get() = vertical == 0f && horizontal == 0f
+    val isNeutral: Boolean get() = vertical == 0f && horizontal == 0f && straighten == 0f
 
-    internal fun wire(): String = if (horizontal == 0f) vertical.toRawBits().toString()
-        else "${vertical.toRawBits()},${horizontal.toRawBits()}"
+    internal fun wire(): String = when {
+        straighten != 0f -> "${vertical.toRawBits()},${horizontal.toRawBits()},${straighten.toRawBits()}"
+        horizontal != 0f -> "${vertical.toRawBits()},${horizontal.toRawBits()}"
+        else -> vertical.toRawBits().toString()
+    }
 
     internal companion object {
         fun read(value: String): RegularPerspectiveEdits? {
-            if (value.length !in 1..23) return null
-            val parts = value.split(',', limit = 3)
-            if (parts.size !in 1..2) return null
-            val first = parts[0].toIntOrNull() ?: return null
-            val second = if (parts.size == 1) 0 else parts[1].toIntOrNull() ?: return null
-            val vertical = Float.fromBits(first)
-            val horizontal = Float.fromBits(second)
-            if (!vertical.isPerspectiveAmount() || !horizontal.isPerspectiveAmount()) return null
-            return RegularPerspectiveEdits(vertical, horizontal).takeIf { !it.isNeutral && it.wire() == value }
+            if (value.length !in 1..35) return null
+            val parts = value.split(',', limit = 4)
+            if (parts.size !in 1..3) return null
+            val bits = parts.map { it.toIntOrNull() ?: return null }
+            val vertical = Float.fromBits(bits[0])
+            val horizontal = Float.fromBits(bits.getOrElse(1) { 0 })
+            val straighten = Float.fromBits(bits.getOrElse(2) { 0 })
+            return try {
+                RegularPerspectiveEdits(vertical, horizontal, straighten).takeIf { !it.isNeutral && it.wire() == value }
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
     }
 }

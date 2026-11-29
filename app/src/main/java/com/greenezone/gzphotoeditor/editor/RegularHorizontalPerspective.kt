@@ -12,26 +12,29 @@ import java.nio.file.StandardOpenOption.WRITE
 import kotlin.math.floor
 
 /**
- * A horizontal homography varies the source row with X. Stage original linear rows once,
- * then read only the spatial window needed by each output tile. One output band is retained.
+ * Stage original linear rows once for horizontal upright or rotation. Read only the spatial
+ * window needed by each output tile and retain one output band.
  */
 internal class RegularHorizontalPerspective private constructor(
     private val width: Int,
     private val height: Int,
     private val channels: Int,
     horizontal: Float,
+    private val straighten: RegularStraightenMap?,
     private val stillNamed: File?,
     private val channel: FileChannel,
     private val bytes: ByteBuffer
 ) : Closeable {
     private val centerX = (width - 1) * .5
     private val centerY = (height - 1) * .5
-    private val inverse = DoubleArray(width) { x -> 1.0 / (1.0 + .5 * horizontal * (x - centerX) / width) }
-    private val projectedX = DoubleArray(width) { x -> centerX + (x - centerX) * inverse[x] }
+    private val inverse = DoubleArray(if (straighten == null) width else 0) { x ->
+        1.0 / (1.0 + .5 * horizontal * (x - centerX) / width)
+    }
+    private val projectedX = DoubleArray(inverse.size) { x -> centerX + (x - centerX) * inverse[x] }
     private val band = FloatArray(width * 4 * minOf(BAND_HEIGHT, height))
     private val window = FloatArray(MAX_WINDOW_PIXELS * channels)
     // This keeps the source-row spread caused by horizontal projective shear below 54.
-    private val tileWidth = minOf(64, (120L * width / height).toInt().coerceAtLeast(1))
+    private val tileWidth = if (straighten == null) minOf(64, (120L * width / height).toInt().coerceAtLeast(1)) else 64
     private var bandStart = -1
 
     fun writeRow(y: Int, destination: FloatArray, checkActive: () -> Unit) {
@@ -54,19 +57,29 @@ internal class RegularHorizontalPerspective private constructor(
         band.copyInto(destination, startIndex = first, endIndex = first + width * 4)
     }
 
-    private fun sourceY(x: Int, y: Int): Double = centerY + (y - centerY) * inverse[x]
+    private fun sourceX(x: Int, y: Int): Double =
+        if (straighten == null) projectedX[x] else straighten.sourceX(x, y)
+
+    private fun sourceY(x: Int, y: Int): Double =
+        if (straighten == null) centerY + (y - centerY) * inverse[x] else straighten.sourceY(x, y)
 
     private fun renderTile(
         left: Int, right: Int, top: Int, bottom: Int, checkActive: () -> Unit
     ) {
-        val xStart = floor(projectedX[left]).toInt().coerceAtLeast(0)
-        val xStop = (floor(projectedX[right - 1]).toInt() + 2).coerceAtMost(width)
-        val topLeft = sourceY(left, top)
-        val topRight = sourceY(right - 1, top)
-        val bottomLeft = sourceY(left, bottom - 1)
-        val bottomRight = sourceY(right - 1, bottom - 1)
-        val yStart = floor(minOf(topLeft, topRight, bottomLeft, bottomRight)).toInt().coerceAtLeast(0)
-        val yStop = (floor(maxOf(topLeft, topRight, bottomLeft, bottomRight)).toInt() + 2).coerceAtMost(height)
+        val rightPixel = right - 1
+        val bottomPixel = bottom - 1
+        val xTopLeft = sourceX(left, top)
+        val xTopRight = sourceX(rightPixel, top)
+        val xBottomLeft = sourceX(left, bottomPixel)
+        val xBottomRight = sourceX(rightPixel, bottomPixel)
+        val yTopLeft = sourceY(left, top)
+        val yTopRight = sourceY(rightPixel, top)
+        val yBottomLeft = sourceY(left, bottomPixel)
+        val yBottomRight = sourceY(rightPixel, bottomPixel)
+        val xStart = floor(minOf(xTopLeft, xTopRight, xBottomLeft, xBottomRight)).toInt().coerceAtLeast(0)
+        val xStop = (floor(maxOf(xTopLeft, xTopRight, xBottomLeft, xBottomRight)).toInt() + 2).coerceAtMost(width)
+        val yStart = floor(minOf(yTopLeft, yTopRight, yBottomLeft, yBottomRight)).toInt().coerceAtLeast(0)
+        val yStop = (floor(maxOf(yTopLeft, yTopRight, yBottomLeft, yBottomRight)).toInt() + 2).coerceAtMost(height)
         if (xStart >= xStop || yStart >= yStop) return
         val columns = xStop - xStart
         val rowSamples = columns * channels
@@ -85,7 +98,7 @@ internal class RegularHorizontalPerspective private constructor(
         for (y in top until bottom) {
             checkActive()
             for (x in left until right) {
-                val sx = projectedX[x]
+                val sx = sourceX(x, y)
                 val sy = sourceY(x, y)
                 val x0 = floor(sx).toInt()
                 val y0 = floor(sy).toInt()
@@ -138,8 +151,29 @@ internal class RegularHorizontalPerspective private constructor(
             source: RegularLinearRows,
             checkActive: () -> Unit
         ): RegularHorizontalPerspective {
-            require(width in 1..5600 && height in 1..5600 && width.toLong() * height <= 24_000_000L)
             require(horizontal in -1f..1f && horizontal != 0f)
+            return stageRows(directory, width, height, horizontal, null, source, checkActive)
+        }
+
+        fun openStraighten(
+            directory: File,
+            width: Int,
+            height: Int,
+            degrees: Float,
+            source: RegularLinearRows,
+            checkActive: () -> Unit
+        ) = stageRows(directory, width, height, 0f, RegularStraightenMap(width, height, degrees), source, checkActive)
+
+        private fun stageRows(
+            directory: File,
+            width: Int,
+            height: Int,
+            horizontal: Float,
+            straighten: RegularStraightenMap?,
+            source: RegularLinearRows,
+            checkActive: () -> Unit
+        ): RegularHorizontalPerspective {
+            require(width in 1..5600 && height in 1..5600 && width.toLong() * height <= 24_000_000L)
             checkActive()
             val channels = if (source.hasAlpha) 4 else 3
             val size = width.toLong() * height * channels * 4
@@ -167,7 +201,7 @@ internal class RegularHorizontalPerspective private constructor(
                     }
                 }
                 checkActive()
-                return RegularHorizontalPerspective(width, height, channels, horizontal, stillNamed, backing, bytes)
+                return RegularHorizontalPerspective(width, height, channels, horizontal, straighten, stillNamed, backing, bytes)
             } catch (failure: Throwable) {
                 try { opened?.close() } catch (close: Exception) { failure.addSuppressed(close) }
                 try { stillNamed?.let { Files.deleteIfExists(it.toPath()) } } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }

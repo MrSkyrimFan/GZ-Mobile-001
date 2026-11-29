@@ -26,6 +26,9 @@ object EditDocumentCodec {
     private const val CALIBRATED_LENS_VERSION = "13"
     private const val BUNDLED_TEXT_FONT_VERSION = "14"
     private const val TEXT_BACKDROP_VERSION = "15"
+    private const val PRECISION_STRAIGHTEN_VERSION = "16"
+    private const val PRECISION_WHITE_BALANCE_VERSION = "17"
+    private const val PRECISION_WHITE_BALANCE_KEY = "precision.whiteBalance"
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
@@ -99,11 +102,13 @@ object EditDocumentCodec {
         val hasJustifiedText = styledText.any { it.paragraph?.justified == true }
         val photoFrame = document.creative.frame
         val lensCalibration = document.precisionLens.calibrationProfile
+        val straightened = document.precisionPerspective.straighten != 0f
+        val whiteBalanced = !document.precisionWhiteBalance.isNeutral
         fields["version"] = when {
             photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
                     document.precisionLens.isNeutral && document.precisionPerspective.isNeutral &&
-                    styledText.all { it.content.take(500).isNotBlank() } &&
+                    document.precisionWhiteBalance.isNeutral && styledText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
                         it.arc != null || it.paragraph != null || it.backdrop != null ||
                             it.font == TextFont.NOTO_NASKH_ARABIC_2_021
@@ -118,14 +123,27 @@ object EditDocumentCodec {
                     else -> TEXT_ARC_VERSION
                 }
             }
-            lensCalibration != null -> {
-                require(document.supportsPrecisionRecipe()) { "A lens calibration requires a high-bit recipe." }
-                fields[CALIBRATED_LENS_KEY] = lensCalibration.wire()
+            lensCalibration != null || straightened || whiteBalanced -> {
+                require(document.supportsPrecisionRecipe()) {
+                    when {
+                        whiteBalanced -> "White balance requires a high-bit recipe."
+                        straightened -> "Straighten requires a high-bit recipe."
+                        else -> "A lens calibration requires a high-bit recipe."
+                    }
+                }
+                lensCalibration?.let { fields[CALIBRATED_LENS_KEY] = it.wire() }
                 if (!document.precisionLens.isManualNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
                 if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
                 if (!document.precisionProfile.isNeutral) fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
                 if (!document.precisionPerspective.isNeutral) fields[PRECISION_PERSPECTIVE_KEY] = document.precisionPerspective.wire()
-                CALIBRATED_LENS_VERSION
+                when {
+                    whiteBalanced -> {
+                        fields[PRECISION_WHITE_BALANCE_KEY] = document.precisionWhiteBalance.wire()
+                        PRECISION_WHITE_BALANCE_VERSION
+                    }
+                    straightened -> PRECISION_STRAIGHTEN_VERSION
+                    else -> CALIBRATED_LENS_VERSION
+                }
             }
             !document.precisionPerspective.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Perspective correction requires a high-bit recipe." }
@@ -496,26 +514,34 @@ object EditDocumentCodec {
             emptyList()
         }
         val calibratedLensVersion = version == CALIBRATED_LENS_VERSION
+        val straightenVersion = version == PRECISION_STRAIGHTEN_VERSION
+        val whiteBalanceVersion = version == PRECISION_WHITE_BALANCE_VERSION
+        val whiteBalanceWire = fields[PRECISION_WHITE_BALANCE_KEY]
+        if (whiteBalanceVersion != (whiteBalanceWire != null)) return null
+        val whiteBalance = whiteBalanceWire?.let { RegularWhiteBalanceEdits.read(it) ?: return null }
+            ?: RegularWhiteBalanceEdits()
         val calibrationWire = fields[CALIBRATED_LENS_KEY]
-        if (calibratedLensVersion != (calibrationWire != null)) return null
-        val calibration = if (calibrationWire == null) null else {
+        if (!straightenVersion && !whiteBalanceVersion && calibratedLensVersion != (calibrationWire != null)) return null
+        if (calibrationWire != null || straightenVersion || whiteBalanceVersion) {
             val keys = setOf("version", CALIBRATED_LENS_KEY, PRECISION_LENS_KEY, PRECISION_DETAIL_KEY,
-                PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY)
+                PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY, PRECISION_WHITE_BALANCE_KEY)
             if (fields.keys.any { it.startsWith("precision.") && it !in keys } ||
-                countKeys(keys) !=
-                fields.keys.count { it in keys }) return null
-            RegularLensProfile.read(calibrationWire) ?: return null
+                countKeys(keys) != fields.keys.count { it in keys }) return null
         }
+        val calibration = calibrationWire?.let { RegularLensProfile.read(it) ?: return null }
         val horizontalVersion = version == PRECISION_HORIZONTAL_VERSION
-        val perspectiveVersion = horizontalVersion || version == PRECISION_PERSPECTIVE_VERSION
+        val perspectiveVersion = horizontalVersion || version == PRECISION_PERSPECTIVE_VERSION || straightenVersion
         val perspectiveWire = fields[PRECISION_PERSPECTIVE_KEY]
-        if (!calibratedLensVersion && perspectiveVersion != (perspectiveWire != null)) return null
+        if (!calibratedLensVersion && !whiteBalanceVersion && perspectiveVersion != (perspectiveWire != null)) return null
         val perspective = if (perspectiveWire == null) RegularPerspectiveEdits()
             else RegularPerspectiveEdits.read(perspectiveWire) ?: return null
-        if (!calibratedLensVersion && horizontalVersion != (perspective.horizontal != 0f)) return null
+        if (!whiteBalanceVersion && straightenVersion != (perspective.straighten != 0f)) return null
+        if (!calibratedLensVersion && !straightenVersion && !whiteBalanceVersion &&
+            horizontalVersion != (perspective.horizontal != 0f)) return null
         val profile = when (version) {
             PRECISION_PROFILE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
-            PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION, CALIBRATED_LENS_VERSION ->
+            PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION,
+            CALIBRATED_LENS_VERSION, PRECISION_STRAIGHTEN_VERSION, PRECISION_WHITE_BALANCE_VERSION ->
                 fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) ?: return null }
                 ?: RegularProfileEdits()
             else -> {
@@ -526,7 +552,8 @@ object EditDocumentCodec {
         val detail = when (version) {
             PRECISION_DETAIL_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
             PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION,
-            CALIBRATED_LENS_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
+            CALIBRATED_LENS_VERSION, PRECISION_STRAIGHTEN_VERSION, PRECISION_WHITE_BALANCE_VERSION ->
+                fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
                 ?: RegularDetailEdits()
             else -> {
                 if (fields.containsKey(PRECISION_DETAIL_KEY)) return null
@@ -542,7 +569,7 @@ object EditDocumentCodec {
             }
             PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
             PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION,
-            PRECISION_HORIZONTAL_VERSION, CALIBRATED_LENS_VERSION ->
+            PRECISION_HORIZONTAL_VERSION, CALIBRATED_LENS_VERSION, PRECISION_STRAIGHTEN_VERSION, PRECISION_WHITE_BALANCE_VERSION ->
                 fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null } ?: RegularLensEdits()
             else -> return null
         }
@@ -770,11 +797,13 @@ object EditDocumentCodec {
             precisionLens = lens,
             precisionDetail = detail,
             precisionProfile = profile,
-            precisionPerspective = perspective
+            precisionPerspective = perspective,
+            precisionWhiteBalance = whiteBalance
         ).takeIf {
-            (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral) || it.supportsPrecisionRecipe()
+            (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral && whiteBalance.isNeutral) ||
+                it.supportsPrecisionRecipe()
         }?.takeIf {
-            if (version != PRECISION_PROFILE_VERSION && !perspectiveVersion) true else {
+            if (version != PRECISION_PROFILE_VERSION && !perspectiveVersion && !whiteBalanceVersion) true else {
                 val canonical = encode(it)
                 canonical.length == content.length - recipeStart && content.startsWith(canonical, recipeStart)
             }
