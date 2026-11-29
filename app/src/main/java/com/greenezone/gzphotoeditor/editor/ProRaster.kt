@@ -317,7 +317,8 @@ object ProRaster {
     internal data class MaskInspection(val layerId: String, val overlay: Boolean)
 
     private data class InspectPaintedMask(
-        val projection: ProPaintedMaskProjection, val mask: ProPaintedMask, val bounds: Rect? = null
+        val projection: ProPaintedMaskProjection, val mask: ProPaintedMask, val bounds: Rect?,
+        val refinedColorRange: ProColorRangeRefinedCoverage?
     )
 
     internal fun renderBoundSources(
@@ -528,6 +529,9 @@ object ProRaster {
             try {
                 if (!retained) retained = images?.keep(index, image) == true
                 val mask = layer.paintedMask
+                val refinedColorRange = mask?.takeIf { it.enabled }?.let {
+                    ProPaintedMaskRaster.resolveColorRange(it, cancel)
+                }
                 val attachment = mask?.attachment
                 val maskPose = attachment?.resolve(layer)
                 val contentGeometry = if (attachment != null) {
@@ -538,7 +542,7 @@ object ProRaster {
                         val inspectionBounds = if (contentGeometry == null) null
                             else if (onlyMask) Rect(0, 0, width, height)
                             else contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
-                        inspectProjection = InspectPaintedMask(it, requireNotNull(mask), inspectionBounds)
+                        inspectProjection = InspectPaintedMask(it, requireNotNull(mask), inspectionBounds, refinedColorRange)
                     }
                 } else null
                 if (onlyMask || !drawable) return
@@ -566,7 +570,7 @@ object ProRaster {
                         try {
                             drawPlacedImage(canvas, outputImage, frame, layer, width, height,
                                 Paint(Paint.FILTER_BITMAP_FLAG))
-                            ProPaintedMaskRaster.apply(canvas, bounds, geometry, painted, cancel)
+                            ProPaintedMaskRaster.apply(canvas, bounds, geometry, painted, cancel, refinedColorRange)
                         } finally { canvas.restoreToCount(isolated) }
                     }
                     return
@@ -706,9 +710,9 @@ object ProRaster {
                     if (selected != null) renderLayer(index, selected.copy(visible = false), output, canvas)
                 }
             }
-            inspectProjection?.let { (projection, mask, bounds) ->
+            inspectProjection?.let { (projection, mask, bounds, refinedColorRange) ->
                 ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel,
-                    inspectionBounds = bounds)
+                    inspectionBounds = bounds, refinedColorRange = refinedColorRange)
             }
             return output
         } catch (problem: Throwable) {

@@ -291,6 +291,18 @@ private data class ProPolygonAuthoring(
     val error: String? = null
 )
 
+private data class ProColorRangeRefinementReview(
+    val owner: ProLayerEditOwner,
+    val mask: ProPaintedMask,
+    val previousView: ProEditableMaskView,
+    val draft: ProLayerEditDraft,
+    val after: Boolean = true,
+    val error: String? = null
+) {
+    val spec: ProColorRangeRefinement? get() = draft.layer.paintedMask?.colorRangeRefinement
+    val changed: Boolean get() = spec != mask.colorRangeRefinement
+}
+
 private class ProColorRangeRecall(val range: ProSavedColorRange, val frame: ProColorRangeFrame)
 
 private data class ProColorRangeNameEdit(
@@ -643,6 +655,12 @@ internal fun ProWorkspaceScreenContent(
     var maskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var maskPreparation by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
+    var colorRangeRefinementReview by remember {
+        mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
+    }
+    var colorRangeRefinementApply by remember {
+        mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
+    }
     var maskCorrectionReview by remember { mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy()) }
     var maskCorrectionApply by remember { mutableStateOf<ProMaskCorrectionApply?>(null) }
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
@@ -851,6 +869,15 @@ internal fun ProWorkspaceScreenContent(
         insetBevelError = null
     }
 
+    fun closeColorRangeRefinement() {
+        val review = colorRangeRefinementReview ?: return
+        colorRangeRefinementApply = null
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        colorRangeRefinementReview = null
+        if (section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK &&
+            maskView == ProEditableMaskView.COMPOSITE) maskView = review.previousView
+    }
+
     fun closeMaskCorrectionReview() {
         val review = maskCorrectionReview ?: return
         maskCorrectionApply = null
@@ -919,6 +946,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun clearToolDrafts() {
         closeMaskCorrectionReview()
+        closeColorRangeRefinement()
         localTone.close()
         clearCloneTool()
         closeAdvancedTransform()
@@ -981,6 +1009,7 @@ internal fun ProWorkspaceScreenContent(
             }
             closeLiquify()
             closeMaskCorrectionReview()
+            closeColorRangeRefinement()
             clearSubjectDraft()
             subjectBackgroundLayerId = null
             closeRefinement()
@@ -1722,7 +1751,8 @@ internal fun ProWorkspaceScreenContent(
         val layer = frame.owner.layer
         val basis = layer.paintedMask ?: ProPaintedMask(frame.maskId, requireNotNull(layer.layerId),
             requireNotNull(layer.nativePlacementId), frame.source)
-        return layer.copy(paintedMask = basis.copy(enabled = enabled, colorRange = computed))
+        return layer.copy(paintedMask = basis.copy(enabled = enabled, colorRange = computed,
+            colorRangeRefinement = basis.colorRangeRefinement.takeIf { computed != null }))
     }
 
     LaunchedEffect(colorRangeOwner) {
@@ -2310,13 +2340,15 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || cloneDonorReview != null || effectMaskStroke != null ||
-            maskCorrectionReview != null || insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
+            maskCorrectionReview != null || colorRangeRefinementReview != null ||
+            insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
             liquifyStroke != null || liquifyApplying != null || liquifyAreaCapture != null || retextureGesture != null ||
             layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         closeAdvancedTransform()
         closeMaskCorrectionReview()
+        closeColorRangeRefinement()
         closeCloneDonorReview()
         pendingEffectSlider = null
         closeInsetBevel()
@@ -2542,6 +2574,83 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun ownsColorRangeRefinement(review: ProColorRangeRefinementReview): Boolean =
+        colorRangeRefinementReview === review && section == ProSection.MASK && chrome && expanded &&
+            maskTarget == ProEditableMaskTarget.MASK && maskView == ProEditableMaskView.COMPOSITE &&
+            ownsLayerEdit(review.owner)
+
+    fun openColorRangeRefinement(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK ||
+            colorRangeRefinementReview != null || maskCorrectionReview != null || maskStroke != null ||
+            layerEditDraft != null || !layer.visible || layer.opacity <= 0f) return
+        val mask = layer.paintedMask?.takeIf {
+            it.enabled && it.colorRange?.size?.let { size -> ProColorRangeRefinement.supports(size) } == true
+        } ?: return
+        val owner = layerEditOwner(layer) ?: return
+        val draft = ProLayerEditDraft(owner, layer)
+        colorRangeRefinementReview = ProColorRangeRefinementReview(owner, mask, maskView, draft)
+        maskView = ProEditableMaskView.COMPOSITE
+        layerEditDraft = draft
+    }
+
+    fun stageColorRangeRefinement(review: ProColorRangeRefinementReview, spec: ProColorRangeRefinement?) {
+        if (!ownsDocumentDeck() || !ownsColorRangeRefinement(review) || colorRangeRefinementApply != null ||
+            layerEditDraft !== review.draft.takeIf { review.after }) return
+        if (review.spec == spec && review.after) return
+        val layer = review.owner.layer.copy(paintedMask = review.mask.copy(colorRangeRefinement = spec))
+        val draft = ProLayerEditDraft(review.owner, layer)
+        layerEditDraft = draft
+        colorRangeRefinementReview = review.copy(draft = draft, after = true, error = null)
+    }
+
+    fun compareColorRangeRefinement(review: ProColorRangeRefinementReview, after: Boolean) {
+        if (!ownsDocumentDeck() || !ownsColorRangeRefinement(review) || colorRangeRefinementApply != null ||
+            review.after == after || layerEditDraft !== review.draft.takeIf { review.after }) return
+        layerEditDraft = review.draft.takeIf { after }
+        colorRangeRefinementReview = review.copy(after = after)
+    }
+
+    fun confirmColorRangeRefinement(review: ProColorRangeRefinementReview) {
+        if (ownsDocumentDeck() && ownsColorRangeRefinement(review) && colorRangeRefinementApply == null &&
+            review.after && review.changed && layerEditDraft === review.draft && layerEditFrame?.draft === review.draft) {
+            colorRangeRefinementApply = review
+        }
+    }
+
+    val shownColorRangeRefinement = colorRangeRefinementReview?.takeIf(::ownsColorRangeRefinement)
+    LaunchedEffect(colorRangeRefinementReview, shownColorRangeRefinement, contentRevision) {
+        val review = colorRangeRefinementReview
+        if (review != null && !ownsColorRangeRefinement(review)) closeColorRangeRefinement()
+    }
+    LaunchedEffect(colorRangeRefinementApply) {
+        val review = colorRangeRefinementApply ?: return@LaunchedEffect
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val checked = ProMaskSource.open(context, Uri.parse(review.owner.layer.uri), 1, 1, review.mask.source) {
+                    job.ensureActive()
+                }
+                checked.bitmap.recycle()
+            }
+            val frame = layerEditFrame
+            if (colorRangeRefinementApply === review && ownsColorRangeRefinement(review) && review.after &&
+                layerEditDraft === review.draft && frame?.draft === review.draft &&
+                commit(withEditedLayer(review.owner, review.draft.layer))) {
+                preview = frame.bitmap
+                closeColorRangeRefinement()
+                notice = if (review.spec == null) "Color range refinement cleared." else "Color range refined."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (colorRangeRefinementApply === review && ownsColorRangeRefinement(review)) {
+                colorRangeRefinementReview = review.copy(error = "Could not verify the original photo. The mask was kept.")
+            }
+        } finally {
+            if (colorRangeRefinementApply === review) colorRangeRefinementApply = null
+        }
+    }
+
     fun ownsMaskCorrectionReview(review: ProMaskCorrectionReview): Boolean =
         maskCorrectionReview === review && section == ProSection.MASK && chrome && expanded &&
             maskTarget == ProEditableMaskTarget.MASK && maskView == ProEditableMaskView.COMPOSITE &&
@@ -2647,7 +2756,7 @@ internal fun ProWorkspaceScreenContent(
     fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (composedSection != ProSection.MASK || section != composedSection ||
             composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
-            maskStroke != null || maskCorrectionReview != null ||
+            maskStroke != null || maskCorrectionReview != null || colorRangeRefinementReview != null ||
             layerEditDraft != null || layer == null || !layer.visible || layer.opacity == 0f) return false
         val mask = layer.paintedMask?.takeIf { it.enabled } ?: return false
         val owner = layerEditOwner(layer) ?: return false
@@ -2852,6 +2961,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun hasUnresolvedToolDraft(): Boolean {
+        if (colorRangeRefinementReview?.changed == true) {
+            notice = "Apply or cancel the current Color range refinement first."
+            return true
+        }
         if (localTone.draft != null || localTone.working) {
             notice = if (localTone.draft?.layer?.localTone?.hasSpatialStroke == true ||
                 localTone.draft?.owner?.layer?.localTone?.hasSpatialStroke == true) {
@@ -3126,6 +3239,7 @@ internal fun ProWorkspaceScreenContent(
             insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
             maskCorrectionReview != null -> closeMaskCorrectionReview()
+            colorRangeRefinementReview != null -> closeColorRangeRefinement()
             cloneDonorReview != null -> cloneDonorReview?.let(::returnFromCloneDonor)
             retextureEdit != null -> closeRetexture()
             liquifyStrokeReview != null -> closeLiquifyStrokeReview()
@@ -6133,7 +6247,8 @@ internal fun ProWorkspaceScreenContent(
                     polygonVertices = polygonSelection?.takeIf { !showingFinishedOutput && ownsPolygon(it) }
                         ?.draft?.vertices.orEmpty(),
                     lockControlsVisible = polygonSelection != null || composingLiquifyAreaCapture != null ||
-                        composingMaskCorrectionReview != null || shownCloneDonorReview != null,
+                        composingMaskCorrectionReview != null || shownColorRangeRefinement != null ||
+                        shownCloneDonorReview != null,
                     liquifyArea = if (showLiquify && chrome && expanded && retextureEdit == null && liquifyStrokeReview == null) {
                         ProLiquifyAreaGuide(liquifyArea?.takeIf { it.first === currentLiquifyBinding(active) }?.second,
                             composingLiquifyAreaCapture?.first)
@@ -7204,6 +7319,18 @@ internal fun ProWorkspaceScreenContent(
                                 TextButton(enabled = available, onClick = {
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
+                            } else if (shownColorRangeRefinement != null) {
+                                val review = shownColorRangeRefinement
+                                ProColorRangeRefinementPanel(
+                                    layerName = active.name, spec = review.spec, after = review.after,
+                                    ready = review.changed && layerEditFrame?.draft === review.draft,
+                                    verifying = colorRangeRefinementApply === review, enabled = available,
+                                    message = review.error,
+                                    onSpec = { stageColorRangeRefinement(review, it) },
+                                    onCompare = { compareColorRangeRefinement(review, it) },
+                                    onApply = { confirmColorRangeRefinement(review) },
+                                    onCancel = { if (colorRangeRefinementReview === review) closeColorRangeRefinement() }
+                                )
                             } else if (composingMaskCorrectionReview != null) {
                                 val review = composingMaskCorrectionReview
                                 ProMaskCorrectionsPanel(active.name, review.mask.coverage.strokes, review.index,
@@ -7268,6 +7395,10 @@ internal fun ProWorkspaceScreenContent(
                                     } else null,
                                     onEditCorrections = if (placementMask?.coverage?.strokes?.isNotEmpty() == true) {
                                         { openMaskCorrectionReview(active) }
+                                    } else null,
+                                    onRefineColorRange = if (placementMask?.colorRange?.size
+                                            ?.let { ProColorRangeRefinement.supports(it) } == true) {
+                                        { openColorRangeRefinement(active) }
                                     } else null
                                 )
                             } else ProAnalyticMaskPanel(

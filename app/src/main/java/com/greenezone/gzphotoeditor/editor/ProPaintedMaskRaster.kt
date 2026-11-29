@@ -10,21 +10,28 @@ import android.graphics.Rect
 internal object ProPaintedMaskRaster {
     private const val TILE_EDGE = 128
 
+    fun resolveColorRange(mask: ProPaintedMask, cancel: (() -> Unit)?): ProColorRangeRefinedCoverage? =
+        mask.colorRangeRefinement?.let {
+            ProColorRangeRefinedCoverage.build(requireNotNull(mask.colorRange), it, cancel ?: {})
+        }
+
     fun apply(
         canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection,
-        mask: ProPaintedMask, cancel: (() -> Unit)?
-    ) = draw(canvas, bounds, projection, mask, inspection = null, cancel = cancel)
+        mask: ProPaintedMask, cancel: (() -> Unit)?,
+        refinedColorRange: ProColorRangeRefinedCoverage? = resolveColorRange(mask, cancel)
+    ) = draw(canvas, bounds, projection, mask, null, cancel, refinedColorRange)
 
     fun inspect(
         canvas: Canvas, projection: ProPaintedMaskProjection, mask: ProPaintedMask,
-        overlay: Boolean, cancel: (() -> Unit)?, inspectionBounds: Rect? = null
+        overlay: Boolean, cancel: (() -> Unit)?, inspectionBounds: Rect? = null,
+        refinedColorRange: ProColorRangeRefinedCoverage? = resolveColorRange(mask, cancel)
     ) {
         if (inspectionBounds != null) {
-            draw(canvas, inspectionBounds, projection, mask, inspection = overlay, cancel = cancel)
+            draw(canvas, inspectionBounds, projection, mask, overlay, cancel, refinedColorRange)
             return
         }
         inspectAperture(canvas, projection) { bounds ->
-            draw(canvas, bounds, projection, mask, inspection = overlay, cancel = cancel)
+            draw(canvas, bounds, projection, mask, overlay, cancel, refinedColorRange)
         }
     }
 
@@ -62,12 +69,15 @@ internal object ProPaintedMaskRaster {
 
     private fun draw(
         canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection,
-        mask: ProPaintedMask, inspection: Boolean?, cancel: (() -> Unit)?
-    ) = drawCoverage(canvas, bounds, projection, mask.coverage, mask.source.size, mask, inspection, cancel)
+        mask: ProPaintedMask, inspection: Boolean?, cancel: (() -> Unit)?,
+        refinedColorRange: ProColorRangeRefinedCoverage?
+    ) = drawCoverage(canvas, bounds, projection, mask.coverage, mask.source.size, mask, inspection, cancel,
+        refinedColorRange)
 
     private fun drawCoverage(
         canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection, coverage: ProMaskCoverage,
-        source: ProPixelSize, painted: ProPaintedMask?, inspection: Boolean?, cancel: (() -> Unit)?
+        source: ProPixelSize, painted: ProPaintedMask?, inspection: Boolean?, cancel: (() -> Unit)?,
+        refinedColorRange: ProColorRangeRefinedCoverage? = null
     ) {
         if (bounds.isEmpty) return
         val checkActive = cancel ?: {}
@@ -98,7 +108,8 @@ internal object ProPaintedMaskRaster {
                             sampler.apply(region, values, checkActive)
                         }
                         sampled != null -> {
-                            sampled.write(region, values, checkActive)
+                            if (refinedColorRange != null) refinedColorRange.write(region, values, checkActive)
+                            else sampled.write(region, values, checkActive)
                             sampler.apply(region, values, checkActive)
                         }
                         subject != null -> {

@@ -51,13 +51,16 @@ data class ProPaintedMask(
     val subject: ProSubjectMatte? = null,
     val colorRange: ProColorRangeMask? = null,
     val importedPixelMask: ProImportedPixelMask? = null,
-    val attachment: ProPaintedMaskAttachment? = null
+    val attachment: ProPaintedMaskAttachment? = null,
+    val colorRangeRefinement: ProColorRangeRefinement? = null
 ) {
     init {
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
         require(colorRange == null || (subject == null && colorRange.size == source.size))
         require(importedPixelMask == null ||
             (subject == null && colorRange == null && importedPixelMask.size == source.size))
+        require(colorRangeRefinement == null ||
+            (colorRange != null && ProColorRangeRefinement.supports(colorRange.size)))
     }
 
     internal val hasRasterCoverage: Boolean get() =

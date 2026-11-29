@@ -72,6 +72,8 @@ object ProStore {
     private const val CHANNEL_EFFECT_RANGE_VERSION = 53
     private const val GROUP_VISIBILITY_VERSION = 54
     private const val SAVED_COLOR_RANGES_VERSION = 55
+    private const val COLOR_RANGE_REFINEMENT_VERSION = 56
+    private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
@@ -135,6 +137,9 @@ object ProStore {
             colorRange?.let { put(ProColorRangeCodec.FIELD, ProColorRangeCodec.encode(it)) }
             importedPixelMask?.let { put(ProImportedPixelMaskCodec.FIELD, ProImportedPixelMaskCodec.encode(it)) }
             attachment?.let { put(ProPaintedMaskAttachmentCodec.FIELD, ProPaintedMaskAttachmentCodec.encode(it)) }
+            colorRangeRefinement?.let {
+                put(COLOR_RANGE_REFINEMENT, JSONObject().put("operation", it.operation.name).put("radiusPx", it.radiusPx))
+            }
         }
 
     private fun exactInteger(value: Any, allowed: LongRange): Long {
@@ -172,6 +177,7 @@ object ProStore {
         var hasStrokeOpacity = false
         var sampledPixels = 0L
         var hasColorRangeSetOperations = false
+        var hasColorRangeRefinement = false
         var importedSamples = 0L
 
         fun countPaint(strokes: JSONArray, strict: Boolean, allowOpacity: Boolean = false) {
@@ -231,6 +237,12 @@ object ProStore {
                     hasColorRangeSetOperations = hasColorRangeSetOperations || ProColorRangeCodec.hasSetOperations(sampled)
                     require(sampledPixels <= ProColorRangeMask.MAX_DOCUMENT_PIXELS)
                 }
+                if (mask.has(COLOR_RANGE_REFINEMENT)) {
+                    require(version >= COLOR_RANGE_REFINEMENT_VERSION && mask.has(ProColorRangeCodec.FIELD) &&
+                        ProColorRangeRefinement.supports(mask.readPaintedSource().size))
+                    mask.getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
+                    hasColorRangeRefinement = true
+                }
                 if (mask.has(ProImportedPixelMaskCodec.FIELD)) {
                     require(version >= IMPORTED_PIXEL_MASK_VERSION && !mask.has(ProSubjectMatteCodec.FIELD) &&
                         !mask.has(ProColorRangeCodec.FIELD))
@@ -264,6 +276,7 @@ object ProStore {
         if (version == PAINTED_STROKE_OPACITY_VERSION) require(hasStrokeOpacity)
         if (version == COLOR_RANGE_VERSION) require(sampledPixels > 0L)
         if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
+        if (version == COLOR_RANGE_REFINEMENT_VERSION) require(hasColorRangeRefinement)
         if (version == IMPORTED_PIXEL_MASK_VERSION) require(importedSamples > 0L)
         if (version < GROUP_MASK_VERSION || roots == null) return
         fun countGroupMasks(nodes: JSONArray, depth: Int) {
@@ -591,6 +604,14 @@ object ProStore {
         return source
     }
 
+    private fun JSONObject.readColorRangeRefinement(): ProColorRangeRefinement {
+        require(keys().asSequence().toSet() == setOf("operation", "radiusPx"))
+        val radius = get("radiusPx")
+        require(radius is Int || radius is Long)
+        return ProColorRangeRefinement(ProColorRangeRefinementOperation.valueOf(get("operation") as String),
+            exactInteger(radius, 1L..ProColorRangeRefinement.MAX_RADIUS.toLong()).toInt())
+    }
+
     private fun JSONObject.readPaintedMask(allowStrokeOpacity: Boolean): ProPaintedMask {
         val source = readPaintedSource()
         val layer = get("layer") as String
@@ -607,8 +628,11 @@ object ProStore {
             ProImportedPixelMaskCodec.decodeAfterPreflight(getJSONObject(ProImportedPixelMaskCodec.FIELD), source.size)
         } else null
         val attachment = optJSONObject(ProPaintedMaskAttachmentCodec.FIELD)?.let(ProPaintedMaskAttachmentCodec::decode)
+        val colorRangeRefinement = if (has(COLOR_RANGE_REFINEMENT)) {
+            getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
+        } else null
         return ProPaintedMask(get("id") as String, layer, placement, source, coverage, get("enabled") as Boolean,
-            subject, colorRange, imported, attachment)
+            subject, colorRange, imported, attachment, colorRangeRefinement)
     }
 
     private fun List<ProLayerNode>.toHierarchyJson(): JSONArray = JSONArray().also { encoded ->
@@ -800,6 +824,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask?.colorRangeRefinement != null } -> COLOR_RANGE_REFINEMENT_VERSION
                 document.savedColorRanges.ranges.isNotEmpty() -> SAVED_COLOR_RANGES_VERSION
                 document.layerTree?.hasHiddenGroups == true -> GROUP_VISIBILITY_VERSION
                 document.layers.any { it.effectStack?.hasChannelRange == true } -> CHANNEL_EFFECT_RANGE_VERSION
@@ -964,8 +989,9 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SAVED_COLOR_RANGES_VERSION) return null
-            val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION) {
+            if (version !in 1..COLOR_RANGE_REFINEMENT_VERSION) return null
+            val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
+                (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
             } else {
                 require(!obj.has(ProSavedColorRangesCodec.FIELD))
@@ -1561,10 +1587,11 @@ object ProStore {
     }
 
     private fun JSONObject.usesColorRangeWire(): Boolean {
-        if (optInt("version", -1) in setOf(COLOR_RANGE_VERSION, COLOR_RANGE_SET_VERSION)) return true
+        if (optInt("version", -1) in setOf(COLOR_RANGE_VERSION, COLOR_RANGE_SET_VERSION, COLOR_RANGE_REFINEMENT_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
-            layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.has(ProColorRangeCodec.FIELD) == true
+            val mask = layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)
+            mask?.has(ProColorRangeCodec.FIELD) == true || mask?.has(COLOR_RANGE_REFINEMENT) == true
         }
     }
 
