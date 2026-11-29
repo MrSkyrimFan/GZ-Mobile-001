@@ -56,7 +56,8 @@ internal fun ProAuthoredClonePanel(
     onBack: () -> Unit,
     donorMode: ProCloneDonorMode = ProCloneDonorMode.FIXED,
     alignmentSet: Boolean = false,
-    onDonorMode: (ProCloneDonorMode) -> Unit = {}
+    onDonorMode: (ProCloneDonorMode) -> Unit = {},
+    onEditDonors: (() -> Unit)? = null
 ) {
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-authored-clone-panel")) {
         TextButton(onClick = onBack, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
@@ -116,6 +117,12 @@ internal fun ProAuthoredClonePanel(
         CloneBrushSlider("Strength", "${(brush.strength * 100 / 255f).roundToInt()}%",
             brush.strength.toFloat(), 1f..255f, enabled) {
             onBrush(brush.copy(strength = it.roundToInt()))
+        }
+        if (onEditDonors != null) {
+            TextButton(enabled = enabled && !capturing, onClick = onEditDonors,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-open")) {
+                Text("Edit captured donors…")
+            }
         }
     }
 }

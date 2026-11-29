@@ -35,6 +35,7 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
 import com.greenezone.gzphotoeditor.editor.ProCloneDonorPatch
+import com.greenezone.gzphotoeditor.editor.ProCloneDonorResample
 import com.greenezone.gzphotoeditor.editor.ProCloneOperation
 import com.greenezone.gzphotoeditor.editor.ProCloneOperationKind
 import com.greenezone.gzphotoeditor.editor.ProCloneRecipe
@@ -263,6 +264,127 @@ class AndroidProContinuousCloneGestureTest {
             assertEquals(operation, snapshot(work).record.recipe.operations.single())
             assertArrayEquals(expected, exportPng(work, owned, chooseFormat = true))
             assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+
+    @Test fun actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen() =
+        withWork(sourcePixels = ::alignedMarkerPixels) { work, owned ->
+            val source = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            rule.openProTool("Repair")
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            fun pick(x: Float, y: Float) {
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    click(center + Offset((x - .5f) * edge, (y - .5f) * edge))
+                }
+            }
+            tag("pro-continuous-clone")
+            pickDonor(.20f, .25f)
+            drawStroke(.60f, .32f, .78f, .32f)
+            rule.waitUntil(15_000) { work.document.value.layers.single().authoredClone?.recipe?.operations?.size == 1 }
+            drawStroke(.60f, .67f, .78f, .67f)
+            rule.waitUntil(15_000) { work.document.value.layers.single().authoredClone?.recipe?.operations?.size == 2 }
+            val original = snapshot(work)
+            val (first, second) = original.record.recipe.operations
+            val documentPixels = original.record.donorPixels
+            assertNull(ProCloneDonorResample.prepare(original.record, first.copy(),
+                ProMaskPoint(.20f, .66f), documentPixels))
+            assertNull(ProCloneDonorResample.prepare(original.record, first,
+                ProMaskPoint(.01f, .66f), documentPixels))
+            assertNull(ProCloneDonorResample.prepare(original.record, first, first.stroke.donor, documentPixels))
+            val before = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.RED, before[20 * EDGE + 44])
+            assertEquals(Color.RED, before[43 * EDGE + 44])
+            assertEquals(Color.BLUE, before[42 * EDGE + 14])
+
+            tag("pro-clone-resample-open")
+            fun choose() {
+                tag("pro-clone-resample-row-${first.id}")
+                waitText("Tap a replacement donor on the original photo.")
+                rule.waitUntil(15_000) { canvasPixel(.69f, .32f) == TARGET }
+            }
+            fun previewReplacement() {
+                pick(.22f, .66f)
+                waitText("Previewing the replacement donor.")
+                rule.waitUntil(15_000) { canvasPixel(.69f, .32f) == Color.BLUE }
+            }
+            choose()
+            pick(.01f, .66f)
+            waitText("Choose a different donor with room for the whole repair.")
+            assertEquals(original.document, snapshot(work).document)
+            assertEquals(original.session.history, snapshot(work).session.history)
+            previewReplacement()
+            tag("pro-clone-resample-before")
+            waitText("Showing the existing repair.")
+            rule.waitUntil(15_000) { canvasPixel(.69f, .32f) == Color.RED }
+            rule.onNodeWithTag("pro-clone-resample-apply").assertIsNotEnabled()
+            tag("pro-clone-resample-after")
+            waitText("Previewing the replacement donor.")
+            rule.waitUntil(15_000) { canvasPixel(.69f, .32f) == Color.BLUE }
+            tag("pro-clone-resample-back")
+            assertEquals(original.document, snapshot(work).document)
+            assertEquals(original.session.history, snapshot(work).session.history)
+
+            choose()
+            previewReplacement()
+            tag("pro-clone-resample-apply")
+            rule.waitUntil(15_000) { work.document.value != original.document }
+            val committed = snapshot(work)
+            val updated = committed.record.recipe.operations.first()
+            assertEquals(first.id, updated.id)
+            assertEquals(first.kind, updated.kind)
+            assertEquals(first.stroke.destination, updated.stroke.destination)
+            assertEquals(first.stroke.strength, updated.stroke.strength)
+            assertEquals(first.stroke.alignedDestination, updated.stroke.alignedDestination)
+            assertNotEquals(first.stroke.donor, updated.stroke.donor)
+            assertNotEquals(first.donor.ref.sha256, updated.donor.ref.sha256)
+            assertTrue(updated.donor.ref.contentRevision > first.donor.ref.contentRevision)
+            assertSame(second, committed.record.recipe.operations.last())
+            assertEquals(original.record.target, committed.record.target)
+            assertEquals(original.record.source, committed.record.source)
+            assertEquals(original.layer.copy(authoredClone = committed.record), committed.layer)
+            assertEquals(original.session.history.undo.size + 1, committed.session.history.undo.size)
+            assertEquals(original.document, committed.session.history.undo.last().document)
+            assertEquals(original.session.sourceRevision, committed.session.sourceRevision)
+            val png = exportPng(work, owned, chooseFormat = false)
+            assertEquals(Color.BLUE, png[20 * EDGE + 44])
+            assertEquals(Color.RED, png[43 * EDGE + 44])
+            assertEquals(Color.BLUE, png[42 * EDGE + 14])
+            val changed = png.indices.filter { png[it] != before[it] }
+            assertTrue(changed.isNotEmpty())
+            assertTrue(changed.all { it % EDGE in 35..53 && it / EDGE in 17..24 })
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == original.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == committed.document }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(committed.document, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            assertEquals(19, JSONObject(native).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == committed.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(updated, snapshot(work).record.recipe.operations.first())
+            assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(source, bytes(work.photo))
         }
 
     @Test fun realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt() =

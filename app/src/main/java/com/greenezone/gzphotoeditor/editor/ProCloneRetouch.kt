@@ -334,6 +334,12 @@ private fun ProCloneStroke.destinationBounds(size: ProPixelSize): CloneBounds {
     )
 }
 
+internal fun ProCloneStroke.hasCompleteDonorFootprint(size: ProPixelSize): Boolean {
+    val destination = destinationBounds(size)
+    return destination.left + offsetX >= 0.0 && destination.right + offsetX <= 1.0 &&
+        destination.top + offsetY >= 0.0 && destination.bottom + offsetY <= 1.0
+}
+
 private fun proCloneDonorRegion(target: ProCloneTarget, stroke: ProCloneStroke): ProCloneRegion? {
     val size = target.size
     val destination = stroke.destinationBounds(size)
