@@ -529,7 +529,7 @@ object ProRaster {
             try {
                 if (!retained) retained = images?.keep(index, image) == true
                 val mask = layer.paintedMask
-                val refinedColorRange = mask?.takeIf { it.enabled }?.let {
+                val refinedColorRange = mask?.takeIf { it.enabled || inspectThis }?.let {
                     ProPaintedMaskRaster.resolveColorRange(it, cancel)
                 }
                 val attachment = mask?.attachment

@@ -95,6 +95,22 @@ class AndroidProColorRangeRefinementRasterTest {
             try { alphas(preview, 28 to 255, 30 to 40, 31 to 96, 32 to 64, 33 to 0, 34 to 0) }
             finally { preview.recycle() }
 
+            val softenedLayer = softened.layers.single()
+            val disabled = softened.copy(layers = listOf(
+                softenedLayer.copy(paintedMask = requireNotNull(softenedLayer.paintedMask).copy(enabled = false))
+            ))
+            val disabledArtwork = ProRaster.renderBoundSources(context, disabled, 64, 64, preview = true)
+            try { alphas(disabledArtwork, 30 to 255, 31 to 128, 32 to 255, 33 to 0, 34 to 255) }
+            finally { disabledArtwork.recycle() }
+            val disabledMaskView = ProRaster.renderBoundSources(context, disabled, 64, 64, preview = true,
+                inspection = ProRaster.MaskInspection(requireNotNull(softenedLayer.layerId), overlay = false))
+            try {
+                assertEquals(Color.rgb(40, 40, 40), disabledMaskView.getPixel(30, 32))
+                assertEquals(Color.rgb(191, 191, 191), disabledMaskView.getPixel(31, 32))
+                assertEquals(Color.rgb(64, 64, 64), disabledMaskView.getPixel(32, 32))
+                assertEquals(Color.BLACK, disabledMaskView.getPixel(33, 32))
+            } finally { disabledMaskView.recycle() }
+
             assertTrue(ProStore.save(context, name, softened))
             val reopened = requireNotNull(ProStore.loadNamed(context, name)).content.document
             val reopenedMask = requireNotNull(reopened.layers.single().paintedMask)
