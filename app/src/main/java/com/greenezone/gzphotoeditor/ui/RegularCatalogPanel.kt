@@ -1,0 +1,277 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import java.util.UUID
+
+internal data class RegularCatalogItemTarget(
+    val itemId: UUID,
+    val itemVersion: Long,
+    val sourceAssetId: UUID,
+    val revisionId: UUID
+)
+
+internal data class RegularCatalogCollectionTarget(val collectionId: UUID, val collectionVersion: Long)
+
+internal data class RegularCatalogPanelActions(
+    val onClose: () -> Unit,
+    val onImportPhotos: () -> Unit,
+    val onSelectItem: (UUID) -> Unit,
+    val onSelectCollection: (UUID?) -> Unit,
+    val onOpenItem: (RegularCatalogItemTarget) -> Unit,
+    val onOpenOriginal: (RegularCatalogItemTarget) -> Unit,
+    val onVirtualCopy: (RegularCatalogItemTarget, String) -> Unit,
+    val onRename: (RegularCatalogItemTarget, String) -> Unit,
+    val onRemoveFromCollection: (RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit,
+    val onAddCurrentPhoto: (() -> Unit)? = null
+)
+
+internal object RegularCatalogPanelTags {
+    const val PANEL = "regular-catalog-panel"
+    const val LIST = "regular-catalog-list"
+    const val IMPORT = "regular-catalog-import"
+    const val ADD_CURRENT = "regular-catalog-add-current"
+    const val CLOSE = "regular-catalog-close"
+    const val FILTER = "regular-catalog-filter"
+    const val OPEN_EDITS = "regular-catalog-open-edits"
+    const val OPEN_ORIGINAL = "regular-catalog-open-original"
+    const val COPY = "regular-catalog-copy"
+    const val RENAME = "regular-catalog-rename"
+    const val REMOVE_MEMBERSHIP = "regular-catalog-remove-membership"
+    const val NAME = "regular-catalog-name"
+    const val SUBMIT_NAME = "regular-catalog-submit-name"
+    const val CANCEL_NAME = "regular-catalog-cancel-name"
+
+    fun item(id: UUID) = "regular-catalog-item-$id"
+
+    fun collection(id: UUID?) = "regular-catalog-collection-" + (id?.toString() ?: "all")
+}
+
+/**
+ * Catalog browser surface. Selection and all operations belong to the host.
+ * Selecting a row only reveals its actions. Publishing work or opening a source is explicit.
+ */
+@Composable
+internal fun RegularCatalogPanel(
+    catalog: RegularCatalog,
+    selectedItemId: UUID?,
+    selectedCollectionId: UUID?,
+    actions: RegularCatalogPanelActions,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    status: String? = null
+) {
+    var collectionChooser by remember { mutableStateOf(false) }
+    val collections = remember(catalog) { catalog.collections() }
+    val activeCollection = selectedCollectionId?.let(catalog::collection)
+    val visible = remember(catalog, selectedCollectionId) {
+        catalog.query(RegularCatalog.Query(collectionId = selectedCollectionId))
+    }
+    Surface(modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.PANEL)) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Catalog", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = actions.onClose, enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CLOSE)) {
+                    Text("Close")
+                }
+            }
+            val feedback = status?.takeIf(String::isNotBlank) ?: if (busy) "Working…" else null
+            if (feedback != null) {
+                Text(feedback, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).testTag(RegularCatalogPanelTags.LIST),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                item(key = "import") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CatalogAction("Import photos…", RegularCatalogPanelTags.IMPORT, !busy,
+                            actions.onImportPhotos, Modifier.weight(1f))
+                        actions.onAddCurrentPhoto?.let { add ->
+                            CatalogAction("Add current photo", RegularCatalogPanelTags.ADD_CURRENT, !busy,
+                                add, Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (collections.isNotEmpty() || selectedCollectionId != null) {
+                    item(key = RegularCatalogPanelTags.FILTER) {
+                        val filterName = activeCollection?.name ?: if (selectedCollectionId == null) "All photos"
+                            else "Collection unavailable"
+                        CatalogAction(
+                            if (collectionChooser) "Hide collections" else filterName,
+                            RegularCatalogPanelTags.FILTER, !busy, { collectionChooser = !collectionChooser }
+                        )
+                    }
+                    if (collectionChooser) {
+                        item(key = RegularCatalogPanelTags.collection(null)) {
+                            CatalogSelectable("All photos", selectedCollectionId == null, !busy,
+                                RegularCatalogPanelTags.collection(null), {
+                                    collectionChooser = false
+                                    actions.onSelectCollection(null)
+                                })
+                        }
+                        items(collections, key = { RegularCatalogPanelTags.collection(it.id) }) { collection ->
+                            CatalogSelectable(collection.name, selectedCollectionId == collection.id, !busy,
+                                RegularCatalogPanelTags.collection(collection.id), {
+                                    collectionChooser = false
+                                    actions.onSelectCollection(collection.id)
+                                })
+                        }
+                    }
+                }
+                if (visible.isEmpty()) {
+                    item(key = "empty") {
+                        Text(if (selectedCollectionId == null) "No photos in the catalog." else "No photos in this collection.",
+                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                items(visible, key = { RegularCatalogPanelTags.item(it.id) }) { item ->
+                    val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
+                        ?.sourceItemId?.let(catalog::item)?.metadata?.name
+                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions)
+                }
+            }
+        }
+    }
+}
+
+private enum class NameAction { RENAME, COPY }
+
+private data class NameDraft(val action: NameAction, val value: String)
+
+@Composable
+private fun CatalogItem(
+    item: RegularCatalog.Item,
+    selected: Boolean,
+    collection: RegularCatalog.Collection?,
+    sourceName: String?,
+    busy: Boolean,
+    actions: RegularCatalogPanelActions
+) {
+    var draft by remember(item.id, item.version, selected) { mutableStateOf<NameDraft?>(null) }
+    val target = RegularCatalogItemTarget(item.id, item.version, item.sourceAssetId, item.head.id)
+    val subtitle = when (item.origin) {
+        RegularCatalog.ItemOrigin.Original -> "Original item"
+        is RegularCatalog.ItemOrigin.VirtualCopy -> if (sourceName == null) "Virtual copy"
+            else "Virtual copy of " + sourceName
+        RegularCatalog.ItemOrigin.Unrecorded -> "Photo"
+    }
+    Column(Modifier.fillMaxWidth()) {
+        CatalogSelectable(item.metadata.name, selected, !busy, RegularCatalogPanelTags.item(item.id),
+            { actions.onSelectItem(item.id) }, subtitle)
+        if (selected) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CatalogAction("Open edits", RegularCatalogPanelTags.OPEN_EDITS, !busy,
+                    { actions.onOpenItem(target) }, Modifier.weight(1f))
+                CatalogAction("Open original source", RegularCatalogPanelTags.OPEN_ORIGINAL, !busy,
+                    { actions.onOpenOriginal(target) }, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CatalogAction("Rename", RegularCatalogPanelTags.RENAME, !busy,
+                    { draft = NameDraft(NameAction.RENAME, item.metadata.name) }, Modifier.weight(1f))
+                CatalogAction("Create virtual copy", RegularCatalogPanelTags.COPY, !busy, {
+                    val stem = item.metadata.name.take(RegularCatalog.MAX_NAME_CHARS - 5)
+                        .dropLastWhile { Character.isHighSurrogate(it) }.trimEnd()
+                    draft = NameDraft(NameAction.COPY, stem + " copy")
+                }, Modifier.weight(1f))
+            }
+            if (collection != null && item.id in collection.itemIds) {
+                CatalogAction("Remove from collection", RegularCatalogPanelTags.REMOVE_MEMBERSHIP, !busy, {
+                    actions.onRemoveFromCollection(target, RegularCatalogCollectionTarget(collection.id, collection.version))
+                })
+            }
+            draft?.let { current ->
+                OutlinedTextField(
+                    value = current.value, onValueChange = { draft = current.copy(value = it) },
+                    enabled = !busy, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag(RegularCatalogPanelTags.NAME),
+                    label = { Text("Name") }
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CatalogAction("Cancel", RegularCatalogPanelTags.CANCEL_NAME, !busy,
+                        { draft = null }, Modifier.weight(1f))
+                    val value = current.value.trim()
+                    val valid = value.length in 1..RegularCatalog.MAX_NAME_CHARS &&
+                        value.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(value)
+                    CatalogAction(if (current.action == NameAction.RENAME) "Save name" else "Create copy",
+                        RegularCatalogPanelTags.SUBMIT_NAME, !busy && valid, {
+                            draft = null
+                            when (current.action) {
+                                NameAction.RENAME -> actions.onRename(target, value)
+                                NameAction.COPY -> actions.onVirtualCopy(target, value)
+                            }
+                        }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogSelectable(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    subtitle: String? = null
+) {
+    val highlight = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .14f) else Color.Transparent
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(highlight)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .testTag(tag).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CatalogAction(
+    label: String,
+    tag: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
+        Text(label)
+    }
+}

@@ -44,8 +44,14 @@ private fun requireSelectionBounds(left: Double, top: Double, right: Double, bot
 data class ProSelectionOperation(val mode: ProSelectionCombine, val shape: ProSelectionShape)
 
 /** Immutable ordered authoring recipe. An empty recipe selects none of the artboard. */
-class ProCompoundSelection(operations: List<ProSelectionOperation> = emptyList()) {
-    init { require(operations.size <= MAX_OPERATIONS) }
+class ProCompoundSelection(
+    operations: List<ProSelectionOperation> = emptyList(),
+    val refinement: ProAuthoredSelectionRefinement? = null
+) {
+    init {
+        require(operations.size <= MAX_OPERATIONS)
+        require(refinement == null || operations.isNotEmpty())
+    }
 
     val operations: List<ProSelectionOperation> = Collections.unmodifiableList(ArrayList(operations))
 
@@ -56,8 +62,15 @@ class ProCompoundSelection(operations: List<ProSelectionOperation> = emptyList()
     internal fun sampler(projection: ProSelectionProjection): ProCompoundSelectionSampler =
         ProCompoundSelectionSampler(this, projection)
 
-    override fun equals(other: Any?): Boolean = other is ProCompoundSelection && operations == other.operations
-    override fun hashCode(): Int = operations.hashCode()
+    internal fun coverageSampler(projection: ProSelectionProjection): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
+        val authored = refinement ?: return sampler(projection)::fill
+        return ProProjectedSelectionRefinement(this, authored, projection)::fill
+    }
+
+    override fun equals(other: Any?): Boolean = other is ProCompoundSelection &&
+        operations == other.operations && refinement == other.refinement
+
+    override fun hashCode(): Int = 31 * operations.hashCode() + (refinement?.hashCode() ?: 0)
 
     companion object {
         const val MAX_OPERATIONS = 32

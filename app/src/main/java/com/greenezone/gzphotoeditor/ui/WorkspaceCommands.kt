@@ -2,7 +2,7 @@ package com.greenezone.gzphotoeditor.ui
 
 /** Presentation only: each native workspace owns the action and its availability. */
 enum class WorkspaceCommandId {
-    NEW, OPEN_MEDIA, OPEN_SECONDARY_MEDIA, OPEN_TERTIARY_MEDIA, OPEN_PROJECT, SAVE, SAVE_AS, EXPORT, EXPORT_ALTERNATE, RESET, DELETE, HELP, ADD_PHOTOS
+    NEW, OPEN_MEDIA, OPEN_SECONDARY_MEDIA, OPEN_TERTIARY_MEDIA, OPEN_PROJECT, SAVE, SAVE_AS, EXPORT, EXPORT_ALTERNATE, RESET, DELETE, HELP, ADD_PHOTOS, OPEN_CATALOG
 }
 
 data class WorkspaceCommand(
@@ -17,7 +17,7 @@ data class WorkspaceCommand(
 internal fun WorkspaceCommandId.optionsPosition(): Int = when (this) {
     WorkspaceCommandId.NEW, WorkspaceCommandId.OPEN_MEDIA, WorkspaceCommandId.OPEN_SECONDARY_MEDIA,
     WorkspaceCommandId.OPEN_TERTIARY_MEDIA, WorkspaceCommandId.ADD_PHOTOS -> 0
-    WorkspaceCommandId.OPEN_PROJECT -> 1
+    WorkspaceCommandId.OPEN_PROJECT, WorkspaceCommandId.OPEN_CATALOG -> 1
     WorkspaceCommandId.SAVE -> 2
     WorkspaceCommandId.SAVE_AS -> 3
     WorkspaceCommandId.EXPORT, WorkspaceCommandId.EXPORT_ALTERNATE -> 4

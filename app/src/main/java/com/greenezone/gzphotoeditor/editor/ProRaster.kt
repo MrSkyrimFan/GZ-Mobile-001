@@ -68,22 +68,27 @@ object ProRaster {
     private fun renderAdjustment(
         base: Bitmap, canvas: Canvas, layer: ProLayer, cancel: (() -> Unit)?
     ) {
+        val ordered = layer.effectStack.active()
         val graded = ImagePipeline.render(base, EditDocument(grade = layer.edits.grade), cancel)
         try {
             val adjusted = ProEffectRaster.render(graded, layer.effect, layer.effectAmount, cancel)
             try {
-                if (adjusted === base) return
+                if (adjusted === base && ordered == null) return
                 val saved = canvas.save()
                 try {
                     clipMask(canvas, layer)
-                    if (!base.hasAlpha() && (layer.mask?.feather ?: 0f) == 0f) {
+                    if (ordered == null && !base.hasAlpha() && (layer.mask?.feather ?: 0f) == 0f) {
                         val paint = Paint().apply {
                             alpha = (layer.opacity * 255).roundToInt()
                             blendMode = blend(layer.blend)
                         }
                         canvas.drawBitmap(adjusted, null, Rect(0, 0, base.width, base.height), paint)
                     } else {
-                        compositeKeepingAlpha(base, canvas, adjusted, layer, cancel)
+                        val rows = ordered?.let { OrderedAdjustmentRows(adjusted, it, cancel ?: {}) }
+                        compositeKeepingAlpha(base, canvas, layer, cancel) { y, changed ->
+                            if (rows == null) adjusted.getPixels(changed, 0, base.width, 0, y, base.width, 1)
+                            else rows.read(y, changed)
+                        }
                     }
                 } finally { canvas.restoreToCount(saved) }
             } finally { if (adjusted !== graded) adjusted.recycle() }
@@ -93,7 +98,8 @@ object ProRaster {
     // Blend the colors independently of coverage. Painting a filtered copy over its
     // original with SRC_OVER would increase alpha at every translucent edge.
     private fun compositeKeepingAlpha(
-        base: Bitmap, canvas: Canvas, adjusted: Bitmap, layer: ProLayer, cancel: (() -> Unit)?
+        base: Bitmap, canvas: Canvas, layer: ProLayer, cancel: (() -> Unit)?,
+        readAdjusted: (Int, IntArray) -> Unit
     ) {
         val width = base.width
         val old = IntArray(width)
@@ -116,7 +122,7 @@ object ProRaster {
             for (y in region.top until region.bottom) {
                 if ((y and 31) == 0) cancel?.invoke()
                 base.getPixels(old, 0, width, 0, y, width, 1)
-                adjusted.getPixels(changed, 0, width, 0, y, width, 1)
+                readAdjusted(y, changed)
                 if (feather != null && maskRow != null) feather.getPixels(maskRow, 0, width, 0, y, width, 1)
                 for (x in old.indices) {
                     coverage[x] = old[x] and -0x1000000
@@ -133,6 +139,80 @@ object ProRaster {
                 canvas.drawBitmap(bottom, null, dst, replace)
             }
         } finally { feather?.recycle(); bottom.recycle(); top.recycle() }
+    }
+
+    private fun ProEffectStack?.active(): ProEffectStack? =
+        this?.takeIf { stack -> stack.effects.any { it.enabled && it.strength != 0 } }
+
+    private class OrderedEffectTiles(stack: ProEffectStack, private val checkActive: () -> Unit) {
+        private val sampler = requireNotNull(stack.samplerFor(stack.owner))
+        private val pixels = IntArray(ProEffectTile.MAX_PIXELS)
+
+        fun read(source: Bitmap, tile: ProEffectTile): IntArray {
+            checkActive()
+            source.getPixels(pixels, 0, tile.width, tile.left, tile.top, tile.width, tile.height)
+            check(sampler.fill(tile, pixels, pixels, checkActive = checkActive))
+            return pixels
+        }
+    }
+
+    /** Streams point effects for adjustments without retaining another full canvas bitmap. */
+    private class OrderedAdjustmentRows(
+        private val source: Bitmap, stack: ProEffectStack, checkActive: () -> Unit
+    ) {
+        private val tiles = OrderedEffectTiles(stack, checkActive)
+        private val width = source.width
+        private val tileWidth = minOf(width, ProEffectTile.MAX_PIXELS)
+        private val bandRows = minOf(128, ProEffectTile.MAX_PIXELS / tileWidth)
+        private val band = IntArray(width * bandRows)
+        private var bandTop = -1
+        private var bandEnd = -1
+
+        fun read(y: Int, row: IntArray) {
+            if (y !in bandTop until bandEnd) {
+                val height = minOf(bandRows, source.height - y)
+                for (left in 0 until width step tileWidth) {
+                    val columns = minOf(tileWidth, width - left)
+                    val values = tiles.read(source, ProEffectTile(left, y, columns, height))
+                    for (index in 0 until height) {
+                        val start = index * columns
+                        values.copyInto(band, index * width + left, start, start + columns)
+                    }
+                }
+                bandTop = y
+                bandEnd = y + height
+            }
+            val offset = (y - bandTop) * width
+            band.copyInto(row, startIndex = offset, endIndex = offset + width)
+        }
+    }
+
+    private fun renderOrderedImage(
+        source: Bitmap, stack: ProEffectStack, canReuse: Boolean, checkActive: () -> Unit
+    ): Bitmap {
+        checkActive()
+        val output = if (canReuse && source.isMutable && source.config == Bitmap.Config.ARGB_8888) source
+        else Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(source.hasAlpha())
+        }
+        try {
+            val tiles = OrderedEffectTiles(stack, checkActive)
+            val tileWidth = minOf(512, source.width)
+            val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / tileWidth)
+            for (top in 0 until source.height step tileHeight) {
+                val height = minOf(tileHeight, source.height - top)
+                for (left in 0 until source.width step tileWidth) {
+                    val width = minOf(tileWidth, source.width - left)
+                    val pixels = tiles.read(source, ProEffectTile(left, top, width, height))
+                    output.setPixels(pixels, 0, width, left, top, width, height)
+                }
+            }
+            checkActive()
+            return output
+        } catch (failure: Throwable) {
+            if (output !== source) output.recycle()
+            throw failure
+        }
     }
 
     /**
@@ -413,7 +493,7 @@ object ProRaster {
                     } finally { canvas.restoreToCount(saved) }
                     return
                 }
-                val painted = layer.paintedMask?.takeIf { it.enabled && it.coverage.strokes.isNotEmpty() }
+                val painted = layer.paintedMask?.takeIf { it.enabled && it.hasRasterCoverage }
                 if (painted != null) {
                     val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize)
                     val bounds = geometry.canvasBounds()
@@ -476,8 +556,10 @@ object ProRaster {
                 }
                 val base = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
-                    if (node is ProLayerNode.Group) renderGroups(node.children, base)
-                    else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
+                    if (node is ProLayerNode.Group) {
+                        renderGroups(node.children, base)
+                        node.mask?.let { ProCompoundMaskRaster.applyGroup(Canvas(base), width, height, it, cancel) }
+                    } else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
                     while (true) {
                         val clipped = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
                         if (clipped.clippingBase != node.id) break
@@ -624,17 +706,23 @@ object ProRaster {
             throw MissingLayer(index, error)
         }
         var edited: Bitmap? = null
+        var prepared: Bitmap? = null
         var result: Bitmap? = null
         try {
             val corrected = ImagePipeline.render(source, layer.edits, cancel)
             edited = corrected
-            val prepared = if (layer.retouches.isEmpty()) corrected
+            val cooked = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)
-            result = prepared
-            return PreparedImage(prepared, ProPixelSize(source.width, source.height))
+            prepared = cooked
+            val filtered = layer.effectStack.active()?.let {
+                renderOrderedImage(cooked, it, canReuse = cooked !== source, checkActive = cancel ?: {})
+            } ?: cooked
+            result = filtered
+            return PreparedImage(filtered, ProPixelSize(source.width, source.height))
         } finally {
-            if (source !== edited && source !== result) source.recycle()
-            edited?.let { if (it !== result) it.recycle() }
+            if (source !== edited && source !== prepared && source !== result) source.recycle()
+            if (edited !== prepared && edited !== result) edited?.recycle()
+            if (prepared !== result) prepared?.recycle()
         }
     }
 }

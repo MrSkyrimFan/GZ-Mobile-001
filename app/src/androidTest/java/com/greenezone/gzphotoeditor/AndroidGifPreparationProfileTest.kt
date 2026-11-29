@@ -41,6 +41,7 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Diagnostic workload bound only. This does not replace the existing 6 s / 15 s acceptance gates. */
@@ -59,8 +60,12 @@ class AndroidGifPreparationProfileTest {
             "gz-default-profile.mp4", "video/mp4") { output ->
             instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
         }
+        val sentinel = byteArrayOf(91, 17, -22, 11)
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            "gz-default-profile.gif", "image/gif") {}
+            "gz-default-profile.gif", "image/gif") { it.write(sentinel) }
+        val destinationHash = hash(destination)
+        val holdRealStage = InstrumentationRegistry.getArguments().getString("gifStageBenchmark") == "true"
+        val heldPicker = AtomicInteger(0)
         val originalHash = hash(source)
         val opened = VideoGifSource.document(context, source)
         val original = requireNotNull(opened.video)
@@ -75,7 +80,8 @@ class AndroidGifPreparationProfileTest {
                     val intent = input as Intent
                     check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/gif")
                     check(pickerAt.compareAndSet(0, SystemClock.elapsedRealtimeNanos()))
-                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(destination))
+                    if (holdRealStage) heldPicker.set(requestCode)
+                    else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(destination))
                 }
             }
         }
@@ -117,11 +123,39 @@ class AndroidGifPreparationProfileTest {
                     " canvas=1080x1920 fps=source speed=100 reverse=false neutral=true scheduledFrames=" + expectedTimes.size +
                     " preparationToPickerMs=" + if (pickerAt.get() > 0) (pickerAt.get() - began) / 1_000_000 else -1)
             }
+            val stagedDigest = if (holdRealStage) {
+                rule.waitUntil(15_000) { heldPicker.get() != 0 }
+                val journal = PendingExportJournal(File(folder, "files"))
+                val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+                assertEquals(PendingExportPhase.PICKING, request.phase)
+                assertNull(request.destination)
+                assertArrayEquals(destinationHash, hash(destination))
+                val stage = File(File(folder, "cache/gz-gif-export"), request.stageKey + ".gif")
+                assertTrue(stage.isFile && stage.length() > 0)
+                val stagedMetadata = stage.inputStream().use { GifSourceMetadata.read(it, source.toString()) }
+                assertEquals(1080 to 1920, stagedMetadata.width to stagedMetadata.height)
+                assertEquals(expectedTimes.size, stagedMetadata.sourceTimesMs.size)
+                assertEquals(expectedDelays, GifVideoMath.frameDelaysMs(stagedMetadata))
+                assertEquals(recipe.loopCount, stagedMetadata.loopCount)
+                val digest = stage.inputStream().use(::digest)
+                Log.i("GzGifDefaultProfile", "stageBytes=" + stage.length() + " stageSha256=" + hex(digest) +
+                    " pid=" + android.os.Process.myPid() + " delayedPicker=true")
+                rule.runOnIdle {
+                    picker.activityResultRegistry.dispatchResult(heldPicker.get(),
+                        Activity.RESULT_OK, Intent().setData(destination))
+                }
+                digest
+            } else null
             rule.waitUntil(30_000) {
                 failOnExportError("GIF saved")
                 rule.onAllNodesWithText("GIF saved", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
             val completedMs = (SystemClock.elapsedRealtimeNanos() - began) / 1_000_000
+            if (stagedDigest != null) {
+                val provider = hash(destination)
+                assertArrayEquals(stagedDigest, provider)
+                Log.i("GzGifDefaultProfile", "providerSha256=" + hex(provider))
+            }
             val metadata = requireNotNull(resolver.openInputStream(destination)).use {
                 GifSourceMetadata.read(it, destination.toString())
             }
@@ -256,15 +290,17 @@ class AndroidGifPreparationProfileTest {
         }
     }
 
-    private fun hash(uri: Uri): ByteArray {
+    private fun hash(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use(::digest)
+
+    private fun hex(value: ByteArray): String = value.joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun digest(input: java.io.InputStream): ByteArray {
         val digest = MessageDigest.getInstance("SHA-256")
-        requireNotNull(resolver.openInputStream(uri)).use { input ->
-            val buffer = ByteArray(65_536)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
+        val buffer = ByteArray(65_536)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
         }
         return digest.digest()
     }

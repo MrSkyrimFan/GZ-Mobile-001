@@ -16,6 +16,7 @@ internal class PreparedRegularPhoto(
     val dimensions: Pair<Int, Int>,
     val preview: Bitmap,
     val precision: RegularDevelopSource? = null,
+    val catalogIdentity: CatalogMediaIdentity? = null,
     val sourceIdentity: ProMaskSourceRef? = null
 ) {
     fun discard() {

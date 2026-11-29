@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 
 /** Keep sparse colors exactly. For photographs, choose a local palette from the frame's
  * actual RGB distribution using weighted median cut, including the within-bin means. */
-internal class GifPalette(width: Int, private val cancel: (() -> Unit)?,
+internal class GifPalette(private val width: Int, private val cancel: (() -> Unit)?,
                           private val reserveTransparency: Boolean) {
     val colors = IntArray(256)
     var transparent = reserveTransparency
@@ -30,15 +30,19 @@ internal class GifPalette(width: Int, private val cancel: (() -> Unit)?,
         return i
     }
 
-    private inline fun eachPixel(bitmap: Bitmap, visit: (Int, Int) -> Unit) {
+    private inline fun eachPixel(bitmap: Bitmap?, argb: IntArray?, height: Int, visit: (Int, Int) -> Unit) {
         var y = 0
-        while (y < bitmap.height) {
+        while (y < height) {
             cancel?.invoke()
-            val rows = minOf(stripeRows, bitmap.height - y)
-            val width = bitmap.width
-            bitmap.getPixels(stripe, 0, width, 0, y, width, rows)
+            val rows = minOf(stripeRows, height - y)
             val start = y * width
-            for (i in 0 until rows * width) visit(start + i, stripe[i])
+            if (bitmap != null) {
+                bitmap.getPixels(stripe, 0, width, 0, y, width, rows)
+                for (i in 0 until rows * width) visit(start + i, stripe[i])
+            } else {
+                val source = requireNotNull(argb)
+                for (position in start until start + rows * width) visit(position, source[position])
+            }
             y += rows
         }
     }
@@ -52,6 +56,16 @@ internal class GifPalette(width: Int, private val cancel: (() -> Unit)?,
     }
 
     fun index(bitmap: Bitmap, pixels: ByteArray) {
+        require(bitmap.width == width)
+        index(bitmap, null, bitmap.height, pixels)
+    }
+
+    fun index(argb: GifFramePixels.BorrowedArgb, pixels: ByteArray) {
+        require(argb.width == width)
+        index(null, argb.pixels, argb.height, pixels)
+    }
+
+    private fun index(bitmap: Bitmap?, argb: IntArray?, height: Int, pixels: ByteArray) {
         transparent = reserveTransparency
         keys.fill(-1)
         var exactCount = 0
@@ -64,7 +78,7 @@ internal class GifPalette(width: Int, private val cancel: (() -> Unit)?,
             for (i in 0 until exactCount) addColor(colors[(i + 1) and 255], frequencies[i])
             dense = true
         }
-        eachPixel(bitmap) { position, pixel ->
+        eachPixel(bitmap, argb, height) { position, pixel ->
             if (pixel ushr 24 < 128) {
                 transparent = true
                 pixels[position] = 0
@@ -95,7 +109,7 @@ internal class GifPalette(width: Int, private val cancel: (() -> Unit)?,
         }
         if (!dense) return
         build(if (transparent) 1 else 0)
-        eachPixel(bitmap) { position, pixel ->
+        eachPixel(bitmap, argb, height) { position, pixel ->
             pixels[position] = if (pixel ushr 24 < 128) 0 else mapping[bin(pixel)]
         }
     }

@@ -36,6 +36,8 @@ internal object ProPaintedMaskRaster {
         val tileWidth = minOf(TILE_EDGE, bounds.width())
         val tileHeight = minOf(TILE_EDGE, bounds.height())
         val values = IntArray(tileWidth * tileHeight)
+        val subject = mask.subject?.mask
+        val subjectScratch = subject?.let { IntArray(values.size) }
         val tile = Bitmap.createBitmap(tileWidth, tileHeight, Bitmap.Config.ARGB_8888)
         val clip = Rect()
         val tileCrop = Rect()
@@ -46,7 +48,12 @@ internal object ProPaintedMaskRaster {
                 for (left in bounds.left until bounds.right step tileWidth) {
                     val width = minOf(tileWidth, bounds.right - left)
                     val region = projection.region(left, top, width, height)
-                    sampler.write(region, values, checkActive)
+                    if (subject == null) {
+                        sampler.write(region, values, checkActive)
+                    } else {
+                        subject.write(region, values, checkActive, requireNotNull(subjectScratch))
+                        sampler.apply(region, values, checkActive)
+                    }
                     var neutral = true
                     for (i in 0 until region.size) {
                         val alpha = values[i]

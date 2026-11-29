@@ -1,0 +1,702 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.MediaStore
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkRef
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.CRC32
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularCatalogRouteTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun catalogPreservesDirtyWorkAndReopensItsCopyAndOriginalThroughTheEditor() {
+        routePhase("dirty-copy:fixture-start")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            routePhase("dirty-copy:source-preparation")
+            val bytes = png(8, 32)
+            val source = fixture.createMedia(bytes)
+            val precision = fixture.createMedia(png(16, 32))
+            val pickers = PickerResults()
+            lateinit var edited: NativeRegularState
+            lateinit var copy: RegularCatalog.Item
+            lateinit var openedCopy: NativeRegularState
+
+            routePhase("dirty-copy:primary-launch")
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                routePhase("dirty-copy:primary-mount")
+                mount(host, fixture, pickers)
+                routePhase("dirty-copy:primary-open-command")
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, source)
+                routePhase("dirty-copy:await-initial-native")
+                val blank = awaitNative(fixture) { it.uri == source }
+                assertEquals(EditDocument(), blank.document)
+                routePhase("dirty-copy:apply-look")
+                tap("Golden")
+                routePhase("dirty-copy:await-dirty-native")
+                edited = awaitNative(fixture) { it.ownerId == blank.ownerId && it.document != blank.document }
+
+                routePhase("dirty-copy:catalog-open-empty")
+                openCatalog()
+                awaitText("No photos in the catalog.")
+                routePhase("dirty-copy:reject-precision-import")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, precision)
+                awaitText("Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular.")
+                routePhase("dirty-copy:verify-rejected-import")
+                assertTrue(fixture.catalog().query().isEmpty())
+                assertEquals(edited, fixture.native())
+
+                routePhase("dirty-copy:add-current")
+                panelAction(Tags.ADD_CURRENT)
+                awaitText("Photo added to the catalog.")
+                routePhase("dirty-copy:read-current-provenance")
+                val sourceItem = fixture.catalog().query().single()
+                val asset = requireNotNull(fixture.catalog().sourceAsset(sourceItem.sourceAssetId))
+                assertEquals(RegularCatalog.ItemOrigin.Original, sourceItem.origin)
+                assertEquals(edited.document, sourceItem.head.document())
+                assertEquals(source.toString(), asset.uri)
+                assertEquals(bytes.size.toLong(), asset.byteLength)
+                assertEquals(sha256(bytes), asset.sha256)
+                assertEquals(edited, fixture.native())
+
+                routePhase("dirty-copy:create-virtual-copy")
+                panelAction(Tags.COPY)
+                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Catalog edit copy")
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("Virtual copy created.")
+                routePhase("dirty-copy:read-copy-provenance")
+                copy = fixture.catalog().query().single { it.id != sourceItem.id }
+                assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(sourceItem.id), copy.origin)
+                assertEquals(sourceItem.sourceAssetId, copy.sourceAssetId)
+                assertNotEquals(sourceItem.head.id, copy.head.id)
+                assertEquals(edited.document, copy.head.document())
+                assertEquals(edited, fixture.native())
+
+                routePhase("dirty-copy:open-and-cancel")
+                select(copy.id)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                tap("Cancel")
+                compose.onNodeWithTag(Tags.PANEL).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(copy.id)).assertIsSelected()
+                assertEquals(edited, fixture.native())
+
+                routePhase("dirty-copy:open-and-discard")
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                routePhase("dirty-copy:await-copy-native")
+                openedCopy = awaitNative(fixture) { it.ownerId != edited.ownerId && it.document == edited.document }
+                routePhase("dirty-copy:verify-copy-editor")
+                compose.onNodeWithTag(Tags.PANEL).assertDoesNotExist()
+                assertEquals("regular-catalog:" + asset.id, openedCopy.sourceId)
+                assertEquals(source, openedCopy.uri)
+                assertEquals(edited.document, openedCopy.clean)
+                assertNull(openedCopy.precision)
+                assertArrayEquals(bytes, fixture.read(source))
+                routePhase("dirty-copy:primary-close")
+            }
+
+            routePhase("dirty-copy:fresh-launch")
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                routePhase("dirty-copy:fresh-mount")
+                mount(fresh, fixture, PickerResults())
+                routePhase("dirty-copy:await-fresh-editor")
+                awaitText("Options")
+                compose.onNodeWithTag("photo-tools").assertIsDisplayed()
+                routePhase("dirty-copy:read-fresh-native")
+                assertEquals(openedCopy, fixture.native())
+                routePhase("dirty-copy:open-restored-catalog")
+                openCatalog()
+                awaitText("Catalog edit copy")
+                select(copy.id)
+                if (routeTracing()) {
+                    routePhase("dirty-copy:original-target",
+                        "item=" + copy.id + " version=" + copy.version + " source=" + copy.sourceAssetId +
+                            " revision=" + copy.head.id + " priorOwner=" + openedCopy.ownerId +
+                            " priorRoot=" + fixture.nativeRef() + " expectedOwner=distinct expectedRecipe=neutral")
+                }
+                routePhase("dirty-copy:open-original")
+                panelAction(Tags.OPEN_ORIGINAL)
+                routePhase("dirty-copy:original-dispatched")
+                if (routeTracing()) {
+                    val messages = listOf(
+                        "Save this photo project, discard the unsaved changes, or cancel.",
+                        "Opening photo…",
+                        "Could not open the work",
+                        "This catalog item changed or could not be verified. Your photo is unchanged.",
+                        "The catalog source has changed.",
+                        "Open catalog photos from the standalone Regular workspace."
+                    )
+                    val visible = messages.filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+                    val catalogShown = compose.onAllNodesWithTag(Tags.PANEL).fetchSemanticsNodes().isNotEmpty()
+                    routePhase("dirty-copy:original-ui", "catalog=" + catalogShown + " messages=" + visible)
+                }
+                routePhase("dirty-copy:await-original-native")
+                val reopenedOriginal = awaitNative(fixture) {
+                    it.ownerId != openedCopy.ownerId && it.document == EditDocument()
+                }
+                if (routeTracing()) {
+                    routePhase("dirty-copy:original-native-published",
+                        "owner=" + reopenedOriginal.ownerId + " root=" + fixture.nativeRef())
+                }
+                assertEquals(openedCopy.sourceId, reopenedOriginal.sourceId)
+                assertEquals(source, reopenedOriginal.uri)
+                assertEquals(EditDocument(), reopenedOriginal.clean)
+                assertEquals(edited.document, fixture.catalog().item(copy.id)?.head?.document())
+
+                // A valid replacement with the same dimensions and encoding cannot
+                // claim the previous asset identity or replace the current work.
+                routePhase("dirty-copy:replace-provider-bytes")
+                fixture.replace(source, png(8, 67))
+                openCatalog()
+                select(copy.id)
+                panelAction(Tags.OPEN_EDITS)
+                routePhase("dirty-copy:await-rejection")
+                awaitText("The catalog source has changed.")
+                assertEquals(reopenedOriginal, fixture.native())
+                assertEquals(edited.document, fixture.catalog().item(copy.id)?.head?.document())
+                routePhase("dirty-copy:fresh-close")
+            }
+            routePhase("dirty-copy:fixture-close")
+        }
+        routePhase("dirty-copy:finished")
+    }
+
+    @Test fun catalogPickerRegistersOrdinaryMediaWithoutOpeningIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 65)
+            val source = fixture.createMedia(bytes)
+            val pickers = PickerResults()
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                awaitText("No photos in the catalog.")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, null)
+                awaitText("No photos in the catalog.")
+                assertTrue(fixture.catalog().query().isEmpty())
+                assertNull(fixture.native())
+
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, source)
+                awaitText("Photo added to the catalog.")
+                assertNull(fixture.native())
+                val item = fixture.catalog().query().single()
+                assertEquals(EditDocument(), item.head.document())
+                select(item.id)
+                assertNull(fixture.native())
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == source }
+                assertEquals(EditDocument(), opened.document)
+                assertEquals("regular-catalog:" + item.sourceAssetId, opened.sourceId)
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+        }
+    }
+
+    @Test fun lateCatalogRevisionCannotPublishThroughAHeldNativeOpen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val currentSource = fixture.createMedia(png(8, 32))
+            val catalogSource = fixture.createMedia(png(8, 65))
+            val pickers = PickerResults()
+            val armed = AtomicBoolean(false)
+            val reached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers) {
+                    if (armed.compareAndSet(true, false)) {
+                        reached.complete(Unit)
+                        release.await()
+                    }
+                }
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, currentSource)
+                val initial = awaitNative(fixture) { it.uri == currentSource }
+                tap("Golden")
+                val dirty = awaitNative(fixture) { it.ownerId == initial.ownerId && it.document != initial.document }
+                val priorRoot = requireNotNull(fixture.nativeRef())
+
+                openCatalog()
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, catalogSource)
+                awaitText("Photo added to the catalog.")
+                val target = fixture.catalog().query().single()
+                select(target.id)
+                armed.set(true)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+
+                val changedRecipe = EditDocument(grade = Grade(exposure = .75f))
+                try {
+                    compose.waitUntil(15_000) { reached.isCompleted }
+                    fixture.changeCatalog {
+                        it.edit(target.id, target.version, UUID.randomUUID(), changedRecipe)
+                    }
+                    assertEquals(dirty, fixture.native())
+                    assertEquals(priorRoot, fixture.nativeRef())
+                } finally {
+                    release.complete(Unit)
+                }
+
+                awaitText("This catalog item changed or could not be verified. Your photo is unchanged.")
+                compose.onNodeWithTag(Tags.PANEL).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(target.id)).assertIsSelected()
+                assertEquals(dirty, fixture.native())
+                assertEquals(priorRoot, fixture.nativeRef())
+                assertEquals(changedRecipe, fixture.catalog().item(target.id)?.head?.document())
+
+                // The refreshed selection remains openable with its new exact revision.
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                val opened = awaitNative(fixture) { it.ownerId != dirty.ownerId && it.uri == catalogSource }
+                assertEquals(changedRecipe, opened.document)
+                assertEquals("regular-catalog:" + target.sourceAssetId, opened.sourceId)
+            }
+        }
+    }
+
+    @Test fun catalogExportRejectsSameSizeReplacementAndColdRetryUsesFrozenBytes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val original = png(8, 32, stored = true)
+            val replacement = png(8, 67, stored = true)
+            assertEquals(original.size, replacement.size)
+            assertNotEquals(sha256(original), sha256(replacement))
+            val source = fixture.createMedia(original)
+            val sentinel = "Existing destination bytes".toByteArray(Charsets.UTF_8)
+            val destination = fixture.createMedia(sentinel)
+            val firstPicker = PickerResults()
+            lateinit var captured: PendingExport
+            lateinit var opened: NativeRegularState
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, firstPicker)
+                openCatalog()
+                panelAction(Tags.IMPORT)
+                deliver(firstPicker, ActivityResultContracts.OpenDocument::class.java, source)
+                awaitText("Photo added to the catalog.")
+                val target = fixture.catalog().query().single()
+                select(target.id)
+                panelAction(Tags.OPEN_EDITS)
+                opened = awaitNative(fixture) { it.uri == source }
+                assertEquals("regular-catalog:" + target.sourceAssetId, opened.sourceId)
+
+                tap("Options")
+                tap("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                compose.waitUntil(15_000) {
+                    firstPicker.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                }
+                captured = requireNotNull(fixture.pendingExport())
+                assertEquals(opened.ownerId, captured.nativeOwnerId)
+                assertFrozenCatalogRecipe(captured, source, original)
+
+                fixture.replace(source, replacement)
+                deliver(firstPicker, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                awaitRetry(fixture, captured.id)
+                awaitText("Export failed: The catalog source has changed.")
+                val failed = requireNotNull(fixture.pendingExport())
+                assertEquals(PendingExportPhase.RETRY, failed.phase)
+                assertEquals(captured.id, failed.id)
+                assertEquals(captured.recipe, failed.recipe)
+                assertArrayEquals(sentinel, fixture.read(destination))
+                assertEquals(opened, fixture.native())
+
+                tap("Retry export")
+                compose.waitUntil(15_000) {
+                    firstPicker.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                }
+                val firstRetry = requireNotNull(fixture.pendingExport())
+                assertNotEquals(captured.id, firstRetry.id)
+                assertEquals(captured.recipe, firstRetry.recipe)
+                deliver(firstPicker, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                awaitRetry(fixture, firstRetry.id)
+                awaitText("Export failed: The catalog source has changed.")
+                assertEquals(PendingExportPhase.RETRY, fixture.pendingExport()?.phase)
+                assertArrayEquals(sentinel, fixture.read(destination))
+                assertArrayEquals(replacement, fixture.read(source))
+            }
+
+            fixture.replace(source, original)
+            val coldPicker = PickerResults()
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, coldPicker)
+                awaitText("Retry export")
+                assertFrozenCatalogRecipe(requireNotNull(fixture.pendingExport()), source, original)
+                assertEquals(opened, fixture.native())
+                tap("Retry export")
+                compose.waitUntil(15_000) {
+                    coldPicker.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                }
+                assertEquals(captured.recipe, fixture.pendingExport()?.recipe)
+                deliver(coldPicker, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                awaitText("Saved 3 × 2 • Original unchanged")
+                assertNull(fixture.pendingExport())
+                assertArrayEquals(original, fixture.read(source))
+                val encoded = fixture.read(destination)
+                val decoded = requireNotNull(BitmapFactory.decodeByteArray(encoded, 0, encoded.size))
+                try {
+                    assertEquals(3, decoded.width)
+                    assertEquals(2, decoded.height)
+                    val actual = IntArray(6)
+                    decoded.getPixels(actual, 0, 3, 0, 0, 3, 2)
+                    assertArrayEquals(intArrayOf(0xff20558a.toInt(), 0xff2b6095.toInt(),
+                        0xff366ba0.toInt(), 0xff33689d.toInt(), 0xff3e73a8.toInt(),
+                        0xff497eb3.toInt()), actual)
+                } finally {
+                    decoded.recycle()
+                }
+            }
+        }
+    }
+
+    private fun awaitRetry(fixture: Fixture, attempt: String) {
+        compose.waitUntil(15_000) {
+            fixture.pendingExport()?.let { it.id == attempt && it.phase == PendingExportPhase.RETRY } == true
+        }
+    }
+
+    private fun assertFrozenCatalogRecipe(record: PendingExport, source: Uri, bytes: ByteArray) {
+        val request = requireNotNull(PhotoExportRequest.decode(record))
+        assertEquals(source, request.source)
+        assertEquals(EditDocument(), request.edits)
+        assertEquals(CatalogMediaIdentity(sha256(bytes), bytes.size.toLong()), request.catalogIdentity)
+        assertNull(request.precision)
+        val wrapped = requireNotNull(PendingImageRecipe.decode(record.recipe))
+        val missingIdentity = JSONObject(wrapped.payload).apply { remove("catalogSource") }
+        assertNull(PhotoExportRequest.decode(record.copy(recipe = wrapped.copy(payload = missingIdentity.toString()).encode())))
+        val legacyPayload = JSONObject().apply {
+            put("source", source.toString())
+            put("edits", EditDocumentCodec.encodeBounded(EditDocument()))
+        }.toString()
+        val legacyWire = PendingImageRecipe(request.settings, legacyPayload).encode()
+        assertEquals(legacyWire, PhotoExportRequest(source, request.settings, EditDocument()).encode())
+        assertNull(requireNotNull(PhotoExportRequest.decode(record.copy(recipe = legacyWire))).catalogIdentity)
+    }
+
+    private fun routeTracing(): Boolean =
+        InstrumentationRegistry.getArguments().getString("catalogRouteTrace") == "true"
+
+    private fun routePhase(phase: String, detail: String? = null) {
+        if (!routeTracing()) return
+        val status = Bundle().apply {
+            putString("gz_catalog_phase", phase)
+            putLong("gz_catalog_elapsed_ms", SystemClock.elapsedRealtime())
+            detail?.let { putString("gz_catalog_detail", it) }
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, status)
+    }
+
+    private fun mount(
+        host: ActivityScenario<MainActivity>,
+        fixture: Fixture,
+        pickers: PickerResults,
+        beforeNativeOpenPublication: suspend () -> Unit = {}
+    ) {
+        host.onActivity { activity ->
+            val storage = fixture.contextFor(activity)
+            activity.setContent {
+                CompositionLocalProvider(
+                    LocalContext provides storage,
+                    LocalActivityResultRegistryOwner provides pickers
+                ) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        PhotoEditorScreen(
+                            recoverStandaloneRegular = true,
+                            beforeNativeOpenPublication = beforeNativeOpenPublication
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openCatalog() {
+        tap("Options")
+        tap("Catalog…")
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag(Tags.PANEL).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun panelAction(tag: String) {
+        compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
+    private fun select(item: UUID) {
+        compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(item))
+        compose.onNodeWithTag(Tags.item(item)).assertIsDisplayed().performClick().assertIsSelected()
+    }
+
+    private fun tap(label: String) {
+        awaitText(label)
+        compose.onNodeWithText(label).assertIsDisplayed().performClick()
+    }
+
+    private fun awaitText(label: String) {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun deliver(pickers: PickerResults, contract: Class<*>, uri: Uri?) {
+        compose.waitUntil(15_000) { pickers.pendingContract == contract }
+        compose.runOnIdle { pickers.deliver(uri) }
+    }
+
+    private fun awaitNative(fixture: Fixture, condition: (NativeRegularState) -> Boolean): NativeRegularState {
+        var match: NativeRegularState? = null
+        compose.waitUntil(15_000) {
+            match = fixture.native()?.takeIf(condition)
+            match != null
+        }
+        return requireNotNull(match)
+    }
+
+    private class PickerResults : ActivityResultRegistryOwner {
+        @Volatile var pendingContract: Class<*>? = null
+            private set
+        private var code: Int? = null
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?
+            ) {
+                check(code == null)
+                when (contract) {
+                    is ActivityResultContracts.OpenDocument ->
+                        assertEquals(listOf("image/jpeg", "image/png"), (input as Array<*>).toList())
+                    is ActivityResultContracts.PickVisualMedia -> Unit
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        val intent = input as Intent
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertEquals("image/png", intent.type)
+                        assertEquals("GZEditorPro_Edit.png", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    }
+                    else -> error("Unexpected picker " + contract.javaClass.name)
+                }
+                code = requestCode
+                pendingContract = contract.javaClass
+            }
+        }
+
+        fun deliver(uri: Uri?) {
+            val launch = requireNotNull(code)
+            code = null
+            pendingContract = null
+            activityResultRegistry.dispatchResult(launch, if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
+                uri?.let { Intent().setData(it) })
+        }
+    }
+
+    private class Fixture(private val target: Context) : Closeable {
+        private val root = Files.createTempDirectory(target.cacheDir.toPath(), "regular-catalog-route-").toFile()
+        private val files = File(root, "files").apply { check(mkdir()) }
+        private val cache = File(root, "cache").apply { check(mkdir()) }
+        private val preferences = Collections.synchronizedSet(mutableSetOf<String>())
+        private val owned = ArrayList<Uri>()
+        private val resolver = target.contentResolver
+        private val storage = contextFor(target)
+        private val nativeStore = NativeWorkStore(storage)
+
+        fun contextFor(base: Context): Context = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val scoped = root.name + "-" + name
+                preferences += scoped
+                return super.getSharedPreferences(scoped, mode)
+            }
+        }
+
+        fun createMedia(bytes: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-catalog-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }))
+            owned += uri
+            replace(uri, bytes)
+            return uri
+        }
+
+        fun replace(uri: Uri, bytes: ByteArray) {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+
+        fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        fun pendingExport(): PendingExport? = PendingExportJournal(storage.filesDir).read(ExportWorkspace.PHOTO)
+
+        fun catalog(): RegularCatalog = runBlocking {
+            durableStep("reading the Regular catalog") { catalogSnapshot().catalog }
+        }
+
+        fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = runBlocking {
+            durableStep("committing the independent Regular catalog mutation") {
+                val current = catalogSnapshot()
+                val next = change(current.catalog) as RegularCatalog.Update.Accepted
+                val result = RegularCatalogStore(storage).commit(current.identity, next.catalog)
+                check(result is RegularCatalogStore.Result.Ok) { "Catalog CAS failed: " + result }
+            }
+        }
+
+        private suspend fun catalogSnapshot(): RegularCatalogStore.Snapshot {
+            val result = RegularCatalogStore(storage).load()
+            return (result as? RegularCatalogStore.Result.Ok)?.value ?: error("Catalog read failed: " + result)
+        }
+
+        fun nativeRef(): NativeWorkRef? = runBlocking { nativeCatalog().active?.ref }
+
+        private suspend fun nativeCatalog() = durableStep("recovering the native work catalog") {
+            val current = nativeStore.recover()
+            (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
+        }
+
+        fun native(): NativeRegularState? = runBlocking {
+            val ref = nativeCatalog().active?.ref ?: return@runBlocking null
+            val manifest = durableStep("reading the active native work manifest " + ref) { nativeStore.load(ref) }
+            when (val loaded = manifest) {
+                is NativeWorkResult.Ok -> loaded.value.state.regular
+                is NativeWorkResult.Failed -> {
+                    check(loaded.reason == NativeWorkFailure.STALE)
+                    null
+                }
+            }
+        }
+
+        private suspend fun <T> durableStep(label: String, block: suspend () -> T): T = try {
+            withTimeout(15_000L) { block() }
+        } catch (timeout: TimeoutCancellationException) {
+            throw AssertionError("Timed out while " + label, timeout)
+        }
+
+        override fun close() {
+            owned.forEach { resolver.delete(it, null, null) }
+            synchronized(preferences) { preferences.forEach { target.deleteSharedPreferences(it) } }
+            root.deleteRecursively()
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun png(depth: Int, seed: Int, stored: Boolean = false): ByteArray {
+        val compressed = ByteArrayOutputStream()
+        val deflater = Deflater(if (stored) Deflater.NO_COMPRESSION else Deflater.DEFAULT_COMPRESSION)
+        try {
+            DataOutputStream(DeflaterOutputStream(compressed, deflater)).use { pixels ->
+                repeat(2) { y ->
+                    pixels.writeByte(0)
+                    repeat(3) { x ->
+                        repeat(3) { channel ->
+                            val value = seed + x * 11 + y * 19 + channel * 53
+                            if (depth == 8) pixels.writeByte(value) else pixels.writeShort(value * 257)
+                        }
+                    }
+                }
+            }
+        } finally {
+            deflater.end()
+        }
+        val result = ByteArrayOutputStream()
+        DataOutputStream(result).use { writer ->
+            writer.write(byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10))
+            val header = ByteArrayOutputStream()
+            DataOutputStream(header).use {
+                it.writeInt(3)
+                it.writeInt(2)
+                it.write(byteArrayOf(depth.toByte(), 2, 0, 0, 0))
+            }
+            chunk(writer, "IHDR", header.toByteArray())
+            chunk(writer, "IDAT", compressed.toByteArray())
+            chunk(writer, "IEND", byteArrayOf())
+        }
+        return result.toByteArray()
+    }
+
+    private fun chunk(writer: DataOutputStream, tag: String, data: ByteArray) {
+        val bytes = tag.toByteArray(Charsets.US_ASCII)
+        writer.writeInt(data.size)
+        writer.write(bytes)
+        writer.write(data)
+        writer.writeInt(CRC32().apply { update(bytes); update(data) }.value.toInt())
+    }
+}
