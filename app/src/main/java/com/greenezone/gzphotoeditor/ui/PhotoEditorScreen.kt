@@ -1470,6 +1470,7 @@ fun PhotoEditorScreen(
     fun mutateRegularCatalog(
         success: String,
         selectAfter: UUID? = null,
+        checkOwner: () -> Unit = {},
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
@@ -1478,6 +1479,7 @@ fun PhotoEditorScreen(
         catalogStatus = null
         scope.launch {
             try {
+                checkOwner()
                 when (val update = change(expected.catalog)) {
                     is RegularCatalog.Update.Rejected -> catalogStatus = when (update.reason) {
                         RegularCatalog.Rejection.STALE, RegularCatalog.Rejection.MISSING ->
@@ -1496,7 +1498,7 @@ fun PhotoEditorScreen(
                             }
                             return@launch
                         }
-                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog)) {
+                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, checkOwner)) {
                             is RegularCatalogStore.Result.Ok -> {
                                 catalogSnapshot = committed.value
                                 if (selectAfter != null) {
@@ -1580,6 +1582,47 @@ fun PhotoEditorScreen(
                 throw IOException("The current photo changed before it could be cataloged.")
             }
             catalog.importOriginal(asset, itemId, UUID.randomUUID(), name, edits)
+        }
+    }
+
+    fun offerCurrentCatalogEditsCopy(target: RegularCatalogItemTarget): ((String) -> Unit)? {
+        val catalog = catalogSnapshot?.catalog ?: return null
+        val asset = catalog.sourceAsset(target.sourceAssetId) ?: return null
+        val identity = catalogIdentity ?: return null
+        val uri = sourceUri ?: return null
+        val photo = original ?: return null
+        val owner = photoOwnerId
+        val revision = contentRevision
+        val edits = document
+        val sourceId = CATALOG_SOURCE_PREFIX + asset.id
+        if (!target.matches(catalog.item(target.itemId)) || asset.mediaIdentity() != identity ||
+            asset.uri != uri.toString() || precisionSource != null ||
+            standaloneRegularRoot(owner)?.state?.regular?.sourceId != sourceId) return null
+
+        val checkOwner = {
+            check(showCatalog && photoOwnerId == owner && contentRevision == revision && document == edits &&
+                sourceUri == uri && original === photo && catalogIdentity == identity && precisionSource == null &&
+                standaloneRegularRoot(owner)?.state?.regular?.sourceId == sourceId) {
+                "The current photo changed before its edits could be copied."
+            }
+        }
+        return { name ->
+            val copyId = UUID.randomUUID()
+            mutateRegularCatalog("Virtual copy created from your current edits.", selectAfter = copyId,
+                checkOwner = checkOwner) { current ->
+                if (!target.matches(current.item(target.itemId)) || current.sourceAsset(asset.id) != asset) {
+                    RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                } else {
+                    val verified = readCatalogMedia(context, uri, identity)
+                    try {
+                        checkOwner()
+                        check(verified.bitmap.sameAs(photo)) { "The catalog source has changed." }
+                        current.virtualCopy(target.itemId, target.itemVersion, copyId, UUID.randomUUID(), name, edits)
+                    } finally {
+                        verified.bitmap.recycle()
+                    }
+                }
+            }
         }
     }
 
@@ -2901,6 +2944,7 @@ fun PhotoEditorScreen(
                             } else current.updateItem(target.itemId, target.itemVersion, metadata)
                         }
                     },
+                    offerCurrentEditsCopy = ::offerCurrentCatalogEditsCopy,
                     onFilterChange = { filters ->
                         catalogFilters = filters
                         if (snapshot.catalog.query(filters.query(catalogSelectedCollection))

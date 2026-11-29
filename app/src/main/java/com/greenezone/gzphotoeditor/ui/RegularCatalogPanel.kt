@@ -55,7 +55,8 @@ internal data class RegularCatalogPanelActions(
     val onAddCurrentPhoto: (() -> Unit)? = null,
     val onBatchExport: (() -> Unit)? = null,
     val onEditMetadata: ((RegularCatalogItemTarget, RegularCatalog.Metadata) -> Unit)? = null,
-    val onFilterChange: ((RegularCatalogFilters) -> Unit)? = null
+    val onFilterChange: ((RegularCatalogFilters) -> Unit)? = null,
+    val offerCurrentEditsCopy: (RegularCatalogItemTarget) -> ((String) -> Unit)? = { null }
 )
 
 internal object RegularCatalogPanelTags {
@@ -68,6 +69,7 @@ internal object RegularCatalogPanelTags {
     const val OPEN_EDITS = "regular-catalog-open-edits"
     const val OPEN_ORIGINAL = "regular-catalog-open-original"
     const val COPY = "regular-catalog-copy"
+    const val COPY_CURRENT_EDITS = "regular-catalog-copy-current-edits"
     const val RENAME = "regular-catalog-rename"
     const val REMOVE_MEMBERSHIP = "regular-catalog-remove-membership"
     const val NAME = "regular-catalog-name"
@@ -196,9 +198,11 @@ internal fun RegularCatalogPanel(
     }
 }
 
-private enum class NameAction { RENAME, COPY }
+private enum class NameAction { RENAME, COPY, COPY_CURRENT }
 
-private data class NameDraft(val action: NameAction, val value: String)
+private data class NameDraft(
+    val action: NameAction, val value: String, val currentCopy: ((String) -> Unit)? = null
+)
 
 @Composable
 private fun CatalogItem(
@@ -227,6 +231,8 @@ private fun CatalogItem(
         CatalogSelectable(item.metadata.name, selected, !busy, RegularCatalogPanelTags.item(item.id),
             { actions.onSelectItem(item.id) }, subtitle)
         if (selected) {
+            val copyName = item.metadata.name.take(RegularCatalog.MAX_NAME_CHARS - 5)
+                .dropLastWhile { Character.isHighSurrogate(it) }.trimEnd() + " copy"
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CatalogAction("Open edits", RegularCatalogPanelTags.OPEN_EDITS, !busy,
                     { actions.onOpenItem(target) }, Modifier.weight(1f))
@@ -241,10 +247,14 @@ private fun CatalogItem(
                     }, Modifier.weight(1f))
                 CatalogAction("Create virtual copy", RegularCatalogPanelTags.COPY, !busy, {
                     editMetadata = false
-                    val stem = item.metadata.name.take(RegularCatalog.MAX_NAME_CHARS - 5)
-                        .dropLastWhile { Character.isHighSurrogate(it) }.trimEnd()
-                    draft = NameDraft(NameAction.COPY, stem + " copy")
+                    draft = NameDraft(NameAction.COPY, copyName)
                 }, Modifier.weight(1f))
+            }
+            actions.offerCurrentEditsCopy(target)?.let { offer ->
+                CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {
+                    editMetadata = false
+                    draft = NameDraft(NameAction.COPY_CURRENT, copyName, offer)
+                })
             }
             if (collection != null && item.id in collection.itemIds) {
                 CatalogAction("Remove from collection", RegularCatalogPanelTags.REMOVE_MEMBERSHIP, !busy, {
@@ -282,6 +292,7 @@ private fun CatalogItem(
                             when (current.action) {
                                 NameAction.RENAME -> actions.onRename(target, value)
                                 NameAction.COPY -> actions.onVirtualCopy(target, value)
+                                NameAction.COPY_CURRENT -> requireNotNull(current.currentCopy)(value)
                             }
                         }, Modifier.weight(1f))
                 }

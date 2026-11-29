@@ -424,6 +424,89 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun currentCatalogEditsCreateAnIndependentColdOpenableCopyAndRejectSourceSubstitution() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 32)
+            val otherBytes = png(8, 67)
+            val source = fixture.createMedia(bytes)
+            val other = fixture.createMedia(otherBytes)
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
+                sha256(bytes), bytes.size.toLong())
+            val otherAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), other.toString(),
+                sha256(otherBytes), otherBytes.size.toLong())
+            val parentId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            fixture.changeCatalog { initial ->
+                val first = initial.importOriginal(asset, parentId, UUID.randomUUID(), "Original photo")
+                    as RegularCatalog.Update.Accepted
+                first.catalog.importOriginal(otherAsset, otherId, UUID.randomUUID(), "Other photo")
+            }
+            val parent = requireNotNull(fixture.catalog().item(parentId))
+            val unrelated = requireNotNull(fixture.catalog().item(otherId))
+            lateinit var edited: NativeRegularState
+            lateinit var newCopy: RegularCatalog.Item
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(parentId)
+                compose.onNodeWithTag(Tags.COPY_CURRENT_EDITS).assertDoesNotExist()
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == source && it.sourceId == "regular-catalog:" + asset.id }
+                assertEquals(parent.head.document(), opened.document)
+                tap("Golden")
+                edited = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                select(otherId)
+                compose.onNodeWithTag(Tags.COPY_CURRENT_EDITS).assertDoesNotExist()
+                select(parentId)
+                panelAction(Tags.COPY_CURRENT_EDITS)
+                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Rejected substitution")
+                fixture.replace(source, otherBytes)
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("The catalog source has changed.")
+                assertEquals(listOf(parent, unrelated), fixture.catalog().query())
+                assertEquals(edited, fixture.native())
+
+                fixture.replace(source, bytes)
+                select(parentId)
+                panelAction(Tags.COPY_CURRENT_EDITS)
+                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Current edit copy")
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("Virtual copy created from your current edits.")
+                val stored = fixture.catalog()
+                newCopy = stored.query().single { it.id != parentId && it.id != otherId }
+                assertEquals("Current edit copy", newCopy.metadata.name)
+                assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(parentId), newCopy.origin)
+                assertEquals(parent.sourceAssetId, newCopy.sourceAssetId)
+                assertNotEquals(parent.head.id, newCopy.head.id)
+                assertEquals(edited.document, newCopy.head.document())
+                assertEquals(parent, stored.item(parentId))
+                assertEquals(unrelated, stored.item(otherId))
+                assertEquals(2, stored.sourceCount)
+                assertEquals(edited, fixture.native())
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                val recovered = awaitNative(fixture) { it.ownerId == edited.ownerId && it.document == edited.document }
+                openCatalog()
+                select(newCopy.id)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                val reopened = awaitNative(fixture) { it.ownerId != recovered.ownerId && it.uri == source }
+                assertEquals(edited.document, reopened.document)
+                assertEquals(edited.document, reopened.clean)
+                assertEquals(recovered.sourceId, reopened.sourceId)
+                assertEquals(parent, fixture.catalog().item(parentId))
+                assertEquals(newCopy, fixture.catalog().item(newCopy.id))
+            }
+            assertArrayEquals(bytes, fixture.read(source))
+            assertArrayEquals(otherBytes, fixture.read(other))
+        }
+    }
+
     @Test fun catalogRatingsFlagsAndTagsPersistAndFilterWithoutTouchingThePhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

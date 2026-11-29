@@ -85,6 +85,29 @@ class RegularCatalogTest {
         assertNull(renamed.item(id(8)))
     }
 
+    @Test fun virtualCopyCanStartWithCurrentEditsWithoutChangingItsSourceOrParent() {
+        val source = RegularCatalog.empty().withOriginal(asset(1), id(2), id(3))
+        val lineage = accepted(source.edit(id(2), 1, id(4), exposure(.25f)))
+        val parent = requireNotNull(lineage.item(id(2)))
+        val current = exposure(-.45f)
+        val copied = accepted(lineage.virtualCopy(id(2), parent.version, id(5), id(6), "Current edit", current))
+        val branch = requireNotNull(copied.item(id(5)))
+        assertEquals(parent, copied.item(id(2)))
+        assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(parent.id), branch.origin)
+        assertEquals(parent.sourceAssetId, branch.sourceAssetId)
+        assertEquals(id(6), branch.head.id)
+        assertEquals(current, branch.head.document())
+        assertTrue(branch.undo.isEmpty())
+        assertTrue(branch.redo.isEmpty())
+        assertEquals(1, copied.sourceCount)
+        rejected(RegularCatalog.Rejection.STALE,
+            lineage.virtualCopy(id(2), 1, id(7), id(8), "Outdated", current))
+        rejected(RegularCatalog.Rejection.INVALID_RECIPE,
+            lineage.virtualCopy(id(2), parent.version, id(7), id(8), "Invalid", exposure(99f)))
+        assertNull(lineage.item(id(7)))
+        assertEquals(parent, lineage.item(parent.id))
+    }
+
     @Test fun snapshotsOwnTheirRecipesTagsAndMemberships() {
         val text = TextOverlay(content = "Retained text")
         val overlays = mutableListOf(text)
