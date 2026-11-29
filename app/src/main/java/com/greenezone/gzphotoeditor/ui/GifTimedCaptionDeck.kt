@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +52,7 @@ private data class GifCaptionDraft(
     val keys: List<GifCaptionKeyDraft> = emptyList()
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GifTimedCaptionDeck(
     track: GifTimedCaptions?,
@@ -84,7 +87,8 @@ internal fun GifTimedCaptionDeck(
             }) { Text("Edit") }
         }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
-            GifOptions {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((index, appearance) in appearances.withIndex()) {
                     TextButton(enabled = enabled && canInspectKey(item, appearance),
                         onClick = { onInspect(item, appearance) },
@@ -153,7 +157,7 @@ internal fun GifTimedCaptionDeck(
                     GifCaptionPlacementPicker(appearance.placement, enabled, "gif-key-$index") { placement ->
                         update { it.copy(placement = placement) }
                     }
-                    GifOptions {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         GifCaptionTone.entries.forEach { tone ->
                             FilterChip(selected = appearance.tone == tone, enabled = enabled,
                                 onClick = { update { it.copy(tone = tone) } },
@@ -200,6 +204,7 @@ internal fun GifTimedCaptionDeck(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GifCaptionPlacementPicker(
     choice: GifCaptionPlacement,
@@ -207,7 +212,7 @@ private fun GifCaptionPlacementPicker(
     labelPrefix: String? = null,
     onSelect: (GifCaptionPlacement) -> Unit
 ) {
-    GifOptions {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         GifCaptionPlacement.entries.forEach { placement ->
             val label = when (placement) {
                 GifCaptionPlacement.TOP -> "Top"

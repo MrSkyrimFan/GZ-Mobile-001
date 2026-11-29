@@ -700,7 +700,7 @@ class AndroidGifDepartureContractTest {
         rule.onNode(hasText("Top") and hasAnyAncestor(hasTestTag("gif-key-0-TOP")))
             .performScrollTo().performClick()
         val goldChoice = rule.onNodeWithTag("gif-key-tone-0-GOLD")
-        goldChoice.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        goldChoice.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
         goldChoice.assertIsSelected()
         rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
         rule.waitUntil(15_000) { current.timedCaptions != null }
