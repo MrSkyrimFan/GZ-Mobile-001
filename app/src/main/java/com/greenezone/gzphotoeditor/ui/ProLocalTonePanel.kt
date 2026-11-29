@@ -60,6 +60,7 @@ internal fun ProLocalTonePanel(
             draft != null -> "Tonal preview ready."
             brush.kind == ProLocalToneKind.SHARPEN -> "Tap or drag to bring out existing detail in the marked area."
             brush.kind == ProLocalToneKind.BLUR -> "Tap or drag to soften detail in the marked area."
+            brush.kind == ProLocalToneKind.GRAIN -> "Tap or drag to add fine grain to the marked area."
             else -> "Tap or drag to lighten or darken midtones on the photo."
         }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-local-tone-status"))
         if (draft == null) {
