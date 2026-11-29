@@ -1,10 +1,12 @@
 package com.greenezone.gzphotoeditor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -137,8 +139,7 @@ class AndroidRegularShapeActionsRouteTest {
                 openShapeActions()
                 compose.onNodeWithTag("regular-shape-action-forward").assertIsDisplayed().assertIsNotEnabled()
                 compose.onNodeWithTag("regular-shape-action-backward").assertIsDisplayed().assertIsEnabled()
-                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                compose.onNodeWithTag("regular-shape-action-backward").assertDoesNotExist()
+                dismissFocusedShapeMenuWithBack()
                 editor.sendOrdinaryPng(redOutput) { assertArrayEquals(sentinel, workspace.read(redOutput)) }
                 editor.waitText("Saved 96 × 72", substring = true)
                 assertPixels(workspace.read(redOutput), Red)
@@ -372,6 +373,41 @@ class AndroidRegularShapeActionsRouteTest {
     private fun openShapeActions() {
         compose.onNodeWithTag("regular-shape-actions").assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
+    }
+
+    private fun dismissFocusedShapeMenuWithBack() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val service = automation.serviceInfo
+        val priorFlags = service.flags
+        val interactiveWindows = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        val enabledForTest = priorFlags and interactiveWindows == 0
+        if (enabledForTest) {
+            service.flags = priorFlags or interactiveWindows
+            automation.serviceInfo = service
+        }
+        try {
+            var popupWindow: Int? = null
+            compose.waitUntil(timeoutMillis = 8_000) {
+                popupWindow = automation.windows.firstOrNull { window ->
+                    window.isFocused && window.root?.findAccessibilityNodeInfosByText("Send backward")
+                        ?.any { it.isVisibleToUser && it.packageName?.toString() == instrumentation.targetContext.packageName } == true
+                }?.id
+                popupWindow != null
+            }
+            Log.i("GzExactShapeBack", "Focused Shape actions window=$popupWindow. Sending hardware Back.")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(timeoutMillis = 8_000) {
+                compose.onAllNodesWithTag("regular-shape-action-backward").fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithTag("regular-shape-action-backward").assertDoesNotExist()
+            Log.i("GzExactShapeBack", "Shape actions closed after hardware Back in window=$popupWindow.")
+        } finally {
+            if (enabledForTest) {
+                service.flags = priorFlags
+                automation.serviceInfo = service
+            }
+        }
     }
 
     private fun shapeAction(tag: String) = compose.onNodeWithTag("regular-shape-action-" + tag)
