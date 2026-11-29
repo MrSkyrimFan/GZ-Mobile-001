@@ -465,9 +465,12 @@ internal object RegularPortablePhotoFile {
                 refs.map { it.uri } != originals.indices.map(::portableInput)) throw NativeWorkUnavailable()
             val target = File(root, UUID.randomUUID().toString())
             val nativeAuthority = app.packageName + ".nativework"
-            val locations = originals.map { original ->
+            val locations = originals.mapIndexed { index, original ->
                 val name = original.sha + ".hdr-input"
-                writeIncoming(input, File(staging, name), original, checkActive)
+                val file = File(staging, name)
+                writeIncoming(input, file, original, checkActive)
+                val source = file.inputStream().use { RegularHdrDevelop.openBracket(it, original.bytes, checkActive) }
+                if (source.identity != refs[index].identity) throw NativeWorkUnavailable()
                 FileProvider.getUriForFile(app, nativeAuthority, File(target, name)).toString()
             }
             checkActive()

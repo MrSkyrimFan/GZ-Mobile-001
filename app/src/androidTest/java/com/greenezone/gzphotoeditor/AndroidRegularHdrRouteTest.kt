@@ -166,12 +166,28 @@ class AndroidRegularHdrRouteTest {
                         editor.exposureValue("-1.00")
                         editor.saveProject("Portable native HDR")
                     }
+                    val destination = receiving.png("portable-hdr-sdr-output", byteArrayOf(9, 13, 30))
                     receiving.withEditor(compose) { editor ->
                         editor.openProject("Portable native HDR")
-                        val named = editor.awaitRegular { it.savedRef?.name == "Portable native HDR" &&
-                            it.document == captured.document }
+                        val named = editor.awaitRegular { it.ownerId != mounted.ownerId &&
+                            it.savedRef?.name == "Portable native HDR" && it.document == captured.document }
                         assertEquals(mounted.uri, named.uri)
                         assertEquals(mounted.precision, named.precision)
+                        assertPackagedHdr(receiving, named, exact, originals)
+                        val before = receiving.read(named.uri)
+                        openToneDialog(editor)
+                        selectWhiteProof(editor, 2, intArrayOf(181, 168, 154))
+                        editor.expectHdrSdrPngDestination()
+                        compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed().assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        editor.deliverPngExport(destination) {
+                            assertArrayEquals(byteArrayOf(9, 13, 30), receiving.read(destination))
+                        }
+                        editor.waitText("Saved 61 × 62 · Tone-mapped SDR · 16-bit PNG", substring = true)
+                        val srgb16 = readOpaqueSrgbPixel(receiving.read(destination), 31, 26)
+                        val expected = intArrayOf(46_412, 43_137, 39_505)
+                        for (channel in 0..2) assertEquals(expected[channel].toDouble(), srgb16[channel].toDouble(), 4.0)
+                        assertArrayEquals(before, receiving.read(named.uri))
                         assertPackagedHdr(receiving, named, exact, originals)
                         assertArrayEquals(archiveBytes, sending.read(archive))
                     }
