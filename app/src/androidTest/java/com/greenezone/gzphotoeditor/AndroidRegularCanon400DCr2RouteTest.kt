@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
+import com.greenezone.gzphotoeditor.editor.CanonCr2Malformed
 import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
 import com.greenezone.gzphotoeditor.editor.CanonCr2Unsupported
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -44,6 +45,7 @@ class AndroidRegularCanon400DCr2RouteTest {
         assertEquals(10_968_989, original.size)
         assertEquals(11, anchors.size)
         assertExactSensor(original)
+        assertOversizedMakerNoteRefused(original)
         assertTrue(anchors.any { !it.srgb.contentEquals(it.p3) })
         val identity = RegularPrecisionSource.Identity(originalSha, original.size.toLong(), WIDTH, HEIGHT)
         val sentinel = byteArrayOf(71, 9, 51, 3)
@@ -149,6 +151,21 @@ class AndroidRegularCanon400DCr2RouteTest {
             digest.digest().toHexString())
     }
 
+    private fun assertOversizedMakerNoteRefused(original: ByteArray) {
+        val header = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val originalCount = header.getInt(MAKER_NOTE_COUNT)
+        assertEquals(76_646, originalCount)
+        try {
+            header.putInt(MAKER_NOTE_COUNT, CanonCr2Layout.EOS_400D.makerNoteLimit.toInt() + 1)
+            val error = assertThrows(CanonCr2Malformed::class.java) {
+                original.inputStream().use { CanonCr2Sensor.open(it, CanonCr2Layout.EOS_400D) }
+            }
+            assertEquals("The Canon MakerNote exceeds its supported bound.", error.message)
+        } finally {
+            header.putInt(MAKER_NOTE_COUNT, originalCount)
+        }
+    }
+
     private fun waitForOutput(text: String) {
         compose.waitUntil(75_000) {
             compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -158,6 +175,7 @@ class AndroidRegularCanon400DCr2RouteTest {
     private companion object {
         const val WIDTH = 3888
         const val HEIGHT = 2592
+        const val MAKER_NOTE_COUNT = 444
         const val COLOR_DATA = 3704
         const val PROJECT = "Canon 400D native fixture"
     }

@@ -20,12 +20,13 @@ internal enum class CanonCr2Layout(
     val sliceWidth: Int,
     val lastSliceWidth: Int,
     val colorWordCount: Long,
-    val asShotWord: Int
+    val asShotWord: Int,
+    val makerNoteLimit: Long = 65_536L
 ) {
     EOS_350D("Canon EOS 350D DIGITAL", 16 * 1024 * 1024, 3516, 2328, 52, 19, 3456, 2304,
         12, 1, 1758, 1758, 582, 25),
     EOS_400D("Canon EOS 400D DIGITAL", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
-        12, 1, 1974, 1974, 796, 0x3f),
+        12, 1, 1974, 1974, 796, 0x3f, makerNoteLimit = 80 * 1024L),
     EOS_450D("Canon EOS 450D", 24 * 1024 * 1024, 4312, 2876, 32, 23, 4272, 2848,
         14, 2, 1440, 1432, 1227, 0x3f);
 
@@ -78,7 +79,6 @@ internal class CanonCr2Sensor private constructor(
         const val MIN_BYTES = 4096
 
         private const val MAX_ENTRIES = 512
-        private const val MAX_MAKER_BYTES = 65_536L
         private const val CR2_V2 = 0x00025243L
 
         fun open(source: InputStream, layout: CanonCr2Layout, expected: RegularPrecisionSource.Identity? = null,
@@ -124,7 +124,7 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("The CR2 orientation is outside the registered sensor scope.")
             val exif = tiff.directory(tiff.scalar(root, 34665, 4), rawOffset)
             val maker = tiff.field(exif, 37500)
-            if (maker.count !in 8L..MAX_MAKER_BYTES)
+            if (maker.count !in 8L..layout.makerNoteLimit)
                 throw CanonCr2Malformed("The Canon MakerNote exceeds its supported bound.")
             val makerStart = tiff.payload(maker, 7, maker.count, rawOffset)
             val makerEnd = makerStart + maker.count.toInt()

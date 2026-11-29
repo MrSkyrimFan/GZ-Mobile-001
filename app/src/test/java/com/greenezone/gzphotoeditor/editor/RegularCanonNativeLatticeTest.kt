@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -38,6 +39,9 @@ class RegularCanonNativeLatticeTest {
     }
 
     @Test fun canon400dHasAnIndependentCropAndAcceptsOnlyItsNativeFormat() {
+        assertEquals(65_536L, CanonCr2Layout.EOS_350D.makerNoteLimit)
+        assertEquals(65_536L, CanonCr2Layout.EOS_450D.makerNoteLimit)
+        assertEquals(81_920L, CanonCr2Layout.EOS_400D.makerNoteLimit)
         val camera = RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12
         val identity = RegularPrecisionSource.Identity(camera.sampleSha256, 10_968_989, 3888, 2592)
         assertTrue(identity.matchesFormat(RegularPrecisionFormat.CANON_400D_CR2))
