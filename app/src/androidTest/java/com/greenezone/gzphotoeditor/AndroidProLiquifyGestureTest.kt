@@ -241,12 +241,20 @@ class AndroidProLiquifyGestureTest {
     }
 
     @Test fun removingOneNamedLiquifyStrokeKeepsIndependentPixelsAndSourceCustody() = withWork { work, owned ->
+        fun openVerifiedLiquify() {
+            rule.openProTool("Subject")
+            tag("pro-liquify-open")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-liquify-mode-push") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
         val original = bytes(work.photo)
         option("New Photo")
         rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
         waitForEditableCanvas()
-        rule.openProTool("Subject")
-        tag("pro-liquify-open")
+        openVerifiedLiquify()
         drawStroke(.42f, .24f, .68f, .24f)
         rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 1 }
         tag("pro-liquify-mode-pull")
@@ -279,8 +287,7 @@ class AndroidProLiquifyGestureTest {
             work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
         }
         val reopened = snapshot(work)
-        rule.openProTool("Subject")
-        tag("pro-liquify-open")
+        openVerifiedLiquify()
         tag("pro-liquify-edit-strokes")
         tag("pro-liquify-stroke-${top.id}")
         waitText("Remove stroke 1 · Push?")
