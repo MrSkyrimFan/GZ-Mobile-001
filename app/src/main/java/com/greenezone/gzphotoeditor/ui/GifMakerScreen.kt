@@ -509,6 +509,7 @@ private fun GifMakerRouteContent(
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
     var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
+    var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var timingStart by remember { mutableStateOf<GifProjectSnapshot?>(null) }
     var timingLatest by remember { mutableStateOf<GifDocument?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
@@ -517,7 +518,7 @@ private fun GifMakerRouteContent(
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     val editingAvailable = !openingProject && saveCapture == null && !departure.pending &&
-        mediaPick == null && linkedTransfer == null && deletion.target == null && !deletion.working
+        mediaPick == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
     val enabled = !exporting && editingAvailable
     val deleteUnavailable = when {
         document.frames.isEmpty() && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
@@ -796,24 +797,36 @@ private fun GifMakerRouteContent(
         linkedTransfer = LinkedGifFileTransfer(custody.token(), action)
     }
 
-    fun adoptLinkedFile(expected: WorkspaceOperationToken, next: GifDocument) {
+    fun startPackageFile(action: GifPackageAction) {
+        if (!enabled) return
+        playing = false
+        finishPhotoTiming()
+        projectsOpen = false
+        packageTransfer = GifPackageTransfer(custody.token(), action)
+    }
+
+    fun adoptProjectFile(expected: WorkspaceOperationToken, packaged: Boolean,
+        load: suspend ((GifDocument) -> Boolean) -> Unit) {
         if (!custody.matches(expected) || openingProject || exporting) return
         departure.request {
             openingProject = true
             scope.launch {
                 try {
-                    adoptLinkedGifSources(context, next) {
+                    load { next ->
                         custody.matches(expected) && departure.complete({ discardWorking() }) {
                             index = 0
                             commit(next, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
                             if (next.video == null) persistPhotoSession()
-                            notice = "Linked GIF project opened"
+                            notice = if (packaged) "GIF package opened" else "Linked GIF project opened"
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    if (custody.matches(expected)) notice = "The original media could not be verified. Your current edits are unchanged."
+                    if (custody.matches(expected)) {
+                        notice = if (packaged) "The GIF package or its originals could not be verified. Your current edits are unchanged."
+                            else "The original media could not be verified. Your current edits are unchanged."
+                    }
                 } finally {
                     openingProject = false
                     departure.cancel()
@@ -832,7 +845,7 @@ private fun GifMakerRouteContent(
     fun requestPhotoBack() {
         if (menuExpanded) { menuExpanded = false; return }
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
-        if (linkedTransfer != null) return
+        if (linkedTransfer != null || packageTransfer != null) return
         if (timingStart != null) { applySnapshot(requireNotNull(timingStart)); return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
         photoSourceJob?.let {
@@ -1075,6 +1088,9 @@ private fun GifMakerRouteContent(
                             if (document.frames.size >= GifMath.MAX_FRAMES) "Twenty photos maximum." else null, ::importPhotos),
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
                         if (enabled) null else "Finish the current operation first") { openProjects() },
+                    WorkspaceCommand(WorkspaceCommandId.OPEN_EMBEDDED_GIF, "Open GIF package…", enabled) {
+                        startPackageFile(GifPackageAction.Open)
+                    },
                     WorkspaceCommand(WorkspaceCommandId.RECOVER_GIF, "Recover GIF project…", enabled,
                         onInvoke = ::recoverRoot),
                     WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project", enabled && GifMath.valid(document),
@@ -1090,6 +1106,11 @@ private fun GifMakerRouteContent(
                         if (!GifMath.valid(document)) "Choose at least two photos before saving." else null) {
                             startLinkedFile(LinkedGifVideoAction.Save(custody.current))
                         },
+                    WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_GIF, "Save GIF project with originals…",
+                        enabled && GifMath.valid(document),
+                        if (!GifMath.valid(document)) "Choose at least two photos before saving." else null) {
+                        startPackageFile(GifPackageAction.Save(custody.current))
+                    },
                     lastSavedGif?.let { uri ->
                         WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
                             playing = false
@@ -1390,7 +1411,9 @@ private fun GifMakerRouteContent(
                 onOpen = { next ->
                     if (ownsFile()) {
                         linkedTransfer = null
-                        adoptLinkedFile(transfer.token, next)
+                        adoptProjectFile(transfer.token, packaged = false) { commit ->
+                            adoptLinkedGifSources(context, next, commit)
+                        }
                     }
                 }, onFinish = { message ->
                     if (linkedTransfer === transfer) {
@@ -1398,6 +1421,24 @@ private fun GifMakerRouteContent(
                         if (message != null) notice = message
                     }
                 })
+        }
+    }
+    packageTransfer?.let { transfer ->
+        key(transfer.token.operationId) {
+            fun ownsPackage() = packageTransfer === transfer && custody.matches(transfer.token)
+            GifPackageFileFlow(context, transfer.action, ::ownsPackage, onOpen = { uri ->
+                if (ownsPackage()) {
+                    packageTransfer = null
+                    adoptProjectFile(transfer.token, packaged = true) { commit ->
+                        adoptGifPackage(context, uri, commit)
+                    }
+                }
+            }, onFinish = { message ->
+                if (packageTransfer === transfer) {
+                    packageTransfer = null
+                    if (message != null) notice = message
+                }
+            })
         }
     }
     GifExportRecovery(gifExport)
