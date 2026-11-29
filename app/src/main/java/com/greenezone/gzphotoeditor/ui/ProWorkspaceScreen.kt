@@ -369,6 +369,12 @@ internal fun ProWorkspaceSession.saved(document: ProDocument, ref: NamedProjectR
         history = history.bindSavedProject(target), entryDocument = entryDocument ?: document)
 }
 
+/** Keep the independent tool decks in separate generated Compose methods. */
+@Composable
+private fun ProToolDeckContent(content: @Composable () -> Unit) {
+    content()
+}
+
 /** True independently editable bitmap/vector/adjustment layer workspace. */
 @Composable
 fun ProWorkspaceScreen(
@@ -4526,7 +4532,7 @@ internal fun ProWorkspaceScreenContent(
                         if (hasWork && expanded) {
                             key(section, showLayerProperties, showAdd, showSavedSelections, showRefinement) {
                                 ProActiveToolDeck(panelHeight) {
-                                    if (section == ProSection.LAYERS) {
+                                    if (section == ProSection.LAYERS) ProToolDeckContent {
                                         if (showAdd) {
                                             Text("Add a layer", color = EditorWhite,
                                                 modifier = Modifier.padding(horizontal = 12.dp))
@@ -4895,7 +4901,7 @@ internal fun ProWorkspaceScreenContent(
                                             modifier = Modifier.padding(horizontal = 12.dp))
                                     }
                                     if (active != null && canEditLayer(selected)) when (section) {
-                                    ProSection.MOVE -> {
+                                    ProSection.MOVE -> ProToolDeckContent {
                                         val owner = advancedTransformOwner?.takeIf { ownsLayerEdit(it) }
                                         val advancedDraft = layerEditDraft?.takeIf { it.owner === owner }
                                         if (owner != null) {
@@ -5008,7 +5014,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         }
                                     }
-                                    ProSection.STYLE -> {
+                                    ProSection.STYLE -> ProToolDeckContent {
                                         val vector = active.cubicPath
                                         val shape = active.edits.creative.shapes.firstOrNull()
                                             ?.takeIf { active.kind == ProLayerKind.SHAPE }
@@ -5071,7 +5077,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         }
                                     }
-                                    ProSection.PAINT -> {
+                                    ProSection.PAINT -> ProToolDeckContent {
                                         if (active.kind == ProLayerKind.DRAWING && (!active.visible || active.opacity <= 0f)) {
                                             Text("Show this paint layer and raise its opacity to paint or erase.",
                                                 color = EditorMuted, fontSize = 12.sp,
@@ -5117,7 +5123,7 @@ internal fun ProWorkspaceScreenContent(
                                             onClick = ::openLayerCreation
                                         ) { Text("Add paint layer", color = EditorMint) }
                                     }
-                                    ProSection.SELECT -> {
+                                    ProSection.SELECT -> ProToolDeckContent {
                                         val rangeOwner = colorRangeOwner
                                         if (rangeOwner != null) {
                                             val frame = shownColorRangeFrame
@@ -5444,7 +5450,7 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onFinish = { if (ownsActiveDeck()) finishSlider() }
                                     )
-                                    ProSection.SUBJECT -> {
+                                    ProSection.SUBJECT -> ProToolDeckContent {
                                         if (showLiquify) {
                                             ProLiquifyPanel(
                                                 layerName = active.name,
@@ -5558,7 +5564,7 @@ internal fun ProWorkspaceScreenContent(
                                             )
                                         }
                                     }
-                                    ProSection.RETOUCH -> {
+                                    ProSection.RETOUCH -> ProToolDeckContent {
                                         val repairKind = authoredRepairKind
                                         if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                             val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
@@ -5625,7 +5631,7 @@ internal fun ProWorkspaceScreenContent(
                                             )
                                         }
                                     }
-                                    ProSection.PIXEL -> {
+                                    ProSection.PIXEL -> ProToolDeckContent {
                                         val supportsStack = active.kind == ProLayerKind.IMAGE ||
                                             active.kind == ProLayerKind.ADJUSTMENT
                                         if (supportsStack) {
