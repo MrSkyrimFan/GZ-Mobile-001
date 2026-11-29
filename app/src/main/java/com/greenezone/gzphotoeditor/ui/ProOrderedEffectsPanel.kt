@@ -46,6 +46,7 @@ import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
+import com.greenezone.gzphotoeditor.editor.ProDisplacement
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
@@ -83,7 +84,8 @@ internal fun ProOrderedEffectsPanel(
     onMoveBefore: (ProOrderedEffectTarget, String?) -> Unit,
     onRemove: (ProOrderedEffectTarget) -> Unit,
     onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
-    onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null
+    onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null,
+    onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -133,6 +135,12 @@ internal fun ProOrderedEffectsPanel(
                     onAddInsetBevel(target)
                 }
             }
+            if (onAddDisplacement != null) {
+                EffectAction("Displace horizontally", "add-displacement", true) {
+                    choosing = false
+                    onAddDisplacement(target)
+                }
+            }
         }
         if (records.isEmpty()) return@Column
 
@@ -165,7 +173,11 @@ internal fun ProOrderedEffectsPanel(
             },
             onFinished = { onValueFinished(effect, ProOrderedEffectSetting.STRENGTH) }
         )
-        if (current.insetBevel != null) {
+        if (current.displacement != null) {
+            DisplacementDistance(current.amount, "amount", available,
+                onChange = { if (it != current.amount) onAmount(effect, it) },
+                onFinished = { onValueFinished(effect, ProOrderedEffectSetting.AMOUNT) })
+        } else if (current.insetBevel != null) {
             EffectSlider("Bevel width", bevelWidthLabel(current.amount), "amount",
                 current.amount, 0f..1f, steps = 0, enabled = available,
                 onChange = { if (it != current.amount) onAmount(effect, it) },
@@ -194,7 +206,7 @@ internal fun ProOrderedEffectsPanel(
                 available, Modifier.weight(1f)) { onEnabled(effect, !current.enabled) }
             EffectAction("Remove effect", "remove", available, Modifier.weight(1f)) { onRemove(effect) }
         }
-        if (current.insetBevel == null && onBrightnessRange != null) {
+        if (current.spatialSource == null && onBrightnessRange != null) {
             EffectBrightnessEditor(effect, current.brightnessRange, available) { onBrightnessRange(effect, it) }
         }
     }
@@ -335,29 +347,48 @@ private fun EffectSlider(
 internal fun ProInsetBevelDraftPanel(
     name: String, draft: ProEffectInstance?, ready: Boolean, working: Boolean, error: String?,
     onWidth: (Float) -> Unit, onStrength: (Int) -> Unit,
-    onApply: () -> Unit, onCancel: () -> Unit
+    onApply: () -> Unit, onCancel: () -> Unit, displacement: Boolean = false
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-inset-bevel-panel")) {
-        Text("Inset bevel · $name", color = EditorWhite, fontSize = 15.sp)
+    val tag = if (displacement) "displacement" else "bevel"
+    val label = if (displacement) "Displace horizontally" else "Inset bevel"
+    val panel = if (displacement) "pro-displacement" else "pro-inset-bevel"
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("$panel-panel")) {
+        Text("$label · $name", color = EditorWhite, fontSize = 15.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EffectAction("Cancel", "bevel-cancel", !working, Modifier.weight(1f), onCancel)
-            EffectAction("Apply bevel", "bevel-apply", ready && !working, Modifier.weight(1f), onApply)
+            EffectAction("Cancel", "$tag-cancel", !working, Modifier.weight(1f), onCancel)
+            EffectAction(if (displacement) "Apply displacement" else "Apply bevel",
+                "$tag-apply", ready && !working, Modifier.weight(1f), onApply)
         }
         Text(error ?: when {
             draft == null || working -> "Verifying the original photo…"
-            !ready -> "Rendering bevel preview…"
-            else -> "Bevel preview ready."
-        }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-inset-bevel-status"))
+            !ready -> if (displacement) "Rendering displacement preview…" else "Rendering bevel preview…"
+            else -> if (displacement) "Displacement preview ready." else "Bevel preview ready."
+        }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("$panel-status"))
         if (draft != null) {
-            Text("Light and shadow follow the photo's transparency edges.", color = EditorMuted, fontSize = 12.sp)
-            EffectSlider("Bevel width", bevelWidthLabel(draft.amount), "bevel-width",
-                draft.amount, 0f..1f, steps = 0, enabled = !working,
-                onChange = onWidth, onFinished = {})
+            if (displacement) {
+                DisplacementDistance(draft.amount, "$tag-width", !working, onWidth)
+            } else {
+                Text("Light and shadow follow the photo's transparency edges.", color = EditorMuted, fontSize = 12.sp)
+                EffectSlider("Bevel width", bevelWidthLabel(draft.amount), "$tag-width",
+                    draft.amount, 0f..1f, steps = 0, enabled = !working,
+                    onChange = onWidth, onFinished = {})
+            }
             EffectSlider("Effect strength", ((draft.strength * 100f / 255).roundToInt()).toString() + "%",
-                "bevel-strength", draft.strength.toFloat(), 0f..255f, steps = 0, enabled = !working,
+                "$tag-strength", draft.strength.toFloat(), 0f..255f, steps = 0, enabled = !working,
                 onChange = { onStrength(it.roundToInt()) }, onFinished = {})
         }
     }
+}
+
+@Composable
+private fun DisplacementDistance(
+    amount: Float, tag: String, enabled: Boolean, onChange: (Float) -> Unit, onFinished: () -> Unit = {}
+) {
+    Text("Brighter areas in the photo before effects sample farther right. The layer keeps its original alpha.",
+        color = EditorMuted, fontSize = 12.sp)
+    EffectSlider("Distance", "${ProDisplacement.sourceDistance(amount)} photo px", tag,
+        amount, 0f..1f, steps = ProDisplacement.MAX_PIXELS - 1, enabled = enabled,
+        onChange = onChange, onFinished = onFinished)
 }
 
 private fun bevelWidthLabel(amount: Float): String {

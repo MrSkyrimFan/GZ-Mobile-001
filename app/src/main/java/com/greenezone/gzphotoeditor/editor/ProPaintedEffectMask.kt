@@ -33,25 +33,29 @@ internal fun ProLayer.effectMaskSource(): ProMaskSourceRef? =
 internal fun ProLayer.insetBevelSource(): ProMaskSourceRef? =
     effectStack?.effects?.firstNotNullOfOrNull { it.insetBevel?.source }
 
+internal fun ProLayer.displacementSource(): ProMaskSourceRef? =
+    effectStack?.effects?.firstNotNullOfOrNull { it.displacement?.source }
+
 internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
     paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource() ?: liquify?.source
-        ?: insetBevelSource() ?: localTone?.source ?: originalIdentity
+        ?: insetBevelSource() ?: displacementSource() ?: localTone?.source ?: originalIdentity
 
 internal fun ProLayer.declaredPhotoSources(): List<ProMaskSourceRef> = buildList {
     addAll(listOfNotNull(paintedMask?.source, authoredClone?.source, authoredHeal?.source, liquify?.source, localTone?.source))
     for (effect in effectStack?.effects.orEmpty()) {
-        addAll(listOfNotNull(effect.paintedMask?.source, effect.insetBevel?.source))
+        addAll(listOfNotNull(effect.paintedMask?.source, effect.spatialSource))
     }
 }
 
 internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     val stack = effectStack ?: return this
-    if (stack.effects.none { it.paintedMask != null || it.insetBevel != null }) return this
+    if (stack.effects.none { it.paintedMask != null || it.spatialSource != null }) return this
     val placement = requireNotNull(nativePlacementId)
     return copy(effectStack = ProEffectStack(stack.owner, stack.effects.map { effect ->
         val mask = effect.paintedMask?.copy(placementId = placement)
         val bevel = effect.insetBevel?.copy(placementId = placement)
-        effect.copy(paintedMask = mask, insetBevel = bevel)
+        effect.copy(paintedMask = mask, insetBevel = bevel,
+            displacement = effect.displacement?.copy(placementId = placement))
     }))
 }
 

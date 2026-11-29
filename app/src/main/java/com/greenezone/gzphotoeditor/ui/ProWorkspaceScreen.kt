@@ -348,6 +348,7 @@ private data class ProGroupMaskStroke(
 
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
+private data class ProSpatialEffectOpening(val owner: ProLayerEditOwner, val displacement: Boolean)
 private data class ProInsetBevelDraft(val owner: ProLayerEditOwner, val effectId: String)
 private data class ProInsetBevelApply(
     val edit: ProInsetBevelDraft, val draft: ProLayerEditDraft, val source: ProMaskSourceRef
@@ -619,7 +620,7 @@ internal fun ProWorkspaceScreenContent(
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
-    var insetBevelOpening by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var insetBevelOpening by remember { mutableStateOf<ProSpatialEffectOpening?>(null) }
     var insetBevelDraft by remember { mutableStateOf<ProInsetBevelDraft?>(null) }
     var insetBevelApply by remember { mutableStateOf<ProInsetBevelApply?>(null) }
     var insetBevelError by remember { mutableStateOf<String?>(null) }
@@ -3946,6 +3947,7 @@ internal fun ProWorkspaceScreenContent(
                                     val liquify = previous.liquify
                                     val hasFilterMask = previous.effectMaskSource() != null
                                     val hasBevel = previous.insetBevelSource() != null
+                                    val hasDisplacement = previous.displacementSource() != null
                                     val hasLocalTone = previous.localTone != null
                                     val expected = previous.boundPhotoSource()
                                     val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
@@ -3958,6 +3960,7 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
+                                                    hasDisplacement -> "The displacement belongs to the original photo. Add a new image layer for a different photo."
                                                     previous.localTone?.hasSpatialStroke == true ->
                                                         "These local adjustments belong to the original photo. Add a new image layer for a different photo."
                                                     hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
@@ -3972,7 +3975,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
-                                        placementId = if (hasFilterMask || hasBevel || liquify != null || hasLocalTone)
+                                        placementId = if (hasFilterMask || hasBevel || hasDisplacement || liquify != null || hasLocalTone)
                                             requireNotNull(previous.nativePlacementId)
                                             else (clone ?: heal)?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
@@ -4532,38 +4535,41 @@ internal fun ProWorkspaceScreenContent(
     fun ownsInsetBevel(owner: ProLayerEditOwner): Boolean =
         section == ProSection.PIXEL && showOrderedEffects && ownsLayerEdit(owner)
 
-    val bevelOwner = insetBevelOpening ?: insetBevelDraft?.owner
+    val bevelOwner = insetBevelOpening?.owner ?: insetBevelDraft?.owner
     val visibleBevelOwner = bevelOwner?.takeIf(::ownsInsetBevel)
     LaunchedEffect(bevelOwner, visibleBevelOwner) {
         if (bevelOwner != null && visibleBevelOwner == null &&
-            (insetBevelOpening === bevelOwner || insetBevelDraft?.owner === bevelOwner)) closeInsetBevel()
+            (insetBevelOpening?.owner === bevelOwner || insetBevelDraft?.owner === bevelOwner)) closeInsetBevel()
     }
 
-    fun openInsetBevel(layer: ProLayer) {
+    fun openSpatialEffect(layer: ProLayer, displacement: Boolean) {
         if (!ownsDocumentDeck() || section != ProSection.PIXEL || !showOrderedEffects ||
             !ProInsetBevel.supports(layer) || !layer.visible || layer.opacity == 0f ||
             insetBevelOpening != null || insetBevelDraft != null ||
+            (displacement && layer.displacementSource() != null) ||
             latestDocument.layers.sumOf { it.effectStack?.effects?.size ?: 0 } >= ProMath.MAX_EFFECT_INSTANCES ||
             (layer.effectStack?.effects?.size ?: 0) >= ProEffectStack.MAX_EFFECTS) return
         cancelDeckSlider()
         val owner = layerEditOwner(layer) ?: return
-        insetBevelOpening = owner
+        insetBevelOpening = ProSpatialEffectOpening(owner, displacement)
     }
 
     LaunchedEffect(insetBevelOpening) {
-        val owner = insetBevelOpening ?: return@LaunchedEffect
+        val opening = insetBevelOpening ?: return@LaunchedEffect
+        val owner = opening.owner
         val layer = owner.layer
         try {
             val source = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                readInsetBevelSource(context, layer, layer.boundPhotoSource()) { job.ensureActive() }
+                readSpatialEffectSource(context, layer, layer.boundPhotoSource()) { job.ensureActive() }
             }
-            if (insetBevelOpening === owner && ownsInsetBevel(owner)) {
+            if (insetBevelOpening === opening && ownsInsetBevel(owner)) {
                 val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
                 val stack = identified.effectStack ?: ProEffectStack(requireNotNull(identified.effectOwner()))
-                val style = ProInsetBevel(requireNotNull(identified.nativePlacementId), source)
+                val placementId = requireNotNull(identified.nativePlacementId)
                 val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), ProPixelEffect.NONE,
-                    insetBevel = style)
+                    insetBevel = if (opening.displacement) null else ProInsetBevel(placementId, source),
+                    displacement = if (opening.displacement) ProDisplacement(placementId, source) else null)
                 val modeled = stack.append(effect) ?: return@LaunchedEffect
                 insetBevelDraft = ProInsetBevelDraft(owner, effect.id)
                 layerEditDraft = ProLayerEditDraft(owner, identified.copy(effectStack = modeled))
@@ -4572,7 +4578,7 @@ internal fun ProWorkspaceScreenContent(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (insetBevelOpening === owner) insetBevelError = "Could not verify the original photo."
+            if (insetBevelOpening === opening) insetBevelError = "Could not verify the original photo."
         }
     }
 
@@ -4594,16 +4600,18 @@ internal fun ProWorkspaceScreenContent(
             insetBevelApply != null) return
         val draft = layerEditDraft?.takeIf { it.owner === edit.owner && layerEditFrame?.draft === it } ?: return
         val effect = draft.layer.effectStack?.effects?.singleOrNull { it.id == edit.effectId } ?: return
-        insetBevelApply = ProInsetBevelApply(edit, draft, requireNotNull(effect.insetBevel).source)
+        insetBevelApply = ProInsetBevelApply(edit, draft, requireNotNull(effect.spatialSource))
     }
 
     LaunchedEffect(insetBevelApply) {
         val apply = insetBevelApply ?: return@LaunchedEffect
         val edit = apply.edit
+        val displacement = apply.draft.layer.effectStack?.effects?.singleOrNull { it.id == edit.effectId }
+            ?.displacement != null
         try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                readInsetBevelSource(context, edit.owner.layer, apply.source) { job.ensureActive() }
+                readSpatialEffectSource(context, edit.owner.layer, apply.source) { job.ensureActive() }
             }
             if (insetBevelApply === apply && insetBevelDraft === edit && ownsInsetBevel(edit.owner) &&
                 layerEditDraft === apply.draft) {
@@ -4612,13 +4620,16 @@ internal fun ProWorkspaceScreenContent(
                     frame?.let { preview = it.bitmap }
                     closeInsetBevel()
                     selectedOrderedEffect = edit.effectId
-                    notice = "Inset bevel applied."
-                } else insetBevelError = "The current layer cannot retain this bevel."
+                    notice = if (displacement) "Displacement applied." else "Inset bevel applied."
+                } else insetBevelError = if (displacement) "The current layer cannot retain this displacement."
+                    else "The current layer cannot retain this bevel."
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (insetBevelApply === apply) insetBevelError = "Could not verify the original photo. The bevel draft is still open."
+            if (insetBevelApply === apply) insetBevelError = if (displacement) {
+                "Could not verify the original photo. The displacement draft is still open."
+            } else "Could not verify the original photo. The bevel draft is still open."
         } finally {
             if (insetBevelApply === apply) insetBevelApply = null
         }
@@ -7928,12 +7939,13 @@ internal fun ProWorkspaceScreenContent(
                                     ProInsetBevelDraftPanel(active.name, effect,
                                         ready = draft != null && layerEditFrame?.draft === draft,
                                         working = insetBevelApply != null, error = insetBevelError,
+                                        displacement = insetBevelOpening?.displacement ?: (effect?.displacement != null),
                                         onWidth = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(amount = amount) } } },
                                         onStrength = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(strength = amount) } } },
                                         onApply = { edit?.let(::applyInsetBevel) },
                                         onCancel = {
                                             if (ownsDocumentDeck() && ownsInsetBevel(visibleBevelOwner) &&
-                                                (insetBevelOpening === visibleBevelOwner ||
+                                                (insetBevelOpening?.owner === visibleBevelOwner ||
                                                     insetBevelDraft?.owner === visibleBevelOwner)) closeInsetBevel()
                                         })
                                 } else {
@@ -8044,7 +8056,11 @@ internal fun ProWorkspaceScreenContent(
                                                 (active.effectStack?.effects?.size ?: 0) < ProEffectStack.MAX_EFFECTS,
                                             unavailable = if (target == null) "This layer is unavailable for effects." else null,
                                             onAddInsetBevel = if (ProInsetBevel.supports(active) && active.visible && active.opacity > 0f) {
-                                                { request -> if (ownsEffectLayer(request)) openInsetBevel(active) }
+                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active, displacement = false) }
+                                            } else null,
+                                            onAddDisplacement = if (ProInsetBevel.supports(active) && active.visible &&
+                                                active.opacity > 0f && active.displacementSource() == null) {
+                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active, displacement = true) }
                                             } else null,
                                             onAdd = { request, kind ->
                                                 if (ownsEffectLayer(request)) {
@@ -8073,7 +8089,7 @@ internal fun ProWorkspaceScreenContent(
                                             onBrightnessRange = { request, range ->
                                                 if (ownsSelectedEffect(request)) {
                                                     updateEffect(request) { effect ->
-                                                        if (effect.insetBevel != null) effect
+                                                        if (effect.spatialSource != null) effect
                                                         else effect.copy(brightnessRange = range)
                                                     }
                                                 }

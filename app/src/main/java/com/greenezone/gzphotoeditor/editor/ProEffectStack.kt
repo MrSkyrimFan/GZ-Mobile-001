@@ -28,26 +28,36 @@ data class ProEffectInstance(
     val maskId: String? = null,
     val paintedMask: ProPaintedEffectMask? = null,
     val insetBevel: ProInsetBevel? = null,
-    val brightnessRange: ProEffectBrightnessRange? = null
+    val brightnessRange: ProEffectBrightnessRange? = null,
+    val displacement: ProDisplacement? = null
 ) {
     init {
-        require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == (insetBevel != null)))
+        require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == (spatialSource != null)))
+        require(insetBevel == null || displacement == null)
         require(amount in 0f..1f && strength in 0..255)
-        require(brightnessRange == null || insetBevel == null)
+        require(brightnessRange == null || spatialSource == null)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
-        require(insetBevel == null || paintedMask == null ||
-            (paintedMask.source == insetBevel.source && paintedMask.placementId == insetBevel.placementId))
+        require(spatialSource == null || paintedMask == null ||
+            (paintedMask.source == spatialSource &&
+                paintedMask.placementId == (insetBevel?.placementId ?: displacement?.placementId)))
     }
 
-    val label: String get() = if (insetBevel != null) "Inset bevel" else kind.label
+    internal val spatialSource: ProMaskSourceRef? get() = insetBevel?.source ?: displacement?.source
+
+    val label: String get() = when {
+        displacement != null -> "Displace horizontally"
+        insetBevel != null -> "Inset bevel"
+        else -> kind.label
+    }
 }
 
 /** Applicative order is first to last. Operations preserve existing instance IDs. */
 class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance> = emptyList()) {
     init {
         require(effects.size <= MAX_EFFECTS)
-        require(owner.scope == ProEffectScope.LAYER_CONTENT || effects.none { it.insetBevel != null })
+        require(owner.scope == ProEffectScope.LAYER_CONTENT || effects.none { it.spatialSource != null })
+        require(effects.count { it.displacement != null } <= 1)
         require(owner.scope != ProEffectScope.GROUP_OUTPUT || effects.none { it.brightnessRange != null })
         val ids = effects.flatMap { listOfNotNull(it.id, it.maskId) }
         require(ids.size == ids.toSet().size)
@@ -57,7 +67,8 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
 
     fun append(effect: ProEffectInstance): ProEffectStack? {
         if (effects.size == MAX_EFFECTS || !available(effect) ||
-            (effect.insetBevel != null && owner.scope != ProEffectScope.LAYER_CONTENT) ||
+            (effect.spatialSource != null && owner.scope != ProEffectScope.LAYER_CONTENT) ||
+            (effect.displacement != null && effects.any { it.displacement != null }) ||
             (effect.brightnessRange != null && owner.scope == ProEffectScope.GROUP_OUTPUT)) return null
         return ProEffectStack(owner, effects + effect)
     }
@@ -66,6 +77,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
     fun replace(effect: ProEffectInstance): ProEffectStack? {
         val index = effects.indexOfFirst { it.id == effect.id }
         if (index < 0 || effects[index].kind != effect.kind || effects[index].insetBevel != effect.insetBevel ||
+            effects[index].displacement != effect.displacement ||
             (effect.brightnessRange != null && owner.scope == ProEffectScope.GROUP_OUTPUT) ||
             !available(effect, effect.id)) return null
         if (effects[index] == effect) return this
@@ -160,7 +172,8 @@ class ProEffectStackSampler internal constructor(private val stack: ProEffectSta
 
     internal fun fillImage(
         tile: ProEffectTile, original: IntArray, output: IntArray,
-        masks: ProEffectMaskReader?, inset: ProInsetBevelHalo?, checkActive: () -> Unit
+        masks: ProEffectMaskReader?, inset: ProInsetBevelHalo?, checkActive: () -> Unit,
+        displacementScale: Float? = null
     ): Boolean {
         val size = tile.pixelCount
         require(original.size >= size && output.size >= size)
@@ -188,7 +201,11 @@ class ProEffectStackSampler internal constructor(private val stack: ProEffectSta
                     if (coverage.all { it == 0 }) continue
                 }
 
-                if (effect.insetBevel != null) {
+                if (effect.displacement != null) {
+                    val scale = displacementScale ?: return false
+                    fillProDisplacedRgb(tile, original, working, colors,
+                        ProDisplacement.sourceDistance(effect.amount) * scale, checkActive)
+                } else if (effect.insetBevel != null) {
                     val halo = inset ?: return false
                     val radius = halo.radius(effect.amount)
                     for (row in 0 until tile.height) {

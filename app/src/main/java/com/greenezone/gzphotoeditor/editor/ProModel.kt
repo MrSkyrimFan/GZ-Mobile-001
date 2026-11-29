@@ -392,6 +392,8 @@ object ProMath {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
                 val bevel = effect.insetBevel
                 if (bevel != null && (!bevel.belongsTo(layer) || bevel.source != expected)) return false
+                val displacement = effect.displacement
+                if (displacement != null && (!displacement.belongsTo(layer) || displacement.source != expected)) return false
                 val mask = effect.paintedMask
                 if (mask == null && effect.maskId != null) return false
                 if (mask != null && (!mask.belongsTo(layer, effect) || mask.source != expected || !masks.add(mask.id))) {

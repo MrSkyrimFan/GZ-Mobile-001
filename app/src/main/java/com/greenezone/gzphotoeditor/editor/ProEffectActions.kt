@@ -106,6 +106,9 @@ internal object ProEffectActions {
         if (stack.effects.any { it.insetBevel != null }) {
             return ProActionCapture.Declined("${layer.name} has an inset bevel tied to this source. Save a point-effect stack as an action.")
         }
+        if (stack.effects.any { it.displacement != null }) {
+            return ProActionCapture.Declined("${layer.name} has displacement tied to this source. Save a point-effect stack as an action.")
+        }
         if (stack.effects.any(::hasOwnedMask)) {
             return ProActionCapture.Declined("${layer.name} has an effect mask tied to this source. This action cannot capture it.")
         }
@@ -142,6 +145,9 @@ internal object ProEffectActions {
             val append = mode == ProEffectActionMode.APPEND
             if (!append && effects.any { it.insetBevel != null }) {
                 return ProActionPreflight.Declined("${layer.name} has an inset bevel tied to this source. Its stack was kept.")
+            }
+            if (!append && effects.any { it.displacement != null }) {
+                return ProActionPreflight.Declined("${layer.name} has displacement tied to this source. Its stack was kept.")
             }
             if (!append && effects.any(::hasOwnedMask)) {
                 return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
