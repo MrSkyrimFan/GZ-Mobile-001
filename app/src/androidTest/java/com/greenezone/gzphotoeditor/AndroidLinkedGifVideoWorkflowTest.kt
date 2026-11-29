@@ -407,7 +407,7 @@ class AndroidLinkedGifVideoWorkflowTest {
             uris.drop(1).forEach { selected.addItem(ClipData.Item(it)) }
             val request = requireNotNull(code)
             code = null
-            activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, Intent().setClipData(selected))
+            activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, Intent().apply { clipData = selected })
         }
 
         fun deliver(uri: Uri) {
