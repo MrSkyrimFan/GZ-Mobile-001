@@ -339,7 +339,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -737,6 +737,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.NIKON_D1H_NEF -> "Nikon D1H NEF"
                         RegularPrecisionFormat.NIKON_D2H_NEF -> "Nikon D2H NEF"
                         RegularPrecisionFormat.CANON_350D_CR2 -> "Canon EOS 350D CR2"
+                        RegularPrecisionFormat.CANON_450D_CR2 -> "Canon EOS 450D CR2"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
@@ -750,7 +751,8 @@ fun PhotoEditorScreen(
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H, PhotoDepartureKind.PICK_CANON_350D,
+                            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
+                            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_450D,
                             PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
@@ -2602,7 +2604,8 @@ fun PhotoEditorScreen(
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H, PhotoDepartureKind.PICK_CANON_350D ->
+            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
+            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_450D ->
                 photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
@@ -2903,6 +2906,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_NEF -> RegularPrecisionFormat.NIKON_D1H_NEF
                     PhotoDepartureKind.PICK_NIKON_D2H -> RegularPrecisionFormat.NIKON_D2H_NEF
                     PhotoDepartureKind.PICK_CANON_350D -> RegularPrecisionFormat.CANON_350D_CR2
+                    PhotoDepartureKind.PICK_CANON_450D -> RegularPrecisionFormat.CANON_450D_CR2
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
@@ -2912,7 +2916,7 @@ fun PhotoEditorScreen(
             }
             if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
                 kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
-                kind == PhotoDepartureKind.PICK_CANON_350D) {
+                kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_450D) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
@@ -2920,7 +2924,7 @@ fun PhotoEditorScreen(
                             arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
                         PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
                             arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
-                        PhotoDepartureKind.PICK_CANON_350D ->
+                        PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_450D ->
                             arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
                         else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
                     }
@@ -3628,6 +3632,9 @@ fun PhotoEditorScreen(
                         })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_350D_RAW, "Open Canon EOS 350D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_350D, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_450D_RAW, "Open Canon EOS 450D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_450D, null, null)
                         })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)

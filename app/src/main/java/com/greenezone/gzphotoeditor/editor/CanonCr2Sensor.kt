@@ -1,0 +1,242 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+
+internal enum class CanonCr2Layout(
+    val model: String,
+    val sourceLimit: Int,
+    val sensorWidth: Int,
+    val sensorHeight: Int,
+    val cropLeft: Int,
+    val cropTop: Int,
+    val outputWidth: Int,
+    val outputHeight: Int,
+    val bitsPerSample: Int,
+    val fullSlices: Int,
+    val sliceWidth: Int,
+    val lastSliceWidth: Int,
+    val colorWordCount: Long,
+    val asShotWord: Int
+) {
+    EOS_350D("Canon EOS 350D DIGITAL", 16 * 1024 * 1024, 3516, 2328, 52, 19, 3456, 2304,
+        12, 1, 1758, 1758, 582, 25),
+    EOS_450D("Canon EOS 450D", 24 * 1024 * 1024, 4312, 2876, 32, 23, 4272, 2848,
+        14, 2, 1440, 1432, 1227, 0x3f);
+
+    val exactScan = DngLosslessJpeg.ScanLayout(
+        sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
+        predictor = 1, pointTransform = 0
+    )
+}
+
+/** Reads registered unit-sampled Canon CR2 geometry and exact original bytes. */
+internal class CanonCr2Sensor private constructor(
+    val sha256: String,
+    val byteLength: Long,
+    val layout: CanonCr2Layout,
+    val asShotNeutral: List<Double>,
+    val blackLevels: List<Int>,
+    val whiteLevel: Int,
+    private val samples: ShortArray
+) {
+    fun rawSample(x: Int, y: Int): Int {
+        require(x in 0 until layout.sensorWidth && y in 0 until layout.sensorHeight)
+        val slice = minOf(x / layout.sliceWidth, layout.fullSlices)
+        val width = if (slice < layout.fullSlices) layout.sliceWidth else layout.lastSliceWidth
+        val at = slice * layout.sliceWidth * layout.sensorHeight + y * width + x - slice * layout.sliceWidth
+        return samples[at].toInt() and 0xffff
+    }
+
+    fun writeCameraRow(y: Int, left: Int, count: Int, target: FloatArray, checkActive: () -> Unit) {
+        val redGain = 1.0 / asShotNeutral[0]
+        val blueGain = 1.0 / asShotNeutral[2]
+        when (layout) {
+            CanonCr2Layout.EOS_350D -> RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12.writeCameraRow(
+                y, left, count, target, redGain, blueGain, ::rawSample, checkActive
+            )
+            CanonCr2Layout.EOS_450D -> RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14.writeDemosaicedCameraRow(
+                y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
+            )
+        }
+    }
+
+    private fun calibratedSample(x: Int, y: Int): Double {
+        val black = blackLevels[(y and 1) * 2 + (x and 1)]
+        return (rawSample(x, y) - black).toDouble() / (whiteLevel - black)
+    }
+
+    companion object {
+        const val MIN_BYTES = 4096
+
+        private const val MAX_ENTRIES = 512
+        private const val MAX_MAKER_BYTES = 65_536L
+        private const val CR2_V2 = 0x00025243L
+
+        fun open(source: InputStream, layout: CanonCr2Layout, expected: RegularPrecisionSource.Identity? = null,
+                 checkActive: () -> Unit = {}): CanonCr2Sensor {
+            // Fill one bounded buffer. The verified used length is passed separately to every parser.
+            val bytes = ByteArray(layout.sourceLimit)
+            val digest = MessageDigest.getInstance("SHA-256")
+            var length = 0
+            while (length < bytes.size) {
+                checkActive()
+                var count = source.read(bytes, length, minOf(64 * 1024, bytes.size - length))
+                if (count == 0) {
+                    val value = source.read()
+                    if (value < 0) break
+                    bytes[length] = value.toByte()
+                    count = 1
+                }
+                if (count < 0) break
+                digest.update(bytes, length, count)
+                length += count
+            }
+            checkActive()
+            if (length == bytes.size && source.read() != -1)
+                throw IOException("The Canon CR2 original exceeds the supported file range.")
+            if (length < MIN_BYTES) throw CanonCr2Malformed("The Canon CR2 original is truncated.")
+            val sha = digest.digest().toHexString()
+            if (expected != null &&
+                expected != RegularPrecisionSource.Identity(sha, length.toLong(), layout.outputWidth, layout.outputHeight))
+                throw IOException("The CR2 source no longer matches the opened photo.")
+            return read(bytes, length, sha, layout, checkActive)
+        }
+
+        private fun read(bytes: ByteArray, length: Int, sha: String, layout: CanonCr2Layout,
+                         checkActive: () -> Unit): CanonCr2Sensor {
+            val tiff = CanonTiff(bytes)
+            if (tiff.u16(0) != 0x4949 || tiff.u16(2) != 42 || tiff.u32(8) != CR2_V2)
+                throw CanonCr2Unsupported("Choose a little-endian Canon CR2 v2 original.")
+            val rawOffset = tiff.offset(tiff.u32(12), 2, length)
+            val root = tiff.directory(tiff.u32(4), rawOffset)
+            if (tiff.text(root, 271, rawOffset) != "Canon" || tiff.text(root, 272, rawOffset) != layout.model)
+                throw CanonCr2Unsupported("This CR2 model does not match the selected camera.")
+            if (root.containsKey(274) && tiff.scalar(root, 274, 3) != 1L)
+                throw CanonCr2Unsupported("The CR2 orientation is outside the registered sensor scope.")
+            val exif = tiff.directory(tiff.scalar(root, 34665, 4), rawOffset)
+            val maker = tiff.field(exif, 37500)
+            if (maker.count !in 8L..MAX_MAKER_BYTES)
+                throw CanonCr2Malformed("The Canon MakerNote exceeds its supported bound.")
+            val makerStart = tiff.payload(maker, 7, maker.count, rawOffset)
+            val makerEnd = makerStart + maker.count.toInt()
+            val settings = tiff.directory(makerStart.toLong(), makerEnd)
+            val sensor = tiff.payload(tiff.field(settings, 0x00e0), 3, 17, makerEnd)
+            val expectedSensor = intArrayOf(34, layout.sensorWidth, layout.sensorHeight, 1, 1,
+                layout.cropLeft, layout.cropTop, layout.cropLeft + layout.outputWidth - 1,
+                layout.cropTop + layout.outputHeight - 1)
+            if (!IntArray(9) { tiff.u16(sensor + 2 * it) }.contentEquals(expectedSensor))
+                throw CanonCr2Unsupported("The CR2 sensor geometry is outside the registered scope.")
+            val colorData = tiff.payload(tiff.field(settings, 0x4001), 3, layout.colorWordCount, makerEnd)
+            val colorBytes = layout.colorWordCount.toInt() * 2
+            val settingsEnd = makerStart + 6 + 12 * settings.size
+            if (sensor < settingsEnd || colorData < settingsEnd ||
+                (sensor < colorData + colorBytes && colorData < sensor + 34))
+                throw CanonCr2Malformed("Canon sensor metadata overlaps its directory or another field.")
+            fun color(word: Int) = tiff.u16(colorData + word * 2)
+            val red = color(layout.asShotWord)
+            val green = color(layout.asShotWord + 1)
+            val blue = color(layout.asShotWord + 3)
+            if (green !in 1..8192 || red.toDouble() / green !in .125..8.0 || blue.toDouble() / green !in .125..8.0)
+                throw CanonCr2Unsupported("This CR2 white balance is outside the supported calibration.")
+            val (black, white) = when (layout) {
+                CanonCr2Layout.EOS_350D -> listOf(255, 255, 255, 255) to 4095
+                CanonCr2Layout.EOS_450D -> {
+                    // The EOS 450D ColorData4 layout has version 5 and four individual RGGB black levels.
+                    if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    (0x2b4..0x2b7).map(::color) to color(0x2b8)
+                }
+            }
+            if (white !in 1..((1 shl layout.bitsPerSample) - 1) || black.any { it !in 0 until white })
+                throw CanonCr2Malformed("The Canon CR2 black and white calibration is invalid.")
+
+            val raw = tiff.directory(rawOffset.toLong(), length)
+            if (tiff.scalar(raw, 259, 3) != 6L)
+                throw CanonCr2Unsupported("The CR2 requires the registered lossless JPEG RAW encoding.")
+            val sliceField = tiff.field(raw, 0xc640)
+            val count = tiff.scalar(raw, 279, 4)
+            val start = tiff.offset(tiff.scalar(raw, 273, 4), count, length)
+            val rawDirectoryEnd = rawOffset + 6 + 12 * raw.size
+            if (count < 4 || start + count != length.toLong() || rawDirectoryEnd > start)
+                throw CanonCr2Malformed("The Canon RAW slice overlaps metadata or crosses the original boundary.")
+            val slice = tiff.payload(sliceField, 3, 3, start)
+            if (slice < rawDirectoryEnd || tiff.u16(slice) != layout.fullSlices ||
+                tiff.u16(slice + 2) != layout.sliceWidth || tiff.u16(slice + 4) != layout.lastSliceWidth)
+                throw CanonCr2Unsupported("The CR2 slice layout does not match the registered sensor.")
+            checkActive()
+            val samples = DngLosslessJpeg.decodeStrip(bytes, start, count.toInt(),
+                layout.sensorWidth, layout.sensorHeight, layout.bitsPerSample, layout.exactScan, checkActive)
+            return CanonCr2Sensor(sha, length.toLong(), layout,
+                listOf(green.toDouble() / red, 1.0, green.toDouble() / blue), black, white, samples)
+        }
+
+        private data class Field(val type: Int, val count: Long, val valueOffset: Int)
+
+        private class CanonTiff(bytes: ByteArray) {
+            private val view = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
+            fun u16(at: Int): Int = view.getShort(at).toInt() and 0xffff
+            fun u32(at: Int): Long = view.getInt(at).toLong() and 0xffffffffL
+
+            fun offset(start: Long, length: Long, upper: Int): Int {
+                if (start < 16 || length < 1 || start > upper.toLong() - length)
+                    throw CanonCr2Malformed("A Canon TIFF value falls outside its metadata or source range.")
+                return start.toInt()
+            }
+
+            fun directory(address: Long, upper: Int): Map<Int, Field> {
+                val start = offset(address, 2, upper)
+                if ((start and 1) != 0) throw CanonCr2Malformed("A Canon TIFF directory is unaligned.")
+                val count = u16(start)
+                if (count !in 1..MAX_ENTRIES) throw CanonCr2Malformed("A Canon TIFF directory exceeds its entry bound.")
+                offset(address, 6L + count * 12, upper)
+                return buildMap(count) {
+                    repeat(count) { i ->
+                        val entry = start + 2 + i * 12
+                        val tag = u16(entry)
+                        if (put(tag, Field(u16(entry + 2), u32(entry + 4), entry + 8)) != null)
+                            throw CanonCr2Malformed("Duplicate Canon TIFF tag.")
+                    }
+                }
+            }
+
+            fun field(directory: Map<Int, Field>, tag: Int): Field = directory[tag]
+                ?: throw CanonCr2Malformed("A required Canon TIFF tag is missing.")
+
+            fun payload(field: Field, type: Int, length: Long, upper: Int): Int {
+                if (field.type != type || field.count != length)
+                    throw CanonCr2Malformed("A Canon TIFF tag has the wrong type or length.")
+                val size = length * if (type == 3) 2 else 1
+                return offset(if (size <= 4) field.valueOffset.toLong() else u32(field.valueOffset), size, upper)
+            }
+
+            fun scalar(directory: Map<Int, Field>, tag: Int, type: Int): Long {
+                val field = field(directory, tag)
+                if (field.type != type || field.count != 1L)
+                    throw CanonCr2Malformed("A Canon TIFF scalar has the wrong type or length.")
+                return if (type == 3) u16(field.valueOffset).toLong() else u32(field.valueOffset)
+            }
+
+            fun text(directory: Map<Int, Field>, tag: Int, upper: Int): String {
+                val field = field(directory, tag)
+                if (field.count !in 2L..64L) throw CanonCr2Malformed("The Canon TIFF camera name is invalid.")
+                val p = payload(field, 2, field.count, upper)
+                if (view.get(p + field.count.toInt() - 1).toInt() != 0)
+                    throw CanonCr2Malformed("The Canon TIFF camera name is unterminated.")
+                return buildString {
+                    for (i in 0 until field.count.toInt() - 1) {
+                        val value = view.get(p + i).toInt()
+                        if (value !in 32..126) throw CanonCr2Malformed("The Canon TIFF camera name is invalid.")
+                        append(value.toChar())
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal class CanonCr2Malformed(message: String) : IOException(message)
+internal class CanonCr2Unsupported(message: String) : IOException(message)

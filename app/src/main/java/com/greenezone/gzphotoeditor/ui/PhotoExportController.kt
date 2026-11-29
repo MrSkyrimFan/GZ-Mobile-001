@@ -88,6 +88,7 @@ private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val NIKON_D1H_NEF_SCHEMA = "nikon-d1h-nef-to-srgb-png16-v1"
 private const val NIKON_D2H_NEF_SCHEMA = "nikon-d2h-nef-to-srgb-png16-v1"
 private const val CANON_350D_CR2_SCHEMA = "canon-350d-cr2-to-srgb-png16-v1"
+private const val CANON_450D_CR2_SCHEMA = "canon-450d-cr2-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
@@ -186,6 +187,7 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF -> NIKON_D1H_NEF_SCHEMA
                 precisionFormat == RegularPrecisionFormat.NIKON_D2H_NEF -> NIKON_D2H_NEF_SCHEMA
             precisionFormat == RegularPrecisionFormat.CANON_350D_CR2 -> CANON_350D_CR2_SCHEMA
+            precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 -> CANON_450D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -324,6 +326,7 @@ internal data class PhotoExportRequest(
                 NIKON_D1H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D1H_NEF
                 NIKON_D2H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D2H_NEF
             CANON_350D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_350D_CR2
+            CANON_450D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_450D_CR2
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
