@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,34 +15,48 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreen
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ProCanvasInteractionTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private lateinit var result: ProDocument
     private val canvas get() = rule.onNodeWithContentDescription("Pro editable composition")
+    private val mounted = mutableStateOf(true)
+    private var contentStarted = false
 
     private fun open(document: ProDocument) {
         result = document
+        contentStarted = true
         rule.setContent {
-            var current by remember { mutableStateOf(document) }
-            MaterialTheme {
-                ProWorkspaceScreen(current, { result = it; current = it }, {}, {})
+            if (mounted.value) {
+                var current by remember { mutableStateOf(document) }
+                MaterialTheme {
+                    ProWorkspaceScreen(current, { result = it; current = it }, {}, {})
+                }
             }
         }
         rule.waitUntil(15_000) {
             rule.onAllNodesWithContentDescription("Pro editable composition")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @After
+    fun unmountWorkspace() {
+        if (!contentStarted) return
+        rule.runOnIdle { mounted.value = false }
+        rule.waitForIdle()
+        contentStarted = false
     }
 
     private fun tool(name: String) = rule.openProTool(name)
@@ -145,7 +160,10 @@ class ProCanvasInteractionTest {
             }
             rule.runOnIdle { assertEquals(original, result) }
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
-        } finally { resolver.delete(uri, null, null) }
+        } finally {
+            unmountWorkspace()
+            resolver.delete(uri, null, null)
+        }
     }
 
     @Test fun eraserRevealsUnderlyingPixelsBeforeReleaseAndCommitsOneEditableStroke() {
@@ -258,6 +276,7 @@ class ProCanvasInteractionTest {
             val pixels = ProRaster.render(context.contentResolver, reopened, 512, 512, false)
             try { assertEquals(Color.WHITE, pixels.getPixel(399, 358)) } finally { pixels.recycle() }
         } finally {
+            unmountWorkspace()
             ProStore.delete(context, name)
         }
     }
@@ -315,7 +334,10 @@ class ProCanvasInteractionTest {
             canvas.performTouchInput { click(center) }
             rule.onNodeWithText("Reset source").assertIsEnabled()
             rule.runOnIdle { assertEquals(1, result.layers.single().retouches.size) }
-        } finally { resolver.delete(uri, null, null) }
+        } finally {
+            unmountWorkspace()
+            resolver.delete(uri, null, null)
+        }
     }
 }
 
