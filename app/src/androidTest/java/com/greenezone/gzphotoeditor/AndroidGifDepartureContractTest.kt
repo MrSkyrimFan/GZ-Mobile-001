@@ -201,6 +201,83 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(sourceBytes, bytes(recoveredSource))
     }
 
+    @Test fun videoSegmentsKeepTheirOrderIdentityAndExactEncodedTimingThroughNamedOpen() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-segmented-video.mp4", "video/mp4") { out ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
+        }
+        val untouched = bytes(source)
+        val sentinel = byteArrayOf(8, 31, 44)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-segmented-output.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val clip = requireNotNull(VideoGifSource.document(context, source).video)
+        val input = GifDocument(size = GifSize.SMALL, video = clip)
+        val picker = DelayedPicker()
+        mount(context.filesDir, input, picker)
+        val pivot = GifVideoMath.frameCount(clip) / 2
+        val splitTime = GifVideoMath.frameTimesMs(clip)[pivot]
+        rule.onNodeWithContentDescription("Scrub GIF frames")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { go ->
+                assertTrue(go(pivot.toFloat()))
+            }
+        rule.onNodeWithText("Split at playhead").performScrollTo().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items?.size == 2 }
+        val split = requireNotNull(current.video?.segments).items
+        assertEquals(listOf(0L to splitTime, splitTime to clip.durationMs),
+            split.map { it.startMs to it.endMs })
+        assertEquals(2, split.map { it.id }.toSet().size)
+        rule.onNodeWithText("Segment 2", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Duplicate segment", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items?.size == 3 }
+        val duplicate = requireNotNull(current.video?.segments).items.last()
+        assertNotEquals(split[1].id, duplicate.id)
+        assertEquals(split[1], duplicate.copy(id = split[1].id))
+        rule.onNodeWithText("Segment 3", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Earlier", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(split[0], duplicate, split[1]) }
+        rule.onNodeWithText("Segment 1", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Later", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(duplicate, split[0], split[1]) }
+        rule.onNodeWithText("Segment 3", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Remove segment", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(duplicate, split[0]) }
+        val edited = current
+        val timeline = requireNotNull(edited.video)
+        assertEquals(splitTime, GifVideoMath.frameTimesMs(timeline).first())
+        assertEquals(0L, GifVideoMath.frameTimesMs(timeline).first { it < splitTime })
+        assertEquals(clip, timeline.copy(segments = null))
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(duplicate, split[0], split[1]) }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":12,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":12", "\"version\":11")))
+        assertNull(GifStore.decode(wire.replaceFirst(duplicate.id, split[0].id)))
+        val beforeOwner = requireNotNull(retained.identity).ownerId
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Video segments")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Video segments")?.content == edited &&
+                retained.identity?.project?.name == "Video segments"
+        }
+        option("Open project…")
+        rule.onNodeWithText("Video segments", substring = false).performClick()
+        rule.waitUntil(15_000) { current == edited && retained.identity?.ownerId != beforeOwner }
+
+        option("Export GIF…")
+        rule.waitUntil(45_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(destination))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(45_000) { bytes(destination).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
+        assertEquals(GifVideoMath.frameDelaysMs(timeline).map { it / 10 }, readGifDelays(bytes(destination)))
+        assertArrayEquals(untouched, bytes(source))
+    }
+
     @Test fun dirtyVideoBackSavesCapturedRecipeBeforeOneDeparture() = isolated { context ->
         val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-departure-video.mp4", "video/mp4") { output ->
