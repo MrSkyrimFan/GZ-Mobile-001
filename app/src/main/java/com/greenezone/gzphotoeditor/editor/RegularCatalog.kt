@@ -16,7 +16,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val name: String,
         val rating: Int = 0,
         val flag: Flag = Flag.UNFLAGGED,
-        val tags: Set<String> = emptySet()
+        val tags: Set<String> = emptySet(),
+        val favorite: Boolean = false
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -44,10 +45,12 @@ internal class RegularCatalog private constructor(private val state: State) {
     data class SmartRule(
         val minimumRating: Int = 0,
         val flag: Flag? = null,
-        val requiredTags: Set<String> = emptySet()
+        val requiredTags: Set<String> = emptySet(),
+        val favoritesOnly: Boolean = false
     ) {
         internal fun matches(metadata: Metadata): Boolean = metadata.rating >= minimumRating &&
-            (flag == null || metadata.flag == flag) && metadata.tags.containsAll(requiredTags)
+            (flag == null || metadata.flag == flag) && metadata.tags.containsAll(requiredTags) &&
+            (!favoritesOnly || metadata.favorite)
     }
 
     data class Collection internal constructor(
@@ -79,7 +82,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val collectionId: UUID? = null,
         val requiredTags: Set<String> = emptySet(),
         val minimumRating: Int = 0,
-        val flag: Flag? = null
+        val flag: Flag? = null,
+        val favoritesOnly: Boolean = false
     )
 
     enum class Rejection {
@@ -110,8 +114,9 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     /** Matches all requested tags in catalog insertion order. */
     fun query(filter: Query = Query()): List<Item> {
-        val currentFilter = normalizedRule(SmartRule(filter.minimumRating, filter.flag, filter.requiredTags))
-            ?: return emptyList()
+        val currentFilter = normalizedRule(
+            SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly)
+        ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
         return state.items.values.filter { item ->
             if (!currentFilter.matches(item.metadata)) return@filter false

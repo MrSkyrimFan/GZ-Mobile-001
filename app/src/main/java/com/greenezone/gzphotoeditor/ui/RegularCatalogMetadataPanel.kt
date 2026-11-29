@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -19,8 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import java.util.UUID
@@ -28,12 +32,14 @@ import java.util.UUID
 internal data class RegularCatalogFilters(
     val minimumRating: Int = 0,
     val flag: RegularCatalog.Flag? = null,
-    val tags: Set<String> = emptySet()
+    val tags: Set<String> = emptySet(),
+    val favoritesOnly: Boolean = false
 ) {
-    val active: Boolean get() = minimumRating != 0 || flag != null || tags.isNotEmpty()
+    val active: Boolean get() = minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly
 
     fun query(collectionId: UUID?) = RegularCatalog.Query(
-        collectionId = collectionId, requiredTags = tags, minimumRating = minimumRating, flag = flag
+        collectionId = collectionId, requiredTags = tags, minimumRating = minimumRating, flag = flag,
+        favoritesOnly = favoritesOnly
     )
 }
 
@@ -46,6 +52,7 @@ internal fun RegularCatalogMetadataForm(
 ) {
     var rating by remember(initial) { mutableStateOf(initial.rating) }
     var flag by remember(initial) { mutableStateOf(initial.flag) }
+    var favorite by remember(initial) { mutableStateOf(initial.favorite) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     val parsed = checkedCatalogTags(tags)
     AlertDialog(
@@ -62,12 +69,15 @@ internal fun RegularCatalogMetadataForm(
                     CatalogChoice("Flag", flag, RegularCatalog.Flag.entries, ::flagLabel, enabled,
                         "regular-catalog-flag", { flag = it }, Modifier.weight(1f))
                 }
+                CatalogFavoriteChoice("Favorite", favorite, enabled, "regular-catalog-favorite") { favorite = it }
                 CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-tags") { tags = it }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { parsed?.let { onSave(initial.copy(rating = rating, flag = flag, tags = it)) } },
+                onClick = {
+                    parsed?.let { onSave(initial.copy(rating = rating, flag = flag, tags = it, favorite = favorite)) }
+                },
                 enabled = enabled && parsed != null,
                 modifier = Modifier.testTag("regular-catalog-save-details")
             ) { Text("Save details") }
@@ -95,9 +105,10 @@ internal fun RegularCatalogSmartCollectionForm(
     onSave: (String, RegularCatalog.SmartRule) -> Unit
 ) {
     val rule = initial?.rule ?: RegularCatalog.SmartRule()
-    RegularCatalogRuleForm(RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags),
+    RegularCatalogRuleForm(RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags, rule.favoritesOnly),
         initial?.name.orEmpty(), onDelete, enabled, onCancel) { name, saved ->
-        onSave(checkNotNull(name), RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags))
+        onSave(checkNotNull(name),
+            RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags, saved.favoritesOnly))
     }
 }
 
@@ -112,12 +123,14 @@ private fun RegularCatalogRuleForm(
 ) {
     var minimum by remember(initial) { mutableStateOf(initial.minimumRating) }
     var flag by remember(initial) { mutableStateOf(initial.flag) }
+    var favoritesOnly by remember(initial) { mutableStateOf(initial.favoritesOnly) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var name by remember(initialName) { mutableStateOf(initialName.orEmpty()) }
     val parsed = checkedCatalogTags(tags)
     val smart = initialName != null
     val minimumTag = if (smart) "regular-catalog-smart-minimum" else "regular-catalog-minimum"
     val flagTag = if (smart) "regular-catalog-smart-flag" else "regular-catalog-filter-flag"
+    val favoritesTag = if (smart) "regular-catalog-smart-favorites" else "regular-catalog-filter-favorites"
     val tagsTag = if (smart) "regular-catalog-smart-tags" else "regular-catalog-filter-tags"
     val applyTag = if (smart) "regular-catalog-smart-save" else "regular-catalog-apply-filters"
     val validName = !smart || (name.isNotBlank() && name.none(Char::isISOControl))
@@ -146,6 +159,7 @@ private fun RegularCatalogRuleForm(
                         { it?.let(::flagLabel) ?: "Any flag" },
                         enabled, flagTag, { flag = it }, Modifier.weight(1f))
                 }
+                CatalogFavoriteChoice("Favorites only", favoritesOnly, enabled, favoritesTag) { favoritesOnly = it }
                 CatalogTagsInput(tags, enabled, parsed == null, tagsTag) { tags = it }
                 if (!smart) {
                     TextButton(onClick = { onApply(null, RegularCatalogFilters()) }, enabled = enabled,
@@ -161,7 +175,7 @@ private fun RegularCatalogRuleForm(
         confirmButton = {
             TextButton(
                 onClick = {
-                    parsed?.let { onApply(name.takeIf { smart }, RegularCatalogFilters(minimum, flag, it)) }
+                    parsed?.let { onApply(name.takeIf { smart }, RegularCatalogFilters(minimum, flag, it, favoritesOnly)) }
                 },
                 enabled = enabled && parsed != null && validName,
                 modifier = Modifier.testTag(applyTag)
@@ -169,6 +183,21 @@ private fun RegularCatalogRuleForm(
         },
         dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun CatalogFavoriteChoice(
+    label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
+            .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(label)
+    }
 }
 
 @Composable

@@ -845,6 +845,116 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun favoriteSurvivesColdCatalogReopenWithoutChangingItsCopyFlagOrWorkingPhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 46)
+            val source = fixture.createMedia(bytes)
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(), sha256(bytes), bytes.size.toLong())
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            fun accepted(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { start ->
+                val catalog = accepted(start.importOriginal(asset, originalId, UUID.randomUUID(), "Harbor"))
+                val picked = accepted(catalog.updateItem(originalId, 1,
+                    RegularCatalog.Metadata("Harbor", 4, RegularCatalog.Flag.PICKED, setOf("city"))))
+                val parent = requireNotNull(picked.item(originalId))
+                picked.virtualCopy(originalId, parent.version, copyId, UUID.randomUUID(), "Harbor copy")
+            }
+            val original = requireNotNull(fixture.catalog().item(originalId))
+            val copy = requireNotNull(fixture.catalog().item(copyId))
+            lateinit var dirty: NativeRegularState
+            lateinit var favorite: RegularCatalog.Item
+            lateinit var smart: RegularCatalog.Collection
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(originalId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == source }
+                tap("Golden")
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                select(originalId)
+                panelAction("regular-catalog-edit-details")
+                val check = compose.onNodeWithTag("regular-catalog-favorite").performScrollTo()
+                    .assertIsDisplayed().assertIsOff()
+                check.performTouchInput { click(center) }
+                check.assertIsOn()
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                favorite = requireNotNull(fixture.catalog().item(originalId))
+                assertEquals(original.metadata.copy(favorite = true), favorite.metadata)
+                assertEquals(original.version + 1, favorite.version)
+                assertEquals(original.head, favorite.head)
+                assertEquals(copy, fixture.catalog().item(copyId))
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag("regular-catalog-filter-favorites").performScrollTo().assertIsOff().performClick()
+                panelAction("regular-catalog-apply-filters")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(originalId))
+                compose.onNodeWithTag(Tags.item(originalId)).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(copyId)).assertDoesNotExist()
+                assertEquals(listOf(favorite), fixture.catalog().query(RegularCatalog.Query(favoritesOnly = true)))
+                assertEquals(dirty, fixture.native())
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                panelAction("regular-catalog-reset-filters")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CREATE_SMART)
+                panelAction(Tags.CREATE_SMART)
+                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("Favorite harbor")
+                compose.onNodeWithTag("regular-catalog-smart-favorites").performScrollTo().assertIsOff().performClick()
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                smart = fixture.catalog().collections().single()
+                assertEquals(RegularCatalog.SmartRule(favoritesOnly = true), smart.rule)
+                assertEquals(listOf(favorite), fixture.catalog().query(RegularCatalog.Query(smart.id)))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                awaitText("Golden")
+                assertEquals(dirty, fixture.native())
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(smart.id))
+                panelAction(Tags.collection(smart.id))
+                select(originalId)
+                assertEquals(smart, fixture.catalog().collection(smart.id))
+                assertEquals(favorite, fixture.catalog().item(originalId))
+                assertEquals(copy, fixture.catalog().item(copyId))
+                panelAction("regular-catalog-edit-details")
+                compose.onNodeWithTag("regular-catalog-favorite").performScrollTo().assertIsOn().performClick()
+                fixture.changeCatalog { catalog ->
+                    catalog.updateItem(originalId, favorite.version, favorite.metadata.copy(rating = 5))
+                }
+                panelAction("regular-catalog-save-details")
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val current = requireNotNull(fixture.catalog().item(originalId))
+                assertEquals(favorite.metadata.copy(rating = 5), current.metadata)
+                assertEquals(favorite.head, current.head)
+
+                select(originalId)
+                panelAction("regular-catalog-edit-details")
+                compose.onNodeWithTag("regular-catalog-favorite").performScrollTo().assertIsOn().performClick()
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                assertTrue(fixture.catalog().query(RegularCatalog.Query(smart.id)).isEmpty())
+                awaitText("No photos in this collection.")
+                assertEquals(current.metadata.copy(favorite = false), fixture.catalog().item(originalId)?.metadata)
+                assertEquals(copy, fixture.catalog().item(copyId))
+                assertEquals(asset, fixture.catalog().sourceAsset(asset.id))
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+        }
+    }
+
     @Test fun catalogSyncAppliesOnlyChosenAdjustmentsAndRejectsAStaleTargetAtomically() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
