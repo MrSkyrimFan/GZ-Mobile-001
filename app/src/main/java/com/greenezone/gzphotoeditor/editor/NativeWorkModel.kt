@@ -16,7 +16,7 @@ data class ProLinkedFinishRef(
 
 internal enum class NativeWorkMode { REGULAR, PRO }
 
-internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT }
+internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT, NIKON_D1H_NEF }
 
 internal data class NativeWorkRef(val id: String, val revision: Long)
 

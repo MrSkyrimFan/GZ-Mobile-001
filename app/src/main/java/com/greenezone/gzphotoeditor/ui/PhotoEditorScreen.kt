@@ -330,7 +330,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -705,6 +705,7 @@ fun PhotoEditorScreen(
                 } else if (request == loadingToken && (!restoringExport || !exporting)) {
                     val sourceName = if (expectedPrecision == null && unownedPhoto == null) when (precisionFormat) {
                         RegularPrecisionFormat.DNG -> "DNG"
+                        RegularPrecisionFormat.NIKON_D1H_NEF -> "Nikon D1H NEF"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
@@ -718,7 +719,7 @@ fun PhotoEditorScreen(
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
+                            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
@@ -2416,7 +2417,8 @@ fun PhotoEditorScreen(
                 retainRegularOnDeparture(pending) { workspaceNavigation = workspaceNavigation.open(target) }
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
-            PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF, PhotoDepartureKind.PICK_NEF ->
+                photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
             PhotoDepartureKind.STITCH_PANORAMA -> panoramaToken = pending.token
@@ -2713,6 +2715,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_PHOTO -> null
                     PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
                     PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
+                    PhotoDepartureKind.PICK_NEF -> RegularPrecisionFormat.NIKON_D1H_NEF
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
@@ -2720,12 +2723,17 @@ fun PhotoEditorScreen(
                 if (uri == null) cancelDeparture()
                 else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
             }
-            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF) {
+            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
+                kind == PhotoDepartureKind.PICK_NEF) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
-                    val mimeTypes = if (kind == PhotoDepartureKind.PICK_DNG) {
-                        arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
-                    } else arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    val mimeTypes = when (kind) {
+                        PhotoDepartureKind.PICK_DNG ->
+                            arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+                        PhotoDepartureKind.PICK_NEF ->
+                            arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
+                        else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    }
                     picker.launch(mimeTypes)
                 }
             } else {
@@ -3346,6 +3354,9 @@ fun PhotoEditorScreen(
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
                                 dngPreviewToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
                             }
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CAMERA_RAW, "Open Nikon D1H NEF…") {
+                            requestDeparture(PhotoDepartureKind.PICK_NEF, null, null)
                         })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)

@@ -61,6 +61,7 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
@@ -78,6 +79,7 @@ private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
+private const val NIKON_D1H_NEF_SCHEMA = "nikon-d1h-nef-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
@@ -106,6 +108,12 @@ internal data class PhotoExportRequest(
         require((precisionFormat == RegularPrecisionFormat.HDR_FLOAT) == (hdrWhitePoint != null) &&
             (hdrWhitePoint == null || precision != null && tiffColorSpace == null)) {
             "Native HDR export requires an explicit SDR output conversion."
+        }
+        if (precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF) {
+            require(precision != null &&
+                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.acceptsIdentity(precision)) {
+                "Invalid Nikon D1H sensor identity."
+            }
         }
         require(edits.precisionProfile.isNeutral || (precision != null && precisionFormat.supportsWorkingProfile())) {
             "This photo cannot export working-profile edits."
@@ -163,6 +171,7 @@ internal data class PhotoExportRequest(
                 hdrWhitePoint != null -> HDR_SDR_PNG_SCHEMA
                 tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
+                precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF -> NIKON_D1H_NEF_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -278,6 +287,7 @@ internal data class PhotoExportRequest(
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
+                NIKON_D1H_NEF_SCHEMA -> RegularPrecisionFormat.NIKON_D1H_NEF
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -553,6 +563,8 @@ internal class PhotoExportController(
             val identity = requireNotNull(request.precision)
             val white = request.hdrWhitePoint
             var nativeStat: StructStat? = null
+            val aliasMessage = if (white != null) "Choose a destination outside the native HDR source vault."
+                else "Export destination cannot overwrite the original."
             val source = if (white != null) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
                 require(NativeWorkFiles(context).ownsHdrSourceUri(request.source)) {
@@ -570,6 +582,15 @@ internal class PhotoExportController(
                     nativeStat = stat
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
+            } else if (request.precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF) {
+                val descriptor = resolver.openAssetFileDescriptor(request.source, "r")
+                    ?: throw IOException("The precision photo source is unavailable.")
+                descriptor.use {
+                    nativeStat = regularFileStat(it.parcelFileDescriptor)
+                    it.createInputStream().use { input ->
+                        RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
+                    }
+                }
             } else {
                 val input = resolver.openInputStream(request.source)
                     ?: throw IOException("The precision photo source is unavailable.")
@@ -579,7 +600,7 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    nativeStat?.let { verifyHdrDestination(output, it) }
+                    nativeStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
                     journal.copying(record)
                     resolver.openOutputStream(output, "wt")
                 },
@@ -606,9 +627,13 @@ internal class PhotoExportController(
             "${identity.width} × ${identity.height} · $format"
         }
 
-    private fun verifyHdrDestination(output: Uri, source: StructStat) {
+    private fun regularFileStat(descriptor: ParcelFileDescriptor): StructStat? =
+        try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
+        catch (_: ErrnoException) { null }
+
+    private fun verifyDistinctDestination(output: Uri, source: StructStat, message: String) {
         val destination = try {
-            resolver.openFileDescriptor(output, "r")?.use { Os.fstat(it.fileDescriptor) }
+            resolver.openFileDescriptor(output, "r")?.use(::regularFileStat)
         } catch (_: FileNotFoundException) {
             null // Some document providers expose only the requested write grant.
         } catch (_: SecurityException) {
@@ -616,9 +641,8 @@ internal class PhotoExportController(
         } catch (_: ErrnoException) {
             null
         }
-        if (destination != null && OsConstants.S_ISREG(destination.st_mode) &&
-            source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
-            throw IOException("Choose a destination outside the native HDR source vault.")
+        if (destination != null && source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
+            throw IOException(message)
         }
     }
 
