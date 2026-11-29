@@ -243,7 +243,7 @@ class AndroidRegularLookFileRouteTest {
 
     private fun option(label: String) {
         tap("Options")
-        tap(label)
+        await(label).performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
     }
 
     private fun tap(label: String) {
