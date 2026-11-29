@@ -138,7 +138,7 @@ fun TextDeck(
         }
     }
     when (controls[setting]) {
-        "Font" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
+        "Font" -> LazyRow(Modifier.fillMaxWidth().height(47.dp).testTag("regular-text-fonts"),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
