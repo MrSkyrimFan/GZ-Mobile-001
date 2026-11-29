@@ -13,6 +13,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Publication
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Rendering
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Snapshot
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.StagePixelSize
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -35,6 +36,7 @@ internal object RegularBatchExportCodec {
     private const val MAGIC = 0x475A424A // GZBJ
     private const val LEGACY_NAMES_VERSION = 1
     private const val NUMBERED_NAMES_VERSION = 2
+    private const val STAGE_DIMENSIONS_VERSION = 3
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
 
@@ -60,11 +62,18 @@ internal object RegularBatchExportCodec {
         val snapshot = job.snapshot
         out.writeInt(MAGIC)
         val names = snapshot.numberedNames
-        out.writeShort(if (names == null) LEGACY_NAMES_VERSION else NUMBERED_NAMES_VERSION)
+        val hasSizes = snapshot.items.any { item -> item.outputs.any { it.stage?.pixelSize != null } }
+        val version = when {
+            hasSizes -> STAGE_DIMENSIONS_VERSION
+            names != null -> NUMBERED_NAMES_VERSION
+            else -> LEGACY_NAMES_VERSION
+        }
+        out.writeShort(version)
         out.uuid(snapshot.jobId)
         out.writeLong(snapshot.revision)
         out.text(snapshot.status.name)
         out.text(snapshot.rendering.name)
+        if (hasSizes) out.writeByte(if (names == null) 0 else 1)
         if (names != null) out.text(names.prefix)
         out.writeInt(snapshot.items.size)
         for (item in snapshot.items) {
@@ -89,7 +98,7 @@ internal object RegularBatchExportCodec {
             out.writeInt(item.outputs.size)
             for (output in item.outputs) {
                 checkActive()
-                out.output(output)
+                out.output(output, hasSizes)
             }
         }
         checkActive()
@@ -114,12 +123,14 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..NUMBERED_NAMES_VERSION) { "Unsupported batch journal." }
+        require(version in LEGACY_NAMES_VERSION..STAGE_DIMENSIONS_VERSION) { "Unsupported batch journal." }
+        val hasSizes = version == STAGE_DIMENSIONS_VERSION
         val jobId = input.uuid()
         val revision = input.readLong()
         val status = input.enumeration<JobStatus>()
         val rendering = input.enumeration<Rendering>()
-        val names = if (version == NUMBERED_NAMES_VERSION) {
+        val numbered = version == NUMBERED_NAMES_VERSION || (hasSizes && input.readFlag("numbered names"))
+        val names = if (numbered) {
             RegularBatchNumberedNames.readCanonical(input.text(RegularBatchNumberedNames.MAX_PREFIX_BYTES))
                 ?: throw Malformed("Invalid numbered batch prefix.")
         } else null
@@ -144,7 +155,7 @@ internal object RegularBatchExportCodec {
             val recipe = decodeText(encodedRecipe)
             val outputs = List(input.boundedInt(1, RegularBatchExport.MAX_OUTPUTS_PER_ITEM)) {
                 checkActive()
-                input.output(numbered = names != null)
+                input.output(numbered, hasSizes)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -153,6 +164,9 @@ internal object RegularBatchExportCodec {
         digest.on(false)
         val stored = ByteArray(SHA_BYTES).also(input::readFully)
         require(MessageDigest.isEqual(checksum, stored) && input.read() == -1) { "Batch checksum or EOF mismatch." }
+        require(!hasSizes || items.any { item -> item.outputs.any { it.stage?.pixelSize != null } }) {
+            "The batch journal has no staged dimension receipt."
+        }
         val identity = Identity(checksum.hex(), counter.count)
         val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items, names), checkActive)
         if (expected != null && expected != identity) throw Stale()
@@ -165,7 +179,7 @@ internal object RegularBatchExportCodec {
         throw Malformed(error.message ?: "Invalid batch journal.", error)
     }
 
-    private fun DataOutputStream.output(output: Output) {
+    private fun DataOutputStream.output(output: Output, hasSizes: Boolean) {
         val plan = output.plan
         uuid(plan.id)
         text(plan.stem)
@@ -181,6 +195,14 @@ internal object RegularBatchExportCodec {
         output.stage?.let {
             uuid(it.id)
             bytes(it.bytes)
+            if (hasSizes) {
+                val size = it.pixelSize
+                writeByte(if (size == null) 0 else 1)
+                if (size != null) {
+                    writeInt(size.width)
+                    writeInt(size.height)
+                }
+            }
         }
         writeByte(output.attempts.size)
         for (attempt in output.attempts) {
@@ -198,7 +220,13 @@ internal object RegularBatchExportCodec {
         if (output.phase == Phase.FAILED) text(requireNotNull(output.failure).name)
     }
 
-    private fun DataInputStream.output(numbered: Boolean): Output {
+    private fun DataInputStream.readFlag(field: String): Boolean = when (readUnsignedByte()) {
+        0 -> false
+        1 -> true
+        else -> throw Malformed("Invalid batch " + field + " flag.")
+    }
+
+    private fun DataInputStream.output(numbered: Boolean, hasSizes: Boolean): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
         val scope = uri()
@@ -212,7 +240,12 @@ internal object RegularBatchExportCodec {
         val phase = enumeration<Phase>()
         val stage = when (readUnsignedByte()) {
             0 -> null
-            1 -> Stage(uuid(), bytes())
+            1 -> {
+                val id = uuid()
+                val bytes = bytes()
+                val size = if (hasSizes && readFlag("stage dimensions")) StagePixelSize(readInt(), readInt()) else null
+                Stage(id, bytes, size)
+            }
             else -> throw Malformed("Invalid batch stage flag.")
         }
         val attemptCount = readUnsignedByte()

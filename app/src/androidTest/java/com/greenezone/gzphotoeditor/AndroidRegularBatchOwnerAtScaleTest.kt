@@ -38,6 +38,7 @@ import androidx.test.filters.LargeTest
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.Fixture
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Failure
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
@@ -49,6 +50,7 @@ import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
@@ -339,6 +341,146 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
             inputs.uris.forEachIndexed { i, uri -> assertArrayEquals(inputs.sourceBytes[i], fixture.read(uri)) }
         }
+    }
+
+    @Test fun deliverySizesStayFrozenAndShownAfterColdBatchResume() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(1)
+            val collectionId = UUID.randomUUID()
+            val saved = snapshot(fixture.catalogStore)
+            val collection = saved.catalog.createSmartCollection(collectionId, "Size proof",
+                RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted
+            assertTrue(fixture.catalogStore.commit(saved.identity, collection.catalog) is RegularCatalogStore.Result.Ok)
+            val catalog = snapshot(fixture.catalogStore)
+            val source = requireNotNull(catalog.catalog.sourceAsset(inputs.targets.single().sourceAssetId))
+            assertEquals(sha256(inputs.sourceBytes.single()), source.sha256)
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val tree = Uri.parse("content://media/tree/batch")
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch(collectionId)
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                await("Original size · 1 selected · 2 files").assertIsDisplayed()
+
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-JPEG")
+                touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
+                tap("Cancel")
+                await("Original size · 1 selected · 2 files").assertIsDisplayed()
+
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-JPEG")
+                touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
+                tap("Apply sizes")
+                await("PNG Original · JPEG 1080 × 1080 · 1 selected · 2 files").assertIsDisplayed()
+                tap("Choose output folder…")
+                deliver(picker, null)
+                assertEquals(0, documents.createCalls)
+                assertNull(makeRunner(fixture.storage).active())
+                await("PNG Original · JPEG 1080 × 1080 · 1 selected · 2 files").assertIsDisplayed()
+                tap("Choose output folder…")
+                deliver(picker, tree)
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed()
+                await("Saved 3 × 2").assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val (first, waiting) = paused.items.single().outputs
+            assertEquals(source, paused.items.single().source)
+            assertEquals(SocialPreset.ORIGINAL, first.plan.settings.preset)
+            assertEquals(RegularBatchExport.StagePixelSize(3, 2), first.stage?.pixelSize)
+            assertEquals(SocialPreset.INSTAGRAM_SQUARE, waiting.plan.settings.preset)
+            assertEquals(Failure.LOW_STORAGE, waiting.failure)
+            assertTrue(waiting.attempts.isEmpty())
+            val pngReceipt = requireNotNull(first.publication)
+            val pngUri = Uri.parse(pngReceipt.destination.uri)
+            val png = fixture.read(pngUri)
+            assertEquals(RegularBatchExport.Bytes(sha256(png), png.size.toLong()), pngReceipt.independentlyRead)
+            val pngHeader = ByteBuffer.wrap(png)
+            assertEquals(0x49484452, pngHeader.getInt(12))
+            assertEquals(3, pngHeader.getInt(16))
+            assertEquals(2, pngHeader.getInt(20))
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch(collectionId)
+                await("1 of 2 verified").assertIsDisplayed()
+                await("Saved 3 × 2").assertIsDisplayed()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                await("Saved 1080 × 1080").assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(first, completed.output(first.plan.id))
+            assertArrayEquals(png, fixture.read(pngUri))
+            val second = requireNotNull(completed.output(waiting.plan.id))
+            assertEquals(waiting.plan, second.plan)
+            assertEquals(1, second.attempts.size)
+            assertEquals(RegularBatchExport.StagePixelSize(1080, 1080), second.stage?.pixelSize)
+            val jpegReceipt = requireNotNull(second.publication)
+            val jpegUri = Uri.parse(jpegReceipt.destination.uri)
+            val jpeg = fixture.read(jpegUri)
+            assertEquals(RegularBatchExport.Bytes(sha256(jpeg), jpeg.size.toLong()), jpegReceipt.independentlyRead)
+            assertEquals(1080 to 1080, baselineJpegFrame(jpeg))
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertEquals(1, documents.scopeClaims)
+            assertTrue(jpegUri != pngUri && jpegUri != inputs.uris.single())
+
+            val rendered = requireNotNull(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size))
+            val native = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(1080, rendered.width)
+                assertEquals(1080, rendered.height)
+                val padding = rendered.getPixel(540, 20)
+                val fixed = rendered.getPixel(540, 540)
+                val original = native.getPixel(1, 1)
+                assertEquals(0xff203855.toInt(), original)
+                for (shift in listOf(0, 8, 16)) {
+                    assertTrue(((padding ushr shift) and 255) <= 2)
+                    assertTrue(kotlin.math.abs(((fixed ushr shift) and 255) - ((original ushr shift) and 255)) < 14)
+                }
+                assertTrue((fixed and 0xffffff) > 0x121820)
+            } finally {
+                rendered.recycle()
+                native.recycle()
+            }
+            assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
+            assertEquals(catalog.identity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
+    private fun baselineJpegFrame(bytes: ByteArray): Pair<Int, Int> {
+        val header = ByteBuffer.wrap(bytes)
+        assertEquals(0xffd8, header.short.toInt() and 0xffff)
+        var segment = 2
+        while (segment + 9 < bytes.size) {
+            val marker = header.getShort(segment).toInt() and 0xffff
+            val length = header.getShort(segment + 2).toInt() and 0xffff
+            assertTrue((marker and 0xff00) == 0xff00 && length >= 2)
+            if (marker == 0xffc0) {
+                assertEquals(8, header.get(segment + 4).toInt())
+                return (header.getShort(segment + 7).toInt() and 0xffff) to
+                    (header.getShort(segment + 5).toInt() and 0xffff)
+            }
+            assertTrue(marker != 0xffda)
+            segment += 2 + length
+        }
+        error("The provider JPEG did not contain a baseline frame.")
     }
 
     private fun mount(

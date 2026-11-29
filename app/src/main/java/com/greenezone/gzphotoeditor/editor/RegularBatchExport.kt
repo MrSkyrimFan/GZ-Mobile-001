@@ -47,7 +47,19 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         }
     }
 
-    data class Stage(val id: UUID, val bytes: Bytes) {
+    data class StagePixelSize(val width: Int, val height: Int) {
+        init {
+            require(width in 1..ImagePipeline.EXPORT_MAX_EDGE && height in 1..ImagePipeline.EXPORT_MAX_EDGE &&
+                width.toLong() * height <= ExportPixelSize.MAX_PIXELS) { "Invalid batch output dimensions." }
+        }
+
+        internal fun matches(settings: ExportSettings): Boolean =
+            (settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.JPEG) &&
+                (settings.preset == SocialPreset.ORIGINAL ||
+                    (width == settings.preset.width && height == settings.preset.height))
+    }
+
+    data class Stage(val id: UUID, val bytes: Bytes, val pixelSize: StagePixelSize? = null) {
         init { require(validId(id)) }
     }
 
@@ -116,6 +128,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         editOutput(expected, outputId) { output ->
             need(status == JobStatus.ACTIVE && output.phase == Phase.PLANNED, Rejection.WRONG_PHASE)
             need(newId(stage.id), Rejection.ID_COLLISION)
+            need(stage.pixelSize?.matches(output.plan.settings) != false, Rejection.EVIDENCE_MISMATCH)
             output.copy(phase = Phase.STAGED, stage = stage)
         }
 
@@ -387,6 +400,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         private fun validateOutput(output: Output) {
             val stage = output.stage
+            require(stage?.pixelSize?.matches(output.plan.settings) != false) {
+                "The staged output dimensions differ from the frozen delivery preset."
+            }
             val attempt = output.currentAttempt
             val receipt = output.publication
             require((output.phase == Phase.FAILED) == (output.failure != null))

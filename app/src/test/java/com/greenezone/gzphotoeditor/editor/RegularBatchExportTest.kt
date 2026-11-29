@@ -404,6 +404,73 @@ class RegularBatchExportTest {
         assertThrows(IllegalArgumentException::class.java) { names.stem(129) }
     }
 
+    @Test fun stagedDimensionsAreCanonicalInV3WithoutChangingV1OrV2() {
+        val catalog = imported(RegularCatalog.empty(), asset(10, "sizes"), 11, 12, EditDocument())
+        val requests = listOf(
+            request(201),
+            Request(id(202), "Edit", scope, ExportSettings(ImageExportFormat.JPEG, SocialPreset.INSTAGRAM_SQUARE))
+        )
+        val selected = listOf(Selection(id(11), 1, id(12), requests))
+        val numbering = requireNotNull(RegularBatchNumberedNames.fromInput("Sized"))
+        for ((index, names) in listOf(null, numbering).withIndex()) {
+            val job = RegularBatchExport.freeze(id(100), catalog, selected, names)
+            val legacy = accepted(job.stage(job.revision, id(201), stage(300)))
+            assertEquals(index + 1, wire(legacy).bytes[5].toInt())
+            assertArrayEquals(wire(legacy).bytes, wire(roundTrip(legacy)).bytes)
+
+            val size = RegularBatchExport.StagePixelSize(1080, 1080)
+            val checked = stage(301).copy(pixelSize = size)
+            reject(Rejection.EVIDENCE_MISMATCH, legacy.stage(legacy.revision, id(202),
+                checked.copy(pixelSize = size.copy(width = 1079))))
+            val prepared = accepted(legacy.stage(legacy.revision, id(202), checked))
+            val attempt = attempt(310, "sized")
+            val writing = accepted(prepared.beginCopy(prepared.revision, id(202), attempt))
+            val verified = accepted(writing.verify(writing.revision, id(202), publication(attempt)))
+            val exact = wire(verified).bytes
+            assertEquals(3, exact[5].toInt())
+            assertEquals(verified.snapshot, roundTrip(verified).snapshot)
+            assertArrayEquals(exact, wire(roundTrip(verified)).bytes)
+            assertNull(verified.output(id(201))?.stage?.pixelSize)
+            assertEquals(size, verified.output(id(202))?.stage?.pixelSize)
+
+            val body = exact.copyOf(exact.size - 32)
+            val evidence = ByteBuffer.allocate(9).put(1.toByte()).putInt(1080).putInt(1080).array()
+            val at = body.indices.single { offset -> offset <= body.size - evidence.size &&
+                evidence.indices.all { body[offset + it] == evidence[it] } }
+            ByteBuffer.wrap(body).putInt(at + 1, 1079)
+            val resealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+            assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+                RegularBatchExportCodec.read(resealed.inputStream())
+            }
+        }
+    }
+
+    @Test fun boundedEncodedHeaderUsesPngCrcAndJpegMarkerFrame() {
+        val dimensions = com.greenezone.gzphotoeditor.ui.RegularBatchImageHeader
+        val ihdr = ByteBuffer.allocate(17).put("IHDR".encodeToByteArray()).putInt(14).putInt(5)
+            .put(byteArrayOf(8, 2, 0, 0, 0)).array()
+        val crc = java.util.zip.CRC32().apply { update(ihdr) }.value.toInt()
+        val png = ByteBuffer.allocate(33).put(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10))
+            .putInt(13).put(ihdr).putInt(crc).array()
+        val size = RegularBatchExport.StagePixelSize(14, 5)
+        assertEquals(size, dimensions.read(png.inputStream(), png.size.toLong(), ImageExportFormat.PNG))
+        png[32] = (png[32].toInt() xor 1).toByte()
+        assertThrows(java.io.IOException::class.java) {
+            dimensions.read(png.inputStream(), png.size.toLong(), ImageExportFormat.PNG)
+        }
+
+        val jpeg = intArrayOf(0xff, 0xd8, 0xff, 0xe0, 0, 4, 74, 70, 0xff, 0xff, 0xc0, 0, 11, 8,
+            0, 5, 0, 14, 1, 1, 0x11, 0).map { it.toByte() }.toByteArray()
+        assertEquals(size, dimensions.read(jpeg.inputStream(), jpeg.size.toLong(), ImageExportFormat.JPEG))
+        assertThrows(java.io.IOException::class.java) {
+            dimensions.read(jpeg.inputStream(), jpeg.size.toLong() - 1, ImageExportFormat.JPEG)
+        }
+        jpeg[10] = 0xda.toByte()
+        assertThrows(java.io.IOException::class.java) {
+            dimensions.read(jpeg.inputStream(), jpeg.size.toLong(), ImageExportFormat.JPEG)
+        }
+    }
+
     private val scope = "content://dest/tree/batch"
     private val byteIdentity = Bytes("a".repeat(64), 128)
 

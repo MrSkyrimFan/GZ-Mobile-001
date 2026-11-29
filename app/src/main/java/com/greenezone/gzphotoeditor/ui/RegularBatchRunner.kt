@@ -20,6 +20,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Output
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Publication
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.StagePixelSize
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Update
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
@@ -76,13 +77,25 @@ internal class RegularBatchRunner(
         tree: Uri,
         formats: List<ImageExportFormat>,
         numberedNames: RegularBatchNumberedNames? = null
+    ): State = startWithSettings(catalog, items, tree, formats.map { ExportSettings(format = it) }, numberedNames)
+
+    suspend fun startWithSettings(
+        catalog: RegularCatalogStore,
+        items: List<RegularCatalogItemTarget>,
+        tree: Uri,
+        settings: List<ExportSettings>,
+        numberedNames: RegularBatchNumberedNames? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
-        require(formats.size in 1..2)
-        val selectedFormats = formats.toList()
+        require(settings.size in 1..2)
+        val selectedSettings = settings.toList()
+        val selectedFormats = selectedSettings.map { it.format }
         require(selectedFormats.distinct().size == selectedFormats.size &&
             selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
             "Choose PNG, JPEG, or both formats."
+        }
+        require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
+            "Choose supported batch delivery options."
         }
         val selectedItems = items.toList()
         return serialized {
@@ -101,9 +114,8 @@ internal class RegularBatchRunner(
                         throw IOException("A selected catalog item changed. Select it again before exporting.")
                     }
                     val stem = fileStem(item.metadata.name)
-                    val requests = selectedFormats.map { format ->
-                        RegularBatchExport.Request(UUID.randomUUID(), stem, tree.toString(),
-                            ExportSettings(format = format))
+                    val requests = selectedSettings.map { options ->
+                        RegularBatchExport.Request(UUID.randomUUID(), stem, tree.toString(), options)
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
                 }
@@ -247,7 +259,9 @@ internal class RegularBatchRunner(
             rendered = image
             val laidOut = ExportSizing.layout(image, output.plan.settings)
             sized = laidOut
-            files.createStage({ coroutine.ensureActive() }) { stream ->
+            val format = output.plan.settings.format
+            val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
+            files.createStage(format, expectedSize, { coroutine.ensureActive() }) { stream ->
                 ImageExportWriter.write(laidOut, output.plan.settings, stream)
             }
         } catch (cancelled: CancellationException) {
@@ -516,7 +530,10 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         if (remainingStageBytes() <= 0L) throw StageStorageLimit()
     }
 
-    fun createStage(check: () -> Unit, write: (OutputStream) -> Boolean): Stage {
+    fun createStage(
+        format: ImageExportFormat, expectedSize: StagePixelSize,
+        check: () -> Unit, write: (OutputStream) -> Boolean
+    ): Stage {
         prepareDirectory()
         val available = remainingStageBytes()
         if (available <= 0L) throw StageStorageLimit()
@@ -564,11 +581,20 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
                 part.inputStream().use { digest(it, minOf(available, RegularBatchExport.MAX_STAGE_BYTES), check) }
             }
             check()
+            val size = when (format) {
+                ImageExportFormat.PNG, ImageExportFormat.JPEG -> part.inputStream().use {
+                    RegularBatchImageHeader.read(it, bytes.length, format)
+                }.also {
+                    if (it != expectedSize) throw IOException("Batch encoder wrote unexpected dimensions.")
+                }
+                else -> null
+            }
+            check()
             Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             ownsTarget = true
             NativeWorkFiles.syncDirectory(directory)
             check()
-            return Stage(id, bytes).also { ownsTarget = false }
+            return Stage(id, bytes, size).also { ownsTarget = false }
         } finally {
             part.delete()
             if (ownsTarget) target.delete()
