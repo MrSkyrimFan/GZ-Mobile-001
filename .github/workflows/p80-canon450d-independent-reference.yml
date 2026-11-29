@@ -1,0 +1,37 @@
+name: Decode independently sampled Canon 450D Bayer values
+on:
+  push:
+    branches: ["diag/p80-canon450d-independent-reference"]
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Fingerprint the rights-cleared original and inspect its RAW headers
+        shell: bash
+        run: |
+          mkdir -p camera-evidence
+          git rev-parse HEAD > camera-evidence/wrapper.txt
+          git rev-parse --verify 'HEAD^' > camera-evidence/application-commit.txt
+          grep -Fx '497adf90d6d0f37faedf0c2bbbff274fb38c2f88' camera-evidence/application-commit.txt
+          path="$(mktemp --suffix=.CR2)"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 95 --max-filesize 24000000 \
+            'https://raw.pixls.us/getfile.php/1353/nice/Canon%20-%20EOS%20450D%20-%20RAW%20%283%3A2%29.CR2' --output "$path"
+          python3 .github/scripts/p80-canon450d-independent-reference.py "$path" | tee camera-evidence/canon-450d.json
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends dcraw
+          dpkg-query -W dcraw > camera-evidence/reference-tool-version.txt
+          dcraw -v -E -4 -j -t 0 -c "$path" > camera-evidence/mosaic-fixture.pgm 2> camera-evidence/reference-tool.txt
+          python3 .github/scripts/p80-canon450d-independent-reference-samples.py camera-evidence/mosaic-fixture.pgm camera-evidence/canon-450d.json > camera-evidence/reference-samples.json
+          rm camera-evidence/mosaic-fixture.pgm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canon-450d-source-evidence
+          path: camera-evidence/
