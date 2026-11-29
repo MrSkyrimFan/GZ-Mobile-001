@@ -11,6 +11,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +61,8 @@ internal fun RegularDevelopDock(
     widePreviewReady: Boolean = false,
     widePreviewBefore: Boolean = false,
     onWidePreviewChange: ((Boolean) -> Unit)? = null,
-    lensCalibrationAccess: RegularLensProfileAccess? = null
+    lensCalibrationAccess: RegularLensProfileAccess? = null,
+    onAutoWhiteBalance: (() -> Unit)? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
@@ -265,6 +267,12 @@ internal fun RegularDevelopDock(
         if (control == DevelopControl.WARMTH || control == DevelopControl.TINT) {
             Text("Relative to this photo’s existing white balance.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        if (control == DevelopControl.WARMTH && onAutoWhiteBalance != null) {
+            TextButton(
+                onClick = onAutoWhiteBalance, enabled = enabled,
+                modifier = Modifier.padding(horizontal = 8.dp).testTag("regular-develop-auto-white-balance")
+            ) { Text("Auto white balance") }
         }
         val paused = control.manualLens && lens.calibrationProfile != null
         if (paused) {
