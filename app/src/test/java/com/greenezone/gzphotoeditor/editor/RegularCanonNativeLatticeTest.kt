@@ -36,4 +36,18 @@ class RegularCanonNativeLatticeTest {
             identity.copy(byteLength = CanonCr2Layout.EOS_450D.sourceLimit.toLong() + 1)
         }
     }
+
+    @Test fun canon400dHasAnIndependentCropAndAcceptsOnlyItsNativeFormat() {
+        val camera = RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12
+        val identity = RegularPrecisionSource.Identity(camera.sampleSha256, 10_968_989, 3888, 2592)
+        assertTrue(identity.matchesFormat(RegularPrecisionFormat.CANON_400D_CR2))
+        for (format in RegularPrecisionFormat.entries.filter { it != RegularPrecisionFormat.CANON_400D_CR2 }) {
+            assertFalse(identity.matchesFormat(format))
+        }
+        assertTrue(PrecisionPng16.supportsOutputDimensions(3888, 2592, RegularPrecisionFormat.CANON_400D_CR2))
+        assertFalse(identity.copy(byteLength = CanonCr2Sensor.MIN_BYTES.toLong() - 1)
+            .matchesFormat(RegularPrecisionFormat.CANON_400D_CR2))
+        assertFalse(identity.copy(byteLength = CanonCr2Layout.EOS_400D.sourceLimit.toLong() + 1)
+            .matchesFormat(RegularPrecisionFormat.CANON_400D_CR2))
+    }
 }

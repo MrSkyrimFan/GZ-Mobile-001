@@ -19,3 +19,5 @@ download_fixture 'https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%2035
     '8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38' 'canon_350d_raw_pixls_758.cr2'
 download_fixture 'https://raw.pixls.us/getfile.php/1353/nice/Canon%20-%20EOS%20450D%20-%20RAW%20%283%3A2%29.CR2' \
     'e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a' 'canon_450d_raw_pixls_1353.cr2'
+download_fixture 'https://raw.pixls.us/getfile.php/1764/nice/Canon%20-%20EOS%20400D%20-%20RAW%20%283%3A2%29.CR2' \
+    '0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595' 'canon_400d_raw_pixls_1764.cr2'

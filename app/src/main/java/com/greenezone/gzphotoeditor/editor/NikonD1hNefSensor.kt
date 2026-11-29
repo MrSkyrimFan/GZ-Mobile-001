@@ -52,6 +52,7 @@ internal class NikonPackedNefSensor private constructor(
                 RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12 -> ::typeOneBalance
                 RegularRawCameraCapability.NIKON_D2H_UNCOMPRESSED_12 -> ::typeTwoD2hBalance
                 RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12,
+                RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12,
                 RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14 ->
                     throw Unsupported("Choose the Canon CR2 command for this camera.")
             }

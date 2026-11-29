@@ -24,6 +24,8 @@ internal enum class CanonCr2Layout(
 ) {
     EOS_350D("Canon EOS 350D DIGITAL", 16 * 1024 * 1024, 3516, 2328, 52, 19, 3456, 2304,
         12, 1, 1758, 1758, 582, 25),
+    EOS_400D("Canon EOS 400D DIGITAL", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
+        12, 1, 1974, 1974, 796, 0x3f),
     EOS_450D("Canon EOS 450D", 24 * 1024 * 1024, 4312, 2876, 32, 23, 4272, 2848,
         14, 2, 1440, 1432, 1227, 0x3f);
 
@@ -56,6 +58,9 @@ internal class CanonCr2Sensor private constructor(
         val blueGain = 1.0 / asShotNeutral[2]
         when (layout) {
             CanonCr2Layout.EOS_350D -> RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12.writeCameraRow(
+                y, left, count, target, redGain, blueGain, ::rawSample, checkActive
+            )
+            CanonCr2Layout.EOS_400D -> RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12.writeCameraRow(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_450D -> RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14.writeDemosaicedCameraRow(
@@ -144,6 +149,13 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("This CR2 white balance is outside the supported calibration.")
             val (black, white) = when (layout) {
                 CanonCr2Layout.EOS_350D -> listOf(255, 255, 255, 255) to 4095
+                CanonCr2Layout.EOS_400D -> {
+                    if (color(0) != 1) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
+                    val camera = RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12
+                    List(4) { camera.blackLevel } to camera.whiteLevel
+                }
                 CanonCr2Layout.EOS_450D -> {
                     // The EOS 450D ColorData4 layout has version 5 and four individual RGGB black levels.
                     if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")

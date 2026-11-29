@@ -384,9 +384,13 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.NEF) }
     }
 
-    fun openCanonCr2(uri: Uri?, eos450d: Boolean = false) {
+    fun openCanonCr2(uri: Uri?, eos450d: Boolean = false) =
+        openCanonCr2Input(if (eos450d) "Open Canon EOS 450D CR2…" else "Open Canon EOS 350D CR2…", uri)
+
+    fun openCanon400dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 400D CR2…", uri)
+
+    private fun openCanonCr2Input(command: String, uri: Uri?) {
         tap("Options")
-        val command = if (eos450d) "Open Canon EOS 450D CR2…" else "Open Canon EOS 350D CR2…"
         waitText(command)
         compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
