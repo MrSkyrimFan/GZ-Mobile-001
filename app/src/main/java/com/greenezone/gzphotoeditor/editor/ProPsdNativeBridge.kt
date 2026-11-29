@@ -52,24 +52,25 @@ internal object ProPsdNativeBridge {
         context: Context, document: ProDocument, name: String, selectedLayerId: String? = null,
         checkActive: () -> Unit = {}
     ): ProPsdPreparedExport {
-        document.layers.firstOrNull { it.paintedMask?.importedPixelMask != null }?.let { layer ->
-            throw ProPsdRejected("The PSD writer cannot preserve the editable pixel mask on ${layer.name} in this export.")
-        }
         val group = document.layerTree?.roots?.filterIsInstance<ProLayerNode.Group>()?.firstOrNull()
         requirePsd(group == null, "The PSD subset cannot keep the group ${group?.name.orEmpty()}.")
         document.layers.firstOrNull { it.blend == ProBlend.EXCLUSION }?.let { layer ->
             throw ProPsdRejected("The shared Pro raster snapshot cannot export the Exclusion layer ${layer.name} yet.")
         }
+        val editableMasks = ProPsdEditableMaskExport.prepare(context, document, checkActive)
         val isolatedSnapshots = try {
-            ProOraInterop.prepareExport(context, document, name, selectedLayerId, checkActive)
+            ProOraInterop.prepareExport(context, document, name, selectedLayerId,
+                editableMasks.mapValues { it.value.sourceLayer }, checkActive)
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure))
         }
         val leaves = isolatedSnapshots.roots.filterIsInstance<ProOraNode.Layer>()
         requirePsd(leaves.size == isolatedSnapshots.roots.size && leaves.isNotEmpty(),
             "A layered PSD needs at least one separate raster layer.")
-        val reserved = leaves.sumOf { isolatedSnapshots.images.getValue(it.source).size.pixelCount * 4 } +
-            isolatedSnapshots.merged.size.pixelCount * 4
+        val reserved = leaves.sumOf { node ->
+            isolatedSnapshots.images.getValue(node.source).size.pixelCount * 4 +
+                (editableMasks[node.id]?.mask?.plane?.size?.pixelCount ?: 0L)
+        } + isolatedSnapshots.merged.size.pixelCount * 4
         requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The native layer snapshots exceed the PSD pixel budget.")
         val ids = stablePsdIds(leaves.map { it.id })
         val review = isolatedSnapshots.notes.map { note -> note.copy(detail = note.detail.replace("OpenRaster", "PSD")) }.toMutableList()
@@ -82,8 +83,15 @@ internal object ProPsdNativeBridge {
             requirePsd(ProPsdLimits.validName(recordName), "An exported PSD layer name is outside its bounds.", ids.getValue(node.id))
             val image = isolatedSnapshots.images.getValue(node.source)
             val pixels = ProPsdPng.decode(image, checkActive = checkActive)
+            val editable = editableMasks[node.id]
+            if (editable != null) {
+                review += ProOraRecordNote(node.id, node.name, if (editable.hasNativePaint) {
+                    "PSD keeps a separate editable pixel mask. Native brush strokes are baked into that mask’s samples."
+                } else "PSD keeps the original color pixels and an independent editable pixel mask.")
+            }
             ProPsdLayer(ids.getValue(node.id), recordName, node.x, node.y,
-                pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id)
+                pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id,
+                userMask = editable?.mask)
         }
         val composite = ProPsdPng.decode(isolatedSnapshots.merged, matteComposite = true, checkActive = checkActive)
         val selected = leaves.filter { it.selected }.map { ids.getValue(it.id) }

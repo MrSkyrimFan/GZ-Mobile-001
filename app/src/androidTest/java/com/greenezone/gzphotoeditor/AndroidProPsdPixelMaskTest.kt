@@ -170,10 +170,11 @@ class AndroidProPsdPixelMaskTest {
             invalid.getJSONArray("layers").getJSONObject(0).getJSONObject("paintedMask")
                 .getJSONObject("importedPixelMask").put("outside", 128)
             assertNull(ProStore.decode(invalid.toString()))
+            val resampled = edited.copy(layers = listOf(edited.layers.single().copy(scale = .6f)))
             val unsupported = assertThrows(ProPsdRejected::class.java) {
-                ProPsdNativeBridge.prepareExport(context, edited, "Pixel mask")
+                ProPsdNativeBridge.prepareExport(context, resampled, "Pixel mask")
             }
-            assertTrue(unsupported.message.orEmpty().contains("editable pixel mask"))
+            assertTrue(unsupported.message.orEmpty().contains("whole-pixel placement"))
 
             option("Save project")
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(named)
@@ -204,6 +205,166 @@ class AndroidProPsdPixelMaskTest {
             owned.forEach { resolver.delete(it, null, null) }
         }
     }
+
+    @Test
+    fun outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry() {
+        val external = external(packedMask = true)
+        val original = ProPsdCodec.read(ByteArrayInputStream(external)).layers.single()
+        val owned = mutableListOf<Uri>()
+        val journal = PendingExportJournal(context.filesDir)
+        val transfer = ProOraExportTransfer(context)
+        val mounted = mutableStateOf(true)
+        val live = mutableStateOf(ProDocument())
+        val session = mutableStateOf(ProWorkspaceSession(documentEstablished = true))
+        var batch: ProOraSourceStore.Batch? = null
+        var stage: ProOraExportStage? = null
+        var pendingId: String? = null
+        var composed = false
+        try {
+            assertNull(journal.read(ExportWorkspace.PRO))
+            val input = download("original.psd", ProPsdCodec.MIME, external).also(owned::add)
+            val sentinel = byteArrayOf(19, 29, 39, 49)
+            val output = download("masked-export.psd", ProPsdCodec.MIME, sentinel).also(owned::add)
+            val importPlan = ProPsdNativeBridge.prepareImport(
+                ProPsdCodec.read(ByteArrayInputStream(external)), "Source mask"
+            )
+            val staged = ProOraSourceStore(context).stage(importPlan.assets) {}
+            batch = staged
+            val imported = importPlan.materialize(context, staged.uris)
+            val layer = imported.layers.single()
+            val frame = Uri.parse(layer.uri)
+            val originalColorBytes = read(frame)
+            val painted = requireNotNull(layer.paintedMask)
+            val reveal = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .25f, 255)
+            val edit = layer.copy(opacity = 170f / 255f,
+                paintedMask = painted.copy(coverage = ProMaskCoverage(listOf(reveal))))
+            val edited = imported.copy(layers = listOf(edit))
+            val layerId = requireNotNull(layer.layerId)
+
+            val opaqueBackdrop = edited.copy(background = ProBackground.WHITE, layers = listOf(edit.copy(
+                blend = ProBlend.MULTIPLY, paintedMask = edit.paintedMask?.copy(enabled = false))))
+            val disabled = ProPsdNativeBridge.prepareExport(context, opaqueBackdrop, "Disabled pixel mask", layerId).document
+            assertEquals(2, disabled.layers.size)
+            assertEquals(Color.WHITE, packed(disabled.layers.first().pixels, 0, 0))
+            val retained = disabled.layers.last()
+            assertEquals(ProBlend.MULTIPLY, retained.blend)
+            assertEquals(170, retained.opacity)
+            assertEquals(original.pixels, retained.pixels)
+            val disabledMask = requireNotNull(retained.userMask)
+            assertFalse(disabledMask.enabled)
+            assertEquals(255, disabledMask.plane.outside)
+            assertEquals(255, disabledMask.plane.copySamples()[8 * 16 + 8].toInt() and 255)
+            assertEquals(255, Color.alpha(packed(disabled.composite, 9, 16)))
+            assertTrue(Color.red(packed(disabled.composite, 9, 16)) in 232..238)
+            assertEquals(Color.WHITE, packed(disabled.composite, 0, 0))
+
+            val child = ProLayerNode.Group("ea000000-0000-4000-8000-000000000001", "Pass-through",
+                listOf(ProLayerNode.Layer(layerId)), compositing = ProGroupCompositing.PASS_THROUGH)
+            val parent = ProLayerNode.Group("ea000000-0000-4000-8000-000000000002", "Partial group",
+                listOf(child), opacity = .6f)
+            val group = edited.withLayerTree(ProLayerTree(listOf(parent)))
+            val rejectedGroup = assertThrows(ProPsdRejected::class.java) {
+                ProPsdNativeBridge.prepareExport(context, group, "Unsupported group")
+            }
+            assertTrue(rejectedGroup.message.orEmpty().contains("group"))
+            val rejectedOpacity = assertThrows(ProPsdRejected::class.java) {
+                ProPsdNativeBridge.prepareExport(context, edited.copy(layers = listOf(edit.copy(opacity = .7f))),
+                    "Unsupported opacity")
+            }
+            assertTrue(rejectedOpacity.message.orEmpty().contains("exactly"))
+            val nearInteger = assertThrows(ProPsdRejected::class.java) {
+                ProPsdNativeBridge.prepareExport(context, edited.copy(layers = listOf(edit.copy(x = .50001f))),
+                    "Subpixel placement")
+            }
+            assertTrue(nearInteger.message.orEmpty().contains("whole-pixel placement"))
+
+            val picker = FixturePicker(input, output, psdDestination = frame)
+            live.value = edited.copy(layers = listOf(edit.copy(x = .51f)))
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                    MaterialTheme {
+                        ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                            onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                    }
+                }
+            }
+            composed = true
+            option("Export PSD…")
+            waitText("needs whole-pixel placement", substring = true)
+            assertEquals(0, rule.runOnIdle { picker.psdDestinations })
+            assertNull(journal.read(ExportWorkspace.PRO))
+            assertArrayEquals(sentinel, read(output))
+            assertArrayEquals(originalColorBytes, read(frame))
+
+            rule.runOnIdle { live.value = edited }
+            option("Export PSD…")
+            waitText("Export PSD")
+            rule.onNodeWithTag("pro-psd-review").assertExists()
+            waitText("separate editable pixel mask", substring = true)
+            tapText("Choose destination…")
+            waitText("Resume export")
+            waitText("Export cannot overwrite an original image.", substring = true)
+            val failed = requireNotNull(journal.read(ExportWorkspace.PRO))
+            pendingId = failed.id
+            val request = requireNotNull(ProOraPreparedExport.decode(failed))
+            stage = request.stage
+            assertEquals(PendingExportPhase.RETRY, failed.phase)
+            assertEquals(edited, PendingProExportRecipe.recoverProject(failed)?.document)
+            val stagedFile = transfer.verify(request.stage)
+            val written = stagedFile.readBytes()
+            assertEquals(request.stage.sha256, NativeWorkFiles.digest(written))
+            assertArrayEquals(sentinel, read(output))
+            assertArrayEquals(originalColorBytes, read(frame))
+
+            rule.runOnIdle { picker.psdDestination = output }
+            tapText("Retry export")
+            waitText("PSD document exported.", substring = true)
+            assertEquals(2, rule.runOnIdle { picker.psdDestinations })
+            assertNull(journal.read(ExportWorkspace.PRO))
+            assertFalse(stagedFile.exists())
+            assertArrayEquals(written, read(output))
+            assertArrayEquals(originalColorBytes, read(frame))
+            assertArrayEquals(external, read(input))
+
+            val exported = ProPsdCodec.read(ByteArrayInputStream(written))
+            val result = exported.layers.single()
+            assertEquals(layerId, result.nativeId)
+            assertEquals(8, result.x)
+            assertEquals(8, result.y)
+            assertEquals(170, result.opacity)
+            assertEquals(ProBlend.NORMAL, result.blend)
+            assertEquals(original.pixels, result.pixels)
+            assertEquals(0x00070b0d, packed(result.pixels, 0, 0))
+            assertEquals(192, Color.alpha(packed(result.pixels, 8, 8)))
+            val mask = requireNotNull(result.userMask)
+            assertTrue(mask.enabled)
+            assertEquals(255, mask.plane.outside)
+            val samples = mask.plane.copySamples()
+            assertEquals(255, samples[8 * 16 + 8].toInt() and 255)
+            assertEquals(128, samples[1 * 16 + 6].toInt() and 255)
+            assertEquals(0, samples[8 * 16 + 1].toInt() and 255)
+            val throughPaint = packed(exported.composite, 16, 16)
+            val partial = packed(exported.composite, 14, 9)
+            val hidden = packed(exported.composite, 9, 16)
+            assertTrue(Color.alpha(throughPaint) in 127..129)
+            assertTrue(Color.alpha(partial) in 63..65)
+            assertEquals(0x00ffffff, hidden)
+            assertTrue(Color.red(throughPaint) in 233..237)
+            assertTrue(Color.red(partial) in 243..247)
+        } finally {
+            if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            journal.read(ExportWorkspace.PRO)?.takeIf { it.id == pendingId }?.let { journal.discard(it) }
+            stage?.let(transfer::discard)
+            batch?.discardUnadopted()
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private fun packed(pixels: ProPsdPixels, x: Int, y: Int): Int =
+        IntArray(pixels.size.width).also { pixels.copyArgbRow(y, it) }[x]
 
     private fun expectedMask(): ByteArray = ByteArray(256) { index ->
         when (index % 16) {
@@ -364,8 +525,13 @@ class AndroidProPsdPixelMaskTest {
         folder.delete()
     }
 
-    private inner class FixturePicker(private val psd: Uri, private val png: Uri) : ActivityResultRegistryOwner {
+    private inner class FixturePicker(
+        private val psd: Uri,
+        private val png: Uri,
+        var psdDestination: Uri? = null
+    ) : ActivityResultRegistryOwner {
         var imports = 0
+        var psdDestinations = 0
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
@@ -380,8 +546,13 @@ class AndroidProPsdPixelMaskTest {
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
-                        assertEquals("image/png", intent.type)
-                        png
+                        if (intent.type == ProPsdCodec.MIME) {
+                            psdDestinations++
+                            requireNotNull(psdDestination)
+                        } else {
+                            assertEquals("image/png", intent.type)
+                            png
+                        }
                     }
                     else -> error("Unexpected provider route " + contract)
                 }
