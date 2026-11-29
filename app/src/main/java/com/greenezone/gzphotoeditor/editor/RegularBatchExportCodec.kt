@@ -1,0 +1,318 @@
+package com.greenezone.gzphotoeditor.editor
+
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Attempt
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Bytes
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Destination
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Failure
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.FrozenItem
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Output
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.OutputPlan
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Publication
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Rendering
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Snapshot
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.FilterInputStream
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.security.DigestInputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import java.util.UUID
+
+/** Versioned bounded batch snapshots. The caller owns the stream and atomic publication. */
+internal object RegularBatchExportCodec {
+    const val MAX_WIRE_BYTES = 64L * 1024 * 1024
+    private const val MAGIC = 0x475A424A // GZBJ
+    private const val VERSION = 1
+    private const val SHA_BYTES = 32
+    private const val HEXTEXT = "0123456789abcdef"
+
+    data class Identity(val payloadSha256: String, val byteLength: Long) {
+        init {
+            require(payloadSha256.length == SHA_BYTES * 2 && payloadSha256.all { it in HEXTEXT } &&
+                byteLength in 1L..MAX_WIRE_BYTES)
+        }
+    }
+
+    data class Decoded(val job: RegularBatchExport, val identity: Identity)
+
+    class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
+    class Stale : IOException("The stored batch snapshot has changed.")
+
+    /** The digest footer covers the exact preceding canonical bytes. */
+    fun write(job: RegularBatchExport, destination: OutputStream, checkActive: () -> Unit = {}): Identity {
+        checkActive()
+        val counter = LimitedOutput(destination)
+        val hash = MessageDigest.getInstance("SHA-256")
+        val digest = DigestOutputStream(counter, hash)
+        val out = DataOutputStream(digest)
+        val snapshot = job.snapshot
+        out.writeInt(MAGIC)
+        out.writeShort(VERSION)
+        out.uuid(snapshot.jobId)
+        out.writeLong(snapshot.revision)
+        out.text(snapshot.status.name)
+        out.text(snapshot.rendering.name)
+        out.writeInt(snapshot.items.size)
+        for (item in snapshot.items) {
+            checkActive()
+            out.uuid(item.id)
+            out.writeLong(item.version)
+            out.uuid(item.revisionId)
+            when (val origin = item.origin) {
+                RegularCatalog.ItemOrigin.Original -> out.writeByte(0)
+                is RegularCatalog.ItemOrigin.VirtualCopy -> {
+                    out.writeByte(1)
+                    out.uuid(origin.sourceItemId)
+                }
+                RegularCatalog.ItemOrigin.Unrecorded -> out.writeByte(2)
+            }
+            val source = item.source
+            out.uuid(source.id)
+            out.text(source.uri)
+            out.sha(source.sha256)
+            out.writeLong(source.byteLength)
+            out.text(item.recipe)
+            out.writeInt(item.outputs.size)
+            for (output in item.outputs) {
+                checkActive()
+                out.output(output)
+            }
+        }
+        checkActive()
+        val checksum = hash.digest()
+        digest.on(false)
+        out.write(checksum)
+        checkActive()
+        return Identity(checksum.hex(), counter.count)
+    }
+
+    /**
+     * Validates schema, bounds, full checksum, canonical model and physical EOF before returning.
+     * An optional expected identity detects replacement with another valid snapshot.
+     */
+    fun read(
+        source: InputStream, expected: Identity? = null, checkActive: () -> Unit = {}
+    ): Decoded = try {
+        checkActive()
+        val counter = LimitedInput(source)
+        val hash = MessageDigest.getInstance("SHA-256")
+        val digest = DigestInputStream(counter, hash)
+        val input = DataInputStream(digest)
+        require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION) { "Unsupported batch journal." }
+        val jobId = input.uuid()
+        val revision = input.readLong()
+        val status = input.enumeration<JobStatus>()
+        val rendering = input.enumeration<Rendering>()
+        val count = input.boundedInt(1, RegularBatchExport.MAX_ITEMS)
+        var recipeBytes = 0L
+        val items = List(count) {
+            checkActive()
+            val id = input.uuid()
+            val itemVersion = input.readLong()
+            val revisionId = input.uuid()
+            val origin = when (input.readUnsignedByte()) {
+                0 -> RegularCatalog.ItemOrigin.Original
+                1 -> RegularCatalog.ItemOrigin.VirtualCopy(input.uuid())
+                2 -> RegularCatalog.ItemOrigin.Unrecorded
+                else -> throw Malformed("Invalid batch item origin.")
+            }
+            val asset = RegularCatalog.SourceAsset(input.uuid(), input.uri(), input.sha(), input.readLong())
+            val limit = minOf(RegularBatchExport.MAX_RECIPE_ITEM_BYTES.toLong(),
+                RegularBatchExport.MAX_RECIPE_BYTES - recipeBytes).toInt()
+            val encodedRecipe = input.textBytes(limit)
+            recipeBytes += encodedRecipe.size
+            val recipe = decodeText(encodedRecipe)
+            val outputs = List(input.boundedInt(1, RegularBatchExport.MAX_OUTPUTS_PER_ITEM)) {
+                checkActive()
+                input.output()
+            }
+            FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
+        }
+        checkActive()
+        val checksum = hash.digest()
+        digest.on(false)
+        val stored = ByteArray(SHA_BYTES).also(input::readFully)
+        require(MessageDigest.isEqual(checksum, stored) && input.read() == -1) { "Batch checksum or EOF mismatch." }
+        val identity = Identity(checksum.hex(), counter.count)
+        val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items), checkActive)
+        if (expected != null && expected != identity) throw Stale()
+        Decoded(job, identity)
+    } catch (error: EOFException) {
+        throw Malformed("Truncated batch journal.", error)
+    } catch (error: CharacterCodingException) {
+        throw Malformed("Batch text contains invalid UTF-8.", error)
+    } catch (error: IllegalArgumentException) {
+        throw Malformed(error.message ?: "Invalid batch journal.", error)
+    }
+
+    private fun DataOutputStream.output(output: Output) {
+        val plan = output.plan
+        uuid(plan.id)
+        text(plan.stem)
+        text(plan.scopeUri)
+        val settings = plan.settings
+        text(settings.format.name)
+        text(settings.preset.name)
+        text(settings.placement.name)
+        text(settings.background.name)
+        writeByte(settings.quality)
+        text(output.phase.name)
+        writeByte(if (output.stage == null) 0 else 1)
+        output.stage?.let {
+            uuid(it.id)
+            bytes(it.bytes)
+        }
+        writeByte(output.attempts.size)
+        for (attempt in output.attempts) {
+            uuid(attempt.id)
+            val dest = attempt.destination
+            text(dest.scopeUri)
+            text(dest.uri)
+            text(dest.objectKey)
+        }
+        if (output.phase == Phase.VERIFIED) {
+            val publication = requireNotNull(output.publication)
+            uuid(publication.attemptId)
+            bytes(publication.independentlyRead)
+        }
+        if (output.phase == Phase.FAILED) text(requireNotNull(output.failure).name)
+    }
+
+    private fun DataInputStream.output(): Output {
+        val id = uuid()
+        val stem = text(RegularBatchExport.MAX_STEM_BYTES)
+        val scope = uri()
+        val settings = ExportSettings(
+            enumeration<ImageExportFormat>(),
+            enumeration<SocialPreset>(),
+            enumeration<ExportPlacement>(),
+            enumeration<ExportBackground>(),
+            readUnsignedByte()
+        )
+        val phase = enumeration<Phase>()
+        val stage = when (readUnsignedByte()) {
+            0 -> null
+            1 -> Stage(uuid(), bytes())
+            else -> throw Malformed("Invalid batch stage flag.")
+        }
+        val attemptCount = readUnsignedByte()
+        require(attemptCount <= RegularBatchExport.MAX_ATTEMPTS_PER_OUTPUT)
+        val attempts = List(attemptCount) {
+            Attempt(uuid(), Destination(uri(), uri(), text(RegularBatchExport.MAX_KEY_BYTES)))
+        }
+        val receipt = if (phase == Phase.VERIFIED) {
+            val target = attempts.lastOrNull() ?: throw Malformed("The batch receipt has no attempt.")
+            Publication(uuid(), target.destination, bytes())
+        } else null
+        val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
+        return Output(OutputPlan(id, stem, scope, settings), phase, stage, attempts, receipt, failure)
+    }
+
+    private fun DataInputStream.boundedInt(min: Int, max: Int): Int = readInt().also {
+        require(it in min..max) { "Batch field length or count exceeds its limit." }
+    }
+
+    private fun DataOutputStream.uuid(id: UUID) {
+        writeLong(id.mostSignificantBits)
+        writeLong(id.leastSignificantBits)
+    }
+
+    private fun DataInputStream.uuid() = UUID(readLong(), readLong())
+
+    private fun DataOutputStream.text(value: String) {
+        val raw = value.toByteArray(Charsets.UTF_8)
+        writeInt(raw.size)
+        write(raw)
+    }
+
+    private fun DataInputStream.textBytes(limit: Int): ByteArray = ByteArray(boundedInt(1, limit)).also(::readFully)
+
+    private fun decodeText(data: ByteArray): String = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(data)).toString()
+
+    private fun DataInputStream.text(limit: Int): String = decodeText(textBytes(limit))
+    private fun DataInputStream.uri(): String = text(RegularBatchExport.MAX_URI_BYTES)
+    private inline fun <reified T : Enum<T>> DataInputStream.enumeration(): T = enumValueOf<T>(text(64))
+
+    private fun DataOutputStream.sha(value: String) {
+        val raw = ByteArray(SHA_BYTES) { index ->
+            val offset = index * 2
+            ((HEXTEXT.indexOf(value[offset]) shl 4) or HEXTEXT.indexOf(value[offset + 1])).toByte()
+        }
+        write(raw)
+    }
+
+    private fun DataInputStream.sha(): String = ByteArray(SHA_BYTES).also(::readFully).hex()
+
+    private fun ByteArray.hex(): String = buildString(size * 2) {
+        for (byte in this@hex) {
+            val value = byte.toInt() and 255
+            append(HEXTEXT[value ushr 4])
+            append(HEXTEXT[value and 15])
+        }
+    }
+
+    private fun DataOutputStream.bytes(identity: Bytes) {
+        sha(identity.sha256)
+        writeLong(identity.length)
+    }
+
+    private fun DataInputStream.bytes(): Bytes = Bytes(sha(), readLong())
+
+    private class LimitedOutput(output: OutputStream) : FilterOutputStream(output) {
+        var count = 0L
+            private set
+
+        override fun write(value: Int) {
+            reserve(1)
+            out.write(value)
+        }
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            reserve(length)
+            out.write(buffer, offset, length)
+        }
+
+        private fun reserve(length: Int) {
+            require(length >= 0 && count <= MAX_WIRE_BYTES - length) { "Batch journal exceeds its wire limit." }
+            count += length
+        }
+    }
+
+    private class LimitedInput(input: InputStream) : FilterInputStream(input) {
+        var count = 0L
+            private set
+
+        override fun read(): Int {
+            val result = super.read()
+            if (result >= 0) add(1)
+            return result
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            val request = minOf(length.toLong(), MAX_WIRE_BYTES - count + 1).toInt()
+            val read = super.read(buffer, offset, request)
+            if (read == 0) throw Malformed("A batch stream failed to make progress.")
+            if (read > 0) add(read)
+            return read
+        }
+
+        private fun add(length: Int) {
+            if (count > MAX_WIRE_BYTES - length) throw Malformed("Batch journal exceeds its wire limit.")
+            count += length
+        }
+    }
+}
