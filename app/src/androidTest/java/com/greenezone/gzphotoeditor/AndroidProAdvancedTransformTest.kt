@@ -123,7 +123,10 @@ class AndroidProAdvancedTransformTest {
         assertEquals(BLUE, png[20 * EDGE + 40])
         assertEquals(RED, png[44 * EDGE + 40])
         assertEquals(0, Color.alpha(png[32 * EDGE + 14]))
-        assertEquals(0, Color.alpha(png[9 * EDGE + 32]))
+        // y=.125 is the top edge. Row 9 is inside at y=9.5/64 and maps to red;
+        // row 6 is outside at y=6.5/64 and must still be transparent.
+        assertEquals(RED, png[9 * EDGE + 32])
+        assertEquals(0, Color.alpha(png[6 * EDGE + 32]))
         assertArrayEquals(source, bytes(work.photo))
 
         history("Undo")

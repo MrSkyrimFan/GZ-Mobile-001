@@ -20,6 +20,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -123,7 +125,9 @@ class AndroidRegularFocusRouteTest {
                 tap("Choose focus photos…")
                 compose.waitUntil(15_000) { pickers.ready }
                 compose.runOnIdle { pickers.deliver(listOf(first, second)) }
-                tap("Stack and open")
+                val ready = hasTestTag("regular-focus-stack-submit") and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(ready).assertIsDisplayed().performClick()
                 val state = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
                 opened[0] = state
                 owned += state.uri
@@ -149,6 +153,8 @@ class AndroidRegularFocusRouteTest {
 
                 option("Focus source map")
                 compose.onNodeWithTag("regular-focus-map").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Color-coded source selection for each stack pixel")
+                    .assertIsDisplayed()
                 tap("Close")
                 compose.onNodeWithContentDescription("Adjust Exposure")
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(-.5f)) }
@@ -178,6 +184,8 @@ class AndroidRegularFocusRouteTest {
                 assertEquals(RegularPrecisionFormat.FOCUS_FLOAT, reopened.precisionFormat)
                 option("Focus source map")
                 compose.onNodeWithTag("regular-focus-map").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Color-coded source selection for each stack pixel")
+                    .assertIsDisplayed()
                 tap("Close")
             }
             assertArrayEquals(firstBytes, requireNotNull(resolver.openInputStream(first)).use { it.readBytes() })
