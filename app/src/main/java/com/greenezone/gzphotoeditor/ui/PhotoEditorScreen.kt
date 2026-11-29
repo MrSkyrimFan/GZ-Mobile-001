@@ -3328,13 +3328,13 @@ fun PhotoEditorScreen(
     if (onDoneCollagePhoto == null) {
         PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
     }
-    if (focusMapToken == WorkspaceOperationToken(photoOwnerId, contentRevision)) {
+    if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
         (precisionSource as? RegularFocusSource)?.let { source ->
             RegularFocusMapDialog(source) { focusMapToken = null }
         }
     }
 
-    if (panoramaPlacementToken == WorkspaceOperationToken(photoOwnerId, contentRevision)) {
+    if (panoramaPlacementToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
         (precisionSource as? RegularPanoramaSource)?.let { source ->
             RegularPanoramaPlacementDialog(source) { panoramaPlacementToken = null }
         }
