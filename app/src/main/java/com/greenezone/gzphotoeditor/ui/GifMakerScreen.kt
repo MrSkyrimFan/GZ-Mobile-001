@@ -1423,6 +1423,11 @@ private fun GifMakerRouteContent(
                 })
         }
     }
+    LaunchedEffect(packageTransfer, custody.identity.ownerId, custody.revision) {
+        packageTransfer?.let { transfer ->
+            if (!custody.matches(transfer.token) && packageTransfer === transfer) packageTransfer = null
+        }
+    }
     packageTransfer?.let { transfer ->
         key(transfer.token.operationId) {
             fun ownsPackage() = packageTransfer === transfer && custody.matches(transfer.token)

@@ -41,6 +41,7 @@ internal fun GifPackageFileFlow(context: Context, action: GifPackageAction, owns
     val finish by rememberUpdatedState(onFinish)
     var packageFile by remember { mutableStateOf<EmbeddedGifFile.Export?>(null) }
     var copying by remember { mutableStateOf(false) }
+    var awaitingDestination by remember { mutableStateOf(false) }
     var issue by remember { mutableStateOf<String?>(null) }
 
     val input = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -49,7 +50,8 @@ internal fun GifPackageFileFlow(context: Context, action: GifPackageAction, owns
         }
     }
     val output = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(EmbeddedGifFile.MIME)) { uri ->
-        if (!currentOwner()) return@rememberLauncherForActivityResult
+        if (!currentOwner() || !awaitingDestination || copying) return@rememberLauncherForActivityResult
+        awaitingDestination = false
         val file = packageFile
         if (uri == null || file == null) {
             finish(null)
@@ -69,6 +71,18 @@ internal fun GifPackageFileFlow(context: Context, action: GifPackageAction, owns
         }
     }
 
+    fun chooseDestination() {
+        if (!currentOwner() || packageFile == null || awaitingDestination || copying) return
+        awaitingDestination = true
+        issue = null
+        try {
+            output.launch("GZEditorPro_GIF.gzgifpack")
+        } catch (_: Exception) {
+            awaitingDestination = false
+            issue = "A new destination could not be opened."
+        }
+    }
+
     LaunchedEffect(action) {
         var owned: EmbeddedGifFile.Export? = null
         try {
@@ -80,7 +94,7 @@ internal fun GifPackageFileFlow(context: Context, action: GifPackageAction, owns
                     }
                     if (currentOwner()) {
                         packageFile = prepared
-                        output.launch("GZEditorPro_GIF.gzgifpack")
+                        chooseDestination()
                         awaitCancellation()
                     }
                 }
@@ -99,11 +113,9 @@ internal fun GifPackageFileFlow(context: Context, action: GifPackageAction, owns
         if (error != null) {
             AlertDialog(onDismissRequest = { if (currentOwner()) finish(null) },
                 title = { Text("GIF package could not be saved") }, text = { Text(error) },
-                confirmButton = { TextButton(onClick = {
-                    issue = null
-                    try { output.launch("GZEditorPro_GIF.gzgifpack") }
-                    catch (_: Exception) { issue = "A new destination could not be opened." }
-                }) { Text("Choose another destination") } },
+                confirmButton = {
+                    TextButton(onClick = ::chooseDestination) { Text("Choose another destination") }
+                },
                 dismissButton = { TextButton(onClick = { if (currentOwner()) finish(null) }) { Text("Cancel") } })
         } else if (packageFile == null || copying) {
             AlertDialog(onDismissRequest = {}, title = {
