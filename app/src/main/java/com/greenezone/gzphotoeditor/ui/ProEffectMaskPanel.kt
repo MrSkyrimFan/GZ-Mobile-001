@@ -51,6 +51,8 @@ internal fun ProEffectMaskPanel(
             val conceal = ProEditableMaskBrushMode.CONCEAL
             DockChip("Reveal effect", brush.mode == reveal, enabled = enabled) { onBrush(brush.copy(mode = reveal)) }
             DockChip("Conceal effect", brush.mode == conceal, enabled = enabled) { onBrush(brush.copy(mode = conceal)) }
+            val partial = ProEditableMaskBrushMode.PARTIAL
+            DockChip("Partial effect", brush.mode == partial, enabled = enabled) { onBrush(brush.copy(mode = partial)) }
             Text(
                 if (brush.penPressure) "Pen pressure · On" else "Pen pressure · Off",
                 color = if (brush.penPressure && enabled) EditorMint else EditorMuted,
@@ -79,6 +81,20 @@ internal fun ProEffectMaskPanel(
         }
         Text("Paint on the selected photo. Each stroke updates the effect and adds one Undo step.",
             color = EditorMuted, fontSize = 13.sp)
+        if (brush.mode == ProEditableMaskBrushMode.PARTIAL) {
+            Text("Effect coverage · ${(brush.partialCoverage * 100f / 255f).roundToInt()}%",
+                color = EditorWhite, fontSize = 13.sp)
+            Slider(brush.partialCoverage.toFloat(),
+                { onBrush(brush.copy(partialCoverage = it.roundToInt())) },
+                enabled = enabled, valueRange = 1f..254f,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag("pro-effect-mask-coverage").semantics { contentDescription = "Effect mask coverage" })
+        }
+        Text("Brush opacity · ${brush.opacityPercent}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.opacityPercent.toFloat(), { onBrush(brush.copy(opacityPercent = it.roundToInt())) },
+            enabled = enabled, valueRange = 1f..100f,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("pro-effect-mask-opacity").semantics { contentDescription = "Effect mask brush opacity" })
         Text("Brush radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
         Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
             valueRange = .01f..0.5f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

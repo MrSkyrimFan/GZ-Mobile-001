@@ -2967,7 +2967,8 @@ internal fun ProWorkspaceScreenContent(
         val brush = draft.brush
         val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
         if (pressure?.all { it == 0 } == true) return
-        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure)
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness,
+            opacityPercent = brush.opacityPercent, pressureSamples = pressure)
         if (pressure != null) {
             val reserve = stroke.reservedPressureDabs(mask.source.size)
             if (reserve > ProMaskPressureReplay.MAX_DABS ||
