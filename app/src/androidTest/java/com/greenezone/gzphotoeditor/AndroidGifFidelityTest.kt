@@ -74,6 +74,113 @@ class AndroidGifFidelityTest {
         } finally { resolver.delete(uri, null, null) }
     }
 
+    @Test fun partialTransparentFramesRestoreBackgroundAndPreviousBeforeReverseExport() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val context = instrument.targetContext
+        val resolver = context.contentResolver
+        val data = disposalCorpus()
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-disposal-" + java.util.UUID.randomUUID() + ".gif")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        fun pixels(bitmap: Bitmap) = IntArray(12).also { bitmap.getPixels(it, 0, 4, 0, 0, 4, 3) }
+        fun frame(vararg changes: Pair<Int, Int>): IntArray = IntArray(12).also { raster ->
+            for ((position, color) in changes) raster[position] = color
+        }
+        val displayed = listOf(
+            frame(4 to Color.RED),
+            frame(4 to Color.RED, 6 to Color.GREEN),
+            frame(4 to Color.RED, 1 to Color.BLUE),
+            frame(4 to Color.RED, 11 to Color.GREEN)
+        )
+        try {
+            resolver.openOutputStream(uri, "wt")!!.use { it.write(data) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            val native = VideoGifSource.document(context, uri)
+            val clip = requireNotNull(native.video)
+            assertEquals(4 to 3, GifMath.dimensions(native))
+            assertEquals(listOf(60, 80, 100, 120), GifVideoMath.frameDelaysMs(clip))
+            assertEquals(2, native.loopCount)
+            VideoGifSource.open(context, clip).use { photos ->
+                clip.sourceTimesMs.forEachIndexed { index, time ->
+                    val bitmap = photos.frame(time, 4)
+                    try {
+                        assertArrayEquals("Source disposal frame #$index", displayed[index], pixels(bitmap))
+                    } finally { bitmap.recycle() }
+                }
+            }
+            val untouched = ByteArrayOutputStream().also { VideoGifSource.write(context, native, it) }.toByteArray()
+            assertArrayEquals(data, untouched)
+            val recipe = native.copy(video = clip.copy(reverse = true))
+            val output = ByteArrayOutputStream().also { VideoGifSource.write(context, recipe, it) }.toByteArray()
+            val metadata = GifSourceMetadata.read(output.inputStream(), uri.toString())
+            assertEquals(listOf(120, 100, 80, 60), GifVideoMath.frameDelaysMs(metadata))
+            assertEquals(360L, metadata.durationMs)
+            assertEquals(2, metadata.loopCount)
+            val movie = requireNotNull(Movie.decodeByteArray(output, 0, output.size))
+            val raster = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888)
+            try {
+                metadata.sourceTimesMs.forEachIndexed { index, time ->
+                    raster.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(time.toInt() + 20)
+                    movie.draw(Canvas(raster), 0f, 0f)
+                    assertArrayEquals("Reverse output disposal frame #$index", displayed.reversed()[index], pixels(raster))
+                }
+            } finally { raster.recycle() }
+            assertArrayEquals(data, resolver.openInputStream(uri)!!.use { it.readBytes() })
+        } finally { resolver.delete(uri, null, null) }
+    }
+
+    @Test fun malformedFrameBoundsAndGraphicsControlTerminatorCannotEnterTheTimeline() {
+        val data = disposalCorpus()
+        val descriptor = data.indexOf(0x2c.toByte())
+        val control = data.indices.first { data[it] == 0x21.toByte() && data[it + 1] == 0xf9.toByte() }
+        val overflow = data.copyOf().apply { this[descriptor + 1] = 1 }
+        val empty = data.copyOf().apply { this[descriptor + 5] = 0 }
+        val terminator = data.copyOf().apply { this[control + 7] = 1 }
+        for (input in listOf(overflow, empty, terminator)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                GifSourceMetadata.read(input.inputStream(), "content://fixture/malformed")
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                GifSourceMetadata.indexedStream(input.inputStream()).readBytes()
+            }
+        }
+    }
+
+    private fun disposalCorpus(): ByteArray {
+        val out = ByteArrayOutputStream()
+        fun bytes(vararg values: Int) = values.forEach(out::write)
+        out.write("GIF89a".toByteArray(Charsets.US_ASCII))
+        bytes(4, 0, 3, 0, 0xf1, 0, 0)
+        bytes(0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255)
+        bytes(0x21, 0xff, 11)
+        out.write("NETSCAPE2.0".toByteArray(Charsets.US_ASCII))
+        bytes(3, 1, 2, 0, 0)
+        fun image(x: Int, y: Int, w: Int, h: Int, dispose: Int, delay: Int, indexes: IntArray) {
+            bytes(0x21, 0xf9, 4, (dispose shl 2) or 1, delay, 0, 0, 0)
+            bytes(0x2c, x, 0, y, 0, w, 0, h, 0, 0)
+            val codes = indexes.flatMap { listOf(4, it) } + 5
+            val packed = ByteArray((codes.size * 3 + 7) / 8)
+            codes.forEachIndexed { index, code ->
+                for (bit in 0..2) if (code and (1 shl bit) != 0) {
+                    val at = index * 3 + bit
+                    packed[at / 8] = (packed[at / 8].toInt() or (1 shl (at % 8))).toByte()
+                }
+            }
+            bytes(2, packed.size)
+            out.write(packed)
+            bytes(0)
+        }
+        image(0, 0, 4, 3, 1, 6, IntArray(12).also { it[4] = 1 })
+        image(2, 1, 1, 1, 2, 8, intArrayOf(2))
+        image(1, 0, 1, 1, 3, 10, intArrayOf(3))
+        image(3, 2, 1, 1, 1, 12, intArrayOf(2))
+        bytes(0x3b)
+        return out.toByteArray()
+    }
+
     @Test fun androidDecoderSelectsTheExactFrameEvenWithZeroAndOneTickDelays() {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val data = assets.open("gif_source_timing.gif").use { it.readBytes() }

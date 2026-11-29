@@ -73,7 +73,11 @@ internal object GifSourceMetadata {
                             0x01 -> { hasControl = false; holdMs = DECODE_HOLD_MS }
                         }
                         yield(n + 3)
-                        if (n != 0) subBlocks(loop)
+                        if (label == 0xf9) {
+                            require(stream.readUnsignedByte() == 0) { "Invalid GIF graphics-control terminator" }
+                            chunk[0] = 0
+                            yield(1)
+                        } else if (n != 0) subBlocks(loop)
                     }
                     0x2c -> {
                         if (!hasControl) {
@@ -83,6 +87,14 @@ internal object GifSourceMetadata {
                         }
                         chunk[0] = 0x2c
                         stream.readFully(chunk, 1, 9)
+                        val left = word(1)
+                        val top = word(3)
+                        val frameWidth = word(5)
+                        val frameHeight = word(7)
+                        require(frameWidth > 0 && frameHeight > 0 &&
+                            left + frameWidth <= width && top + frameHeight <= height) {
+                            "A GIF frame extends outside its logical canvas"
+                        }
                         val local = unsigned(9)
                         yield(10)
                         colorTable(local)
