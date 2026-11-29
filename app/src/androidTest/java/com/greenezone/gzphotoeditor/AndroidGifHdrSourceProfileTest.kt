@@ -6,7 +6,11 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
+import android.media.MediaMetadataRetriever
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
@@ -23,6 +27,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -99,6 +105,7 @@ class AndroidGifHdrSourceProfileTest {
             } finally {
                 extractor.release()
             }
+            inspectDecoders(uri, fixture, width, height)
             val sentinel = byteArrayOf(5, 11, 89)
             val destination = mediaEntry(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, fixture + ".gif", "image/gif") {
                 it.write(sentinel)
@@ -140,8 +147,12 @@ class AndroidGifHdrSourceProfileTest {
                 }
             }
             rule.waitUntil(20_000) {
-                check(rule.onAllNodesWithText("Preview unavailable", substring = true).fetchSemanticsNodes().isEmpty()) {
-                    "Android could not decode the exact verified " + fixture + " preview"
+                val notice = rule.onAllNodesWithText("Preview unavailable", substring = true).fetchSemanticsNodes()
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .joinToString(" | ") { it.text }
+                if (notice.isNotEmpty()) {
+                    Log.i("GzGifHdrProbe", "case=$fixture preview-notice=$notice")
+                    error("Android could not decode the exact verified $fixture preview. $notice")
                 }
                 rule.onAllNodesWithContentDescription("GIF preview, frame 1").fetchSemanticsNodes().isNotEmpty()
             }
@@ -203,6 +214,123 @@ class AndroidGifHdrSourceProfileTest {
             instrument.runOnMainSync { activity.setContentView(FrameLayout(activity)) }
             media.forEach { resolver.delete(it, null, null) }
             directory.deleteRecursively()
+        }
+    }
+
+    private fun inspectDecoders(uri: Uri, tag: String, width: Int, height: Int) {
+        fun emit(result: String) = Log.i("GzGifHdrProbe", "case=$tag decoder=$result")
+        fun bitmap(label: String, load: (MediaMetadataRetriever) -> Bitmap?) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                val result = load(retriever)
+                try {
+                    emit(label + "=" + (result?.let {
+                        "size=" + it.width + "x" + it.height + " config=" + it.config + " color=" + it.colorSpace?.name
+                    } ?: "null"))
+                } finally {
+                    result?.recycle()
+                }
+            } catch (problem: Exception) {
+                emit(label + "=" + problem.javaClass.simpleName + " " + problem.message)
+            } finally {
+                retriever.release()
+            }
+        }
+        bitmap("retriever-scaled") {
+            it.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST, width, height)
+        }
+        bitmap("retriever-full") {
+            it.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)
+        }
+        bitmap("retriever-sync") {
+            it.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        }
+
+        fun withTrack(block: (MediaExtractor, MediaFormat) -> Unit) {
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(context, uri, null)
+                val index = (0 until extractor.trackCount).single {
+                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/hevc"
+                }
+                extractor.selectTrack(index)
+                block(extractor, extractor.getTrackFormat(index))
+            } finally { extractor.release() }
+        }
+
+        val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+        val infos = list.codecInfos.filter { !it.isEncoder && it.supportedTypes.contains("video/hevc") }
+        emit("hevc-count=" + infos.size)
+        withTrack { _, format ->
+            emit("native-selection=" + runCatching { list.findDecoderForFormat(format) }.getOrNull())
+            for (info in infos) {
+                val c = info.getCapabilitiesForType("video/hevc")
+                emit("info=" + info.name + " profiles=" + c.profileLevels.joinToString(",") { it.profile.toString() } +
+                    " colors=" + c.colorFormats.joinToString(",") + " size=" +
+                    c.videoCapabilities?.isSizeSupported(width, height) +
+                    " acceptsExact=" + runCatching { c.isFormatSupported(format) }.getOrNull())
+            }
+        }
+        for (info in infos.filter { info ->
+            info.getCapabilitiesForType("video/hevc").profileLevels.any {
+                it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+            }
+        }.take(2)) {
+            val caps = info.getCapabilitiesForType("video/hevc")
+            val p010 = MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010.takeIf { it in caps.colorFormats }
+            for (color in listOfNotNull(p010, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)) {
+                try {
+                    withTrack { extractor, format ->
+                        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, color)
+                        val codec = MediaCodec.createByCodecName(info.name)
+                        try {
+                            codec.configure(format, null, null, 0)
+                            codec.start()
+                            val out = MediaCodec.BufferInfo()
+                            var eos = false
+                            val deadline = SystemClock.elapsedRealtime() + 3_000
+                            while (SystemClock.elapsedRealtime() < deadline) {
+                                if (!eos) {
+                                    val i = codec.dequeueInputBuffer(10_000)
+                                    if (i >= 0) {
+                                        val data = checkNotNull(codec.getInputBuffer(i))
+                                        data.clear()
+                                        val count = extractor.readSampleData(data, 0)
+                                        if (count < 0) {
+                                            codec.queueInputBuffer(i, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                            eos = true
+                                        } else {
+                                            codec.queueInputBuffer(i, 0, count, extractor.sampleTime, 0)
+                                            extractor.advance()
+                                        }
+                                    }
+                                }
+                                val index = codec.dequeueOutputBuffer(out, 10_000)
+                                if (index < 0) continue
+                                try {
+                                    if (out.size > 0) {
+                                        val image = codec.getOutputImage(index)
+                                        try {
+                                            emit("codec=" + info.name + " requested=" + color +
+                                                " imageFormat=" + image?.format + " output=" + codec.outputFormat +
+                                                " firstPts=" + out.presentationTimeUs + " bytes=" + out.size)
+                                        } finally { image?.close() }
+                                        return@withTrack
+                                    }
+                                    if ((out.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                                } finally { codec.releaseOutputBuffer(index, false) }
+                            }
+                            emit("codec=" + info.name + " requested=" + color + " no-frame")
+                        } finally { codec.release() }
+                    }
+                } catch (problem: Exception) {
+                    emit("codec=" + info.name + " requested=" + color + " failure=" +
+                        problem.javaClass.simpleName + " " + problem.message)
+                }
+            }
         }
     }
 
