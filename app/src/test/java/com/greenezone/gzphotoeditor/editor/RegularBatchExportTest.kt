@@ -399,7 +399,9 @@ class RegularBatchExportTest {
         assertNull(RegularBatchNumberedNames.readCanonical("Cafe\u0301"))
         val names = requireNotNull(RegularBatchNumberedNames.fromInput("Vacación - 2026"))
         assertEquals("Vacación - 2026-100.png", names.fileName(100, ImageExportFormat.PNG))
-        assertThrows(IllegalArgumentException::class.java) { names.stem(101) }
+        assertEquals("Vacación - 2026-128", names.stem(128))
+        assertThrows(IllegalArgumentException::class.java) { names.stem(0) }
+        assertThrows(IllegalArgumentException::class.java) { names.stem(129) }
     }
 
     private val scope = "content://dest/tree/batch"
