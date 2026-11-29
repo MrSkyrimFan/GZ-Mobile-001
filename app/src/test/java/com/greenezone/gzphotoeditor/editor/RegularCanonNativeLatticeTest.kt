@@ -30,7 +30,10 @@ class RegularCanonNativeLatticeTest {
         assertFalse(identity.matchesFormat(RegularPrecisionFormat.DNG))
         assertTrue(PrecisionPng16.supportsOutputDimensions(4272, 2848, RegularPrecisionFormat.CANON_450D_CR2))
         assertFalse(PrecisionPng16.supportsOutputDimensions(4272, 2848, RegularPrecisionFormat.CANON_350D_CR2))
-        assertFalse(identity.copy(byteLength = CanonCr2Layout.EOS_450D.sourceLimit.toLong() + 1)
+        assertFalse(identity.copy(byteLength = CanonCr2Sensor.MIN_BYTES.toLong() - 1)
             .matchesFormat(RegularPrecisionFormat.CANON_450D_CR2))
+        assertThrows(IllegalArgumentException::class.java) {
+            identity.copy(byteLength = CanonCr2Layout.EOS_450D.sourceLimit.toLong() + 1)
+        }
     }
 }
