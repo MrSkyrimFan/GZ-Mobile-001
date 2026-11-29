@@ -133,11 +133,15 @@ object GifEncoder {
     /** One shared composition recipe for animated preview and final GIF frames. */
     fun renderFrame(source: Bitmap, doc: GifDocument, maxEdge: Int? = null,
                     cancel: (() -> Unit)? = null, timedCaption: GifTimedCaption? = null): Bitmap =
-        renderFrame(source, doc, maxEdge, cancel, null, timedCaption)
+        renderFrame(source, doc, maxEdge, cancel, null, timedCaption?.let { GifCaptionPresentation(it) })
+
+    internal fun renderCaptionFrame(source: Bitmap, doc: GifDocument, maxEdge: Int? = null,
+                                    cancel: (() -> Unit)? = null, appearance: GifCaptionPresentation?): Bitmap =
+        renderFrame(source, doc, maxEdge, cancel, null, appearance)
 
     private fun renderFrame(
         source: Bitmap, doc: GifDocument, maxEdge: Int?, cancel: (() -> Unit)?,
-        colors: ImagePipeline.GifColors?, timedCaption: GifTimedCaption? = null
+        colors: ImagePipeline.GifColors?, timedCaption: GifCaptionPresentation? = null
     ): Bitmap {
         require(source.width > 0 && source.height > 0 && !source.isRecycled)
         val (w, h) = GifMath.dimensions(doc, maxEdge)
@@ -165,8 +169,8 @@ object GifEncoder {
                     GifCaptionPlacement.BOTTOM -> .84f
                 }
                 CreativeRaster.drawIntoCanvas(canvas, CreativeDocument(text = listOf(
-                    TextOverlay(content = timedCaption.text, y = y, width = .9f,
-                        size = .075f, bold = true, outline = .14f)
+                    TextOverlay(content = timedCaption.caption.text, y = y, width = .9f,
+                        size = .075f, bold = true, outline = .14f, color = timedCaption.tone.color)
                 )), w, h, cancel)
             }
             return target
@@ -280,9 +284,9 @@ object GifEncoder {
                                 val needsPhotoBackground = doc.video == null && sourceBitmap.hasAlpha()
                                 target = renderTiming.measure {
                                     if (sourceBitmap.width == w && sourceBitmap.height == h && doc.edits == neutral &&
-                                        !needsPhotoBackground && cue?.caption == null) sourceBitmap
+                                        !needsPhotoBackground && cue?.appearance == null) sourceBitmap
                                     else renderFrame(sourceBitmap, doc, maxEdge = null, cancel = cancel, colors = colors,
-                                        timedCaption = cue?.caption)
+                                        timedCaption = cue?.appearance)
                                 }
                             }
                             paletteTiming.measure {

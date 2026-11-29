@@ -797,8 +797,11 @@ internal fun VideoGifScreenContent(
                                                     if (custody.current === document) commit(document.copy(timedCaptions = next))
                                                 }
                                             },
-                                            onInspect = { cue ->
-                                                schedule?.firstPartFor(cue.id)?.let { part ->
+                                            onInspect = { cue, key ->
+                                                val selection = schedule?.let {
+                                                    if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
+                                                }
+                                                selection?.let { part ->
                                                     pauseAt(part.sourceIndex)
                                                     inspectedCaptionTick = part.start
                                                 }

@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,18 +24,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import java.math.BigDecimal
 import java.util.UUID
+
+private data class GifCaptionKeyDraft(
+    val id: String,
+    val time: String,
+    val placement: GifCaptionPlacement,
+    val tone: GifCaptionTone = GifCaptionTone.WHITE
+)
 
 private data class GifCaptionDraft(
     val id: String,
     val text: String,
     val start: String,
     val end: String,
-    val placement: GifCaptionPlacement
+    val placement: GifCaptionPlacement,
+    val keys: List<GifCaptionKeyDraft> = emptyList()
 )
 
 @Composable
@@ -42,9 +55,9 @@ internal fun GifTimedCaptionDeck(
     duration: Long,
     enabled: Boolean,
     onCommit: (GifTimedCaptions?) -> Unit,
-    onInspect: (GifTimedCaption) -> Unit
+    onInspect: (GifTimedCaption, GifCaptionAppearanceKey?) -> Unit
 ) {
-    var draft by remember(track) { mutableStateOf<GifCaptionDraft?>(null) }
+    var draft by remember(track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
     val items = track?.items.orEmpty()
     TextButton(enabled = enabled && duration >= 2 && items.size < GifTimedCaptions.LIMIT, onClick = {
         val end = duration.coerceAtMost(GifTimedCaption.MAX_TIME)
@@ -57,21 +70,45 @@ internal fun GifTimedCaptionDeck(
     for (item in items) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(item.text, maxLines = 1, modifier = Modifier.weight(1f))
-            TextButton(enabled = enabled && item.start < duration, onClick = { onInspect(item) }) {
+            TextButton(enabled = enabled && item.start < duration, onClick = { onInspect(item, null) }) {
                 Text("Preview")
             }
             TextButton(enabled = enabled, onClick = {
-                draft = GifCaptionDraft(item.id, item.text, seconds(item.start), seconds(item.end), item.placement)
+                draft = GifCaptionDraft(item.id, item.text, seconds(item.start), seconds(item.end), item.placement,
+                    item.appearanceKeys?.items.orEmpty().map { appearance ->
+                        GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
+                            appearance.placement, appearance.tone)
+                    })
             }) { Text("Edit") }
+        }
+        item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
+            GifOptions {
+                for ((index, appearance) in appearances.withIndex()) {
+                    TextButton(enabled = enabled && item.start + appearance.offset < duration,
+                        onClick = { onInspect(item, appearance) },
+                        modifier = Modifier.testTag("gif-preview-appearance-key-$index")) {
+                        Text("Preview key ${index + 1}")
+                    }
+                }
+            }
         }
     }
     val current = draft ?: return
-    val cue = try {
-        GifTimedCaption(current.id, current.text.trim(), parseSeconds(current.start), parseSeconds(current.end),
-            current.placement)
-    } catch (_: IllegalArgumentException) {
-        null
+    val start = runCatching { parseSeconds(current.start) }.getOrNull()
+    val end = runCatching { parseSeconds(current.end) }.getOrNull()
+    val keys = runCatching {
+        current.keys.takeIf { it.isNotEmpty() }?.map {
+            GifCaptionAppearanceKey(parseSeconds(it.time), it.placement, it.tone)
+        }?.sortedBy { it.offset }?.let(::GifCaptionAppearanceKeys)
     }
+    val cue = runCatching {
+        GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
+            current.placement, keys.getOrThrow())
+    }.getOrNull()
+    val length = if (start != null && end != null) end - start else 0
+    val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
+    val lastKey = keyOffsets.lastOrNull() ?: 0L
+    val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
     val next = cue?.let { authored ->
         runCatching {
             GifTimedCaptions((items.filterNot { it.id == authored.id } + authored).sortedBy { it.start })
@@ -97,17 +134,44 @@ internal fun GifTimedCaptionDeck(
                         modifier = Modifier.weight(1f).testTag("gif-timed-caption-end"),
                         singleLine = true, label = { Text("End (s)") })
                 }
-                GifOptions {
-                    GifCaptionPlacement.entries.forEach { placement ->
-                        val label = when (placement) {
-                            GifCaptionPlacement.TOP -> "Top"
-                            GifCaptionPlacement.CENTER -> "Center"
-                            GifCaptionPlacement.BOTTOM -> "Bottom"
-                        }
-                        DockChip(label, current.placement == placement, enabled) {
-                            draft = current.copy(placement = placement)
+                GifCaptionPlacementPicker(current.placement, enabled) {
+                    draft = current.copy(placement = it)
+                }
+                for ((index, appearance) in current.keys.withIndex()) key(appearance.id) {
+                    Text("Appearance key ${index + 1}", style = MaterialTheme.typography.titleSmall)
+                    fun update(next: GifCaptionKeyDraft) {
+                        draft = current.copy(keys = current.keys.map { if (it.id == appearance.id) next else it })
+                    }
+                    OutlinedTextField(appearance.time,
+                        { update(appearance.copy(time = it.take(9))) },
+                        modifier = Modifier.fillMaxWidth().testTag("gif-appearance-key-time-$index"),
+                        singleLine = true, label = { Text("Time after caption start (s)") })
+                    GifCaptionPlacementPicker(appearance.placement, enabled, "gif-key-$index") {
+                        update(appearance.copy(placement = it))
+                    }
+                    GifOptions {
+                        GifCaptionTone.entries.forEach { tone ->
+                            DockChip(tone.label, appearance.tone == tone, enabled) {
+                                update(appearance.copy(tone = tone))
+                            }
                         }
                     }
+                    TextButton(enabled = enabled, onClick = {
+                        draft = current.copy(keys = current.keys.filterNot { it.id == appearance.id })
+                    }) { Text("Remove key ${index + 1}") }
+                }
+                if (current.keys.isNotEmpty() && (keys.isFailure || keyOffsets.any { it > length - 2 })) {
+                    Text("Set unique key times at least 0.02 seconds apart and inside the caption.",
+                        color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(enabled = enabled && keys.isSuccess && newKey != null &&
+                    current.keys.size < GifCaptionAppearanceKeys.LIMIT, onClick = {
+                    newKey?.let { offset ->
+                        draft = current.copy(keys = current.keys + GifCaptionKeyDraft(UUID.randomUUID().toString(),
+                            seconds(offset), current.placement))
+                    }
+                }, modifier = Modifier.testTag("gif-add-caption-appearance-key")) {
+                    Text("Add appearance key")
                 }
                 if (cue != null && next == null) Text("Captions must have separate time ranges.",
                     color = MaterialTheme.colorScheme.error)
@@ -126,6 +190,26 @@ internal fun GifTimedCaptionDeck(
         },
         dismissButton = { TextButton(onClick = { draft = null }) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun GifCaptionPlacementPicker(
+    choice: GifCaptionPlacement,
+    enabled: Boolean,
+    labelPrefix: String? = null,
+    onSelect: (GifCaptionPlacement) -> Unit
+) {
+    GifOptions {
+        GifCaptionPlacement.entries.forEach { placement ->
+            val label = when (placement) {
+                GifCaptionPlacement.TOP -> "Top"
+                GifCaptionPlacement.CENTER -> "Center"
+                GifCaptionPlacement.BOTTOM -> "Bottom"
+            }
+            val modifier = if (labelPrefix == null) Modifier else Modifier.testTag(labelPrefix + "-" + placement.name)
+            Box(modifier) { DockChip(label, choice == placement, enabled) { onSelect(placement) } }
+        }
+    }
 }
 
 private val decimalSeconds = Regex("[0-9]{1,5}(\\.[0-9]{1,2})?")

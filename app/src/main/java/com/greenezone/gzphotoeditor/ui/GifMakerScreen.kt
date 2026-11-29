@@ -798,10 +798,11 @@ internal fun GifMakerScreenContent(
         }
     }
     val displayedCue = timed?.let {
-        if (captionTick != null) it.partAt(requireNotNull(captionTick))?.caption
+        val inspected = captionTick
+        if (inspected != null) it.partAt(inspected)?.appearance
         else {
             val firstOccurrence = playbackPositions.indexOf(index)
-            if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().caption
+            if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().appearance
         }
     }
     LaunchedEffect(document.frames, document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity,
@@ -813,7 +814,7 @@ internal fun GifMakerScreenContent(
                 val source = GifPhotoSource.decode(context, document, index,
                     document.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
                 try {
-                    GifEncoder.renderFrame(source, document, timedCaption = displayedCue)
+                    GifEncoder.renderCaptionFrame(source, document, appearance = displayedCue)
                 } finally {
                     if (!source.isRecycled) source.recycle()
                 }
@@ -1129,8 +1130,9 @@ internal fun GifMakerScreenContent(
                                         if (custody.current === document) commit(document.copy(timedCaptions = it))
                                     }
                                 },
-                                onInspect = { cue ->
-                                    timed?.firstPartFor(cue.id)?.let { part ->
+                                onInspect = { cue, key ->
+                                    val part = timed?.let { if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key) }
+                                    part?.let { part ->
                                         playing = false
                                         captionTick = part.start
                                         index = playbackPositions[part.sourceIndex]

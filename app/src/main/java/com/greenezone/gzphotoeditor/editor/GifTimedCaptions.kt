@@ -5,19 +5,49 @@ import java.util.UUID
 
 enum class GifCaptionPlacement { TOP, CENTER, BOTTOM }
 
+enum class GifCaptionTone(val label: String, val color: Int) {
+    WHITE("White", -1), GOLD("Gold", 0xffffd36a.toInt()), CYAN("Cyan", 0xff8ff0ff.toInt())
+}
+
+/** A held appearance change measured in output centiseconds from this caption's start. */
+data class GifCaptionAppearanceKey(
+    val offset: Long,
+    val placement: GifCaptionPlacement,
+    val tone: GifCaptionTone
+)
+
+class GifCaptionAppearanceKeys(keys: List<GifCaptionAppearanceKey>) {
+    val items: List<GifCaptionAppearanceKey> = Collections.unmodifiableList(ArrayList(keys))
+
+    init {
+        require(items.size in 1..LIMIT)
+        require(items.all { it.offset in 2..GifTimedCaption.MAX_TIME })
+        require(items.zipWithNext().all { (left, right) -> right.offset - left.offset >= 2 })
+    }
+
+    override fun equals(other: Any?): Boolean = other is GifCaptionAppearanceKeys && items == other.items
+    override fun hashCode(): Int = items.hashCode()
+
+    companion object {
+        const val LIMIT = 8
+    }
+}
+
 /** One caption in output time, measured in GIF centiseconds. */
 data class GifTimedCaption(
     val id: String,
     val text: String,
     val start: Long,
     val end: Long,
-    val placement: GifCaptionPlacement = GifCaptionPlacement.BOTTOM
+    val placement: GifCaptionPlacement = GifCaptionPlacement.BOTTOM,
+    val appearanceKeys: GifCaptionAppearanceKeys? = null
 ) {
     init {
         require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
         require(text.length in 1..MAX_TEXT && text == text.trim() &&
             text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
         require(start in 0 until end && end <= MAX_TIME && end - start >= 2)
+        require(appearanceKeys == null || appearanceKeys.items.last().offset <= end - start - 2)
     }
 
     companion object {
@@ -43,6 +73,12 @@ class GifTimedCaptions(captions: List<GifTimedCaption>) {
     }
 }
 
+internal data class GifCaptionPresentation(
+    val caption: GifTimedCaption,
+    val placement: GifCaptionPlacement = caption.placement,
+    val tone: GifCaptionTone = GifCaptionTone.WHITE
+)
+
 /**
  * Applies a timed caption at legal GIF delay transitions without changing source
  * timing. A split must leave at least two centiseconds on either side so generic
@@ -56,9 +92,11 @@ internal class GifCaptionSchedule(
     constructor(frameDelaysMs: List<Int>, track: GifTimedCaptions) :
         this(frameDelaysMs.size, frameDelaysMs::get, track)
 
-    data class Part(val sourceIndex: Int, val start: Long, val delay: Int, val caption: GifTimedCaption?)
+    data class Part(val sourceIndex: Int, val start: Long, val delay: Int, val appearance: GifCaptionPresentation?) {
+        val caption: GifTimedCaption? get() = appearance?.caption
+    }
 
-    private data class Event(val at: Long, val caption: GifTimedCaption?)
+    private data class Event(val at: Long, val appearance: GifCaptionPresentation?)
 
     private val starts = LongArray(frameCount + 1).apply {
         for (index in 0 until frameCount) this[index + 1] = this[index] + toTicks(delayAt(index))
@@ -67,7 +105,10 @@ internal class GifCaptionSchedule(
 
     private val events: List<Event> = buildList {
         for (caption in track.items) {
-            add(Event(caption.start, caption))
+            add(Event(caption.start, GifCaptionPresentation(caption)))
+            caption.appearanceKeys?.items?.forEach { key ->
+                add(Event(caption.start + key.offset, GifCaptionPresentation(caption, key.placement, key.tone)))
+            }
             add(Event(caption.end, null))
         }
     }.fold(mutableListOf<Event>()) { accumulated, requested ->
@@ -77,7 +118,7 @@ internal class GifCaptionSchedule(
             starts.binarySearch(boundary) < 0 && starts.binarySearch(last.at) < 0
         val effective = if (closeToLast) requireNotNull(last).at else boundary
         if (last?.at == effective) accumulated.removeAt(accumulated.lastIndex)
-        accumulated.add(Event(effective, requested.caption))
+        accumulated.add(Event(effective, requested.appearance))
         accumulated
     }
 
@@ -86,11 +127,11 @@ internal class GifCaptionSchedule(
     }
 
     val outputFrameCount: Int get() {
-        var active: GifTimedCaption? = null
+        var active: GifCaptionPresentation? = null
         var splits = 0
         for (event in events) {
-            if (active != event.caption && starts.binarySearch(event.at) < 0) splits++
-            active = event.caption
+            if (active != event.appearance && starts.binarySearch(event.at) < 0) splits++
+            active = event.appearance
         }
         return starts.lastIndex + splits
     }
@@ -99,17 +140,17 @@ internal class GifCaptionSchedule(
         require(sourceIndex in 0 until starts.lastIndex)
         val end = starts[sourceIndex + 1]
         var start = starts[sourceIndex]
-        var caption = lastEventAt(start)?.caption
+        var appearance = lastEventAt(start)?.appearance
         return buildList {
             for (event in events) {
                 if (event.at <= start) continue
                 if (event.at >= end) break
-                if (event.caption == caption) continue
-                add(Part(sourceIndex, start, (event.at - start).toInt(), caption))
+                if (event.appearance == appearance) continue
+                add(Part(sourceIndex, start, (event.at - start).toInt(), appearance))
                 start = event.at
-                caption = event.caption
+                appearance = event.appearance
             }
-            add(Part(sourceIndex, start, (end - start).toInt(), caption))
+            add(Part(sourceIndex, start, (end - start).toInt(), appearance))
         }
     }
 
@@ -119,9 +160,12 @@ internal class GifCaptionSchedule(
         return periodParts(frame).last { it.start <= tick }
     }
 
-    fun firstPartFor(captionId: String): Part? = events.firstOrNull { it.caption?.id == captionId }?.let {
+    fun firstPartFor(captionId: String): Part? = events.firstOrNull { it.appearance?.caption?.id == captionId }?.let {
         partAt(it.at)
     }
+
+    fun partForKey(caption: GifTimedCaption, key: GifCaptionAppearanceKey): Part? =
+        partAt(snap(caption.start + key.offset))?.takeIf { it.caption?.id == caption.id }
 
     private fun lastEventAt(tick: Long): Event? = events.lastOrNull { it.at <= tick }
 
