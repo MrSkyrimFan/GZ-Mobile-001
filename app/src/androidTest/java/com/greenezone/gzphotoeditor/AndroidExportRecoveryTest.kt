@@ -8,7 +8,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -60,6 +62,10 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class AndroidExportRecoveryTest {
@@ -252,7 +258,14 @@ class AndroidExportRecoveryTest {
     }
 
     @Test fun retainedCollageStageRetriesWithEveryOriginalByteAfterProviderFailureAndRecreation() {
+        val phase = InstrumentationRegistry.getArguments().getString("collageStagePhase")
         val stages = CollageExportStages(context.filesDir, journal)
+        if (phase == "resume") {
+            resumeCollageStage(stages)
+            return
+        }
+        require(phase == null || phase == "seed")
+        var retainForExternalRestart = false
         journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
         val suffix = System.nanoTime()
         val source = createMedia("recovery-stage-source-$suffix.png")
@@ -329,6 +342,20 @@ class AndroidExportRecoveryTest {
                 replacement?.recycle()
             }
 
+            if (phase == "seed") {
+                val receipt = JSONObject().put("seedPid", Process.myPid()).put("id", failed.id)
+                    .put("stageKey", failed.stageKey).put("stageSha", sha(expectedBytes))
+                    .put("source", source.toString()).put("sourceSha", sha(changed))
+                    .put("destination", destination.toString()).put("name", name)
+                FileOutputStream(collageStageReceipt).use {
+                    it.write(receipt.toString().toByteArray(Charsets.UTF_8))
+                    it.fd.sync()
+                }
+                retainForExternalRestart = true
+                Log.i("GzCollageStageProcess", "seed pid=" + Process.myPid() + " request=" + failed.id +
+                    " stageSha=" + sha(expectedBytes) + " phase=DESTINATION_UNCERTAIN")
+                return
+            }
             val oldActivity = rule.activity
             val nextPicker = DelayedPicker(source)
             rule.activityRule.scenario.recreate()
@@ -355,9 +382,64 @@ class AndroidExportRecoveryTest {
             assertNull(journal.read(ExportWorkspace.COLLAGE))
             assertNull(stages.read(retry) {})
         } finally {
+            if (!retainForExternalRestart) {
+                journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
+                CollageStore.delete(context, name)
+                listOf(source, destination).forEach { resolver.delete(it, null, null) }
+            }
+        }
+    }
+
+    private val collageStageReceipt get() = File(context.filesDir, "collage-stage-process-v1.json")
+
+    private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun resumeCollageStage(stages: CollageExportStages) {
+        val proof = JSONObject(collageStageReceipt.readText(Charsets.UTF_8))
+        val source = Uri.parse(proof.getString("source"))
+        val destination = Uri.parse(proof.getString("destination"))
+        val stageSha = proof.getString("stageSha")
+        val name = proof.getString("name")
+        val pid = Process.myPid()
+        fun read(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        try {
+            assertTrue(proof.getInt("seedPid") != pid)
+            val pending = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+            assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, pending.phase)
+            assertEquals(proof.getString("id"), pending.id)
+            assertEquals(proof.getString("stageKey"), pending.stageKey)
+            val retained = requireNotNull(stages.read(pending) {})
+            assertEquals(stageSha, sha(retained.file.readBytes()))
+            assertEquals(proof.getString("sourceSha"), sha(read(source)))
+            assertArrayEquals(SENTINEL, read(destination))
+            val picker = DelayedPicker(source)
+            rule.setContent { Workspace(picker) }
+            rule.waitUntil(15_000) { rule.onAllNodesWithText("Resume export").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(0, picker.launches)
+            rule.onNodeWithText("Retry export").performClick()
+            rule.runOnIdle { assertEquals(1, picker.launches) }
+            val retry = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+            assertTrue(pending.id != retry.id)
+            assertEquals(pending.stageKey, retry.stageId)
+            assertEquals(pending.recipe, retry.recipe)
+            assertArrayEquals(SENTINEL, read(destination))
+            rule.runOnIdle { picker.deliver(Activity.RESULT_OK, destination) }
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(stageSha, sha(read(destination)))
+            assertEquals(proof.getString("sourceSha"), sha(read(source)))
+            assertTrue(CollageStore.load(context, name) != null)
+            assertNull(journal.read(ExportWorkspace.COLLAGE))
+            assertNull(stages.read(retry) {})
+            Log.i("GzCollageStageProcess", "resume pid=" + pid + " seedPid=" + proof.getInt("seedPid") +
+                " stageSha=" + stageSha + " freshPicker=true independentlyVerified=true cleanup=true")
+        } finally {
             journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
             CollageStore.delete(context, name)
             listOf(source, destination).forEach { resolver.delete(it, null, null) }
+            collageStageReceipt.delete()
         }
     }
 
