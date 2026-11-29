@@ -239,6 +239,8 @@ class AndroidRegularFocusPreviewRouteTest {
     }
 
     private fun command(tag: String) {
+        val options = compose.onNodeWithTag("workspace-options")
+        compose.waitUntil(30_000) { options.isDisplayed() }
         touchTag("workspace-options")
         touchTag("workspace-command-$tag", scroll = true)
     }
