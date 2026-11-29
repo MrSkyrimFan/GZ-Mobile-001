@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
+import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import java.io.File
@@ -85,7 +86,7 @@ private const val HDR_STORAGE_LIMIT = 128L * 1024 * 1024
 private const val HDR_DISK_RESERVE = 64L * 1024 * 1024
 
 private suspend fun prepareHdr(
-    context: Context, selected: List<Pair<Uri, Double>>, reference: Int
+    context: Context, selected: List<Pair<Uri, Double>>, reference: Int, motionProtection: MotionProtection
 ): PreparedHdrMerge {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
@@ -127,7 +128,7 @@ private suspend fun prepareHdr(
                     require(total <= RegularHdrSource.MAX_TOTAL_INPUT_BYTES) { "The bracket is too large." }
                     RegularHdrDevelop.Bracket(uri.toString(), stops, source)
                 }
-                val prepared = RegularHdrDevelop.prepare(sources, reference, ::ensureActive)
+                val prepared = RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzhdr")
                 var ownsFinal = false
@@ -173,6 +174,7 @@ internal fun RegularHdrMergePanel(
     val scope = rememberCoroutineScope()
     var bracket by remember { mutableStateOf(emptyList<ChosenBracket>()) }
     var reference by remember { mutableStateOf(0) }
+    var protection by remember { mutableStateOf(MotionProtection.BALANCED) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -238,6 +240,7 @@ internal fun RegularHdrMergePanel(
             Text("Enter exposure relative to your bracket. A brighter photo has a higher stop value. Choose the reference for motion fallback.")
             Text("Small translations are aligned automatically. The merge crops to common coverage and rejects unreliable alignment.")
             TextButton(enabled = !working && !pickPending, onClick = {
+                if (working || pickPending) return@TextButton
                 pickPending = true
                 pick.launch(arrayOf("image/png"))
             }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose bracket photos…") }
@@ -245,7 +248,7 @@ internal fun RegularHdrMergePanel(
             bracket.forEachIndexed { index, photo ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                     selected = reference == index, enabled = !working, role = Role.RadioButton,
-                    onClick = { reference = index }
+                    onClick = { if (!working && !pickPending && bracket.getOrNull(index)?.uri == photo.uri) reference = index }
                 ), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = reference == index, onClick = null, enabled = !working)
                     Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -254,8 +257,9 @@ internal fun RegularHdrMergePanel(
                 OutlinedTextField(
                     value = photo.stops,
                     onValueChange = { value ->
-                        if (value.length <= 16) {
-                            bracket = bracket.toMutableList().also { it[index] = photo.copy(stops = value) }
+                        val live = bracket.getOrNull(index) ?: return@OutlinedTextField
+                        if (!working && !pickPending && live.uri == photo.uri && value.length <= 16) {
+                            bracket = bracket.toMutableList().also { it[index] = live.copy(stops = value) }
                         }
                     },
                     enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -263,21 +267,39 @@ internal fun RegularHdrMergePanel(
                 )
             }
 
-            val values = bracket.map { it.stops.trim().toDoubleOrNull()?.takeIf { ev -> ev.isFinite() && ev in -12.0..12.0 } }
+            if (bracket.isNotEmpty()) {
+                Text("Motion protection")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (policy in MotionProtection.entries) {
+                        DockChip(if (policy == MotionProtection.BALANCED) "Balanced" else "Strong",
+                            protection == policy, enabled = !working && !pickPending) {
+                            if (!working && !pickPending) protection = policy
+                        }
+                    }
+                }
+                Text("Strong favors the reference sooner where exposures disagree.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+
+            val values = bracket.map { parseBracketStops(it.stops) }
             Button(
                 enabled = !working && !pickPending && bracket.size >= 2 && values.all { it != null },
                 onClick = {
+                    if (working || pickPending || bracket.size < 2 || reference !in bracket.indices) return@Button
                     val owner = selection ?: return@Button
-                    val inputs = bracket.zip(values).map { (photo, value) -> photo.uri to requireNotNull(value) }
+                    val approved = bracket
+                    val inputs = approved.map { it.uri to (parseBracketStops(it.stops) ?: return@Button) }
                     val anchor = reference
+                    val policy = protection
                     working = true
                     status = "Aligning and merging…"
                     work = scope.launch {
                         var staged: PreparedHdrMerge? = null
                         try {
-                            val candidate = prepareHdr(context, inputs, anchor)
+                            val candidate = prepareHdr(context, inputs, anchor, policy)
                             staged = candidate
-                            if (selection == owner && onPrepared(candidate)) staged = null
+                            if (selection == owner && bracket === approved && reference == anchor &&
+                                protection == policy && onPrepared(candidate)) staged = null
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -301,3 +323,6 @@ internal fun RegularHdrMergePanel(
         }
     }
 }
+
+private fun parseBracketStops(text: String): Double? =
+    text.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it in -12.0..12.0 }

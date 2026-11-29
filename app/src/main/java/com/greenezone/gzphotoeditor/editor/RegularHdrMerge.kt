@@ -23,6 +23,10 @@ internal object RegularHdrMerge {
 
     enum class Space { LINEAR_SRGB, LINEAR_DISPLAY_P3 }
 
+    enum class MotionProtection(val toleranceScale: Double) {
+        BALANCED(1.0), STRONG(.5)
+    }
+
     data class Grid(val width: Int, val height: Int, val space: Space) {
         init {
             require(width in 1..MAX_SIDE && height in 1..MAX_SIDE &&
@@ -92,7 +96,9 @@ internal object RegularHdrMerge {
      * Source indices refer to lineage.sources, or -1 for a weighted result. A sink may
      * consume the row during the call or copy it. The next row reuses these buffers.
      */
-    class Plan internal constructor(val lineage: Lineage, private val brackets: List<Bracket>) {
+    class Plan internal constructor(
+        val lineage: Lineage, private val brackets: List<Bracket>, val motionProtection: MotionProtection
+    ) {
         fun mergeRows(
             checkActive: () -> Unit = {},
             writeRow: (y: Int, rgb: FloatArray, decisions: Array<Decision>, sourceIndices: IntArray) -> Unit
@@ -106,7 +112,7 @@ internal object RegularHdrMerge {
             val decisions = Array(width) { Decision.WEIGHTED }
             val sourceIndices = IntArray(width)
             val counts = IntArray(Decision.entries.size)
-            val pixel = Pixel(brackets.size, stops, lineage.referenceIndex)
+            val pixel = Pixel(brackets.size, stops, lineage.referenceIndex, motionProtection.toleranceScale)
 
             for (y in 0 until height) {
                 for (i in brackets.indices) {
@@ -136,7 +142,9 @@ internal object RegularHdrMerge {
     }
 
     /** Source order is canonical, including exposure ties, so arithmetic and fallback are stable. */
-    fun plan(brackets: List<Bracket>, referenceSha256: String): Plan {
+    fun plan(
+        brackets: List<Bracket>, referenceSha256: String, motionProtection: MotionProtection = MotionProtection.BALANCED
+    ): Plan {
         require(brackets.size in 2..MAX_EXPOSURES) { "Use two to seven HDR exposures." }
         val grid = brackets.first().grid
         require(brackets.all { it.grid == grid }) { "HDR exposures must share a grid and linear color space." }
@@ -151,7 +159,7 @@ internal object RegularHdrMerge {
         val span = ordered.last().source.exposureStops - ordered.first().source.exposureStops
         require(span > 0.0 && span <= MAX_STOP_SPAN) { "The HDR bracket must contain a valid exposure span." }
         val referenceIndex = ordered.indexOfFirst { it.source.identity.sha256 == referenceSha256 }
-        return Plan(Lineage(grid, ordered.map(Bracket::source), referenceIndex), ordered)
+        return Plan(Lineage(grid, ordered.map(Bracket::source), referenceIndex), ordered, motionProtection)
     }
 
     private class InputRow(width: Int) {
@@ -160,7 +168,9 @@ internal object RegularHdrMerge {
         val peak = FloatArray(width)
     }
 
-    private class Pixel(count: Int, private val stops: DoubleArray, private val reference: Int) {
+    private class Pixel(
+        count: Int, private val stops: DoubleArray, private val reference: Int, private val motionToleranceScale: Double
+    ) {
         private val rgb = DoubleArray(count * 3)
         private val weights = DoubleArray(count)
         private var allClipped = false
@@ -231,7 +241,8 @@ internal object RegularHdrMerge {
             for (channel in 0..2) {
                 val first = rgb[a * 3 + channel]
                 val second = rgb[b * 3 + channel]
-                val tolerance = MOTION_ABSOLUTE + MOTION_RELATIVE * maxOf(abs(first), abs(second))
+                val tolerance = motionToleranceScale *
+                    (MOTION_ABSOLUTE + MOTION_RELATIVE * maxOf(abs(first), abs(second)))
                 if (abs(first - second) > tolerance) return true
             }
             return false
