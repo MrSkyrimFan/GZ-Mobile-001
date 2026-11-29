@@ -695,11 +695,15 @@ fun PhotoEditorScreen(
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     precisionFormat != null ->
                         preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
-                    else -> prepareRegularPhoto(resolver, uri, restored,
-                        verifiedContext = context.takeIf {
-                            expectedCollageSource != null || captureCollageSource || verifyPhotoForPackage()
-                        },
-                        expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context))
+                    else -> {
+                        val optionalProof = expectedCollageSource == null && !captureCollageSource && verifyPhotoForPackage()
+                        prepareRegularPhoto(resolver, uri, restored,
+                            verifiedContext = context.takeIf {
+                                expectedCollageSource != null || captureCollageSource || optionalProof
+                            },
+                            expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context),
+                            allowUnverifiedFallback = optionalProof)
+                    }
                 }
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
@@ -1983,7 +1987,8 @@ fun PhotoEditorScreen(
         val retained = RegularPortablePhotoFile.retainedRasterProof(context, regular.uri)
         return prepareRegularPhoto(resolver, regular.uri, regular.document,
             verifiedContext = context.takeIf { retained != null || verifyPhotoForPackage() },
-            expectedSource = retained, stickers = regularStickerBitmaps(context))
+            expectedSource = retained, stickers = regularStickerBitmaps(context),
+            allowUnverifiedFallback = retained == null)
     }
 
     fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {

@@ -88,7 +88,8 @@ internal object RegularPortablePhotoFile {
         if (cache.usableSpace - STORAGE_RESERVE < MAX_PACKAGE_BYTES * 2) {
             throw IOException("Not enough free space to prepare a photo package.")
         }
-        val recipeBytes = recipe.encode()
+        recipe.validateArtwork(context, checkActive)
+        val recipeBytes = recipe.encode(checkActive)
         val captured = File.createTempFile("regular-original-", ".part", cache)
         var archive: File? = null
         try {
@@ -145,9 +146,17 @@ internal object RegularPortablePhotoFile {
         val count = input.readInt()
         if (count !in 1..RegularPortablePhotoRecipe.MAX_BYTES) throw IOException("The photo recipe exceeds its budget.")
         val recipeHash = input.readSha()
-        val recipeBytes = input.readBytesExactly(count)
+        val recipeBytes = ByteArray(count)
+        var offset = 0
+        while (offset < recipeBytes.size) {
+            checkActive()
+            val chunk = minOf(65_536, recipeBytes.size - offset)
+            input.readFully(recipeBytes, offset, chunk)
+            offset += chunk
+        }
         if (NativeWorkFiles.digest(recipeBytes) != recipeHash) throw IOException("The photo recipe checksum changed.")
-        val recipe = RegularPortablePhotoRecipe.decode(recipeBytes)
+        val recipe = RegularPortablePhotoRecipe.decode(recipeBytes, checkActive)
+        recipe.validateArtwork(context, checkActive)
         val bytes = input.readLong()
         if (bytes !in 1L..MAX_ORIGINAL_BYTES) throw IOException("The original exceeds the photo package byte budget.")
         val expected = input.readSha()
@@ -222,6 +231,7 @@ internal object RegularPortablePhotoFile {
         checkActive()
         NativeWorkFiles.mkdir(root)
         if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) throw NativeWorkUnavailable()
+        NativeWorkFiles.syncDirectory(checkNotNull(root.parentFile))
         val existing = root.listFiles() ?: throw NativeWorkUnavailable()
         var stored = 0L
         for (folder in existing) {

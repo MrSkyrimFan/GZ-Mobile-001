@@ -4,16 +4,28 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditHistory
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
+import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
+import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Rule
@@ -90,7 +102,18 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertEquals(mounted.uri, reopened.uri)
                         assertEquals(captured.document, reopened.document)
                         assertEquals(captured.precision, reopened.precision)
-                        editor.sendExport(destination) {
+                        val alias = mounted.uri.buildUpon().appendQueryParameter("fixture", "same-private-original").build()
+                        assertNotEquals(mounted.uri, alias)
+                        assertArrayEquals(original, receiving.read(alias))
+                        val journal = PendingExportJournal(receiving.storage.filesDir)
+                        editor.sendExport(alias) {}
+                        editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                        val retainedAttempt = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                        assertEquals(PendingExportPhase.RETRY, retainedAttempt.phase)
+                        assertArrayEquals(original, receiving.read(mounted.uri))
+                        compose.onNodeWithText("Retry export").assertIsDisplayed().assertIsEnabled().performClick()
+                        editor.deliverPngExport(destination) {
+                            assertNotEquals(retainedAttempt.id, requireNotNull(journal.read(ExportWorkspace.PHOTO)).id)
                             assertArrayEquals(byteArrayOf(12, 25, 36, 49), receiving.read(destination))
                         }
                         editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
@@ -147,6 +170,21 @@ class AndroidRegularPhotoPackageRouteTest {
         } finally {
             retained.forEach(::removeFixtureSource)
         }
+    }
+
+    @Test fun unavailableArtworkInInactiveHistoryCannotBeWrittenAsPortableWork() {
+        val installed = RegularStickerLibrary.load(context).entries.first()
+        val broken = StickerOverlay(UUID.randomUUID(), installed.ref, "0".repeat(64))
+        val photo = EditDocument()
+        val damagedHistory = photo.copy(creative = photo.creative.copy(stickers = listOf(broken)))
+        val invalid = RegularPortablePhotoRecipe(photo, photo, EditHistory(undo = listOf(damagedHistory)), null, 7, 5)
+        assertThrows(IOException::class.java) { invalid.validateArtwork(context) {} }
+        val healthy = damagedHistory.copy(creative = damagedHistory.creative.copy(
+            stickers = listOf(broken.copy(artworkSha256 = installed.sha256))))
+        RegularPortablePhotoRecipe(photo, photo, EditHistory(undo = listOf(healthy)), null, 7, 5)
+            .validateArtwork(context) {}
+        val unknown = Uri.parse("content://" + context.packageName + ".nativework/unknown/original.photo")
+        assertThrows(IllegalArgumentException::class.java) { NativeWorkFiles(context).derivativeSha(unknown) }
     }
 
     private fun raster(color: Int): ByteArray {

@@ -37,6 +37,8 @@ import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -536,7 +538,8 @@ internal class PhotoExportController(
     }
 
     private fun write(output: Uri, request: PhotoExportRequest, record: PendingExport) {
-        if (request.source == output) {
+        val privateProvider = context.packageName + ".nativework"
+        if (request.source == output || output.authority?.substringAfterLast('@').equals(privateProvider, ignoreCase = true)) {
             retainForRetry(record, "Export destination cannot overwrite the original.")
             return
         }
@@ -685,7 +688,16 @@ internal class PhotoExportController(
                     request.catalogIdentity != null ->
                         readCatalogMedia(context, request.source, request.catalogIdentity,
                             ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels).bitmap
-                    else -> ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
+                    else -> withContext(Dispatchers.IO) {
+                        val proof = RegularPortablePhotoFile.retainedRasterProof(context, request.source)
+                        val exact = if (proof == null) {
+                            ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
+                        } else {
+                            ProMaskSource.open(context, request.source, ImagePipeline.EXPORT_MAX_EDGE,
+                                exportMaxPixels, proof) { ensureActive() }.bitmap
+                        }
+                        exact.also { decoded = it }
+                    }
                 }
                 decoded = source
                 val full = ImagePipeline.renderWithStickers(source, request.edits, regularStickerBitmaps(context)) {

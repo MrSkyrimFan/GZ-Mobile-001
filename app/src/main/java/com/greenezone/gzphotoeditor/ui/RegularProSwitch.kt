@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 internal class PreparedRegularPhoto(
@@ -33,7 +34,8 @@ internal suspend fun prepareRegularPhoto(
     edits: EditDocument?,
     verifiedContext: Context? = null,
     expectedSource: ProMaskSourceRef? = null,
-    stickers: RegularStickerBitmaps? = null
+    stickers: RegularStickerBitmaps? = null,
+    allowUnverifiedFallback: Boolean = false
 ): PreparedRegularPhoto {
     require(edits?.precisionLens?.calibrationProfile == null) {
         "Lens calibration requires a matching high-bit source."
@@ -51,6 +53,9 @@ internal suspend fun prepareRegularPhoto(
                         expectedSource) { job.ensureActive() }
                 } catch (tooLarge: ProMaskSource.TooLarge) {
                     if (expectedSource != null) throw tooLarge
+                    null
+                } catch (failure: IOException) {
+                    if (!allowUnverifiedFallback || expectedSource != null) throw failure
                     null
                 }
                 if (checked != null) {

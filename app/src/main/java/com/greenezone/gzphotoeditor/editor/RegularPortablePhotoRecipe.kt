@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.content.Context
 import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -46,9 +47,22 @@ internal data class RegularPortablePhotoRecipe(
             savedRef = null, precision = expectedPrecision,
             precisionFormat = precisionFormat ?: RegularPrecisionFormat.PNG16)
 
+    fun validateArtwork(context: Context, checkActive: () -> Unit) {
+        val references = documents().flatMap { it.creative.stickers.asSequence() }
+            .map { it.artwork to it.artworkSha256 }.distinct().toList()
+        if (references.isEmpty()) return
+        val assets = RegularStickerLibrary.load(context, checkActive)
+        for ((ref, sha) in references) {
+            checkActive()
+            if (assets.entry(ref)?.sha256 != sha) {
+                throw IOException("A sticker used by this photo or its edit history is unavailable.")
+            }
+        }
+    }
+
     private fun documents() = sequenceOf(document, reset) + history.undo.asSequence() + history.redo.asSequence()
 
-    fun encode(): ByteArray {
+    fun encode(checkActive: () -> Unit): ByteArray {
         val recipes = documents().distinct().toList()
         val storage = ByteArrayOutputStream()
         DataOutputStream(storage).use { output ->
@@ -57,6 +71,7 @@ internal data class RegularPortablePhotoRecipe(
             output.writeInt(height)
             output.writeInt(recipes.size)
             for (recipe in recipes) {
+                checkActive()
                 val text = EditDocumentCodec.encodeBounded(recipe)
                 if (EditDocumentCodec.decode(text) != recipe) {
                     throw IOException("This edit cannot be represented exactly in a photo package.")
@@ -83,7 +98,7 @@ internal data class RegularPortablePhotoRecipe(
         private const val HISTORY_LIMIT = 40
         private const val RECIPE_BYTES = 2_000_000
 
-        fun decode(bytes: ByteArray): RegularPortablePhotoRecipe {
+        fun decode(bytes: ByteArray, checkActive: () -> Unit): RegularPortablePhotoRecipe {
             require(bytes.size in 1..MAX_BYTES)
             return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
                 val type = input.readUTF()
@@ -94,6 +109,7 @@ internal data class RegularPortablePhotoRecipe(
                 require(count in 1..(2 + HISTORY_LIMIT * 2))
                 val documents = ArrayList<EditDocument>(count)
                 repeat(count) {
+                    checkActive()
                     val length = input.readInt()
                     require(length in 1..minOf(RECIPE_BYTES, input.available()))
                     val raw = ByteArray(length).also(input::readFully)
