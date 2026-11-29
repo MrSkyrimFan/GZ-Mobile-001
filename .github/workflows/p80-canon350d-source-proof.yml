@@ -1,0 +1,28 @@
+name: Verify the Canon 350D original RAW structure and sample identity
+on:
+  push:
+    branches: ["diag/p80-canon350d-source-proof"]
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fingerprint the rights-cleared original and inspect its RAW headers
+        shell: bash
+        run: |
+          mkdir -p camera-evidence
+          git rev-parse HEAD > camera-evidence/wrapper.txt
+          git rev-parse 'HEAD^' > camera-evidence/application-commit.txt
+          path="$(mktemp --suffix=.CR2)"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 95 --max-filesize 16000000 \
+            'https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%20350D%20-%20RAW%20%283%3A2%29.CR2' --output "$path"
+          python3 .github/scripts/p80-canon350d-source-proof.py "$path" | tee camera-evidence/canon-350d.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canon-350d-source-evidence
+          path: camera-evidence/
