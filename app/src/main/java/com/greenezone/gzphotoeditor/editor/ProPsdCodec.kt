@@ -7,15 +7,20 @@ import java.io.OutputStream
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
 
-/** Adobe PSD v1, flat 8-bit RGB[A] layers with raw and PackBits input. */
+/** Adobe PSD v1, flat 8-bit RGB[A] plus aligned user masks with raw and PackBits input. */
 internal object ProPsdCodec {
     const val MIME = "image/vnd.adobe.photoshop"
 
+    private const val USER_MASK_CHANNEL = -2
+    private const val USER_MASK_DISABLED = 2
+
     private data class Channel(val id: Int, val bytes: Int)
+    private data class UserMaskHeader(val outside: Int, val enabled: Boolean)
     private data class Record(
         val id: Int?, val name: String, val x: Int, val y: Int, val size: ProPixelSize,
         val channels: List<Channel>, val opacity: Int, val visible: Boolean,
-        val blend: ProBlend, val protection: Int, val nativeId: String?, val extraNotes: List<String>
+        val blend: ProBlend, val protection: Int, val nativeId: String?, val extraNotes: List<String>,
+        val userMask: UserMaskHeader?
     )
 
     fun read(input: InputStream, checkActive: () -> Unit = {}): ProPsdDocument {
@@ -40,11 +45,17 @@ internal object ProPsdCodec {
             requirePsd((signedCount < 0) == (channelCount == 4),
                 "This PSD contains unsupported extra alpha or spot-channel data.")
             var reservedBytes = size.pixelCount * channelCount
+            var maskSamples = 0L
             val records = List(layerCount) { index ->
                 checkActive()
                 record(layerSection, index).also { layer ->
                     reservedBytes += layer.size.pixelCount * layer.channels.size
                     requirePsd(reservedBytes <= ProPsdLimits.MAX_DECODED_BYTES, "The PSD decoded raster budget was exceeded.", layer.id)
+                    if (layer.userMask != null) {
+                        maskSamples += layer.size.pixelCount
+                        requirePsd(maskSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES,
+                            "The PSD exceeds Pro’s total editable mask size.", layer.id)
+                    }
                 }
             }
             val declared = records.mapNotNull { it.id }
@@ -72,8 +83,13 @@ internal object ProPsdCodec {
                     }
                 }
                 record.extraNotes.forEach { notes += ProPsdNote(record.name, it, id) }
-                ProPsdLayer(id, record.name, record.x, record.y, ProPsdPixels.takeOwned(record.size, planes),
-                    record.opacity, record.visible, record.blend, record.protection, record.nativeId)
+                val userMask = record.userMask?.let { header ->
+                    ProPsdUserMask(ProImportedPixelMask(record.size, header.outside, planes.getValue(USER_MASK_CHANNEL)),
+                        header.enabled)
+                }
+                ProPsdLayer(id, record.name, record.x, record.y,
+                    ProPsdPixels.takeOwned(record.size, planes - USER_MASK_CHANNEL),
+                    record.opacity, record.visible, record.blend, record.protection, record.nativeId, userMask)
             }
             layerSection.zeroPadding(3, "layer section")
             requirePsd(maskSection.count(0, "global mask") == 0, "This PSD has an unsupported global mask.")
@@ -102,7 +118,7 @@ internal object ProPsdCodec {
         requirePsd(left in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET &&
             top in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET, "A PSD layer position is outside its bounds.")
         val count = input.u16()
-        requirePsd(count in 3..4, "A PSD layer uses unsupported masks or channel counts.")
+        requirePsd(count in 3..5, "A PSD layer uses unsupported masks or channel counts.")
         val channels = List(count) {
             val id = input.i16()
             val bytes = input.count(ProPsdLimits.MAX_FILE_BYTES, "layer channel")
@@ -110,8 +126,9 @@ internal object ProPsdCodec {
             Channel(id, bytes)
         }
         val ids = channels.map { it.id }.toSet()
-        val supported = if (count == 4) ProPsdPixels.rgbaIds.toSet() else ProPsdPixels.rgbIds.toSet()
-        requirePsd(ids == supported, "A PSD layer has an unsupported user mask or ambiguous RGB channels.")
+        val colorIds = ids - USER_MASK_CHANNEL
+        requirePsd(ids.size == count && (colorIds == ProPsdPixels.rgbIds.toSet() ||
+            colorIds == ProPsdPixels.rgbaIds.toSet()), "A PSD layer uses unsupported or ambiguous pixel channels.")
         requirePsd(input.code() == "8BIM", "A PSD layer blend signature is invalid.")
         val blendCode = input.code()
         val opacity = input.u8()
@@ -134,7 +151,12 @@ internal object ProPsdCodec {
         }
         val name = rawName.ifBlank { "Layer " + (index + 1) }
         requirePsd(ProPsdLimits.validName(name), "A PSD layer name is invalid.", id)
-        requirePsd(mask.remaining == 0, "Layer $name has an unsupported user mask.", id)
+        val userMask = if (USER_MASK_CHANNEL in ids) {
+            readUserMask(mask, name, id, left, top, right, bottom, size)
+        } else {
+            requirePsd(mask.remaining == 0, "Layer $name has unsupported user mask metadata without its pixel channel.", id)
+            null
+        }
         requirePsd(clipping == 0, "Layer $name has unsupported clipping.", id)
         requirePsd(flags and 0xc0 == 0 && (flags and 0x18 != 0x18), "Layer $name has unsupported pixel participation flags.", id)
         if (ranges.remaining != 0) {
@@ -180,7 +202,28 @@ internal object ProPsdCodec {
             }
             else -> throw ProPsdRejected("Layer $name contains unsupported PSD record $key.", id)
         }
-        return Record(id, name, left, top, size, channels, opacity, flags and 2 == 0, blend, protection, nativeId, notes)
+        return Record(id, name, left, top, size, channels, opacity, flags and 2 == 0, blend, protection, nativeId,
+            notes, userMask)
+    }
+
+    private fun readUserMask(
+        input: ProPsdInput, name: String, id: Int?,
+        left: Int, top: Int, right: Int, bottom: Int, size: ProPixelSize
+    ): UserMaskHeader {
+        requirePsd(input.remaining == 20 && ProImportedPixelMask.supports(size),
+            "Layer $name uses an unsupported or oversized pixel mask.", id)
+        val maskTop = input.i32()
+        val maskLeft = input.i32()
+        val maskBottom = input.i32()
+        val maskRight = input.i32()
+        requirePsd(maskTop == top && maskLeft == left && maskBottom == bottom && maskRight == right,
+            "Layer $name has a pixel mask with independent bounds.", id)
+        val outside = input.u8()
+        val flags = input.u8()
+        requirePsd((outside == 0 || outside == 255) && (flags == 0 || flags == USER_MASK_DISABLED),
+            "Layer $name has unsupported positioning or blending flags on its pixel mask.", id)
+        input.zeroPadding(2, "user mask")
+        return UserMaskHeader(outside, flags == 0)
     }
 
     private fun taggedFields(data: ProPsdInput): Map<String, ProPsdInput> {
@@ -260,7 +303,7 @@ internal object ProPsdCodec {
             }
         }
         val layerBytes = 2L + records.sumOf { it.size.toLong() } + paintOrder.sumOf {
-            it.pixels.byteCount + layerChannelIds(it).size * 2L
+            it.pixels.byteCount + (it.userMask?.plane?.size?.pixelCount ?: 0L) + layerChannelIds(it).size * 2L
         }
         val paddedLayerBytes = layerBytes + layerBytes % 2
         val fullBytes = 26L + 4 + 4 + resourceBytes.size + 4 + 4 + paddedLayerBytes + 4 + 2 + project.composite.byteCount
@@ -284,7 +327,8 @@ internal object ProPsdCodec {
         for (layer in paintOrder) for (channel in layerChannelIds(layer)) {
             checkActive()
             data.writeShort(0)
-            layer.pixels.writePlane(channel, data, checkActive)
+            if (channel == USER_MASK_CHANNEL) data.write(requireNotNull(layer.userMask).plane.copySamples())
+            else layer.pixels.writePlane(channel, data, checkActive)
         }
         if (layerBytes % 2 != 0L) data.writeByte(0)
         data.writeInt(0)
@@ -294,8 +338,10 @@ internal object ProPsdCodec {
         data.flush()
     }
 
-    private fun layerChannelIds(layer: ProPsdLayer): List<Int> =
-        if (layer.pixels.hasAlpha) ProPsdPixels.rgbaIds else ProPsdPixels.rgbIds
+    private fun layerChannelIds(layer: ProPsdLayer): List<Int> {
+        val ids = if (layer.pixels.hasAlpha) ProPsdPixels.rgbaIds else ProPsdPixels.rgbIds
+        return if (layer.userMask == null) ids else ids + USER_MASK_CHANNEL
+    }
 
     private fun DataOutputStream.writeRecord(layer: ProPsdLayer) {
         val pixels = layer.pixels.size
@@ -316,7 +362,17 @@ internal object ProPsdCodec {
         writeByte(8 or (if (layer.visible) 0 else 2) or (layer.protection and 1))
         writeByte(0)
         val extra = encoded {
-            writeInt(0)
+            val userMask = layer.userMask
+            if (userMask == null) writeInt(0) else {
+                writeInt(20)
+                writeInt(layer.y)
+                writeInt(layer.x)
+                writeInt(layer.y + pixels.height)
+                writeInt(layer.x + pixels.width)
+                writeByte(userMask.plane.outside)
+                writeByte(if (userMask.enabled) 0 else USER_MASK_DISABLED)
+                writeShort(0)
+            }
             writeInt(0)
             writePascal(layer.name.map { if (it.code in 32..126) it else '?' }.joinToString("").toByteArray(Charsets.US_ASCII), 4)
             writeTag("luni", encoded {

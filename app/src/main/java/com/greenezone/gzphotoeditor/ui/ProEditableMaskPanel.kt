@@ -109,6 +109,9 @@ internal fun ProEditableMaskPanel(
         }
         Text(layer.name + " · " + layer.kind.label, color = EditorWhite, fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("pro-mask-layer-name"))
+        if (mask?.importedPixelMask != null) {
+            Text("Imported PSD pixel mask", color = EditorMuted, fontSize = 13.sp)
+        }
         MaskChoiceRow {
             ProEditableMaskTarget.entries.forEach { item ->
                 MaskChoice(

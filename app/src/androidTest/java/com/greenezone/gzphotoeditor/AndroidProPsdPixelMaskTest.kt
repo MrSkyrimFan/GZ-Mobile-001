@@ -1,0 +1,392 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.util.UUID
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidProPsdPixelMaskTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val context get() = rule.activity
+    private val resolver get() = context.contentResolver
+    private val artboard = ProPixelSize(32, 32)
+    private val planeSize = ProPixelSize(16, 16)
+
+    @Test
+    fun externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics() {
+        for (packed in listOf(false, true)) {
+            val bytes = external(packedMask = packed, flags = if (packed) 2 else 0)
+            val project = ProPsdCodec.read(ByteArrayInputStream(bytes))
+            val layer = project.layers.single()
+            val mask = requireNotNull(layer.userMask)
+            assertEquals(planeSize, mask.plane.size)
+            assertEquals(255, mask.plane.outside)
+            assertEquals(!packed, mask.enabled)
+            assertEquals(8, layer.x)
+            assertEquals(8, layer.y)
+            assertArrayEquals(expectedMask(), mask.plane.copySamples())
+            assertEquals(0, layer.pixels.copyPlane(-1)?.first()?.toInt())
+            assertEquals(7, layer.pixels.copyPlane(0)?.first()?.toInt())
+            assertEquals(11, layer.pixels.copyPlane(1)?.first()?.toInt())
+            assertEquals(13, layer.pixels.copyPlane(2)?.first()?.toInt())
+            val emitted = ByteArrayOutputStream().also { ProPsdCodec.write(project, it) }.toByteArray()
+            val reread = ProPsdCodec.read(ByteArrayInputStream(emitted))
+            assertEquals(project.layers, reread.layers)
+            assertEquals(project.composite, reread.composite)
+        }
+        for (unsupported in listOf(external(flags = 1), external(flags = 4), external(flags = 16),
+            external(maskLeft = 9), external(maskChannel = -3), external(extraMaskBytes = 16))) {
+            assertThrows(ProPsdRejected::class.java) { ProPsdCodec.read(ByteArrayInputStream(unsupported)) }
+        }
+    }
+
+    @Test
+    fun normalPsdPickerKeepsMaskEditableAndSeparateFromProtectedSourceThroughPngAndNamedReopen() {
+        val inputBytes = external(packedMask = true, flags = 2)
+        val originalPsd = ProPsdCodec.read(ByteArrayInputStream(inputBytes))
+        val owned = mutableListOf<Uri>()
+        val named = "PSD mask " + System.nanoTime().toString().takeLast(8)
+        val live = mutableStateOf(ProDocument())
+        val session = mutableStateOf(ProWorkspaceSession())
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        var nativeFolder: String? = null
+        var composed = false
+        try {
+            val source = download("source.psd", ProPsdCodec.MIME, inputBytes).also(owned::add)
+            val output = download("out.png", "image/png", byteArrayOf(11, 23, 37)).also(owned::add)
+            val picker = FixturePicker(source, output)
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            composed = true
+            option("Import PSD…")
+            waitText("PSD import details")
+            waitText("The separate PSD pixel mask remains editable", substring = true)
+            tapText("Done")
+            val imported = rule.runOnIdle { live.value }
+            val layer = imported.layers.single()
+            val uri = Uri.parse(layer.uri)
+            assertTrue(ProOraSourceStore.requireSource(context, uri))
+            nativeFolder = uri.pathSegments[1]
+            val initialMask = checkNotNull(layer.paintedMask)
+            val plane = checkNotNull(initialMask.importedPixelMask)
+            assertFalse(initialMask.enabled)
+            assertEquals(layer.layerId, initialMask.layerId)
+            assertEquals(layer.nativePlacementId, initialMask.placementId)
+            assertArrayEquals(expectedMask(), plane.copySamples())
+            val frozen = read(uri)
+            assertEquals(initialMask.source.sha256, NativeWorkFiles.digest(frozen))
+            val rawLayer = ProPsdPng.decode(ProOraPngCodec.inspect(frozen, checkActive = {}), checkActive = {})
+            assertEquals(originalPsd.layers.single().pixels, rawLayer)
+            assertEquals(192, alpha(imported, 16, 16))
+            assertEquals(192, alpha(imported, 9, 16))
+            val oldHistory = rule.runOnIdle { session.value.history.undo.size }
+
+            rule.openProTool("Mask")
+            waitText("Imported PSD pixel mask")
+            tapTag("pro-mask-toggle")
+            rule.waitUntil(15_000) { live.value.layers.single().paintedMask?.enabled == true }
+            val enabled = rule.runOnIdle { live.value }
+            assertEquals(initialMask.copy(enabled = true), enabled.layers.single().paintedMask)
+            assertEquals(96, alpha(enabled, 16, 16))
+            assertEquals(0, alpha(enabled, 9, 16))
+            assertEquals(192, alpha(enabled, 21, 16))
+
+            tapTag("pro-mask-target-mask")
+            tapTag("pro-mask-brush-mode-reveal")
+            rule.onNodeWithTag("pro-mask-brush-radius").performScrollTo().assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+            rule.onNodeWithTag("pro-canvas").performTouchInput { click(center) }
+            rule.waitUntil(15_000) { live.value.layers.single().paintedMask?.coverage?.strokes?.size == 1 }
+            val edited = rule.runOnIdle {
+                assertEquals(oldHistory + 2, session.value.history.undo.size)
+                live.value
+            }
+            val updatedMask = checkNotNull(edited.layers.single().paintedMask)
+            assertEquals(plane, updatedMask.importedPixelMask)
+            assertEquals(initialMask.id, updatedMask.id)
+            assertEquals(initialMask.source, updatedMask.source)
+            assertEquals(192, alpha(edited, 16, 16))
+            assertEquals(0, alpha(edited, 9, 16))
+
+            option("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            waitText("Exported 32 × 32.", substring = true)
+            rule.waitUntil(15_000) { PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null }
+            val decoded = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
+            try {
+                assertEquals(192, Color.alpha(decoded.getPixel(16, 16)))
+                assertEquals(0, Color.alpha(decoded.getPixel(9, 16)))
+            } finally { decoded.recycle() }
+
+            val wire = ProStore.encode(edited)
+            assertEquals(32, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 31).toString()))
+            val invalid = JSONObject(wire)
+            invalid.getJSONArray("layers").getJSONObject(0).getJSONObject("paintedMask")
+                .getJSONObject("importedPixelMask").put("outside", 128)
+            assertNull(ProStore.decode(invalid.toString()))
+            val unsupported = assertThrows(ProPsdRejected::class.java) {
+                ProPsdNativeBridge.prepareExport(context, edited, "Pixel mask")
+            }
+            assertTrue(unsupported.message.orEmpty().contains("editable pixel mask"))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(named)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == named }
+            val written = requireNotNull(ProStore.loadNamed(context, named))
+            assertEquals(edited, written.content.document)
+            rule.runOnIdle {
+                live.value = ProDocument()
+                session.value = ProWorkspaceSession()
+                generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(named, scroll = true)
+            rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == written.project }
+            assertEquals(192, alpha(live.value, 16, 16))
+            assertArrayEquals(frozen, read(uri))
+            assertArrayEquals(inputBytes, read(source))
+            assertEquals(1, picker.imports)
+        } finally {
+            if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ProStore.delete(context, named)
+            nativeFolder?.let(::removeOwnedFolder)
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private fun expectedMask(): ByteArray = ByteArray(256) { index ->
+        when (index % 16) {
+            in 0..3 -> 0
+            in 4..11 -> 128.toByte()
+            else -> -1
+        }
+    }
+
+    /** Independent literal section/channel fixture from the PSD file tables. */
+    private fun external(
+        packedMask: Boolean = false,
+        flags: Int = 0,
+        maskLeft: Int = 8,
+        maskChannel: Int = -2,
+        extraMaskBytes: Int = 0
+    ): ByteArray = data {
+        fun sourceColor(x: Int, y: Int): Int =
+            if (x == 0 && y == 0) 0x00070b0d else 0xc0d74710.toInt()
+        val maskSamples = expectedMask()
+        val shifts = listOf(16, 8, 0, 24)
+        val channelIds = listOf(0, 1, 2, -1)
+        val channels = shifts.map { shift ->
+            data {
+                writeShort(0)
+                for (y in 0 until 16) for (x in 0 until 16) writeByte(sourceColor(x, y) ushr shift)
+            }
+        } + listOf(data {
+            if (packedMask) {
+                writeShort(1)
+                repeat(16) { writeShort(6) }
+                repeat(16) { write(byteArrayOf(-3, 0, -7, 128.toByte(), -3, -1)) }
+            } else {
+                writeShort(0)
+                write(maskSamples)
+            }
+        })
+        val extra = data {
+            writeInt(20 + extraMaskBytes)
+            writeInt(8)
+            writeInt(maskLeft)
+            writeInt(24)
+            writeInt(maskLeft + 16)
+            writeByte(255)
+            writeByte(flags)
+            writeShort(0)
+            write(ByteArray(extraMaskBytes))
+            writeInt(0)
+            val name = "Cutout".toByteArray(Charsets.US_ASCII)
+            writeByte(name.size)
+            write(name)
+            writeByte(0)
+            writeBytes("8BIM")
+            writeBytes("lyid")
+            writeInt(4)
+            writeInt(97)
+        }
+        val layer = data {
+            writeShort(-1)
+            writeInt(8)
+            writeInt(8)
+            writeInt(24)
+            writeInt(24)
+            writeShort(channels.size)
+            (channelIds + maskChannel).forEachIndexed { index, id ->
+                writeShort(id)
+                writeInt(channels[index].size)
+            }
+            writeBytes("8BIMnorm")
+            writeByte(255)
+            writeByte(0)
+            writeByte(8)
+            writeByte(0)
+            writeInt(extra.size)
+            write(extra)
+            channels.forEach { write(it) }
+        }.let { if (it.size % 2 == 0) it else it + byteArrayOf(0) }
+        writeBytes("8BPS")
+        writeShort(1)
+        write(ByteArray(6))
+        writeShort(4)
+        writeInt(32)
+        writeInt(32)
+        writeShort(8)
+        writeShort(3)
+        writeInt(0)
+        writeInt(0)
+        writeInt(layer.size + 8)
+        writeInt(layer.size)
+        write(layer)
+        writeInt(0)
+        writeShort(0)
+        for (shift in shifts) for (y in 0 until 32) for (x in 0 until 32) {
+            val color = if (x in 8..23 && y in 8..23) sourceColor(x - 8, y - 8) else 0
+            val mask = if (flags and 2 != 0 || x !in 8..23) 255 else maskSamples[x - 8].toInt() and 255
+            val value = if (shift == 24) ((color ushr 24) * mask + 127) / 255 else color ushr shift
+            writeByte(value)
+        }
+    }
+
+    private fun data(write: DataOutputStream.() -> Unit): ByteArray =
+        ByteArrayOutputStream().also { buffer -> DataOutputStream(buffer).use(write) }.toByteArray()
+
+    private fun alpha(document: ProDocument, x: Int, y: Int): Int {
+        val bitmap = ProRaster.renderBoundSources(context, document, artboard.width, artboard.height, preview = false)
+        return try { Color.alpha(bitmap.getPixel(x, y)) } finally { bitmap.recycle() }
+    }
+
+    private fun tapTag(tag: String) {
+        rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+    }
+
+    private fun tapText(label: String, scroll: Boolean = false) {
+        val node = rule.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun option(label: String) {
+        tapText("Options")
+        tapText(label, scroll = true)
+    }
+
+    private fun waitText(label: String, substring: Boolean = false) = rule.waitUntil(16_000) {
+        rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun download(name: String, mime: String, bytes: ByteArray): Uri {
+        val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-psd-mask-" + System.nanoTime() + "-" + name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }))
+        try {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    private fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun removeOwnedFolder(id: String) {
+        check(UUID.fromString(id).toString() == id)
+        val vault = File(context.filesDir, "ora-sources-v1").canonicalFile
+        val folder = File(vault, id).canonicalFile
+        check(folder.parentFile == vault && folder.name == id)
+        folder.listFiles()?.forEach { file ->
+            if (NativeWorkFiles.regular(file) && file.name.endsWith(".png") &&
+                NativeWorkFiles.validSha(file.name.removeSuffix(".png"))) file.delete()
+        }
+        folder.delete()
+    }
+
+    private inner class FixturePicker(private val psd: Uri, private val png: Uri) : ActivityResultRegistryOwner {
+        var imports = 0
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                val intent = contract.createIntent(context, input)
+                val chosen = when (contract) {
+                    is ActivityResultContracts.OpenDocument -> {
+                        assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
+                        assertTrue(ProPsdCodec.MIME in requireNotNull(intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)))
+                        imports++
+                        psd
+                    }
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertEquals("image/png", intent.type)
+                        png
+                    }
+                    else -> error("Unexpected provider route " + contract)
+                }
+                dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(chosen))
+            }
+        }
+    }
+}
