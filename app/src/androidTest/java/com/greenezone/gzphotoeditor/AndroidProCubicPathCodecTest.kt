@@ -1,0 +1,219 @@
+package com.greenezone.gzphotoeditor
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidProCubicPathCodecTest {
+    @Test
+    fun independentWireFixtureRoundTripsOrderedNodesEveryBitAndStyle() {
+        val literal = golden()
+        val path = ProCubicPathCodec.decode(literal, id(2))
+        val rawBudget = ProCubicPathCodec.validateBudget(literal, id(2))
+        assertEquals(ProCubicPathWireBudget(id(1), 2, 4), rawBudget)
+        assertEquals(id(1), path.id)
+        assertEquals(id(2), path.layerId)
+        assertEquals(ProPixelSize(512, 384), path.referenceSize)
+        assertEquals(listOf(id(3), id(4)), path.contours.map { it.id })
+        assertEquals(listOf(true, false), path.contours.map { it.closed })
+        assertEquals(listOf(id(10), id(11)), path.contours[0].nodes.map { it.id })
+        assertEquals(listOf(id(12), id(13)), path.contours[1].nodes.map { it.id })
+        val first = path.contours[0].nodes[0]
+        assertEquals((-0.0).toBits(), first.anchor.x.toBits())
+        assertEquals(Double.MIN_VALUE.toBits(), first.anchor.y.toBits())
+        assertNull(first.incoming)
+        assertEquals(ProGeometryPoint(.25, .75), first.outgoing)
+        assertEquals(ProGeometryPoint(.5, .25), path.contours[0].nodes[1].incoming)
+        assertEquals(0x8077aa55.toInt(), path.style.fillArgb)
+        assertEquals(ProVectorFillRule.EVEN_ODD, path.style.fillRule)
+        val stroke = checkNotNull(path.style.stroke)
+        assertEquals(0xa020d040.toInt(), stroke.argb)
+        assertEquals(0x4012000000000001L, stroke.widthPx.toBits())
+        assertEquals(ProVectorCap.SQUARE, stroke.cap)
+        assertEquals(ProVectorJoin.BEVEL, stroke.join)
+        assertEquals(2.0, stroke.miterLimit, 0.0)
+        val dash = checkNotNull(stroke.dash)
+        assertEquals(listOf(8.0, 6.0), dash.intervalsPx)
+        assertEquals((-0.0).toBits(), dash.phasePx.toBits())
+        assertEquals(literal.toString(), ProCubicPathCodec.encode(path).toString())
+
+        val target = ProCubicNodeTarget(path.layerId, path.id, path.contours[0].id, first.id)
+        val revised = checkNotNull(path.moveHandle(target, ProCubicHandle.OUTGOING, ProGeometryPoint(.125, 1.125)))
+        val reopened = ProCubicPathCodec.decode(JSONObject(ProCubicPathCodec.encode(revised).toString()), id(2))
+        assertEquals(revised, reopened)
+        assertEquals(path.contours[1], reopened.contours[1])
+        assertEquals(path.style, reopened.style)
+        assertNotEquals(path.contours[0].nodes[0].outgoing, reopened.contours[0].nodes[0].outgoing)
+    }
+
+    @Test
+    fun transparentStyleAndMissingOptionalFieldsHaveOneCanonicalEncoding() {
+        val raw = golden()
+        raw.put("style", JSONObject().put("fillRule", "NONZERO").put("fill", 0))
+        val photoSource = JSONObject().put("uri", "content://codec-fixture/untouched").put("version", 8)
+        val legacyEffect = JSONObject().put("effect", "INVERT").put("amount", .5)
+        val envelope = JSONObject().put("source", photoSource).put("legacy", legacyEffect)
+            .put(ProCubicPathCodec.FIELD, raw)
+        val before = envelope.toString()
+        val current = ProCubicPathCodec.decode(envelope.getJSONObject(ProCubicPathCodec.FIELD), id(2))
+        assertEquals(0, current.style.fillArgb)
+        assertNull(current.style.stroke)
+        assertEquals(before, envelope.toString())
+        assertEquals(raw.toString(), ProCubicPathCodec.encode(current).toString())
+
+        raw.put("style", JSONObject().put("fillRule", "NONZERO"))
+        val outlineOnly = ProCubicPathCodec.decode(raw, id(2))
+        assertNull(outlineOnly.style.fillArgb)
+        assertEquals(raw.toString(), ProCubicPathCodec.encode(outlineOnly).toString())
+    }
+
+    @Test
+    fun wrongOwnersFutureFieldsAndDuplicateRegisteredIdentitiesAreRejected() {
+        assertInvalid { ProCubicPathCodec.decode(golden(), id(999)) }
+        reject { it.put("version", 2) }
+        reject { it.put("version", "1") }
+        reject { it.put("version", 1.00001) }
+        reject { it.put("layer", id(9)) }
+        reject { it.put("id", id(2)) }
+        reject { it.put("id", "00000000-0000-0000-0000-000000000000") }
+        reject { it.put("id", "8ABC0000-0000-4000-8000-000000000001") }
+        reject { it.put("unknown", true) }
+        reject { it.remove("reference") }
+        reject { it.getJSONObject("reference").put("width", "512") }
+        reject { it.getJSONObject("reference").put("height", 384.00001) }
+        reject { it.getJSONObject("reference").put("width", 16_385) }
+        reject { it.getJSONObject("reference").put("height", 0) }
+        reject { contour(it).put("closed", "true") }
+        reject { contour(it).put("unknown", 0) }
+        reject { contour(it).put("id", id(1)) }
+        reject { contour(it, 1).put("id", id(3)) }
+        reject { node(it, 1, 0).put("id", id(11)) }
+        reject { node(it, 0, 0).put("id", id(3)) }
+        reject { node(it, 0, 0).put("id", id(2)) }
+    }
+
+    @Test
+    fun malformedBitsGeometryAlphaAndStrokeStylesAreRejectedWithoutDefaults() {
+        reject { node(it, 0, 0).put("anchor", JSONArray().put("0000000000000000")) }
+        reject { node(it, 0, 0).getJSONArray("anchor").put(0, .25) }
+        reject { node(it, 0, 0).getJSONArray("anchor").put(0, "3FD0000000000000") }
+        reject { node(it, 0, 0).getJSONArray("anchor").put(0, "3fd000000000000z") }
+        reject { node(it, 0, 0).getJSONArray("anchor").put(0, "7ff0000000000000") }
+        reject { node(it, 0, 0).getJSONArray("anchor").put(0, "7ff8000000000000") }
+        reject { node(it, 0, 0).getJSONArray("anchor").put(0, "3ff0000000000001") }
+        reject { node(it, 0, 0).getJSONArray("outgoing").put(0, "4000000000000001") }
+        reject { node(it, 0, 0).put("incoming", JSONObject.NULL) }
+        reject { node(it, 0, 0).put("other", 5) }
+        reject { style(it).put("fillRule", "WINDING") }
+        reject { style(it).put("fill", 0xffffffffL) }
+        reject { style(it).put("fill", JSONObject.NULL) }
+        reject { style(it).put("fill", 20.25) }
+        reject { stroke(it).put("cap", "unknown") }
+        reject { stroke(it).put("join", "ROUND ").remove("miter") }
+        reject { stroke(it).put("width", "0000000000000000") }
+        reject { stroke(it).put("miter", "7ff0000000000000") }
+        reject { stroke(it).put("argb", "0") }
+        reject { stroke(it).put("argb", 2_147_483_648L) }
+        reject { stroke(it).getJSONObject("dash").put("phase", "402c000000000000") }
+        reject { stroke(it).getJSONObject("dash").getJSONArray("intervals").put("4010000000000000") }
+        reject { stroke(it).getJSONObject("dash").getJSONArray("intervals").put(0, "0000000000000000") }
+    }
+
+    @Test
+    fun rawContoursNodesControlLengthAndDashFrequencyHaveFiniteDocumentPreflight() {
+        val exact = rawPath(width = 1024, contours = listOf(rawContour(3, 100, 256)))
+        assertEquals(ProCubicPathWireBudget(id(1), 1, 256), ProCubicPathCodec.validateBudget(exact, id(2)))
+        assertEquals(exact.toString(), ProCubicPathCodec.encode(ProCubicPathCodec.decode(exact, id(2))).toString())
+        assertInvalid { ProCubicPathCodec.validateBudget(rawPath(1024, listOf(rawContour(3, 100, 257))), id(2)) }
+        assertInvalid {
+            ProCubicPathCodec.validateBudget(rawPath(128, listOf(rawContour(3, 100, 129),
+                rawContour(4, 300, 128))), id(2))
+        }
+        assertInvalid {
+            val nine = List(9) { index -> rawContour(index + 3, 100 + index * 2, 2) }
+            ProCubicPathCodec.validateBudget(rawPath(128, nine), id(2))
+        }
+        assertInvalid {
+            val tooFar = rawPath(16_384, listOf(rawContour(3, 100, 18)))
+            ProCubicPathCodec.validateBudget(tooFar, id(2))
+        }
+        val tooManyDashes = rawPath(8192, listOf(rawContour(3, 100, 2)))
+        val fine = JSONObject().put("argb", 0xff001122.toInt()).put("width", "4010000000000000")
+            .put("cap", "BUTT").put("join", "MITER").put("miter", "4010000000000000")
+            .put("dash", JSONObject().put("phase", "0000000000000000")
+                .put("intervals", JSONArray().put("3fd0000000000000").put("3fd0000000000000")))
+        style(tooManyDashes).put("stroke", fine)
+        assertInvalid { ProCubicPathCodec.validateBudget(tooManyDashes, id(2)) }
+        fine.remove("dash")
+        assertEquals(2, ProCubicPathCodec.validateBudget(tooManyDashes, id(2)).nodeCount)
+    }
+
+    private fun rawPath(width: Int, contours: List<JSONObject>): JSONObject =
+        JSONObject().put("version", 1).put("id", id(1)).put("layer", id(2))
+            .put("reference", JSONObject().put("width", width).put("height", 128))
+            .put("contours", JSONArray().also { list -> contours.forEach { list.put(it) } })
+            .put("style", JSONObject().put("fillRule", "NONZERO"))
+
+    private fun rawContour(id: Int, firstNode: Int, count: Int): JSONObject =
+        JSONObject().put("id", this.id(id)).put("closed", false).put("nodes", JSONArray().also { nodes ->
+            for (index in 0 until count) {
+                nodes.put(JSONObject().put("id", this.id(firstNode + index))
+                    .put("anchor", JSONArray()
+                        .put(if (index % 2 == 0) "0000000000000000" else "3ff0000000000000")
+                        .put("3fe0000000000000")))
+            }
+        })
+
+    private fun contour(root: JSONObject, index: Int = 0) = root.getJSONArray("contours").getJSONObject(index)
+    private fun node(root: JSONObject, contour: Int, index: Int) =
+        this.contour(root, contour).getJSONArray("nodes").getJSONObject(index)
+    private fun style(root: JSONObject) = root.getJSONObject("style")
+    private fun stroke(root: JSONObject) = style(root).getJSONObject("stroke")
+
+    private fun reject(change: (JSONObject) -> Unit) {
+        val root = golden()
+        change(root)
+        assertInvalid { ProCubicPathCodec.validateBudget(root, id(2)) }
+        assertInvalid { ProCubicPathCodec.decode(root, id(2)) }
+    }
+
+    private fun assertInvalid(action: () -> Unit) {
+        try {
+            action()
+            fail("Expected invalid cubic path wire")
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+    }
+
+    private fun golden() = JSONObject("""
+        {
+          "version":1,"id":"${id(1)}","layer":"${id(2)}",
+          "reference":{"width":512,"height":384},
+          "contours":[
+            {"id":"${id(3)}","closed":true,"nodes":[
+              {"id":"${id(10)}","anchor":["8000000000000000","0000000000000001"],"outgoing":["3fd0000000000000","3fe8000000000000"]},
+              {"id":"${id(11)}","anchor":["3ff0000000000000","3fe0000000000000"],"incoming":["3fe0000000000000","3fd0000000000000"]}
+            ]},
+            {"id":"${id(4)}","closed":false,"nodes":[
+              {"id":"${id(12)}","anchor":["3fd0000000000000","3fd0000000000000"]},
+              {"id":"${id(13)}","anchor":["3fe8000000000000","3fd0000000000000"]}
+            ]}
+          ],
+          "style":{"fillRule":"EVEN_ODD","fill":-2139641259,"stroke":{
+            "argb":-1608462272,"width":"4012000000000001","cap":"SQUARE","join":"BEVEL","miter":"4000000000000000",
+            "dash":{"phase":"8000000000000000","intervals":["4020000000000000","4018000000000000"]}
+          }}
+        }
+    """.trimIndent())
+
+    private fun id(value: Int) = "78000000-0000-4000-8000-" + value.toString().padStart(12, '0')
+}

@@ -10,13 +10,14 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     destination: OutputStream, document: EditDocument, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral) return writePng(destination, exposure, checkActive)
-    val source = linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive)
-    val optical = optics(source, document)
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+        return writePng(destination, exposure, checkActive)
+    }
+    val source = developedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
     return PrecisionPng16.writeLinearSrgb(
         identity.width, identity.height, destination, hasAlpha = source.hasAlpha,
         exposureEv = exposure, cancelCheck = checkActive
-    ) { y, row -> optical.writeRow(y, row, checkActive) }
+    ) { y, row -> source.read(y, row) }
 }
 
 internal fun RegularDevelopSource.writeDevelopedTiff(
@@ -24,23 +25,25 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     document: EditDocument, checkActive: () -> Unit
 ): PrecisionTiff16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral) return writeTiff(destination, colorSpace, exposure, checkActive)
-    val source = linearRows(colorSpace, checkActive)
-    val optical = optics(source, document)
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+        return writeTiff(destination, colorSpace, exposure, checkActive)
+    }
+    val source = developedRows(colorSpace, document, checkActive)
     return PrecisionTiff16.writeLinearRgb(
         identity.width, identity.height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
         hasAlpha = source.hasAlpha, exposureEv = exposure, cancelCheck = checkActive
-    ) { y, row -> optical.writeRow(y, row, checkActive) }
+    ) { y, row -> source.read(y, row) }
 }
 
 internal fun RegularDevelopSource.developedProxy(
     maxEdge: Int, document: EditDocument, checkActive: () -> Unit
 ): PrecisionPng16.DisplayProxy {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral) return displayProxy(maxEdge, exposure, checkActive)
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral) {
+        return displayProxy(maxEdge, exposure, checkActive)
+    }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
-    val source = linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive)
-    val optical = optics(source, document)
+    val source = developedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
     val sourceWidth = identity.width
     val sourceHeight = identity.height
     val longer = maxOf(sourceWidth, sourceHeight)
@@ -62,7 +65,7 @@ internal fun RegularDevelopSource.developedProxy(
 
     for (y in 0 until height) {
         checkActive()
-        optical.writeRow((2 * y + 1) * sourceHeight / (2 * height), row, checkActive)
+        source.read((2 * y + 1) * sourceHeight / (2 * height), row)
         for (x in 0 until width) {
             if (x % 64 == 0) checkActive()
             val offset = (2 * x + 1) * sourceWidth / (2 * width) * channels
@@ -75,7 +78,20 @@ internal fun RegularDevelopSource.developedProxy(
     return PrecisionPng16.DisplayProxy(width, height, pixels)
 }
 
-private fun RegularDevelopSource.optics(source: RegularLinearRows, document: EditDocument): RegularOptics {
+private fun RegularDevelopSource.developedRows(
+    colorSpace: PrecisionTiff16.ColorSpace,
+    document: EditDocument,
+    checkActive: () -> Unit
+): RegularLinearRows {
     require(document.supportsPrecisionRecipe())
-    return RegularOptics(identity.width, identity.height, source.hasAlpha, document.precisionLens.calibration(), source.read)
+    val source = linearRows(colorSpace, checkActive)
+    val optical = if (document.precisionLens.isNeutral) source else {
+        val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
+            document.precisionLens.calibration(), source.read)
+        RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
+    }
+    if (document.precisionDetail.isNeutral) return optical
+    val detail = RegularDetail(identity.width, identity.height, optical.hasAlpha,
+        document.precisionDetail, colorSpace, optical.read)
+    return RegularLinearRows(optical.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
 }

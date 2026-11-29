@@ -90,6 +90,15 @@ private class ProLayerEditOwner(
     val revision: Long
 )
 
+private data class ProCubicGesture(
+    val owner: ProLayerEditOwner,
+    val editing: ProCubicEditing,
+    val artboardToLocal: ProProjectiveMap,
+    val width: Int,
+    val height: Int,
+    val accepted: Boolean = false
+)
+
 private data class ProRefinementPreview(
     val owner: ProSelectionRefinementTarget,
     val spec: ProSelectionRefinementSpec,
@@ -347,6 +356,8 @@ internal fun ProWorkspaceScreenContent(
     var subjectJob by remember { mutableStateOf<Job?>(null) }
     var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null) }
     var canvasSizeEdit by remember { mutableStateOf<ProCanvasSizeEdit?>(null) }
+    var cubicEditing by remember { mutableStateOf<ProCubicEditing?>(null) }
+    var cubicGesture by remember { mutableStateOf<ProCubicGesture?>(null) }
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
@@ -447,6 +458,14 @@ internal fun ProWorkspaceScreenContent(
 
     val activeGroup = activeGroupId?.let { document.layerTree?.node(it) as? ProLayerNode.Group }
     val active = document.layers.getOrNull(selected).takeIf { activeGroup == null }
+    val composedCubicEditing = cubicEditing?.takeIf { editing ->
+        section == ProSection.STYLE && active?.let { layer ->
+            layer.visible && layer.opacity > 0f && layer.cubicPath?.let { editing.node(it) != null } == true
+        } == true
+    }
+    val cubicGestureOwner = if (composedCubicEditing == null) null else remember(
+        ownerId, saveTarget.workId, contentRevision, composedCubicEditing
+    ) { Any() }
     fun canEditLayer(index: Int): Boolean {
         val layer = latestDocument.layers.getOrNull(index) ?: return false
         return latestDocument.layerTree?.let { tree -> layer.layerId?.let(tree::canEdit) == true } ?: true
@@ -503,6 +522,8 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun clearToolDrafts() {
+        cubicEditing = null
+        cubicGesture = null
         closeRefinement()
         canvasSizeEdit = null
         clearSubjectDraft()
@@ -549,6 +570,8 @@ internal fun ProWorkspaceScreenContent(
             }
             clearSubjectDraft()
             closeRefinement()
+            cubicEditing = null
+            cubicGesture = null
             canvasSizeEdit = null
             showOrderedEffects = false
             orderedEffectsEpoch++
@@ -608,7 +631,8 @@ internal fun ProWorkspaceScreenContent(
         if (!allowBusy && !canEditDocument()) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
-            next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null || it.effectStack != null }) &&
+            next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
+                it.effectStack != null || it.cubicPath != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -664,7 +688,7 @@ internal fun ProWorkspaceScreenContent(
             val amended = tree.duplicateAfter(requireNotNull(layer.layerId), duplicateId) ?: return
             document.copy(layers = document.layers + duplicate).withLayerTree(amended)
         } else document.copy(layers = document.layers.toMutableList().apply { add(index + 1, duplicate) })
-        if ((layer.paintedMask != null || layer.compoundMask != null || layer.effectStack != null) &&
+        if ((layer.paintedMask != null || layer.compoundMask != null || layer.effectStack != null || layer.cubicPath != null) &&
             !ProMath.valid(next)) {
             notice = "This project cannot hold another copy of the selected layer."
             return
@@ -1047,6 +1071,26 @@ internal fun ProWorkspaceScreenContent(
         showAdd = false
     }
 
+    fun addCubicPath() {
+        if (!ownsDocumentDeck() || !showAdd) return
+        val reference = ProMath.intendedCanvasSize(document).within(ProMath.MAX_EXPORT_EDGE, 16_777_216)
+        val id = java.util.UUID.randomUUID().toString()
+        val nodes = listOf(
+            ProCubicNode(java.util.UUID.randomUUID().toString(), ProGeometryPoint(.10, .75),
+                outgoing = ProGeometryPoint(.10, .05)),
+            ProCubicNode(java.util.UUID.randomUUID().toString(), ProGeometryPoint(.90, .75),
+                incoming = ProGeometryPoint(.90, .05))
+        )
+        val contour = ProCubicContour(java.util.UUID.randomUUID().toString(), closed = false, nodes = nodes)
+        val stroke = ProVectorStroke(FIRST_CUBIC_STROKE,
+            (minOf(reference.width, reference.height) * .05).coerceIn(.5, 128.0), ProVectorCap.ROUND)
+        val path = ProCubicPath(java.util.UUID.randomUUID().toString(), id, reference,
+            listOf(contour), ProVectorStyle(stroke = stroke))
+        addLayer(ProLayer("", name = "Cubic path " + (document.layers.size + 1),
+            kind = ProLayerKind.SHAPE, aspect = reference.aspect, layerId = id, cubicPath = path))
+        showAdd = false
+    }
+
     fun workspaceSnapshot(): ProWorkspaceSession = ProWorkspaceSession(
         documentEstablished = documentEstablished || resetDocument != null ||
             document.layers.isNotEmpty() || history.undo.isNotEmpty() || history.redo.isNotEmpty(),
@@ -1078,10 +1122,11 @@ internal fun ProWorkspaceScreenContent(
     fun cancelGesture(): Boolean {
         val before = dragStart
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
-            subjectStroke != null || subjectTask != null ||
+            subjectStroke != null || subjectTask != null || cubicGesture != null ||
             layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         pendingEffectSlider = null
+        cubicGesture = null
         subjectStroke = null
         cancelSubjectTask()
         groupOpacityEdit = null
@@ -1098,6 +1143,69 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         selectionBeforeDrag = null
         return true
+    }
+
+    fun updateCubicPoint(point: BrushPoint) {
+        val gesture = cubicGesture ?: return
+        val draft = layerEditDraft?.takeIf { it.owner === gesture.owner } ?: return
+        if (cubicEditing != gesture.editing || section != ProSection.STYLE || !ownsLayerEdit(gesture.owner)) return
+        val path = gesture.owner.layer.cubicPath ?: return
+        val node = gesture.editing.node(path) ?: return
+        val local = gesture.artboardToLocal.map(ProGeometryPoint(
+            (point.x * gesture.width).toDouble(), (point.y * gesture.height).toDouble()))
+        val revised = local?.let { position ->
+            try {
+                when (gesture.editing.part) {
+                    ProCubicPointPart.ANCHOR -> {
+                        fun moved(handle: ProGeometryPoint?) = handle?.let {
+                            ProGeometryPoint(it.x + position.x - node.anchor.x, it.y + position.y - node.anchor.y)
+                        }
+                        path.replaceNode(gesture.editing.target, node.copy(anchor = position,
+                            incoming = moved(node.incoming), outgoing = moved(node.outgoing)))
+                    }
+                    ProCubicPointPart.INCOMING ->
+                        path.moveHandle(gesture.editing.target, ProCubicHandle.INCOMING, position)
+                    ProCubicPointPart.OUTGOING ->
+                        path.moveHandle(gesture.editing.target, ProCubicHandle.OUTGOING, position)
+                }
+            } catch (_: IllegalArgumentException) { null }
+        }
+        if (revised != null && revised != draft.layer.cubicPath) {
+            layerEditDraft = draft.copy(layer = gesture.owner.layer.copy(cubicPath = revised))
+        }
+        cubicGesture = gesture.copy(accepted = revised != null)
+    }
+
+    fun beginCubicPoint(editing: ProCubicEditing, point: BrushPoint, width: Int, height: Int): Boolean {
+        val layer = active ?: return false
+        val path = layer.cubicPath ?: return false
+        if (section != ProSection.STYLE || cubicEditing != editing || editing.node(path) == null ||
+            layerEditDraft != null || preciseTarget != null || !layer.visible || layer.opacity <= 0f) return false
+        val owner = layerEditOwner(layer) ?: return false
+        val projection = layer.cubicProjection(width, height) ?: return false
+        cubicGesture = ProCubicGesture(owner, editing, projection.artboardToLocal, width, height)
+        layerEditDraft = ProLayerEditDraft(owner, layer)
+        updateCubicPoint(point)
+        return true
+    }
+
+    fun finishCubicPoint(cancel: Boolean) {
+        val gesture = cubicGesture ?: return
+        cubicGesture = null
+        val draft = layerEditDraft?.takeIf { it.owner === gesture.owner } ?: return
+        if (!cancel && !gesture.accepted && ownsLayerEdit(gesture.owner)) {
+            notice = if (gesture.editing.part == ProCubicPointPart.ANCHOR) "Place the anchor inside the path frame."
+                else "Place the handle closer to the path."
+        }
+        finishLayerEdit(draft, cancel || !gesture.accepted || cubicEditing != gesture.editing)
+    }
+
+    fun updateCubicStyle(path: ProCubicPath, update: (ProCubicPath) -> ProCubicPath?) {
+        if (!ownsDocumentDeck() || section != ProSection.STYLE || active?.cubicPath !== path) return
+        if (cubicGesture != null) cancelGesture()
+        val revised = update(path)
+        if (revised == null) notice = "This edit exceeds the path's geometry limits."
+        else changeLayer { it.copy(cubicPath = revised) }
     }
 
     fun editableHierarchy(source: ProDocument): ProDocument {
@@ -2755,6 +2863,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     },
                                     dragStart = start@{ point ->
+                                        if (composedCubicEditing != null) {
+                                            beginCubicPoint(composedCubicEditing, point, canvasW, canvasH)
+                                            return@start
+                                        }
                                         if (section == ProSection.SUBJECT) {
                                             startSubjectStroke(point, canvasW, canvasH)
                                             return@start
@@ -2790,6 +2902,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     },
                                     drag = drag@{ start, point ->
+                                        if (composedCubicEditing != null) {
+                                            updateCubicPoint(point)
+                                            return@drag
+                                        }
                                         if (section == ProSection.SUBJECT) {
                                             extendSubjectStroke(point)
                                             return@drag
@@ -2819,6 +2935,10 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     },
                                     dragEnd = end@{ cancel ->
+                                        if (cubicGesture != null) {
+                                            finishCubicPoint(cancel)
+                                            return@end
+                                        }
                                         if (section == ProSection.SUBJECT) {
                                             finishSubjectStroke(cancel)
                                             return@end
@@ -2854,9 +2974,14 @@ internal fun ProWorkspaceScreenContent(
                                         selectionBeforeDrag = null
                                     },
                                     changeView = { viewport = it },
-                                    beginObject = ::beginObjectEdit,
+                                    beginObject = if (composedCubicEditing == null) ::beginObjectEdit else null,
                                     tapTool = { point ->
-                                        if (section == ProSection.SUBJECT) {
+                                        if (composedCubicEditing != null) {
+                                            if (beginCubicPoint(composedCubicEditing, point, canvasW, canvasH)) {
+                                                finishCubicPoint(cancel = false)
+                                            }
+                                            true
+                                        } else if (section == ProSection.SUBJECT) {
                                             startSubjectStroke(point, canvasW, canvasH).also {
                                                 if (it) finishSubjectStroke(cancel = false)
                                             }
@@ -2870,7 +2995,8 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 ), modifier = Modifier.fillMaxSize(),
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
-                                toolGestureOwner = maskGestureOwner ?: selectionGestureOwner ?: visibleSubjectFrame,
+                                toolGestureOwner = cubicGestureOwner ?: maskGestureOwner ?: selectionGestureOwner ?: visibleSubjectFrame,
+                                cubicEditing = composedCubicEditing,
                                 compoundCoverage = coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                                 subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                                     subjectGuidance?.hints.orEmpty().map {
@@ -2899,6 +3025,10 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                             TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.SHAPE) }) {
                                                 Text("Shape layer", color = EditorWhite)
+                                            }
+                                            TextButton(enabled = available, onClick = ::addCubicPath,
+                                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-add-cubic-path")) {
+                                                Text("Cubic path", color = EditorWhite)
                                             }
                                             TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.DRAWING) }) {
                                                 Text("Paint layer", color = EditorWhite)
@@ -3277,6 +3407,7 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
                                     ProSection.STYLE -> {
+                                        val vector = active.cubicPath
                                         val shape = active.edits.creative.shapes.firstOrNull()
                                             ?.takeIf { active.kind == ProLayerKind.SHAPE }
                                         fun editShape(update: (ShapeOverlay) -> ShapeOverlay) {
@@ -3285,7 +3416,32 @@ internal fun ProWorkspaceScreenContent(
                                                 creative = item.edits.creative.copy(shapes = listOf(update(shape)))
                                             )) }
                                         }
-                                        if (shape != null) {
+                                        if (vector != null) {
+                                            ProCubicPathPanel(active, panelLayer?.cubicPath ?: vector, composedCubicEditing,
+                                                enabled = available && active.visible && active.opacity > 0f,
+                                                onEditing = { next ->
+                                                    if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
+                                                        cancelGesture()
+                                                        cubicEditing = next
+                                                    }
+                                                },
+                                                onClosed = { id, closed ->
+                                                    updateCubicStyle(vector) { it.setClosed(id, closed) }
+                                                },
+                                                onFill = { fill ->
+                                                    updateCubicStyle(vector) {
+                                                        it.withStyle(it.style.copy(fillArgb =
+                                                            if (fill) 0xFF8AD5C0.toInt() else null))
+                                                    }
+                                                },
+                                                onClearHandle = { editing ->
+                                                    if (cubicEditing == editing && editing.part != ProCubicPointPart.ANCHOR) {
+                                                        val handle = if (editing.part == ProCubicPointPart.INCOMING)
+                                                            ProCubicHandle.INCOMING else ProCubicHandle.OUTGOING
+                                                        updateCubicStyle(vector) { it.moveHandle(editing.target, handle, null) }
+                                                    }
+                                                })
+                                        } else if (shape != null) {
                                             Text("Drag to move. Use the square to resize and the circle to rotate.",
                                                 color = EditorMuted, fontSize = 12.sp,
                                                 modifier = Modifier.padding(horizontal = 13.dp))

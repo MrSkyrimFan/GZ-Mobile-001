@@ -1,0 +1,175 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProCubicNode
+import com.greenezone.gzphotoeditor.editor.ProCubicNodeTarget
+import com.greenezone.gzphotoeditor.editor.ProCubicPath
+import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.cubicProjection
+
+internal enum class ProCubicPointPart(val label: String) {
+    ANCHOR("Anchor"), INCOMING("Incoming handle"), OUTGOING("Outgoing handle")
+}
+
+internal data class ProCubicEditing(
+    val target: ProCubicNodeTarget,
+    val part: ProCubicPointPart = ProCubicPointPart.ANCHOR
+) {
+    fun node(path: ProCubicPath): ProCubicNode? {
+        if (path.id != target.pathId || path.layerId != target.layerId) return null
+        return path.contours.firstOrNull { it.id == target.contourId }?.nodes?.firstOrNull { it.id == target.nodeId }
+    }
+}
+
+internal val FIRST_CUBIC_STROKE = 0xff056d71.toInt()
+
+@Composable
+internal fun ProCubicPathPanel(
+    layer: ProLayer,
+    path: ProCubicPath,
+    editing: ProCubicEditing?,
+    enabled: Boolean,
+    onEditing: (ProCubicEditing?) -> Unit,
+    onClosed: (String, Boolean) -> Unit,
+    onFill: (Boolean) -> Unit,
+    onClearHandle: (ProCubicEditing) -> Unit
+) {
+    val current = editing?.takeIf { it.node(path) != null }
+    val contour = path.contours.firstOrNull { it.id == current?.target?.contourId } ?: path.contours.first()
+    val possibleFill = path.contours.any { it.closed }
+    Column(
+        Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(layer.name, color = EditorWhite, fontSize = 13.sp)
+        TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-edit-nodes"),
+            onClick = {
+                if (current != null) onEditing(null)
+                else onEditing(ProCubicEditing(ProCubicNodeTarget(path.layerId, path.id, contour.id, contour.nodes.first().id)))
+            }) {
+            Text(if (current == null) "Edit nodes" else "Move path")
+        }
+        if (current != null) {
+            if (path.contours.size > 1) CubicChoiceRow {
+                path.contours.forEachIndexed { index, item ->
+                    CubicChoice("Contour " + (index + 1), "contour-${item.id}", item.id == contour.id, enabled) {
+                        onEditing(ProCubicEditing(ProCubicNodeTarget(path.layerId, path.id, item.id, item.nodes.first().id)))
+                    }
+                }
+            }
+            CubicChoiceRow {
+                contour.nodes.forEachIndexed { index, node ->
+                    CubicChoice("Node " + (index + 1), "node-${node.id}", current.target.nodeId == node.id, enabled) {
+                        onEditing(ProCubicEditing(current.target.copy(nodeId = node.id)))
+                    }
+                }
+            }
+            CubicChoiceRow {
+                for (part in ProCubicPointPart.entries) {
+                    CubicChoice(part.label, "part-" + part.name.lowercase(), current.part == part, enabled) {
+                        onEditing(current.copy(part = part))
+                    }
+                }
+            }
+            Text("Tap or drag on the canvas to place the selected point.",
+                color = EditorMuted, fontSize = 12.sp)
+            val selectedNode = current.node(path)
+            val canClear = when (current.part) {
+                ProCubicPointPart.ANCHOR -> false
+                ProCubicPointPart.INCOMING -> selectedNode?.incoming != null
+                ProCubicPointPart.OUTGOING -> selectedNode?.outgoing != null
+            }
+            if (canClear) TextButton(enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-clear-handle"),
+                onClick = { onClearHandle(current) }) { Text("Clear handle") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .testTag("pro-cubic-closed"), onClick = { onClosed(contour.id, !contour.closed) }) {
+                Text(if (contour.closed) "Open path" else "Close path")
+            }
+            TextButton(enabled = enabled && (possibleFill || path.style.fillArgb != null), modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .testTag("pro-cubic-fill"), onClick = { onFill(path.style.fillArgb == null) }) {
+                Text(if (path.style.fillArgb == null) "Fill path" else "Remove fill")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CubicChoiceRow(content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) { content() }
+}
+
+@Composable
+private fun CubicChoice(label: String, tag: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag("pro-cubic-$tag").clip(shape)
+            .background(if (selected) Color(0xFF345548) else Color(0xFF292F3C))
+            .border(1.dp, if (selected) EditorMint else Color(0xFF414B5B), shape)
+            .selectable(selected, enabled, Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = if (selected && enabled) EditorWhite else EditorMuted, fontSize = 13.sp) }
+}
+
+internal fun drawCubicPointGuides(
+    canvas: Canvas, layer: ProLayer, editing: ProCubicEditing,
+    width: Int, height: Int, radius: Float
+) {
+    val path = layer.cubicPath ?: return
+    val selected = editing.node(path) ?: return
+    val map = layer.cubicProjection(width, height)?.localToArtboard ?: return
+    val anchor = map.map(selected.anchor) ?: return
+    val visible = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = radius / 3f }
+    fun mark(point: ProGeometryPoint, isActive: Boolean) {
+        visible.color = if (isActive) 0xfffbd973.toInt() else 0xff91f1c4.toInt()
+        canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), if (isActive) radius else radius * .7f, visible)
+    }
+    for ((part, point) in listOf(ProCubicPointPart.INCOMING to selected.incoming,
+        ProCubicPointPart.OUTGOING to selected.outgoing)) {
+        val handle = point?.let(map::map) ?: continue
+        visible.color = 0xff91f1c4.toInt()
+        canvas.drawLine(anchor.x.toFloat(), anchor.y.toFloat(), handle.x.toFloat(), handle.y.toFloat(), visible)
+        mark(handle, editing.part == part)
+    }
+    val contour = path.contours.first { it.id == editing.target.contourId }
+    for (item in contour.nodes) {
+        if (item.id == selected.id) continue
+        map.map(item.anchor)?.let { mark(it, false) }
+    }
+    mark(anchor, editing.part == ProCubicPointPart.ANCHOR)
+}

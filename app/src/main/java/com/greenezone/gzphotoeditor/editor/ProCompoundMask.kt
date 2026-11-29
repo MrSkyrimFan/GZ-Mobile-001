@@ -164,12 +164,17 @@ private fun layerFrame(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): Pr
         }
         ProLayerKind.SHAPE -> {
             if (layer.uri.isNotEmpty() || layer.sourceSize != null || layer.sourcePlacement != null) return null
-            val shape = layer.edits.creative.shapes.singleOrNull() ?: return null
-            if (shape.width !in .018f..1f || shape.height !in .018f..1f) return null
-            // Match ProRaster's outer layer scale and CreativeRaster's final unrotated extents.
-            val halfWidth = ((shape.width * layer.scale).coerceIn(.018f, 1f) * canvasWidth / 2f).toDouble()
-            val halfHeight = ((shape.height * layer.scale).coerceIn(.018f, 1f) * canvasHeight / 2f).toDouble()
-            RelativeFrame(-halfWidth, -halfHeight, halfWidth * 2.0, halfHeight * 2.0)
+            val cubic = layer.cubicFrame(canvasWidth, canvasHeight)
+            if (cubic != null) {
+                RelativeFrame(-cubic.widthPx / 2.0, -cubic.heightPx / 2.0, cubic.widthPx, cubic.heightPx)
+            } else {
+                val shape = layer.edits.creative.shapes.singleOrNull() ?: return null
+                if (shape.width !in .018f..1f || shape.height !in .018f..1f) return null
+                // Match ProRaster's outer layer scale and CreativeRaster's final unrotated extents.
+                val halfWidth = ((shape.width * layer.scale).coerceIn(.018f, 1f) * canvasWidth / 2f).toDouble()
+                val halfHeight = ((shape.height * layer.scale).coerceIn(.018f, 1f) * canvasHeight / 2f).toDouble()
+                RelativeFrame(-halfWidth, -halfHeight, halfWidth * 2.0, halfHeight * 2.0)
+            }
         }
         else -> return null
     }

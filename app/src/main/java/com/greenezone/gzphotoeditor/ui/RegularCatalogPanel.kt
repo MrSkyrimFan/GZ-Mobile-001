@@ -52,7 +52,8 @@ internal data class RegularCatalogPanelActions(
     val onVirtualCopy: (RegularCatalogItemTarget, String) -> Unit,
     val onRename: (RegularCatalogItemTarget, String) -> Unit,
     val onRemoveFromCollection: (RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit,
-    val onAddCurrentPhoto: (() -> Unit)? = null
+    val onAddCurrentPhoto: (() -> Unit)? = null,
+    val onBatchExport: (() -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -101,6 +102,12 @@ internal fun RegularCatalogPanel(
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Catalog", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                actions.onBatchExport?.let { openBatch ->
+                    TextButton(onClick = openBatch, enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-catalog-batch-export")) {
+                        Text("Batch export…")
+                    }
+                }
                 TextButton(onClick = actions.onClose, enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CLOSE)) {
                     Text("Close")

@@ -456,7 +456,14 @@ object ProRaster {
                             blendMode = blend(layer.blend)
                         })
                     try {
-                        CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
+                        val path = layer.cubicPath
+                        if (path == null) CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
+                        else {
+                            val projection = requireNotNull(layer.cubicProjection(width, height))
+                            require(ProCubicPathRaster.draw(canvas, path, projection.localToArtboard, cancel ?: {})) {
+                                "This cubic path cannot be projected on the current canvas."
+                            }
+                        }
                         if (compoundProjection != null) {
                             ProCompoundMaskRaster.apply(canvas, width, height, compoundProjection,
                                 requireNotNull(layer.compoundMask).selection, cancel)

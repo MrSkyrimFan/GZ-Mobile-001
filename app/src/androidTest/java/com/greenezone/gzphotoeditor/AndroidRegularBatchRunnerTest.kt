@@ -1,0 +1,361 @@
+package com.greenezone.gzphotoeditor
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
+import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
+import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
+import com.greenezone.gzphotoeditor.ui.RegularCatalogItemTarget
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.Locale
+import java.util.UUID
+import java.util.zip.CRC32
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularBatchRunnerTest {
+    @Test fun freezesAndPublishesOneHundredIndependentActualMediaOutputs() = runBlocking {
+        Fixture().use { fixture ->
+            val sources = fixture.catalog(100)
+            val docs = MediaDocuments(fixture)
+            val runner = RegularBatchRunner(fixture.storage, docs)
+            val start = runner.start(fixture.catalogStore, sources.targets, tree, ImageExportFormat.PNG)
+            assertEquals(100, start.job.items.size)
+            assertEquals(0, docs.created.size)
+            val existing = (fixture.catalogStore.load() as RegularCatalogStore.Result.Ok).value
+            val first = sources.targets.first()
+            val newer = existing.catalog.edit(first.itemId, first.itemVersion, UUID.randomUUID(),
+                EditDocument(quarterTurns = 1)) as RegularCatalog.Update.Accepted
+            assertTrue(fixture.catalogStore.commit(existing.identity, newer.catalog) is RegularCatalogStore.Result.Ok)
+
+            val completed = runner.run(start.job.jobId) {}
+            assertTrue(completed.warning, RegularBatchRunner.complete(completed.job))
+            assertEquals(100, docs.created.size)
+            assertEquals(100, docs.created.values.toSet().size)
+            assertEquals(100, docs.writeCalls)
+            assertEquals(100, docs.readCalls)
+            assertEquals(EditDocument(), completed.job.items.first().document())
+            for ((index, item) in completed.job.items.withIndex()) {
+                val output = item.outputs.single()
+                val published = requireNotNull(output.publication)
+                val actual = fixture.read(Uri.parse(published.destination.uri))
+                assertEquals(output.stage?.bytes, published.independentlyRead)
+                assertEquals(digest(actual), published.independentlyRead.sha256)
+                assertEquals(actual.size.toLong(), published.independentlyRead.length)
+                assertArrayEquals(expectedPixels(20 + index), decode(actual))
+                assertArrayEquals(sources.sourceBytes[index], fixture.read(sources.uris[index]))
+            }
+            val reopened = RegularBatchRunner(fixture.storage, docs)
+            val persisted = requireNotNull(reopened.active())
+            assertEquals(completed.job.snapshot, persisted.job.snapshot)
+            assertEquals(completed.job.snapshot, reopened.run(start.job.jobId) {}.job.snapshot)
+            assertEquals(100, docs.createCalls)
+            assertEquals(100, docs.writeCalls)
+        }
+    }
+
+    @Test fun changedSameLengthSourceNeverOpensADestinationAndSafePreparationCanRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(1)
+            val docs = MediaDocuments(fixture)
+            val runner = RegularBatchRunner(fixture.storage, docs)
+            val start = runner.start(fixture.catalogStore, inputs.targets, tree, ImageExportFormat.PNG)
+            val output = start.job.items.single().outputs.single().plan.id
+            val oldBytes = inputs.sourceBytes.single()
+            val substitution = png(76)
+            assertEquals(oldBytes.size, substitution.size)
+            assertNotEquals(digest(oldBytes), digest(substitution))
+            fixture.replace(inputs.uris.single(), substitution)
+
+            val rejected = runner.run(start.job.jobId) {}
+            assertEquals(RegularBatchExport.Failure.SOURCE_CHANGED, rejected.job.output(output)?.failure)
+            assertEquals(Phase.FAILED, rejected.job.output(output)?.phase)
+            assertEquals(0, docs.createCalls)
+            assertEquals(0, docs.writeCalls)
+            assertArrayEquals(substitution, fixture.read(inputs.uris.single()))
+
+            fixture.replace(inputs.uris.single(), oldBytes)
+            val resumed = RegularBatchRunner(fixture.storage, docs)
+            assertEquals(Phase.PLANNED, resumed.retryPreparation(start.job.jobId, output).job.output(output)?.phase)
+            val done = resumed.run(start.job.jobId) {}
+            assertTrue(RegularBatchRunner.complete(done.job))
+            assertArrayEquals(expectedPixels(20), decode(fixture.read(docs.created.values.single())))
+            assertArrayEquals(oldBytes, fixture.read(inputs.uris.single()))
+        }
+    }
+
+    @Test fun uncertainWriteReconcilesByActualReadbackAndUnknownCreateIsNeverRepeated() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(2)
+            val docs = MediaDocuments(fixture, obstructReadAfterWrite = true, loseSecondCreateResponse = true)
+            val runner = RegularBatchRunner(fixture.storage, docs)
+            val start = runner.start(fixture.catalogStore, inputs.targets, tree, ImageExportFormat.PNG)
+            val (first, second) = start.job.items.map { it.outputs.single().plan.id }
+
+            val paused = runner.run(start.job.jobId) {}
+            assertEquals(Phase.UNCERTAIN, paused.job.output(first)?.phase)
+            assertEquals(1, paused.job.output(first)?.attempts?.size)
+            assertEquals(Phase.STAGED, paused.job.output(second)?.phase)
+            assertEquals(setOf(second), paused.unresolvedCreations)
+            assertEquals(2, docs.createCalls)
+            assertEquals(1, docs.writeCalls)
+
+            val reopened = RegularBatchRunner(fixture.storage, docs)
+            val read = requireNotNull(reopened.active())
+            assertEquals(paused.job.snapshot, read.job.snapshot)
+            assertEquals(paused.unresolvedCreations, read.unresolvedCreations)
+            assertEquals(paused.job.snapshot, reopened.run(start.job.jobId) {}.job.snapshot)
+            assertEquals(2, docs.createCalls)
+            assertEquals(1, docs.writeCalls)
+
+            val verified = reopened.reconcile(start.job.jobId, first)
+            val receipt = requireNotNull(verified.job.output(first)?.publication)
+            assertEquals(Phase.VERIFIED, verified.job.output(first)?.phase)
+            assertArrayEquals(expectedPixels(20), decode(fixture.read(Uri.parse(receipt.destination.uri))))
+            assertEquals(setOf(second), verified.unresolvedCreations)
+            assertEquals(2, docs.createCalls)
+            assertEquals(1, docs.writeCalls)
+            assertArrayEquals(byteArrayOf(), fixture.read(docs.created.values.last()))
+        }
+    }
+
+    @Test fun aFolderWithoutPersistentAccessDoesNotCreateAJobOrDestination() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(1)
+            val docs = MediaDocuments(fixture)
+            val denied = object : RegularBatchDocuments by docs {
+                override fun persistScope(tree: Uri) {
+                    throw IOException("This folder cannot grant durable read and write access.")
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, denied)
+            val failure = runCatching {
+                runner.start(fixture.catalogStore, inputs.targets, tree, ImageExportFormat.PNG)
+            }.exceptionOrNull()
+            assertEquals("This folder cannot grant durable read and write access.", failure?.message)
+            assertNull(runner.active())
+            assertEquals(0, docs.createCalls)
+            assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
+        }
+    }
+
+    private class MediaDocuments(
+        private val fixture: Fixture,
+        private var obstructReadAfterWrite: Boolean = false,
+        private val loseSecondCreateResponse: Boolean = false
+    ) : RegularBatchDocuments {
+        val created = linkedMapOf<UUID, Uri>()
+        var createCalls = 0
+            private set
+        var writeCalls = 0
+            private set
+        var readCalls = 0
+            private set
+
+        override fun persistScope(tree: Uri) = requireScope(tree)
+
+        override fun requireScope(tree: Uri) {
+            check(tree.authority == "media" && tree.pathSegments.firstOrNull() == "tree")
+        }
+
+        override fun create(
+            plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+        ): RegularBatchExport.Destination {
+            beforeCreate()
+            createCalls++
+            val uri = fixture.media(plan.fileName, byteArrayOf())
+            check(created.put(plan.id, uri) == null)
+            if (loseSecondCreateResponse && createCalls == 2) throw IOException("Provider create result was lost.")
+            return RegularBatchExport.Destination(plan.scopeUri, uri.toString(), "media:" + uri.lastPathSegment)
+        }
+
+        override fun write(target: RegularBatchExport.Destination): OutputStream {
+            writeCalls++
+            val uri = Uri.parse(target.uri)
+            check(uri in created.values)
+            return requireNotNull(fixture.resolver.openOutputStream(uri, "wt"))
+        }
+
+        override fun read(target: RegularBatchExport.Destination): InputStream {
+            readCalls++
+            if (obstructReadAfterWrite) {
+                obstructReadAfterWrite = false
+                throw IOException("Provider readback temporarily unavailable.")
+            }
+            val uri = Uri.parse(target.uri)
+            check(uri in created.values)
+            return requireNotNull(fixture.resolver.openInputStream(uri))
+        }
+    }
+
+    private data class CatalogInputs(
+        val targets: List<RegularCatalogItemTarget>, val uris: List<Uri>, val sourceBytes: List<ByteArray>
+    )
+
+    private class Fixture : Closeable {
+        private val target = InstrumentationRegistry.getInstrumentation().targetContext
+        private val root = Files.createTempDirectory(target.cacheDir.toPath(), "regular-batch-owner-").toFile()
+        private val files = File(root, "files").apply { check(mkdir()) }
+        private val cache = File(root, "cache").apply { check(mkdir()) }
+        private val preferenceNames = Collections.synchronizedSet(mutableSetOf<String>())
+        private val assets = mutableListOf<Uri>()
+        val resolver = target.contentResolver
+        val storage = object : ContextWrapper(target) {
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val scoped = root.name + "-" + name
+                preferenceNames += scoped
+                return super.getSharedPreferences(scoped, mode)
+            }
+        }
+        val catalogStore = RegularCatalogStore(storage)
+
+        suspend fun catalog(count: Int): CatalogInputs {
+            var catalog = RegularCatalog.empty()
+            val bytes = ArrayList<ByteArray>()
+            val uris = ArrayList<Uri>()
+            val targets = ArrayList<RegularCatalogItemTarget>()
+            repeat(count) { i ->
+                val image = png(20 + i)
+                val uri = media("source-" + UUID.randomUUID() + ".png", image)
+                val source = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), digest(image), image.size.toLong())
+                val itemId = UUID.randomUUID()
+                val revisionId = UUID.randomUUID()
+                catalog = (catalog.importOriginal(source, itemId, revisionId, "Capture",
+                    EditDocument()) as RegularCatalog.Update.Accepted).catalog
+                bytes += image
+                uris += uri
+                targets += RegularCatalogItemTarget(itemId, 1, source.id, revisionId)
+            }
+            val saved = catalogStore.commit(null, catalog)
+            assertTrue(saved.toString(), saved is RegularCatalogStore.Result.Ok)
+            return CatalogInputs(targets, uris, bytes)
+        }
+
+        fun media(name: String, bytes: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }))
+            assets += uri
+            replace(uri, bytes)
+            return uri
+        }
+
+        fun replace(uri: Uri, bytes: ByteArray) {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+
+        fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        override fun close() {
+            assets.forEach { resolver.delete(it, null, null) }
+            synchronized(preferenceNames) { preferenceNames.forEach { target.deleteSharedPreferences(it) } }
+            root.deleteRecursively()
+        }
+    }
+
+    companion object {
+        private val tree = Uri.parse("content://media/tree/batch")
+        private const val WIDTH = 3
+        private const val HEIGHT = 2
+
+        private fun expectedPixels(seed: Int): IntArray = IntArray(WIDTH * HEIGHT) { i ->
+            val red = seed + i * 3
+            val green = red + 24
+            val blue = red + 53
+            -0x1000000 or (red shl 16) or (green shl 8) or blue
+        }
+
+        private fun decode(bytes: ByteArray): IntArray {
+            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(WIDTH, bitmap.width)
+                assertEquals(HEIGHT, bitmap.height)
+                return IntArray(WIDTH * HEIGHT).also {
+                    bitmap.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        private fun png(seed: Int): ByteArray {
+            val compressed = ByteArrayOutputStream()
+            val deflater = Deflater(Deflater.NO_COMPRESSION)
+            try {
+                DataOutputStream(DeflaterOutputStream(compressed, deflater)).use { output ->
+                    val colors = expectedPixels(seed)
+                    for (y in 0 until HEIGHT) {
+                        output.writeByte(0)
+                        for (x in 0 until WIDTH) {
+                            val value = colors[y * WIDTH + x]
+                            output.writeByte(value ushr 16)
+                            output.writeByte(value ushr 8)
+                            output.writeByte(value)
+                        }
+                    }
+                }
+            } finally {
+                deflater.end()
+            }
+            val result = ByteArrayOutputStream()
+            DataOutputStream(result).use { stream ->
+                stream.write(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10))
+                val header = ByteArrayOutputStream()
+                DataOutputStream(header).use {
+                    it.writeInt(WIDTH)
+                    it.writeInt(HEIGHT)
+                    it.write(byteArrayOf(8, 2, 0, 0, 0))
+                }
+                chunk(stream, "IHDR", header.toByteArray())
+                chunk(stream, "IDAT", compressed.toByteArray())
+                chunk(stream, "IEND", byteArrayOf())
+            }
+            return result.toByteArray()
+        }
+
+        private fun chunk(stream: DataOutputStream, label: String, bytes: ByteArray) {
+            val key = label.toByteArray(Charsets.US_ASCII)
+            stream.writeInt(bytes.size)
+            stream.write(key)
+            stream.write(bytes)
+            stream.writeInt(CRC32().apply {
+                update(key)
+                update(bytes)
+            }.value.toInt())
+        }
+
+        private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }
+    }
+}

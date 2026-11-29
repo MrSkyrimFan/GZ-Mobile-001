@@ -5,6 +5,7 @@ import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProMath
+import com.greenezone.gzphotoeditor.editor.cubicFrame
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -132,9 +133,13 @@ internal class ProObjectGeometry private constructor(
                     (it.right - it.left) to (it.bottom - it.top)
                 }
                 ProLayerKind.SHAPE -> {
-                    val shape = layer.edits.creative.shapes.firstOrNull() ?: return null
-                    (shape.width * layer.scale).coerceIn(.018f, 1f) * frame.imageWidth to
-                        (shape.height * layer.scale).coerceIn(.018f, 1f) * frame.imageHeight
+                    val cubic = layer.cubicFrame(frame.imageWidth, frame.imageHeight)
+                    if (cubic != null) cubic.widthPx.toFloat() to cubic.heightPx.toFloat()
+                    else {
+                        val shape = layer.edits.creative.shapes.firstOrNull() ?: return null
+                        (shape.width * layer.scale).coerceIn(.018f, 1f) * frame.imageWidth to
+                            (shape.height * layer.scale).coerceIn(.018f, 1f) * frame.imageHeight
+                    }
                 }
                 ProLayerKind.TEXT -> {
                     val text = layer.edits.creative.text.firstOrNull() ?: return null

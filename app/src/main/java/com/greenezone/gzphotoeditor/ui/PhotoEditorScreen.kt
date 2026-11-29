@@ -359,6 +359,7 @@ fun PhotoEditorScreen(
     val standaloneRegularWriter = remember(nativeStore) { Mutex() }
     val regularCatalogStore = remember(context) { RegularCatalogStore(context) }
     var showCatalog by remember(context) { mutableStateOf(false) }
+    var showRegularBatch by remember(context) { mutableStateOf(false) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
     var catalogBusy by remember(context) { mutableStateOf(false) }
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
@@ -2695,6 +2696,15 @@ fun PhotoEditorScreen(
                     Text("Close catalog")
                 }
             }
+        } else if (showRegularBatch) {
+            RegularBatchCatalogPanel(
+                catalog = snapshot.catalog,
+                selectedCollectionId = catalogSelectedCollection,
+                selectedItemId = catalogSelectedItem,
+                catalogStore = regularCatalogStore,
+                onClose = { showRegularBatch = false },
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            )
         } else {
             RegularCatalogPanel(
                 catalog = snapshot.catalog,
@@ -2733,7 +2743,8 @@ fun PhotoEditorScreen(
                     },
                     onAddCurrentPhoto = if (original != null && precisionSource == null && sourceUri != null) ({
                         sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
-                    }) else null
+                    }) else null,
+                    onBatchExport = { showRegularBatch = true }
                 )
             )
         }

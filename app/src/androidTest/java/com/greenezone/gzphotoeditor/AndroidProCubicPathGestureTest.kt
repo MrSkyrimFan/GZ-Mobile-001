@@ -1,0 +1,309 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.File
+import java.nio.file.Files
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidProCubicPathGestureTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val canvas get() = rule.onNodeWithTag("pro-canvas")
+    private val resolver get() = rule.activity.contentResolver
+
+    private class Work(val context: Context, val name: String) {
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val document = mutableStateOf(ProDocument())
+        val session = mutableStateOf(ProWorkspaceSession())
+        var destination: Uri? = null
+        var outputPickers = 0
+    }
+
+    private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession) {
+        val layer get() = document.layers.single()
+        val path get() = checkNotNull(layer.cubicPath)
+        val first get() = path.contours.single().nodes.first()
+    }
+
+    @Test fun blankCanvasCubicEditsRealPixelsAndReopensAsTheSameEditablePath() = withWork { work, owned ->
+        option("New Canvas")
+        rule.waitUntil(15_000) { work.document.value.canvasSize != null }
+        assertTrue(snapshot(work).document.layers.isEmpty())
+        rule.openProTool("Canvas")
+        tag("pro-blank-canvas-size")
+        rule.onNodeWithTag("pro-canvas-width").performTextReplacement(EDGE.toString())
+        rule.onNodeWithTag("pro-canvas-height").performTextReplacement(EDGE.toString())
+        text("Apply canvas size")
+        rule.waitUntil(15_000) { work.document.value.canvasSize == ProPixelSize(EDGE, EDGE) }
+        text("Transparent", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.background == ProBackground.TRANSPARENT }
+        val blank = snapshot(work).document
+        assertEquals(16, JSONObject(ProStore.encode(blank)).getInt("version"))
+        assertTrue(blank.layers.isEmpty())
+
+        rule.openProTool("Layers")
+        text("+ Add layer", scroll = true)
+        tag("pro-add-cubic-path")
+        val initial = snapshot(work)
+        assertEquals(ProLayerKind.SHAPE, initial.layer.kind)
+        assertEquals("", initial.layer.uri)
+        assertEquals(initial.layer.layerId, initial.path.layerId)
+        assertEquals(ProPixelSize(EDGE, EDGE), initial.path.referenceSize)
+        assertFalse(initial.path.contours.single().closed)
+        assertEquals(ProGeometryPoint(.10, .05), initial.first.outgoing)
+
+        val before = export(work, owned, chooseFormat = true)
+        // For the initial cubic, local y at t=.5 is .225, so center x=64 and artboard y=41.12.
+        assertEquals(STROKE, before[41 * EDGE + 64])
+        assertEquals(0, before[60 * EDGE + 64])
+
+        tag("pro-cubic-edit-nodes")
+        val first = initial.first.id
+        rule.onNodeWithTag("pro-cubic-node-$first").assertIsSelected()
+        tag("pro-cubic-part-outgoing")
+        clickFramePoint(.10f, .65f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath != initial.path }
+        val bent = snapshot(work)
+        assertCheckpoint(initial, bent)
+        assertEquals(initial.path.id, bent.path.id)
+        assertEquals(initial.first.id, bent.first.id)
+        assertEquals(initial.first.anchor, bent.first.anchor)
+        assertEquals(initial.path.contours.single().nodes.last(), bent.path.contours.single().nodes.last())
+        val control = checkNotNull(bent.first.outgoing)
+        assertEquals(.10, control.x, .02)
+        assertEquals(.65, control.y, .02)
+        val moved = export(work, owned, chooseFormat = false)
+        // Moving just the first outgoing handle by .60 adds .225 to the midpoint y.
+        assertEquals(STROKE, moved[60 * EDGE + 64])
+        assertEquals(0, moved[41 * EDGE + 64])
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == bent.document }
+
+        tag("pro-cubic-closed")
+        tag("pro-cubic-fill")
+        val filled = snapshot(work)
+        assertTrue(filled.path.contours.single().closed)
+        assertEquals(FILL, filled.path.style.fillArgb)
+        val savedPixels = export(work, owned, chooseFormat = false)
+        assertEquals(FILL, savedPixels[72 * EDGE + 64])
+        assertEquals(0, Color.alpha(savedPixels[10 * EDGE + 10]))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        waitText("Editable Pro project saved")
+        val saved = checkNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(filled.document, saved.content.document)
+        val wire = JSONObject(ProStore.encode(saved.content.document))
+        assertEquals(18, wire.getInt("version"))
+        assertEquals(filled.path.id, wire.getJSONArray("layers").getJSONObject(0)
+            .getJSONObject("cubicPath").getString("id"))
+        val invalidOwner = JSONObject(wire.toString())
+        invalidOwner.getJSONArray("layers").getJSONObject(0).getJSONObject("cubicPath")
+            .put("layer", "16000000-0000-4000-8000-000000000001")
+        assertNull(ProStore.decode(invalidOwner.toString()))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(savedPixels, export(work, owned, chooseFormat = true))
+        val reopened = snapshot(work)
+        rule.openProTool("Shapes")
+        tag("pro-cubic-edit-nodes")
+        rule.onNodeWithTag("pro-cubic-node-$first").assertIsSelected()
+        tag("pro-cubic-part-outgoing")
+        moveFramePoint(.10f, .65f, .25f, .16f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath != reopened.path }
+        val editedAgain = snapshot(work)
+        assertCheckpoint(reopened, editedAgain)
+        assertEquals(reopened.path.id, editedAgain.path.id)
+        assertEquals(first, editedAgain.first.id)
+        val revised = checkNotNull(editedAgain.first.outgoing)
+        assertEquals(.25, revised.x, .02)
+        assertEquals(.16, revised.y, .02)
+        assertEquals(filled.path.style, editedAgain.path.style)
+        assertTrue(work.outputPickers >= 4)
+    }
+
+    private fun clickFramePoint(x: Float, y: Float) {
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            click(center + Offset((x - .5f) * .65f * edge, (y - .5f) * .65f * edge))
+        }
+    }
+
+    private fun moveFramePoint(x0: Float, y0: Float, x1: Float, y1: Float) {
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            swipe(center + Offset((x0 - .5f) * .65f * edge, (y0 - .5f) * .65f * edge),
+                center + Offset((x1 - .5f) * .65f * edge, (y1 - .5f) * .65f * edge),
+                durationMillis = 420)
+        }
+    }
+
+    private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
+
+    private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
+        assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
+        assertEquals(before.document, after.session.history.undo.last().document)
+        assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
+        assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+        assertTrue(after.session.history.redo.isEmpty())
+    }
+
+    private fun history(label: String) {
+        rule.onNodeWithContentDescription(label, substring = false).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+    }
+
+    private fun tag(tag: String) {
+        rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+    }
+
+    private fun text(label: String, scroll: Boolean = false) {
+        val node = rule.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun waitText(label: String) {
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun option(label: String) {
+        text("Options")
+        text(label, scroll = true)
+    }
+
+    private fun export(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+        val destination = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-cubic-output-${System.nanoTime()}.png")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            })).also { owned += it }
+        checkNotNull(resolver.openOutputStream(destination)).use { it.write(byteArrayOf(31, 47, 59, 71)) }
+        resolver.update(destination, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        rule.runOnIdle { work.destination = destination }
+        option("Export image…")
+        if (chooseFormat) {
+            text("JPEG · JPG  ▾")
+            text("PNG · Lossless")
+        }
+        text("Save PNG")
+        rule.waitUntil(15_000) {
+            val bytes = checkNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            bytes.size > PNG_END.size && bytes.takeLast(PNG_END.size) == PNG_END &&
+                PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
+        }
+        val image = checkNotNull(resolver.openInputStream(destination)?.use(BitmapFactory::decodeStream))
+        try {
+            assertEquals(EDGE, image.width)
+            assertEquals(EDGE, image.height)
+            return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+        } finally { image.recycle() }
+    }
+
+    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-cubic-gesture-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val work = Work(context, "Cubic path " + System.nanoTime().toString().takeLast(10))
+        val owned = mutableListOf<Uri>()
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                ) {
+                    check(contract is ActivityResultContracts.StartActivityForResult)
+                    val intent = input as Intent
+                    check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png")
+                    work.outputPickers++
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(checkNotNull(work.destination)))
+                }
+            }
+        }
+        try {
+            rule.setContent {
+                if (work.mounted.value) key(work.generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            ProWorkspaceScreenContent(
+                                document = work.document.value, onDocument = { work.document.value = it },
+                                onBack = {}, onSwitch = {},
+                                session = work.session.value, onSession = { work.session.value = it }
+                            )
+                        }
+                    }
+                }
+            }
+            test(work, owned)
+        } finally {
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            ProStore.delete(context, work.name)
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private companion object {
+        const val EDGE = 128
+        val STROKE = 0xff056d71.toInt()
+        val FILL = 0xff8ad5c0.toInt()
+        val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
+    }
+}

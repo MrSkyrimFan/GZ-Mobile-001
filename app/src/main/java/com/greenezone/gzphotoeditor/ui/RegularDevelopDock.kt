@@ -17,7 +17,8 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 
 private enum class DevelopControl(val label: String) {
-    EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette")
+    EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette"),
+    LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen")
 }
 
 @Composable
@@ -31,6 +32,7 @@ internal fun RegularDevelopDock(
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     val lens = document.precisionLens
+    val detail = document.precisionDetail
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -50,6 +52,9 @@ internal fun RegularDevelopDock(
         DevelopControl.RED -> lens.redShift
         DevelopControl.BLUE -> lens.blueShift
         DevelopControl.LIGHT -> lens.edgeLight
+        DevelopControl.LUMINANCE_NOISE -> detail.luminanceNoise
+        DevelopControl.COLOR_NOISE -> detail.colorNoise
+        DevelopControl.SHARPEN -> detail.sharpen
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -59,11 +64,19 @@ internal fun RegularDevelopDock(
             DevelopControl.RED -> document.copy(precisionLens = lens.copy(redShift = amount))
             DevelopControl.BLUE -> document.copy(precisionLens = lens.copy(blueShift = amount))
             DevelopControl.LIGHT -> document.copy(precisionLens = lens.copy(edgeLight = amount))
+            DevelopControl.LUMINANCE_NOISE -> document.copy(precisionDetail = detail.copy(luminanceNoise = amount))
+            DevelopControl.COLOR_NOISE -> document.copy(precisionDetail = detail.copy(colorNoise = amount))
+            DevelopControl.SHARPEN -> document.copy(precisionDetail = detail.copy(sharpen = amount))
         }
     }
-    val limit = if (control == DevelopControl.EXPOSURE) 2f else 1f
+    val min = when (control) {
+        DevelopControl.EXPOSURE -> -2f
+        DevelopControl.LUMINANCE_NOISE, DevelopControl.COLOR_NOISE, DevelopControl.SHARPEN -> 0f
+        else -> -1f
+    }
+    val max = if (control == DevelopControl.EXPOSURE) 2f else 1f
     androidx.compose.runtime.key(control) {
-        SingleAdjustment(control.label, value, -limit, limit, enabled,
+        SingleAdjustment(control.label, value, min, max, enabled,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
     }
 }

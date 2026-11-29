@@ -38,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularLensEdits
 import com.greenezone.gzphotoeditor.editor.supportsPrecisionRecipe
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
@@ -79,7 +80,7 @@ internal data class PhotoExportRequest(
 
     init {
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
-            tiffColorSpace == null && edits.precisionLens.isNeutral))
+            tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral))
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
@@ -125,6 +126,7 @@ internal data class PhotoExportRequest(
             })
             put("exposureBits", edits.grade.exposure.toRawBits())
             if (!edits.precisionLens.isNeutral) put("lens", edits.precisionLens.wire())
+            if (!edits.precisionDetail.isNeutral) put("detail", edits.precisionDetail.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -171,7 +173,11 @@ internal data class PhotoExportRequest(
                 RegularLensEdits.read(photo.get("lens") as String) ?: return null
             } else RegularLensEdits()
             val schemaFields = if (isTiff) 5 else 3
-            if (photo.length() != schemaFields + (if (lens.isNeutral) 0 else 1)) return null
+            val detail = if (photo.has("detail")) {
+                RegularDetailEdits.read(photo.get("detail") as String) ?: return null
+            } else RegularDetailEdits()
+            val optional = (if (lens.isNeutral) 0 else 1) + (if (detail.isNeutral) 0 else 1)
+            if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
@@ -197,7 +203,7 @@ internal data class PhotoExportRequest(
             return PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
-                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens),
+                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens, precisionDetail = detail),
                 identity,
                 format,
                 tiffSpace

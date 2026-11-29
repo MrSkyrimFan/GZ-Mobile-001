@@ -79,7 +79,8 @@ data class ProLayer(
     val layerId: String? = null,
     val paintedMask: ProPaintedMask? = null,
     val compoundMask: ProCompoundMask? = null,
-    val effectStack: ProEffectStack? = null
+    val effectStack: ProEffectStack? = null,
+    val cubicPath: ProCubicPath? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -118,7 +119,15 @@ internal fun ProLayerKind.effectScope(): ProEffectScope? = when (this) {
 }
 
 internal fun ProLayer.withNewLayerId(): ProLayer {
-    val identified = copy(layerId = UUID.randomUUID().toString(), effectStack = null)
+    val id = UUID.randomUUID().toString()
+    val copiedPath = cubicPath?.let { path ->
+        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize,
+            path.contours.map { contour ->
+                ProCubicContour(UUID.randomUUID().toString(), contour.closed,
+                    contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
+            }, path.style)
+    }
+    val identified = copy(layerId = id, effectStack = null, cubicPath = copiedPath)
     val stack = effectStack ?: return identified
     val owner = requireNotNull(identified.effectOwner())
     val copied = stack.effects.map { effect ->
@@ -127,6 +136,19 @@ internal fun ProLayer.withNewLayerId(): ProLayer {
     }
     return identified.copy(effectStack = ProEffectStack(owner, copied))
 }
+
+internal fun ProLayer.cubicFrame(canvasWidth: Int, canvasHeight: Int): ProPrecisionFrame? {
+    val path = cubicPath ?: return null
+    if (canvasWidth <= 0 || canvasHeight <= 0) return null
+    val size = path.referenceSize
+    val fit = minOf(canvasWidth.toDouble() / size.width, canvasHeight.toDouble() / size.height)
+    val placed = .65 * fit * scale
+    return ProPrecisionFrame(ProGeometryPoint((x * canvasWidth).toDouble(), (y * canvasHeight).toDouble()),
+        size.width * placed, size.height * placed, rotationDegrees.toDouble())
+}
+
+internal fun ProLayer.cubicProjection(width: Int, height: Int): ProPrecisionProjection? =
+    cubicFrame(width, height)?.let { ProPrecisionProjection.create(it) }
 
 internal fun ProDocument.indexOfLayerId(id: String): Int =
     layers.withIndex().singleOrNull { it.value.layerId == id }?.index ?: -1
@@ -247,6 +269,8 @@ object ProMath {
     internal const val MAX_PAINTED_POINTS = 8_192
     internal const val MAX_SUBJECT_SAMPLES = 1_048_576L
     internal const val MAX_EFFECT_INSTANCES = 64
+    internal const val MAX_DOCUMENT_CUBIC_CONTOURS = 32
+    internal const val MAX_DOCUMENT_CUBIC_NODES = 1024
     internal const val MAX_COMPOUND_OPERATIONS = 96
     internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
@@ -308,6 +332,20 @@ object ProMath {
         return true
     }
 
+    private fun validCubicPaths(document: ProDocument): Boolean {
+        val ids = mutableSetOf<String>()
+        var contours = 0
+        var nodes = 0
+        for (layer in document.layers) {
+            val path = layer.cubicPath ?: continue
+            if (layer.kind != ProLayerKind.SHAPE || path.layerId != layer.layerId || !ids.add(path.id)) return false
+            contours += path.contours.size
+            nodes += path.contours.sumOf { it.nodes.size }
+            if (contours > MAX_DOCUMENT_CUBIC_CONTOURS || nodes > MAX_DOCUMENT_CUBIC_NODES) return false
+        }
+        return true
+    }
+
     internal fun sizedBlankCanvas(document: ProDocument): Boolean =
         document.layers.isEmpty() && document.canvasSize?.edge?.let { it <= MAX_EXPORT_EDGE } == true &&
             document.layerTree == null && document.linkedFinishes.isEmpty() &&
@@ -328,13 +366,16 @@ object ProMath {
             } &&
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
+            validCubicPaths(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096
                     ProLayerKind.TEXT -> item.uri.isEmpty() &&
                         item.edits.creative.text.size == 1 &&
                         item.edits.creative.text[0].content.length <= 500
-                    ProLayerKind.SHAPE -> item.uri.isEmpty() && item.edits.creative.shapes.size == 1
+                    ProLayerKind.SHAPE -> item.uri.isEmpty() && if (item.cubicPath == null) {
+                        item.edits.creative.shapes.size == 1
+                    } else item.edits == EditDocument()
                     ProLayerKind.DRAWING -> item.uri.isEmpty() &&
                         item.edits.creative.strokes.size <= CreativeRaster.MAX_INK &&
                         item.edits.creative.strokes.all { it.points.size <= ProStrokeSampling.MAX_POINTS }

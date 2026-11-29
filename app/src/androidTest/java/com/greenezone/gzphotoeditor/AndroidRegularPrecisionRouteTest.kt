@@ -43,6 +43,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -257,6 +258,78 @@ class AndroidRegularPrecisionRouteTest {
                     0, 0, 0, 0, 32_769, 1, 2_047, 32_769, 31_208, 1_843, 62_565, 65_535
                 ), intent = 0)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
+    @Test fun highBitDetailStaysEditableAndExportsKnownAlphaWeightedSixteenBitPixels() {
+        WorkspaceFixture(target).use { fixture ->
+            val original = sourcePng(16)
+            val ordinary = fixture.createMedia("ordinary", sourcePng(8))
+            val source = fixture.createMedia("detail-source", original)
+            val destination = fixture.createMedia("detail-output", SENTINEL)
+            val pickers = EditorPickers()
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        CompositionLocalProvider(
+                            LocalContext provides fixture.contextFor(activity),
+                            LocalActivityResultRegistryOwner provides pickers
+                        ) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                PhotoEditorScreen(recoverStandaloneRegular = true)
+                            }
+                        }
+                    }
+                }
+
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                exposureValue("+0.00")
+                compose.onNodeWithText("Sharpen", substring = false).performScrollTo().performClick()
+                compose.onNodeWithContentDescription("Adjust Sharpen", substring = false)
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+                val detailed = awaitRegular(fixture.store) { it.document.precisionDetail.sharpen == 1f }
+                assertEquals(listOf(EditDocument()), detailed.history.undo)
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.document.precisionDetail.isNeutral && it.history.redo.isNotEmpty() }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.document == detailed.document }
+
+                val project = "Detail processing fixture"
+                tap("Options")
+                tap("Save project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(project)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(detailed.document, saved.content.document)
+                openPhoto("New Photo", pickers, ordinary)
+                awaitRegular(fixture.store) { it.uri == ordinary }
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(project, substring = false).performScrollTo().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture.store) { it.savedRef == saved.project && it.uri == source }
+                assertEquals(detailed.precision, reopened.precision)
+                assertEquals(detailed.document, reopened.document)
+                assertNotEquals(detailed.ownerId, reopened.ownerId)
+
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                val frozen = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(detailed.document, requireNotNull(PhotoExportRequest.decode(frozen)).edits)
+                assertArrayEquals(SENTINEL, fixture.read(destination))
+                compose.runOnIdle { pickers.deliverDestination(destination) }
+                waitText("Saved 3 × 1 · 16-bit PNG", substring = true)
+                // The transparent first pixel contributes no luminance. The two
+                // remaining neighbours contribute with .72 times straight alpha.
+                assertPrecisionOutput(fixture.read(destination), intArrayOf(
+                    32_768, 0, 65_535, 0, 30_758, 0, 0, 32_769, 33_586, 8_117, 65_535, 65_535
+                ), intent = 0)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(original, fixture.read(source))
             }
         }

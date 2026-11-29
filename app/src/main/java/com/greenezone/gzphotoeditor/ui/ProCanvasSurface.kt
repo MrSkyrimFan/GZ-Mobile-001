@@ -76,7 +76,8 @@ internal fun ProCanvasSurface(
     draftLayer: ProLayer? = null,
     toolGestureOwner: Any? = null,
     compoundCoverage: Bitmap? = null,
-    subjectGuides: List<ProVisibleSubjectGuide> = emptyList()
+    subjectGuides: List<ProVisibleSubjectGuide> = emptyList(),
+    cubicEditing: ProCubicEditing? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -86,11 +87,13 @@ internal fun ProCanvasSurface(
     val toggleLabel = if (controlsVisible) "Hide controls" else "Show controls"
     val (width, height) = artboardSize
     val displayedLayer = draftLayer ?: layer
-    val objectContext = hasObjectControls(section, layer)
+    val objectContext = cubicEditing == null && hasObjectControls(section, layer)
     Canvas(modifier.testTag("pro-canvas").semantics {
         contentDescription = if (enabled) "Pro editable composition" else "Pro composition preview"
         proViewportForTesting = view
-        if (objectContext && displayedLayer != null) {
+        if (cubicEditing != null && displayedLayer != null) {
+            stateDescription = "Selected ${displayedLayer.name}, editing ${cubicEditing.part.label}"
+        } else if (objectContext && displayedLayer != null) {
             stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
         }
         if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
@@ -214,6 +217,9 @@ internal fun ProCanvasSurface(
             }
             if (section == ProSection.SUBJECT && layer?.sourceSize != null && subjectGuides.isNotEmpty()) {
                 drawSubjectGuides(canvas, layer, width, height, subjectGuides)
+            }
+            if (cubicEditing != null && displayedLayer?.visible == true && displayedLayer.opacity > 0f) {
+                drawCubicPointGuides(canvas, displayedLayer, cubicEditing, width, height, 6.dp.toPx() / frame.scale)
             }
             val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
