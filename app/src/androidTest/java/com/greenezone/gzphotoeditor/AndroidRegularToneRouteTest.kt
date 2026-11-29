@@ -1,0 +1,247 @@
+package com.greenezone.gzphotoeditor
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.security.MessageDigest
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularToneRouteTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun separateToneBandsSurviveNamedOpenAndAColdUnansweredExportPicker() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photoRgba16()
+        val digest = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, original.size.toLong(), WIDTH, HEIGHT)
+        val name = "Native tone ranges"
+        val sentinel = byteArrayOf(14, 61, 28, 77)
+        val shadow = RegularPrecisionToneEdits(shadowsEv = .75f)
+        val both = RegularPrecisionToneEdits(highlightsEv = -.75f, shadowsEv = .75f)
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("tone-rgba16-original", original)
+            val output = fixture.png("tone-rgba16-edited", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            lateinit var reopened: NativeRegularState
+            lateinit var waiting: PendingExport
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(uri)
+                val before = editor.awaitRegular { it.uri == uri && it.precision == identity }
+                editor.exposureValue("+0.00")
+                setControl("Shadows", .75f)
+                val lifted = editor.awaitRegular { it.ownerId == before.ownerId && it.document.precisionTone == shadow }
+                assertEquals(before.history.undo + before.document, lifted.history.undo)
+                setControl("Highlights", -.75f)
+                val edited = editor.awaitRegular { it.ownerId == before.ownerId && it.document.precisionTone == both }
+                assertEquals(lifted.document.copy(precisionTone = both), edited.document)
+                assertEquals(lifted.history.undo + lifted.document, edited.history.undo)
+                assertEquals(identity, edited.precision)
+                assertThrows(IllegalArgumentException::class.java) { edited.copy(precision = null) }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == edited.ownerId && it.document == lifted.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == edited.ownerId && it.document == edited.document }
+                editor.saveProject(name)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(edited.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == edited.ownerId && it.savedRef == named.project &&
+                    it.document == edited.document && it.clean == edited.document }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == uri && it.precision == identity && it.document == saved.document }
+                editor.exposureValue("+0.00")
+                editor.openProject(name)
+                reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == uri && it.precision == identity && it.document == saved.document }
+                editor.exposureValue("+0.00")
+                touchText("Options")
+                touchText("Export image…", scroll = true)
+                compose.waitUntil(15_000) {
+                    journal.read(ExportWorkspace.PHOTO)?.phase == PendingExportPhase.PICKING
+                }
+                waiting = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                val request = requireNotNull(PhotoExportRequest.decode(waiting))
+                assertEquals(reopened.document, request.edits)
+                assertEquals(identity, request.precision)
+                assertEquals(reopened.ownerId, waiting.nativeOwnerId)
+                assertNull(waiting.destination)
+                assertThrows(IllegalArgumentException::class.java) { request.copy(precision = null) }
+                val encoded = requireNotNull(PendingImageRecipe.decode(waiting.recipe))
+                val invalid = JSONObject(encoded.payload).put("tone", "0,0")
+                assertNull(PhotoExportRequest.decode(waiting.copy(
+                    recipe = encoded.copy(payload = invalid.toString()).encode()
+                )))
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 1)
+                assertArrayEquals(sentinel, fixture.read(output))
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val recovered = editor.awaitRegular { it.ownerId == reopened.ownerId && it.savedRef == reopened.savedRef &&
+                    it.uri == uri && it.precision == identity && it.document == reopened.document }
+                editor.waitText("Retry export")
+                assertEquals(waiting, journal.read(ExportWorkspace.PHOTO))
+                touchText("Retry export")
+                editor.deliverPngExport(output) {
+                    val retry = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertNotEquals(waiting.id, retry.id)
+                    assertEquals(waiting.recipe, retry.recipe)
+                    assertEquals(recovered.ownerId, retry.nativeOwnerId)
+                    assertEquals(recovered.document, PhotoExportRequest.decode(retry)?.edits)
+                    assertArrayEquals(sentinel, fixture.read(output))
+                }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                // Independent linear-luminance and sRGB-transfer evaluation of every source pixel.
+                assertRows(fixture.read(output), intArrayOf(
+                    11045, 11045, 11045, 32768, 32769, 32769, 32769, 65535,
+                    45376, 45376, 45376, 50000, 51639, 51639, 51639, 65535,
+                    64000, 59000, 45000, 0, 56568, 42327, 19185, 12345
+                ))
+                assertArrayEquals(original, fixture.read(uri))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(recovered, editor.awaitRegular { it.ownerId == recovered.ownerId })
+            }
+        }
+    }
+
+    private fun touchText(label: String, scroll: Boolean = false) {
+        val node = compose.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun setControl(label: String, target: Float) {
+        touchText(label, scroll = true)
+        val slider = compose.onNodeWithContentDescription("Adjust " + label, substring = false)
+            .assertIsDisplayed().assertIsEnabled()
+        slider.performTouchInput {
+            swipe(center, Offset(if (target < 0f) 1f else width - 1f, center.y), durationMillis = 360)
+        }
+        assertEquals("Physical " + label + " drag", target,
+            slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+    }
+
+    private fun photoRgba16(): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val output = DataOutputStream(bytes)
+        output.writeLong(PNG_MAGIC)
+        val header = ByteArrayOutputStream()
+        DataOutputStream(header).apply {
+            writeInt(WIDTH)
+            writeInt(HEIGHT)
+            write(byteArrayOf(16, 6, 0, 0, 0))
+        }
+        chunk(output, "IHDR", header.toByteArray())
+        chunk(output, "sRGB", byteArrayOf(0))
+        val compressed = ByteArrayOutputStream()
+        DataOutputStream(DeflaterOutputStream(compressed)).use { data ->
+            repeat(HEIGHT) {
+                data.writeByte(0)
+                STOCK_ROW.forEach(data::writeShort)
+            }
+        }
+        chunk(output, "IDAT", compressed.toByteArray())
+        chunk(output, "IEND", byteArrayOf())
+        return bytes.toByteArray()
+    }
+
+    private fun chunk(output: DataOutputStream, kind: String, data: ByteArray) {
+        val tag = kind.toByteArray(Charsets.US_ASCII)
+        output.writeInt(data.size)
+        output.write(tag)
+        output.write(data)
+        output.writeInt(CRC32().apply { update(tag); update(data) }.value.toInt())
+    }
+
+    private fun assertRows(bytes: ByteArray, expected: IntArray) {
+        val imageData = ByteArrayOutputStream()
+        var srgb = false
+        var imageHeader = false
+        DataInputStream(bytes.inputStream()).use { input ->
+            assertEquals(PNG_MAGIC, input.readLong())
+            while (true) {
+                val count = input.readInt()
+                check(count in 0..bytes.size)
+                val tag = ByteArray(4).also { input.readFully(it) }
+                val body = ByteArray(count).also { input.readFully(it) }
+                assertEquals(CRC32().apply { update(tag); update(body) }.value.toInt(), input.readInt())
+                when (tag.toString(Charsets.US_ASCII)) {
+                    "IHDR" -> {
+                        imageHeader = true
+                        DataInputStream(body.inputStream()).use { header ->
+                            assertEquals(WIDTH, header.readInt())
+                            assertEquals(HEIGHT, header.readInt())
+                            assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), header.readBytes())
+                        }
+                    }
+                    "sRGB" -> {
+                        srgb = true
+                        assertArrayEquals(byteArrayOf(0), body)
+                    }
+                    "IDAT" -> imageData.write(body)
+                    "IEND" -> {
+                        assertEquals(0, count)
+                        break
+                    }
+                }
+            }
+            assertEquals(-1, input.read())
+        }
+        assertEquals(true, imageHeader)
+        assertEquals(true, srgb)
+        DataInputStream(InflaterInputStream(imageData.toByteArray().inputStream())).use { samples ->
+            repeat(HEIGHT) {
+                assertEquals(0, samples.readUnsignedByte())
+                assertArrayEquals(expected, IntArray(WIDTH * 4) { samples.readUnsignedShort() })
+            }
+            assertEquals(-1, samples.read())
+        }
+    }
+
+    private companion object {
+        const val WIDTH = 6
+        const val HEIGHT = 4
+        val PNG_MAGIC = 0x89504E470D0A1A0AuL.toLong()
+        val STOCK_ROW = intArrayOf(
+            8192, 8192, 8192, 32768, 32769, 32769, 32769, 65535,
+            55555, 55555, 55555, 50000, 65000, 65000, 65000, 65535,
+            64000, 59000, 45000, 0, 64000, 48000, 22000, 12345
+        )
+    }
+}

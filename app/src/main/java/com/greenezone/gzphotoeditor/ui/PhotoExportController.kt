@@ -64,6 +64,7 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
@@ -131,7 +132,7 @@ internal data class PhotoExportRequest(
         }
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
             tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral &&
-            edits.precisionPerspective.isNeutral && edits.precisionWhiteBalance.isNeutral))
+            edits.precisionPerspective.isNeutral && edits.precisionWhiteBalance.isNeutral && edits.precisionTone.isNeutral))
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
@@ -204,6 +205,7 @@ internal data class PhotoExportRequest(
             if (!edits.precisionProfile.isNeutral) put("profile", edits.precisionProfile.wire())
             if (!edits.precisionPerspective.isNeutral) put("perspective", edits.precisionPerspective.wire())
             if (!edits.precisionWhiteBalance.isNeutral) put("whiteBalance", edits.precisionWhiteBalance.wire())
+            if (!edits.precisionTone.isNeutral) put("tone", edits.precisionTone.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -216,7 +218,7 @@ internal data class PhotoExportRequest(
                 val photo = JSONObject(image.payload)
                 if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
-                    photo.has("lensCalibration") || photo.has("whiteBalance")) {
+                    photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone")) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
                     decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
@@ -293,9 +295,13 @@ internal data class PhotoExportRequest(
             val whiteBalance = if (photo.has("whiteBalance")) {
                 RegularWhiteBalanceEdits.read(photo.get("whiteBalance") as String) ?: return null
             } else RegularWhiteBalanceEdits()
+            val tone = if (photo.has("tone")) {
+                RegularPrecisionToneEdits.read(photo.get("tone") as String) ?: return null
+            } else RegularPrecisionToneEdits()
             val optional = (if (lens.isManualNeutral) 0 else 1) + (if (calibration == null) 0 else 1) +
                 (if (detail.isNeutral) 0 else 1) + (if (profile.isNeutral) 0 else 1) +
-                (if (perspective.isNeutral) 0 else 1) + (if (whiteBalance.isNeutral) 0 else 1)
+                (if (perspective.isNeutral) 0 else 1) + (if (whiteBalance.isNeutral) 0 else 1) +
+                (if (tone.isNeutral) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -330,7 +336,7 @@ internal data class PhotoExportRequest(
                 settings,
                 EditDocument(grade = Grade(exposure = exposure), precisionLens = lens.copy(calibrationProfile = calibration),
                     precisionDetail = detail, precisionProfile = profile, precisionPerspective = perspective,
-                    precisionWhiteBalance = whiteBalance),
+                    precisionWhiteBalance = whiteBalance, precisionTone = tone),
                 identity,
                 format,
                 tiffSpace,
