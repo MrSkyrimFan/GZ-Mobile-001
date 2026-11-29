@@ -87,4 +87,29 @@ class GifYuvColorCacheTest {
         }
         assertEquals(32 * 1024, cache.storageBytes)
     }
+
+    @Test fun originalRowsMatchScalarColorAcrossCropParityAndPlaneStrides() {
+        val cache = EditedVideoPreviewReader.YuvColorCache()
+        val yValues = byteArrayOf(0, 17, 17, 99, 99, 99, 99, 7, -1, 60, 60)
+        for (hd in listOf(false, true)) for (fullRange in listOf(false, true)) {
+            val color = EditedVideoPreviewReader.PreviewColor(hd, fullRange)
+            for (oddLeft in listOf(false, true)) for (width in 1..yValues.size) {
+                for (stride in 1..2) {
+                    val u = ByteArray(8 * stride) { if (it % stride == 0) (34 + it * 15).toByte() else -1 }
+                    val v = ByteArray(8 * stride) { if (it % stride == 0) (223 - it * 17).toByte() else -1 }
+                    val destination = IntArray(width + 2) { 17 }
+                    cache.copyOriginalRow(yValues, u, v, stride, stride, width, oddLeft, destination, 1, color)
+                    assertEquals(17, destination.first())
+                    assertEquals(17, destination.last())
+                    for (x in 0 until width) {
+                        val chroma = (x + if (oddLeft) 1 else 0) / 2 * stride
+                        assertEquals(
+                            color.pixel(yValues[x].toInt() and 255, u[chroma].toInt() and 255, v[chroma].toInt() and 255),
+                            destination[x + 1]
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
