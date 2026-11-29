@@ -364,6 +364,8 @@ internal class RegularDngEditor(
 
     fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
 
+    fun openPrecisionPng(uri: Uri) = openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY)
+
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
         compose.onNodeWithText("Choose bracket photos…", substring = false)
