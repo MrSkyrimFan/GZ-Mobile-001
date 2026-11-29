@@ -282,6 +282,130 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun savedChannelRangeActionReplaysOrderedPixelsOnIndependentNamedPhotos() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-range-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val library = ProActionLibrary(folder)
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val donorUri = source(owned, Color.rgb(22, 40, 61))
+            val leftColor = Color.rgb(52, 70, 80)
+            val rightColor = Color.rgb(80, 70, 80)
+            val leftUri = source(owned, leftColor)
+            val rightUri = source(owned, rightColor)
+            val originals = listOf(donorUri, leftUri, rightUri).associateWith(::bytes)
+            val donor = image(101, "Range donor", donorUri, .5f, .8f)
+            val range = ProEffectBrightnessRange(190, 205, 0, ProEffectRangeChannel.RED)
+            val invert = ProEffectInstance(id(111), ProPixelEffect.INVERT)
+            val threshold = ProEffectInstance(id(112), ProPixelEffect.THRESHOLD, .65f, brightnessRange = range)
+            val donorDoc = ProDocument(
+                listOf(donor.copy(effectStack = ProEffectStack(requireNotNull(donor.effectOwner()), listOf(invert, threshold)))),
+                background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64)
+            )
+            val destination = donorDoc.copy(layers = listOf(
+                image(102, "Inside the red range", leftUri, .25f, .375f),
+                image(103, "Outside the red range", rightUri, .75f, .375f)
+            ))
+            val targetName = "Independent range target"
+            assertTrue(ProStore.save(storage, targetName, destination))
+            val work = Work(donorDoc)
+            route = work
+            mount(work, storage)
+
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-actions-open")
+            tag("pro-effect-action-save-open")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Red-band contrast")
+            touch("Save action")
+            waitText("These layers already use these ordered effects.")
+            val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            assertEquals(listOf(null, range), action.pattern.effects.map { it.brightnessRange })
+            val file = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val actionBytes = file.readBytes()
+            val wire = JSONObject(String(actionBytes, Charsets.UTF_8))
+            assertEquals(2, wire.getInt("version"))
+            assertEquals(action, ProActionCodec.decode(wire, action.id))
+            assertFalse(wire.toString().contains(donorUri.toString()))
+            assertFalse(wire.toString().contains(threshold.id))
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(wire.toString()).put("version", 1), action.id) }.isFailure)
+            val missingRange = JSONObject(wire.toString())
+            missingRange.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(1).remove("range")
+            assertTrue(runCatching { ProActionCodec.decode(missingRange, action.id) }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch(targetName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == destination && work.session.value.saveTarget.savedRef != null }
+            assertEquals(listOf(leftColor, rightColor, Color.TRANSPARENT), samples(storage, destination))
+            selectBoth()
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            waitText("Threshold · Red 190–205")
+            waitText("Replacing effects also replaces their ranges.")
+            waitText("Replace ordered effects on 2 of 2 selected layers.")
+            val before = rule.runOnIdle { work.session.value }
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.all { it.effectStack?.effects?.lastOrNull()?.brightnessRange == range } &&
+                    work.session.value.history.undo.size == before.history.undo.size + 1
+            }
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(destination, after.history.undo.last().document)
+            assertEquals(destination.layers, applied.layers.map { it.copy(effectStack = null) })
+            val steps = applied.layers.flatMap { requireNotNull(it.effectStack).effects }
+            assertEquals(4, steps.map { it.id }.toSet().size)
+            assertTrue(steps.none { it.id == invert.id || it.id == threshold.id || it.maskId != null })
+            // Invert sends the left red sample to 203, which enters the range and becomes white.
+            // The right red sample lands at 175, keeping the inverted color outside the range.
+            val expected = listOf(Color.WHITE, Color.rgb(175, 185, 175), Color.TRANSPARENT)
+            assertEquals(expected, samples(storage, applied))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            assertEquals(listOf(leftColor, rightColor, Color.TRANSPARENT), samples(storage, destination))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+            val resultName = "Applied red-band contrast"
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(resultName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(resultName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(expected, samples(storage, rule.runOnIdle { work.document.value }))
+            assertArrayEquals(actionBytes, file.readBytes())
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
     private fun appendSamples(storage: Context, document: ProDocument): List<Int> {
         val image = ProRaster.renderBoundSources(storage, document, 64, 64, preview = false)
         try {
