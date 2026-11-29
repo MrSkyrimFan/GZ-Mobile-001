@@ -96,7 +96,8 @@ private suspend fun prepareFocus(
     context: Context,
     selected: List<Uri>,
     reference: Int,
-    manualSelection: RegularFocusDevelop.VerifiedManualSelection?
+    manualSelection: RegularFocusDevelop.VerifiedManualSelection?,
+    exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>
 ): PreparedFocusStack {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
@@ -107,6 +108,7 @@ private suspend fun prepareFocus(
                 fun ensureActive() = job.ensureActive()
                 require(selected.size in 2..RegularFocusSource.MAX_INPUTS && reference in selected.indices)
                 require(selected.distinct().size == selected.size)
+                require(exposure.keys.all { it in selected && it != selected[reference] })
                 val custody = context.applicationContext
                 val directory = File(custody.filesDir, FOCUS_DIRECTORY)
                 NativeWorkFiles.mkdir(directory)
@@ -134,7 +136,7 @@ private suspend fun prepareFocus(
                     val source = readFocusPhoto(context, uri, RegularFocusSource.MAX_TOTAL_INPUT_BYTES - total, ::ensureActive)
                     total += source.identity.byteLength
                     require(total <= RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { "The focus stack exceeds its source-byte budget." }
-                    RegularFocusDevelop.Slice(uri.toString(), source)
+                    RegularFocusDevelop.Slice(uri.toString(), source, exposure[uri])
                 }
                 val prepared = RegularFocusDevelop.prepare(sources, reference, manualSelection, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
@@ -182,6 +184,15 @@ private fun readFocusPhoto(
     } ?: throw IOException("A selected focus photo is unavailable.")
 }
 
+private suspend fun verifyFocusPhotoIdentity(context: Context, uri: Uri): RegularPrecisionSource.Identity {
+    val job = currentCoroutineContext()
+    return focusWriter.withLock {
+        runInterruptible(Dispatchers.IO) {
+            readFocusPhoto(context, uri, RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { job.ensureActive() }.identity
+        }
+    }
+}
+
 @Composable
 internal fun RegularFocusStackPanel(
     modifier: Modifier = Modifier,
@@ -193,6 +204,8 @@ internal fun RegularFocusStackPanel(
     var selectedPhotos by remember { mutableStateOf(emptyList<ChosenFocusPhoto>()) }
     var manualSelection by remember { mutableStateOf<RegularFocusDevelop.VerifiedManualSelection?>(null) }
     var showManualRegion by remember { mutableStateOf(false) }
+    var exposure by remember { mutableStateOf(emptyMap<Uri, RegularFocusDevelop.VerifiedExposure>()) }
+    var exposurePhoto by remember { mutableStateOf<ChosenFocusPhoto?>(null) }
     var reference by remember { mutableStateOf(0) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
@@ -228,6 +241,8 @@ internal fun RegularFocusStackPanel(
                                 selectedPhotos = chosen
                                 manualSelection = null
                                 showManualRegion = false
+                                exposure = emptyMap()
+                                exposurePhoto = null
                                 reference = 0
                                 status = null
                             }
@@ -259,12 +274,8 @@ internal fun RegularFocusStackPanel(
         status = "Verifying the selected focus photo…"
         work = scope.launch {
             try {
-                val coroutine = currentCoroutineContext()
-                val measured = runInterruptible(Dispatchers.IO) {
-                    readFocusPhoto(context, source, RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { coroutine.ensureActive() }
-                        .identity
-                }
-                coroutine.ensureActive()
+                val measured = verifyFocusPhotoIdentity(context, source)
+                currentCoroutineContext().ensureActive()
                 if (selection == owner) {
                     manualSelection = RegularFocusDevelop.VerifiedManualSelection(correction, measured)
                     status = null
@@ -275,6 +286,41 @@ internal fun RegularFocusStackPanel(
                 if (selection == owner) status = "The selected focus photo could not be verified."
             } catch (_: OutOfMemoryError) {
                 if (selection == owner) status = "There is not enough memory to verify this focus photo."
+            } finally {
+                if (selection == owner) {
+                    work = null
+                    working = false
+                }
+            }
+        }
+    }
+
+    fun verifyExposure(photo: ChosenFocusPhoto, quarters: Int) {
+        val owner = selection ?: return
+        if (exposurePhoto != photo || working || pickPending || showManualRegion ||
+            photo !in selectedPhotos || selectedPhotos.getOrNull(reference) == photo) return
+        exposurePhoto = null
+        if (quarters == 0) {
+            exposure = exposure - photo.uri
+            status = null
+            return
+        }
+        working = true
+        status = "Verifying the photo for exposure correction…"
+        work = scope.launch {
+            try {
+                val identity = verifyFocusPhotoIdentity(context, photo.uri)
+                currentCoroutineContext().ensureActive()
+                if (selection == owner && photo in selectedPhotos && selectedPhotos.getOrNull(reference) != photo) {
+                    exposure = exposure + (photo.uri to RegularFocusDevelop.VerifiedExposure(identity, quarters))
+                    status = null
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: OutOfMemoryError) {
+                if (selection == owner) status = "There is not enough memory to verify this focus photo."
+            } catch (_: Exception) {
+                if (selection == owner) status = "The photo for exposure correction could not be verified."
             } finally {
                 if (selection == owner) {
                     work = null
@@ -295,8 +341,8 @@ internal fun RegularFocusStackPanel(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG photos with the same framing, exposure and white balance.")
-                Text("Choose the reference for areas where the focus result is uncertain.")
+                Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG photos with the same framing and white balance.")
+                Text("Choose a reference at the desired exposure. Its correction stays at 0 EV. Correct other photos by up to 2 EV when needed.")
                 Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
                 TextButton(enabled = !working && !pickPending, onClick = {
                     pickPending = true
@@ -306,11 +352,25 @@ internal fun RegularFocusStackPanel(
                 selectedPhotos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                         selected = reference == index, enabled = !working, role = Role.RadioButton,
-                        onClick = { if (!working && !pickPending) reference = index }
+                        onClick = {
+                            if (!working && !pickPending && exposurePhoto == null && !showManualRegion) {
+                                reference = index
+                                exposure = exposure - photo.uri
+                            }
+                        }
                     ), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = reference == index, onClick = null, enabled = !working)
                         Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (reference != index) {
+                        val stored = exposure[photo.uri]
+                        TextButton(enabled = !working && !pickPending, onClick = {
+                            if (!working && !pickPending && !showManualRegion && reference != index) exposurePhoto = photo
+                        }, modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-exposure-" + index)) {
+                            Text(if (stored == null) "Set exposure…" else
+                                "Exposure correction · " + focusExposureLabel(stored.quarterStops))
+                        }
                     }
                 }
 
@@ -318,7 +378,7 @@ internal fun RegularFocusStackPanel(
                     val correction = manualSelection
                     TextButton(
                         enabled = !working && !pickPending,
-                        onClick = { if (!working && !pickPending) showManualRegion = true },
+                        onClick = { if (!working && !pickPending && exposurePhoto == null) showManualRegion = true },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-region")
                     ) { Text(if (correction == null) "Set focus region…" else "Edit focus region…") }
                     if (correction != null) {
@@ -334,20 +394,22 @@ internal fun RegularFocusStackPanel(
             Button(
                 enabled = !working && !pickPending && selectedPhotos.size >= 2,
                 onClick = {
-                    if (working || pickPending || showManualRegion) return@Button
+                    if (working || pickPending || showManualRegion || exposurePhoto != null) return@Button
                     val owner = selection ?: return@Button
                     val inputs = selectedPhotos.map { it.uri }
                     val anchor = reference
                     val correction = manualSelection
+                    val exposureSnapshot = exposure
                     working = true
                     status = "Aligning and stacking…"
                     work = scope.launch {
                         var staged: PreparedFocusStack? = null
                         try {
-                            val candidate = prepareFocus(context, inputs, anchor, correction)
+                            val candidate = prepareFocus(context, inputs, anchor, correction, exposureSnapshot)
                             staged = candidate
                             if (selection == owner && selectedPhotos.map { it.uri } == inputs &&
-                                reference == anchor && manualSelection == correction && onPrepared(candidate)) staged = null
+                                reference == anchor && manualSelection == correction && exposure == exposureSnapshot &&
+                                onPrepared(candidate)) staged = null
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -369,6 +431,10 @@ internal fun RegularFocusStackPanel(
                 Text(it, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
+    }
+    exposurePhoto?.let { photo ->
+        RegularFocusExposureDialog(photo.name, exposure[photo.uri]?.quarterStops ?: 0,
+            onCancel = { exposurePhoto = null }, onApply = { verifyExposure(photo, it) })
     }
     if (showManualRegion && reference in selectedPhotos.indices) {
         RegularFocusRegionDialog(
@@ -400,7 +466,9 @@ internal fun RegularFocusMapDialog(source: RegularFocusSource, onDismiss: () -> 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(12.dp).background(Color(source.focusColor(index))))
                 val reference = if (input.identity.sha256 == source.recipe.referenceSha256) " · Reference" else ""
-                Text("Focus photo " + (index + 1) + " · " + input.identity.sha256.take(8) + reference)
+                val correction = if (input.exposureQuarterStops == 0) "" else
+                    " · Exposure " + focusExposureLabel(input.exposureQuarterStops)
+                Text("Focus photo " + (index + 1) + " · " + input.identity.sha256.take(8) + reference + correction)
             }
         }
     }

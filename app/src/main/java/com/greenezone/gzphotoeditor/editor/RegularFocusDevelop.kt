@@ -2,9 +2,19 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.InputStream
 
-/** Exact opaque sRGB16 sources with common exposure and bounded translation alignment. */
+/** Exact opaque sRGB16 sources with a fixed reference exposure and bounded translation alignment. */
 internal object RegularFocusDevelop {
-    data class Slice(val uri: String, val source: RegularPrecisionSource)
+    data class Slice(
+        val uri: String, val source: RegularPrecisionSource, val exposure: VerifiedExposure? = null
+    ) {
+        val exposureQuarterStops: Int get() = exposure?.quarterStops ?: 0
+    }
+
+    data class VerifiedExposure(val expected: RegularPrecisionSource.Identity, val quarterStops: Int) {
+        init {
+            require(quarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS && quarterStops != 0)
+        }
+    }
     data class Prepared(val recipe: RegularFocusSource.Recipe, val plan: RegularFocusStack.Plan)
 
     data class ManualSelection(val sourceUri: String, val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -38,6 +48,13 @@ internal object RegularFocusDevelop {
         slices: List<Slice>, referenceIndex: Int, manualSelection: VerifiedManualSelection?, checkActive: () -> Unit = {}
     ): Prepared {
         require(slices.size in 2..RegularFocusSource.MAX_INPUTS && referenceIndex in slices.indices)
+        require(slices[referenceIndex].exposure == null) { "The focus reference defines zero exposure correction." }
+        for (slice in slices) {
+            val verified = slice.exposure ?: continue
+            require(verified.expected == slice.source.identity) {
+                "A photo with exposure correction changed. Restore the original or set the correction again."
+            }
+        }
         val manualSlice = manualSelection?.let { selected ->
             val found = slices.singleOrNull { it.uri == selected.selection.sourceUri }
                 ?: throw IllegalArgumentException("The source selected for the focus region is unavailable.")
@@ -63,22 +80,26 @@ internal object RegularFocusDevelop {
         require(slices.map { it.source.identity.sha256 }.distinct().size == slices.size) {
             "Select distinct focus photos."
         }
-        val referencePlane = alignPlane(reference, checkActive)
+        val referencePlane = alignPlane(reference, exposure = 1f, checkActive = checkActive)
         val offsets = slices.mapIndexed { index, slice ->
             checkActive()
             if (index == referenceIndex) RegularHdrAlignment.Offset(0, 0)
-            else RegularHdrAlignment.align(referencePlane, alignPlane(slice.source, checkActive), checkActive)
+            else {
+                val plane = alignPlane(slice.source, focusExposureGain(slice.exposureQuarterStops), checkActive)
+                RegularHdrAlignment.align(referencePlane, plane, checkActive)
+            }
         }
         val crop = RegularHdrAlignment.commonCrop(width, height, offsets)
         val grid = RegularFocusStack.Grid(crop.width, crop.height, RegularFocusStack.Space.LINEAR_SRGB)
         val inputs = slices.zip(offsets).map { (slice, offset) ->
-            RegularFocusSource.Input(slice.uri, slice.source.identity, offset)
+            RegularFocusSource.Input(slice.uri, slice.source.identity, offset, slice.exposureQuarterStops)
         }.sortedBy { it.identity.sha256 }
         val images = slices.zip(offsets).map { (slice, offset) ->
             val xStart = crop.left + offset.dx
             val yStart = crop.top + offset.dy
             val source = RegularFocusStack.Source(slice.source.identity.focusIdentity(),
-                RegularFocusStack.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble()))
+                RegularFocusStack.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble()),
+                slice.exposureQuarterStops)
             val row = FloatArray(width * 3)
             RegularFocusStack.Image(source, grid) { y, out, active ->
                 slice.source.frame.writeLinearSrgbRow(y + yStart, row, active)
@@ -104,7 +125,9 @@ internal object RegularFocusDevelop {
      * final sharpness comparison alone gets the untouched linear samples. Rotation, scale,
      * focus breathing beyond the small integer-translation fit and moving scenes can fail.
      */
-    private fun alignPlane(source: RegularPrecisionSource, checkActive: () -> Unit): RegularHdrAlignment.Prepared {
+    private fun alignPlane(
+        source: RegularPrecisionSource, exposure: Float, checkActive: () -> Unit
+    ): RegularHdrAlignment.Prepared {
         val width = source.identity.width
         val height = source.identity.height
         val luma = FloatArray(width * height)
@@ -127,7 +150,9 @@ internal object RegularFocusDevelop {
                 var sum = 0f
                 for (i in weights.indices) sum += weights[i] * luma[(y + i - 2).coerceIn(0, height - 1) * width + x]
                 val signal = sum / 9f
-                blurred[y * width + x] = if (signal < .004f || signal > .975f) Float.NaN else signal
+                // An exposure correction cannot recover a source region captured below noise or clipped.
+                blurred[y * width + x] = if (signal < .004f || signal > .975f) Float.NaN
+                    else if (exposure == 1f) signal else signal * exposure
             }
         }
         return RegularHdrAlignment.Prepared(width, height, blurred)
