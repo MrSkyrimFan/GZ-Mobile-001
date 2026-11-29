@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.File
 import java.io.OutputStream
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -8,37 +9,49 @@ internal data class RegularLinearRows(val hasAlpha: Boolean, val read: (Int, Flo
 
 internal fun RegularDevelopSource.writeDevelopedPng(
     destination: OutputStream, document: EditDocument, checkActive: () -> Unit
+): PrecisionPng16.Info = writeDevelopedPng(destination, document, null, checkActive)
+
+internal fun RegularDevelopSource.writeDevelopedPng(
+    destination: OutputStream, document: EditDocument, scratchDirectory: File?, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val exposure = document.grade.exposure
     if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
-    val source = developedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
-    return PrecisionPng16.writeLinearSrgb(
-        identity.width, identity.height, destination, hasAlpha = source.hasAlpha,
-        exposureEv = exposure, cancelCheck = checkActive
-    ) { y, row -> source.read(y, row) }
+    return withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { source, w, h ->
+        PrecisionPng16.writeLinearSrgb(
+            w, h, destination, hasAlpha = source.hasAlpha,
+            exposureEv = exposure, cancelCheck = checkActive
+        ) { y, row -> source.read(y, row) }
+    }
 }
 
 internal fun RegularDevelopSource.writeDevelopedTiff(
     destination: OutputStream, colorSpace: PrecisionTiff16.ColorSpace,
     document: EditDocument, checkActive: () -> Unit
+): PrecisionTiff16.Info = writeDevelopedTiff(destination, colorSpace, document, null, checkActive)
+
+internal fun RegularDevelopSource.writeDevelopedTiff(
+    destination: OutputStream, colorSpace: PrecisionTiff16.ColorSpace,
+    document: EditDocument, scratchDirectory: File?, checkActive: () -> Unit
 ): PrecisionTiff16.Info {
     val exposure = document.grade.exposure
     if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
-    val source = developedRows(colorSpace, document, checkActive)
-    return PrecisionTiff16.writeLinearRgb(
-        identity.width, identity.height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
-        hasAlpha = source.hasAlpha, exposureEv = exposure, cancelCheck = checkActive
-    ) { y, row -> source.read(y, row) }
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
+        PrecisionTiff16.writeLinearRgb(
+            w, h, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
+            hasAlpha = source.hasAlpha, exposureEv = exposure, cancelCheck = checkActive
+        ) { y, row -> source.read(y, row) }
+    }
 }
 
 internal fun RegularDevelopSource.developedProxy(
-    maxEdge: Int, document: EditDocument, checkActive: () -> Unit, proof: RegularOutputProof? = null
+    maxEdge: Int, document: EditDocument, checkActive: () -> Unit, proof: RegularOutputProof? = null,
+    scratchDirectory: File? = null
 ): PrecisionPng16.DisplayProxy {
     val exposure = document.grade.exposure
     if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
@@ -46,51 +59,53 @@ internal fun RegularDevelopSource.developedProxy(
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
-    val source = developedRows(proof?.target ?: PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
-    val sourceWidth = identity.width
-    val sourceHeight = identity.height
-    val longer = maxOf(sourceWidth, sourceHeight)
-    fun fit(side: Int) = if (longer <= maxEdge) side
-        else ((side.toLong() * maxEdge + longer / 2) / longer).toInt().coerceAtLeast(1)
-    val channels = if (source.hasAlpha) 4 else 3
-    val width = fit(sourceWidth)
-    val height = fit(sourceHeight)
-    val pixels = IntArray(width * height)
-    val row = FloatArray(sourceWidth * channels)
-    val factor = 2.0.pow(exposure.toDouble())
-    val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha) }
-    val displayGain = if (proofRow == null) factor else 1.0
+    return withDevelopedRows(
+        proof?.target ?: PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory, maxEdge
+    ) { source, sourceWidth, sourceHeight ->
+        val longer = maxOf(sourceWidth, sourceHeight)
+        val channels = if (source.hasAlpha) 4 else 3
+        val width = displaySize(sourceWidth, longer, maxEdge)
+        val height = displaySize(sourceHeight, longer, maxEdge)
+        val pixels = IntArray(width * height)
+        val row = FloatArray(sourceWidth * channels)
+        val factor = 2.0.pow(exposure.toDouble())
+        val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha) }
+        val displayGain = if (proofRow == null) factor else 1.0
 
-    fun color(linear: Float): Int {
-        val adjusted = (linear * displayGain).coerceIn(0.0, 1.0)
-        val mapped = if (adjusted <= .0031308) 12.92 * adjusted
-            else 1.055 * adjusted.pow(1.0 / 2.4) - .055
-        return (255 * mapped).roundToInt()
-    }
-
-    for (y in 0 until height) {
-        checkActive()
-        source.read((2 * y + 1) * sourceHeight / (2 * height), row)
-        proofRow?.prepare(row, checkActive)
-        for (x in 0 until width) {
-            if (x % 64 == 0) checkActive()
-            val sourceX = (2 * x + 1) * sourceWidth / (2 * width)
-            val offset = sourceX * channels
-            val alpha = if (source.hasAlpha) (row[offset + 3] * 255).roundToInt() else 255
-            val rgb = if (proofRow?.isMarked(sourceX) == true) RegularProofRow.WARNING_RGB
-                else (color(row[offset]) shl 16) or (color(row[offset + 1]) shl 8) or color(row[offset + 2])
-            pixels[y * width + x] = (alpha shl 24) or rgb
+        fun color(linear: Float): Int {
+            val adjusted = (linear * displayGain).coerceIn(0.0, 1.0)
+            val mapped = if (adjusted <= .0031308) 12.92 * adjusted
+                else 1.055 * adjusted.pow(1.0 / 2.4) - .055
+            return (255 * mapped).roundToInt()
         }
+
+        for (y in 0 until height) {
+            checkActive()
+            source.read((2 * y + 1) * sourceHeight / (2 * height), row)
+            proofRow?.prepare(row, checkActive)
+            for (x in 0 until width) {
+                if (x % 64 == 0) checkActive()
+                val sourceX = (2 * x + 1) * sourceWidth / (2 * width)
+                val offset = sourceX * channels
+                val alpha = if (source.hasAlpha) (row[offset + 3] * 255).roundToInt() else 255
+                val rgb = if (proofRow?.isMarked(sourceX) == true) RegularProofRow.WARNING_RGB
+                    else (color(row[offset]) shl 16) or (color(row[offset + 1]) shl 8) or color(row[offset + 2])
+                pixels[y * width + x] = (alpha shl 24) or rgb
+            }
+        }
+        checkActive()
+        PrecisionPng16.DisplayProxy(width, height, pixels)
     }
-    checkActive()
-    return PrecisionPng16.DisplayProxy(width, height, pixels)
 }
 
-private fun RegularDevelopSource.developedRows(
+private fun <T> RegularDevelopSource.withDevelopedRows(
     colorSpace: PrecisionTiff16.ColorSpace,
     document: EditDocument,
-    checkActive: () -> Unit
-): RegularLinearRows {
+    checkActive: () -> Unit,
+    scratchDirectory: File?,
+    previewEdge: Int? = null,
+    output: (RegularLinearRows, Int, Int) -> T
+): T {
     require(document.supportsPrecisionRecipe())
     val profile = document.precisionProfile
     val working = if (profile.isNeutral) colorSpace else
@@ -101,15 +116,46 @@ private fun RegularDevelopSource.developedRows(
             document.precisionLens.calibration(), source.read)
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
-    val upright = if (document.precisionPerspective.isNeutral) optical else {
-        val perspective = RegularVerticalPerspective(identity.width, identity.height, optical.hasAlpha,
-            document.precisionPerspective, optical.read)
-        RegularLinearRows(hasAlpha = true) { y, row -> perspective.writeRow(y, row, checkActive) }
+    val perspective = document.precisionPerspective
+    fun finish(input: RegularLinearRows, width: Int, height: Int): T {
+        val upright = if (perspective.vertical == 0f) input else {
+            val vertical = RegularVerticalPerspective(width, height, input.hasAlpha, perspective, input.read)
+            RegularLinearRows(hasAlpha = true) { y, row -> vertical.writeRow(y, row, checkActive) }
+        }
+        val developed = if (document.precisionDetail.isNeutral) upright else {
+            val detail = RegularDetail(width, height, upright.hasAlpha,
+                document.precisionDetail, working, upright.read)
+            RegularLinearRows(upright.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+        }
+        return output(developed.retarget(working, colorSpace, checkActive), width, height)
     }
-    val developed = if (document.precisionDetail.isNeutral) upright else {
-        val detail = RegularDetail(identity.width, identity.height, upright.hasAlpha,
-            document.precisionDetail, working, upright.read)
-        RegularLinearRows(upright.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+
+    val nativeWidth = identity.width
+    val nativeHeight = identity.height
+    if (perspective.horizontal == 0f) return finish(optical, nativeWidth, nativeHeight)
+    val longer = maxOf(nativeWidth, nativeHeight)
+    val limit = previewEdge ?: longer
+    val width = displaySize(nativeWidth, longer, limit)
+    val height = displaySize(nativeHeight, longer, limit)
+    val horizontalInput = if (width == nativeWidth && height == nativeHeight) optical else {
+        val channels = if (optical.hasAlpha) 4 else 3
+        val nativeRow = FloatArray(nativeWidth * channels)
+        RegularLinearRows(optical.hasAlpha) { y, row ->
+            optical.read((2 * y + 1) * nativeHeight / (2 * height), nativeRow)
+            for (x in 0 until width) {
+                if (x and 63 == 0) checkActive()
+                val at = (2 * x + 1) * nativeWidth / (2 * width) * channels
+                nativeRow.copyInto(row, x * channels, at, at + channels)
+            }
+        }
     }
-    return developed.retarget(working, colorSpace, checkActive)
+    val directory = requireNotNull(scratchDirectory) { "Horizontal perspective needs private scratch storage." }
+    RegularHorizontalPerspective.open(directory, width, height, perspective.horizontal, horizontalInput, checkActive)
+        .use { horizontal ->
+            val rows = RegularLinearRows(hasAlpha = true) { y, row -> horizontal.writeRow(y, row, checkActive) }
+            return finish(rows, width, height)
+        }
 }
+
+private fun displaySize(side: Int, longer: Int, limit: Int): Int = if (longer <= limit) side
+    else ((side.toLong() * limit + longer / 2) / longer).toInt().coerceAtLeast(1)

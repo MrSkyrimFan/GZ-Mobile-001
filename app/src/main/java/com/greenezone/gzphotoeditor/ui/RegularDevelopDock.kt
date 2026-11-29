@@ -25,7 +25,7 @@ import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 private enum class DevelopControl(val label: String) {
     EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette"),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
-    UPRIGHT("Upright")
+    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
 }
 
 @Composable
@@ -121,6 +121,7 @@ internal fun RegularDevelopDock(
         DevelopControl.COLOR_NOISE -> detail.colorNoise
         DevelopControl.SHARPEN -> detail.sharpen
         DevelopControl.UPRIGHT -> perspective.vertical
+        DevelopControl.HORIZONTAL_UPRIGHT -> perspective.horizontal
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -134,6 +135,7 @@ internal fun RegularDevelopDock(
             DevelopControl.COLOR_NOISE -> document.copy(precisionDetail = detail.copy(colorNoise = amount))
             DevelopControl.SHARPEN -> document.copy(precisionDetail = detail.copy(sharpen = amount))
             DevelopControl.UPRIGHT -> document.copy(precisionPerspective = perspective.copy(vertical = amount))
+            DevelopControl.HORIZONTAL_UPRIGHT -> document.copy(precisionPerspective = perspective.copy(horizontal = amount))
         }
     }
     val min = when (control) {
@@ -143,11 +145,15 @@ internal fun RegularDevelopDock(
     }
     val max = if (control == DevelopControl.EXPOSURE) 2f else 1f
     androidx.compose.runtime.key(control) {
-        if (control == DevelopControl.UPRIGHT) {
-            Text("Shift vertical convergence. Uncovered edges stay transparent.",
+        val label = when (control) {
+            DevelopControl.UPRIGHT -> "Vertical perspective"
+            DevelopControl.HORIZONTAL_UPRIGHT -> "Horizontal perspective"
+            else -> control.label
+        }
+        if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT) {
+            Text("Uncovered edges stay transparent.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
-        val label = if (control == DevelopControl.UPRIGHT) "Vertical perspective" else control.label
         SingleAdjustment(label, value, min, max, enabled,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
     }

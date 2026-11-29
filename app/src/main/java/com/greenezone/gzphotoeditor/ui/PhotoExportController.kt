@@ -511,8 +511,8 @@ internal class PhotoExportController(
                 },
                 checkActive = { ensureActive() }) { stream ->
                 val space = request.tiffColorSpace
-                if (space == null) source.writeDevelopedPng(stream, request.edits) { ensureActive() }
-                else source.writeDevelopedTiff(stream, space, request.edits) { ensureActive() }
+                if (space == null) source.writeDevelopedPng(stream, request.edits, context.cacheDir) { ensureActive() }
+                else source.writeDevelopedTiff(stream, space, request.edits, context.cacheDir) { ensureActive() }
                 true
             }
             val format = when (request.tiffColorSpace) {

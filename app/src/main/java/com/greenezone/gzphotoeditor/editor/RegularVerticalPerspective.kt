@@ -16,7 +16,7 @@ internal class RegularVerticalPerspective(
 ) {
     init {
         require(width in 1..5600 && height in 1..5600 && width.toLong() * height <= 24_000_000L)
-        require(!edits.isNeutral)
+        require(edits.vertical != 0f)
     }
 
     private val strength = edits.vertical.toDouble() * .25

@@ -21,6 +21,7 @@ object EditDocumentCodec {
     private const val TEXT_PARAGRAPH_VERSION = "8"
     private const val FRAME_VERSION = "9"
     private const val PRECISION_PERSPECTIVE_VERSION = "10"
+    private const val PRECISION_HORIZONTAL_VERSION = "11"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
     private const val STICKER_PREFIX = "creative.sticker."
@@ -105,7 +106,8 @@ object EditDocumentCodec {
                 if (!document.precisionProfile.isNeutral) fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
                 if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
                 if (!document.precisionLens.isNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
-                PRECISION_PERSPECTIVE_VERSION
+                if (document.precisionPerspective.horizontal == 0f) PRECISION_PERSPECTIVE_VERSION
+                else PRECISION_HORIZONTAL_VERSION
             }
             !document.precisionProfile.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
@@ -399,14 +401,17 @@ object EditDocumentCodec {
             if (stickerFields.isNotEmpty()) return null
             emptyList()
         }
-        val perspectiveVersion = version == PRECISION_PERSPECTIVE_VERSION
+        val horizontalVersion = version == PRECISION_HORIZONTAL_VERSION
+        val perspectiveVersion = horizontalVersion || version == PRECISION_PERSPECTIVE_VERSION
         val perspectiveWire = fields[PRECISION_PERSPECTIVE_KEY]
         if (perspectiveVersion != (perspectiveWire != null)) return null
         val perspective = if (perspectiveWire == null) RegularPerspectiveEdits()
             else RegularPerspectiveEdits.read(perspectiveWire) ?: return null
+        if (horizontalVersion != (perspective.horizontal != 0f)) return null
         val profile = when (version) {
             PRECISION_PROFILE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
-            PRECISION_PERSPECTIVE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) ?: return null }
+            PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION ->
+                fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) ?: return null }
                 ?: RegularProfileEdits()
             else -> {
                 if (fields.containsKey(PRECISION_PROFILE_KEY)) return null
@@ -415,7 +420,7 @@ object EditDocumentCodec {
         }
         val detail = when (version) {
             PRECISION_DETAIL_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
-            PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION ->
+            PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION ->
                 fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
                 ?: RegularDetailEdits()
             else -> {
@@ -430,8 +435,8 @@ object EditDocumentCodec {
                 RegularLensEdits()
             }
             PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
-            PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION ->
-                fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null }
+            PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION,
+            PRECISION_HORIZONTAL_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null }
                 ?: RegularLensEdits()
             else -> return null
         }

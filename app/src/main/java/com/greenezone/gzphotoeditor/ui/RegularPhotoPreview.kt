@@ -178,8 +178,9 @@ internal fun RenderRegularPrecisionPreview(
     proof: RegularOutputProof?,
     onError: (String) -> Unit
 ) {
+    val scratch = LocalContext.current.cacheDir
     val report by rememberUpdatedState(onError)
-    LaunchedEffect(original, source, document, proof) {
+    LaunchedEffect(original, source, document, proof, scratch) {
         val stamp = PreviewStamp(original, document, proof)
         if (state.processedStamp == stamp) return@LaunchedEffect
         var unowned: Bitmap? = null
@@ -187,7 +188,9 @@ internal fun RenderRegularPrecisionPreview(
             val result = if (document == EditDocument() && proof == null) original
             else withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, { job.ensureActive() }, proof)
+                val proxy = source.developedProxy(
+                    ImagePipeline.PREVIEW_MAX_EDGE, document, { job.ensureActive() }, proof, scratch
+                )
                 Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
                     .also { unowned = it }
             }

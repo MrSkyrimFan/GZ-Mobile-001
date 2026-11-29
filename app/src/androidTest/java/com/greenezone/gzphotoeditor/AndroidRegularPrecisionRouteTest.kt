@@ -338,20 +338,32 @@ class AndroidRegularPrecisionRouteTest {
     }
 
     @Test fun uprightKeepsTheVerifiedSourceAndExportsTheReopenedProjectiveGrid() {
+        verifyPerspectiveGrid(horizontal = false)
+    }
+
+    @Test fun horizontalUprightKeepsTheVerifiedSourceAndExportsTheTransposedGrid() {
+        verifyPerspectiveGrid(horizontal = true)
+    }
+
+    private fun verifyPerspectiveGrid(horizontal: Boolean) {
         WorkspaceFixture(target).use { fixture ->
-            val original = perspectiveGridPng()
+            val original = perspectiveGridPng(horizontal)
             val source = fixture.createMedia("upright-source", original)
             val destination = fixture.createMedia("upright-output", SENTINEL)
             val digest = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 5, 5)
-            val recipe = EditDocument(precisionPerspective = RegularPerspectiveEdits(1f))
-            val name = "Vertical perspective grid"
+            val perspective = if (horizontal) RegularPerspectiveEdits(horizontal = 1f)
+                else RegularPerspectiveEdits(vertical = 1f)
+            val recipe = EditDocument(precisionPerspective = perspective)
+            val tool = if (horizontal) "Horizontal Upright" else "Upright"
+            val adjustment = if (horizontal) "Adjust Horizontal perspective" else "Adjust Vertical perspective"
+            val name = "Perspective grid"
             lateinit var savedState: NativeRegularState
             withPerspectiveEditor(fixture) { pickers ->
                 openPhoto("Open 16-bit PNG…", pickers, source)
                 val entry = awaitRegular(fixture.store) { it.uri == source && it.precision == digest }
                 exposureValue("+0.00")
-                compose.onNodeWithText("Upright", substring = false).performScrollTo().assertIsDisplayed().performClick()
-                compose.onNodeWithContentDescription("Adjust Vertical perspective", substring = false)
+                compose.onNodeWithText(tool, substring = false).performScrollTo().assertIsDisplayed().performClick()
+                compose.onNodeWithContentDescription(adjustment, substring = false)
                     .assertIsDisplayed().assertIsEnabled()
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
                 val corrected = awaitRegular(fixture.store) { it.ownerId == entry.ownerId && it.document == recipe }
@@ -404,10 +416,10 @@ class AndroidRegularPrecisionRouteTest {
                 assertArrayEquals(SENTINEL, fixture.read(destination))
                 compose.runOnIdle { pickers.deliverDestination(destination) }
                 waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
-                // The first output row has only half a source row. Its two
-                // extreme columns have half a source column as well. The
-                // fourth and fifth rows mix adjacent columns in linear light.
-                assertPrecisionOutput(fixture.read(destination), intArrayOf(
+                // For vertical correction the first output row draws half a source row.
+                // The last two rows mix adjacent columns in linear light.
+                // Horizontal correction transposes that independent oracle and input.
+                val vertical = intArrayOf(
                     65_535, 0, 32_769, 16_384, 65_535, 0, 32_769, 32_768, 0, 65_535, 32_769, 32_768,
                     0, 0, 32_769, 32_768, 0, 0, 32_769, 16_384,
                     65_535, 0, 32_769, 50_972, 65_535, 0, 32_769, 65_535, 0, 65_535, 32_769, 65_535,
@@ -418,7 +430,12 @@ class AndroidRegularPrecisionRouteTest {
                     0, 21_853, 32_769, 65_535, 0, 0, 32_769, 65_535,
                     65_535, 0, 32_769, 65_535, 60_477, 29_167, 32_769, 65_535, 0, 65_535, 32_769, 65_535,
                     0, 29_167, 32_769, 65_535, 0, 0, 32_769, 65_535
-                ), intent = 0, width = 5, height = 5)
+                )
+                val expected = if (!horizontal) vertical else IntArray(vertical.size) { i ->
+                    val pixel = i / 4
+                    vertical[(pixel % 5 * 5 + pixel / 5) * 4 + i % 4]
+                }
+                assertPrecisionOutput(fixture.read(destination), expected, intent = 0, width = 5, height = 5)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(original, fixture.read(source))
             }
@@ -890,7 +907,7 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
-    private fun perspectiveGridPng(): ByteArray {
+    private fun perspectiveGridPng(horizontal: Boolean): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(5)
@@ -902,8 +919,9 @@ class AndroidRegularPrecisionRouteTest {
             for (y in 0..4) {
                 it.writeByte(0)
                 for (x in 0..4) {
-                    it.writeShort(if (x < 2) 65_535 else 0)
-                    it.writeShort(if (x == 2) 65_535 else 0)
+                    val band = if (horizontal) y else x
+                    it.writeShort(if (band < 2) 65_535 else 0)
+                    it.writeShort(if (band == 2) 65_535 else 0)
                     it.writeShort(32_769)
                     it.writeShort(65_535)
                 }

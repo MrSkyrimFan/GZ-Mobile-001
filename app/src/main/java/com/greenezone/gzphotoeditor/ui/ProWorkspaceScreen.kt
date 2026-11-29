@@ -246,6 +246,19 @@ private data class ProBrushDraft(
     val id: Long, val layer: Int, val stroke: InkStroke, val dynamics: ProBrushDynamics? = null
 )
 private data class ProBrushFrame(val draftId: Long, val bitmap: Bitmap)
+private data class ProEffectActionOwner(
+    val document: ProDocument,
+    val history: ProHistory,
+    val token: WorkspaceOperationToken,
+    val ids: Set<String>,
+    val hierarchy: ProHierarchySelection?
+)
+
+private data class ProEffectActionState(
+    val owner: ProEffectActionOwner,
+    val dialog: ProEffectActionDialogModel
+)
+
 private data class ProSaveRequest(
     val name: String,
     val document: ProDocument,
@@ -543,6 +556,8 @@ internal fun ProWorkspaceScreenContent(
     var layeredExportReview by remember { mutableStateOf<ProOraPreparedExport?>(null) }
     var layeredReviewFailure by remember { mutableStateOf<String?>(null) }
     var layeredImportReview by remember { mutableStateOf<ProLayeredImportReview?>(null) }
+    val actionLibrary = remember(context) { ProActionLibrary(context.filesDir) }
+    var effectActionState by remember { mutableStateOf<ProEffectActionState?>(null) }
     var exportJournalReady by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
     var exportLaunchId by remember { mutableStateOf<String?>(null) }
@@ -782,7 +797,7 @@ internal fun ProWorkspaceScreenContent(
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
     fun canEditDocument() = !busy && !exporting && pendingDeparture == null &&
-        layeredExportReview == null && layeredImportReview == null &&
+        layeredExportReview == null && layeredImportReview == null && effectActionState == null &&
         cloneCapture == null && colorRangeApplying == null && liquifyApplying == null && arrangementRequest == null
 
     fun commit(
@@ -2152,6 +2167,148 @@ internal fun ProWorkspaceScreenContent(
         pendingDeparture = ProDepartureRequest(operationToken(), document, snapshot, destination)
         departureStage = if (snapshot.isDirty(document)) ProDepartureStage.PROMPT else ProDepartureStage.READY
     }
+    fun ownsEffectAction(target: ProEffectActionOwner): Boolean {
+        if (!owns(target.token) || target.document !== latestDocument || target.history !== history ||
+            latestSession.ownerId != ownerId || latestSession.contentRevision > contentRevision ||
+            exporting || pendingDeparture != null) return false
+        val hierarchy = target.hierarchy
+        return if (hierarchy == null) {
+            section == ProSection.PIXEL && showOrderedEffects && effectMaskEditor == null && grouping == null &&
+                activeGroupId == null && latestDocument.layers.getOrNull(selected)?.layerId == target.ids.singleOrNull()
+        } else {
+            section == ProSection.LAYERS && grouping === hierarchy && !showArrangement &&
+                hierarchy.targets.mapTo(mutableSetOf()) { it.id } == target.ids
+        }
+    }
+
+    fun actionLibraryOperation(
+        state: ProEffectActionState,
+        update: () -> ProEffectActionDialogModel
+    ) {
+        if (busy || effectActionState?.owner !== state.owner || !ownsEffectAction(state.owner)) return
+        busy = true
+        effectActionState = state.copy(dialog = state.dialog.copy(busy = true, error = null))
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { update() }
+                if (effectActionState?.owner === state.owner) {
+                    effectActionState = state.copy(dialog = result).takeIf { ownsEffectAction(state.owner) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (effectActionState?.owner === state.owner && ownsEffectAction(state.owner)) {
+                    effectActionState = state.copy(dialog = state.dialog.copy(
+                        busy = false, error = error.message ?: "Could not update saved actions."
+                    ))
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun openEffectActions(ids: Set<String>, hierarchy: ProHierarchySelection? = null) {
+        if (!ownsDocumentDeck() || ids.isEmpty()) return
+        if (cancelGesture()) {
+            notice = "Unfinished gesture canceled. Open Saved actions again to continue."
+            return
+        }
+        if (hasUnresolvedToolDraft()) return
+        val target = ProEffectActionOwner(document, history, operationToken(), ids.toSet(), hierarchy)
+        if (!ownsEffectAction(target)) return
+        val names = ids.map { id ->
+            document.layers.firstOrNull { it.layerId == id }?.name
+                ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
+        }
+        val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
+        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names)
+        val state = ProEffectActionState(target, initial)
+        effectActionState = state
+        actionLibraryOperation(state) { initial.copy(entries = actionLibrary.read()) }
+    }
+
+    fun onEffectActionEvent(event: ProEffectActionEvent) {
+        val state = effectActionState ?: return
+        if (busy) return
+        val target = state.owner
+        val dialog = state.dialog
+        fun update(next: ProEffectActionDialogModel) { effectActionState = state.copy(dialog = next) }
+        if (event == ProEffectActionEvent.Back) {
+            when {
+                dialog.requestedName != null -> update(dialog.copy(requestedName = null, error = null))
+                dialog.confirmRemove -> update(dialog.copy(confirmRemove = false, error = null))
+                else -> effectActionState = null
+            }
+            return
+        }
+        if (!ownsEffectAction(target)) {
+            update(dialog.copy(error = "The selected layers changed. Reopen Saved actions to review them."))
+            return
+        }
+        when (event) {
+            is ProEffectActionEvent.Select -> {
+                val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
+                val action = (entry as? ProActionLibraryEntry.Available)?.action
+                update(dialog.copy(selection = entry.id, error = null, preflight = action?.let {
+                    ProEffectActions.preflight(target.document, target.ids, it)
+                }))
+            }
+            ProEffectActionEvent.StartSave -> if (dialog.capture is ProActionCapture.Ready &&
+                dialog.entries.size < ProActionLibrary.MAX_ACTIONS) {
+                update(dialog.copy(requestedName = "", error = null))
+            }
+            is ProEffectActionEvent.SetName -> if (dialog.requestedName != null) {
+                update(dialog.copy(requestedName = event.name, error = null))
+            }
+            ProEffectActionEvent.Save -> {
+                val name = dialog.requestedName ?: return
+                val capture = dialog.capture as? ProActionCapture.Ready ?: return
+                actionLibraryOperation(state) {
+                    val action = actionLibrary.save(name, capture.pattern)
+                    val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
+                        .sortedBy { ProEffectAction.nameKey(it.name) }
+                    dialog.copy(entries = entries, selection = action.id, requestedName = null, error = null,
+                        preflight = ProEffectActions.preflight(target.document, target.ids, action))
+                }
+            }
+            ProEffectActionEvent.StartRemove -> if (dialog.selected is ProActionLibraryEntry.Available) {
+                update(dialog.copy(confirmRemove = true, error = null))
+            }
+            ProEffectActionEvent.Remove -> {
+                val entry = dialog.selected as? ProActionLibraryEntry.Available ?: return
+                if (!dialog.confirmRemove) return
+                actionLibraryOperation(state) {
+                    if (!actionLibrary.delete(entry.action)) throw java.io.IOException("This saved action changed. Reopen the library.")
+                    dialog.copy(entries = dialog.entries.filterNot { it.id == entry.id }, selection = null,
+                        confirmRemove = false, preflight = null, error = null)
+                }
+            }
+            ProEffectActionEvent.Apply -> {
+                val plan = (dialog.preflight as? ProActionPreflight.Ready)?.plan ?: return
+                when (val result = ProEffectActions.apply(plan, latestDocument)) {
+                    ProActionApplication.Unchanged -> Unit
+                    is ProActionApplication.Declined -> update(dialog.copy(error = result.message))
+                    is ProActionApplication.Applied -> {
+                        effectActionState = null
+                        if (!commit(result.document)) {
+                            update(dialog.copy(error = "Could not commit these ordered effects."))
+                            return
+                        }
+                        selectedOrderedEffect = null
+                        orderedEffectsEpoch++
+                        val hierarchy = target.hierarchy
+                        if (hierarchy != null) grouping = hierarchy.copy(
+                            original = result.document, editable = editableHierarchy(result.document)
+                        )
+                        notice = "Action applied to ${plan.changedCount} ${if (plan.changedCount == 1) "layer" else "layers"}."
+                    }
+                }
+            }
+            ProEffectActionEvent.Back -> Unit
+        }
+    }
+
     fun closeLayeredExportReview() {
         val review = layeredExportReview ?: return
         layeredExportReview = null
@@ -2161,6 +2318,7 @@ internal fun ProWorkspaceScreenContent(
     fun requestBack() {
         when {
             busy || exporting -> notice = "Wait for the current Pro operation to finish."
+            effectActionState != null -> onEffectActionEvent(ProEffectActionEvent.Back)
             layeredExportReview != null -> closeLayeredExportReview()
             layeredImportReview != null -> layeredImportReview = null
             pendingReplace != null || showSave -> cancelSave()
@@ -4367,6 +4525,19 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                             val selectedTarget = activeGroup?.let { ProHierarchyTarget.Group(it.id) }
                                                 ?: active?.layerId?.let { ProHierarchyTarget.Leaf(it) }
+                                            if (selection != null && !showArrangement && selection.targets.isNotEmpty()) {
+                                                key(sliderControl, selection) {
+                                                    TextButton(
+                                                        enabled = available,
+                                                        onClick = {
+                                                            if (grouping === selection) openEffectActions(
+                                                                selection.targets.mapTo(mutableSetOf()) { it.id }, selection
+                                                            )
+                                                        },
+                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-actions-multi")
+                                                    ) { Text("Apply saved action…") }
+                                                }
+                                            }
                                             if (selection != null && showArrangement) {
                                                 val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
                                                 key(sliderControl, selection) {
@@ -5335,6 +5506,11 @@ internal fun ProWorkspaceScreenContent(
                                                     }
                                                 )
                                             } else {
+                                                TextButton(
+                                                    enabled = available && active.layerId != null,
+                                                    onClick = { active.layerId?.let { openEffectActions(setOf(it)) } },
+                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-actions-open")
+                                                ) { Text("Saved actions") }
                                                 val identified = remember(active, selected, saveTarget.workId) {
                                                     if (active.layerId == null) active.withNewLayerId() else active
                                                 }
@@ -5564,6 +5740,7 @@ internal fun ProWorkspaceScreenContent(
                 rename = null
             }, onDismiss = { rename = null })
     }
+    effectActionState?.let { ProEffectActionDialog(it.dialog, ::onEffectActionEvent) }
     layeredExportReview?.let { review ->
         ProOraReviewDialog(
             title = "Export ${review.format.label}",
