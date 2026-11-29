@@ -56,6 +56,9 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import kotlin.math.roundToInt
+import com.greenezone.gzphotoeditor.editor.ProPixelEffect
+import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
