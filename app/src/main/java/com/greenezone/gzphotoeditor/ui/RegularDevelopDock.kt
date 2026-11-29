@@ -25,6 +25,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.MAX_STRAIGHTEN_DEGREES
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
@@ -38,7 +39,8 @@ private enum class DevelopControl(val label: String, val manualLens: Boolean = f
     LIGHT("Vignette", manualLens = true),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
-    WARMTH("Warmth"), TINT("Tint"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows")
+    WARMTH("Warmth"), TINT("Tint"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
+    SATURATION("Saturation")
 }
 
 @Composable
@@ -210,6 +212,7 @@ internal fun RegularDevelopDock(
         DevelopControl.TINT -> whiteBalance.tint
         DevelopControl.HIGHLIGHTS -> tone.highlightsEv
         DevelopControl.SHADOWS -> tone.shadowsEv
+        DevelopControl.SATURATION -> document.precisionSaturation.amount
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -229,6 +232,9 @@ internal fun RegularDevelopDock(
             DevelopControl.TINT -> document.copy(precisionWhiteBalance = whiteBalance.copy(tint = amount))
             DevelopControl.HIGHLIGHTS -> document.copy(precisionTone = tone.copy(highlightsEv = amount))
             DevelopControl.SHADOWS -> document.copy(precisionTone = tone.copy(shadowsEv = amount))
+            DevelopControl.SATURATION -> document.copy(
+                precisionSaturation = RegularPrecisionSaturationEdits(if (amount == 0f) 0f else amount)
+            )
         }
     }
     val adjustsToneBand = control == DevelopControl.HIGHLIGHTS || control == DevelopControl.SHADOWS

@@ -17,7 +17,8 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     val exposure = document.grade.exposure
     if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral) {
+        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
+        document.precisionSaturation.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
     return withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { source, w, h ->
@@ -45,7 +46,8 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     val exposure = document.grade.exposure
     if (!sharpenOutput && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral) {
+        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
+        document.precisionSaturation.isNeutral) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
@@ -69,7 +71,8 @@ internal fun RegularDevelopSource.developedProxy(
     val exposure = document.grade.exposure
     if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral) {
+        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
+        document.precisionSaturation.isNeutral) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
@@ -160,7 +163,12 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
                 val effect = RegularPrecisionCurveRows(width, height, curve, working, adjusted)
                 RegularLinearRows(adjusted.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
             }
-            return output(curved.retarget(working, colorSpace, checkActive), width, height)
+            val saturation = document.precisionSaturation
+            val saturated = if (saturation.isNeutral) curved else {
+                val effect = RegularPrecisionSaturationRows(width, height, saturation.amount, working, curved)
+                RegularLinearRows(curved.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+            }
+            return output(saturated.retarget(working, colorSpace, checkActive), width, height)
         }
         if (perspective.straighten == 0f) return deliver(upright)
         val directory = requireNotNull(scratchDirectory) { "Straighten needs private scratch storage." }
