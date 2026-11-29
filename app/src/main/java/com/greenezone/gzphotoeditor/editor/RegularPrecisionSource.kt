@@ -33,6 +33,7 @@ internal sealed interface RegularDevelopSource {
             RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
         }
     }
 }

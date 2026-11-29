@@ -124,6 +124,12 @@ private data class ProCubicGesture(
     val accepted: Boolean = false
 )
 
+private class ProColorRangeFrame(
+    val owner: ProLayerEditOwner, val source: ProMaskSourceRef, val argb: IntArray, val maskId: String
+)
+
+private data class ProColorRangePreview(val frame: ProColorRangeFrame, val coverage: ProColorRangeMask)
+
 private data class ProRefinementPreview(
     val owner: ProSelectionRefinementTarget,
     val spec: ProSelectionRefinementSpec,
@@ -440,6 +446,15 @@ internal fun ProWorkspaceScreenContent(
     var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
     var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
     var showSavedSelections by remember { mutableStateOf(false) }
+    var colorRangeOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var colorRangeFrame by remember { mutableStateOf<ProColorRangeFrame?>(null) }
+    var colorRangePreview by remember { mutableStateOf<ProColorRangePreview?>(null) }
+    var colorRangeApplying by remember { mutableStateOf<ProColorRangePreview?>(null) }
+    var colorRangePicks by remember { mutableStateOf<List<ProColorRangePick>>(emptyList()) }
+    var colorRangeSettings by remember { mutableStateOf(ProColorRangeSettings()) }
+    var colorRangeOperation by remember { mutableStateOf(ProColorRangeOperation.ADD) }
+    var colorRangeOverlay by remember { mutableStateOf(true) }
+    var colorRangeMessage by remember { mutableStateOf<String?>(null) }
     var showRefinement by remember { mutableStateOf(false) }
     var refinementEpoch by remember { mutableLongStateOf(0L) }
     var refinementSpec by remember { mutableStateOf(ProSelectionRefinementSpec()) }
@@ -548,6 +563,18 @@ internal fun ProWorkspaceScreenContent(
         return draft.hints.isNotEmpty() && draft != active?.paintedMask?.subject?.guidance
     }
 
+    fun closeColorRange() {
+        colorRangeOwner = null
+        colorRangeFrame = null
+        colorRangePreview = null
+        colorRangeApplying = null
+        colorRangePicks = emptyList()
+        colorRangeSettings = ProColorRangeSettings()
+        colorRangeOperation = ProColorRangeOperation.ADD
+        colorRangeOverlay = true
+        colorRangeMessage = null
+    }
+
     fun closeRefinement() {
         showRefinement = false
         refinementEpoch++
@@ -573,6 +600,7 @@ internal fun ProWorkspaceScreenContent(
         closeAdvancedTransform()
         cubicEditing = null
         cubicGesture = null
+        closeColorRange()
         closeRefinement()
         canvasSizeEdit = null
         clearSubjectDraft()
@@ -611,7 +639,7 @@ internal fun ProWorkspaceScreenContent(
         selected = index
     }
     fun selectTool(tool: ProSection) {
-        if (busy || exporting || pendingDeparture != null || cloneCapture != null) return
+        if (busy || exporting || pendingDeparture != null || cloneCapture != null || colorRangeApplying != null) return
         if (tool != section) {
             if (section == ProSection.SUBJECT && hasUnappliedSubjectGuides()) {
                 notice = "Apply the cutout or clear its guides before switching tools."
@@ -619,6 +647,7 @@ internal fun ProWorkspaceScreenContent(
             }
             clearSubjectDraft()
             closeRefinement()
+            closeColorRange()
             clearCloneTool()
             closeAdvancedTransform()
             cubicEditing = null
@@ -671,7 +700,8 @@ internal fun ProWorkspaceScreenContent(
     fun historyEntry(current: ProDocument = document) =
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
-    fun canEditDocument() = !busy && !exporting && pendingDeparture == null && cloneCapture == null
+    fun canEditDocument() = !busy && !exporting && pendingDeparture == null &&
+        cloneCapture == null && colorRangeApplying == null
 
     fun commit(
         next: ProDocument,
@@ -684,7 +714,8 @@ internal fun ProWorkspaceScreenContent(
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null ||
-                    it.advancedPrecision != null || it.mask?.anchor?.precision != null }) &&
+                    it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
+                    it.paintedMask?.colorRange != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -1012,6 +1043,157 @@ internal fun ProWorkspaceScreenContent(
         compoundSelection?.takeIf { it.operations.isNotEmpty() } ?: draftSelection?.let(::selectionShape)?.let {
             ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, it)))
         }
+
+    fun openColorRange(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT || !layer.visible || layer.opacity <= 0f) return
+        val owner = layerEditOwner(layer) ?: return
+        if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
+            notice = "Apply or clear the current selection before opening Color range."
+            return
+        }
+        if (layer.mask != null || layer.compoundMask != null || layer.paintedMask?.subject != null) {
+            notice = "Remove the existing selection mask before applying Color range."
+            return
+        }
+        val size = layer.sourceSize
+        if (size == null || layer.layerId == null || layer.nativePlacementId == null ||
+            !ProColorRangeMask.supports(size)) {
+            notice = "Color range currently needs an imported photo with up to 1,048,576 original pixels."
+            return
+        }
+        val usedPixels = owner.document.layers.withIndex().sumOf {
+            if (it.index == owner.index) 0L else it.value.paintedMask?.colorRange?.size?.pixelCount ?: 0L
+        }
+        if (usedPixels + size.pixelCount > ProColorRangeMask.MAX_DOCUMENT_PIXELS) {
+            notice = "This project has reached its Color range mask limit."
+            return
+        }
+        closeColorRange()
+        layer.paintedMask?.colorRange?.let {
+            colorRangePicks = it.picks
+            colorRangeSettings = it.settings
+        }
+        colorRangeOwner = owner
+        notice = ""
+    }
+
+    fun ownsColorRange(frame: ProColorRangeFrame): Boolean =
+        section == ProSection.SELECT && colorRangeOwner === frame.owner && colorRangeFrame === frame &&
+            ownsLayerEdit(frame.owner)
+
+    fun colorRangeLayer(
+        frame: ProColorRangeFrame, computed: ProColorRangeMask?, enabled: Boolean
+    ): ProLayer {
+        val layer = frame.owner.layer
+        val basis = layer.paintedMask ?: ProPaintedMask(frame.maskId, requireNotNull(layer.layerId),
+            requireNotNull(layer.nativePlacementId), frame.source)
+        return layer.copy(paintedMask = basis.copy(enabled = enabled, colorRange = computed))
+    }
+
+    LaunchedEffect(colorRangeOwner) {
+        val owner = colorRangeOwner ?: return@LaunchedEffect
+        val layer = owner.layer
+        val size = requireNotNull(layer.sourceSize)
+        try {
+            val frame = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), size.edge, size.pixelCount,
+                    layer.paintedMask?.source ?: layer.authoredClone?.source) { job.ensureActive() }
+                try {
+                    require(opened.source.size == size && opened.bitmap.width == size.width &&
+                        opened.bitmap.height == size.height)
+                    val pixels = IntArray(size.pixelCount.toInt())
+                    opened.bitmap.getPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
+                    job.ensureActive()
+                    ProColorRangeFrame(owner, opened.source, pixels,
+                        layer.paintedMask?.id ?: java.util.UUID.randomUUID().toString())
+                } finally { opened.bitmap.recycle() }
+            }
+            if (colorRangeOwner === owner && ownsLayerEdit(owner)) colorRangeFrame = frame
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (colorRangeOwner === owner) colorRangeMessage = "Could not verify the original photo."
+        }
+    }
+
+    LaunchedEffect(colorRangeFrame, colorRangeSettings, colorRangePicks) {
+        val frame = colorRangeFrame ?: return@LaunchedEffect
+        val picks = colorRangePicks
+        val settings = colorRangeSettings
+        colorRangePreview = null
+        if (picks.isEmpty()) return@LaunchedEffect
+        try {
+            val mask = withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                ProColorRangeMask.build(frame.source.size, frame.argb, settings, picks) { job.ensureActive() }
+            }
+            if (ownsColorRange(frame) && colorRangePicks == picks && colorRangeSettings == settings) {
+                colorRangePreview = ProColorRangePreview(frame, mask)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (ownsColorRange(frame)) colorRangeMessage = "Could not find matching pixels for this sample."
+        }
+    }
+
+    fun takeColorRangeSample(point: BrushPoint, width: Int, height: Int): Boolean {
+        val owner = colorRangeOwner ?: return false
+        val frame = colorRangeFrame?.takeIf { it.owner === owner && ownsColorRange(it) } ?: return true
+        if (colorRangePicks.size >= ProColorRangeMask.MAX_PICKS) {
+            colorRangeMessage = "Remove a sample before adding another."
+            return true
+        }
+        val size = frame.source.size
+        val projection = ProPaintedMaskProjection(owner.layer, width, height, size)
+        val image = projection.pointAt(point.x * width, point.y * height)
+        if (image == null) {
+            colorRangeMessage = "Tap inside the selected photo."
+            return true
+        }
+        val column = (image.x * size.width).toInt().coerceAtMost(size.width - 1)
+        val row = (image.y * size.height).toInt().coerceAtMost(size.height - 1)
+        if (frame.argb[row * size.width + column] ushr 24 == 0) {
+            colorRangeMessage = "Choose a pixel with visible color."
+            return true
+        }
+        colorRangeMessage = null
+        val operation = if (colorRangePicks.isEmpty()) ProColorRangeOperation.ADD else colorRangeOperation
+        colorRangePicks = colorRangePicks + ProColorRangePick(column, row, operation)
+        return true
+    }
+
+    LaunchedEffect(colorRangeApplying) {
+        val target = colorRangeApplying ?: return@LaunchedEffect
+        val frame = target.frame
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val result = ProMaskSource.open(context, Uri.parse(frame.owner.layer.uri), 1, 1, frame.source) {
+                    job.ensureActive()
+                }
+                result.bitmap.recycle()
+            }
+            if (colorRangeApplying !== target) return@LaunchedEffect
+            colorRangeApplying = null
+            if (!ownsColorRange(frame) || colorRangePreview !== target) return@LaunchedEffect
+            val layer = colorRangeLayer(frame, target.coverage, enabled = true)
+            if (layer == frame.owner.layer || commit(withEditedLayer(frame.owner, layer))) {
+                closeColorRange()
+                selectTool(ProSection.MASK)
+                notice = "Color range mask applied."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (colorRangeApplying === target) {
+                colorRangeMessage = "The original photo could not be verified. No mask was applied."
+            }
+        } finally {
+            if (colorRangeApplying === target) colorRangeApplying = null
+        }
+    }
 
     fun canUseSavedSelections(): Boolean =
         ownsDocumentDeck() && section == ProSection.SELECT && showSavedSelections
@@ -1573,6 +1755,13 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun hasUnresolvedToolDraft(): Boolean {
+        val colorRange = colorRangeOwner
+        val original = colorRange?.layer?.paintedMask?.colorRange
+        if (colorRange != null && colorRangePicks.isNotEmpty() &&
+            (original?.picks != colorRangePicks || original?.settings != colorRangeSettings)) {
+            notice = "Apply or close the current Color range draft first."
+            return true
+        }
         if (hasUnappliedSubjectGuides()) {
             notice = "Apply the cutout or clear its guides before leaving Photo Pro."
             return true
@@ -1637,6 +1826,7 @@ internal fun ProWorkspaceScreenContent(
             rename != null -> rename = null
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
+            colorRangeOwner != null -> closeColorRange()
             showRefinement -> closeRefinement()
             showSavedSelections -> showSavedSelections = false
             cloneCapture != null || cloneGesture != null -> {
@@ -2496,7 +2686,8 @@ internal fun ProWorkspaceScreenContent(
     val subjectSourceLayer = active?.takeIf {
         section == ProSection.SUBJECT && it.kind == ProLayerKind.IMAGE && it.layerId != null &&
             it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
-            it.mask == null && it.compoundMask == null && canEditLayer(selected)
+            it.mask == null && it.compoundMask == null && it.paintedMask?.colorRange == null &&
+            canEditLayer(selected)
     }
     LaunchedEffect(subjectSourceLayer, composedContentRevision, ownerId, saveTarget.workId) {
         clearSubjectDraft()
@@ -2693,8 +2884,20 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    val shownColorRangeFrame = colorRangeFrame?.takeIf {
+        it.owner === colorRangeOwner && (ownsColorRange(it) || colorRangeApplying?.frame === it)
+    }
+    val shownColorRange = colorRangePreview?.takeIf {
+        it.frame === shownColorRangeFrame && it.coverage.settings == colorRangeSettings &&
+            it.coverage.picks == colorRangePicks
+    }
+    val sampledLayer = remember(shownColorRangeFrame, shownColorRange, colorRangeOverlay) {
+        shownColorRangeFrame?.let {
+            colorRangeLayer(it, shownColorRange?.coverage, enabled = !colorRangeOverlay && shownColorRange != null)
+        }
+    }
     val renderDocument = remember(document, ordinaryLayerEdit, visibleGroupEdit, visibleGroupDensity,
-        visibleGroupStroke, visibleSubjectFrame, subjectRenderLayer) {
+        visibleGroupStroke, visibleSubjectFrame, subjectRenderLayer, shownColorRangeFrame, sampledLayer) {
         val tree = when {
             visibleGroupEdit != null -> {
                 val (target, opacity) = visibleGroupEdit
@@ -2714,6 +2917,8 @@ internal fun ProWorkspaceScreenContent(
             tree != null -> document.withLayerTree(tree)
             visibleSubjectFrame != null && subjectRenderLayer != null ->
                 withEditedLayer(visibleSubjectFrame.owner, subjectRenderLayer)
+            shownColorRangeFrame != null && sampledLayer != null ->
+                withEditedLayer(shownColorRangeFrame.owner, sampledLayer)
             ordinaryLayerEdit != null -> withEditedLayer(ordinaryLayerEdit.owner, ordinaryLayerEdit.layer)
             else -> document
         }
@@ -2776,6 +2981,9 @@ internal fun ProWorkspaceScreenContent(
         section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK &&
             maskView != ProEditableMaskView.COMPOSITE
     }?.let { ProRaster.MaskInspection(it.layerId, overlay = maskView == ProEditableMaskView.OVERLAY) }
+        ?: shownColorRange?.takeIf { colorRangeOverlay }?.let {
+            ProRaster.MaskInspection(requireNotNull(it.frame.owner.layer.layerId), overlay = true)
+        }
     fun reportMissingSource(missing: ProRaster.MissingLayer) {
         // A failed layer must not inherit another layer's selection or pending tool.
         clearToolDrafts()
@@ -3097,7 +3305,8 @@ internal fun ProWorkspaceScreenContent(
                                             return@start
                                         }
                                         if (grouping != null || !canEditLayer(selected) ||
-                                            section == ProSection.SELECT && showRefinement) return@start
+                                            section == ProSection.SELECT && (showRefinement || colorRangeOwner != null)
+                                        ) return@start
                                         dragStart = historyEntry(latestDocument)
                                         if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                             active.visible && active.opacity > 0f) {
@@ -3205,7 +3414,9 @@ internal fun ProWorkspaceScreenContent(
                                     beginObject = if (composedCubicEditing == null && advancedTransformOwner == null)
                                         ::beginObjectEdit else null,
                                     tapTool = { point ->
-                                        if (section == ProSection.RETOUCH && showContinuousClone) {
+                                        if (section == ProSection.SELECT && colorRangeOwner != null) {
+                                            takeColorRangeSample(point, canvasW, canvasH)
+                                        } else if (section == ProSection.RETOUCH && showContinuousClone) {
                                             setCloneDonor(active, point, canvasW, canvasH)
                                         } else if (composedCubicEditing != null) {
                                             if (beginCubicPoint(composedCubicEditing, point, canvasW, canvasH)) {
@@ -3792,7 +4003,53 @@ internal fun ProWorkspaceScreenContent(
                                         ) { Text("Add paint layer", color = EditorMint) }
                                     }
                                     ProSection.SELECT -> {
-                                        if (showRefinement) {
+                                        val rangeOwner = colorRangeOwner
+                                        if (rangeOwner != null) {
+                                            val frame = shownColorRangeFrame
+                                            fun canUseRangePanel(): Boolean =
+                                                ownsDocumentDeck() && colorRangeOwner === rangeOwner
+                                            ProColorRangePanel(
+                                                layerName = active.name,
+                                                settings = colorRangeSettings,
+                                                operation = colorRangeOperation,
+                                                sampleCount = colorRangePicks.size,
+                                                selectedPixels = shownColorRange?.coverage?.selectedPixels,
+                                                sourceReady = frame != null,
+                                                busy = colorRangeApplying != null,
+                                                overlay = colorRangeOverlay,
+                                                message = colorRangeMessage,
+                                                canApply = shownColorRange != null,
+                                                onSettings = {
+                                                    if (canUseRangePanel()) {
+                                                        colorRangeMessage = null
+                                                        colorRangeSettings = it
+                                                    }
+                                                },
+                                                onOperation = {
+                                                    if (canUseRangePanel()) {
+                                                        colorRangeMessage = null
+                                                        colorRangeOperation = it
+                                                    }
+                                                },
+                                                onOverlay = { if (canUseRangePanel()) colorRangeOverlay = it },
+                                                onRemoveLast = {
+                                                    if (canUseRangePanel()) {
+                                                        colorRangeMessage = null
+                                                        colorRangePicks = colorRangePicks.dropLast(1)
+                                                        if (colorRangePicks.isEmpty()) {
+                                                            colorRangeOperation = ProColorRangeOperation.ADD
+                                                            colorRangeOverlay = true
+                                                        }
+                                                    }
+                                                },
+                                                onApply = {
+                                                    if (frame != null && canUseRangePanel() && ownsColorRange(frame)) {
+                                                        colorRangeApplying = shownColorRange
+                                                    }
+                                                },
+                                                onClose = { if (canUseRangePanel()) closeColorRange() }
+                                            )
+                                        } else if (showRefinement) {
                                             val target = refinementTarget
                                             val base = selectionForRefinement
                                             val previewed = ownedRefinementPreview?.takeIf {
@@ -3878,12 +4135,21 @@ internal fun ProWorkspaceScreenContent(
                                                 }
                                             )
                                         } else {
-                                            TextButton(enabled = available, onClick = {
-                                                if (ownsDocumentDeck()) {
-                                                    cancelGesture()
-                                                    showSavedSelections = true
+                                            FlowRow(Modifier.fillMaxWidth()) {
+                                                TextButton(enabled = available, onClick = {
+                                                    if (ownsDocumentDeck()) {
+                                                        cancelGesture()
+                                                        showSavedSelections = true
+                                                    }
+                                                }, modifier = Modifier.testTag("pro-saved-selections")) { Text("Saved selections") }
+                                                if (active.kind == ProLayerKind.IMAGE) {
+                                                    TextButton(enabled = available && active.visible && active.opacity > 0f,
+                                                        onClick = { openColorRange(active) },
+                                                        modifier = Modifier.testTag("pro-color-range-open")) {
+                                                        Text("Color range")
+                                                    }
                                                 }
-                                            }, modifier = Modifier.testTag("pro-saved-selections")) { Text("Saved selections") }
+                                            }
                                             val combined = compoundSelection
                                             if (combined != null) {
                                                 if (combined.operations.isNotEmpty()) {

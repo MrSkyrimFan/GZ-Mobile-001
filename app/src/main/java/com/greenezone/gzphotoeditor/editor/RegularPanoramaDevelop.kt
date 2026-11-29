@@ -1,0 +1,181 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.InputStream
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Guided planar stitching of ordered, same-exposure opaque sRGB16 photos. */
+internal object RegularPanoramaDevelop {
+    data class Shot(val uri: String, val source: RegularPrecisionSource)
+    data class Prepared(val recipe: RegularPanoramaSource.Recipe, val plan: RegularPanoramaMerge.Plan)
+
+    private data class Raster(val width: Int, val height: Int, val rgb: FloatArray, val luma: FloatArray)
+
+    const val MIN_EDGE = 48
+    const val MIN_OVERLAP = 20
+    const val MAX_OVERLAP = 65
+    private const val CROSS_SEARCH = 10
+
+    fun openShot(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource {
+        val opened = RegularFocusDevelop.openSlice(source, remainingBytes, checkActive)
+        val identity = opened.identity
+        require(identity.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
+            identity.height in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
+            identity.width.toLong() * identity.height <= RegularPanoramaSource.MAX_INPUT_PIXELS) {
+            "These sources exceed the panorama input dimensions."
+        }
+        return opened
+    }
+
+    fun prepare(
+        shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
+        checkActive: () -> Unit = {}
+    ): Prepared {
+        require(shots.size in 2..RegularPanoramaSource.MAX_INPUTS && overlapPercent in MIN_OVERLAP..MAX_OVERLAP)
+        val first = shots.first().source.identity
+        require(first.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
+            first.height in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
+            first.width.toLong() * first.height <= RegularPanoramaSource.MAX_INPUT_PIXELS &&
+            first.width.toLong() * first.height * shots.size <= RegularPanoramaSource.MAX_TOTAL_INPUT_PIXELS) {
+            "These sources exceed the panorama input dimensions."
+        }
+        require(shots.all {
+            it.source.identity.width == first.width && it.source.identity.height == first.height &&
+                !it.source.frame.info.hasAlpha
+        }) { "Use equal-size, opaque RGB 16-bit sRGB PNG photos." }
+        require(shots.map { it.source.identity.sha256 }.distinct().size == shots.size) {
+            "Select distinct panorama photos."
+        }
+        require(shots.sumOf { it.source.identity.byteLength } <= RegularPanoramaSource.MAX_INPUT_BYTES) {
+            "These shots exceed the panorama source-byte budget."
+        }
+        val rasters = shots.map { shot -> unpack(shot.source, checkActive) }
+        val positions = ArrayList<RegularPanoramaSource.Position>(shots.size)
+        positions += RegularPanoramaSource.Position(0, 0)
+        for (index in 1 until rasters.size) {
+            checkActive()
+            val shift = align(rasters[index - 1], rasters[index], direction, overlapPercent, checkActive)
+            val previous = positions.last()
+            positions += RegularPanoramaSource.Position(previous.x + shift.x, previous.y + shift.y)
+        }
+        val inputs = shots.zip(positions).map { (shot, position) ->
+            RegularPanoramaSource.Input(shot.uri, shot.source.identity, position)
+        }
+        val bounds = RegularPanoramaSource.measure(inputs)
+        val feather = 16
+        val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, feather, inputs)
+        val images = inputs.zip(rasters).map { (input, raster) ->
+            val contribution = RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
+                RegularPanoramaMerge.Transform(1.0, 0.0, input.position.x.toDouble(),
+                    0.0, 1.0, input.position.y.toDouble()))
+            RegularPanoramaMerge.Image(contribution, RegularPanoramaMerge.Space.LINEAR_SRGB) { x, y, pixel, _ ->
+                val index = (y * raster.width + x) * 3
+                raster.rgb.copyInto(pixel, 0, index, index + 3)
+                pixel[3] = 1f
+            }
+        }
+        return Prepared(recipe, RegularPanoramaMerge.plan(images, feather.toDouble()))
+    }
+
+    private fun unpack(source: RegularPrecisionSource, checkActive: () -> Unit): Raster {
+        val width = source.identity.width
+        val height = source.identity.height
+        val rgb = FloatArray(width * height * 3)
+        val luma = FloatArray(width * height)
+        val row = FloatArray(width * 3)
+        for (y in 0 until height) {
+            checkActive()
+            source.frame.writeLinearSrgbRow(y, row, checkActive)
+            row.copyInto(rgb, y * row.size)
+            for (x in 0 until width) {
+                luma[y * width + x] = .2126f * row[x * 3] + .7152f * row[x * 3 + 1] + .0722f * row[x * 3 + 2]
+            }
+        }
+        return Raster(width, height, rgb, luma)
+    }
+
+    fun acceptedStepRange(major: Int, overlapPercent: Int): IntRange {
+        val center = (major * (1.0 - overlapPercent / 100.0)).roundToInt()
+        val search = (major / 12).coerceIn(6, 36)
+        val first = maxOf((major * .25).roundToInt(), center - search)
+        val last = minOf(major - maxOf(12, major / 7), center + search)
+        require(first <= last) { "Increase the overlap guide for these small shots." }
+        return first..last
+    }
+
+    fun isGuidedStep(
+        shift: RegularPanoramaSource.Position, width: Int, height: Int,
+        direction: RegularPanoramaSource.Direction, overlapPercent: Int
+    ): Boolean {
+        val horizontal = direction == RegularPanoramaSource.Direction.HORIZONTAL
+        val major = if (horizontal) shift.x else shift.y
+        val cross = if (horizontal) shift.y else shift.x
+        return major in acceptedStepRange(if (horizontal) width else height, overlapPercent) &&
+            cross in -CROSS_SEARCH..CROSS_SEARCH
+    }
+
+    /**
+     * Score the same textured anchor coordinates for every candidate. The search tests a
+     * bounded translation neighborhood of the ordered overlap guide, never an uncalibrated
+     * rotation, cylindrical model, or camera focal length.
+     */
+    private fun align(
+        previous: Raster, next: Raster, direction: RegularPanoramaSource.Direction,
+        overlapPercent: Int, checkActive: () -> Unit
+    ): RegularPanoramaSource.Position {
+        val horizontal = direction == RegularPanoramaSource.Direction.HORIZONTAL
+        val width = previous.width
+        val height = previous.height
+        val steps = acceptedStepRange(if (horizontal) width else height, overlapPercent)
+        val startX = if (horizontal) steps.last + 1 else CROSS_SEARCH + 1
+        val startY = if (horizontal) CROSS_SEARCH + 1 else steps.last + 1
+        val endX = if (horizontal) width - 2 else width - CROSS_SEARCH - 2
+        val endY = if (horizontal) height - CROSS_SEARCH - 2 else height - 2
+        val strideX = maxOf(1, (endX - startX + 39) / 40)
+        val strideY = maxOf(1, (endY - startY + 55) / 56)
+        val anchors = ArrayList<Int>()
+        for (y in startY..endY step strideY) {
+            checkActive()
+            for (x in startX..endX step strideX) {
+                val index = y * width + x
+                val luma = previous.luma
+                val value = luma[index]
+                val texture = abs(value - luma[index - 1]) + abs(value - luma[index + 1]) +
+                    abs(value - luma[index - width]) + abs(value - luma[index + width])
+                if (value in .008f..0.98f && texture > .045f + .06f * value) anchors += index
+            }
+        }
+        require(anchors.size >= 40) { "The guided overlap has too little usable detail." }
+        var best = Double.POSITIVE_INFINITY
+        var runnerUp = Double.POSITIVE_INFINITY
+        var placement: RegularPanoramaSource.Position? = null
+        for (along in steps) {
+            checkActive()
+            for (cross in -CROSS_SEARCH..CROSS_SEARCH) {
+                val dx = if (horizontal) along else cross
+                val dy = if (horizontal) cross else along
+                val offset = dy * width + dx
+                var error = 0.0
+                for (anchor in anchors) {
+                    val a = previous.luma[anchor]
+                    val b = next.luma[anchor - offset]
+                    error += abs(a - b) / (.04 + maxOf(a, b))
+                }
+                val score = error / anchors.size
+                if (score < best) {
+                    runnerUp = best
+                    best = score
+                    placement = RegularPanoramaSource.Position(dx, dy)
+                } else if (score < runnerUp) runnerUp = score
+            }
+        }
+        checkActive()
+        require(placement != null && best <= .08 && runnerUp - best >= .012) {
+            "The overlap could not be aligned confidently. Check shot order and adjust the overlap guide."
+        }
+        return placement
+    }
+}
+
+internal fun RegularPrecisionSource.Identity.panoramaIdentity() =
+    RegularPanoramaMerge.SourceIdentity(sha256, byteLength, width, height)

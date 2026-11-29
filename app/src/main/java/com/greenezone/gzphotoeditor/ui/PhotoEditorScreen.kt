@@ -106,6 +106,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
+import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -172,7 +173,8 @@ private data class PhotoReplacement(
     val precisionFormat: RegularPrecisionFormat? = null,
     val catalogOpen: CatalogPhotoOpen? = null,
     val hdrMerge: PreparedHdrMerge? = null,
-    val focusStack: PreparedFocusStack? = null
+    val focusStack: PreparedFocusStack? = null,
+    val panorama: PreparedPanorama? = null
 )
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -325,7 +327,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, OPEN_PROJECT, REPLACE_PHOTO
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -491,6 +493,8 @@ fun PhotoEditorScreen(
     var hdrMergeToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var focusStackToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var panoramaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var panoramaPlacementToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
@@ -702,7 +706,8 @@ fun PhotoEditorScreen(
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS, PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
+                            PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -796,6 +801,8 @@ fun PhotoEditorScreen(
         hdrMergeToken = null
         focusStackToken = null
         focusMapToken = null
+        panoramaToken = null
+        panoramaPlacementToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1172,6 +1179,8 @@ fun PhotoEditorScreen(
         hdrMergeToken = null
         focusStackToken = null
         focusMapToken = null
+        panoramaToken = null
+        panoramaPlacementToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1255,9 +1264,11 @@ fun PhotoEditorScreen(
     fun openPreparedPhoto(candidate: PhotoReplacement) {
         val hdrMerge = candidate.hdrMerge
         val focusStack = candidate.focusStack
+        val panorama = candidate.panorama
         fun discardUnsubmittedComposite() {
             hdrMerge?.discard()
             focusStack?.discard()
+            panorama?.discard()
         }
         val pending = pendingDeparture ?: run { discardUnsubmittedComposite(); return }
         if (!departureOwned(pending)) {
@@ -1312,7 +1323,7 @@ fun PhotoEditorScreen(
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            expectedPrecision = hdrMerge?.identity ?: focusStack?.identity,
+            expectedPrecision = hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity,
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
             onCatalogFailure = { catalogStatus = it },
             onLoadFinished = { if (!compositePublicationSubmitted) discardUnsubmittedComposite() },
@@ -1351,7 +1362,9 @@ fun PhotoEditorScreen(
                                 if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
                                     NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
                                 else {
-                                    if (hdrMerge != null || focusStack != null) compositePublicationSubmitted = true
+                                    if (hdrMerge != null || focusStack != null || panorama != null) {
+                                        compositePublicationSubmitted = true
+                                    }
                                     nativeStore.acknowledge(catalog.revision, staged)
                                 }
                             } else {
@@ -2172,6 +2185,7 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
+            PhotoDepartureKind.STITCH_PANORAMA -> panoramaToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -2764,6 +2778,27 @@ fun PhotoEditorScreen(
         return
     }
 
+    panoramaToken?.let { launchToken ->
+        RegularPanoramaStitchPanel(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            onCancel = { if (panoramaToken == launchToken) cancelDeparture() },
+            onPrepared = { stitched ->
+                val pending = pendingDeparture
+                if (panoramaToken != launchToken || pending == null || pending.token != launchToken ||
+                    pending.kind != PhotoDepartureKind.STITCH_PANORAMA || !departureOwned(pending) ||
+                    workspaceNavigation.current != WorkspaceMode.PHOTO) {
+                    false
+                } else {
+                    panoramaToken = null
+                    openPreparedPhoto(PhotoReplacement(stitched.uri,
+                        precisionFormat = RegularPrecisionFormat.PANORAMA_FLOAT, panorama = stitched))
+                    true
+                }
+            }
+        )
+        return
+    }
+
     if (showCatalog && pendingDeparture == null) {
         val operationInProgress = catalogBusy || catalogPickerRequest != null
         BackHandler {
@@ -3051,6 +3086,7 @@ fun PhotoEditorScreen(
                 val hasPhoto = original != null && sourceUri != null
                 val isHdrMerge = precisionSource is RegularHdrSource
                 val isFocusStack = precisionSource is RegularFocusSource
+                val isPanorama = precisionSource is RegularPanoramaSource
                 val photoReason = "Open a photo first."
                 val child = onDoneCollagePhoto != null
                 EditorWorkspaceHeader(
@@ -3073,6 +3109,9 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_FOCUS, "Focus stack…") {
                                 requestDeparture(PhotoDepartureKind.STACK_FOCUS, null, null)
                             })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_PANORAMA, "Stitch panorama…") {
+                                requestDeparture(PhotoDepartureKind.STITCH_PANORAMA, null, null)
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
@@ -3084,6 +3123,13 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.FOCUS_MAP, "Focus source map") {
                                 if (!busy && !exporting && !cancelDraft()) {
                                     focusMapToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                                }
+                            })
+                        }
+                        if (isPanorama) {
+                            add(WorkspaceCommand(WorkspaceCommandId.PANORAMA_PLACEMENT, "Panorama placement") {
+                                if (!busy && !exporting && !cancelDraft()) {
+                                    panoramaPlacementToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
                                 }
                             })
                         }
@@ -3146,6 +3192,8 @@ fun PhotoEditorScreen(
                 if (isHdrMerge) Text("Scene-linear HDR · SDR preview", color = EditorWhite,
                     fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
+                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
                     fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
@@ -3281,6 +3329,12 @@ fun PhotoEditorScreen(
     if (focusMapToken == WorkspaceOperationToken(photoOwnerId, contentRevision)) {
         (precisionSource as? RegularFocusSource)?.let { source ->
             RegularFocusMapDialog(source) { focusMapToken = null }
+        }
+    }
+
+    if (panoramaPlacementToken == WorkspaceOperationToken(photoOwnerId, contentRevision)) {
+        (precisionSource as? RegularPanoramaSource)?.let { source ->
+            RegularPanoramaPlacementDialog(source) { panoramaPlacementToken = null }
         }
     }
 

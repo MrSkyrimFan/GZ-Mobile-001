@@ -48,13 +48,15 @@ data class ProPaintedMask(
     val source: ProMaskSourceRef,
     val coverage: ProMaskCoverage = ProMaskCoverage(),
     val enabled: Boolean = true,
-    val subject: ProSubjectMatte? = null
+    val subject: ProSubjectMatte? = null,
+    val colorRange: ProColorRangeMask? = null
 ) {
     init {
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
+        require(colorRange == null || (subject == null && colorRange.size == source.size))
     }
 
-    internal val hasRasterCoverage: Boolean get() = subject != null || coverage.strokes.isNotEmpty()
+    internal val hasRasterCoverage: Boolean get() = subject != null || colorRange != null || coverage.strokes.isNotEmpty()
 }
 
 data class ProLayer(
@@ -314,6 +316,8 @@ object ProMath {
         }
         val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
+        val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
+        if (sampledPixels > ProColorRangeMask.MAX_DOCUMENT_PIXELS) return false
         val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }
         return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
