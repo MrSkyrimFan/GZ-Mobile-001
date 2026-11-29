@@ -22,7 +22,7 @@ import com.greenezone.gzphotoeditor.editor.GifExportGuard
 import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
-import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.GifPhotoSource
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
@@ -603,8 +603,8 @@ internal class GifExportOperation(
                     val writingAt = System.nanoTime()
                     measured.buffered(65_536).use { stream ->
                         GifEncoder.write(stream, document, cancel = { encode.ensureActive() }) { index ->
-                            ImagePipeline.decode(resolver, Uri.parse(document.frames[index]),
-                                document.size.maxEdge * 2, 1_100_000L)
+                            GifPhotoSource.decode(context, document, index,
+                                document.size.maxEdge * 2, 1_100_000L) { encode.ensureActive() }
                         }
                     }
                     timing?.add("pipelineTotal", System.nanoTime() - writingAt)
