@@ -50,6 +50,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
+import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -699,6 +700,134 @@ class AndroidProPaintedMaskGestureTest {
         }
         assertArrayEquals(blueBytes, bytes(fixture.source))
         assertArrayEquals(redBytes, bytes(red))
+    }
+
+    @Test fun filterPressureOnlyChangesTheSelectedEffectAndSurvivesNamedOpen() = withFixture { fixture ->
+        val originalBytes = bytes(fixture.source)
+        option("New Photo")
+        rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
+        waitForEditableCanvas()
+        rule.openProTool("Effects")
+        tapTag("pro-ordered-effects-open")
+        tapTag("pro-effects-add")
+        tapTag("pro-effects-add-threshold")
+        setProgress("pro-effects-amount", .75f)
+        rule.waitUntil(15_000) {
+            fixture.document.value.layers.single().effectStack?.effects?.singleOrNull()?.amount == .75f
+        }
+        tapTag("pro-effect-mask-open")
+        fun effect(document: ProDocument = fixture.document.value) =
+            requireNotNull(document.layers.single().effectStack).effects.single()
+        fun mask() = requireNotNull(effect().paintedMask)
+        rule.waitUntil(15_000) { effect().paintedMask != null }
+        rule.onNodeWithTag("pro-effect-mask-pen-pressure").assertIsNotSelected()
+        val created = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        assertEquals(ProPixelEffect.THRESHOLD, effect().kind)
+        fun awaitStrokes(count: Int) = rule.waitUntil(15_000) {
+            mask().coverage.strokes.size == count &&
+                fixture.session.value.history.undo.size == created.second.history.undo.size + count
+        }
+
+        stylus(listOf(Triple(.50f, .80f, 64)))
+        awaitStrokes(1)
+        assertNull(mask().coverage.strokes.single().pressureSamples)
+        val legacyVersion = JSONObject(ProStore.encode(fixture.document.value)).getInt("version")
+        assertTrue(legacyVersion < 60)
+        tapTag("pro-effect-mask-pen-pressure")
+        rule.onNodeWithTag("pro-effect-mask-pen-pressure").assertIsSelected()
+        val beforeZero = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
+        stylus(listOf(Triple(.13f, .15f, 0)))
+        rule.runOnIdle { assertEquals(beforeZero, fixture.document.value to fixture.session.value.history) }
+        stylus(listOf(
+            Triple(.16f, .50f, 64), Triple(.34f, .50f, 64),
+            Triple(.66f, .50f, 192), Triple(.84f, .50f, 192)
+        ))
+        awaitStrokes(2)
+        val pressure = requireNotNull(mask().coverage.strokes.last().pressureSamples)
+        assertEquals(64, pressure.first())
+        assertEquals(192, pressure.last())
+        assertEquals(beforeZero.first, fixture.session.value.history.undo.last().document)
+
+        val area = canvas.fetchSemanticsNode().boundsInRoot
+        assertTrue(android.view.ViewConfiguration.get(rule.activity).scaledTouchSlop > 1)
+        val onePixel = 1f / minOf(area.width, area.height)
+        stylus(listOf(Triple(.80f, .25f, 0), Triple(.80f + onePixel, .25f, 192)))
+        awaitStrokes(3)
+        assertEquals(listOf(192), mask().coverage.strokes.last().pressureSamples)
+        val authored = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        assertEquals(created.second.sourceRevision, authored.second.sourceRevision)
+        val baselineEffect = effect(created.first)
+        assertEquals(baselineEffect, effect().copy(paintedMask = baselineEffect.paintedMask))
+        assertNull(authored.first.layers.single().paintedMask)
+        val wire = ProStore.encode(authored.first)
+        assertEquals(60, JSONObject(wire).getInt("version"))
+        assertEquals(authored.first, ProStore.decode(wire))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", legacyVersion).toString()))
+        assertNull(ProStore.decode(JSONObject(ProStore.encode(beforeZero.first)).put("version", 60).toString()))
+        val oversize = JSONObject(wire)
+        // Keep the owner and encoded pressure samples exact. This one physical stroke
+        // exceeds its replay budget even though the rest of the document fits.
+        oversize.getJSONArray("layers").getJSONObject(0).getJSONObject("effectStack")
+            .getJSONArray("instances").getJSONObject(0).getJSONObject("filterMask")
+            .getJSONArray("strokes").getJSONObject(1).put("radius", .00002)
+        assertNull(ProStore.decode(oversize.toString()))
+
+        fun history(description: String) {
+            rule.onNodeWithContentDescription(description, substring = false)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        history("Undo")
+        rule.waitUntil(15_000) {
+            mask().coverage.strokes.size == 2 && fixture.session.value.history.redo.isNotEmpty()
+        }
+        history("Redo")
+        rule.waitUntil(15_000) { fixture.document.value == authored.first && fixture.session.value.history.redo.isEmpty() }
+
+        fun verify(bitmap: Bitmap) {
+            // Threshold is black at this value. Conceal mixes it with the exact opaque blue input.
+            for ((x, y, blue) in listOf(
+                Triple(16, 32, 64), Triple(48, 32, 192), Triple(51, 16, 192), Triple(9, 9, 0), Triple(32, 51, 255)
+            )) {
+                val pixel = bitmap.getPixel(x, y)
+                assertEquals(255, Color.alpha(pixel))
+                assertEquals(0, Color.red(pixel))
+                assertEquals(0, Color.green(pixel))
+                assertTrue("Wrong pressure result at ($x,$y): expected $blue, got ${Color.blue(pixel)}",
+                    kotlin.math.abs(Color.blue(pixel) - blue) <= 1)
+            }
+        }
+        var expectedPixels = IntArray(0)
+        exportPng(fixture, awaitPublication = true) {
+            verify(it)
+            expectedPixels = bitmapPixels(it)
+        }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(fixture.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
+        val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+        assertEquals(authored.first, saved.content.document)
+        rule.runOnIdle {
+            fixture.document.value = ProDocument()
+            fixture.session.value = ProWorkspaceSession()
+            fixture.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(fixture.name, scroll = true)
+        rule.waitUntil(15_000) {
+            fixture.document.value == authored.first && fixture.session.value.saveTarget.savedRef == saved.project
+        }
+        val output = media("gz-filter-pressure-output") { it.write(byteArrayOf(31, 47, 59, 71)) }
+            .also { fixture.additionalMedia += it }
+        rule.runOnIdle { fixture.nextOutput = output }
+        exportPng(fixture, awaitPublication = true) {
+            verify(it)
+            assertArrayEquals(expectedPixels, bitmapPixels(it))
+        }
+        assertArrayEquals(originalBytes, bytes(fixture.source))
     }
 
     private fun stylus(samples: List<Triple<Float, Float, Int>>) {
