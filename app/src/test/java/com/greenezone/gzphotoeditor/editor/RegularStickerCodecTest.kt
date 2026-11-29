@@ -25,7 +25,7 @@ class RegularStickerCodecTest {
         val roundtrip = requireNotNull(EditDocumentCodec.decode(EditDocumentCodec.encode(afterDuplicate)))
         assertEquals(afterDuplicate, roundtrip)
         assertEquals(first.artwork, roundtrip.creative.stickers.last().artwork)
-        assertEquals(first.pngSha256, roundtrip.creative.stickers.last().pngSha256)
+        assertEquals(first.artworkSha256, roundtrip.creative.stickers.last().artworkSha256)
         assertNotEquals(first.id, roundtrip.creative.stickers.last().id)
     }
 
@@ -37,7 +37,7 @@ class RegularStickerCodecTest {
         assertNull(EditDocumentCodec.decode(saved.replace(other.id.toString(), item.id.toString())))
         assertNull(EditDocumentCodec.decode(saved.replace("creative.sticker.count=2", "creative.sticker.count=33")))
         assertNull(EditDocumentCodec.decode(saved.replace("creative.sticker.1=", "creative.sticker.9=")))
-        assertNull(EditDocumentCodec.decode(saved.replace(item.pngSha256, "broken")))
+        assertNull(EditDocumentCodec.decode(saved.replace(item.artworkSha256, "broken")))
         assertNull(EditDocumentCodec.decode(saved + "\ncreative.sticker.0=" + item.wire()))
         assertNull(EditDocumentCodec.decode(saved.replace("version=7", "version=6")))
         assertThrows(IllegalArgumentException::class.java) {
@@ -49,6 +49,16 @@ class RegularStickerCodecTest {
         assertTrue(default.lineSequence().contains("version=1"))
         assertFalse(default.contains("creative.sticker"))
         assertEquals(default, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(default))))
+    }
+
+    @Test fun customArtworkKeyAndDigestAreOnePersistentIdentity() {
+        val sha = "a7".repeat(32)
+        val sticker = StickerOverlay(UUID.fromString("00000000-0000-4000-8000-000000000121"),
+            RegularStickerRef("custom-rgba-v1", sha), sha, width = .32f, height = .16f)
+        val document = EditDocument(creative = CreativeDocument(stickers = listOf(sticker)))
+        assertEquals(document, EditDocumentCodec.decode(EditDocumentCodec.encode(document)))
+        assertThrows(IllegalArgumentException::class.java) { sticker.copy(artworkSha256 = "5".repeat(64)) }
+        assertThrows(IllegalArgumentException::class.java) { RegularStickerRef("custom-rgba-v1", "1f951") }
     }
 
     private fun layer(id: String, asset: String, digest: Char) =

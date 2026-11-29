@@ -15,11 +15,13 @@ import org.json.JSONObject
 /** Stored instead of a bitmap so a named project can reopen the exact artwork revision. */
 data class RegularStickerRef(val pack: String, val artwork: String) {
     init {
-        require(pack.matches(packToken) && artwork.matches(artworkToken))
+        require(pack.matches(packToken) &&
+            artwork.matches(if (pack == RegularCustomStickerStore.PACK_ID) customToken else artworkToken))
     }
 
     private companion object {
         val packToken = Regex("[a-z][a-z0-9-]{0,47}")
+        val customToken = Regex("[0-9a-f]{64}")
         val artworkToken = Regex("[0-9a-f]{2,6}(?:-[0-9a-f]{2,6}){0,7}")
     }
 }

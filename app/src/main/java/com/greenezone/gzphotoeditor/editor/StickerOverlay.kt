@@ -9,7 +9,7 @@ import java.util.UUID
 data class StickerOverlay(
     val id: UUID,
     val artwork: RegularStickerRef,
-    val pngSha256: String,
+    val artworkSha256: String,
     val x: Float = .5f,
     val y: Float = .5f,
     val width: Float = .24f,
@@ -20,14 +20,15 @@ data class StickerOverlay(
     val flipVertical: Boolean = false
 ) {
     init {
-        require(pngSha256.matches(shaPattern))
+        require(artworkSha256.matches(shaPattern) && (artwork.pack != RegularCustomStickerStore.PACK_ID ||
+            artwork.artwork == artworkSha256))
         require(listOf(x, y, opacity).all { it in 0f..1f && it.toRawBits() != Int.MIN_VALUE } &&
             listOf(width, height).all { it in MIN_SIZE..1f } &&
             rotation in -180f..180f && rotation.toRawBits() != Int.MIN_VALUE)
     }
 
     internal fun wire(): String = buildString {
-        append(id).append(',').append(artwork.pack).append(',').append(artwork.artwork).append(',').append(pngSha256)
+        append(id).append(',').append(artwork.pack).append(',').append(artwork.artwork).append(',').append(artworkSha256)
         for (sample in listOf(x, y, width, height, rotation, opacity)) append(',').append(sample.toRawBits())
         append(',').append(if (flipHorizontal) '1' else '0')
         append(',').append(if (flipVertical) '1' else '0')
@@ -61,9 +62,13 @@ internal fun interface RegularStickerBitmaps {
 }
 
 internal fun regularStickerBitmaps(context: Context): RegularStickerBitmaps = RegularStickerBitmaps { layer, checkActive ->
+    if (layer.artwork.pack == RegularCustomStickerStore.PACK_ID) {
+        return@RegularStickerBitmaps RegularCustomStickerStore(context)
+            .bitmap(layer.artwork, layer.artworkSha256, thumbnail = false, checkActive = checkActive)
+    }
     val source = RegularStickerLibrary.load(context, checkActive)
     val item = source.entry(layer.artwork)
-    if (item == null || item.sha256 != layer.pngSha256) {
+    if (item == null || item.sha256 != layer.artworkSha256) {
         throw IOException("The exact sticker artwork is unavailable.")
     }
     source.bitmap(layer.artwork, thumbnail = false, checkActive = checkActive)

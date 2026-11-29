@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,7 +96,7 @@ class AndroidRegularStickerRouteTest {
                 val single = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document.creative.stickers.size == 1 }
                 val avocado = single.document.creative.stickers.single()
                 assertEquals(RegularStickerRef("fluent-3d-v1", "1f951"), avocado.artwork)
-                assertEquals(AVOCADO_SHA, avocado.pngSha256)
+                assertEquals(AVOCADO_SHA, avocado.artworkSha256)
                 assertTrue(single.history.undo.single().creative.stickers.isEmpty())
 
                 add("blueberries", "1fad0")
@@ -110,7 +111,7 @@ class AndroidRegularStickerRouteTest {
                 val copied = duplicate.document.creative.stickers.last()
                 assertNotEquals(other.id, copied.id)
                 assertEquals(other.artwork, copied.artwork)
-                assertEquals(other.pngSha256, copied.pngSha256)
+                assertEquals(other.artworkSha256, copied.artworkSha256)
                 action(7, "Delete sticker")
                 awaitRegular(fixture) { it.document == ordered.document }
                 pressHistory("Undo")
@@ -193,7 +194,7 @@ class AndroidRegularStickerRouteTest {
             val edited = requireNotNull(finished.get())
             assertEquals(tile.id, edited.id)
             assertEquals(tile.uri, edited.uri)
-            assertEquals(AVOCADO_SHA, edited.edits.creative.stickers.single().pngSha256)
+            assertEquals(AVOCADO_SHA, edited.edits.creative.stickers.single().artworkSha256)
             val document = CollageDocument(listOf(edited, sibling), CollageLayout(
                 template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f, cornerRadius = 0f))
             assertTrue(CollageStore.save(fixture.storage, "Sticker tile fixture", document))
@@ -218,6 +219,101 @@ class AndroidRegularStickerRouteTest {
             } finally { linkedPixels.recycle() }
             assertArrayEquals(original, fixture.read(input))
         }
+    }
+
+    @Test fun customPngFavoritesAndRetirementPreserveNamedAndWorkingExportWithoutTheProviderBytes() {
+        Fixture(target).use { fixture ->
+            val original = originalPng()
+            val source = fixture.media("custom-photo", original)
+            val artwork = transparentCustomPng()
+            val imported = fixture.media("transparent-custom", artwork)
+            val destination = fixture.media("custom-output", byteArrayOf(6, 19, 33))
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(artwork)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val ref = RegularStickerRef("custom-rgba-v1", digest)
+            var expected: EditDocument? = null
+            withActivity(fixture, Pickers(source, imported)) {
+                option("New Photo")
+                val start = awaitRegular(fixture) { it.uri == source }
+                selectStickers()
+                tap("+ Add sticker")
+                tap("Import PNG or WebP…")
+                val placed = awaitRegular(fixture) { it.ownerId == start.ownerId &&
+                    it.document.creative.stickers.singleOrNull()?.artwork == ref }
+                val layer = placed.document.creative.stickers.single()
+                assertEquals(digest, layer.artworkSha256)
+                assertEquals(2f, layer.width / layer.height, .0001f)
+                assertArrayEquals(artwork, fixture.read(imported))
+
+                tap("+ Add sticker")
+                chooseCategory("Custom")
+                val favorite = hasTestTag("regular-sticker-favorite-" + digest) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(favorite).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(favorite).performClick()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithContentDescription("Remove favorite", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                chooseCategory("Favorites")
+                assertChoice(digest)
+                chooseCategory("Recent")
+                assertChoice(digest)
+                chooseCategory("Custom")
+                tap("Retire")
+                tap("Retire sticker")
+                waitText("No stickers match this search.")
+                tap("Close")
+                // Same provider URI now supplies unrelated bytes. The captured artwork remains exact.
+                val substitute = byteArrayOf(4, 8, 15, 16, 23, 42)
+                fixture.write(imported, substitute)
+                assertArrayEquals(substitute, fixture.read(imported))
+                option("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(CUSTOM_PROJECT)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, CUSTOM_PROJECT))
+                assertEquals(placed.document, saved.content.document)
+                awaitRegular(fixture) { it.clean == placed.document && it.savedRef == saved.project }
+                expected = placed.document
+            }
+
+            val cold = Pickers(source)
+            val chosen = requireNotNull(expected)
+            withActivity(fixture, cold) {
+                val resumed = awaitRegular(fixture) { it.uri == source && it.savedRef != null && it.document == chosen }
+                option("Open project…")
+                tap(CUSTOM_PROJECT)
+                tap("Open project")
+                awaitRegular(fixture) { it.uri == source && it.ownerId != resumed.ownerId && it.document == chosen }
+                option("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                compose.waitUntil(15_000) { cold.output != null }
+                assertArrayEquals(byteArrayOf(6, 19, 33), fixture.read(destination))
+                compose.runOnIdle { cold.destination(destination) }
+                waitText("Saved 320 × 320", substring = true)
+                val data = fixture.read(destination)
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size))
+                try {
+                    assertEquals(BASE, bitmap.getPixel(35, 35))
+                    val center = bitmap.getPixel(160, 160)
+                    assertTrue(Color.red(center) > Color.blue(center) + 80)
+                } finally { bitmap.recycle() }
+            }
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    private fun chooseCategory(label: String) {
+        compose.onNodeWithTag("regular-sticker-categories").performScrollToNode(hasText(label))
+        tap(label)
+    }
+
+    private fun assertChoice(digest: String) {
+        val ready = hasTestTag("regular-sticker-" + digest) and isEnabled()
+        compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun withActivity(
@@ -330,6 +426,10 @@ class AndroidRegularStickerRouteTest {
             return item
         }
 
+        fun write(uri: Uri, bytes: ByteArray) {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+
         fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
         override fun close() {
@@ -339,7 +439,7 @@ class AndroidRegularStickerRouteTest {
         }
     }
 
-    private class Pickers(private val source: Uri) : ActivityResultRegistryOwner {
+    private class Pickers(private val source: Uri, private val custom: Uri? = null) : ActivityResultRegistryOwner {
         @Volatile var output: Int? = null
             private set
         override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -349,6 +449,10 @@ class AndroidRegularStickerRouteTest {
                 when (contract) {
                     is ActivityResultContracts.PickVisualMedia ->
                         dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(source))
+                    is ActivityResultContracts.OpenDocument -> {
+                        assertTrue((input as Array<*>).contentEquals(arrayOf("image/png", "image/webp")))
+                        dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(requireNotNull(custom)))
+                    }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
@@ -369,8 +473,18 @@ class AndroidRegularStickerRouteTest {
 
     private companion object {
         const val PROJECT = "Edited sticker fixture"
+        const val CUSTOM_PROJECT = "Retained custom sticker fixture"
         const val AVOCADO_SHA = "526f16895dee591111aa502e6a07e3a8cd6262b4189be7f670c82a76e702f4d2"
         val BASE = Color.rgb(28, 48, 170)
+
+        fun transparentCustomPng(): ByteArray = ByteArrayOutputStream().also { bytes ->
+            val pixels = IntArray(64 * 32) { at ->
+                if (at % 64 in 10..53 && at / 64 in 5..26) Color.RED else Color.TRANSPARENT
+            }
+            val bitmap = Bitmap.createBitmap(pixels, 64, 32, Bitmap.Config.ARGB_8888)
+            try { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)) }
+            finally { bitmap.recycle() }
+        }.toByteArray()
 
         fun originalPng(): ByteArray = ByteArrayOutputStream().also { bytes ->
             val bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)

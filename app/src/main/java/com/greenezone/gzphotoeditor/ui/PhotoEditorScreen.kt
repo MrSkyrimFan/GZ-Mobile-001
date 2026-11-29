@@ -3373,7 +3373,10 @@ fun PhotoEditorScreen(
         PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
     }
     stickerPickerToken?.let { request ->
-        RegularStickerBrowser(onDismiss = { if (stickerPickerToken == request) stickerPickerToken = null }) place@{ artwork ->
+        RegularStickerBrowser(
+            onDismiss = { if (stickerPickerToken == request) stickerPickerToken = null },
+            onLibraryProblem = { notice = it }
+        ) place@{ artwork ->
             val input = original ?: return@place false
             val layers = document.creative.stickers
             if (stickerPickerToken != request || request.ownerId != photoOwnerId ||
@@ -3382,9 +3385,10 @@ fun PhotoEditorScreen(
                 busy || exporting || pendingDeparture != null || layers.size >= StickerOverlay.LIMIT) return@place false
             val bounds = PhotoGeometryPlan(input.width, input.height, PhotoGeometry.from(document))
             val edge = minOf(bounds.width, bounds.height) * .24f
+            val longerArtworkEdge = maxOf(artwork.width, artwork.height)
             val placed = StickerOverlay(UUID.randomUUID(), artwork.ref, artwork.sha256,
-                width = (edge / bounds.width).coerceAtLeast(StickerOverlay.MIN_SIZE),
-                height = (edge / bounds.height).coerceAtLeast(StickerOverlay.MIN_SIZE))
+                width = (edge * artwork.width / longerArtworkEdge / bounds.width).coerceAtLeast(StickerOverlay.MIN_SIZE),
+                height = (edge * artwork.height / longerArtworkEdge / bounds.height).coerceAtLeast(StickerOverlay.MIN_SIZE))
             val next = document.copy(creative = document.creative.copy(stickers = layers + placed))
             if (!commit(next)) return@place false
             creativeTools = creativeTools.copy(stickerId = placed.id)
