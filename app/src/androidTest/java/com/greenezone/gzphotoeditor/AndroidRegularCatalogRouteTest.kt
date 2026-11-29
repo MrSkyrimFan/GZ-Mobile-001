@@ -56,10 +56,12 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
 import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.ui.CatalogBackupTags
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
 import com.greenezone.gzphotoeditor.ui.CatalogSyncTags
+import com.greenezone.gzphotoeditor.ui.CatalogXmpTags
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
@@ -75,6 +77,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -1103,6 +1106,147 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun actualXmpSidecarPreviewsAndTransfersOnlyMetadataWithSafeProviderAndOwnerCustody() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 38)
+            val source = fixture.createMedia(originalBytes)
+            val otherBytes = png(8, 85)
+            val other = fixture.createMedia(otherBytes)
+            val out = fixture.createMedia(byteArrayOf())
+            val sentinel = "Existing sidecar".toByteArray()
+            val occupied = fixture.createMedia(sentinel)
+            val good = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+                <a:xmpmeta xmlns:a="adobe:ns:meta/">
+                <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <r:Description r:about="" xmlns:m="http://ns.adobe.com/xap/1.0/"
+                    xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:ex="http://ns.adobe.com/exif/1.0/"
+                    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" m:Rating="4.0">
+                    <d:title><r:Alt><r:li xml:lang="x-default">Café &amp; 山</r:li>
+                        <r:li xml:lang="es">Título alternativo</r:li></r:Alt></d:title>
+                    <d:subject><r:Bag><r:li>Niño</r:li><r:li>東京</r:li></r:Bag></d:subject>
+                    <ex:GPSLatitude>0</ex:GPSLatitude><crs:CropTop>0.9</crs:CropTop>
+                </r:Description></r:RDF></a:xmpmeta><?xpacket end="w"?>""".trimIndent().toByteArray()
+            val invalid = ("<!DOCTYPE a:xmpmeta SYSTEM \"urn:gz:test:blocked\">\n" + good.toString(Charsets.UTF_8))
+                .toByteArray()
+            val sidecar = fixture.createMedia(good)
+            val unsafeSidecar = fixture.createMedia(invalid)
+            val targetAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
+                sha256(originalBytes), originalBytes.size.toLong())
+            val otherAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), other.toString(),
+                sha256(otherBytes), otherBytes.size.toLong())
+            val targetId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            val photoEdits = EditDocument(grade = Grade(exposure = -.2f), crop = CropRatio.PORTRAIT,
+                masks = listOf(LocalMask(centerX = .37f, exposure = -.19f)),
+                privacy = listOf(PrivacyEdit(PrivacyKind.BLACK_BAR, centerX = .6f)))
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                var current = accept(initial.importOriginal(targetAsset, targetId, UUID.randomUUID(), "Target photo", photoEdits))
+                current = accept(current.importOriginal(otherAsset, otherId, UUID.randomUUID(), "Other photo"))
+                current.updateItem(targetId, 1,
+                    RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old")))
+            }
+            val original = requireNotNull(fixture.catalog().item(targetId))
+            val untouched = requireNotNull(fixture.catalog().item(otherId))
+            val pickers = PickerResults(allowXmp = true)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                select(targetId)
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == source }
+                assertEquals(photoEdits, opened.document)
+                tap("Golden")
+                val dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+                openCatalog()
+                select(targetId)
+
+                fun openXmp() = panelAction(Tags.XMP_SIDECAR)
+                fun importXmp(uri: Uri?) {
+                    panelAction(CatalogXmpTags.IMPORT)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
+                }
+                fun awaitPreview() {
+                    awaitText("Title · Café & 山")
+                    awaitText("Rating · 4 stars")
+                    awaitText("Keywords · niño, 東京")
+                }
+
+                openXmp()
+                importXmp(null)
+                compose.onNodeWithTag(CatalogXmpTags.APPLY).assertDoesNotExist()
+                importXmp(unsafeSidecar)
+                awaitText("XMP document type declarations are unsupported.")
+                compose.onNodeWithTag(CatalogXmpTags.APPLY).assertDoesNotExist()
+                assertEquals(original, fixture.catalog().item(targetId))
+
+                importXmp(sidecar)
+                awaitPreview()
+                panelAction(CatalogXmpTags.CANCEL)
+                assertEquals(original, fixture.catalog().item(targetId))
+                assertEquals(dirty, fixture.native())
+
+                importXmp(sidecar)
+                awaitPreview()
+                fixture.changeCatalog { it.updateItem(targetId, original.version, original.metadata.copy(flag = RegularCatalog.Flag.REJECTED)) }
+                panelAction(CatalogXmpTags.APPLY)
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val external = requireNotNull(fixture.catalog().item(targetId))
+                assertEquals(original.metadata.copy(flag = RegularCatalog.Flag.REJECTED), external.metadata)
+                assertEquals(original.head, external.head)
+
+                select(targetId)
+                openXmp()
+                importXmp(sidecar)
+                awaitPreview()
+                panelAction(CatalogXmpTags.APPLY)
+                awaitText("XMP metadata imported.")
+                val imported = requireNotNull(fixture.catalog().item(targetId))
+                assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京")),
+                    imported.metadata)
+                assertEquals(external.version + 1, imported.version)
+                assertEquals(external.copy(version = imported.version, metadata = imported.metadata), imported)
+                assertEquals(untouched, fixture.catalog().item(otherId))
+                assertEquals(dirty, fixture.native())
+
+                select(targetId)
+                openXmp()
+                fun exportXmp(uri: Uri?) {
+                    panelAction(CatalogXmpTags.EXPORT)
+                    deliver(pickers, ActivityResultContracts.CreateDocument::class.java, uri)
+                }
+                exportXmp(source)
+                awaitText("Choose a new, empty document for the XMP sidecar.")
+                exportXmp(occupied)
+                awaitText("Choose a new, empty document for the XMP sidecar.")
+                exportXmp(out)
+                awaitText("XMP sidecar verified.")
+                val exported = fixture.read(out)
+                val document = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                    .newDocumentBuilder().parse(exported.inputStream())
+                val rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                val dc = "http://purl.org/dc/elements/1.1/"
+                assertEquals("4", document.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/", "Rating").item(0).textContent)
+                assertEquals("Café & 山", document.getElementsByTagNameNS(dc, "title").item(0).textContent.trim())
+                val subjects = document.getElementsByTagNameNS(dc, "subject").item(0) as org.w3c.dom.Element
+                val tags = subjects.getElementsByTagNameNS(rdf, "li")
+                assertEquals(listOf("niño", "東京"), (0 until tags.length).map { tags.item(it).textContent })
+                val exportedText = exported.toString(Charsets.UTF_8)
+                for (privateValue in listOf(source.toString(), targetAsset.sha256, "GPSLatitude", "CropTop", "REJECTED"))
+                    assertFalse(exportedText.contains(privateValue))
+                assertArrayEquals(originalBytes, fixture.read(source))
+                assertArrayEquals(otherBytes, fixture.read(other))
+                assertArrayEquals(good, fixture.read(sidecar))
+                assertArrayEquals(invalid, fixture.read(unsafeSidecar))
+                assertArrayEquals(sentinel, fixture.read(occupied))
+                assertEquals(imported, fixture.catalog().item(targetId))
+                assertEquals(dirty, fixture.native())
+            }
+        }
+    }
+
     private fun awaitCurrentCopyOutcome(fixture: Fixture): String {
         var latest: String? = null
         fun visible(tag: String): Boolean = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -1231,7 +1375,10 @@ class AndroidRegularCatalogRouteTest {
         return requireNotNull(match)
     }
 
-    private class PickerResults(private val allowCatalogBackup: Boolean = false) : ActivityResultRegistryOwner {
+    private class PickerResults(
+        private val allowCatalogBackup: Boolean = false,
+        private val allowXmp: Boolean = false
+    ) : ActivityResultRegistryOwner {
         @Volatile var pendingContract: Class<*>? = null
             private set
         private var code: Int? = null
@@ -1246,16 +1393,25 @@ class AndroidRegularCatalogRouteTest {
                 when (contract) {
                     is ActivityResultContracts.OpenDocument -> {
                         val types = (input as Array<*>).toList()
-                        if (allowCatalogBackup && RegularCatalogBackupIo.MIME in types)
-                            assertEquals(listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"), types)
-                        else assertEquals(listOf("image/jpeg", "image/png"), types)
+                        when {
+                            allowCatalogBackup && RegularCatalogBackupIo.MIME in types ->
+                                assertEquals(listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"), types)
+                            allowXmp -> assertEquals(listOf(RegularCatalogXmp.MIME, "application/xmp+xml",
+                                "application/xml", "text/xml", "application/octet-stream"), types)
+                            else -> assertEquals(listOf("image/jpeg", "image/png"), types)
+                        }
                     }
                     is ActivityResultContracts.CreateDocument -> {
-                        check(allowCatalogBackup)
-                        assertEquals(RegularCatalogBackupIo.NAME, input)
                         val intent = contract.createIntent(InstrumentationRegistry.getInstrumentation().targetContext, input as String)
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
-                        assertEquals(RegularCatalogBackupIo.MIME, intent.type)
+                        if (allowCatalogBackup) {
+                            assertEquals(RegularCatalogBackupIo.NAME, input)
+                            assertEquals(RegularCatalogBackupIo.MIME, intent.type)
+                        } else {
+                            check(allowXmp)
+                            assertEquals("Café & 山.xmp", input)
+                            assertEquals(RegularCatalogXmp.MIME, intent.type)
+                        }
                     }
                     is ActivityResultContracts.PickVisualMedia -> Unit
                     is ActivityResultContracts.StartActivityForResult -> {

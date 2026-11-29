@@ -5279,8 +5279,21 @@ internal fun ProWorkspaceScreenContent(
                                             )) }
                                         }
                                         if (vector != null) {
+                                            val strokeOwner = remember(document, ownerId, saveTarget.workId,
+                                                composedContentRevision, session.contentRevision, vector.layerId, vector.id) { Any() }
                                             ProCubicPathPanel(active, panelLayer?.cubicPath ?: vector, composedCubicEditing,
                                                 enabled = available && active.visible && active.opacity > 0f,
+                                                strokeOwner = strokeOwner,
+                                                onBeginStroke = {
+                                                    if (!ownsDocumentDeck() || active.cubicPath !== vector) false else {
+                                                        cancelGesture()
+                                                        cubicEditing = null
+                                                        true
+                                                    }
+                                                },
+                                                onStroke = { stroke ->
+                                                    updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                                },
                                                 onEditing = { next ->
                                                     if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
                                                         cancelGesture()

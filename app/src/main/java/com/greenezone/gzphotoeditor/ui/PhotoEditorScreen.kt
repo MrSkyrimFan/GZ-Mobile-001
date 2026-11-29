@@ -380,6 +380,7 @@ fun PhotoEditorScreen(
     var showCatalog by remember(context) { mutableStateOf(false) }
     var showRegularBatch by remember(context) { mutableStateOf(false) }
     var showRegularCatalogBackup by remember(context) { mutableStateOf(false) }
+    var catalogXmpSelection by remember(context) { mutableStateOf<RegularCatalogXmpSelection?>(null) }
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
     var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
@@ -1454,6 +1455,7 @@ fun PhotoEditorScreen(
         if (busy || exporting || catalogBusy || pendingDeparture != null || cancelDraft()) return
         showCatalog = true
         showRegularCatalogBackup = false
+        catalogXmpSelection = null
         catalogBusy = true
         catalogStatus = null
         catalogSnapshot = null
@@ -3015,6 +3017,10 @@ fun PhotoEditorScreen(
                     }) else null,
                     onBatchExport = { showRegularBatch = true },
                     onBackup = { showRegularCatalogBackup = true },
+                    onSidecar = { target ->
+                        val item = snapshot.catalog.item(target.itemId)
+                        if (target.matches(item)) catalogXmpSelection = RegularCatalogXmpSelection(snapshot, checkNotNull(item))
+                    },
                     onEditMetadata = { target, metadata ->
                         mutateRegularCatalog("Photo details saved.") { current ->
                             if (!target.matches(current.item(target.itemId))) {
@@ -3069,6 +3075,21 @@ fun PhotoEditorScreen(
                 },
                 onClose = { showRegularCatalogBackup = false }
             )
+            catalogXmpSelection?.let { selection ->
+                RegularCatalogXmpDialog(selection, sourceUri, regularCatalogStore, onApply = { patch ->
+                    catalogXmpSelection = null
+                    if (catalogSnapshot?.identity != selection.snapshot.identity) {
+                        catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
+                    } else {
+                        mutateRegularCatalog("XMP metadata imported.") { current ->
+                            val item = current.item(selection.item.id)
+                            if (item == null || item != selection.item)
+                                RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                            else current.updateItem(item.id, item.version, patch.applyTo(item.metadata))
+                        }
+                    }
+                }, onClose = { catalogXmpSelection = null })
+            }
         }
         return
     }

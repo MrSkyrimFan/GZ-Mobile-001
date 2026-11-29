@@ -3,12 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
-import android.system.ErrnoException
-import android.system.Os
-import android.system.OsConstants
-import android.system.StructStat
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -31,8 +26,6 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
 
     class MissingSource(val sourceId: UUID) : IOException("A backup photo is missing or has different bytes.")
     class MissingBookmark(val sourceId: UUID) : IOException("This provider did not grant lasting read access. Choose another copy.")
-    class UnsafeDestination : IOException("Choose a new, empty document for the backup.")
-    class UnverifiedDestination : IOException("Backup output could not be verified. Choose a new file to retry.")
 
     suspend fun inspect(uri: Uri): Restore = io { check ->
         require(uri.scheme == "content")
@@ -86,14 +79,6 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     }
 
     suspend fun publish(catalog: RegularCatalog, uri: Uri, editorSource: Uri?): RegularCatalogCodec.Identity = io { check ->
-        val destination = uri.normalizeScheme()
-        require(destination.scheme == "content")
-        val protected = (catalog.dehydrate().sources.map { Uri.parse(it.uri).normalizeScheme() } +
-            listOfNotNull(editorSource?.normalizeScheme())).distinct()
-        val targetDocumentId = documentId(destination)
-        if (destination in protected || (targetDocumentId != null && protected.any { documentId(it) == targetDocumentId }))
-            throw UnsafeDestination()
-
         val stage = File.createTempFile("regular-catalog-backup-", ".gzrc", context.cacheDir)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -105,80 +90,16 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
                 }
             }
             val sha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-            val buffer = ByteArray(BUFFER_BYTES)
-            if (!stage.inputStream().use { RegularCatalogSourceBytes.matches(it, sha, identity.byteLength, buffer, check) })
-                throw IOException("The staged catalog backup could not be verified.")
-
-            check()
-            // Reject existing bytes and aliases before requesting any writable handle.
-            val prior = (resolver.openFileDescriptor(destination, "r") ?: throw UnsafeDestination()).use { readable ->
-                val stat = emptyFile(readable)
-                if (protected.any { source ->
-                        check()
-                        sourceStat(source)?.let { sameFile(stat, it) } == true
-                    }) throw UnsafeDestination()
-                stat
-            }
-            check()
-            val descriptor = resolver.openFileDescriptor(destination, "rw") ?: throw UnsafeDestination()
-            descriptor.use { target ->
-                // Verify the non-truncating writable handle is that same empty file.
-                if (!sameFile(prior, emptyFile(target))) throw UnsafeDestination()
-                val fd = target.fileDescriptor
-                try {
-                    ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(fd)).use { output ->
-                        stage.inputStream().use { input ->
-                            while (true) {
-                                check()
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                if (count == 0) throw IOException("The backup stage did not provide bytes.")
-                                output.write(buffer, 0, count)
-                            }
-                        }
-                        output.flush()
-                        fd.sync()
-                    }
-                } catch (problem: IOException) {
-                    throw UnverifiedDestination().apply { initCause(problem) }
-                }
-            }
-            check()
-            val readback = resolver.openInputStream(destination)?.use {
-                RegularCatalogSourceBytes.matches(it, sha, identity.byteLength, buffer, check)
-            }
-            if (readback != true) throw UnverifiedDestination()
+            RegularCatalogDocumentWriter(context).publish(catalog, uri, editorSource,
+                identity.byteLength, sha, { stage.inputStream() }, check)
             identity
         } finally {
             stage.delete()
         }
     }
 
-    private fun emptyFile(descriptor: ParcelFileDescriptor): StructStat {
-        val fd = descriptor.fileDescriptor
-        val stat = Os.fstat(fd)
-        if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != 0L ||
-            Os.lseek(fd, 0L, OsConstants.SEEK_SET) != 0L ||
-            Os.read(fd, ByteArray(1), 0, 1) != 0 || Os.fstat(fd).st_size != 0L) throw UnsafeDestination()
-        return stat
-    }
-
-    private fun sameFile(first: StructStat, second: StructStat): Boolean =
-        first.st_dev == second.st_dev && first.st_ino == second.st_ino
-
     private fun persistedReadBookmarks(): Set<Uri> =
         resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(HashSet()) { it.uri }
-
-    private fun documentId(uri: Uri): Pair<String, String>? =
-        if (DocumentsContract.isDocumentUri(context, uri)) {
-            uri.authority?.let { it to DocumentsContract.getDocumentId(uri) }
-        } else null
-
-    private fun sourceStat(uri: Uri): StructStat? = try {
-        resolver.openFileDescriptor(uri, "r")?.use { Os.fstat(it.fileDescriptor) }
-    } catch (_: IOException) { null }
-    catch (_: SecurityException) { null }
-    catch (_: ErrnoException) { null }
 
     private fun matches(
         source: RegularCatalog.SourceAsset, uri: Uri, buffer: ByteArray, checkActive: () -> Unit

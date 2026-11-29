@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalogBackup
 import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
+import com.greenezone.gzphotoeditor.editor.RegularCatalogDocumentWriter
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -89,9 +90,9 @@ internal fun RegularCatalogBackupDialog(
                         status = "Catalog backup verified."
                     }
                 } catch (canceled: CancellationException) { throw canceled }
-                catch (_: RegularCatalogBackupIo.UnsafeDestination) {
+                catch (_: RegularCatalogDocumentWriter.UnsafeDestination) {
                     status = "Choose a new, empty document for the backup."
-                } catch (_: RegularCatalogBackupIo.UnverifiedDestination) {
+                } catch (_: RegularCatalogDocumentWriter.UnverifiedDestination) {
                     status = "Backup output could not be verified. Choose a new file to retry."
                 } catch (_: Exception) {
                     status = "Could not complete the catalog backup. Choose a new file to retry."

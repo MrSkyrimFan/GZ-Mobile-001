@@ -67,7 +67,8 @@ internal data class RegularCatalogPanelActions(
     val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
     val onSyncAdjustments: ((RegularCatalogAdjustments.Anchor, List<RegularCatalogAdjustments.Anchor>,
         Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null,
-    val onBackup: (() -> Unit)? = null
+    val onBackup: (() -> Unit)? = null,
+    val onSidecar: ((RegularCatalogItemTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -93,6 +94,7 @@ internal object RegularCatalogPanelTags {
     const val EDIT_SMART = "regular-catalog-smart-edit"
     const val SYNC = "regular-catalog-sync"
     const val BACKUP = "regular-catalog-backup"
+    const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -392,6 +394,9 @@ private fun CatalogItem(
                 CatalogAction("Remove from collection", RegularCatalogPanelTags.REMOVE_MEMBERSHIP, !busy, {
                     actions.onRemoveFromCollection(target, RegularCatalogCollectionTarget(collection.id, collection.version))
                 })
+            }
+            actions.onSidecar?.let { sidecar ->
+                CatalogAction("XMP sidecar…", RegularCatalogPanelTags.XMP_SIDECAR, !busy, { sidecar(target) })
             }
             actions.onEditMetadata?.let { save ->
                 CatalogAction("Edit photo details", "regular-catalog-edit-details", !busy, {
