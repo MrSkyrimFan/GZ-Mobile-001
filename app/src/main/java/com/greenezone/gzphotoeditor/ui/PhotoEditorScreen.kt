@@ -3658,14 +3658,14 @@ fun PhotoEditorScreen(
                 val inputProfile = precisionSource?.inputWorkingProfile()
                 val selected = inputProfile?.let(document.precisionProfile::working)
                     ?.takeIf { !document.precisionProfile.isNeutral }
-                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
+                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace, sharpenOutput ->
                     if (tiffExportToken == token) {
                         tiffExportToken = null
                         val precision = precisionSource
                         if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
                             precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
                             photoExport.requestPrecision(sourceUri, precision.identity, document,
-                                photoOwnerId, precision.format, colorSpace)
+                                photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput)
                         }
                     }
                 })
