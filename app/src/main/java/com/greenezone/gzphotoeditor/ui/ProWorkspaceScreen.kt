@@ -2188,7 +2188,8 @@ internal fun ProWorkspaceScreenContent(
     fun publishMaskStroke(draft: ProMaskStrokeDraft) {
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
             maskTarget != ProEditableMaskTarget.MASK) return
-        val stroke = ProMaskStroke(draft.points, draft.brush.radius, draft.brush.coverage, draft.brush.hardness)
+        val brush = draft.brush
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent)
         val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
         layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
     }
