@@ -119,10 +119,30 @@ class AndroidGifLongSourceProfileTest {
             waitForStill(1)
             val stillAt = SystemClock.elapsedRealtime()
             val playedAt = SystemClock.elapsedRealtime()
-            rule.onNodeWithText("Play", substring = false).performClick()
-            rule.waitUntil(15_000) { nativeFrame() >= 5 }
+            rule.onNodeWithText("Play", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            var playbackRoute = ""
+            fun waitForPlaybackFrame(frame: Int) {
+                try {
+                    rule.waitUntil(15_000) {
+                        val playback = shownPlaybackFrame()
+                        if (playback.second >= frame) {
+                            playbackRoute = playback.first
+                            true
+                        } else false
+                    }
+                } catch (failure: Throwable) {
+                    Log.i("GzGifLongSource", "case=" + case + " waitingForFrame=" + frame +
+                        " visible=" + shownPlaybackFrame() + " events=" +
+                        GifPreviewDiagnostics.snapshot().takeLast(16).joinToString { event ->
+                            event.stage.name + "/" + event.kind.name + "/" + event.route + "/" + event.frameIndex
+                        })
+                    throw failure
+                }
+            }
+            waitForPlaybackFrame(5)
             val motionAt = SystemClock.elapsedRealtime()
-            rule.waitUntil(15_000) { nativeFrame() >= 30 }
+            waitForPlaybackFrame(30)
             val cadenceAt = SystemClock.elapsedRealtime()
             rule.onNodeWithText("Pause", substring = false).performClick()
             val last = GifVideoMath.frameCount(clip) - 1
@@ -149,7 +169,7 @@ class AndroidGifLongSourceProfileTest {
                 assetHash.joinToString("") { "%02x".format(it.toInt() and 255) } +
                 " pickerToDocumentMs=" + (publishedAt - pickedAt.get()) +
                 " pickerToFirstStillMs=" + (stillAt - pickedAt.get()) + " playToFrame5Ms=" + (motionAt - playedAt) +
-                " playToFrame30Ms=" + (cadenceAt - playedAt) + " lateScrubToStillMs=" + seekMs +
+                " playToFrame30Ms=" + (cadenceAt - playedAt) + " route=" + playbackRoute + " lateScrubToStillMs=" + seekMs +
                 " reverseEditToStillMs=" + editMs)
         } finally {
             val activity = rule.activity
@@ -165,11 +185,15 @@ class AndroidGifLongSourceProfileTest {
         }
     }
 
-    private fun nativeFrame(): Int {
-        val node = rule.onAllNodesWithTag("gif-native-video").fetchSemanticsNodes().singleOrNull() ?: return 0
-        return if (SemanticsProperties.ContentDescription in node.config)
-            node.config[SemanticsProperties.ContentDescription].singleOrNull()?.substringAfterLast(' ')?.toIntOrNull() ?: 0
-        else 0
+    private fun shownPlaybackFrame(): Pair<String, Int> {
+        for (tag in listOf("gif-native-video", "gif-frame")) {
+            val node = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull() ?: continue
+            val caption = if (SemanticsProperties.ContentDescription in node.config)
+                node.config[SemanticsProperties.ContentDescription].singleOrNull() else null
+            val index = caption?.substringAfterLast(' ')?.toIntOrNull() ?: continue
+            return tag to index
+        }
+        return "none" to 0
     }
 
     private fun hash(input: java.io.InputStream): ByteArray {
