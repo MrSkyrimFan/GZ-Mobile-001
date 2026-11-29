@@ -1,0 +1,57 @@
+name: Verify native GIF packages, linked editing and external process reopen
+on:
+  push:
+    branches: ["diag/p79-gif-embedded-originals-cold"]
+jobs:
+  owner-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 62
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Gradle 9.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run GIF package and process-reopen tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/p79-gif-embedded-originals-cold.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p79-gif-embedded-originals-cold-api-${{ matrix.api }}
+          path: p79-gif-embedded-originals-cold/
+          if-no-files-found: error
