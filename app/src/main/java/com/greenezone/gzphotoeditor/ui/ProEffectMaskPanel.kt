@@ -49,6 +49,10 @@ internal fun ProEffectMaskPanel(
             val conceal = ProEditableMaskBrushMode.CONCEAL
             DockChip("Reveal effect", brush.mode == reveal, enabled = enabled) { onBrush(brush.copy(mode = reveal)) }
             DockChip("Conceal effect", brush.mode == conceal, enabled = enabled) { onBrush(brush.copy(mode = conceal)) }
+            DockChip("Pen pressure", brush.penPressure, enabled = enabled,
+                modifier = Modifier.testTag("pro-effect-mask-pen-pressure")) {
+                onBrush(brush.copy(penPressure = !brush.penPressure))
+            }
         }
         FlowRow(Modifier.fillMaxWidth()) {
             for (item in ProEditableMaskView.entries) {

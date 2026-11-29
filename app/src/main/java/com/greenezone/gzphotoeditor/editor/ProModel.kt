@@ -341,9 +341,15 @@ object ProMath {
 
     internal fun pressureDabCount(document: ProDocument): Int {
         val photoDabs = document.layers.sumOf { layer ->
-            layer.paintedMask?.let { mask ->
+            val layerMask = layer.paintedMask?.let { mask ->
                 mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
             } ?: 0
+            val effectMasks = layer.effectStack?.effects.orEmpty().sumOf { effect ->
+                effect.paintedMask?.let { mask ->
+                    mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
+                } ?: 0
+            }
+            layerMask + effectMasks
         }
         val groupDabs = document.layerTree?.groupMasks.orEmpty().sumOf { mask ->
             mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.artboard) }

@@ -150,7 +150,8 @@ private data class ProEffectMaskRequest(val owner: ProLayerEditOwner, val effect
 
 private data class ProEffectMaskStroke(
     val editor: ProEffectMaskEditor, val owner: ProLayerEditOwner, val brush: ProEditableMaskBrush,
-    val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>
+    val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>,
+    val pressureSamples: List<Int>?
 )
 
 private class ProColorRangeFrame(
@@ -2911,7 +2912,9 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun beginEffectMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+    fun beginEffectMaskStroke(
+        layer: ProLayer?, point: BrushPoint, width: Int, height: Int, input: ProBrushInput
+    ): Boolean {
         val editor = effectMaskEditor ?: return false
         if (effectMaskStroke != null || layer == null || !layer.visible || layer.opacity <= 0f ||
             !ownsEffectMaskEditor(editor, layer)) return false
@@ -2925,11 +2928,13 @@ internal fun ProWorkspaceScreenContent(
         }
         val projection = ProRaster.maskPreviewProjection(layer, width, height)
         val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
-        effectMaskStroke = ProEffectMaskStroke(editor, owner, effectMaskBrush, projection, width, height, listOf(sample))
+        val pressure = input.maskPenPressure?.takeIf { effectMaskBrush.penPressure }?.let { listOf(it) }
+        effectMaskStroke = ProEffectMaskStroke(editor, owner, effectMaskBrush, projection, width, height,
+            listOf(sample), pressure)
         return true
     }
 
-    fun extendEffectMaskStroke(point: BrushPoint) {
+    fun extendEffectMaskStroke(point: BrushPoint, input: ProBrushInput) {
         val draft = effectMaskStroke ?: return
         val layer = draft.owner.layer
         if (!ownsLayerEdit(draft.owner) || !ownsEffectMaskEditor(draft.editor, layer)) {
@@ -2937,7 +2942,8 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val sample = draft.projection.pointAt(point.x * draft.width, point.y * draft.height) ?: return
-        if (sample == draft.points.last()) return
+        val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
+        if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
         val points = draft.points + sample
         val mask = selectedEffectOn(layer)?.paintedMask ?: return
         val used = mask.coverage.strokes.sumOf { it.points.size }
@@ -2947,7 +2953,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "The stroke exceeded this effect mask’s capacity. Try a shorter stroke."
             return
         }
-        effectMaskStroke = draft.copy(points = points)
+        val pressures = draft.pressureSamples?.let { it + requireNotNull(pressure) }
+        effectMaskStroke = draft.copy(points = points, pressureSamples = pressures)
     }
 
     fun finishEffectMaskStroke(cancel: Boolean) {
@@ -2958,7 +2965,17 @@ internal fun ProWorkspaceScreenContent(
         val effect = selectedEffectOn(layer) ?: return
         val mask = effect.paintedMask ?: return
         val brush = draft.brush
-        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness)
+        val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
+        if (pressure?.all { it == 0 } == true) return
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure)
+        if (pressure != null) {
+            val reserve = stroke.reservedPressureDabs(mask.source.size)
+            if (reserve > ProMaskPressureReplay.MAX_STROKE_DABS ||
+                ProMath.pressureDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                return
+            }
+        }
         val changed = mask.copy(coverage = ProMaskCoverage(mask.coverage.strokes + stroke))
         val stack = requireNotNull(layer.effectStack)
         val next = stack.replace(effect.copy(paintedMask = changed)) ?: return
@@ -6056,7 +6073,7 @@ internal fun ProWorkspaceScreenContent(
                         },
                         dragStart = start@{ point, input ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
-                                beginEffectMaskStroke(active, point, canvasW, canvasH)
+                                beginEffectMaskStroke(active, point, canvasW, canvasH, input)
                                 return@start
                             }
                             if (section == ProSection.RETOUCH && localTone.isOpen) {
@@ -6104,7 +6121,7 @@ internal fun ProWorkspaceScreenContent(
                         },
                         drag = drag@{ start, point, input ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
-                                extendEffectMaskStroke(point)
+                                extendEffectMaskStroke(point, input)
                                 return@drag
                             }
                             if (section == ProSection.RETOUCH && localTone.isOpen) {
@@ -6218,7 +6235,7 @@ internal fun ProWorkspaceScreenContent(
                                 }
                                 true
                             } else if (section == ProSection.PIXEL && effectMaskEditor != null) {
-                                if (beginEffectMaskStroke(active, point, canvasW, canvasH)) {
+                                if (beginEffectMaskStroke(active, point, canvasW, canvasH, input)) {
                                     finishEffectMaskStroke(cancel = false)
                                 }
                                 true
@@ -6281,6 +6298,7 @@ internal fun ProWorkspaceScreenContent(
                         selectionGestureOwner ?: visibleSubjectFrame,
                     cubicEditing = composedCubicEditing,
                     captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
+                    filterMaskPressure = section == ProSection.PIXEL && effectMaskEditor != null && effectMaskBrush.penPressure,
                     moveGuides = showMoveGuides,
                     rulerSize = nativeArtboardSize.takeIf {
                         chrome && artboardRulers && section == ProSection.MOVE && !showingFinishedOutput
