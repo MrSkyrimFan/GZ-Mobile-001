@@ -15,8 +15,8 @@ internal object DngLosslessJpeg {
     private const val MAX_HEADER_MARKERS = 64
     private const val MAX_SCAN_COMPONENTS = 4
     private const val SAMPLE_MASK = 0xffff
-    private const val MAX_REGISTERED_EDGE = 4096
-    private const val MAX_REGISTERED_SAMPLES = 3516 * 2328
+    private const val MAX_REGISTERED_EDGE = 4608
+    private const val MAX_REGISTERED_SAMPLES = 4312 * 2876
 
     data class ScanLayout(
         val width: Int, val height: Int, val components: Int, val precision: Int,
