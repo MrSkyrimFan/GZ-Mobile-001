@@ -1126,11 +1126,13 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-The staged integration preserves all 749 Android method identities from corrected PR #81 and adds 28, for 777 expected ordinary methods. Sorted identity SHA-256 is `ce3c91782fd59d998dca69f18a5bf01e5cd31a80a370c9097d4acf2563e2c231`. The qualified main remains PR #80. The corrected intermediate run and both earlier red archives remain in [Current 749-method integration](#current-749-method-integration).
+The frozen PR #81 candidate `719a1fff7aff95c0f6f487461228cfee74f88bf6` preserves all 749 inherited Android method identities and adds 28, for 777 expected ordinary methods. Sorted identity SHA-256 is `ce3c91782fd59d998dca69f18a5bf01e5cd31a80a370c9097d4acf2563e2c231`. [Exact full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46303770678) The qualified main remains PR #80. The corrected intermediate run and both earlier red archives remain in [Current 749-method integration](#current-749-method-integration).
 
 The targeted Collage process-stop proof and the bounded P10 ordered displacement workflow passed on both Android versions. PR #81 consolidates the verified development and the two corrected inherited fixtures for one full candidate qualification. The candidate is identified for internal test use as 0.12.17 Test / version 29. The complete candidate and exact merge must pass before any integrated package, and the existing professional, GIF and handset evidence requirements remain in force.
 
 The Batch A ledger below records the intake and original implementation, which already progressed through the previous integrated checkpoints.
+
+The separate staging continuation includes the passing P14 translucent-strand witness, Canon EOS 400D Develop, the 12 MP mixed-stack compositor witness and the GIF Remember display-geometry fix. An exact source comparison against the frozen candidate retains every existing Android method and adds four, for 781 expected ordinary identities. These scoped results are distinct from the complete qualification running on PR #81.
 
 ### Batch A — inline Pro tools and Layers
 
