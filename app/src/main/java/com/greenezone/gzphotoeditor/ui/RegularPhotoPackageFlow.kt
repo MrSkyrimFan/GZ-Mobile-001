@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import kotlinx.coroutines.CancellationException
@@ -148,4 +151,19 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
             if (!writing) TextButton(onClick = { if (isCurrent()) finish(null) }) { Text("Cancel") }
         })
     }
+}
+
+@Composable
+internal fun RegularPhotoPackageChoices(
+    canSave: Boolean, onOpen: () -> Unit, onSave: () -> Unit, onDismiss: () -> Unit
+) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Photo packages") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text("Open photo package…") }
+                TextButton(onClick = onSave, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
+                    Text("Save photo package with original…")
+                }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }

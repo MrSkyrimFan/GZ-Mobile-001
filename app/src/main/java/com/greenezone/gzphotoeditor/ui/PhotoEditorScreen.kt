@@ -505,6 +505,7 @@ fun PhotoEditorScreen(
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
     var photoPackageTransfer by remember { mutableStateOf<RegularPhotoPackageTransfer?>(null) }
+    var photoPackageChoice by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     DisposableEffect(context) {
         onDispose { pendingDeparture?.replacement?.packagedPhoto?.close() }
     }
@@ -1266,6 +1267,7 @@ fun PhotoEditorScreen(
     fun cancelDeparture() {
         pendingDeparture?.replacement?.packagedPhoto?.close()
         photoPackageTransfer = null
+        photoPackageChoice = null
         photoUiEpoch += 1
         photoRetryIntent = null
         pendingDeparture = null
@@ -2994,6 +2996,29 @@ fun PhotoEditorScreen(
         )
     }
 
+    photoPackageChoice?.takeIf {
+        it.ownerId == photoOwnerId && it.contentRevision == contentRevision &&
+            workspaceNavigation.current == WorkspaceMode.PHOTO
+    }?.let { target ->
+        fun ownsChoice() = photoPackageChoice == target && target.ownerId == photoOwnerId &&
+            target.contentRevision == contentRevision && workspaceNavigation.current == WorkspaceMode.PHOTO
+        RegularPhotoPackageChoices(
+            canSave = sourceUri != null && original != null,
+            onOpen = {
+                if (ownsChoice()) {
+                    photoPackageChoice = null
+                    startPhotoPackage(RegularPhotoPackageAction.Open)
+                }
+            },
+            onSave = {
+                if (ownsChoice()) {
+                    photoPackageChoice = null
+                    savePhotoPackage()
+                }
+            },
+            onDismiss = { if (photoPackageChoice == target) photoPackageChoice = null }
+        )
+    }
     LaunchedEffect(photoPackageTransfer, photoOwnerId, contentRevision, workspaceNavigation.current) {
         val active = photoPackageTransfer
         if (active != null && (active.token.ownerId != photoOwnerId ||
@@ -3540,9 +3565,6 @@ fun PhotoEditorScreen(
                     add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                         if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
                     if (!child && recoverStandaloneRegular) {
-                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_EMBEDDED_REGULAR, "Open photo package…") {
-                            startPhotoPackage(RegularPhotoPackageAction.Open)
-                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CATALOG, "Catalog…",
                             onInvoke = ::refreshRegularCatalog))
                     }
@@ -3566,11 +3588,6 @@ fun PhotoEditorScreen(
                     add(WorkspaceCommand(WorkspaceCommandId.SAVE_AS,
                         if (child) "Save photo project as…" else "Save project as…", hasPhoto,
                         if (hasPhoto) null else photoReason, onInvoke = { saveProject(true) }))
-                    if (!child && recoverStandaloneRegular) {
-                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_REGULAR,
-                            "Save photo package with original…", hasPhoto, if (hasPhoto) null else photoReason,
-                            onInvoke = ::savePhotoPackage))
-                    }
                     add(WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
                         hasPhoto && !child && !isHdrMerge, when {
                             child -> "Choose Done and export from the collage."
@@ -3595,6 +3612,14 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                             if (!busy && !exporting && !cancelDraft()) {
                                 tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    if (!child && recoverStandaloneRegular) {
+                        add(WorkspaceCommand(WorkspaceCommandId.REGULAR_PHOTO_PACKAGES, "Photo packages…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                photoPackageTransfer == null && !cancelDraft()) {
+                                photoPackageChoice = WorkspaceOperationToken(photoOwnerId, contentRevision)
                             }
                         })
                     }

@@ -401,9 +401,23 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }
 
-    fun openPhotoPackage(uri: Uri) = openInput("Open photo package…", uri, RegularFixtureInput.PHOTO_PACKAGE)
+    private fun packageChoices() {
+        compose.onNodeWithTag("workspace-options").assertIsDisplayed().performTouchInput { click(center) }
+        compose.onNodeWithText("Photo packages…", substring = false).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
 
-    fun requestPhotoPackage() = option("Save photo package with original…")
+    fun openPhotoPackage(uri: Uri) {
+        packageChoices()
+        tap("Open photo package…")
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.PHOTO_PACKAGE) }
+    }
+
+    fun requestPhotoPackage() {
+        packageChoices()
+        tap("Save photo package with original…")
+    }
 
     fun sendPhotoPackage(destination: Uri, retry: Boolean = false) {
         if (retry) tap("Choose another destination") else requestPhotoPackage()
