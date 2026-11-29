@@ -391,6 +391,7 @@ class AndroidRegularPrecisionRouteTest {
                     it.ownerId == savedState.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
                         it.precision == digest && it.document == recipe && it.clean == recipe
                 }
+                exposureValue("+0.00")
                 tap("Options")
                 tap("Open project…")
                 compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
@@ -399,6 +400,7 @@ class AndroidRegularPrecisionRouteTest {
                     it.ownerId != restored.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
                         it.precision == digest && it.document == recipe && it.clean == recipe
                 }
+                exposureValue("+0.00")
 
                 tap("Options")
                 tap("Export image…")
