@@ -1,0 +1,164 @@
+package com.greenezone.gzphotoeditor.editor
+
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+
+/** Brown–Conrady coefficients in the calibrated normalized camera coordinate system. */
+internal data class RegularLensCalibration(
+    val focalX: Double = .5,
+    val focalY: Double = .5,
+    val centerX: Double = .5,
+    val centerY: Double = .5,
+    val radial1: Double = 0.0,
+    val radial2: Double = 0.0,
+    val radial3: Double = 0.0,
+    val tangent1: Double = 0.0,
+    val tangent2: Double = 0.0,
+    val redRadial: Double = 0.0,
+    val blueRadial: Double = 0.0,
+    val shading1: Double = 0.0,
+    val shading2: Double = 0.0,
+    val shading3: Double = 0.0
+) {
+    init {
+        require(focalX in .25..4.0 && focalY in .25..4.0 && centerX in .2.. .8 && centerY in .2.. .8)
+        require(listOf(radial1, radial2, radial3, tangent1, tangent2, redRadial, blueRadial,
+            shading1, shading2, shading3).all { it.isFinite() && abs(it) <= 1.0 })
+        val x = max(centerX, 1.0 - centerX) / focalX
+        val y = max(centerY, 1.0 - centerY) / focalY
+        val r2 = x * x + y * y
+        val r4 = r2 * r2
+        val r6 = r4 * r2
+        // Conservative derivative bounds keep this inverse warp away from a fold over the artboard.
+        val derivative = 3 * r2 * (abs(radial1) + max(abs(redRadial), abs(blueRadial))) +
+            5 * r4 * abs(radial2) + 7 * r6 * abs(radial3) +
+            (6 * x + 6 * y) * (abs(tangent1) + abs(tangent2))
+        require(derivative <= .9) { "This calibration folds or strongly stretches the image." }
+        require(abs(shading1) * r2 + abs(shading2) * r4 + abs(shading3) * r6 <= .75) {
+            "This shading calibration exceeds the declared correction range."
+        }
+    }
+
+    internal val neutral: Boolean
+        get() = radial1 == 0.0 && radial2 == 0.0 && radial3 == 0.0 && tangent1 == 0.0 &&
+            tangent2 == 0.0 && redRadial == 0.0 && blueRadial == 0.0 &&
+            shading1 == 0.0 && shading2 == 0.0 && shading3 == 0.0
+}
+
+/**
+ * Pulls undistorted output pixels from the original linear RGB(A) grid. A short source-row cache
+ * belongs to one sequential render. A failed or canceled row never updates the destination.
+ */
+internal class RegularOptics(
+    private val width: Int,
+    private val height: Int,
+    private val hasAlpha: Boolean,
+    private val calibration: RegularLensCalibration,
+    private val readSourceRow: (Int, FloatArray) -> Unit
+) {
+    init {
+        require(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
+            width.toLong() * height <= MAX_PIXELS)
+    }
+
+    private val channels = if (hasAlpha) 4 else 3
+    private val rowSize = width * channels
+    private val output = FloatArray(rowSize)
+    private val sample = DoubleArray(2)
+    private val cache = Array(minOf(12, height)) { FloatArray(rowSize) }
+    private val rows = IntArray(cache.size) { -1 }
+    private val use = LongArray(cache.size)
+    private var generation = 0L
+
+    fun writeRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
+        require(y in 0 until height && destination.size >= rowSize)
+        checkActive()
+        if (calibration.neutral) {
+            sourceRow(y, checkActive).copyInto(output)
+        } else {
+            val lens = calibration
+            val ny = ((y + .5) / height - lens.centerY) / lens.focalY
+            for (x in 0 until width) {
+                if (x and 31 == 0) checkActive()
+                val nx = ((x + .5) / width - lens.centerX) / lens.focalX
+                val r2 = nx * nx + ny * ny
+                val r4 = r2 * r2
+                val r6 = r4 * r2
+                val common = 1.0 + lens.radial1 * r2 + lens.radial2 * r4 + lens.radial3 * r6
+                val tangentX = 2 * lens.tangent1 * nx * ny + lens.tangent2 * (r2 + 2 * nx * nx)
+                val tangentY = lens.tangent1 * (r2 + 2 * ny * ny) + 2 * lens.tangent2 * nx * ny
+                val greenX = (lens.centerX + lens.focalX * (nx * common + tangentX)) * width - .5
+                val greenY = (lens.centerY + lens.focalY * (ny * common + tangentY)) * height - .5
+                val dx = nx * r2 * lens.focalX * width
+                val dy = ny * r2 * lens.focalY * height
+                val shading = 1.0 + lens.shading1 * r2 + lens.shading2 * r4 + lens.shading3 * r6
+                val offset = x * channels
+                sampleChannel(greenX, greenY, 1, checkActive)
+                output[offset + 1] = (sample[0] / shading).toFloat()
+                if (hasAlpha) output[offset + 3] = sample[1].toFloat()
+                sampleChannel(greenX + dx * lens.redRadial, greenY + dy * lens.redRadial, 0, checkActive)
+                output[offset] = (sample[0] / shading).toFloat()
+                sampleChannel(greenX + dx * lens.blueRadial, greenY + dy * lens.blueRadial, 2, checkActive)
+                output[offset + 2] = (sample[0] / shading).toFloat()
+            }
+        }
+        require(output.all { it.isFinite() }) { "The correction produced a nonfinite sample." }
+        checkActive()
+        output.copyInto(destination)
+    }
+
+    private fun sampleChannel(x: Double, y: Double, channel: Int, checkActive: () -> Unit) {
+        val x0 = floor(x).toInt()
+        val y0 = floor(y).toInt()
+        val dx = x - x0
+        val dy = y - y0
+        var weighted = 0.0
+        var coverage = 0.0
+        for (row in 0..1) {
+            val sourceY = y0 + row
+            val vertical = if (row == 0) 1.0 - dy else dy
+            if (sourceY !in 0 until height || vertical == 0.0) continue
+            val samples = sourceRow(sourceY, checkActive)
+            for (column in 0..1) {
+                val sourceX = x0 + column
+                val horizontal = if (column == 0) 1.0 - dx else dx
+                if (sourceX !in 0 until width || horizontal == 0.0) continue
+                val offset = sourceX * channels
+                val contribution = vertical * horizontal * (if (hasAlpha) samples[offset + 3] else 1f)
+                coverage += contribution
+                weighted += samples[offset + channel] * contribution
+            }
+        }
+        // RGB input keeps the same non-alpha format, with black outside the calibrated frame.
+        // For RGBA, keep straight color and the green reference's coverage.
+        val color = if (!hasAlpha) weighted else if (coverage == 0.0) 0.0 else weighted / coverage
+        sample[0] = color
+        sample[1] = coverage.coerceIn(0.0, 1.0)
+    }
+
+    private fun sourceRow(y: Int, checkActive: () -> Unit): FloatArray {
+        val found = rows.indexOf(y)
+        if (found >= 0) {
+            use[found] = ++generation
+            return cache[found]
+        }
+        val slot = rows.indexOf(-1).takeIf { it >= 0 } ?: use.indices.minBy { use[it] }
+        rows[slot] = -1
+        val row = cache[slot]
+        row.fill(Float.NaN)
+        checkActive()
+        readSourceRow(y, row)
+        require(row.all { it.isFinite() }) { "Optical correction requires a complete finite source row." }
+        if (hasAlpha) require((3 until row.size step channels).all { row[it] in 0f..1f })
+        checkActive()
+        rows[slot] = y
+        use[slot] = ++generation
+        return row
+    }
+
+    companion object {
+        private const val MAX_EDGE = 5600
+        private const val MAX_PIXELS = 24_000_000L
+    }
+}

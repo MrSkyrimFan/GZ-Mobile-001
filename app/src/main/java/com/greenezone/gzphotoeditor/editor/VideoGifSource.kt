@@ -144,6 +144,15 @@ interface GifFrameReader : Closeable {
     fun frame(atMs: Long, edge: Int): Bitmap
 }
 
+internal const val MAX_STREAMING_GIF_PIXELS = 2_073_600L
+private val neutralGifEdits = EditDocument()
+
+internal fun supportsBorrowedGifArgb(doc: GifDocument): Boolean {
+    val clip = doc.video ?: return false
+    return !clip.isGif && !clip.reverse && clip.sourceTimesMs.isNotEmpty() &&
+        doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE && doc.edits == neutralGifEdits
+}
+
 object VideoGifSource {
     private fun isGif(context: Context, uri: Uri): Boolean =
         context.contentResolver.openInputStream(uri)?.buffered()?.use {
@@ -435,6 +444,14 @@ object VideoGifSource {
         cancel: (() -> Unit)? = null,
         onProgress: ((Int, Int) -> Unit)? = null
     ) {
+        writeWithArgbPreference(context, doc, out, preferBorrowedArgb = true, cancel = cancel, onProgress = onProgress)
+    }
+
+    /** Runs the actual Save writer with a matched bitmap control and reports consumed ARGB frames. */
+    internal fun writeWithArgbPreference(
+        context: Context, doc: GifDocument, out: OutputStream, preferBorrowedArgb: Boolean,
+        cancel: (() -> Unit)? = null, onProgress: ((Int, Int) -> Unit)? = null
+    ): Int {
         val clip = requireNotNull(doc.video)
         require(GifMath.valid(doc))
         if (clip.isGif && clip.startMs == 0L && clip.endMs == clip.durationMs &&
@@ -454,7 +471,7 @@ object VideoGifSource {
             out.flush()
             val count = GifVideoMath.frameCount(clip)
             onProgress?.invoke(count, count)
-            return
+            return 0
         }
         val (width, height) = GifMath.dimensions(doc)
         val sourceEdge = maxOf(clip.width, clip.height)
@@ -462,19 +479,23 @@ object VideoGifSource {
         val decodedPixels = (clip.width * decodedScale).roundToInt().coerceAtLeast(1).toLong() *
             (clip.height * decodedScale).roundToInt().coerceAtLeast(1)
         // Keep the codec's reverse window and working planes bounded even at Original size.
-        val canStream = !clip.isGif && clip.sourceTimesMs.isNotEmpty() && decodedPixels <= 2_073_600L
+        val canStream = !clip.isGif && clip.sourceTimesMs.isNotEmpty() && decodedPixels <= MAX_STREAMING_GIF_PIXELS
         Log.d("GzGifExportRoute", if (canStream) "route=streaming-codec" else "route=gif-or-retriever")
-        if (canStream) {
-            writeWithReader(doc, out, cancel, onProgress) {
-                openStreamingExport(context, clip, cancel)
-            }
+        return if (canStream) {
+            val useArgb = preferBorrowedArgb && supportsBorrowedGifArgb(doc)
+            writeWithReader(doc, out, cancel, onProgress) { openStreamingExport(context, clip, useArgb, cancel) }
         } else {
             writeVideoFrames(context, doc, out, allowScaledBatches = true, cancel = cancel, onProgress = onProgress)
+            0
         }
     }
 
-    private fun openStreamingExport(context: Context, clip: GifVideoClip,
-                                    cancel: (() -> Unit)?): GifFrameReader = object : GifFrameReader {
+    private interface ExportFrameReader : Closeable {
+        fun frame(atMs: Long, edge: Int): GifFramePixels
+    }
+
+    private fun openStreamingExport(context: Context, clip: GifVideoClip, preferArgb: Boolean,
+                                    cancel: (() -> Unit)?): ExportFrameReader = object : ExportFrameReader {
         private var codec = try {
             EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = clip.reverse,
                 filterDownscaling = true) { cancel?.invoke() }
@@ -486,24 +507,27 @@ object VideoGifSource {
         private var retriever: GifFrameReader? = null
         private val schedule = GifVideoMath.frameTimesMs(clip)
         private var nextIndex = 0
-        private var repeatedPicture: Bitmap? = null
+        private var repeatedPicture: GifFramePixels? = null
 
-        private fun readFallback(time: Long, edge: Int): Bitmap {
+        private fun readFallback(time: Long, edge: Int): GifFramePixels {
             val reader = retriever ?: open(context, clip, batchFrames = true, allowScaledBatches = true)
                 .also { retriever = it; Log.d("GzGifExportRoute", "route=streaming-fallback-retriever") }
-            return reader.frame(time, edge)
+            return GifFramePixels.OwnedBitmap(reader.frame(time, edge))
         }
 
-        override fun frame(atMs: Long, edge: Int): Bitmap {
+        override fun frame(atMs: Long, edge: Int): GifFramePixels {
             cancel?.invoke()
             val picture = repeatedPicture?.also { repeatedPicture = null } ?: readFrame(atMs, edge)
             val next = schedule.getOrNull(++nextIndex)
             if (next != null && sourceIndex(next) == sourceIndex(atMs)) {
-                // The encoder owns and recycles every delivered bitmap. Keep the original
-                // only across consecutive holds of this same physical video picture.
+                // Borrowed pixels survive consecutive holds because no physical decode runs
+                // until the hold ends. A delivered bitmap still belongs to the encoder.
                 repeatedPicture = picture
-                return picture.copy(Bitmap.Config.ARGB_8888, false)
-                    ?: throw IOException("Cannot copy the repeated video picture")
+                if (picture is GifFramePixels.OwnedBitmap) {
+                    val copy = picture.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                        ?: throw IOException("Cannot copy the repeated video picture")
+                    return GifFramePixels.OwnedBitmap(copy)
+                }
             }
             return picture
         }
@@ -513,10 +537,11 @@ object VideoGifSource {
             return if (found >= 0) found else (-found - 2).coerceAtLeast(0)
         }
 
-        private fun readFrame(atMs: Long, edge: Int): Bitmap {
+        private fun readFrame(atMs: Long, edge: Int): GifFramePixels {
             val streaming = codec ?: return readFallback(atMs, edge)
             return try {
-                streaming.frame(atMs, edge)
+                if (preferArgb) streaming.frameForExport(atMs, edge)
+                else GifFramePixels.OwnedBitmap(streaming.frame(atMs, edge))
             } catch (failed: Exception) {
                 if (failed is CancellationException) throw failed
                 cancel?.invoke()
@@ -533,7 +558,7 @@ object VideoGifSource {
         }
 
         override fun close() {
-            repeatedPicture?.recycle()
+            repeatedPicture?.release()
             repeatedPicture = null
             try { codec?.close() } finally { retriever?.close() }
         }
@@ -544,13 +569,17 @@ object VideoGifSource {
          onProgress: ((Int, Int) -> Unit)? = null) {
         val clip = requireNotNull(doc.video)
         writeWithReader(doc, out, cancel, onProgress) {
-            open(context, clip, batchFrames = true, allowScaledBatches = allowScaledBatches)
+            val reader = open(context, clip, batchFrames = true, allowScaledBatches = allowScaledBatches)
+            object : ExportFrameReader {
+                override fun frame(atMs: Long, edge: Int) = GifFramePixels.OwnedBitmap(reader.frame(atMs, edge))
+                override fun close() = reader.close()
+            }
         }
     }
 
     private fun writeWithReader(doc: GifDocument, out: OutputStream,
                                 cancel: (() -> Unit)?, onProgress: ((Int, Int) -> Unit)?,
-                                openReader: () -> GifFrameReader) {
+                                openReader: () -> ExportFrameReader): Int {
         val clip = requireNotNull(doc.video)
         val times = GifVideoMath.frameTimesMs(clip)
         val delays = GifVideoMath.frameDelaysMs(clip)
@@ -562,15 +591,15 @@ object VideoGifSource {
         val progressTiming = GifStageTiming()
         val closeTiming = GifStageTiming()
         var firstFrameNanos = 0L
-        totalTiming.measure {
+        val borrowedFrames = totalTiming.measure {
             val opened = openTiming.measure(openReader)
             // Keep use()'s close and suppressed-exception behavior, while measuring
             // release separately from frame retrieval and color/encoding work.
-            val measured = object : GifFrameReader by opened {
+            val measured = object : ExportFrameReader by opened {
                 override fun close() = closeTiming.measure { opened.close() }
             }
             measured.use { reader ->
-                GifEncoder.writeFrames(out, doc, times.size, delays.first(), cancel,
+                GifEncoder.writeSourceFrames(out, doc, times.size, delays.first(), cancel,
                     delayAt = { delays[it] }) { index ->
                     val frame = readTiming.measure { reader.frame(times[index], maxOf(w, h)) }
                     val readEnd = System.nanoTime()
@@ -579,7 +608,7 @@ object VideoGifSource {
                         progressTiming.measure { onProgress?.invoke(index + 1, times.size) }
                         frame
                     } catch (failed: Throwable) {
-                        frame.recycle()
+                        frame.release()
                         throw failed
                     }
                 }
@@ -590,6 +619,8 @@ object VideoGifSource {
                 "firstFrameMs=${firstFrameNanos / 1_000_000} totalMs=${totalTiming.wallMs} " +
                 "sourceReadCpuMs=${readTiming.cpuMs} openMs=${openTiming.wallMs} openCpuMs=${openTiming.cpuMs} " +
                 "progressMs=${progressTiming.wallMs} progressCpuMs=${progressTiming.cpuMs} " +
-                "closeMs=${closeTiming.wallMs} closeCpuMs=${closeTiming.cpuMs} totalCpuMs=${totalTiming.cpuMs}")
+                "closeMs=${closeTiming.wallMs} closeCpuMs=${closeTiming.cpuMs} totalCpuMs=${totalTiming.cpuMs} " +
+                "borrowedArgbFrames=$borrowedFrames")
+        return borrowedFrames
     }
 }

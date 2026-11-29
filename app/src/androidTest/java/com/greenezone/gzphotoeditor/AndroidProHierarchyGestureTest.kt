@@ -241,6 +241,222 @@ class AndroidProHierarchyGestureTest {
             assertAllPixels(Color.RED, exportPng(work, owned, chooseFormat = false))
         }
 
+    @Test fun groupMaskPaintsThroughTheCanvasAndPersistsIndependentExportPixels() = withWork { work, owned ->
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.size == 1 }
+        waitForEditableCanvas()
+        rule.openProTool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Add Photo", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+        waitForEditableCanvas()
+        tapTag("pro-group-select")
+        tapTag("pro-layer-1")
+        tapTag("pro-layer-0")
+        tapTag("pro-group-create")
+        waitForGroup(work) { it.name == "Group" }
+        val before = snapshot(work)
+
+        rule.openProTool("Mask")
+        tapTag("pro-group-mask-create")
+        waitForGroup(work) { it.mask != null }
+        val created = snapshot(work)
+        assertCheckpoint(before, created)
+        tapTag("pro-group-mask-paint")
+        rule.onNodeWithTag("pro-canvas").performTouchInput {
+            val distance = minOf(width, height) * .20f
+            swipe(center.copy(x = center.x - distance), center.copy(x = center.x + distance), 350)
+        }
+        waitForGroup(work) { it.mask?.coverage?.strokes?.size == 1 }
+        val painted = snapshot(work)
+        assertCheckpoint(created, painted)
+        assertEquals(created.document.layers, painted.document.layers)
+        assertEquals(created.group.mask?.id, painted.group.mask?.id)
+
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(0, Color.alpha(pixels[32 * 64 + 32]))
+        assertEquals(Color.RED, pixels[9 * 64 + 32])
+        assertArrayEquals(blueBytes, bytes(work.blue))
+        assertArrayEquals(redBytes, bytes(work.red))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        tapDialogSave()
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(painted.document, saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == painted.document }
+        waitForEditableCanvas()
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+    }
+
+    @Test fun subjectGuidesBecomeAnEditableMaskAndSurviveNativeSaveAndExport() =
+        withWork(splitPhoto = true) { work, owned ->
+            val sourceBytes = bytes(work.blue)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.size == 1 }
+            waitForEditableCanvas()
+            rule.openProTool("Subject")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-subject-keep") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            tapTag("pro-subject-keep")
+            fun guide(fraction: Float) {
+                rule.onNodeWithTag("pro-canvas").performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    click(center.copy(x = center.x + edge * fraction))
+                }
+            }
+            guide(-.25f)
+            tapTag("pro-subject-remove")
+            guide(.25f)
+            tapTag("pro-subject-run")
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(hasTestTag("pro-subject-apply") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val before = snapshot(work)
+            assertNull(before.document.layers.single().paintedMask)
+            tapTag("pro-subject-apply")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.singleOrNull()?.paintedMask?.subject != null
+            }
+            val applied = snapshot(work)
+            val appliedMask = requireNotNull(applied.document.layers.single().paintedMask)
+            val matte = requireNotNull(appliedMask.subject)
+            assertEquals(2, matte.guidance.hints.size)
+            assertTrue(appliedMask.coverage.strokes.isEmpty())
+            assertEquals(before.document.layers.single().layerId, appliedMask.layerId)
+            assertCheckpoint(before, applied)
+            assertArrayEquals(sourceBytes, bytes(work.blue))
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.BLUE, pixels[32 * 64 + 16])
+            assertEquals(0, Color.alpha(pixels[32 * 64 + 48]))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            tapDialogSave()
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(applied.document, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+            waitForEditableCanvas()
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        }
+
+    @Test fun orderedEffectsChangeActualExportPixelsAndRetainStableInstances() =
+        withWork(bluePixel = Color.rgb(140, 140, 140)) { work, owned ->
+            val original = bytes(work.blue)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.size == 1 }
+            waitForEditableCanvas()
+            rule.openProTool("Effects")
+            tapTag("pro-ordered-effects-open")
+            tapTag("pro-effects-add")
+            tapTag("pro-effects-add-invert")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.size == 1 }
+            val first = snapshot(work).document.layers.single().effectStack!!.effects.single()
+            tapTag("pro-effects-add")
+            tapTag("pro-effects-add-threshold")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.size == 2 }
+            val beforeAmount = snapshot(work)
+            val second = beforeAmount.document.layers.single().effectStack!!.effects.last()
+            assertEquals(first.id, beforeAmount.document.layers.single().effectStack!!.effects.first().id)
+            rule.onNodeWithTag("pro-effects-amount").performScrollTo().assertIsEnabled().performTouchInput {
+                click(center.copy(x = width * .75f))
+            }
+            rule.waitUntil(15_000) {
+                val stack = work.document.value.layers.single().effectStack
+                val value = stack?.effects?.lastOrNull()?.amount
+                value != null && value in .65f.. .85f
+            }
+            val amount = snapshot(work)
+            assertCheckpoint(beforeAmount, amount)
+            assertAllPixels(Color.BLACK, exportPng(work, owned, chooseFormat = true))
+
+            tapTag("pro-effects-move-up")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.map { it.id } == listOf(second.id, first.id)
+            }
+            val moved = snapshot(work)
+            assertCheckpoint(amount, moved)
+            assertAllPixels(Color.WHITE, exportPng(work, owned, chooseFormat = false))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            tapDialogSave()
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(moved.document, saved.content.document)
+            assertArrayEquals(original, bytes(work.blue))
+        }
+
+    @Test fun explicitCanvasSavesReopensAndExportsBeforeAddingAnyLayer() = withWork { work, owned ->
+        val source = bytes(work.blue)
+        option("New Canvas")
+        rule.waitUntil(15_000) { work.document.value.canvasSize != null }
+        assertTrue(snapshot(work).document.layers.isEmpty())
+        rule.openProTool("Canvas")
+        tapTag("pro-blank-canvas-size")
+        rule.onNodeWithTag("pro-canvas-width").performTextReplacement("80")
+        rule.onNodeWithTag("pro-canvas-height").performTextReplacement("40")
+        tapText("Apply canvas size")
+        rule.waitUntil(15_000) {
+            work.document.value.canvasSize == com.greenezone.gzphotoeditor.editor.ProPixelSize(80, 40)
+        }
+        tapText("Transparent", scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value.background == com.greenezone.gzphotoeditor.editor.ProBackground.TRANSPARENT
+        }
+        val document = snapshot(work).document
+        assertTrue(document.layers.isEmpty())
+        val v16 = org.json.JSONObject(ProStore.encode(document))
+        assertEquals(16, v16.getInt("version"))
+        assertEquals(document, ProStore.decode(v16.toString()))
+        val bad = org.json.JSONObject(v16.toString())
+        bad.getJSONObject("canvasSize").put("width", 0)
+        assertNull(ProStore.decode(bad.toString()))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        tapDialogSave()
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(document, saved.content.document)
+        val pixels = exportPng(work, owned, chooseFormat = true, expectedWidth = 80, expectedHeight = 40)
+        assertArrayEquals(IntArray(80 * 40), pixels)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == document }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedWidth = 80, expectedHeight = 40))
+        assertArrayEquals(source, bytes(work.blue))
+    }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
@@ -290,7 +506,9 @@ class AndroidProHierarchyGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPng(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, expectedWidth: Int = 64, expectedHeight: Int = 64
+    ): IntArray {
         val uri = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
         rule.runOnIdle { work.output = uri }
         option("Export image…")
@@ -304,11 +522,11 @@ class AndroidProHierarchyGestureTest {
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported $expectedWidth × $expectedHeight.", substring = true)
         val image = requireNotNull(resolver.openInputStream(uri)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(64, image.width)
-            assertEquals(64, image.height)
+            assertEquals(expectedWidth, image.width)
+            assertEquals(expectedHeight, image.height)
             return IntArray(image.width * image.height).also {
                 image.getPixels(it, 0, image.width, 0, 0, image.width, image.height)
             }
@@ -321,7 +539,9 @@ class AndroidProHierarchyGestureTest {
         assertArrayEquals(IntArray(64 * 64) { expected }, actual)
     }
 
-    private fun withWork(bluePixel: Int = Color.BLUE, test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(
+        bluePixel: Int = Color.BLUE, splitPhoto: Boolean = false, test: (Work, MutableList<Uri>) -> Unit
+    ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-group-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -332,7 +552,7 @@ class AndroidProHierarchyGestureTest {
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
         try {
-            val blue = photo("blue", bluePixel).also { owned += it }
+            val blue = photo("blue", bluePixel, if (splitPhoto) Color.RED else null).also { owned += it }
             val red = photo("red", Color.RED).also { owned += it }
             val current = Work(context, blue, red, "Groups " + System.nanoTime().toString().takeLast(12))
             val picker = picker(current)
@@ -362,10 +582,14 @@ class AndroidProHierarchyGestureTest {
         }
     }
 
-    private fun photo(role: String, pixel: Int): Uri = media(role) { out ->
+    private fun photo(role: String, pixel: Int, secondPixel: Int? = null): Uri = media(role) { out ->
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(pixel)
+            if (secondPixel != null) {
+                val paint = android.graphics.Paint().apply { color = secondPixel }
+                android.graphics.Canvas(bitmap).drawRect(32f, 0f, 64f, 64f, paint)
+            }
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
         } finally {
             bitmap.recycle()

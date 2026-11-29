@@ -12,6 +12,7 @@ import java.util.UUID
 /** Private on-device custody. Saves references and editing parameters, not full photo bytes. */
 object CollageStore {
     private const val VERSION = 1
+    private const val VERIFIED_SOURCE_VERSION = 2
     private const val MAX_SAVED = 12
     private const val MAX_BYTES = 3_000_000
     private const val DIR = "gz_collages"
@@ -20,7 +21,7 @@ object CollageStore {
         require(CollageMath.validCount(document.photos.size))
         val layout = document.layout
         val obj = JSONObject().apply {
-            put("version", VERSION)
+            put("version", if (document.photos.any { it.sourceIdentity != null }) VERIFIED_SOURCE_VERSION else VERSION)
             put("template", layout.template.name)
             put("aspect", layout.aspect.name)
             put("creationTemplate", document.creationTemplate.name)
@@ -43,6 +44,13 @@ object CollageStore {
                 put("uri", photo.uri)
                 put("id", photo.id)
                 put("edits", edits)
+                photo.sourceIdentity?.let { identity ->
+                    put("sourceIdentity", JSONObject()
+                        .put("sha256", identity.sha256)
+                        .put("bytes", identity.bytes)
+                        .put("width", identity.size.width)
+                        .put("height", identity.size.height))
+                }
             })
         }
         obj.put("photos", photos)
@@ -58,7 +66,8 @@ object CollageStore {
         if (data.length > MAX_BYTES) return null
         return try {
             val obj = JSONObject(data)
-            if (obj.optInt("version", -1) != VERSION) return null
+            val version = obj.optInt("version", -1)
+            if (version !in VERSION..VERIFIED_SOURCE_VERSION) return null
             val images = obj.optJSONArray("photos") ?: return null
             if (!CollageMath.validCount(images.length())) return null
             val tileIds = mutableSetOf<String>()
@@ -69,9 +78,23 @@ object CollageStore {
                 val edits = EditDocumentCodec.decode(image.optString("edits", ""))
                     ?: return null
                 val savedId = image.optString("id", "")
-                val id = if (savedId.length in 1..64 && tileIds.add(savedId)) savedId
-                    else UUID.randomUUID().toString().also { tileIds.add(it) }
-                CollagePhoto(uri, edits, id)
+                val id = if (savedId.length in 1..64 && tileIds.add(savedId)) savedId else {
+                    if (version == VERIFIED_SOURCE_VERSION) return null
+                    UUID.randomUUID().toString().also { tileIds.add(it) }
+                }
+                val identity = if (image.has("sourceIdentity")) {
+                    require(version == VERIFIED_SOURCE_VERSION)
+                    val item = image.getJSONObject("sourceIdentity")
+                    require(item.length() == 4)
+                    val bytes = when (val count = item.get("bytes")) {
+                        is Int -> count.toLong()
+                        is Long -> count
+                        else -> return null
+                    }
+                    ProMaskSourceRef(item.get("sha256") as String, bytes,
+                        ProPixelSize(item.get("width") as Int, item.get("height") as Int))
+                } else null
+                CollagePhoto(uri, edits, id, identity)
             }
             fun number(name: String, fallback: Float, low: Float, high: Float): Float {
                 val n = obj.optDouble(name, fallback.toDouble()).toFloat()
@@ -88,11 +111,13 @@ object CollageStore {
                 cellMode = enumValue(obj.optString("mode"), CollageCellMode.FILL),
                 quality = enumValue(obj.optString("quality"), CollageQuality.HIGH)
             )
-            CollageDocument(
+            val document = CollageDocument(
                 photos, layout,
                 creationTemplate = enumValue(obj.optString("creationTemplate"), layout.template),
                 creationAspect = enumValue(obj.optString("creationAspect"), layout.aspect)
             )
+            if (version == VERIFIED_SOURCE_VERSION && encode(document) != data) return null
+            document
         } catch (_: Exception) {
             null
         }

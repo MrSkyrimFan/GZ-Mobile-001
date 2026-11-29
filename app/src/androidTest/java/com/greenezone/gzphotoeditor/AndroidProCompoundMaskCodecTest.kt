@@ -14,6 +14,15 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionPoint
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProSelectionTile
 import com.greenezone.gzphotoeditor.editor.ProSourcePlacement
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
+import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProSavedSelectionChannel
+import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import com.greenezone.gzphotoeditor.editor.ProStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -197,6 +206,37 @@ class AndroidProCompoundMaskCodecTest {
         ProSelectionOperation(ProSelectionCombine.INTERSECT,
             ProSelectionShape.Rectangle(0.0, 0.0, 1.0, 1.0))
     )), photo, 320, 160))
+
+    @Test fun nativeRefinementKeepsOneAuthoredGridAcrossLayerGroupAndSavedChannel() {
+        val old = imageMask()
+        val size = ProPixelSize(320, 160)
+        val spec = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 7)
+        val refined = ProCompoundSelection(old.selection.operations, spec)
+        val layer = photo.copy(compoundMask = old.copy(selection = refined))
+        val groupId = "20000000-0000-0000-0000-000000000001"
+        val maskId = "20000000-0000-0000-0000-000000000002"
+        val channelId = "20000000-0000-0000-0000-000000000003"
+        val group = ProLayerNode.Group(groupId, "Refined group", listOf(ProLayerNode.Layer(IMAGE_ID)),
+            mask = ProGroupMask(maskId, groupId, size, selection = refined))
+        val document = ProDocument(layers = listOf(layer), layerTree = ProLayerTree(listOf(group)),
+            savedSelections = ProSavedSelections(listOf(ProSavedSelectionChannel(channelId, "Soft edge", refined))))
+        val wire = ProStore.encode(document)
+        val json = JSONObject(wire)
+        assertEquals(17, json.getInt("version"))
+        assertEquals(2, json.getJSONObject("savedSelections").getInt("version"))
+        assertEquals(2, json.getJSONArray("layerTree").getJSONObject(0).getJSONObject("mask").getInt("version"))
+        val reopened = requireNotNull(ProStore.decode(wire))
+        assertEquals(document, reopened)
+        assertEquals(wire, ProStore.encode(reopened))
+        assertEquals(spec, reopened.savedSelections.recall(channelId)?.refinement)
+
+        val downgraded = JSONObject(wire).put("version", 15)
+        assertNull(ProStore.decode(downgraded.toString()))
+        val malformed = JSONObject(wire)
+        malformed.getJSONArray("layers").getJSONObject(0).getJSONObject("compoundMask")
+            .getJSONObject("refinement").put("radius", 17)
+        assertNull(ProStore.decode(malformed.toString()))
+    }
 
     private fun rejects(label: String, corrupt: (JSONObject) -> Unit) {
         val json = ProCompoundMaskCodec.encode(imageMask())

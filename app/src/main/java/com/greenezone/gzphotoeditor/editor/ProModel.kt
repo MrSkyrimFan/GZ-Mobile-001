@@ -47,8 +47,15 @@ data class ProPaintedMask(
     val placementId: String,
     val source: ProMaskSourceRef,
     val coverage: ProMaskCoverage = ProMaskCoverage(),
-    val enabled: Boolean = true
-)
+    val enabled: Boolean = true,
+    val subject: ProSubjectMatte? = null
+) {
+    init {
+        require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
+    }
+
+    internal val hasRasterCoverage: Boolean get() = subject != null || coverage.strokes.isNotEmpty()
+}
 
 data class ProLayer(
     val uri: String,
@@ -71,7 +78,8 @@ data class ProLayer(
     val sourcePlacement: ProSourcePlacement? = null,
     val layerId: String? = null,
     val paintedMask: ProPaintedMask? = null,
-    val compoundMask: ProCompoundMask? = null
+    val compoundMask: ProCompoundMask? = null,
+    val effectStack: ProEffectStack? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -84,7 +92,8 @@ data class ProDocument(
     val canvasSize: ProPixelSize? = null,
     val sourceCanvasSetup: ProCanvasSetup? = null,
     val linkedFinishes: List<ProLinkedFinishRef> = emptyList(),
-    val layerTree: ProLayerTree? = null
+    val layerTree: ProLayerTree? = null,
+    val savedSelections: ProSavedSelections = ProSavedSelections()
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
 }
@@ -96,8 +105,28 @@ internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
     return copy(layers = tree.paintOrder.map(byId::getValue), layerTree = tree)
 }
 
-internal fun ProLayer.withNewLayerId(): ProLayer =
-    copy(layerId = UUID.randomUUID().toString())
+internal fun ProLayer.effectOwner(): ProEffectOwner? {
+    val id = layerId ?: return null
+    val scope = kind.effectScope() ?: return null
+    return ProEffectOwner(scope, id)
+}
+
+internal fun ProLayerKind.effectScope(): ProEffectScope? = when (this) {
+    ProLayerKind.IMAGE -> ProEffectScope.LAYER_CONTENT
+    ProLayerKind.ADJUSTMENT -> ProEffectScope.ADJUSTMENT_LAYER
+    else -> null
+}
+
+internal fun ProLayer.withNewLayerId(): ProLayer {
+    val identified = copy(layerId = UUID.randomUUID().toString(), effectStack = null)
+    val stack = effectStack ?: return identified
+    val owner = requireNotNull(identified.effectOwner())
+    val copied = stack.effects.map { effect ->
+        require(effect.maskId == null)
+        effect.copy(id = UUID.randomUUID().toString())
+    }
+    return identified.copy(effectStack = ProEffectStack(owner, copied))
+}
 
 internal fun ProDocument.indexOfLayerId(id: String): Int =
     layers.withIndex().singleOrNull { it.value.layerId == id }?.index ?: -1
@@ -216,6 +245,8 @@ data class ProRect(val left: Float, val top: Float, val right: Float, val bottom
 object ProMath {
     const val MAX_LAYERS = 12
     internal const val MAX_PAINTED_POINTS = 8_192
+    internal const val MAX_SUBJECT_SAMPLES = 1_048_576L
+    internal const val MAX_EFFECT_INSTANCES = 64
     internal const val MAX_COMPOUND_OPERATIONS = 96
     internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
@@ -243,6 +274,45 @@ object ProMath {
         return valid(tree.roots)
     }
 
+    internal fun paintedPointCount(document: ProDocument): Int {
+        val layerMasks = document.layers.mapNotNull { it.paintedMask?.coverage }
+        val groupMasks = document.layerTree?.groupMasks.orEmpty().map { it.coverage }
+        return (layerMasks + groupMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
+    }
+
+    private fun validMaskBudgets(document: ProDocument): Boolean {
+        val groups = document.layerTree?.groupMasks.orEmpty()
+        val ids = document.layers.mapNotNull { it.paintedMask?.id } + groups.map { it.id }
+        if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
+            return false
+        }
+        val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
+        if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
+        val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
+        val recipes = layerRecipes + groups.mapNotNull { it.selection }
+        return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
+            recipes.sumOf { recipe ->
+                recipe.operations.sumOf { (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0 }
+            } <= MAX_COMPOUND_POINTS
+    }
+
+    private fun validEffectStacks(document: ProDocument): Boolean {
+        val ids = mutableSetOf<String>()
+        for (layer in document.layers) {
+            val stack = layer.effectStack ?: continue
+            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            for (effect in stack.effects) {
+                if (effect.maskId != null || !ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+            }
+        }
+        return true
+    }
+
+    internal fun sizedBlankCanvas(document: ProDocument): Boolean =
+        document.layers.isEmpty() && document.canvasSize?.edge?.let { it <= MAX_EXPORT_EDGE } == true &&
+            document.layerTree == null && document.linkedFinishes.isEmpty() &&
+            document.savedSelections.channels.isEmpty()
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -250,24 +320,14 @@ object ProMath {
             (document.sourceCanvasSetup?.sourceAspectRatio?.let(::validSourceAspect) != false) &&
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
-            document.layers.size in 1..MAX_LAYERS &&
+            (document.layers.size in 1..MAX_LAYERS || sizedBlankCanvas(document)) &&
             validHierarchy(document) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
                 ids.size == ids.toSet().size && ids.all(::validId)
             } &&
-            document.layers.mapNotNull { it.paintedMask?.id }.let { ids ->
-                ids.size == ids.toSet().size && ids.all(::validId)
-            } &&
-            document.layers.sumOf { layer ->
-                layer.paintedMask?.coverage?.strokes?.sumOf { it.points.size } ?: 0
-            } <= MAX_PAINTED_POINTS &&
-            document.layers.sumOf { it.compoundMask?.selection?.operations?.size ?: 0 } <= MAX_COMPOUND_OPERATIONS &&
-            document.layers.sumOf { layer ->
-                layer.compoundMask?.selection?.operations?.sumOf {
-                    (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0
-                } ?: 0
-            } <= MAX_COMPOUND_POINTS &&
+            validMaskBudgets(document) &&
+            validEffectStacks(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

@@ -57,7 +57,9 @@ internal object PrecisionTiff16 {
         require(iccProfile.size in 132..MAX_PROFILE_BYTES) { "ICC profile size exceeds the supported range." }
         cancelCheck()
         val profile = iccProfile.copyOf()
-        verifyProfile(profile, colorSpace)
+        require(workingProfileColorSpace(profile) == colorSpace) {
+            "ICC colorants do not match the declared working color space."
+        }
         val channels = if (hasAlpha) 4 else 3
         val rowBytes = Math.multiplyExact(width, channels * 2)
         val rowsPerStrip = minOf(height, TARGET_STRIP_BYTES / rowBytes).coerceAtLeast(1)
@@ -186,7 +188,9 @@ internal object PrecisionTiff16 {
     )
     private val srgbCurve = doubleArrayOf(2.4, 1.0 / 1.055, .055 / 1.055, 1.0 / 12.92, .04045)
 
-    private fun verifyProfile(profile: ByteArray, colorSpace: ColorSpace) {
+    /** Validates and identifies the supported working profile used by TIFF import and export. */
+    internal fun workingProfileColorSpace(profile: ByteArray): ColorSpace {
+        require(profile.size in 132..MAX_PROFILE_BYTES) { "ICC profile size exceeds the supported range." }
         // ICC data is big endian even when embedded in a little-endian TIFF.
         val data = ByteBuffer.wrap(profile).order(ByteOrder.BIG_ENDIAN)
         val version = data.getInt(8)
@@ -237,10 +241,15 @@ internal object PrecisionTiff16 {
         }
         require((end + 3) / 4 * 4 == profile.size) { "ICC profile contains undeclared trailing data." }
 
-        val colorants = if (colorSpace == ColorSpace.SRGB) srgbColorants else displayP3Colorants
-        for ((index, name) in colorantTags.withIndex()) data.requireXyz(tags.getValue(name), colorants[index], .001)
+        fun matchesColorants(colorants: List<DoubleArray>): Boolean =
+            colorantTags.indices.all { i -> data.matchesXyz(tags.getValue(colorantTags[i]), colorants[i], .001) }
+        val colorSpace = when {
+            matchesColorants(srgbColorants) -> ColorSpace.SRGB
+            matchesColorants(displayP3Colorants) -> ColorSpace.DISPLAY_P3
+            else -> throw IllegalArgumentException("ICC colorants do not match a supported working color space.")
+        }
         for (name in curveTags) data.requireSrgbCurve(tags.getValue(name))
-        data.requireXyz(tags.getValue("wtpt"), d50, .00005)
+        require(data.matchesXyz(tags.getValue("wtpt"), d50, .00005)) { "The ICC media white point must be D50." }
         val adaptation = tags.getValue("chad")
         require(adaptation.size == 44 && data.signature(adaptation.offset) == "sf32" &&
             data.closeTo(adaptation.offset + 8, chromaticAdaptation, .001)) {
@@ -248,6 +257,7 @@ internal object PrecisionTiff16 {
         }
         data.requireLocalizedText(tags.getValue("desc"))
         data.requireLocalizedText(tags.getValue("cprt"))
+        return colorSpace
     }
 
     private fun verifyProfileId(profile: ByteArray) {
@@ -261,11 +271,8 @@ internal object PrecisionTiff16 {
         require(MessageDigest.getInstance("MD5").digest(canonical).contentEquals(id)) { "ICC profile ID does not match." }
     }
 
-    private fun ByteBuffer.requireXyz(tag: Tag, expected: DoubleArray, tolerance: Double) {
-        require(tag.size == 20 && signature(tag.offset) == "XYZ " && closeTo(tag.offset + 8, expected, tolerance)) {
-            "ICC colorants or white point do not match the declared working color space."
-        }
-    }
+    private fun ByteBuffer.matchesXyz(tag: Tag, expected: DoubleArray, tolerance: Double): Boolean =
+        tag.size == 20 && signature(tag.offset) == "XYZ " && closeTo(tag.offset + 8, expected, tolerance)
 
     private fun ByteBuffer.requireSrgbCurve(tag: Tag) {
         require((tag.size == 32 || tag.size == 40) && signature(tag.offset) == "para") {

@@ -192,6 +192,76 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
+    @Test fun opticalCorrectionSurvivesNativeUndoNamedReopenAndSixteenBitExport() {
+        WorkspaceFixture(target).use { fixture ->
+            val original = sourcePng(16)
+            val ordinary = fixture.createMedia("ordinary", sourcePng(8))
+            val source = fixture.createMedia("lens-source", original)
+            val destination = fixture.createMedia("lens-output", SENTINEL)
+            val pickers = EditorPickers()
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        CompositionLocalProvider(
+                            LocalContext provides fixture.contextFor(activity),
+                            LocalActivityResultRegistryOwner provides pickers
+                        ) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                PhotoEditorScreen(recoverStandaloneRegular = true)
+                            }
+                        }
+                    }
+                }
+
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                exposureValue("+0.00")
+                compose.onNodeWithText("Vignette", substring = false).performScrollTo().performClick()
+                compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+                val corrected = awaitRegular(fixture.store) { it.document.precisionLens.edgeLight == 1f }
+                assertEquals(0f, corrected.document.grade.exposure, 0f)
+                assertEquals(listOf(EditDocument()), corrected.history.undo)
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.document.precisionLens.isNeutral && it.history.redo.isNotEmpty() }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.document == corrected.document }
+
+                val project = "Lens correction fixture"
+                tap("Options")
+                tap("Save project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(project)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(corrected.document, saved.content.document)
+                openPhoto("New Photo", pickers, ordinary)
+                awaitRegular(fixture.store) { it.uri == ordinary }
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(project, substring = false).performScrollTo().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture.store) { it.savedRef == saved.project && it.uri == source }
+                assertEquals(corrected.precision, reopened.precision)
+                assertEquals(corrected.document, reopened.document)
+                assertNotEquals(corrected.ownerId, reopened.ownerId)
+
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                assertArrayEquals(SENTINEL, fixture.read(destination))
+                compose.runOnIdle { pickers.deliverDestination(destination) }
+                waitText("Saved 3 × 1 · 16-bit PNG", substring = true)
+                // The green reference is unchanged at the centre. The final pixel's
+                // linear light is divided by 1 + .25 × (2 / 3)², then encoded as sRGB16.
+                assertPrecisionOutput(fixture.read(destination), intArrayOf(
+                    0, 0, 0, 0, 32_769, 1, 2_047, 32_769, 31_208, 1_843, 62_565, 65_535
+                ), intent = 0)
+                assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
     private data class PrecisionCheckpoint(val catalog: NativeWorkCatalog, val work: NativeWorkLoaded) {
         val regular: NativeRegularState get() = requireNotNull(work.state.regular)
     }
@@ -620,7 +690,13 @@ class AndroidRegularPrecisionRouteTest {
         writer.writeInt(CRC32().apply { update(type); update(body) }.value.toInt())
     }
 
-    private fun assertPrecisionOutput(bytes: ByteArray) {
+    private fun assertPrecisionOutput(
+        bytes: ByteArray,
+        expected: IntArray = intArrayOf(
+            44_947, 0, 65_535, 0, 44_948, 2, 3_893, 32_769, 44_950, 3_894, 65_535, 65_535
+        ),
+        intent: Byte = 2
+    ) {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { reader ->
@@ -639,7 +715,7 @@ class AndroidRegularPrecisionRouteTest {
                         assertEquals(1, it.readInt())
                         assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), ByteArray(5).also { b -> it.readFully(b) })
                     }
-                    "sRGB" -> assertArrayEquals(byteArrayOf(2), data)
+                    "sRGB" -> assertArrayEquals(byteArrayOf(intent), data)
                     "gAMA" -> DataInputStream(data.inputStream()).use { assertEquals(45_455, it.readInt()) }
                     "IDAT" -> compressed.write(data)
                     "IEND" -> {
@@ -654,11 +730,6 @@ class AndroidRegularPrecisionRouteTest {
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { pixels ->
             assertEquals(0, pixels.readUnsignedByte())
-            val expected = intArrayOf(
-                44_947, 0, 65_535, 0,
-                44_948, 2, 3_893, 32_769,
-                44_950, 3_894, 65_535, 65_535
-            )
             assertArrayEquals(expected, IntArray(expected.size) { pixels.readUnsignedShort() })
             assertEquals(-1, pixels.read())
         }

@@ -24,6 +24,7 @@ internal class NativeWorkCodec(
             null -> VERSION
             RegularPrecisionFormat.PNG16 -> PNG_PRECISION_VERSION
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
+            RegularPrecisionFormat.TIFF16 -> TIFF_PRECISION_VERSION
         }
         if (version != VERSION) {
             require(state.link == null)
@@ -63,6 +64,8 @@ internal class NativeWorkCodec(
                         !precision.has(PRECISION_FORMAT) && !state.has("link"))
                     DNG_PRECISION_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.DNG.name && !state.has("link"))
+                    TIFF_PRECISION_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name && !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -70,8 +73,11 @@ internal class NativeWorkCodec(
 
     fun decode(ref: NativeManifestRef): NativeWorkState {
         val json = open(ref)
-        val format = if (json.get("version") == DNG_PRECISION_VERSION) RegularPrecisionFormat.DNG
-            else RegularPrecisionFormat.PNG16
+        val format = when (json.get("version")) {
+            DNG_PRECISION_VERSION -> RegularPrecisionFormat.DNG
+            TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
+            else -> RegularPrecisionFormat.PNG16
+        }
         val state = NativeWorkState(
             checkedKey(json.getString("id")), NativeWorkMode.valueOf(json.getString("mode")),
             json.optJSONObject("regular")?.let { decodeRegularState(it, format) },
@@ -101,7 +107,7 @@ internal class NativeWorkCodec(
             state.precision?.let { precision ->
                 val source = JSONObject().put("sha256", checkedSha(precision.sha256))
                     .put("bytes", precision.byteLength).put("width", precision.width).put("height", precision.height)
-                if (state.precisionFormat == RegularPrecisionFormat.DNG) {
+                if (state.precisionFormat != RegularPrecisionFormat.PNG16) {
                     source.put(PRECISION_FORMAT, state.precisionFormat.name)
                 }
                 put(PRECISION_SOURCE, source)
@@ -146,10 +152,9 @@ internal class NativeWorkCodec(
         }
         val documents = sequenceOf(state.document, state.entry, state.clean, state.reset) +
             state.history.undo.asSequence() + state.history.redo.asSequence()
-        require(documents.all { recipe ->
-            val exposure = recipe.grade.exposure
-            exposure in -2f..2f && recipe == EditDocument(grade = Grade(exposure = exposure))
-        }) { "This precision source can only reopen supported exposure edits." }
+        require(documents.all(EditDocument::supportsPrecisionRecipe)) {
+            "This precision source can only reopen supported development edits."
+        }
     }
 
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {
@@ -359,7 +364,7 @@ internal class NativeWorkCodec(
 
     private fun emptyPro(doc: ProDocument): JSONObject = JSONObject().put("empty", true)
         .put("canvas", canvasJson(ProCanvasSetup.from(doc))).apply {
-            require(doc.linkedFinishes.isEmpty() && doc.layerTree == null)
+            require(doc.linkedFinishes.isEmpty() && doc.layerTree == null && doc.savedSelections.channels.isEmpty())
             doc.sourceCanvasSetup?.let { put("setup", canvasJson(it)) }
         }
 
@@ -405,6 +410,7 @@ internal class NativeWorkCodec(
         private const val VERSION = 1
         private const val PNG_PRECISION_VERSION = 2
         private const val DNG_PRECISION_VERSION = 3
+        private const val TIFF_PRECISION_VERSION = 4
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200

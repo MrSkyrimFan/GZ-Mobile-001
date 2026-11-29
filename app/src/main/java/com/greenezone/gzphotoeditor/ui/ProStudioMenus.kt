@@ -72,12 +72,12 @@ import kotlinx.coroutines.withContext
 internal enum class ProSection(val title: String) {
     LAYERS("Layers"), MOVE("Transform"), BLEND("Blend"), CANVAS("Canvas"),
     SELECT("Select"), RETOUCH("Repair"), PAINT("Paint"), STYLE("Shapes"),
-    GRADE("Adjustments"), PIXEL("Effects"), MASK("Mask")
+    GRADE("Adjustments"), PIXEL("Effects"), MASK("Mask"), SUBJECT("Subject")
 }
 
 private val proToolPeers = listOf(
     ProSection.LAYERS, ProSection.SELECT, ProSection.MASK, ProSection.MOVE,
-    ProSection.PAINT, ProSection.RETOUCH, ProSection.STYLE, ProSection.GRADE,
+    ProSection.SUBJECT, ProSection.PAINT, ProSection.RETOUCH, ProSection.STYLE, ProSection.GRADE,
     ProSection.PIXEL, ProSection.CANVAS
 )
 

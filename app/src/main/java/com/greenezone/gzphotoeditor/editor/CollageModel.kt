@@ -9,7 +9,8 @@ import kotlin.math.sqrt
 data class CollagePhoto(
     val uri: String,
     val edits: EditDocument = EditDocument(),
-    val id: String = UUID.randomUUID().toString()
+    val id: String = UUID.randomUUID().toString(),
+    val sourceIdentity: ProMaskSourceRef? = null
 )
 
 enum class CollageTemplate(val label: String) {

@@ -1,0 +1,298 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.concurrent.CancellationException
+import org.junit.Assert.*
+import org.junit.Test
+
+class PrecisionTiff16ReaderTest {
+    @Test fun bigAndLittleEndianKeepEveryUnsignedSampleAcrossReversedStripOffsets() {
+        val layouts = listOf(
+            Triple(ByteOrder.LITTLE_ENDIAN, false, PrecisionTiff16.ColorSpace.SRGB),
+            Triple(ByteOrder.BIG_ENDIAN, true, PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        )
+        for ((order, alpha, space) in layouts) {
+            val wire = fixture(order, alpha, space)
+            val expectedSha = sha256(wire.bytes)
+            val source = TrackingSource(wire.bytes)
+            val frame = PrecisionTiff16Reader.read(source)
+            assertEquals(PrecisionTiff16Reader.Info(2, 5, alpha, space), frame.info)
+            assertEquals(RegularPrecisionSource.Identity(expectedSha, wire.bytes.size.toLong(), 2, 5), frame.identity)
+            assertEquals(wire.bytes.size, source.length)
+            assertEquals(1, source.eofReads)
+            assertFalse(source.closed)
+            wire.bytes.fill(0)
+
+            val channels = if (alpha) 4 else 3
+            for (y in 0..4) {
+                for (x in 0..1) for (c in 0 until channels) {
+                    assertEquals(wire.samples[(y * 2 + x) * channels + c], frame.sample(x, y, c))
+                }
+            }
+            val row = FloatArray(2 * channels + 1) { -1f }
+            frame.writeLinearRgbRow(0, row)
+            // Independently pinned IEC inverse values for raw 0x8000, 0x8001 and 0xffff.
+            assertArrayEquals(floatArrayOf(.2140482068f, .2140623331f, 1f), row.copyOfRange(0, 3), 1e-8f)
+            if (alpha) assertEquals(0f, row[3], 0f)
+            assertEquals(-1f, row.last(), 0f)
+        }
+    }
+
+    @Test fun readsBothWorkingProfilesAndPreservesWriterBytesOnNeutralRoundTrip() {
+        for (space in PrecisionTiff16.ColorSpace.entries) {
+            val profile = PrecisionWorkingProfiles.bytes(space)
+            val first = FloatArray(4)
+            val bytes = ByteArrayOutputStream()
+            assertEquals(space, PrecisionTiff16.workingProfileColorSpace(profile))
+            PrecisionTiff16.writeLinearRgb(1, 1, bytes, space, profile, hasAlpha = true) { _, row ->
+                floatArrayOf(.2140482068f, .2140623331f, .2140764445f, 32_769f / 65_535f).copyInto(row)
+            }
+            val wire = bytes.toByteArray()
+            val expectedSha = if (space == PrecisionTiff16.ColorSpace.SRGB)
+                "13af588ff7fefc6097742bc6dfa437e2bfe64d7c30f719c4f78f8a8f8ecfb6e8"
+            else "c72d253d06db3f64e9b46da4edb6e24b62b00d5ff381ad5ac6f43a9540432116"
+            assertEquals(expectedSha, sha256(wire))
+            val frame = PrecisionTiff16Reader.read(wire.inputStream())
+            assertEquals(space, frame.info.colorSpace)
+            frame.writeLinearRgbRow(0, first)
+            val reencoded = ByteArrayOutputStream()
+            PrecisionTiff16.writeLinearRgb(1, 1, reencoded, space, profile, hasAlpha = true) { _, row ->
+                first.copyInto(row)
+            }
+            assertArrayEquals(wire, reencoded.toByteArray())
+            assertEquals(sha256(wire), frame.identity.sha256)
+            assertArrayEquals(intArrayOf(32_768, 32_769, 32_770, 32_769),
+                IntArray(4) { frame.sample(0, 0, it) })
+        }
+    }
+
+    @Test fun unreferencedBytesAffectTheExactIdentityAndReferencedBytesRemainStrict() {
+        val wire = fixture()
+        val changedUnused = wire.mutate {
+            put(9, 11)
+            put(wire.bytes.lastIndex, 97)
+        }
+        val a = PrecisionTiff16Reader.read(wire.bytes.inputStream())
+        val b = PrecisionTiff16Reader.read(changedUnused.inputStream())
+        assertEquals(a.info, b.info)
+        assertNotEquals(a.identity.sha256, b.identity.sha256)
+        assertEquals(a.identity.byteLength, b.identity.byteLength)
+        assertEquals(sha256(changedUnused), b.identity.sha256)
+        assertEquals(a.sample(1, 4, 2), b.sample(1, 4, 2))
+        val noTrailer = wire.bytes.copyOf(wire.profileEnd)
+        assertEquals(a.info, PrecisionTiff16Reader.read(noTrailer.inputStream()).info)
+        val malformed = listOf(
+            wire.bytes.copyOf(wire.profileEnd - 1),
+            wire.mutate { putInt(4, Int.MAX_VALUE) },
+            wire.mutate { putInt(4, 177) },
+            wire.mutate { putShort(176, 0) },
+            wire.mutate { putShort(wire.entry(257), 256) },
+            wire.mutate { putInt(wire.entry(258) + 4, -1) },
+            wire.mutate { putInt(wire.entry(273) + 4, 2) },
+            wire.mutate { putInt(wire.data(273), -1) },
+            wire.mutate { putInt(wire.data(273) + 4, getInt(wire.data(273))) },
+            wire.mutate { putInt(wire.data(273), 176) },
+            wire.mutate { putInt(wire.data(273), wire.data(34_675)) },
+            wire.mutate { putInt(wire.data(279), 1) },
+            wire.mutate { putInt(wire.entry(278) + 8, 0) },
+            wire.mutate { putInt(wire.entry(283) + 8, wire.data(282) + 2) },
+            wire.mutate { putInt(wire.data(282) + 4, 0) },
+            wire.mutate { put(wire.data(305) + 7, 10) },
+            wire.mutate { putShort(wire.entry(34_675) + 2, 2) }
+        )
+        for ((index, bytes) in malformed.withIndex()) {
+            assertThrows("Malformed TIFF " + index, PrecisionTiff16Reader.Malformed::class.java) {
+                PrecisionTiff16Reader.read(bytes.inputStream())
+            }
+        }
+    }
+
+    @Test fun rejectsUnsupportedColorSampleAndDirectoryModesBeforePublishingAFrame() {
+        val wire = fixture()
+        val rgb = fixture(alpha = false)
+        val invalid = listOf(
+            wire.mutate { putShort(2, 43) }, // BigTIFF.
+            wire.mutate { putShort(176, 65) }, // IFD budget.
+            wire.mutate { putInt(wire.nextIfd, 176) },
+            wire.mutate { putInt(wire.entry(256) + 8, 1_401) },
+            wire.mutate { putShort(wire.data(258), 8) },
+            wire.mutate { putShort(wire.entry(259) + 8, 8) }, // Deflate.
+            wire.mutate { putShort(wire.entry(262) + 8, 5) }, // CMYK.
+            wire.mutate { putShort(wire.entry(266) + 8, 2) },
+            wire.mutate { putShort(wire.entry(274) + 8, 6) },
+            wire.mutate { putShort(wire.entry(284) + 8, 2) }, // Separate planes.
+            wire.mutate { putShort(wire.data(339), 3) }, // Float.
+            wire.mutate { putShort(wire.entry(338) + 8, 1) }, // Associated alpha.
+            wire.mutate { putShort(wire.entry(338) + 8, 0) }, // Unspecified alpha.
+            rgb.mutate { putShort(rgb.entry(339), 338) }, // Extra samples on RGB.
+            wire.mutate { putShort(wire.entry(305), 301) }, // Conflicting TIFF transfer function.
+            wire.mutate { putInt(wire.data(34_675) + 16, 0x47524159) }, // GRAY ICC.
+            fixture(includeProfile = false).bytes
+        )
+        for ((index, bytes) in invalid.withIndex()) {
+            assertThrows("Unsupported TIFF " + index, PrecisionTiff16Reader.Unsupported::class.java) {
+                PrecisionTiff16Reader.read(bytes.inputStream())
+            }
+        }
+    }
+
+    @Test fun inputCapEofAndCancellationPreserveBorrowedStreamsAndCompleteRows() {
+        var consumed = 0
+        var maximumRead = 0
+        var closed = false
+        val endless = object : InputStream() {
+            override fun read(): Int {
+                consumed++
+                return 0
+            }
+
+            override fun read(bytes: ByteArray, offset: Int, requested: Int): Int {
+                maximumRead = maxOf(maximumRead, requested)
+                bytes.fill(0, offset, offset + requested)
+                consumed += requested
+                return requested
+            }
+
+            override fun close() { closed = true }
+        }
+        assertThrows(PrecisionTiff16Reader.Unsupported::class.java) { PrecisionTiff16Reader.read(endless) }
+        assertEquals(PrecisionTiff16Reader.MAX_SOURCE_BYTES + 1, consumed)
+        assertEquals(16 * 1024, maximumRead)
+        assertFalse(closed)
+
+        val wire = fixture()
+        val source = TrackingSource(wire.bytes)
+        val cancel = CancellationException("Superseded TIFF import")
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            PrecisionTiff16Reader.read(source) { if (source.eofReads != 0) throw cancel }
+        })
+        assertEquals(wire.bytes.size, source.length)
+        assertFalse(source.closed)
+
+        val frame = PrecisionTiff16Reader.read(wire.bytes.inputStream())
+        val row = FloatArray(8) { -1f }
+        var checks = 0
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            frame.writeLinearRgbRow(4, row) { if (++checks == 3) throw cancel }
+        })
+        assertArrayEquals(FloatArray(8) { -1f }, row, 0f)
+        assertThrows(IllegalArgumentException::class.java) { frame.sample(2, 0, 0) }
+    }
+
+    private data class Tag(val id: Int, val type: Int, val count: Int, val bytes: ByteArray)
+    private data class Position(val entry: Int, val data: Int)
+
+    private data class Fixture(
+        val bytes: ByteArray,
+        val order: ByteOrder,
+        val positions: Map<Int, Position>,
+        val samples: IntArray,
+        val nextIfd: Int,
+        val profileEnd: Int
+    ) {
+        fun entry(tag: Int): Int = positions.getValue(tag).entry
+
+        fun data(tag: Int): Int = positions.getValue(tag).data
+
+        fun mutate(edit: ByteBuffer.() -> Unit): ByteArray =
+            bytes.copyOf().also { ByteBuffer.wrap(it).order(order).apply(edit) }
+    }
+
+    // Hand-encoded TIFF with IFD after image, physical strip order 1, 0, 2 and odd last strip offset.
+    private fun fixture(
+        order: ByteOrder = ByteOrder.LITTLE_ENDIAN,
+        alpha: Boolean = true,
+        space: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+        includeProfile: Boolean = true
+    ): Fixture {
+        val width = 2
+        val height = 5
+        val channels = if (alpha) 4 else 3
+        val stripOffsets = intArrayOf(76, 24, 119)
+        val rowBytes = width * channels * 2
+        val output = ByteBuffer.allocate(2048).order(order)
+        val marker = if (order == ByteOrder.LITTLE_ENDIAN) 0x49.toByte() else 0x4d.toByte()
+        output.put(marker).put(marker).putShort(42).putInt(176)
+        val samples = IntArray(width * height * channels) { (it * 9973) and 65_535 }
+        intArrayOf(32_768, 32_769, 65_535, 0).copyInto(samples)
+        for (y in 0 until height) {
+            output.position(stripOffsets[y / 2] + (y % 2) * rowBytes)
+            for (i in 0 until width * channels) output.putShort(samples[y * width * channels + i].toShort())
+        }
+        fun shorts(vararg values: Int): ByteArray = ByteBuffer.allocate(values.size * 2).order(order).apply {
+            values.forEach { putShort(it.toShort()) }
+        }.array()
+        fun longs(vararg values: Int): ByteArray = ByteBuffer.allocate(values.size * 4).order(order).apply {
+            values.forEach { putInt(it) }
+        }.array()
+        fun short(tag: Int, value: Int) = Tag(tag, 3, 1, shorts(value))
+        fun wide(tag: Int, vararg values: Int): Tag = if (order == ByteOrder.BIG_ENDIAN)
+            Tag(tag, 3, values.size, shorts(*values)) else Tag(tag, 4, values.size, longs(*values))
+        val profile = PrecisionWorkingProfiles.bytes(space)
+        val tags = (listOf(
+            wide(256, width), wide(257, height), Tag(258, 3, channels, shorts(*IntArray(channels) { 16 })),
+            short(259, 1), short(262, 2), short(266, 1), wide(273, *stripOffsets), short(274, 1),
+            short(277, channels), wide(278, 2), wide(279, rowBytes * 2, rowBytes * 2, rowBytes),
+            Tag(282, 5, 1, longs(300, 1)), Tag(283, 5, 1, longs(300, 1)), short(284, 1), short(296, 2),
+            Tag(305, 2, 8, byteArrayOf(70, 105, 120, 116, 117, 114, 101, 0)),
+            Tag(339, 3, channels, shorts(*IntArray(channels) { 1 }))
+        ) + listOfNotNull(
+            if (alpha) short(338, 2) else null,
+            if (includeProfile) Tag(34_675, 7, profile.size, profile) else null
+        )).sortedBy { it.id }
+        output.putShort(176, tags.size.toShort())
+        val nextIfd = 178 + tags.size * 12
+        var ahead = nextIfd + 4
+        val positions = mutableMapOf<Int, Position>()
+        for ((i, tag) in tags.withIndex()) {
+            val entry = 178 + i * 12
+            output.position(entry)
+            output.putShort(tag.id.toShort()).putShort(tag.type.toShort()).putInt(tag.count)
+            val data = when {
+                tag.bytes.size <= 4 -> entry + 8
+                tag.id == 283 -> positions.getValue(282).data
+                else -> ahead.also { ahead += (tag.bytes.size + 1) / 2 * 2 }
+            }
+            if (tag.bytes.size > 4) output.putInt(data)
+            output.position(data)
+            output.put(tag.bytes)
+            positions[tag.id] = Position(entry, data)
+        }
+        return Fixture(output.array().copyOf(ahead + 5), order, positions, samples, nextIfd, ahead)
+    }
+
+    private class TrackingSource(private val data: ByteArray) : InputStream() {
+        var length = 0
+            private set
+        var eofReads = 0
+            private set
+        var closed = false
+            private set
+
+        override fun read(): Int {
+            if (length < data.size) return data[length++].toInt() and 255
+            eofReads++
+            return -1
+        }
+
+        override fun read(bytes: ByteArray, offset: Int, requested: Int): Int {
+            if (length == data.size) {
+                eofReads++
+                return -1
+            }
+            val amount = minOf(7, data.size - length, requested)
+            data.copyInto(bytes, offset, length, length + amount)
+            length += amount
+            return amount
+        }
+
+        override fun close() { closed = true }
+    }
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+}

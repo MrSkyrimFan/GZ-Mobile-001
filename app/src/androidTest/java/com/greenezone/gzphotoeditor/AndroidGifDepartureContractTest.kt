@@ -36,6 +36,7 @@ import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
@@ -224,6 +225,113 @@ class AndroidGifDepartureContractTest {
         assertEquals(owner, requireNotNull(retained.identity).ownerId)
         assertArrayEquals(redBytes, bytes(red))
         assertArrayEquals(blueBytes, bytes(blue))
+    }
+
+    @Test fun individualHoldsAndPingPongReachNamedSaveAndExactGifControlWords() = isolated { context ->
+        val red = photo("gz-timing-red.png", Color.RED)
+        val blue = photo("gz-timing-blue.png", Color.BLUE)
+        val green = photo("gz-timing-green.png", Color.GREEN)
+        val originalBytes = listOf(red, blue, green).associateWith(::bytes)
+        val sentinel = byteArrayOf(19, 29, 39)
+        val output = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-timing-output.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val pickup = DelayedPicker()
+        val initial = GifDocument(frames = listOf(red.toString(), blue.toString(), green.toString()), size = GifSize.SMALL)
+        val legacyWire = GifStore.encode(initial)
+        assertEquals(initial, GifStore.decode(legacyWire))
+        assertTrue(legacyWire.startsWith("{\"version\":5,"))
+        mount(context.filesDir, initial, pickup)
+
+        rule.onNodeWithText("Timing").performScrollTo().performClick()
+        rule.onNodeWithText("Set individual holds", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.photoTrack != null }
+        val adopted = requireNotNull(current.photoTrack)
+        assertEquals(initial.frames, adopted.frames.map { it.uri })
+        assertEquals(3, adopted.frames.map { it.id }.toSet().size)
+        rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Split hold", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 4 }
+        val split = requireNotNull(current.photoTrack)
+        assertEquals(listOf(175, 175, 350, 350), split.frames.map { it.holdMs })
+        assertEquals(listOf(red.toString(), red.toString(), blue.toString(), green.toString()),
+            split.frames.map { it.uri })
+        assertEquals(adopted.frames[0].id, split.frames[0].id)
+        assertEquals(adopted.frames.drop(1), split.frames.drop(2))
+        assertEquals(4, split.frames.map { it.id }.toSet().size)
+
+        rule.onNodeWithText("Timing", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Ping-pong", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.photoDirection == GifPhotoDirection.PING_PONG }
+        rule.onNodeWithText("200%", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.photoSpeedPercent == 200 }
+        val timed = current
+        val payload = GifStore.encode(timed)
+        assertTrue(payload.startsWith("{\"version\":6,"))
+        assertEquals(timed, GifStore.decode(payload))
+        assertNull(GifStore.decode(payload.replaceFirst("\"version\":6", "\"version\":5")))
+        assertNull(GifStore.decode(payload.replaceFirst("\"holdMs\":175", "\"holdMs\":175,\"holdMs\":175")))
+        assertEquals(legacyWire, GifStore.encode(initial))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Exact photo holds")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) { GifStore.loadNamed(context, "Exact photo holds")?.content == timed }
+        option("Export GIF…")
+        rule.waitUntil(30_000) { pickup.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(output))
+        rule.runOnIdle { pickup.deliver(pickup.exportCodes.single(), output) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) {
+            bytes(output).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+        }
+        assertEquals(listOf(9, 9, 17, 18, 17, 9), readGifDelays(bytes(output)))
+        assertEquals(timed, GifStore.loadNamed(context, "Exact photo holds")?.content)
+        originalBytes.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
+    }
+
+    private fun ByteArray.startsWithGif(): Boolean =
+        size >= 13 && copyOfRange(0, 6).toString(Charsets.US_ASCII) == "GIF89a"
+
+    private fun readGifDelays(bytes: ByteArray): List<Int> {
+        assertTrue(bytes.startsWithGif())
+        var offset = 13
+        fun byte() = bytes[offset++].toInt() and 255
+        fun skipBlocks() {
+            while (true) {
+                val count = byte()
+                if (count == 0) return
+                offset += count
+            }
+        }
+        fun paletteSize(packed: Int) = if (packed and 0x80 == 0) 0 else 3 * (2 shl (packed and 7))
+        offset += paletteSize(bytes[10].toInt() and 255)
+        var delay: Int? = null
+        val delays = mutableListOf<Int>()
+        while (true) when (byte()) {
+            0x21 -> if (byte() == 0xF9) {
+                assertEquals(4, byte())
+                byte()
+                val low = byte()
+                delay = low or (byte() shl 8)
+                byte()
+                assertEquals(0, byte())
+            } else skipBlocks()
+            0x2C -> {
+                offset += 8
+                val palette = paletteSize(byte())
+                offset += palette
+                byte()
+                skipBlocks()
+                delays += requireNotNull(delay)
+                delay = null
+            }
+            0x3B -> {
+                assertEquals(bytes.size, offset)
+                return delays
+            }
+            else -> error("Unexpected GIF block")
+        }
     }
 
     @Test fun discardingRecoveredNativeEditsDoesNotDeleteOrRestoreTheCapturedExport() = isolated { context ->

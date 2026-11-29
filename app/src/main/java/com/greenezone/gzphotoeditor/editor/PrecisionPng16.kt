@@ -165,25 +165,40 @@ internal object PrecisionPng16 {
     fun writeLinearSrgb(
         width: Int, height: Int, destination: OutputStream, exposureEv: Float = 0f,
         cancelCheck: () -> Unit = {}, fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearSrgb(width, height, destination, false, exposureEv, cancelCheck, fillRow)
+
+    /** RGB is linear sRGB and receives exposure. Optional alpha is exact straight coverage. */
+    fun writeLinearSrgb(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean, exposureEv: Float = 0f,
+        cancelCheck: () -> Unit = {}, fillRow: (Int, FloatArray) -> Unit
     ): Info {
         require(width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS)
         requireExposure(exposureEv)
         cancelCheck()
-        val info = Info(width, height, hasAlpha = false, renderingIntent = 0)
-        val channels = FloatArray(width * 3)
+        val info = Info(width, height, hasAlpha, renderingIntent = 0)
+        val channels = if (hasAlpha) 4 else 3
+        val linear = FloatArray(width * channels)
         val factor = 2.0.pow(exposureEv.toDouble())
         encode(info, destination, cancelCheck) { index, row ->
-            channels.fill(Float.NaN)
-            fillRow(index, channels)
+            linear.fill(Float.NaN)
+            fillRow(index, linear)
             var offset = 1
-            for (linear in channels) {
-                require(linear.isFinite()) { "The linear source did not supply a complete finite RGB row." }
-                val clipped = (linear * factor).coerceIn(0.0, 1.0)
-                val encoded = if (clipped <= .0031308) clipped * 12.92
-                    else 1.055 * clipped.pow(1.0 / 2.4) - .055
-                val sample = (encoded * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
-                row[offset++] = (sample ushr 8).toByte()
-                row[offset++] = sample.toByte()
+            for (x in 0 until width) {
+                for (channel in 0 until channels) {
+                    val value = linear[x * channels + channel]
+                    val sample = if (channel == 3) {
+                        require(value in 0f..1f) { "PNG alpha must be straight coverage from 0 to 1." }
+                        (value.toDouble() * MAX_SAMPLE).roundToInt()
+                    } else {
+                        require(value.isFinite()) { "The linear source did not supply a complete finite RGB row." }
+                        val clipped = (value * factor).coerceIn(0.0, 1.0)
+                        val encoded = if (clipped <= .0031308) clipped * 12.92
+                            else 1.055 * clipped.pow(1.0 / 2.4) - .055
+                        (encoded * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
+                    }
+                    row[offset++] = (sample ushr 8).toByte()
+                    row[offset++] = sample.toByte()
+                }
             }
         }
         return info
