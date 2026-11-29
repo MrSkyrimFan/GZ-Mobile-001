@@ -30,6 +30,14 @@ internal object AndroidProPsdGroupFixture {
         Entry(21, "Outer folder", 1)
     )
 
+    fun entriesWithOpacity(outerOpacity: Int, innerOpacity: Int): List<Entry> = entries().map { entry ->
+        when (entry.type) {
+            1 -> entry.copy(opacity = outerOpacity)
+            2 -> entry.copy(opacity = innerOpacity)
+            else -> entry
+        }
+    }
+
     fun bytes(entries: List<Entry> = entries()): ByteArray {
         val info = build {
             writeShort(-entries.size)
@@ -104,8 +112,12 @@ internal object AndroidProPsdGroupFixture {
         }
     }
 
+    data class LayerHeader(val sectionType: Int, val opacity: Int)
+
+    fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
+
     /** Inspect the encoded layer headers without calling the production PSD reader. */
-    fun rawSectionTypes(bytes: ByteArray): List<Int> {
+    fun rawLayerHeaders(bytes: ByteArray): List<LayerHeader> {
         val data = ByteBuffer.wrap(bytes)
         fun skip(count: Int) { data.position(data.position() + count) }
         skip(26)
@@ -118,7 +130,9 @@ internal object AndroidProPsdGroupFixture {
         return List(count) {
             skip(16)
             val channels = data.short.toInt()
-            skip(channels * 6 + 12)
+            skip(channels * 6 + 8)
+            val opacity = data.get().toInt() and 255
+            skip(3)
             val extra = data.int
             val end = data.position() + extra
             val mask = data.int
@@ -138,7 +152,7 @@ internal object AndroidProPsdGroupFixture {
                 } else skip(bytesInTag)
                 if (bytesInTag % 2 != 0) skip(1)
             }
-            type
+            LayerHeader(type, opacity)
         }
     }
 

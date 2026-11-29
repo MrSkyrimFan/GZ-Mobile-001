@@ -133,20 +133,21 @@ internal class ProPsdFolder(
     override val name: String,
     children: List<ProPsdNode>,
     override val nativeId: String? = null,
-    val expanded: Boolean = true
+    val expanded: Boolean = true,
+    val opacity: Int = 255
 ) : ProPsdNode {
     val children: List<ProPsdNode> = Collections.unmodifiableList(ArrayList(children))
 
     init {
-        require(id > 0 && ProPsdLimits.validName(name) && children.isNotEmpty())
+        require(id > 0 && ProPsdLimits.validName(name) && children.isNotEmpty() && opacity in 0..255)
         require(nativeId == null || ProMath.validId(nativeId))
     }
 
     override fun equals(other: Any?): Boolean =
         other is ProPsdFolder && id == other.id && name == other.name && nativeId == other.nativeId &&
-            expanded == other.expanded && children == other.children
+            expanded == other.expanded && opacity == other.opacity && children == other.children
 
-    override fun hashCode(): Int = listOf(id, name, nativeId, expanded, children).hashCode()
+    override fun hashCode(): Int = listOf(id, name, nativeId, expanded, opacity, children).hashCode()
 }
 
 /** Safe document metadata is preserved verbatim for PSD-to-PSD round trips. */
