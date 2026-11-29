@@ -113,7 +113,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     val source = if (profile.isNeutral) linearRows(colorSpace, checkActive) else profiledRows(profile, checkActive)
     val optical = if (document.precisionLens.isNeutral) source else {
         val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
-            document.precisionLens.calibration(), source.read)
+            document.precisionLens.calibration(identity.width, identity.height), source.read)
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
     val perspective = document.precisionPerspective

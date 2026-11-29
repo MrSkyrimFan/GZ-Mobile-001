@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.Looks
@@ -1164,6 +1165,13 @@ fun PhotoEditorScreen(
         if (original == null || precisionSource != null || selectedTab != EditTab.STICKERS ||
             busy || exporting || pendingDeparture != null || cancelDraft()) return
         stickerPickerToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+    }
+
+    fun currentLensCalibrationTarget(): RegularLensProfileTarget? {
+        val source = precisionSource ?: return null
+        if (!source.format.supportsLensCalibration() || pendingDeparture != null || busy || exporting ||
+            gestureStart != null || showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO) return null
+        return RegularLensProfileTarget(photoOwnerId, contentRevision, gestureEpoch, source.identity, document)
     }
 
     fun beginStickerCanvasEdit(id: UUID): StickerCanvasEdit? {
@@ -3386,7 +3394,14 @@ fun PhotoEditorScreen(
                     widePreviewActive = widePreviewActive,
                     widePreviewReady = widePreviewReady,
                     widePreviewBefore = wideBefore,
-                    onWidePreviewChange = { widePreviewRequested = it }
+                    onWidePreviewChange = { widePreviewRequested = it },
+                    lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
+                        RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
+                            currentLensCalibrationTarget() == target && commit(document.copy(
+                                precisionLens = document.precisionLens.copy(calibrationProfile = profile)
+                            ))
+                        }
+                    }
                 )
             } else if (original != null && photoToolsExpanded) {
                 RegularPhotoDock(
