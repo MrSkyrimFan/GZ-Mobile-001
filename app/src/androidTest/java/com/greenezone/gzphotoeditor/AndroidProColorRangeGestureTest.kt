@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -65,6 +66,7 @@ class AndroidProColorRangeGestureTest {
         val session = mutableStateOf(ProWorkspaceSession())
         var output: Uri? = null
         var pickedPhotos = 0
+        var pickedMultiplePhotos = 0
         var outputPickers = 0
     }
 
@@ -391,7 +393,8 @@ class AndroidProColorRangeGestureTest {
             tapText("+ Add layer", scroll = true)
             tapText("Add Photo", scroll = true)
             rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
-            assertEquals(2, work.pickedPhotos)
+            assertEquals(1, work.pickedPhotos)
+            assertEquals(1, work.pickedMultiplePhotos)
             val duplicate = work.document.value.layers.last()
             assertEquals(cold.layer.uri, duplicate.uri)
             assertNotEquals(range.layerId, duplicate.layerId)
@@ -589,21 +592,26 @@ class AndroidProColorRangeGestureTest {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
-                val uri = when (contract) {
+                val result = when (contract) {
                     is ActivityResultContracts.PickVisualMedia -> {
                         check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
                         work.pickedPhotos++
-                        work.photo
+                        Intent().setData(work.photo)
+                    }
+                    is ActivityResultContracts.PickMultipleVisualMedia -> {
+                        check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        work.pickedMultiplePhotos++
+                        Intent().apply { clipData = ClipData.newRawUri("Photo", work.photo) }
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
                         check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png")
                         work.outputPickers++
-                        requireNotNull(work.output)
+                        Intent().setData(requireNotNull(work.output))
                     }
                     else -> error("Unexpected picker contract: $contract")
                 }
-                dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+                dispatchResult(requestCode, Activity.RESULT_OK, result)
             }
         }
     }
