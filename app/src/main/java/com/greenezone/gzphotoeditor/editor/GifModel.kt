@@ -58,10 +58,14 @@ typealias GifHistory = GifUndoStack<GifDocument>
 
 object GifMath {
     const val MAX_FRAMES = 20
-    fun valid(doc: GifDocument): Boolean =
+    fun valid(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 2)
+
+    internal fun validForRecovery(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 1)
+
+    private fun valid(doc: GifDocument, minimumPhotos: Int): Boolean =
         if (doc.video != null) doc.frames.isEmpty() && doc.photoTrack == null &&
             doc.photoDirection == GifPhotoDirection.FORWARD && doc.photoSpeedPercent == 100 && GifVideoMath.valid(doc.video)
-        else doc.frames.size in 2..MAX_FRAMES && doc.delayMs in 100..1500 &&
+        else doc.frames.size in minimumPhotos..MAX_FRAMES && doc.delayMs in 100..1500 &&
             doc.frames.all { it.startsWith("content://") && it.length <= 4096 } &&
             (doc.photoTrack?.let { track ->
                 track.frames.map { it.uri } == doc.frames &&

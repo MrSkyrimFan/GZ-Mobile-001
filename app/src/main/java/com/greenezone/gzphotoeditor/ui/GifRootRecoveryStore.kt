@@ -25,6 +25,7 @@ internal object GifRootRecoveryStore {
     private const val MAX_RECIPES = 1 + 2 * MAX_IDENTITIES + 2 * MAX_HISTORY
     private const val MAX_SOURCES = 240
     private const val MAX_SOURCE_BYTES = 512L * 1024 * 1024
+    private const val MAX_VERIFY_BYTES = 768L * 1024 * 1024
     private val hex = Regex("[0-9a-f]{64}")
 
     data class Capture(val document: GifDocument, val session: GifWorkspaceSession, val revision: Long)
@@ -51,23 +52,18 @@ internal object GifRootRecoveryStore {
     fun bind(context: Context, capture: Capture, previous: Draft?, checkActive: () -> Unit): Draft {
         val requirements = requirements(capture)
         val earlier = previous?.sources.orEmpty()
-        val bound = requirements.mapValues { (key, expected) ->
-            checkActive()
-            val old = earlier[key]
-            check(old == null || expected == null || old == expected) { "A GIF source identity changed." }
-            old ?: fingerprint(context, key, expected, checkActive)
+        require(requirements.all { (key, expected) -> earlier[key] == null || earlier[key] == expected }) {
+            "A GIF source identity changed."
         }
-        return Draft(capture, bound)
+        val sourcesToRead = requirements.filter { (key, _) -> key !in earlier }
+        verifySources(context, sourcesToRead, checkActive)
+        return Draft(capture, requirements)
     }
 
     fun verify(context: Context, draft: Draft, checkActive: () -> Unit) {
         val fingerprints = draft.sources
-        for ((key, declared) in requirements(draft.capture)) {
-            checkActive()
-            val expected = fingerprints.getValue(key)
-            check(declared == null || declared == expected) { "A GIF source identity changed." }
-            fingerprint(context, key, expected, checkActive)
-        }
+        check(requirements(draft.capture) == fingerprints) { "A GIF source identity changed." }
+        verifySources(context, fingerprints, checkActive)
         val session = draft.capture.session
         for (owner in session.identities.values) {
             val reference = owner.project ?: continue
@@ -153,14 +149,14 @@ internal object GifRootRecoveryStore {
         }
     }.distinct()
 
-    private fun requirements(capture: Capture): Map<SourceKey, Fingerprint?> {
-        val output = linkedMapOf<SourceKey, Fingerprint?>()
+    private fun requirements(capture: Capture): Map<SourceKey, Fingerprint> {
+        val output = linkedMapOf<SourceKey, Fingerprint>()
         fun add(owner: String, uri: String, expected: Fingerprint?) {
             require(uri.startsWith("content://") && uri.length <= 4096)
+            val exact = requireNotNull(expected) { "Verify every original before keeping this GIF for recovery." }
             val key = SourceKey(owner, uri)
-            val prior = output[key]
-            require(prior == null || expected == null || prior == expected)
-            output[key] = prior ?: expected
+            val prior = output.put(key, exact)
+            require(prior == null || prior == exact)
             require(output.size <= MAX_SOURCES)
         }
         for ((owner, document) in documents(capture)) {
@@ -174,11 +170,21 @@ internal object GifRootRecoveryStore {
                 }
             }
         }
+        require(output.entries.distinctBy { (key, expected) -> key.uri to expected }
+            .sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
         return output
     }
 
-    private fun fingerprint(context: Context, key: SourceKey, expected: Fingerprint?,
-        checkActive: () -> Unit): Fingerprint {
+    private fun verifySources(context: Context, sources: Map<SourceKey, Fingerprint>, checkActive: () -> Unit) {
+        val inputs = sources.entries.distinctBy { (key, expected) -> key.uri to expected }
+        require(inputs.sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
+        for ((key, expected) in inputs) {
+            checkActive()
+            verifySource(context, key, expected, checkActive)
+        }
+    }
+
+    private fun verifySource(context: Context, key: SourceKey, expected: Fingerprint, checkActive: () -> Unit) {
         val checksum = MessageDigest.getInstance("SHA-256")
         val uri = Uri.parse(key.uri)
         val reader = context.contentResolver.openInputStream(uri)
@@ -192,13 +198,12 @@ internal object GifRootRecoveryStore {
                 if (read == -1) break
                 if (read == 0) throw IOException("An original GIF source did not return data.")
                 count += read
-                if (count > (expected?.bytes ?: MAX_SOURCE_BYTES)) throw IOException("An original GIF source changed.")
+                if (count > expected.bytes) throw IOException("An original GIF source changed.")
                 checksum.update(buffer, 0, read)
             }
         }
         val proof = Fingerprint(count, checksum.digest().joinToString("") { "%02x".format(it.toInt() and 255) })
-        if (expected != null && proof != expected) throw IOException("An original GIF source changed.")
-        return proof
+        if (proof != expected) throw IOException("An original GIF source changed.")
     }
 
     private fun validate(capture: Capture) {
@@ -234,8 +239,7 @@ internal object GifRootRecoveryStore {
         val s = capture.session
         val declarations = requirements(capture)
         val sources = draft.sources
-        require(sources.keys == declarations.keys &&
-            declarations.all { (key, expected) -> expected == null || expected == sources[key] })
+        require(sources == declarations)
         val recipes = linkedMapOf<GifDocument, Int>()
         val identities = linkedMapOf<GifDocumentIdentity, Int>()
         fun recipe(doc: GifDocument): Int = recipes.getOrPut(doc) { recipes.size }
@@ -270,8 +274,8 @@ internal object GifRootRecoveryStore {
         val table = JSONArray()
         var recipeBytes = 0L
         for (doc in recipes.keys) {
-            val text = if (doc == GifDocument()) "" else GifStore.encode(doc)
-            val decoded = if (text.isEmpty()) GifDocument() else GifStore.decode(text)
+            val text = if (doc == GifDocument()) "" else GifStore.encodeRecovery(doc)
+            val decoded = if (text.isEmpty()) GifDocument() else GifStore.decodeRecovery(text)
             require(decoded == doc)
             recipeBytes += text.toByteArray(Charsets.UTF_8).size
             require(recipeBytes <= MAX_BYTES)
@@ -300,7 +304,7 @@ internal object GifRootRecoveryStore {
         if (values.length() !in 1..MAX_RECIPES) return null
         val recipes = List(values.length()) { i ->
             val text = values.getString(i)
-            if (text.isEmpty()) GifDocument() else GifStore.decode(text) ?: return null
+            if (text.isEmpty()) GifDocument() else GifStore.decodeRecovery(text) ?: return null
         }
         val raw = root.getJSONArray("identity")
         if (raw.length() !in 1..MAX_IDENTITIES) return null
@@ -349,9 +353,7 @@ internal object GifRootRecoveryStore {
             }
         }
         val requirements = requirements(capture)
-        if (sources.keys != requirements.keys || requirements.any { (key, expected) ->
-                expected != null && expected != sources[key]
-            }) return null
+        if (sources != requirements) return null
         return Snapshot(Draft(capture, sources), null)
     }
 }

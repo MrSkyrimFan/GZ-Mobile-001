@@ -188,6 +188,14 @@ class AndroidGifProjectRecoveryTest {
         }
     }
 
+    @Test fun partialLegacyPhotoHistoryCanBeReadWithoutAdmittingPartialNamedSaves() {
+        val legacy = GifDocument(frames = listOf("content://gz.example/one"))
+        val exactBytes = GifStore.encodeRecovery(legacy)
+        assertEquals(legacy, GifStore.decodeRecovery(exactBytes))
+        assertNull(GifStore.decode(exactBytes))
+        assertThrows(IllegalArgumentException::class.java) { GifStore.encode(legacy) }
+    }
+
     private fun png(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
         return try {

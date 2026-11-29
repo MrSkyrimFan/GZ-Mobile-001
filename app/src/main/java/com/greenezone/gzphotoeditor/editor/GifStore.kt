@@ -27,8 +27,12 @@ object GifStore {
     }
 
     internal enum class SaveResult { SAVED, NAME_IN_USE, FULL, FAILED }
-    fun encode(doc: GifDocument): String {
-        require(GifMath.valid(doc))
+    fun encode(doc: GifDocument): String = encode(doc, forRecovery = false)
+
+    internal fun encodeRecovery(doc: GifDocument): String = encode(doc, forRecovery = true)
+
+    private fun encode(doc: GifDocument, forRecovery: Boolean): String {
+        require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
                 doc.timedCaptions?.items?.any { it.appearanceKeys != null } == true -> 13
@@ -118,7 +122,9 @@ object GifStore {
     }
     fun decode(data: String): GifDocument? = readProject(data, null)
 
-    private fun readProject(data: String, context: Context?): GifDocument? {
+    internal fun decodeRecovery(data: String): GifDocument? = readProject(data, null, forRecovery = true)
+
+    private fun readProject(data: String, context: Context?, forRecovery: Boolean = false): GifDocument? {
         if (data.length > MAX_BYTES) return null
         return try {
             val obj = JSONObject(data)
@@ -194,7 +200,8 @@ object GifStore {
             val track = typed?.let { timeline ->
                 require(timeline.length() == 3 && clip == null && obj.get("version") == version)
                 val frames = timeline.getJSONArray("frames")
-                require(frames.length() in 2..GifMath.MAX_FRAMES)
+                val minimum = if (forRecovery) 1 else 2
+                require(frames.length() in minimum..GifMath.MAX_FRAMES)
                 GifPhotoTrack(List(frames.length()) { index ->
                     val frame = frames.getJSONObject(index)
                     val source = if (frame.has("source")) {
@@ -267,7 +274,7 @@ object GifStore {
                 photoSpeedPercent = typed?.let { it.get("speed") as Int } ?: 100,
                 timedCaptions = captions,
                 encodingPalette = encodingPalette
-            ).takeIf { GifMath.valid(it) } ?: return null
+            ).takeIf { if (forRecovery) GifMath.validForRecovery(it) else GifMath.valid(it) } ?: return null
             if (version >= 6 && encode(document) != data) return null
             if (context == null || clip == null) document else restoreTimeline(context, document, clip, version)
         } catch (_: Exception) { null }
