@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -456,11 +458,29 @@ class AndroidProColorRangeGestureTest {
                 rule.waitUntil(15_000) { runCatching { button.assertIsEnabled() }.isSuccess }
                 button.performTouchInput { click(center) }
             }
-            fun blueAtEdge() = Color.blue(canvasPixel(32.5f / 64, .5f))
+            val edgeX = 32.5f / EDGE
+            fun blueAtEdge() = Color.blue(canvasPixel(edgeX, .5f))
             openRefinement()
-            val beforeBlue = blueAtEdge()
-            tag("pro-color-range-refine-feather")
-            rule.waitUntil(15_000) { blueAtEdge() > beforeBlue + 30 }
+            val backdrop = Color.rgb(8, 11, 16)
+            var baselinePixel = Color.TRANSPARENT
+            var firstFeatherBlue = -1
+            try {
+                rule.waitUntil(15_000) {
+                    val frame = canvas.captureToImage().toPixelMap()
+                    baselinePixel = canvasPixel(frame, edgeX, .5f)
+                    baselinePixel == backdrop && canvasPixel(frame, .25f, .5f) == Color.RED &&
+                        canvasPixel(frame, .75f, .5f) == backdrop
+                }
+                tag("pro-color-range-refine-feather")
+                rule.waitUntil(15_000) {
+                    firstFeatherBlue = blueAtEdge()
+                    firstFeatherBlue > Color.blue(baselinePixel) + 30
+                }
+            } finally {
+                Log.i("GZProColorRangeProof", "featherMaskedBaselineBlue=${Color.blue(baselinePixel)} " +
+                    "lastFirstFeatherBlue=$firstFeatherBlue")
+            }
+            val beforeBlue = Color.blue(baselinePixel)
             assertEquals(initial.document, snapshot(work).document)
             tag("pro-color-range-refine-before")
             rule.waitUntil(15_000) { blueAtEdge() == beforeBlue }
@@ -566,12 +586,14 @@ class AndroidProColorRangeGestureTest {
         rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
 
-    private fun canvasPixel(x: Float, y: Float): Int {
-        val image = canvas.captureToImage()
-        val edge = minOf(image.width, image.height).toFloat()
-        val pixelX = (image.width / 2f + (x - .5f) * edge).toInt()
-        val pixelY = (image.height / 2f + (y - .5f) * edge).toInt()
-        return image.toPixelMap()[pixelX, pixelY].toArgb()
+    private fun canvasPixel(x: Float, y: Float): Int =
+        canvasPixel(canvas.captureToImage().toPixelMap(), x, y)
+
+    private fun canvasPixel(pixels: PixelMap, x: Float, y: Float): Int {
+        val edge = minOf(pixels.width, pixels.height).toFloat()
+        val pixelX = (pixels.width / 2f + (x - .5f) * edge).toInt()
+        val pixelY = (pixels.height / 2f + (y - .5f) * edge).toInt()
+        return pixels[pixelX, pixelY].toArgb()
     }
 
     private fun history(label: String) =
