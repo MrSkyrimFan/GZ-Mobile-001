@@ -10,6 +10,8 @@ import java.util.Base64
 object EditDocumentCodec {
     private const val LEGACY_VERSION = "1"
     private const val ANCHORED_PRIVACY_VERSION = "2"
+    private const val PRECISION_LENS_VERSION = "3"
+    private const val PRECISION_LENS_KEY = "precision.lens"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -61,8 +63,15 @@ object EditDocumentCodec {
         if (document.creative.strokes.size > CreativeRaster.MAX_INK) throw RecipeTooLarge()
         val fields = RecipeFields(maxChars)
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
-        fields["version"] = if (privacy.any { it.authoringGeometry != null })
-            ANCHORED_PRIVACY_VERSION else LEGACY_VERSION
+        fields["version"] = when {
+            !document.precisionLens.isNeutral -> {
+                require(document.supportsPrecisionRecipe()) { "Optical corrections require a high-bit recipe." }
+                fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
+                PRECISION_LENS_VERSION
+            }
+            privacy.any { it.authoringGeometry != null } -> ANCHORED_PRIVACY_VERSION
+            else -> LEGACY_VERSION
+        }
         ControlCatalog.all.forEach { control ->
             fields["control." + control.name] = control.read(document.grade).toString()
         }
@@ -292,7 +301,14 @@ object EditDocumentCodec {
             if (index <= 0) null else line.substring(0, index) to line.substring(index + 1)
         }.toMap()
         val version = fields["version"]
-        if (version != LEGACY_VERSION && version != ANCHORED_PRIVACY_VERSION) return null
+        val lens = when (version) {
+            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION -> {
+                if (fields.containsKey(PRECISION_LENS_KEY)) return null
+                RegularLensEdits()
+            }
+            PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
+            else -> return null
+        }
         fun numeric(key: String, default: Float, min: Float, max: Float): Float {
             val parsed = fields[key]?.toFloatOrNull()
             return if (parsed != null && parsed.isFinite()) parsed.coerceIn(min, max) else default
@@ -481,7 +497,8 @@ object EditDocumentCodec {
             privacy = privacy,
             cropFrame = frame,
             creative = CreativeDocument(texts, ink, shapes),
-            cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true"
-        )
+            cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
+            precisionLens = lens
+        ).takeIf { lens.isNeutral || it.supportsPrecisionRecipe() }
     }
 }

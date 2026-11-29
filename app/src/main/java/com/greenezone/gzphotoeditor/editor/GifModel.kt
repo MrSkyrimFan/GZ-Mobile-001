@@ -19,9 +19,17 @@ data class GifDocument(
     val forever: Boolean = frames.isNotEmpty(),
     val video: GifVideoClip? = null,
     val edits: EditDocument = EditDocument(),
-    val repeatCount: Int? = null
+    val repeatCount: Int? = null,
+    val photoTrack: GifPhotoTrack? = null,
+    val photoDirection: GifPhotoDirection = GifPhotoDirection.FORWARD,
+    val photoSpeedPercent: Int = 100
 ) {
     val loopCount: Int get() = if (forever) 0 else repeatCount ?: -1
+
+    internal fun withPhotoTrack(track: GifPhotoTrack) = copy(frames = track.frames.map { it.uri }, photoTrack = track)
+
+    internal fun photoPlayback(): List<GifPhotoPlaybackFrame>? =
+        photoTrack?.playback(photoDirection, photoSpeedPercent)
 }
 data class GifUndoStack<T>(
     val undo: List<T> = emptyList(),
@@ -42,9 +50,23 @@ typealias GifHistory = GifUndoStack<GifDocument>
 object GifMath {
     const val MAX_FRAMES = 20
     fun valid(doc: GifDocument): Boolean =
-        if (doc.video != null) doc.frames.isEmpty() && GifVideoMath.valid(doc.video)
+        if (doc.video != null) doc.frames.isEmpty() && doc.photoTrack == null &&
+            doc.photoDirection == GifPhotoDirection.FORWARD && doc.photoSpeedPercent == 100 && GifVideoMath.valid(doc.video)
         else doc.frames.size in 2..MAX_FRAMES && doc.delayMs in 100..1500 &&
-            doc.frames.all { it.startsWith("content://") && it.length <= 4096 }
+            doc.frames.all { it.startsWith("content://") && it.length <= 4096 } &&
+            (doc.photoTrack?.let { track ->
+                track.frames.map { it.uri } == doc.frames &&
+                    doc.photoSpeedPercent in GifPhotoTrack.MIN_SPEED..GifPhotoTrack.MAX_SPEED
+            } ?: (doc.photoDirection == GifPhotoDirection.FORWARD && doc.photoSpeedPercent == 100))
+
+    fun outputFrameCount(doc: GifDocument): Int {
+        val video = doc.video
+        if (video != null) return GifVideoMath.frameCount(video)
+        val count = doc.frames.size
+        return if (doc.photoTrack != null && count >= 2 &&
+            doc.photoDirection in listOf(GifPhotoDirection.PING_PONG, GifPhotoDirection.REVERSE_PING_PONG)
+        ) count * 2 - 2 else count
+    }
     fun dimensions(doc: GifDocument, maxEdge: Int? = null): Pair<Int, Int> {
         val source = doc.video
         var width = source?.displayWidth ?: source?.width ?: 480

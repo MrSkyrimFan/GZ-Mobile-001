@@ -620,7 +620,7 @@ private class GifExportTiming(val id: String, document: GifDocument, val started
     var completed: Long? = null
     var bytes = 0L
     private val dimensions = GifMath.dimensions(document)
-    private val frames = document.video?.let(GifVideoMath::frameCount) ?: document.frames.size
+    private val frames = GifMath.outputFrameCount(document)
     private val nanos = linkedMapOf<String, Long>()
     @Synchronized fun add(stage: String, elapsed: Long) {
         nanos[stage] = (nanos[stage] ?: 0L) + elapsed.coerceAtLeast(0)

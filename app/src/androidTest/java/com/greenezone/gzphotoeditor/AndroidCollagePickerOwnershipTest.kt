@@ -28,8 +28,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.PhotoProjectFiles
@@ -43,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -78,6 +82,7 @@ class AndroidCollagePickerOwnershipTest {
         deliver(picker, picker.codes[1], chosen)
         rule.waitUntil(15_000) { current.photos.size == 2 }
         assertEquals(listOf(original.toString(), chosen.toString()), current.photos.map { it.uri })
+        assertEquals(identity(originals.getValue(chosen)), current.photos[1].sourceIdentity)
         val completed = current
         deliver(picker, picker.codes[1], obsolete)
         assertEquals("Duplicate completion must not import another photo", completed, current)
@@ -120,6 +125,74 @@ class AndroidCollagePickerOwnershipTest {
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.runOnIdle { assertEquals("Undo restores the complete old tile", initial, current) }
         originals.forEach { (uri, expected) -> assertArrayEquals(expected, bytes(uri)) }
+    }
+
+    @Test fun verifiedRelinkKeepsEditsOnlyForTheExactOriginalBytes() = isolated { storage ->
+        val original = photo("gz-relink-original.png", Color.RED)
+        val exact = photo("gz-relink-copy.png", Color.RED)
+        val different = photo("gz-relink-different.png", Color.BLUE)
+        val sibling = photo("gz-relink-sibling.png", Color.YELLOW)
+        val sourceBytes = media.associateWith(::bytes)
+        assertArrayEquals(sourceBytes.getValue(original), sourceBytes.getValue(exact))
+        assertFalse(sourceBytes.getValue(original).contentEquals(sourceBytes.getValue(different)))
+
+        val unavailable = Uri.withAppendedPath(original, "unavailable")
+        val tile = CollagePhoto(unavailable.toString(), EditDocument(mirrored = true),
+            sourceIdentity = identity(sourceBytes.getValue(original)))
+        val other = CollagePhoto(sibling.toString(), EditDocument(quarterTurns = 1))
+        val initial = CollageDocument(photos = listOf(tile, other))
+        val wire = CollageStore.encode(initial)
+        assertTrue(wire.startsWith("{\"version\":2,"))
+        assertEquals(initial, CollageStore.decode(wire))
+        assertNull(CollageStore.decode(wire.replaceFirst("\"version\":2", "\"version\":1")))
+        val picker = DelayedPicker()
+        mount(storage.filesDir, initial, picker)
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Photo 1 is inaccessible", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        fun relink() {
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Relink source"))
+            rule.onNodeWithText("Relink source", substring = false).performClick()
+        }
+        relink()
+        awaitLaunches(picker, 1)
+        deliver(picker, picker.codes[0], different)
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("This file differs from the original.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Confirm original source", substring = false).assertDoesNotExist()
+        assertEquals(initial, current)
+
+        relink()
+        awaitLaunches(picker, 2)
+        deliver(picker, picker.codes[1], exact)
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("The file matches the original exactly.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(initial, current)
+        rule.onNodeWithText("Use this source", substring = false).performClick()
+        val linked = initial.copy(photos = listOf(tile.copy(uri = exact.toString()), other))
+        rule.waitUntil(15_000) { current == linked }
+        rule.onNodeWithContentDescription("Undo").performClick()
+        rule.waitUntil(15_000) { current == initial }
+
+        replaceSelected()
+        awaitLaunches(picker, 3)
+        deliver(picker, picker.codes[2], different)
+        rule.waitUntil(15_000) { current.photos[0].uri == different.toString() }
+        assertEquals(tile.copy(uri = different.toString(), edits = EditDocument(),
+            sourceIdentity = identity(sourceBytes.getValue(different))), current.photos.first())
+        assertEquals(other, current.photos.last())
+        for ((uri, saved) in sourceBytes) assertArrayEquals(saved, bytes(uri))
+    }
+
+    private fun identity(bytes: ByteArray): ProMaskSourceRef {
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        return ProMaskSourceRef(sha, bytes.size.toLong(), ProPixelSize(32, 32))
     }
 
     @Test fun failedPhotoPublicationReadbackRestoresThePreviousNamedRecipeAndReference() = isolated { storage ->

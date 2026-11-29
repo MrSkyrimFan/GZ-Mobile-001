@@ -98,6 +98,7 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -159,7 +160,7 @@ private data class PhotoReplacement(
     val precisionFormat: RegularPrecisionFormat? = null
 )
 
-private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, OPEN_PROJECT, REPLACE_PHOTO }
+private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, OPEN_PROJECT, REPLACE_PHOTO }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
     val kind: PhotoDepartureKind,
@@ -290,6 +291,7 @@ fun PhotoEditorScreen(
     var baselineUri by remember { mutableStateOf<String?>(null) }
     var baselineDocument by remember { mutableStateOf(EditDocument()) }
     var photoEntryDocument by remember { mutableStateOf(EditDocument()) }
+    var collageSourceIdentity by remember { mutableStateOf(initialCollagePhoto?.sourceIdentity) }
     var showRegularExit by remember { mutableStateOf(false) }
     var replacement by remember { mutableStateOf<PhotoReplacement?>(null) }
     var replacementAfterSave by remember { mutableStateOf(false) }
@@ -408,6 +410,7 @@ fun PhotoEditorScreen(
         sourceUri = uri
         original = bitmap
         precisionSource = photo.precision
+        collageSourceIdentity = photo.sourceIdentity
         sourceSize = dimensions
         previewState.processed = initialPreview
         previewState.processedStamp = PreviewStamp(
@@ -456,6 +459,8 @@ fun PhotoEditorScreen(
         onLoaded: () -> Unit = {},
         precisionFormat: RegularPrecisionFormat? = null,
         expectedPrecision: RegularPrecisionSource.Identity? = null,
+        expectedCollageSource: ProMaskSourceRef? = null,
+        captureCollageSource: Boolean = false,
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
     ) {
@@ -472,7 +477,9 @@ fun PhotoEditorScreen(
                 }
                 val prepared = if (precisionFormat != null) {
                     preparePrecisionPhoto(resolver, uri, restored, expectedPrecision, precisionFormat)
-                } else prepareRegularPhoto(resolver, uri, restored)
+                } else prepareRegularPhoto(resolver, uri, restored,
+                    verifiedContext = context.takeIf { expectedCollageSource != null || captureCollageSource },
+                    expectedSource = expectedCollageSource)
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
                 publish(prepared, { request == loadingToken }) {
@@ -487,17 +494,21 @@ fun PhotoEditorScreen(
                 if (request == loadingToken) notice = "There is not enough memory to open this photo."
             } catch (error: Exception) {
                 if (request == loadingToken && (!restoringExport || !exporting)) {
-                    notice = if (precisionFormat == RegularPrecisionFormat.DNG && expectedPrecision == null &&
-                        unownedPhoto == null) {
-                        "This DNG is unsupported or unreadable. Your current work is unchanged."
-                    } else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
+                    val sourceName = if (expectedPrecision == null && unownedPhoto == null) when (precisionFormat) {
+                        RegularPrecisionFormat.DNG -> "DNG"
+                        RegularPrecisionFormat.TIFF16 -> "TIFF"
+                        else -> null
+                    } else null
+                    notice = if (sourceName != null) "This $sourceName is unsupported or unreadable. Your current work is unchanged."
+                    else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
                 }
             } finally {
                 unownedPhoto?.discard()
                 if (request == loadingToken) {
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
-                            PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
+                            PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -519,7 +530,8 @@ fun PhotoEditorScreen(
         if (busy || exporting || cancelDraft()) return
         val image = sourceUri?.toString() ?: originalTile.uri
         showTileExit = false
-        onDoneCollagePhoto?.invoke(originalTile.copy(uri = image, edits = document))
+        onDoneCollagePhoto?.invoke(originalTile.copy(uri = image, edits = document,
+            sourceIdentity = if (sourceUri == null) originalTile.sourceIdentity else collageSourceIdentity))
     }
 
     fun isPhotoDirty(): Boolean {
@@ -551,6 +563,7 @@ fun PhotoEditorScreen(
         activePhotoProject = null
         pendingDeparture = null
         sourceUri = null
+        collageSourceIdentity = null
         original = null
         precisionSource = null
         sourceSize = null
@@ -1060,6 +1073,7 @@ fun PhotoEditorScreen(
             }
             loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
                 projectRef = candidate.projectRef,
+                captureCollageSource = initialCollagePhoto != null,
                 beforePublish = {
                     ownsDeparture() && (!pending.discard || photoExport.resolveNativeDraft(photoOwnerId))
                 }, onLoaded = ::finishOpen)
@@ -1718,7 +1732,7 @@ fun PhotoEditorScreen(
                 retainRegularOnDeparture(pending) { workspaceNavigation = workspaceNavigation.open(target) }
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
-            PhotoDepartureKind.PICK_DNG -> photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -2000,16 +2014,20 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_PHOTO -> null
                     PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
                     PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
+                    PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
                 photoPickerToken = null
                 if (uri == null) cancelDeparture()
                 else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
             }
-            if (kind == PhotoDepartureKind.PICK_DNG) {
+            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
-                    picker.launch(arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream"))
+                    val mimeTypes = if (kind == PhotoDepartureKind.PICK_DNG) {
+                        arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+                    } else arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    picker.launch(mimeTypes)
                 }
             } else {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), ::accept)
@@ -2022,7 +2040,8 @@ fun PhotoEditorScreen(
 
     LaunchedEffect(initialCollagePhoto?.uri) {
         val photo = initialCollagePhoto
-        if (photo != null) loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true)
+        if (photo != null) loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true,
+            expectedCollageSource = photo.sourceIdentity)
     }
 
     BackHandler(enabled = onDoneCollagePhoto != null) {
@@ -2463,6 +2482,9 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
                                 requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
                             })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
+                                requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
@@ -2536,15 +2558,10 @@ fun PhotoEditorScreen(
                     .background(Color(0xE5090C13))
             ) {
                 if (original != null && photoToolsExpanded && precisionSource != null) {
-                    SingleAdjustment(
-                        title = "Exposure",
-                        value = document.grade.exposure,
-                        low = -2f,
-                        high = 2f,
-                        enabled = !busy && !exporting,
-                        onReset = { commit(document.copy(grade = Grade())) },
-                        onChange = { slide(document.copy(grade = Grade(exposure = it))) },
-                        onFinished = ::finishSlide
+                    RegularDevelopDock(
+                        document = document, enabled = !busy && !exporting,
+                        onCancel = { cancelDraft() },
+                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide
                     )
                 } else if (original != null && photoToolsExpanded) {
                     RegularPhotoDock(
@@ -2910,7 +2927,8 @@ fun PhotoEditorScreen(
                 if (entry != null) {
                     showTileExit = false
                     onRequestCollageWorkspace?.invoke(mode,
-                        entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document))
+                        entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document,
+                            sourceIdentity = if (sourceUri == null) entry.sourceIdentity else collageSourceIdentity))
                 }
             }
         },
