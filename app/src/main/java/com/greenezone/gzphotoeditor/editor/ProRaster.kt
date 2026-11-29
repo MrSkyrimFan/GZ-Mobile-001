@@ -479,7 +479,11 @@ object ProRaster {
                         })
                     try {
                         val path = layer.cubicPath
-                        if (layer.brushDynamics.isNotEmpty()) {
+                        val backdropGradient = layer.backdropGradient
+                        if (backdropGradient != null) {
+                            ProBackdropGradientRaster.draw(canvas, width, height, overlay.shapes.single(),
+                                backdropGradient, cancel ?: {})
+                        } else if (layer.brushDynamics.isNotEmpty()) {
                             ProBrushRaster.draw(canvas, layer, width, height, cancel)
                         } else if (path == null) CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
                         else {

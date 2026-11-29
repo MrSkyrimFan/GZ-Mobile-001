@@ -45,6 +45,8 @@ object ProStore {
     private const val BRUSH_DYNAMICS_VERSION = 26
     private const val LIQUIFY_MODES_VERSION = 27
     private const val SUBJECT_DEFRINGE_VERSION = 28
+    private const val BACKDROP_GRADIENT_VERSION = 29
+    private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
     private const val FILTER_MASK = "filterMask"
@@ -491,6 +493,10 @@ object ProStore {
                 put("effect", layer.effect.name); put("effectAmount", layer.effectAmount.toDouble())
                 layer.effectStack?.let { put(EFFECT_STACK, it.toNativeJson()) }
                 layer.cubicPath?.let { put(ProCubicPathCodec.FIELD, ProCubicPathCodec.encode(it)) }
+                layer.backdropGradient?.let {
+                    put(BACKDROP_GRADIENT, JSONObject().put("layer", requireNotNull(layer.layerId))
+                        .put("startArgb", it.startArgb).put("endArgb", it.endArgb).put("angle", it.angleDegrees))
+                }
                 layer.authoredClone?.let { put(ProAuthoredCloneCodec.FIELD, ProAuthoredCloneCodec.encode(it)) }
                 layer.authoredHeal?.let { put(AUTHORED_HEAL, ProAuthoredCloneCodec.encode(it)) }
                 layer.liquify?.let { put(ProLiquifyCodec.FIELD, ProLiquifyCodec.encode(it)) }
@@ -559,6 +565,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.backdropGradient != null } -> BACKDROP_GRADIENT_VERSION
                 document.layers.any { it.paintedMask?.subject?.defringe != null } -> SUBJECT_DEFRINGE_VERSION
                 document.layers.any { it.liquify?.usesShapeModes == true } -> LIQUIFY_MODES_VERSION
                 document.layers.any { it.brushDynamics.isNotEmpty() } -> BRUSH_DYNAMICS_VERSION
@@ -654,10 +661,23 @@ object ProStore {
         ).takeIf(ProMath::valid)
     }
 
+    private fun JSONObject.readBackdropGradient(version: Int): ProBackdropGradient? {
+        if (!has(BACKDROP_GRADIENT)) return null
+        require(version >= BACKDROP_GRADIENT_VERSION && get("kind") == ProLayerKind.SHAPE.name)
+        val encoded = getJSONObject(BACKDROP_GRADIENT)
+        require(encoded.length() == 4 && encoded.get("layer") == readHierarchyId(get(LAYER_ID)))
+        val argb = Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
+        return ProBackdropGradient(
+            exactInteger(encoded.get("startArgb"), argb).toInt(),
+            exactInteger(encoded.get("endArgb"), argb).toInt(),
+            exactInteger(encoded.get("angle"), 0L..359L).toInt()
+        )
+    }
+
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SUBJECT_DEFRINGE_VERSION) return null
+            if (version !in 1..BACKDROP_GRADIENT_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -790,11 +810,13 @@ object ProStore {
                     brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
                         require(version >= BRUSH_DYNAMICS_VERSION && o.get("kind") == ProLayerKind.DRAWING.name)
                         ProBrushDynamicsCodec.decode(o.getJSONArray(ProBrushDynamicsCodec.FIELD), edits.creative.strokes)
-                    } else emptyList()
+                    } else emptyList(),
+                    backdropGradient = o.readBackdropGradient(version)
                 )
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
             if (version == BRUSH_DYNAMICS_VERSION && layers.none { it.brushDynamics.isNotEmpty() }) return null
+            if (version == BACKDROP_GRADIENT_VERSION && layers.none { it.backdropGradient != null }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -873,7 +895,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesBrushDynamicsWire()) return null
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesBrushDynamicsWire() || it.usesBackdropGradientWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -886,7 +908,8 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesBrushDynamicsWire()
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() ||
+                    it.usesBrushDynamicsWire() || it.usesBackdropGradientWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -1229,13 +1252,19 @@ object ProStore {
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProBrushDynamicsCodec.FIELD) == true }
     }
 
+    private fun JSONObject.usesBackdropGradientWire(): Boolean {
+        if (optInt("version", -1) == BACKDROP_GRADIENT_VERSION) return true
+        val layers = optJSONArray("layers") ?: return false
+        return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(BACKDROP_GRADIENT) == true }
+    }
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredRepairWire() ||
             usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesBrushDynamicsWire() ||
-            optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
+            usesBackdropGradientWire() || optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
         if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null

@@ -50,6 +50,17 @@ internal object ProSubjectBackground {
         return set(document, target, layer)
     }
 
+    fun gradient(document: ProDocument, subjectId: String, gradient: ProBackdropGradient): ProDocument? {
+        val target = target(document, subjectId)?.takeIf { it.canSet } ?: return null
+        val existing = target.existing
+        if (existing?.backdropGradient != null) return set(document, target, existing.copy(backdropGradient = gradient))
+        val fill = ShapeOverlay(width = 1f, height = 1f, color = 0, filled = true)
+        val layer = ProLayer("", name = existing?.name ?: "Subject background", kind = ProLayerKind.SHAPE,
+            aspect = document.canvasAspectRatio, layerId = target.id, backdropGradient = gradient,
+            edits = EditDocument(creative = CreativeDocument(shapes = listOf(fill))))
+        return set(document, target, layer)
+    }
+
     fun photo(document: ProDocument, subjectId: String, uri: String, size: ProPixelSize): ProDocument? {
         val target = target(document, subjectId)?.takeIf { it.canSet } ?: return null
         require(uri.startsWith("content://"))

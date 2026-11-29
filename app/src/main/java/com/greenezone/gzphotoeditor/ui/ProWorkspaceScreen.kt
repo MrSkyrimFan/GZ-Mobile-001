@@ -857,7 +857,7 @@ internal fun ProWorkspaceScreenContent(
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
                     it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null ||
-                    it.brushDynamics.isNotEmpty() }) &&
+                    it.brushDynamics.isNotEmpty() || it.backdropGradient != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, nextSelection, nextTarget))
         resetDocument = nextReset
@@ -2939,8 +2939,12 @@ internal fun ProWorkspaceScreenContent(
                     try {
                         resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     } catch (_: SecurityException) {}
-                    val size = ProImageGeometry.sourceSize(resolver, uri)
-                    ProSubjectBackground.photo(request.owner.document, request.subjectId, uri.toString(), size)
+                    var size: ProPixelSize? = null
+                    // Metadata can survive a damaged pixel payload. Check one bounded decode before replacing a layer.
+                    ImagePipeline.decode(resolver, uri, 96, 9_216) { width, height ->
+                        size = ProPixelSize(width, height)
+                    }.recycle()
+                    ProSubjectBackground.photo(request.owner.document, request.subjectId, uri.toString(), requireNotNull(size))
                 }
                 if (ownsSubjectBackgroundRequest(request)) {
                     commitSubjectBackground(next, request.subjectId, "Background photo set.", allowBusy = true)
@@ -3716,6 +3720,9 @@ internal fun ProWorkspaceScreenContent(
             }
             is ProSubjectBackgroundAction.Solid ->
                 commitSubjectBackground(ProSubjectBackground.solid(owner.document, id, action.color), id, "Background color set.")
+            is ProSubjectBackgroundAction.Gradient -> commitSubjectBackground(
+                ProSubjectBackground.gradient(owner.document, id, action.value), id, "Background gradient set."
+            )
             ProSubjectBackgroundAction.Remove ->
                 commitSubjectBackground(ProSubjectBackground.remove(owner.document, id), id, "Background layer removed.")
             is ProSubjectBackgroundAction.Cutout -> commitSubjectBackground(
@@ -5245,6 +5252,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     ProSection.STYLE -> ProToolDeckContent {
                                         val vector = active.cubicPath
+                                        val backdropGradient = active.backdropGradient
                                         val shape = active.edits.creative.shapes.firstOrNull()
                                             ?.takeIf { active.kind == ProLayerKind.SHAPE }
                                         fun editShape(update: (ShapeOverlay) -> ShapeOverlay) {
@@ -5280,6 +5288,17 @@ internal fun ProWorkspaceScreenContent(
                                                 },
                                                 onSplit = { editCubicTopology(vector, it, split = true) },
                                                 onRemoveNode = { editCubicTopology(vector, it, split = false) })
+                                        } else if (backdropGradient != null) {
+                                            key(document, ownerId, saveTarget.workId, composedContentRevision,
+                                                session.contentRevision, active.layerId) {
+                                                ProBackdropGradientEditor(backdropGradient, available, onApply = { value ->
+                                                    val owner = layerEditOwner(active)
+                                                    if (owner != null && section == ProSection.STYLE &&
+                                                        ownsDocumentDeck() && value != backdropGradient) {
+                                                        commit(withEditedLayer(owner, active.copy(backdropGradient = value)))
+                                                    }
+                                                })
+                                            }
                                         } else if (shape != null) {
                                             Text("Drag to move. Use the square to resize and the circle to rotate.",
                                                 color = EditorMuted, fontSize = 12.sp,
@@ -5685,7 +5704,9 @@ internal fun ProWorkspaceScreenContent(
                                             ?.let { ProSubjectBackground.target(document, it.layerId) }
                                         val edgeEdit = visibleSubjectDefringe
                                         if (backdrop != null && cutout != null) {
-                                            ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, available) {
+                                            val gradientOwner = remember(document, ownerId, saveTarget.workId,
+                                                composedContentRevision, session.contentRevision, active.layerId) { Any() }
+                                            ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, gradientOwner, available) {
                                                 onSubjectBackgroundAction(active, it)
                                             }
                                         } else if (edgeEdit != null) {

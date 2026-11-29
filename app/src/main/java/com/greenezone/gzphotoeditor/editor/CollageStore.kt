@@ -14,7 +14,7 @@ object CollageStore {
     private const val VERSION = 1
     private const val VERIFIED_SOURCE_VERSION = 2
     private const val MAX_SAVED = 12
-    private const val MAX_BYTES = 3_000_000
+    internal const val MAX_BYTES = 3_000_000
     private const val DIR = "gz_collages"
 
     fun encode(document: CollageDocument): String {

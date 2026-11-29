@@ -16,11 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.ProBackdropGradient
 import com.greenezone.gzphotoeditor.editor.ProSubjectBackground
 
 internal sealed interface ProSubjectBackgroundAction {
     data object Photo : ProSubjectBackgroundAction
     data class Solid(val color: Int) : ProSubjectBackgroundAction
+    data class Gradient(val value: ProBackdropGradient) : ProSubjectBackgroundAction
     data object Remove : ProSubjectBackgroundAction
     data class Cutout(val enabled: Boolean) : ProSubjectBackgroundAction
     data object Close : ProSubjectBackgroundAction
@@ -36,10 +38,21 @@ internal fun ProSubjectBackgroundPanel(
     subjectName: String,
     cutoutEnabled: Boolean,
     target: ProSubjectBackground.Target,
+    gradientOwner: Any,
     enabled: Boolean,
     onAction: (ProSubjectBackgroundAction) -> Unit
 ) {
     var showColors by remember(target.id) { mutableStateOf(false) }
+    var editingGradient by remember(gradientOwner, target.id) { mutableStateOf(false) }
+    if (editingGradient) {
+        ProBackdropGradientEditor(target.existing?.backdropGradient, enabled && target.canSet,
+            onApply = {
+                editingGradient = false
+                onAction(ProSubjectBackgroundAction.Gradient(it))
+            },
+            onCancel = { editingGradient = false })
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         Text("Background · " + subjectName, style = MaterialTheme.typography.titleSmall)
         Text(if (target.existing == null) "Add a layer behind the composition."
@@ -60,6 +73,10 @@ internal fun ProSubjectBackgroundPanel(
                     onAction(ProSubjectBackgroundAction.Solid(it))
                 }
             }
+        }
+        SubjectBackgroundButton("Gradient background…", "pro-subject-background-gradient", enabled && target.canSet) {
+            showColors = false
+            editingGradient = true
         }
         if (target.existing != null) {
             SubjectBackgroundButton("Remove background layer", "pro-subject-background-remove", enabled && target.canRemove) {

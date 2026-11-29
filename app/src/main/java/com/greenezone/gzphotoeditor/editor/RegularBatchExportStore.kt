@@ -236,19 +236,29 @@ internal class RegularBatchExportStore(
             RegularBatchExport.JobStatus.CANCEL_REQUESTED -> after.status != RegularBatchExport.JobStatus.CANCELED
             RegularBatchExport.JobStatus.CANCELED -> after.status != RegularBatchExport.JobStatus.ACTIVE
         }) return false
+        val canRegenerate = before.status == RegularBatchExport.JobStatus.ACTIVE &&
+            after.status == RegularBatchExport.JobStatus.ACTIVE
         return before.items.indices.all { i ->
             val old = before.items[i]
             val next = after.items[i]
             old.copy(outputs = emptyList()) == next.copy(outputs = emptyList()) &&
                 old.outputs.size == next.outputs.size && old.outputs.indices.all { j ->
-                    preservesOutput(old.outputs[j], next.outputs[j])
+                    preservesOutput(old.outputs[j], next.outputs[j], canRegenerate)
                 }
         }
     }
 
-    private fun preservesOutput(before: RegularBatchExport.Output, after: RegularBatchExport.Output): Boolean {
+    private fun preservesOutput(
+        before: RegularBatchExport.Output, after: RegularBatchExport.Output, canRegenerate: Boolean
+    ): Boolean {
         if (before.plan != after.plan) return false
         if (before.phase == after.phase) return before == after
+        if (before.phase == RegularBatchExport.Phase.STAGED && after.phase == RegularBatchExport.Phase.PLANNED) {
+            // Regeneration may clear only the unpublished stage. A provider attempt
+            // or any additional recipe or evidence change keeps this edge closed.
+            return canRegenerate && before.stage != null && before.attempts.isEmpty() &&
+                after == before.copy(phase = RegularBatchExport.Phase.PLANNED, stage = null)
+        }
         val reachable = when (before.phase) {
             RegularBatchExport.Phase.PLANNED -> after.phase in setOf(
                 RegularBatchExport.Phase.STAGED, RegularBatchExport.Phase.FAILED, RegularBatchExport.Phase.CANCELED)

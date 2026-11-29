@@ -32,7 +32,9 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.util.zip.CRC32
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -73,6 +75,8 @@ class AndroidProSubjectBackgroundTest {
             val output = media("out") { it.write(byteArrayOf(11, 23, 37, 59)) }.also(owned::add)
             val sourceBytes = bytes(source)
             val backdropBytes = bytes(backdrop)
+            val corrupt = media("corrupt") { it.write(damagedPng(backdropBytes)) }.also(owned::add)
+            assertEquals(ProPixelSize(96, 64), ProImageGeometry.sourceSize(resolver, corrupt))
             val verified = ProMaskSource.open(context, source, size.edge, size.pixelCount)
             verified.bitmap.recycle()
             val initial = document(source.toString(), verified.source)
@@ -139,12 +143,21 @@ class AndroidProSubjectBackgroundTest {
             waitText("Subject cutout restored.")
             rule.runOnIdle { assertEquals(solid, live.value) }
 
+            rule.runOnIdle { picker.selected = corrupt }
+            tapTag("pro-subject-background-photo")
+            waitText("The background photo could not be opened.")
+            rule.runOnIdle {
+                assertEquals(2, picker.photoRequests)
+                assertEquals(solid, live.value)
+                assertEquals(3, session.value.history.undo.size)
+            }
+
             rule.runOnIdle { picker.selected = backdrop }
             tapTag("pro-subject-background-photo")
             waitText("Background photo set.")
             val edited = rule.runOnIdle {
                 val result = live.value
-                assertEquals(2, picker.photoRequests)
+                assertEquals(3, picker.photoRequests)
                 assertEquals(2, result.layers.size)
                 assertEquals(backgroundId, result.layers.first().layerId)
                 assertEquals(backdrop.toString(), result.layers.first().uri)
@@ -200,6 +213,8 @@ class AndroidProSubjectBackgroundTest {
             tapText(name, scroll = true)
             rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == saved.project }
             assertEquals(backgroundId, ProSubjectBackground.target(saved.content.document, subjectId)?.existing?.layerId)
+            rule.openProTool("Layers")
+            rule.selectProLayer("Subject portrait")
             rule.openProTool("Subject")
             awaitEnabled("pro-subject-background-open")
             tapTag("pro-subject-background-open")
@@ -319,6 +334,26 @@ class AndroidProSubjectBackgroundTest {
     }
 
     private fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun damagedPng(original: ByteArray): ByteArray {
+        val damaged = original.copyOf()
+        val bytes = ByteBuffer.wrap(damaged)
+        var offset = 8
+        var found = false
+        while (offset + 12 <= damaged.size) {
+            val length = bytes.getInt(offset)
+            val type = bytes.getInt(offset + 4)
+            if (type == 0x49444154 && length > 0) {
+                damaged.fill(0, offset + 8, offset + 8 + length)
+                val crc = CRC32().apply { update(damaged, offset + 4, 4 + length) }
+                bytes.putInt(offset + 8 + length, crc.value.toInt())
+                found = true
+            }
+            offset += 12 + length
+        }
+        check(found)
+        return damaged
+    }
 
     private class Destination(val output: Uri) : ActivityResultRegistryOwner {
         var selected: Uri? = null

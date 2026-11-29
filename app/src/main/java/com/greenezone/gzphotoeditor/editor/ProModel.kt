@@ -87,7 +87,8 @@ data class ProLayer(
     val advancedPrecision: ProPrecisionTransform? = null,
     val authoredHeal: ProAuthoredClone? = null,
     val liquify: ProLiquifyRecord? = null,
-    val brushDynamics: List<ProBrushStrokeDynamics> = emptyList()
+    val brushDynamics: List<ProBrushStrokeDynamics> = emptyList(),
+    val backdropGradient: ProBackdropGradient? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -436,7 +437,10 @@ object ProMath {
                         item.edits.creative.strokes.all { it.points.size <= ProStrokeSampling.MAX_POINTS }
                     ProLayerKind.ADJUSTMENT -> item.uri.isEmpty()
                 }
-                sourceValid && ProLayerPrecision.validLayer(item) &&
+                sourceValid && (item.backdropGradient == null ||
+                    (item.kind == ProLayerKind.SHAPE && item.layerId != null && item.cubicPath == null &&
+                        item.edits.creative.shapes.singleOrNull()?.let { it.kind == ShapeKind.RECTANGLE && it.filled } == true)) &&
+                    ProLayerPrecision.validLayer(item) &&
                     (item.sourceSize == null || item.kind == ProLayerKind.IMAGE) &&
                     (item.sourcePlacement == null ||
                         (item.kind == ProLayerKind.IMAGE && item.sourcePlacement.valid())) &&
