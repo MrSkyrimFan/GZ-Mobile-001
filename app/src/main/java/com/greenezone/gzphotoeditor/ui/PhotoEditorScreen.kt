@@ -424,7 +424,7 @@ fun PhotoEditorScreen(
     }
     val recoveredPro = remember(coldExport) {
         coldExport?.takeIf { it.workspace == ExportWorkspace.PRO && it.restoreNativeDraft }
-            ?.let(PendingProExportRecipe::decode)
+            ?.let(PendingProExportRecipe::recoverProject)
     }
     var proDocument by remember { mutableStateOf(recoveredPro?.document ?: ProDocument()) }
     var proSession by remember {

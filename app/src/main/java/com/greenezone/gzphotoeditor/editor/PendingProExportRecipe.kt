@@ -19,6 +19,11 @@ internal data class PendingProExportRecipe(
     }
 
     companion object {
+        fun recoverProject(pending: PendingExport): ProStore.SavedProject? =
+            if (pending.mime == ProOraPreparedExport.MIME) {
+                ProOraPreparedExport.decode(pending)?.let { ProStore.SavedProject(it.primary, it.reset) }
+            } else decode(pending)?.let { ProStore.SavedProject(it.document, it.resetDocument) }
+
         fun decode(pending: PendingExport): PendingProExportRecipe? {
             if (pending.workspace != ExportWorkspace.PRO) return null
             return try {

@@ -64,6 +64,7 @@ internal class NativeWorkFiles(private val context: Context) {
 
     fun derivativeSha(uri: Uri): String? {
         if (uri.authority != context.packageName + ".nativework") return null
+        if (ProOraSourceStore.requireSource(context, uri)) return null
         val segments = uri.pathSegments
         require(segments.size == 2 && segments[0] == "derivatives" && segments[1].endsWith(".png"))
         return segments[1].removeSuffix(".png").also { require(validSha(it)) }
