@@ -356,7 +356,8 @@ internal data class ProWorkspaceSession(
     val brushDynamicsEnabled: Boolean = false,
     val brushSettings: ProBrushSettings = ProBrushSettings(),
     val brushStylusTilt: Boolean = false,
-    val moveGuideSnap: Boolean = false
+    val moveGuideSnap: Boolean = false,
+    val artboardRulers: Boolean = false
 )
 
 internal data class ProInlineSaveAcknowledgement(
@@ -571,6 +572,7 @@ internal fun ProWorkspaceScreenContent(
     var brushSettings by remember { mutableStateOf(session.brushSettings) }
     var brushStylusTilt by remember { mutableStateOf(session.brushStylusTilt) }
     var moveGuideSnap by remember { mutableStateOf(session.moveGuideSnap) }
+    var artboardRulers by remember { mutableStateOf(session.artboardRulers) }
     var eraserMode by remember { mutableStateOf(session.eraserMode) }
     var selectionKind by remember { mutableStateOf(session.selectionKind) }
     var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
@@ -1808,7 +1810,7 @@ internal fun ProWorkspaceScreenContent(
         layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
         brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
         brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
-        brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap,
+        brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap, artboardRulers = artboardRulers,
         eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
         retouchRadius = retouchRadius, retouchStrength = retouchStrength,
         saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
@@ -2656,6 +2658,7 @@ internal fun ProWorkspaceScreenContent(
                 brushSettings = defaults.brushSettings
                 brushStylusTilt = defaults.brushStylusTilt
                 moveGuideSnap = defaults.moveGuideSnap
+                artboardRulers = defaults.artboardRulers
                 eraserMode = defaults.eraserMode
                 retouchRadius = defaults.retouchRadius
                 retouchStrength = defaults.retouchStrength
@@ -4632,7 +4635,8 @@ internal fun ProWorkspaceScreenContent(
     }
     val selectionForRefinement = compoundSelection?.takeIf { it.operations.isNotEmpty() }
     val composedRefinementEpoch = refinementEpoch
-    val authoredArtboard = ProMath.intendedCanvasSize(document).takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
+    val nativeArtboardSize = ProMath.intendedCanvasSize(document)
+    val authoredArtboard = nativeArtboardSize.takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
     val refinementTarget = active?.layerId?.let { id ->
         if (section != ProSection.SELECT || !showRefinement || selectionForRefinement == null || authoredArtboard == null) null
         else ProSelectionRefinementTarget(ownerId, saveTarget.workId, id, contentRevision, composedRefinementEpoch,
@@ -5256,6 +5260,9 @@ internal fun ProWorkspaceScreenContent(
                     cubicEditing = composedCubicEditing,
                     captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
                     moveGuides = showMoveGuides,
+                    rulerSize = nativeArtboardSize.takeIf {
+                        chrome && artboardRulers && section == ProSection.MOVE && !showingFinishedOutput
+                    },
                     liquifyProtection = liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
@@ -5758,10 +5765,17 @@ internal fun ProWorkspaceScreenContent(
                                             color = EditorMuted, fontSize = 12.sp,
                                             modifier = Modifier.padding(horizontal = 14.dp))
                                     }
-                                    ProMoveGuideToggle(moveGuideSnap,
-                                        enabled = available && active.opacity > 0f && layerEditDraft == null) {
-                                        if (ownsDocumentDeck() && layerEditDraft == null) moveGuideSnap = !moveGuideSnap
-                                    }
+                                    ProTransformViewOptions(
+                                        snap = moveGuideSnap, rulers = artboardRulers,
+                                        snapEnabled = available && active.opacity > 0f && layerEditDraft == null,
+                                        rulersEnabled = available && layerEditDraft == null,
+                                        onToggleSnap = {
+                                            if (ownsDocumentDeck() && layerEditDraft == null) moveGuideSnap = !moveGuideSnap
+                                        },
+                                        onToggleRulers = {
+                                            if (ownsDocumentDeck() && layerEditDraft == null) artboardRulers = !artboardRulers
+                                        }
+                                    )
                                 }
                             }
                             ProSection.STYLE -> ProToolDeckContent {
@@ -7117,15 +7131,4 @@ private fun ProActiveToolDeck(panelHeight: Dp, content: @Composable ColumnScope.
         .background(EditorSurface).testTag("pro-active-deck")
         .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
-}
-
-@Composable
-private fun ProMoveGuideToggle(selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    FilterChip(selected = selected, enabled = enabled, onClick = onClick,
-        label = { Text("Snap to guides") },
-        modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("pro-transform-guide-snap"))
-    if (selected) {
-        Text("The layer position snaps to center and thirds guides as you move it.",
-            color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
-    }
 }

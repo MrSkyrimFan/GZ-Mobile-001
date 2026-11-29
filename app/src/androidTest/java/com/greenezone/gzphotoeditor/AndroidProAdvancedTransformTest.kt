@@ -38,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProGuideMatchSemanticsKey
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -264,6 +265,69 @@ class AndroidProAdvancedTransformTest {
         rule.openProTool("Transform")
         rule.onNodeWithTag("pro-transform-guide-snap").performScrollTo().assertIsNotSelected()
         assertArrayEquals(originalBytes, bytes(work.photo))
+    }
+
+    @Test fun actualRulersFollowTheZoomedCanvasAndStayOutOfTheExport() = withWork { work, owned ->
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val unadorned = exportPng(work, owned, chooseFormat = true)
+        rule.openProTool("Transform")
+        val initial = snapshot(work)
+        val guideToggle = rule.onNodeWithTag("pro-transform-guide-snap")
+        val rulerToggle = rule.onNodeWithTag("pro-transform-artboard-rulers")
+        fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        fun railPixel(): Int {
+            val image = canvas.captureToImage()
+            val viewport = viewport()
+            val extent = minOf(image.width, image.height) * viewport.zoom
+            val left = (image.width / 2f - extent * viewport.x).coerceAtLeast(0f)
+            val top = (image.height / 2f - extent * viewport.y).coerceAtLeast(0f)
+            return image.toPixelMap()[(left + 8f).toInt(), (top + 2f).toInt()].toArgb()
+        }
+
+        val rail = Color.rgb(37, 46, 59)
+        assertNotEquals(rail, railPixel())
+        rulerToggle.performScrollTo().assertIsDisplayed().assertIsNotSelected()
+        tag("pro-transform-artboard-rulers")
+        rulerToggle.assertIsSelected()
+        guideToggle.assertIsNotSelected()
+        val status = canvas.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertTrue(status.endsWith("Artboard rulers, 64 by 64 pixels"))
+        rule.waitUntil(15_000) { railPixel() == rail }
+
+        canvas.performTouchInput {
+            val radius = minOf(width, height) * .12f
+            val left = Offset(radius, 0f)
+            val pan = Offset(radius * .55f, radius * .25f)
+            down(0, center - left)
+            down(1, center + left)
+            updatePointerTo(0, center - left * 2f)
+            updatePointerTo(1, center + left * 2f)
+            move()
+            updatePointerTo(0, center - left * 2f - pan)
+            updatePointerTo(1, center + left * 2f - pan)
+            move()
+            up(0)
+            up(1)
+        }
+        rule.waitUntil(15_000) {
+            val view = viewport()
+            view.zoom in 1.9f..2.1f && (view.x > .515f || view.y > .51f)
+        }
+        rule.waitUntil(15_000) { railPixel() == rail }
+        val zoomed = snapshot(work)
+        assertEquals(initial.document, zoomed.document)
+        assertEquals(initial.session.history, zoomed.session.history)
+        assertEquals(initial.session.contentRevision, zoomed.session.contentRevision)
+
+        assertArrayEquals(unadorned, exportPng(work, owned, chooseFormat = false))
+        assertArrayEquals(original, bytes(work.photo))
+        tag("pro-transform-artboard-rulers")
+        rulerToggle.assertIsNotSelected()
+        assertNotEquals(rail, railPixel())
+        assertEquals(zoomed.session.history, snapshot(work).session.history)
     }
 
     @Test fun paintedAndAnalyticMaskBindingsUseTheSameAffineAsPhotoHitTesting() {

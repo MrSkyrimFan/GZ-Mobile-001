@@ -86,7 +86,8 @@ internal fun ProCanvasSurface(
     cubicEditing: ProCubicEditing? = null,
     liquifyProtection: Bitmap? = null,
     captureStylusTilt: Boolean = false,
-    moveGuides: Boolean = false
+    moveGuides: Boolean = false,
+    rulerSize: ProPixelSize? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -103,11 +104,15 @@ internal fun ProCanvasSurface(
         contentDescription = if (enabled) "Pro editable composition" else "Pro composition preview"
         proViewportForTesting = view
         if (moveGuides) proGuideMatch = matchedGuides
-        if (cubicEditing != null && displayedLayer != null) {
-            stateDescription = "Selected ${displayedLayer.name}, editing ${cubicEditing.part.label}"
-        } else if (objectContext && displayedLayer != null) {
-            stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
+        val selectionDescription = when {
+            cubicEditing != null && displayedLayer != null -> "Selected ${displayedLayer.name}, editing ${cubicEditing.part.label}"
+            objectContext && displayedLayer != null -> "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
+            else -> null
         }
+        val rulerDescription = rulerSize?.let { "Artboard rulers, ${it.width} by ${it.height} pixels" }
+        if (selectionDescription != null && rulerDescription != null) {
+            stateDescription = "$selectionDescription. $rulerDescription"
+        } else (selectionDescription ?: rulerDescription)?.let { stateDescription = it }
         if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
     }.pointerInput(section, enabled, toolGestureOwner, moveGuides) {
         if (!enabled) return@pointerInput
@@ -279,6 +284,7 @@ internal fun ProCanvasSurface(
                 canvas.drawLine(x, y - r * 1.5f, x, y + r * 1.5f, guide)
             }
         } finally { canvas.restoreToCount(save) }
+        if (rulerSize != null) ProArtboardRulers.draw(canvas, frame, rulerSize, this)
         // Draw interactive controls outside the artboard clip. The viewport
         // still clips the overlay and the same projected targets handle input.
         if (objectContext && displayedLayer != null) {
