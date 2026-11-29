@@ -33,6 +33,9 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
+import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
+import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
@@ -340,6 +343,146 @@ class AndroidLinkedCollageWorkflowTest {
             CollageStore.delete(context, name)
             media.forEach { resolver.delete(it, null, null) }
             (batches() - beforeBatches).forEach { java.io.File(folder, it).deleteRecursively() }
+        }
+    }
+
+    @Test fun embeddedPackageReopensMissingCustomArtworkWithoutAlteringTheVisibleStickerLibrary() {
+        val beforeFolders = java.io.File(context.filesDir, "collage-package-sources-v1").list()?.toSet().orEmpty()
+        val media = mutableListOf<Uri>()
+        val token = UUID.randomUUID().toString()
+        val packageFolder = java.io.File(context.filesDir, "collage-package-sources-v1")
+        val savedOriginal = java.io.File(context.cacheDir, "$token-art-original")
+        var localOriginal: java.io.File? = null
+        var originallyAvailable = false
+        fun publish(collection: Uri, label: String, mime: String, bytes: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "$token-$label")
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }))
+            media += uri
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        }
+        fun raster(sticker: Boolean): ByteArray {
+            val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(if (sticker) Color.TRANSPARENT else Color.BLUE)
+                if (sticker) for (y in 11 until 55) for (x in 13 until 54) {
+                    image.setPixel(x, y, if (x > 24 && y > 24) Color.MAGENTA else Color.YELLOW)
+                }
+                return java.io.ByteArrayOutputStream().also {
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }.toByteArray()
+            } finally {
+                image.recycle()
+            }
+        }
+        fun pixels(document: CollageDocument): IntArray = kotlinx.coroutines.runBlocking {
+            CollageSourceSnapshots(context).use { sources ->
+                val bitmap = sources.render(document, 160, 160, preview = false) {}
+                try {
+                    IntArray(160 * 160).also { bitmap.getPixels(it, 0, 160, 0, 0, 160, 160) }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+        try {
+            val originBytes = raster(false)
+            val artBytes = raster(true)
+            val photo = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "photo.png", "image/png", originBytes)
+            val artUri = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "art.png", "image/png", artBytes)
+            val archive = publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "art.gzcollagepack",
+                LinkedCollageFile.MIME, ByteArray(0))
+            val store = RegularCustomStickerStore(context)
+            val visibleBefore = store.list()
+            val art = store.prepare(artUri) {}.use { prepared ->
+                val file = java.io.File(context.filesDir, "regular-custom-stickers-v1/" + prepared.choice.sha256 + ".art")
+                originallyAvailable = file.isFile
+                localOriginal = file
+                store.retain(prepared) {}
+                prepared.choice
+            }
+            val placement = StickerOverlay(UUID.randomUUID(), art.ref, art.sha256, width = .5f, height = .5f)
+            val recipe = CollageDocument(photos = listOf(CollagePhoto(photo.toString(),
+                EditDocument(creative = CreativeDocument(stickers = listOf(placement))), id = "embeds-art")))
+            val expected = pixels(recipe)
+            assertEquals(Color.MAGENTA, expected[80 * 160 + 80])
+            assertEquals(Color.BLUE, expected[25 * 160 + 25])
+            val picker = Picker()
+            current = recipe
+            rule.setContent { mount(recipe, picker) }
+            physicalOption("Save collage with originals…")
+            rule.waitUntil(30_000) { picker.exportCount == 1 }
+            val alias = photo.buildUpon().appendQueryParameter("fixture-alias", "1").build()
+            requireNotNull(resolver.openOutputStream(photo, "wt")).use { }
+            try {
+                rule.runOnIdle { picker.deliver(alias) }
+                waitFor("The destination matches an original source file.")
+                assertTrue(requireNotNull(resolver.openInputStream(photo)).use { it.readBytes() }.isEmpty())
+            } finally {
+                requireNotNull(resolver.openOutputStream(photo, "wt")).use { it.write(originBytes) }
+            }
+            physicalOption("Save collage with originals…")
+            rule.waitUntil(30_000) { picker.exportCount == 2 }
+            rule.runOnIdle { picker.deliver(archive) }
+            waitFor("Collage package saved")
+            val encoded = requireNotNull(resolver.openInputStream(archive)).use { it.readBytes() }
+            java.io.DataInputStream(encoded.inputStream()).use { input ->
+                val magic = "GZCOLLAGE-EMBEDDED-2\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, ByteArray(magic.size).also(input::readFully))
+                val recipeBytes = ByteArray(input.readInt()).also(input::readFully)
+                assertFalse(recipeBytes.toString(Charsets.UTF_8).contains(photo.toString()))
+                assertFalse(recipeBytes.toString(Charsets.UTF_8).contains(artUri.toString()))
+                assertEquals(artBytes.size.toLong(), input.readLong())
+                assertArrayEquals(originBytes, ByteArray(originBytes.size).also(input::readFully))
+                assertArrayEquals(artBytes, ByteArray(artBytes.size).also(input::readFully))
+                assertEquals(-1, input.read())
+            }
+
+            val file = requireNotNull(localOriginal)
+            java.nio.file.Files.move(file.toPath(), savedOriginal.toPath())
+            assertTrue(EmbeddedCollageFile.packagedArtworkCandidates(context, art.sha256).isEmpty())
+            val damaged = artBytes.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }
+            file.writeBytes(damaged)
+            val restored = Picker()
+            current = CollageDocument()
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { it.setContent { mount(CollageDocument(), restored) } }
+            physicalOption("Open project…")
+            rule.onNodeWithText("Open collage with originals…").performScrollTo().assertIsDisplayed()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { restored.importCount == 1 }
+            rule.runOnIdle { restored.deliver(archive) }
+            waitFor("Collage package opened")
+            assertEquals(listOf(placement), current.photos.single().edits.creative.stickers)
+            val owned = EmbeddedCollageFile.packagedArtworkCandidates(context, art.sha256).single()
+            assertArrayEquals(artBytes, owned.readBytes())
+            assertArrayEquals(artBytes, store.portable(art.sha256) {}.source().use { it.readBytes() })
+            // Preview and export above exercise full-size artwork only. This separate cache key
+            // forces a decode after the damaged local file has already been mounted.
+            val thumb = store.bitmap(art.ref, art.sha256, thumbnail = true) {}
+            assertEquals(Color.MAGENTA, thumb.getPixel(thumb.width / 2, thumb.height / 2))
+            assertEquals(Color.TRANSPARENT, thumb.getPixel(0, 0))
+            assertArrayEquals(expected, pixels(current))
+            assertEquals(visibleBefore, store.list())
+            assertArrayEquals(damaged, file.readBytes())
+        } finally {
+            val file = localOriginal
+            if (savedOriginal.isFile && file != null && originallyAvailable) {
+                java.nio.file.Files.move(savedOriginal.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } else {
+                savedOriginal.delete()
+                if (!originallyAvailable) file?.delete()
+            }
+            media.forEach { resolver.delete(it, null, null) }
+            (packageFolder.list()?.toSet().orEmpty() - beforeFolders).forEach {
+                java.io.File(packageFolder, it).deleteRecursively()
+            }
         }
     }
 

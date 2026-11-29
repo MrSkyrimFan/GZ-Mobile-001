@@ -44,7 +44,6 @@ internal fun LinkedCollageFileFlow(
     context: Context,
     action: LinkedCollageAction,
     ownsRequest: () -> Boolean,
-    protectsDestination: (Uri, List<Uri>) -> Boolean,
     onOpened: (CollageDocument) -> Unit,
     onFinished: (String?) -> Unit
 ) {
@@ -52,7 +51,6 @@ internal fun LinkedCollageFileFlow(
     val currentOwner by rememberUpdatedState(ownsRequest)
     val finish by rememberUpdatedState(onFinished)
     val openDocument by rememberUpdatedState(onOpened)
-    val validateDestination by rememberUpdatedState(protectsDestination)
     var payload by remember { mutableStateOf<ByteArray?>(null) }
     var archive by remember { mutableStateOf<LinkedCollageFile.Opened?>(null) }
     var sources by remember { mutableStateOf<Map<String, Uri>>(emptyMap()) }
@@ -92,8 +90,7 @@ internal fun LinkedCollageFileFlow(
             try {
                 withContext(Dispatchers.IO) {
                     val originals = writing.document.photos.map { Uri.parse(it.uri) }
-                    if (validateDestination(uri, originals)) throw IOException("Choose a destination outside the original photos.")
-                    LinkedCollageFile.writeFresh(context, uri, document) { ensureActive() }
+                    LinkedCollageFile.writeFresh(context, uri, document, originals) { ensureActive() }
                 }
                 if (currentOwner()) finish("Linked collage file saved")
             } catch (cancelled: CancellationException) {

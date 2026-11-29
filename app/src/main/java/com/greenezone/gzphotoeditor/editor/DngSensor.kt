@@ -30,6 +30,8 @@ internal object DngSensor {
     private const val MAX_LINEARIZATION_ENTRIES = 65_536
     private const val BLACK_LEVEL_DELTA_H = 50_715
     private const val BLACK_LEVEL_DELTA_V = 50_716
+    private const val DEFAULT_CROP_ORIGIN = 50_719
+    private const val DEFAULT_CROP_SIZE = 50_720
     private const val FORWARD_MATRIX_1 = 50_964
     private const val MIN_FORWARD_MATRIX_VERSION = 0x01020000
     private const val MAX_CALIBRATION_SIGNATURE_BYTES = 1_024
@@ -75,6 +77,9 @@ internal object DngSensor {
         val height: Int get() = bottom - top
     }
 
+    /** Integer output crop in ActiveArea-relative sensor coordinates. */
+    data class DefaultCrop(val left: Int, val top: Int, val width: Int, val height: Int)
+
     class Metadata internal constructor(
         val byteOrder: ByteOrder,
         val version: String,
@@ -83,6 +88,7 @@ internal object DngSensor {
         val storedWidth: Int,
         val storedHeight: Int,
         val activeArea: ActiveArea,
+        val defaultCrop: DefaultCrop,
         val bayer: BayerPattern,
         val whiteLevel: Int,
         val blackRepeatRows: Int,
@@ -136,16 +142,24 @@ internal object DngSensor {
          * Writes one full interleaved RGB row. The captured neutral balances the
          * three camera channels relative to green. Highlights may exceed 1 here.
          */
-        fun writeCameraRgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
-            require(y in 0 until height && destination.size >= width * 3)
+        fun writeCameraRgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) =
+            writeCameraRgbSpan(y, 0, width, destination, checkActive)
+
+        // The output span does not move CFA phases or limit the neighbors used by demosaic.
+        internal fun writeCameraRgbSpan(
+            y: Int, left: Int, count: Int, destination: FloatArray, checkActive: () -> Unit = {}
+        ) {
+            require(y in 0 until height && count in 1..width && left in 0..width - count &&
+                destination.size >= count * 3)
             checkActive()
-            val row = FloatArray(width * 3)
-            for (x in 0 until width) {
-                if (x % 64 == 0) checkActive()
+            val row = FloatArray(count * 3)
+            for (column in 0 until count) {
+                if (column % 64 == 0) checkActive()
+                val x = left + column
                 val native = metadata.bayer.channelAt(x, y)
                 for (channel in 0..2) {
                     val sample = if (channel == native) linearAt(x, y) else interpolate(x, y, channel)
-                    row[x * 3 + channel] = (sample * gains[channel]).toFloat()
+                    row[column * 3 + channel] = (sample * gains[channel]).toFloat()
                 }
             }
             checkActive()
@@ -241,7 +255,8 @@ internal object DngSensor {
                 val metadata = Metadata(
                     tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
                     geometry.width, geometry.height,
-                    geometry.active, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(), black,
+                    geometry.active, geometry.crop, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(),
+                    black,
                     calibration.neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
                     transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack
@@ -255,7 +270,8 @@ internal object DngSensor {
     fun decode(source: ByteArray, checkActive: () -> Unit = {}): Frame = Frame.decode(source, checkActive)
 
     private data class Geometry(
-        val width: Int, val height: Int, val active: ActiveArea, val compression: Long, val bitsPerSample: Int
+        val width: Int, val height: Int, val active: ActiveArea, val crop: DefaultCrop,
+        val compression: Long, val bitsPerSample: Int
     )
     private data class Calibration(val neutral: DoubleArray, val matrix: DoubleArray, val illuminant: Int)
     private data class ProfileTransforms(
@@ -357,14 +373,32 @@ internal object DngSensor {
         val active = ActiveArea(bounds[0].toInt(), bounds[1].toInt(), bounds[2].toInt(), bounds[3].toInt())
         supported(!raw.has(50_718) || raw.numbers(50_718, 2, intArrayOf(RATIONAL)).all { it == 1.0 },
             "Non-square DNG default scaling is unsupported.")
-        supported(!raw.has(50_719) || raw.numbers(50_719, 2, unsignedOrRational).all { it == 0.0 },
-            "A custom DNG default crop origin is unsupported.")
-        if (raw.has(50_720)) {
-            val crop = raw.numbers(50_720, 2, unsignedOrRational)
-            supported(crop[0] == active.width.toDouble() && crop[1] == active.height.toDouble(),
-                "A custom DNG default crop size is unsupported.")
+        val crop = readDefaultCrop(raw, active)
+        return Geometry(width.toInt(), height.toInt(), active, crop, compression, bitsPerSample.toInt())
+    }
+
+    private fun readDefaultCrop(raw: Directory, active: ActiveArea): DefaultCrop {
+        // DNG §4 records H then V before scaling. ActiveArea offsets are
+        // intentionally separate from the crop origin.
+        val origin = if (raw.has(DEFAULT_CROP_ORIGIN)) raw.numbers(DEFAULT_CROP_ORIGIN, 2, unsignedOrRational)
+            else doubleArrayOf(0.0, 0.0)
+        supported(origin.all { it == kotlin.math.floor(it) }, "Fractional DNG default crop origins are unsupported.")
+        if (!raw.has(DEFAULT_CROP_SIZE)) {
+            // Preserve the supported no-crop ActiveArea output. An inset origin
+            // needs an explicit size; the DNG size default is the stored image size.
+            supported(origin.all { it == 0.0 }, "An inset DNG default crop requires an explicit size.")
+            return DefaultCrop(0, 0, active.width, active.height)
         }
-        return Geometry(width.toInt(), height.toInt(), active, compression, bitsPerSample.toInt())
+
+        val size = raw.numbers(DEFAULT_CROP_SIZE, 2, unsignedOrRational)
+        supported(size.all { it == kotlin.math.floor(it) }, "Fractional DNG default crop sizes are unsupported.")
+        val (left, top) = origin
+        val (width, height) = size
+        valid(left >= 0.0 && top >= 0.0 && width > 0.0 && height > 0.0 &&
+            left + width <= active.width && top + height <= active.height,
+            "The DNG default crop is outside the supported active image.")
+        supported(width >= 2.0 && height >= 2.0, "DNG default crops narrower than two pixels are unsupported.")
+        return DefaultCrop(left.toInt(), top.toInt(), width.toInt(), height.toInt())
     }
 
     private fun readCalibration(ifd0: Directory): Calibration {
