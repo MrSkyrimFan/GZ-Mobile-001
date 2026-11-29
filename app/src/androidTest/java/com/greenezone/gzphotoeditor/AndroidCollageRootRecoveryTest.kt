@@ -216,8 +216,17 @@ class AndroidCollageRootRecoveryTest {
             assertThrows(IllegalStateException::class.java) { recovery.publish(context, newer, draft) {} }
             recovery.discardOwned(context, UUID.randomUUID().toString())
             assertEquals(newer, recovery.read(context))
-            recovery.discardOwned(context, draft.session.documentId)
+            val retirement = requireNotNull(recovery.discardOwned(context, draft.session.documentId))
             assertNull(recovery.read(context).draft)
+            recovery.undoRetirement(context, retirement)
+            assertEquals(newer, recovery.read(context))
+            val distinct = requireNotNull(recovery.discardOwned(context, draft.session.documentId))
+            assertNotEquals(retirement.version, distinct.version)
+            recovery.undoRetirement(context, retirement)
+            assertEquals(distinct.version, recovery.read(context).version)
+            assertNull(recovery.read(context).draft)
+            recovery.undoRetirement(context, distinct)
+            assertEquals(newer, recovery.read(context))
         } finally {
             folder.deleteRecursively()
         }

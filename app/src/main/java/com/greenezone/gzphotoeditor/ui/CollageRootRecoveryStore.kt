@@ -9,6 +9,7 @@ import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProjectKind
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -57,6 +58,7 @@ internal object CollageRootRecoveryStore {
     }
 
     data class Snapshot(val draft: Draft?, val version: String?)
+    data class Retirement(val previous: Snapshot, val version: String)
 
     private fun file(context: Context) = File(context.filesDir, PATH)
 
@@ -83,17 +85,28 @@ internal object CollageRootRecoveryStore {
         return Snapshot(draft, commit(path, payload, checkActive))
     }
 
-    @Synchronized fun discardOwned(context: Context, ownerId: String) {
+    @Synchronized fun discardOwned(context: Context, ownerId: String): Retirement? {
         val path = file(context)
         val current = read(path)
-        if (current.draft?.session?.documentId != ownerId) return
+        if (current.draft?.session?.documentId != ownerId) return null
         val empty = ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use {
                 it.writeUTF(MAGIC)
                 it.writeBoolean(false)
+                it.writeUTF(UUID.randomUUID().toString())
             }
         }
-        commit(path, empty.toByteArray()) {}
+        return Retirement(current, commit(path, empty.toByteArray()) {})
+    }
+
+    @Synchronized fun undoRetirement(context: Context, retired: Retirement) {
+        val path = file(context)
+        val current = read(path)
+        if (current.version != retired.version || current.draft != null) return
+        val draft = checkNotNull(retired.previous.draft)
+        val bytes = encode(draft) {}
+        check(NamedProjectIdentity.version(bytes) == retired.previous.version)
+        commit(path, bytes) {}
     }
 
     private fun commit(path: File, bytes: ByteArray, checkActive: () -> Unit): String =
@@ -138,7 +151,7 @@ internal object CollageRootRecoveryStore {
                 val encoded = CollageStore.encodeRecovery(recipe)
                 require(CollageStore.decodeRecovery(encoded) == recipe)
                 val payload = encoded.toByteArray(UTF_8)
-                require(bytes.size().toLong() + payload.size + 4 <= MAX_BYTES)
+                require(payload.size <= CollageStore.MAX_BYTES && bytes.size().toLong() + payload.size + 4 <= MAX_BYTES)
                 out.writeInt(payload.size)
                 out.write(payload)
             }
@@ -173,73 +186,79 @@ internal object CollageRootRecoveryStore {
             }
         }
         require(bytes.size().toLong() <= MAX_BYTES)
-        return bytes.toByteArray()
+        val encoded = bytes.toByteArray()
+        val decoded = DataInputStream(ByteArrayInputStream(encoded)).use { decode(it, encoded.size.toLong()) }
+        check(decoded?.draft == draft) { "The collage recovery copy could not be read back." }
+        return encoded
+    }
+
+    private fun decode(stream: DataInputStream, length: Long): Snapshot? {
+        if (stream.readUTF() != MAGIC) return null
+        if (!stream.readBoolean()) {
+            if (!validUuid(stream.readUTF()) || stream.read() != -1) return null
+            return Snapshot(null, null)
+        }
+        val count = stream.readInt()
+        if (count !in 1..MAX_RECIPES) return null
+        var consumed = 0L
+        val recipes = List(count) {
+            val size = stream.readInt()
+            consumed += 4L + size
+            if (size !in 1..CollageStore.MAX_BYTES || consumed >= length) return null
+            val bytes = ByteArray(size).also(stream::readFully)
+            val recipe = CollageStore.decodeRecovery(bytes.toString(UTF_8)) ?: return null
+            if (!CollageStore.encodeRecovery(recipe).toByteArray(UTF_8).contentEquals(bytes))
+                return null
+            recipe
+        }
+        if (recipes.distinct().size != count) return null
+        fun recipe(): CollageDocument = recipes.getOrNull(stream.readUnsignedShort())
+            ?: throw IOException("Unknown collage recovery recipe.")
+        fun side(): List<CollageDocument> {
+            val size = stream.readInt()
+            if (size !in 0..MAX_HISTORY) throw IOException("Invalid collage recovery history.")
+            return List(size) { recipe() }
+        }
+        val active = recipe()
+        val entry = recipe()
+        val saved = recipe()
+        val history = CollageHistory(side(), side())
+        val entryHistory = CollageHistory(side(), side())
+        val savedHistory = CollageHistory(side(), side())
+        val owner = stream.readUTF()
+        val revision = stream.readLong()
+        val selected = stream.readInt()
+        val section = CollageSection.valueOf(stream.readUTF())
+        val control = FrameControl.valueOf(stream.readUTF())
+        val visible = stream.readBoolean()
+        val expanded = stream.readBoolean()
+        val tileVersion = stream.readUTF().ifBlank { null }
+        val named = if (stream.readBoolean()) NamedProjectRef(ProjectKind.COLLAGE,
+            stream.readUTF(), stream.readUTF(), stream.readUTF()) else null
+        val tileCount = stream.readInt()
+        if (tileCount !in 0..MAX_TILE_REVISIONS) return null
+        val tiles = buildMap {
+            repeat(tileCount) {
+                val id = stream.readUTF()
+                if (containsKey(id)) throw IOException("Duplicate collage recovery tile.")
+                put(id, stream.readLong())
+            }
+        }
+        if (stream.read() != -1) return null
+        val draft = Draft(active, CollageWorkspaceSession(
+            selectedPhoto = selected, history = history, section = section, control = control,
+            toolsVisible = visible, savedDocument = saved, documentId = owner, entryDocument = entry,
+            savedProject = named, savedHistory = savedHistory, entryHistory = entryHistory,
+            contentRevision = revision, tileRevisions = tiles, toolsExpanded = expanded,
+            recoveredTileVersion = tileVersion
+        ))
+        validate(draft)
+        return Snapshot(draft, null)
     }
 
     private fun read(path: File): Snapshot {
         val payload = NamedProjectIdentity.readPayload(path, MAX_BYTES) { input, length ->
-            val stream = DataInputStream(input)
-            if (stream.readUTF() != MAGIC) return@readPayload null
-            if (!stream.readBoolean()) {
-                if (stream.read() != -1) return@readPayload null
-                return@readPayload Snapshot(null, null)
-            }
-            val count = stream.readInt()
-            if (count !in 1..MAX_RECIPES) return@readPayload null
-            var consumed = 0L
-            val recipes = List(count) {
-                val size = stream.readInt()
-                consumed += 4L + size
-                if (size !in 1..CollageStore.MAX_BYTES || consumed >= length) return@readPayload null
-                val bytes = ByteArray(size).also(stream::readFully)
-                val recipe = CollageStore.decodeRecovery(bytes.toString(UTF_8)) ?: return@readPayload null
-                if (!CollageStore.encodeRecovery(recipe).toByteArray(UTF_8).contentEquals(bytes))
-                    return@readPayload null
-                recipe
-            }
-            if (recipes.distinct().size != count) return@readPayload null
-            fun recipe(): CollageDocument = recipes.getOrNull(stream.readUnsignedShort())
-                ?: throw IOException("Unknown collage recovery recipe.")
-            fun side(): List<CollageDocument> {
-                val size = stream.readInt()
-                if (size !in 0..MAX_HISTORY) throw IOException("Invalid collage recovery history.")
-                return List(size) { recipe() }
-            }
-            val active = recipe()
-            val entry = recipe()
-            val saved = recipe()
-            val history = CollageHistory(side(), side())
-            val entryHistory = CollageHistory(side(), side())
-            val savedHistory = CollageHistory(side(), side())
-            val owner = stream.readUTF()
-            val revision = stream.readLong()
-            val selected = stream.readInt()
-            val section = CollageSection.valueOf(stream.readUTF())
-            val control = FrameControl.valueOf(stream.readUTF())
-            val visible = stream.readBoolean()
-            val expanded = stream.readBoolean()
-            val tileVersion = stream.readUTF().ifBlank { null }
-            val named = if (stream.readBoolean()) NamedProjectRef(ProjectKind.COLLAGE,
-                stream.readUTF(), stream.readUTF(), stream.readUTF()) else null
-            val tileCount = stream.readInt()
-            if (tileCount !in 0..MAX_TILE_REVISIONS) return@readPayload null
-            val tiles = buildMap {
-                repeat(tileCount) {
-                    val id = stream.readUTF()
-                    if (containsKey(id)) throw IOException("Duplicate collage recovery tile.")
-                    put(id, stream.readLong())
-                }
-            }
-            if (stream.read() != -1) return@readPayload null
-            val draft = Draft(active, CollageWorkspaceSession(
-                selectedPhoto = selected, history = history, section = section, control = control,
-                toolsVisible = visible, savedDocument = saved, documentId = owner, entryDocument = entry,
-                savedProject = named, savedHistory = savedHistory, entryHistory = entryHistory,
-                contentRevision = revision, tileRevisions = tiles, toolsExpanded = expanded,
-                recoveredTileVersion = tileVersion
-            ))
-            validate(draft)
-            Snapshot(draft, null)
+            decode(DataInputStream(input), length)
         }
         if (payload != null) return payload.content.copy(version = payload.version)
         if (path.exists() || File(path.path + ".bak").exists())

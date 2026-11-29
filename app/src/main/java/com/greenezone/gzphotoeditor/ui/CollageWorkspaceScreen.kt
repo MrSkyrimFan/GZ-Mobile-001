@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -112,6 +113,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -124,6 +126,7 @@ import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import java.io.IOException
 import java.util.UUID
 
 internal enum class CollageSection(val label: String) {
@@ -337,6 +340,7 @@ internal fun CollageWorkspaceScreenContent(
     var deletingWork by remember { mutableStateOf(false) }
     var recoveringTileEdit by remember { mutableStateOf(false) }
     var rootRecoveryFailed by remember { mutableStateOf(false) }
+    var attachedRootVersion by remember { mutableStateOf<String?>(null) }
     var publishingTileEdit by remember { mutableStateOf(false) }
     var deleteWorkRequest by remember { mutableStateOf<CollageDeleteRequest?>(null) }
     var deleteWorkError by remember { mutableStateOf<String?>(null) }
@@ -595,26 +599,30 @@ internal fun CollageWorkspaceScreenContent(
                 return@commitPrepared false
             }
             if (discard || destination is CollageDestination.Open || sourceRecovery) {
+                var retired: CollageRootRecoveryStore.Retirement? = null
                 try {
+                    if (discard && (destination as? CollageDestination.RecoverRoot)?.snapshot?.draft
+                            ?.session?.documentId != documentId) {
+                        retired = CollageRootRecoveryStore.discardOwned(context, documentId)
+                    }
                     // Export retry owns its immutable recipe independently. Only
                     // suppress native restoration of this departing document.
                     val pending = exportJournal.read(ExportWorkspace.COLLAGE)
                     if (pending != null && (pending.nativeOwnerId ?: pending.id) == documentId) {
                         val retained = exportJournal.suppressNativeRestore(pending, documentId)
-                        if (retained == null) {
-                            failureMessage = "The recovery request changed. Your collage and unapplied tile edits are still open."
-                            return@commitPrepared false
-                        }
+                        if (retained == null) throw IOException("The export recovery request changed.")
                         pendingExport = retained
                     }
                     if (discard && destination !is CollageDestination.Recover)
                         CollageTileRecoveryStore.discardOwned(context, documentId, recoveredTileVersion)
-                    if (discard && (destination as? CollageDestination.RecoverRoot)?.snapshot?.draft
-                            ?.session?.documentId != documentId) {
-                        CollageRootRecoveryStore.discardOwned(context, documentId)
-                    }
+                    retired?.let { attachedRootVersion = it.version }
                 } catch (_: Exception) {
-                    failureMessage = "Could not update local recovery. Your collage and unapplied tile edits are still open."
+                    val rolledBack = retired?.let {
+                        runCatching { CollageRootRecoveryStore.undoRetirement(context, it) }.isSuccess
+                    } ?: true
+                    failureMessage = if (rolledBack)
+                        "Could not update local recovery. Your collage and unapplied tile edits are still open."
+                    else "Local recovery could not be restored. Your collage is still open. Save it before leaving."
                     return@commitPrepared false
                 }
             }
@@ -652,6 +660,7 @@ internal fun CollageWorkspaceScreenContent(
                     control = restored.control
                     toolsVisible = restored.toolsVisible
                     toolsExpanded = restored.toolsExpanded
+                    attachedRootVersion = destination.snapshot.version
                     persistSession(recovered.document)
                     notice = "Collage recovered"
                 }
@@ -729,21 +738,30 @@ internal fun CollageWorkspaceScreenContent(
         val editRecoveryVersion = recoveredTileVersion
         scope.launch {
             try {
-                val retained = withContext(Dispatchers.IO) {
-                    val current = exportJournal.read(ExportWorkspace.COLLAGE)
-                    check(current != null || visibleRequest == null) { "The export request is unavailable." }
-                    val result = if (current == null || (current.nativeOwnerId ?: current.id) != ownerId) current
-                    else {
-                        val settled = if (current.phase == PendingExportPhase.PICKING) {
-                            checkNotNull(exportJournal.failed(current))
-                        } else current
-                        checkNotNull(exportJournal.suppressNativeRestore(settled, ownerId))
+                val (retained, retired) = withContext(Dispatchers.IO) {
+                    val retirement = CollageRootRecoveryStore.discardOwned(context, ownerId)
+                    try {
+                        val current = exportJournal.read(ExportWorkspace.COLLAGE)
+                        check(current != null || visibleRequest == null) { "The export request is unavailable." }
+                        val result = if (current == null || (current.nativeOwnerId ?: current.id) != ownerId) current
+                        else {
+                            val settled = if (current.phase == PendingExportPhase.PICKING) {
+                                checkNotNull(exportJournal.failed(current))
+                            } else current
+                            checkNotNull(exportJournal.suppressNativeRestore(settled, ownerId))
+                        }
+                        CollageTileRecoveryStore.discardOwned(context, ownerId, editRecoveryVersion)
+                        result to retirement
+                    } catch (failure: Exception) {
+                        if (retirement != null) {
+                            runCatching { CollageRootRecoveryStore.undoRetirement(context, retirement) }
+                                .exceptionOrNull()?.let(failure::addSuppressed)
+                        }
+                        throw failure
                     }
-                    CollageTileRecoveryStore.discardOwned(context, ownerId, editRecoveryVersion)
-                    CollageRootRecoveryStore.discardOwned(context, ownerId)
-                    result
                 }
                 pendingExport = retained
+                retired?.let { attachedRootVersion = it.version }
                 if (!validDelete(request)) {
                     deleteWorkError = "The collage changed. Cancel and choose Delete again."
                     return@launch
@@ -1324,17 +1342,31 @@ internal fun CollageWorkspaceScreenContent(
         (contentRevision > 0L || document != entryDocument)) {
         CollageRootRecoveryStore.Draft(document, captureSession(document))
     } else null
-    LaunchedEffect(checkpoint) {
-        val draft = checkpoint ?: return@LaunchedEffect
-        try {
-            withContext(Dispatchers.IO) {
-                val coroutine = currentCoroutineContext()
-                val expected = CollageRootRecoveryStore.read(context)
-                CollageRootRecoveryStore.publish(context, expected, draft) { coroutine.ensureActive() }
-            }
-            rootRecoveryFailed = false
+    val currentCheckpoint by rememberUpdatedState(checkpoint)
+    LaunchedEffect(context) {
+        var expected = try {
+            withContext(Dispatchers.IO) { CollageRootRecoveryStore.read(context) }
         } catch (canceled: CancellationException) { throw canceled }
-        catch (_: Exception) { rootRecoveryFailed = true }
+        catch (_: Exception) {
+            rootRecoveryFailed = true
+            return@LaunchedEffect
+        }
+        var observedAttachment: String? = null
+        snapshotFlow { attachedRootVersion to currentCheckpoint }.collect { (attachment, draft) ->
+            if (attachment != null && attachment != observedAttachment) {
+                expected = CollageRootRecoveryStore.Snapshot(null, attachment)
+                observedAttachment = attachment
+            }
+            if (draft == null) return@collect
+            try {
+                expected = withContext(Dispatchers.IO) {
+                    val coroutine = currentCoroutineContext()
+                    CollageRootRecoveryStore.publish(context, expected, draft) { coroutine.ensureActive() }
+                }
+                rootRecoveryFailed = false
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) { rootRecoveryFailed = true }
+        }
     }
 
     val verifiedSources = document.photos.mapNotNull { photo ->
