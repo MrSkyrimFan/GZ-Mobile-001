@@ -1,7 +1,7 @@
 name: Verify same-ID 28-to-29 upgrade and native recovery
 on:
   push:
-    branches: ["diag/prevideo-same-id-upgrade"]
+    branches: ["diag/prevideo-same-id-upgrade-api29-cold-activity"]
 jobs:
   owner-path:
     runs-on: ubuntu-latest
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 35]
+        api: [29]
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'false'
       GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}

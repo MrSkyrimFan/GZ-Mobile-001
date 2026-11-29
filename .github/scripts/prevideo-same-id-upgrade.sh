@@ -170,7 +170,9 @@ measure_upgrade() {
     tee "$receipt/$lane-seed.txt"
   grep -Fx 'OK (1 test)' "$receipt/$lane-seed.txt"
   grep -Fx 'INSTRUMENTATION_CODE: -1' "$receipt/$lane-seed.txt"
-  adb shell am start -W -n "$app/com.greenezone.gzphotoeditor.MainActivity" | tee "$receipt/$lane-old-host.txt"
+  # Clear the residual InstrumentationActivityInvoker task without touching installed data.
+  # Android intent flags are NEW_TASK (0x10000000) and CLEAR_TASK (0x00008000).
+  adb shell am start -W -f 0x10008000 -n "$app/com.greenezone.gzphotoeditor.MainActivity" | tee "$receipt/$lane-old-host.txt"
   local live
   live="$(pid_of_app)"
   [[ "$live" =~ ^[1-9][0-9]*$ ]]
