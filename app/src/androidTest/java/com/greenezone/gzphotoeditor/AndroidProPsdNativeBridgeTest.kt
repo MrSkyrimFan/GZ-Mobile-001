@@ -85,10 +85,13 @@ class AndroidProPsdNativeBridgeTest {
         assertEquals(0x00ffffff, row(archive.composite, 0)[0])
         assertEquals(before, ProStore.encode(original))
 
-        val tree = ProLayerTree(listOf(ProLayerNode.Group(groupId, "Group proof", listOf(ProLayerNode.Layer(upperId)))))
+        val tree = ProLayerTree(listOf(ProLayerNode.Group(groupId, "Group proof",
+            listOf(ProLayerNode.Layer(upperId)), opacity = .5f)))
         val grouped = original.copy(layerTree = tree)
         val groupFailure = runCatching { ProPsdNativeBridge.prepareExport(context, grouped, "Group") }.exceptionOrNull()
-        assertTrue(groupFailure is ProPsdRejected && groupFailure.message.orEmpty().contains("Group proof"))
+        assertTrue(groupFailure is ProPsdRejected &&
+            groupFailure.message.orEmpty().contains("Group proof") &&
+            groupFailure.message.orEmpty().contains("full opacity"))
         val profiled = ProPsdDocument(archive.size, archive.layers, archive.composite,
             resources = listOf(ProPsdImageResource(1039, byteArrayOf(), byteArrayOf(1, 2, 3))))
         val profileFailure = runCatching { ProPsdNativeBridge.prepareImport(profiled, "Profiled") }.exceptionOrNull()
