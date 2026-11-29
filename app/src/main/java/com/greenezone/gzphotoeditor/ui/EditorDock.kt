@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -221,6 +222,7 @@ internal fun DockChip(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) ChipSelected else ChipIdle)
+            .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) EditorMint else Color(0xFF414B5B),
