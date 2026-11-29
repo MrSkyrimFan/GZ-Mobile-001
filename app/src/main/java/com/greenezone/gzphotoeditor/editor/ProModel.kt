@@ -339,8 +339,16 @@ object ProMath {
         return (layerMasks + groupMasks + effectMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
     }
 
-    internal fun pressureDabCount(document: ProDocument): Int = document.layers.sumOf { layer ->
-        layer.paintedMask?.let { mask -> mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) } } ?: 0
+    internal fun pressureDabCount(document: ProDocument): Int {
+        val photoDabs = document.layers.sumOf { layer ->
+            layer.paintedMask?.let { mask ->
+                mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
+            } ?: 0
+        }
+        val groupDabs = document.layerTree?.groupMasks.orEmpty().sumOf { mask ->
+            mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.artboard) }
+        }
+        return photoDabs + groupDabs
     }
 
     private fun validMaskBudgets(document: ProDocument): Boolean {
