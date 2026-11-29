@@ -200,7 +200,7 @@ internal fun GifDocument.resetGifEdits(): GifDocument? {
         } ?: reset
     }
     val sourceClip = clip.copy(startMs = 0, endMs = clip.durationMs, fps = 0,
-        speedPercent = 100, reverse = false, pingPong = false)
+        speedPercent = 100, reverse = false, pingPong = false, segments = null)
     if (!GifVideoMath.valid(sourceClip)) return null
     return GifDocument(video = sourceClip, forever = sourceClip.loopCount == 0,
         repeatCount = sourceClip.loopCount.takeIf { it > 0 })

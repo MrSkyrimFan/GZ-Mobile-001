@@ -461,6 +461,36 @@ internal fun VideoGifScreenContent(
         showSaved = true
     }
 
+    fun editSegment(action: GifSegmentAction) {
+        val captured = custody.current
+        val original = captured.video ?: return
+        if (!enabled || captured !== document) return
+        val moment = GifVideoMath.frameTimesMs(original).getOrNull(position) ?: return
+        val track = original.segments ?: if (action == GifSegmentAction.SPLIT &&
+            original.endMs - original.startMs >= GifVideoSegments.MIN_SPAN_MS * 2) {
+            GifVideoSegments(listOf(GifVideoSegment(java.util.UUID.randomUUID().toString(),
+                original.startMs, original.endMs)))
+        } else return
+        val selected = original.schedule.segments?.getOrNull(position) ?: track.items.first().id
+        val next = when (action) {
+            GifSegmentAction.SPLIT -> track.split(selected, moment, java.util.UUID.randomUUID().toString())
+            GifSegmentAction.DUPLICATE -> track.duplicate(selected, java.util.UUID.randomUUID().toString())
+            GifSegmentAction.EARLIER -> track.move(selected, -1)
+            GifSegmentAction.LATER -> track.move(selected, 1)
+            GifSegmentAction.REMOVE -> track.remove(selected)
+        } ?: return
+        val updated = original.copy(segments = next)
+        val edited = captured.copy(video = updated)
+        if (!GifMath.valid(edited)) {
+            notice = "This edit would exceed the GIF timeline budget or move beyond a caption's range."
+            return
+        }
+        val frame = updated.schedule.segments?.indexOf(selected)?.takeIf { it >= 0 } ?: 0
+        finishSlide()
+        commit(edited, frame)
+        persistVideoSession()
+    }
+
     fun resetAllEdits() {
         if (!enabled || custody.current.video == null) return
         finishSlide()
@@ -703,7 +733,7 @@ internal fun VideoGifScreenContent(
                                         onSeek = ::pauseAt, onTrim = { next, end ->
                                             val index = if (end != next.reverse) GifVideoMath.frameCount(next) - 1 else 0
                                             slide(document.copy(video = next), index)
-                                        }, onFinish = ::finishSlide)
+                                        }, onFinish = ::finishSlide, onSegmentAction = ::editSegment)
                                     VideoGifTab.PLAYBACK -> {
                                         GifOptions {
                                             GifVideoMath.FRAME_RATES.forEach { fps ->
@@ -950,15 +980,23 @@ private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit,
     }
 }
 
+private enum class GifSegmentAction { SPLIT, DUPLICATE, EARLIER, LATER, REMOVE }
+
 @Composable
 private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boolean,
-    onSeek: (Int) -> Unit, onTrim: (GifVideoClip, Boolean) -> Unit, onFinish: () -> Unit) {
+    onSeek: (Int) -> Unit, onTrim: (GifVideoClip, Boolean) -> Unit, onFinish: () -> Unit,
+    onSegmentAction: (GifSegmentAction) -> Unit) {
     fun label(value: String): Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .semantics { contentDescription = value }
     Text("Frame ${index + 1} of $count", Modifier.padding(start = 14.dp), color = EditorWhite, fontSize = 12.sp)
     Slider(value = index.toFloat(), valueRange = 0f..(count - 1).coerceAtLeast(1).toFloat(),
         enabled = enabled && count > 1, modifier = label("Scrub GIF frames"),
         onValueChange = { onSeek(it.roundToInt().coerceIn(0, count - 1)) })
+    val track = clip.segments
+    if (track != null) {
+        GifSegmentDeck(clip, track, index, enabled, onSeek, onSegmentAction)
+        return
+    }
     Text("Trim  ${timeLabel(clip.startMs)} – ${timeLabel(clip.endMs)}", Modifier.padding(start = 14.dp),
         color = EditorWhite, fontSize = 12.sp)
     val maxSpan = GifVideoMath.maxTrimDurationMs(clip)
@@ -974,4 +1012,41 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
             if (trimmed != clip) onTrim(trimmed, movingEnd)
         }, onValueChangeFinished = onFinish, valueRange = 0f..clip.durationMs.toFloat(),
         enabled = enabled, modifier = label("Trim start and end"))
+    val cursor = GifVideoMath.frameTimesMs(clip).getOrNull(index)
+    val min = GifVideoSegments.MIN_SPAN_MS
+    TextButton(enabled = enabled && cursor != null && cursor in (clip.startMs + min)..(clip.endMs - min),
+        onClick = { onSegmentAction(GifSegmentAction.SPLIT) }) { Text("Split at playhead") }
+}
+
+@Composable
+private fun GifSegmentDeck(
+    clip: GifVideoClip, track: GifVideoSegments, frame: Int, available: Boolean,
+    onSeek: (Int) -> Unit, onAction: (GifSegmentAction) -> Unit
+) {
+    val identities = clip.schedule.segments ?: return
+    val id = identities.getOrNull(frame) ?: return
+    val position = track.items.indexOfFirst { it.id == id }
+    val active = track.items.getOrNull(position) ?: return
+    val moment = GifVideoMath.frameTimesMs(clip)[frame]
+    val min = GifVideoSegments.MIN_SPAN_MS
+    GifOptions {
+        track.items.forEachIndexed { index, segment ->
+            DockChip("Segment " + (index + 1), segment.id == id, available) {
+                identities.indexOf(segment.id).takeIf { it >= 0 }?.let(onSeek)
+            }
+        }
+    }
+    Text("Source " + timeLabel(active.startMs) + " – " + timeLabel(active.endMs), color = EditorMuted,
+        fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp))
+    GifOptions {
+        DockChip("Split at playhead", false,
+            available && track.items.size < GifVideoSegments.LIMIT &&
+                moment in (active.startMs + min)..(active.endMs - min)) { onAction(GifSegmentAction.SPLIT) }
+        DockChip("Duplicate segment", false, available && track.items.size < GifVideoSegments.LIMIT) {
+            onAction(GifSegmentAction.DUPLICATE)
+        }
+        DockChip("Earlier", false, available && position > 0) { onAction(GifSegmentAction.EARLIER) }
+        DockChip("Later", false, available && position < track.items.lastIndex) { onAction(GifSegmentAction.LATER) }
+        DockChip("Remove segment", false, available && track.items.size > 1) { onAction(GifSegmentAction.REMOVE) }
+    }
 }
