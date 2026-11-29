@@ -56,6 +56,7 @@ internal class EditedVideoPreviewReader private constructor(
     private val borrowedArgbTiming = GifStageTiming()
     private var borrowedArgb: GifFramePixels.BorrowedArgb? = null
     private var borrowedArgbFrames = 0L
+    private var borrowedGroupedArgbFrames = 0L
     private val samplePackTiming = GifStageTiming()
     private var bitmapFrames = 0L
     private var timingReported = false
@@ -81,7 +82,7 @@ internal class EditedVideoPreviewReader private constructor(
                     val frame = borrowedArgb?.takeIf { it.width == width && it.height == height }
                         ?: GifFramePixels.BorrowedArgb(width, height, IntArray(width * height))
                             .also { borrowedArgb = it }
-                    picture.copyArgbTo(frame.pixels, checkActive, colorCache)
+                    if (picture.copyBorrowedArgbTo(frame.pixels, checkActive, colorCache)) borrowedGroupedArgbFrames++
                     borrowedArgbFrames++
                     frame
                 }
@@ -244,6 +245,7 @@ internal class EditedVideoPreviewReader private constructor(
         filterDownscaling: Boolean,
         private val bulkSampleRows: Boolean
     ) {
+        private val upright = rotation == 0
         private val transposed = rotation == 90 || rotation == 270
         private val sourceXs = sampleCoordinates(
             if (transposed) height else width, crop.left, crop.width(), rotation == 180 || rotation == 270)
@@ -279,6 +281,30 @@ internal class EditedVideoPreviewReader private constructor(
                 FilterTaps(low, (low + 1).coerceAtMost(start + span - 1),
                     ((coordinate - low) * 256).roundToInt())
             }
+
+        fun copyOriginalUprightArgb(
+            y: Plane, u: Plane, v: Plane, pixels: IntArray, color: PreviewColor,
+            cache: YuvColorCache, checkActive: () -> Unit
+        ): Boolean {
+            if (!upright || !equalSize || !bulkSampleRows || y.pixelStride != 1) return false
+            var previousChromaRow = -1
+            for (row in 0 until height) {
+                if (row % 32 == 0) checkActive()
+                val sourceRow = crop.top + row
+                y.cacheRow(sourceRow, crop, 0)
+                val chromaRow = sourceRow / 2
+                if (chromaRow != previousChromaRow) {
+                    u.cacheRow(sourceRow, crop, 1)
+                    v.cacheRow(sourceRow, crop, 1)
+                    previousChromaRow = chromaRow
+                }
+                cache.copyOriginalRow(
+                    y.cachedBytes(), u.cachedBytes(), v.cachedBytes(), u.pixelStride, v.pixelStride,
+                    width, crop.left % 2 != 0, pixels, row * width, color
+                )
+            }
+            return true
+        }
 
         inline fun forEachSample(
             y: Plane,
@@ -355,6 +381,12 @@ internal class EditedVideoPreviewReader private constructor(
             }
         }
 
+        fun copyBorrowedArgbTo(pixels: IntArray, checkActive: () -> Unit, cache: YuvColorCache?): Boolean {
+            if (cache != null && axes.copyOriginalUprightArgb(y, u, v, pixels, color, cache, checkActive)) return true
+            copyArgbTo(pixels, checkActive, cache)
+            return false
+        }
+
         fun copySamplesTo(samples: ByteArray, checkActive: () -> Unit) {
             val pitch = axes.width * axes.height
             axes.forEachSample(y, u, v, checkActive) { index, sample ->
@@ -393,6 +425,38 @@ internal class EditedVideoPreviewReader private constructor(
             values[slot] = exact
             return exact
         }
+
+        /** Adjacent upright pixels share one chroma sample except across an odd crop boundary. */
+        fun copyOriginalRow(
+            y: ByteArray, u: ByteArray, v: ByteArray, uStride: Int, vStride: Int, width: Int,
+            oddLeft: Boolean, destination: IntArray, offset: Int, color: PreviewColor
+        ) {
+            var x = 0
+            var chroma = 0
+            if (oddLeft) {
+                destination[offset] = pixel(packedChroma(u[0], v[0]) or (y[0].toInt() and 255), color)
+                x = 1
+                chroma = 1
+            }
+            while (x + 1 < width) {
+                val packed = packedChroma(u[chroma * uStride], v[chroma * vStride])
+                val firstY = y[x]
+                val secondY = y[x + 1]
+                val first = pixel(packed or (firstY.toInt() and 255), color)
+                destination[offset + x] = first
+                destination[offset + x + 1] = if (firstY == secondY) first
+                    else pixel(packed or (secondY.toInt() and 255), color)
+                x += 2
+                chroma++
+            }
+            if (x < width) {
+                val packed = packedChroma(u[chroma * uStride], v[chroma * vStride])
+                destination[offset + x] = pixel(packed or (y[x].toInt() and 255), color)
+            }
+        }
+
+        private fun packedChroma(u: Byte, v: Byte): Int =
+            ((u.toInt() and 255) shl 8) or ((v.toInt() and 255) shl 16)
 
         private companion object { const val CAPACITY = 4096 }
     }
@@ -525,7 +589,7 @@ internal class EditedVideoPreviewReader private constructor(
         private val rowBuffer = if (filtered != null) buffer.duplicate() else null
         private val origin = buffer.position()
         private val rowStride = plane.rowStride
-        private val pixelStride = plane.pixelStride
+        val pixelStride = plane.pixelStride
 
         fun read(x: Int, y: Int) = buffer.get(origin + y * rowStride + x * pixelStride).toInt() and 255
 
@@ -540,6 +604,8 @@ internal class EditedVideoPreviewReader private constructor(
             view.position(origin + (sourceY shr subsampleShift) * rowStride + start * pixelStride)
             view.get(rows.upper, 0, byteCount)
         }
+
+        fun cachedBytes(): ByteArray = requireNotNull(filtered).upper
 
         fun readCached(x: Int): Int {
             val rows = requireNotNull(filtered)
@@ -603,7 +669,8 @@ internal class EditedVideoPreviewReader private constructor(
                     " colorCacheBytes=" + (colorCache?.storageBytes ?: 0) +
                     " sampleRowBytes=" + sampleRowStorageBytes +
                     " borrowedArgbFrames=" + borrowedArgbFrames + " borrowedArgbConvertMs=" + borrowedArgbTiming.wallMs +
-                    " borrowedArgbConvertCpuMs=" + borrowedArgbTiming.cpuMs)
+                    " borrowedArgbConvertCpuMs=" + borrowedArgbTiming.cpuMs +
+                    " borrowedGroupedArgbFrames=" + borrowedGroupedArgbFrames)
             }
         }
     }

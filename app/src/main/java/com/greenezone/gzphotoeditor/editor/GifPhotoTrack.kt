@@ -2,7 +2,10 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.util.Collections
 
-data class GifPhotoFrame(val id: String, val uri: String, val holdMs: Int) {
+data class GifPhotoFrame(
+    val id: String, val uri: String, val holdMs: Int,
+    val sourceIdentity: ProMaskSourceRef? = null
+) {
     init {
         require(validGifFrameId(id))
         require(uri.startsWith("content://") && uri.length in 11..4096 &&
@@ -73,6 +76,20 @@ class GifPhotoTrack(items: List<GifPhotoFrame>) {
         if (first < 0 || last < first) return null
         if (first == 0 && last == frames.lastIndex) return this
         return GifPhotoTrack(frames.subList(first, last + 1))
+    }
+
+    /** A new URI is accepted only after reading the same verified original bytes. */
+    internal fun withVerifiedSource(id: String, uri: String, identity: ProMaskSourceRef): GifPhotoTrack? {
+        val index = indexOf(id)
+        if (index < 0) return null
+        val original = frames[index]
+        if (original.sourceIdentity == null) {
+            if (original.uri != uri) return null
+        } else if (original.sourceIdentity != identity) return null
+        val updated = try { original.copy(uri = uri, sourceIdentity = identity) }
+            catch (_: IllegalArgumentException) { return null }
+        if (updated == original) return this
+        return GifPhotoTrack(frames.toMutableList().apply { set(index, updated) })
     }
 
     fun append(id: String, uri: String, holdMs: Int): GifPhotoTrack? {

@@ -5,11 +5,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Source-bound analysis coverage and the editable guidance that created it. */
-data class ProSubjectMatte(val mask: ProSubjectMask, val guidance: ProSubjectGuidance) {
+data class ProSubjectMatte(
+    val mask: ProSubjectMask,
+    val guidance: ProSubjectGuidance,
+    val defringe: ProSubjectDefringe? = null
+) {
     internal val atNativeResolution: Boolean get() = mask.sampleSize == mask.basis.source.size
 
     init {
         require(mask.basis == guidance.basis && guidance.hints.any { it.kind == ProSubjectHintKind.KEEP })
+        require(defringe == null || atNativeResolution)
     }
 }
 
@@ -17,7 +22,7 @@ data class ProSubjectMatte(val mask: ProSubjectMask, val guidance: ProSubjectGui
 internal fun ProPaintedMask.rebound(newId: String, newLayer: String, newPlacement: String): ProPaintedMask {
     val matte = subject?.let {
         val basis = ProSubjectBasis(newLayer, newPlacement, source)
-        ProSubjectMatte(it.mask.rebound(basis), ProSubjectGuidance(basis, it.guidance.hints, it.guidance.settings))
+        it.copy(mask = it.mask.rebound(basis), guidance = ProSubjectGuidance(basis, it.guidance.hints, it.guidance.settings))
     }
     return copy(id = newId, layerId = newLayer, placementId = newPlacement, subject = matte)
 }
@@ -26,6 +31,10 @@ internal fun ProPaintedMask.rebound(newId: String, newLayer: String, newPlacemen
 internal object ProSubjectMatteCodec {
     const val FIELD = "subject"
     private const val VERSION = 1
+    private const val DEFRINGE_VERSION = 2
+    private const val DEFRINGE = "defringe"
+
+    fun hasDefringe(json: JSONObject): Boolean = json.has(DEFRINGE)
 
     fun encode(subject: ProSubjectMatte): JSONObject {
         require(subject.atNativeResolution) { "A reduced preview cannot be saved as a native subject mask." }
@@ -33,7 +42,8 @@ internal object ProSubjectMatteCodec {
         val size = subject.mask.sampleSize
         val guidance = subject.guidance
         return JSONObject()
-            .put("version", VERSION).put("layer", basis.layerId).put("placement", basis.placementId)
+            .put("version", if (subject.defringe == null) VERSION else DEFRINGE_VERSION)
+            .put("layer", basis.layerId).put("placement", basis.placementId)
             .put("sourceSha256", basis.source.sha256).put("sourceBytes", basis.source.bytes)
             .put("width", size.width).put("height", size.height)
             .put("edgeSensitivity", guidance.settings.edgeSensitivity).put("softSteps", guidance.settings.softSteps)
@@ -48,12 +58,20 @@ internal object ProSubjectMatteCodec {
                 }
             })
             .put("alpha", Base64.getEncoder().encodeToString(subject.mask.copySamples()))
+            .also { json ->
+                subject.defringe?.let {
+                    json.put(DEFRINGE, JSONObject().put("radiusPx", it.radiusPx).put("strength", it.strength))
+                }
+            }
     }
 
     /** Called for every subject on the wire before any decoded bitmap coverage or guide list. */
-    fun validateBudget(json: JSONObject, basis: ProSubjectBasis): Int {
-        require(json.length() == 11)
-        integer(json.get("version"), VERSION.toLong()..VERSION.toLong())
+    fun validateBudget(json: JSONObject, basis: ProSubjectBasis, allowDefringe: Boolean = false): Int {
+        val maximumVersion = if (allowDefringe) DEFRINGE_VERSION else VERSION
+        val defringe = integer(json.get("version"), VERSION.toLong()..maximumVersion.toLong()) == DEFRINGE_VERSION.toLong()
+        require(json.length() == if (defringe) 12 else 11)
+        require(defringe == hasDefringe(json))
+        if (defringe) readDefringe(json.getJSONObject(DEFRINGE))
         require(json.get("layer") == basis.layerId && json.get("placement") == basis.placementId)
         require(json.get("sourceSha256") == basis.source.sha256 &&
             integer(json.get("sourceBytes"), 1L..ProMaskSource.MAX_BYTES) == basis.source.bytes)
@@ -105,7 +123,16 @@ internal object ProSubjectMatteCodec {
             integer(json.get("softSteps"), 0L..12L).toInt()
         )
         val samples = Base64.getDecoder().decode(json.get("alpha") as String)
-        return ProSubjectMatte(ProSubjectMask.restore(basis, size, samples), ProSubjectGuidance(basis, hints, settings))
+        val defringe = if (hasDefringe(json)) readDefringe(json.getJSONObject(DEFRINGE)) else null
+        return ProSubjectMatte(ProSubjectMask.restore(basis, size, samples), ProSubjectGuidance(basis, hints, settings), defringe)
+    }
+
+    private fun readDefringe(json: JSONObject): ProSubjectDefringe {
+        require(json.length() == 2)
+        return ProSubjectDefringe(
+            integer(json.get("radiusPx"), 1L..ProSubjectDefringe.MAX_RADIUS_PX.toLong()).toInt(),
+            integer(json.get("strength"), 1L..ProSubjectDefringe.MAX_STRENGTH.toLong()).toInt()
+        )
     }
 
     private fun readSize(json: JSONObject, basis: ProSubjectBasis): ProPixelSize {

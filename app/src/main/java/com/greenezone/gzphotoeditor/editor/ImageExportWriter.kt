@@ -15,10 +15,11 @@ import kotlin.math.roundToInt
 object ExportSizing {
     fun layout(source: Bitmap, settings: ExportSettings): Bitmap {
         val preset = settings.preset
-        if (preset == SocialPreset.ORIGINAL) return source
-        val width = preset.width
-        val height = preset.height
-        require(width in 1..5000 && height in 1..5000)
+        val size = settings.customSize
+        if (size == null && preset == SocialPreset.ORIGINAL) return source
+        val width = size?.width ?: preset.width
+        val height = size?.height ?: preset.height
+        require(width in 1..ExportPixelSize.MAX_EDGE && height in 1..ExportPixelSize.MAX_EDGE)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         output.setHasAlpha(settings.background == ExportBackground.TRANSPARENT)
         val canvas = Canvas(output)

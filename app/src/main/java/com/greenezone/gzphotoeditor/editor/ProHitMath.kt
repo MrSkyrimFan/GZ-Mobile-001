@@ -32,17 +32,22 @@ object ProHitMath {
                     ProMath.canvasToImageNormalized(
                         layer, canvasWidth, canvasHeight, BrushPoint(x, y)) != null
                 ProLayerKind.TEXT, ProLayerKind.SHAPE -> {
-                    val text = layer.edits.creative.text.firstOrNull()
-                    val shape = layer.edits.creative.shapes.firstOrNull()
-                    val width = (text?.width ?: shape?.width ?: 0f) * layer.scale
-                    val height = (text?.height ?: shape?.height ?: 0f) * layer.scale
-                    val angle = -layer.rotationDegrees * kotlin.math.PI / 180.0
-                    val dx = (x - layer.x) * canvasWidth
-                    val dy = (y - layer.y) * canvasHeight
-                    val u = dx * kotlin.math.cos(angle) - dy * kotlin.math.sin(angle)
-                    val v = dx * kotlin.math.sin(angle) + dy * kotlin.math.cos(angle)
-                    abs(u) <= width.coerceAtMost(1f) * canvasWidth / 2 &&
-                        abs(v) <= height.coerceAtMost(1f) * canvasHeight / 2
+                    if (layer.cubicPath != null) {
+                        layer.cubicProjection(canvasWidth, canvasHeight)?.hit(ProGeometryPoint(
+                            (x * canvasWidth).toDouble(), (y * canvasHeight).toDouble())) != null
+                    } else {
+                        val text = layer.edits.creative.text.firstOrNull()
+                        val shape = layer.edits.creative.shapes.firstOrNull()
+                        val width = (text?.width ?: shape?.width ?: 0f) * layer.scale
+                        val height = (text?.height ?: shape?.height ?: 0f) * layer.scale
+                        val angle = -layer.rotationDegrees * kotlin.math.PI / 180.0
+                        val dx = (x - layer.x) * canvasWidth
+                        val dy = (y - layer.y) * canvasHeight
+                        val u = dx * kotlin.math.cos(angle) - dy * kotlin.math.sin(angle)
+                        val v = dx * kotlin.math.sin(angle) + dy * kotlin.math.cos(angle)
+                        abs(u) <= width.coerceAtMost(1f) * canvasWidth / 2 &&
+                            abs(v) <= height.coerceAtMost(1f) * canvasHeight / 2
+                    }
                 }
                 ProLayerKind.DRAWING -> layer.edits.creative.strokes.lastOrNull { stroke ->
                     (stroke.erase || stroke.opacity > 0f) &&

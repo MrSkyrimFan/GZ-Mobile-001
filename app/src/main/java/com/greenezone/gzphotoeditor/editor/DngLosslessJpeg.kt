@@ -1,8 +1,8 @@
 package com.greenezone.gzphotoeditor.editor
 
 /**
- * A self-contained, single-component SOF3 strip using ITU-T T.81 Annex H.
- * The TIFF caller validates the strip directory, FillOrder and DNG version before decoding.
+ * Self-contained, unit-sampled SOF3 data using ITU-T T.81 Annex H.
+ * The TIFF caller validates the image directory, FillOrder and DNG version before decoding.
  */
 internal object DngLosslessJpeg {
     private const val SOS = 0xda
@@ -13,11 +13,12 @@ internal object DngLosslessJpeg {
     private const val EOI = 0xd9
     private const val FIRST_RESTART = 0xd0
     private const val MAX_HEADER_MARKERS = 64
+    private const val MAX_SCAN_COMPONENTS = 4
     private const val SAMPLE_MASK = 0xffff
 
     /**
-     * Decodes a borrowed strip slice to unsigned samples in TIFF row-major order.
-     * The JPEG frame may reshape the strip when the sample count is unchanged.
+     * Decodes a borrowed strip or tile slice to unsigned samples in TIFF row-major order.
+     * The JPEG frame may reshape or interleave the block when the total sample count is unchanged.
      * The returned buffer is complete only after the padding and exact EOI are checked.
      */
     fun decodeStrip(
@@ -43,11 +44,11 @@ internal object DngLosslessJpeg {
         return readSamples(input, scan, count, checkActive)
     }
 
-    private data class Frame(val width: Int, val rows: Int, val precision: Int, val component: Int)
+    private data class Frame(val width: Int, val rows: Int, val precision: Int, val components: IntArray)
 
     private data class Scan(
         val frame: Frame,
-        val table: Huffman,
+        val tables: List<Huffman>,
         val predictor: Int,
         val pointTransform: Int,
         val restartRows: Int
@@ -90,16 +91,22 @@ internal object DngLosslessJpeg {
         val width = input.word()
         val components = input.byte()
         valid(components > 0 && end - input.position == components * 3, "Invalid lossless JPEG frame components.")
-        supported(components == 1 && rows != 0, "Only a single lossless JPEG component with fixed height is supported.")
+        supported(components <= MAX_SCAN_COMPONENTS && rows != 0,
+            "Lossless JPEG requires fixed height and at most four interleaved components.")
         valid(precision in 2..16, "Invalid lossless JPEG precision.")
         valid(precision <= tiffBits, "Lossless JPEG precision exceeds the TIFF sample depth.")
         supported(width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE,
             "Lossless JPEG frame exceeds the supported edge limit.")
-        valid(width.toLong() * rows == expected.toLong(), "Lossless JPEG sample count differs from the TIFF strip.")
-        val component = input.byte()
-        supported(input.byte() == 0x11, "Lossless JPEG component sampling must be 1 × 1.")
-        valid(input.byte() == 0, "A lossless JPEG component must not select a quantization table.")
-        return Frame(width, rows, precision, component)
+        valid(width.toLong() * rows * components == expected.toLong(),
+            "Lossless JPEG sample count differs from the TIFF block.")
+        val ids = IntArray(components) {
+            val component = input.byte()
+            supported(input.byte() == 0x11, "Lossless JPEG component sampling must be 1 × 1.")
+            valid(input.byte() == 0, "A lossless JPEG component must not select a quantization table.")
+            component
+        }
+        valid(ids.toSet().size == components, "Duplicate lossless JPEG frame component.")
+        return Frame(width, rows, precision, ids)
     }
 
     private fun readHuffmanTables(input: StripReader, tables: Array<Huffman?>) {
@@ -127,11 +134,15 @@ internal object DngLosslessJpeg {
 
     private fun readScanHeader(input: StripReader, frame: Frame, tables: Array<Huffman?>, restartInterval: Int): Scan {
         val end = input.segmentEnd()
-        valid(end - input.position == 6 && input.byte() == 1 && input.byte() == frame.component,
-            "Invalid lossless JPEG scan component.")
-        val selector = input.byte()
-        valid((selector and 15) == 0 && (selector ushr 4) in tables.indices, "Invalid lossless JPEG scan table.")
-        val table = tables[selector ushr 4] ?: throw DngSensor.Malformed("Missing lossless JPEG DC table.")
+        val count = frame.components.size
+        valid(end - input.position == 4 + 2 * count && input.byte() == count,
+            "The lossless JPEG scan must include every frame component.")
+        val scanTables = List(count) { index ->
+            valid(input.byte() == frame.components[index], "Invalid lossless JPEG scan component order.")
+            val selector = input.byte()
+            valid((selector and 15) == 0 && (selector ushr 4) in tables.indices, "Invalid lossless JPEG scan table.")
+            tables[selector ushr 4] ?: throw DngSensor.Malformed("Missing lossless JPEG DC table.")
+        }
         val predictor = input.byte()
         supported(predictor in 1..7, "Unsupported lossless JPEG predictor.")
         valid(input.byte() == 0, "Invalid lossless JPEG spectral limit.")
@@ -140,7 +151,7 @@ internal object DngLosslessJpeg {
         supported(restartInterval % frame.width == 0,
             "Only whole-row lossless JPEG restart intervals are supported.")
         val restartRows = if (restartInterval == 0) frame.rows else restartInterval / frame.width
-        return Scan(frame, table, predictor, point, restartRows)
+        return Scan(frame, scanTables, predictor, point, restartRows)
     }
 
     private fun readSamples(input: StripReader, scan: Scan, count: Int, checkActive: () -> Unit): ShortArray {
@@ -150,8 +161,9 @@ internal object DngLosslessJpeg {
         val firstPrediction = 1 shl (reducedPrecision - 1)
         val maxSample = (1 shl reducedPrecision) - 1
         val samples = ShortArray(count)
-        var previous = IntArray(width)
-        var current = IntArray(width)
+        val components = scan.frame.components.size
+        var previous = IntArray(width * components)
+        var current = IntArray(width * components)
         var position = 0
         var restart = 0
         for (y in 0 until scan.frame.rows) {
@@ -164,16 +176,21 @@ internal object DngLosslessJpeg {
             }
             for (x in 0 until width) {
                 if (x % 64 == 0) checkActive()
-                val prediction = when {
-                    firstLine && x == 0 -> firstPrediction
-                    firstLine -> current[x - 1]
-                    x == 0 -> previous[0]
-                    else -> predict(scan.predictor, current[x - 1], previous[x], previous[x - 1])
+                val start = x * components
+                for (component in 0 until components) {
+                    val index = start + component
+                    val prediction = when {
+                        firstLine && x == 0 -> firstPrediction
+                        firstLine -> current[index - components]
+                        x == 0 -> previous[index]
+                        else -> predict(scan.predictor, current[index - components], previous[index],
+                            previous[index - components])
+                    }
+                    val sample = (prediction + bits.difference(scan.tables[component])) and SAMPLE_MASK
+                    valid(sample <= maxSample, "Lossless JPEG sample exceeds the transformed precision.")
+                    current[index] = sample
+                    samples[position++] = (sample shl scan.pointTransform).toShort()
                 }
-                val sample = (prediction + bits.difference(scan.table)) and SAMPLE_MASK
-                valid(sample <= maxSample, "Lossless JPEG sample exceeds the transformed precision.")
-                current[x] = sample
-                samples[position++] = (sample shl scan.pointTransform).toShort()
             }
             val spare = previous
             previous = current

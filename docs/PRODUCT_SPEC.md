@@ -1,6 +1,6 @@
 # GZ Editor Pro product requirements
 
-> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current engineering — November 28, 2026.** PR #78 is the current merged qualification at `d5f64951875f8a858a8bdad78be7f020a0988890` with 457 ordinary tests on each Android API and three separate process recovery paths. Pro uses Regular’s inline interaction. Requirements and acceptance remain in the continuous pre-Video program. The supplied handset checks keep their PR #68 v28 scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner requirements — professional workspaces and simple navigation
 

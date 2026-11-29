@@ -95,15 +95,24 @@ import com.greenezone.gzphotoeditor.editor.InkStroke
 import com.greenezone.gzphotoeditor.editor.ProStrokeSampling
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
 import com.greenezone.gzphotoeditor.editor.TextOverlay
+import com.greenezone.gzphotoeditor.editor.StickerOverlay
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GeometryMath
+import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.inputWorkingProfile
+import com.greenezone.gzphotoeditor.editor.RegularHdrSource
+import com.greenezone.gzphotoeditor.editor.RegularFocusSource
+import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
+import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.LocalMask
@@ -144,7 +153,9 @@ import com.greenezone.gzphotoeditor.editor.PrivacyRaster
 import com.greenezone.gzphotoeditor.editor.SavedLooks
 import com.greenezone.gzphotoeditor.editor.SavedPhotoProjectMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -167,7 +178,10 @@ private data class PhotoReplacement(
     val projectName: String? = null,
     val projectRef: NamedProjectRef? = null,
     val precisionFormat: RegularPrecisionFormat? = null,
-    val catalogOpen: CatalogPhotoOpen? = null
+    val catalogOpen: CatalogPhotoOpen? = null,
+    val hdrMerge: PreparedHdrMerge? = null,
+    val focusStack: PreparedFocusStack? = null,
+    val panorama: PreparedPanorama? = null
 )
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -300,10 +314,12 @@ private suspend fun prepareCatalogPhoto(
     var rendered: Bitmap? = null
     var transferred = false
     try {
-        val preview = if (edits != null && edits.privacy.isNotEmpty()) {
+        val preview = if (edits != null && (edits.privacy.isNotEmpty() || edits.creative.stickers.isNotEmpty())) {
             withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                ImagePipeline.render(media.bitmap, edits) { job.ensureActive() }.also { rendered = it }
+                ImagePipeline.renderWithStickers(media.bitmap, edits, regularStickerBitmaps(context)) {
+                    job.ensureActive()
+                }.also { rendered = it }
             }
         } else media.bitmap
         currentCoroutineContext().ensureActive()
@@ -319,7 +335,9 @@ private suspend fun prepareCatalogPhoto(
 }
 
 
-private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, OPEN_PROJECT, REPLACE_PHOTO }
+private enum class PhotoDepartureKind {
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO
+}
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
     val kind: PhotoDepartureKind,
@@ -359,7 +377,12 @@ fun PhotoEditorScreen(
     val standaloneRegularWriter = remember(nativeStore) { Mutex() }
     val regularCatalogStore = remember(context) { RegularCatalogStore(context) }
     var showCatalog by remember(context) { mutableStateOf(false) }
+    var showRegularBatch by remember(context) { mutableStateOf(false) }
+    var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
+    var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
+    var catalogDuplicateJob by remember(context) { mutableStateOf<Job?>(null) }
+    var catalogDuplicateCancelling by remember(context) { mutableStateOf(false) }
     var catalogBusy by remember(context) { mutableStateOf(false) }
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
     var catalogSelectedItem by remember(context) { mutableStateOf<UUID?>(null) }
@@ -407,7 +430,7 @@ fun PhotoEditorScreen(
     }
     val recoveredPro = remember(coldExport) {
         coldExport?.takeIf { it.workspace == ExportWorkspace.PRO && it.restoreNativeDraft }
-            ?.let(PendingProExportRecipe::decode)
+            ?.let(PendingProExportRecipe::recoverProject)
     }
     var proDocument by remember { mutableStateOf(recoveredPro?.document ?: ProDocument()) }
     var proSession by remember {
@@ -424,6 +447,7 @@ fun PhotoEditorScreen(
     var sourceUri by remember { mutableStateOf<Uri?>(null) }
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
+    var outputProof by remember(sourceUri, precisionSource) { mutableStateOf<RegularOutputProof?>(null) }
     var catalogIdentity by remember { mutableStateOf<CatalogMediaIdentity?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
@@ -478,6 +502,12 @@ fun PhotoEditorScreen(
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
     var photoPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var stickerPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrMergeToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var focusStackToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var panoramaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var panoramaPlacementToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
@@ -632,6 +662,7 @@ fun PhotoEditorScreen(
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
         onCatalogFailure: (String) -> Unit = {},
+        onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
     ) {
@@ -649,10 +680,10 @@ fun PhotoEditorScreen(
                 val prepared = when {
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     precisionFormat != null ->
-                        preparePrecisionPhoto(resolver, uri, restored, expectedPrecision, precisionFormat)
+                        preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
                     else -> prepareRegularPhoto(resolver, uri, restored,
                         verifiedContext = context.takeIf { expectedCollageSource != null || captureCollageSource },
-                        expectedSource = expectedCollageSource)
+                        expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context))
                 }
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
@@ -683,11 +714,13 @@ fun PhotoEditorScreen(
                 }
             } finally {
                 unownedPhoto?.discard()
+                onLoadFinished()
                 if (request == loadingToken) {
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
+                            PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -778,6 +811,12 @@ fun PhotoEditorScreen(
         showTileExit = false
         showPhotoDelete = false
         photoPickerToken = null
+        stickerPickerToken = null
+        hdrMergeToken = null
+        focusStackToken = null
+        focusMapToken = null
+        panoramaToken = null
+        panoramaPlacementToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1126,6 +1165,27 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun openStickerBrowser() {
+        if (original == null || precisionSource != null || selectedTab != EditTab.STICKERS ||
+            busy || exporting || pendingDeparture != null || cancelDraft()) return
+        stickerPickerToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+    }
+
+    fun moveSticker(id: UUID, x: Float, y: Float, w: Float, h: Float) {
+        if (selectedTab != EditTab.STICKERS || creativeTools.selectedSticker(document)?.id != id) return
+        val layers = document.creative.stickers
+        val index = layers.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val moved = layers[index].copy(
+            x = if (x == 0f) 0f else x.coerceIn(0f, 1f),
+            y = if (y == 0f) 0f else y.coerceIn(0f, 1f),
+            width = w.coerceIn(StickerOverlay.MIN_SIZE, 1f),
+            height = h.coerceIn(StickerOverlay.MIN_SIZE, 1f)
+        )
+        val updated = layers.toMutableList().apply { this[index] = moved }
+        slide(document.copy(creative = document.creative.copy(stickers = updated)))
+    }
+
     fun moveCrop(frame: CropFrame) {
         beginGesture()
         document = PrivacyMath.retainAuthoringGeometry(document, document.copy(
@@ -1151,6 +1211,12 @@ fun PhotoEditorScreen(
         photoRetryIntent = null
         pendingDeparture = null
         photoPickerToken = null
+        stickerPickerToken = null
+        hdrMergeToken = null
+        focusStackToken = null
+        focusMapToken = null
+        panoramaToken = null
+        panoramaPlacementToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1232,8 +1298,20 @@ fun PhotoEditorScreen(
     }
 
     fun openPreparedPhoto(candidate: PhotoReplacement) {
-        val pending = pendingDeparture ?: return
-        if (!departureOwned(pending)) { cancelDeparture(); return }
+        val hdrMerge = candidate.hdrMerge
+        val focusStack = candidate.focusStack
+        val panorama = candidate.panorama
+        fun discardUnsubmittedComposite() {
+            hdrMerge?.discard()
+            focusStack?.discard()
+            panorama?.discard()
+        }
+        val pending = pendingDeparture ?: run { discardUnsubmittedComposite(); return }
+        if (!departureOwned(pending)) {
+            discardUnsubmittedComposite()
+            cancelDeparture()
+            return
+        }
         fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending)
         val catalogOpen = candidate.catalogOpen
         fun finishOpen() {
@@ -1260,6 +1338,7 @@ fun PhotoEditorScreen(
                 return
             }
             if (candidate.precisionFormat != null) {
+                discardUnsubmittedComposite()
                 cancelDeparture()
                 notice = "Open precision photos from the standalone Regular workspace."
                 return
@@ -1275,12 +1354,15 @@ fun PhotoEditorScreen(
 
         val owner = UUID.randomUUID().toString()
         val initialDocument = candidate.edits ?: EditDocument()
+        var compositePublicationSubmitted = false
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
+            expectedPrecision = hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity,
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
             onCatalogFailure = { catalogStatus = it },
+            onLoadFinished = { if (!compositePublicationSubmitted) discardUnsubmittedComposite() },
             publish = publication@{ photo, loadIsCurrent, install ->
                 val regular = NativeRegularState(
                     ownerId = owner,
@@ -1315,7 +1397,12 @@ fun PhotoEditorScreen(
                             if (catalogOpen == null) {
                                 if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
                                     NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
-                                else nativeStore.acknowledge(catalog.revision, staged)
+                                else {
+                                    if (hdrMerge != null || focusStack != null || panorama != null) {
+                                        compositePublicationSubmitted = true
+                                    }
+                                    nativeStore.acknowledge(catalog.revision, staged)
+                                }
                             } else {
                                 var suppressed = emptyList<PendingExport>()
                                 var outcome: NativeWorkResult<NativeWorkCatalog>? = null
@@ -1367,6 +1454,7 @@ fun PhotoEditorScreen(
         catalogBusy = true
         catalogStatus = null
         catalogSnapshot = null
+        catalogDuplicateReport = null
         scope.launch {
             try {
                 when (val result = regularCatalogStore.load()) {
@@ -1386,17 +1474,74 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun cancelRegularCatalogDuplicateScan() {
+        val scan = catalogDuplicateJob ?: return
+        catalogDuplicateCancelling = true
+        catalogStatus = "Finishing canceled duplicate check…"
+        scan.cancel()
+    }
+
+    fun findRegularCatalogDuplicates() {
+        val expected = catalogSnapshot ?: return
+        if (!showCatalog || catalogBusy || catalogDuplicateJob != null || catalogPickerRequest != null ||
+            busy || exporting || pendingDeparture != null) return
+        catalogDuplicateReport = null
+        catalogStatus = "Checking original files…"
+        val owner = WorkspaceOperationToken(photoOwnerId, contentRevision)
+        val task = scope.launch(start = CoroutineStart.LAZY) {
+            val job = currentCoroutineContext()[Job]
+            try {
+                val report = RegularCatalogDuplicates.scan(expected.catalog, CATALOG_MEDIA_LIMIT) {
+                    resolver.openInputStream(Uri.parse(it))
+                }
+                val latest = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
+                if (catalogDuplicateJob !== job || !showCatalog || owner.ownerId != photoOwnerId ||
+                    owner.contentRevision != contentRevision) return@launch
+                when {
+                    latest == null -> catalogStatus = "Could not verify the current catalog. Your photo is unchanged."
+                    latest.identity != expected.identity -> {
+                        catalogSnapshot = latest
+                        catalogStatus = "The catalog changed. Run the duplicate check again."
+                    }
+                    else -> {
+                        catalogDuplicateReport = report
+                        catalogSelectedItem = null
+                        catalogStatus = null
+                    }
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: Exception) {
+                if (catalogDuplicateJob === job)
+                    catalogStatus = "Could not check the catalog's original files. Your photo is unchanged."
+            } finally {
+                if (catalogDuplicateJob === job) {
+                    if (catalogDuplicateCancelling && catalogStatus == "Finishing canceled duplicate check…")
+                        catalogStatus = null
+                    catalogDuplicateCancelling = false
+                    catalogDuplicateJob = null
+                }
+            }
+        }
+        catalogDuplicateJob = task
+        task.start()
+    }
+
     fun mutateRegularCatalog(
         success: String,
         selectAfter: UUID? = null,
+        checkOwner: () -> Unit = {},
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
-        if (!showCatalog || catalogBusy || busy || exporting || pendingDeparture != null) return
+        if (!showCatalog || catalogBusy || (catalogDuplicateJob != null && !catalogDuplicateCancelling) ||
+            busy || exporting || pendingDeparture != null) return
+        catalogDuplicateReport = null
         catalogBusy = true
         catalogStatus = null
         scope.launch {
             try {
+                checkOwner()
                 when (val update = change(expected.catalog)) {
                     is RegularCatalog.Update.Rejected -> catalogStatus = when (update.reason) {
                         RegularCatalog.Rejection.STALE, RegularCatalog.Rejection.MISSING ->
@@ -1415,7 +1560,7 @@ fun PhotoEditorScreen(
                             }
                             return@launch
                         }
-                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog)) {
+                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, checkOwner)) {
                             is RegularCatalogStore.Result.Ok -> {
                                 catalogSnapshot = committed.value
                                 if (selectAfter != null) {
@@ -1502,6 +1647,47 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun offerCurrentCatalogEditsCopy(target: RegularCatalogItemTarget): ((String) -> Unit)? {
+        val catalog = catalogSnapshot?.catalog ?: return null
+        val asset = catalog.sourceAsset(target.sourceAssetId) ?: return null
+        val identity = catalogIdentity ?: return null
+        val uri = sourceUri ?: return null
+        val photo = original ?: return null
+        val owner = photoOwnerId
+        val revision = contentRevision
+        val edits = document
+        val sourceId = CATALOG_SOURCE_PREFIX + asset.id
+        if (!target.matches(catalog.item(target.itemId)) || asset.mediaIdentity() != identity ||
+            asset.uri != uri.toString() || precisionSource != null ||
+            standaloneRegularRoot(owner)?.state?.regular?.sourceId != sourceId) return null
+
+        val checkOwner = {
+            check(showCatalog && photoOwnerId == owner && contentRevision == revision && document == edits &&
+                sourceUri == uri && original === photo && catalogIdentity == identity && precisionSource == null &&
+                standaloneRegularRoot(owner)?.state?.regular?.sourceId == sourceId) {
+                "The current photo changed before its edits could be copied."
+            }
+        }
+        return { name ->
+            val copyId = UUID.randomUUID()
+            mutateRegularCatalog("Virtual copy created from your current edits.", selectAfter = copyId,
+                checkOwner = checkOwner) { current ->
+                if (!target.matches(current.item(target.itemId)) || current.sourceAsset(asset.id) != asset) {
+                    RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                } else {
+                    val verified = readCatalogMedia(context, uri, identity)
+                    try {
+                        checkOwner()
+                        check(verified.bitmap.sameAs(photo)) { "The catalog source has changed." }
+                        current.virtualCopy(target.itemId, target.itemVersion, copyId, UUID.randomUUID(), name, edits)
+                    } finally {
+                        verified.bitmap.recycle()
+                    }
+                }
+            }
+        }
+    }
+
     fun openRegularCatalogItem(target: RegularCatalogItemTarget, originalSource: Boolean) {
         val catalog = catalogSnapshot?.catalog ?: return
         val item = catalog.item(target.itemId)
@@ -1581,7 +1767,7 @@ fun PhotoEditorScreen(
         val regular = state.regular ?: return null
         val expected = regular.precision
         if (expected != null) return preparePrecisionPhoto(
-            resolver, regular.uri, regular.document, expected, regular.precisionFormat
+            context, regular.uri, regular.document, expected, regular.precisionFormat
         )
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
             val id = UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX))
@@ -1590,10 +1776,11 @@ fun PhotoEditorScreen(
                 ?: throw IOException("The catalog photo is unavailable.")
             return prepareCatalogPhoto(context, regular.uri, asset.mediaIdentity(), regular.document)
         }
-        if (precisionSource == null && catalogIdentity == null && regular.uri == sourceUri && original != null) {
+        if (precisionSource == null && catalogIdentity == null && regular.uri == sourceUri && original != null &&
+            regular.document.creative.stickers.isEmpty()) {
             return null
         }
-        return prepareRegularPhoto(resolver, regular.uri, regular.document)
+        return prepareRegularPhoto(resolver, regular.uri, regular.document, stickers = regularStickerBitmaps(context))
     }
 
     fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
@@ -2132,6 +2319,9 @@ fun PhotoEditorScreen(
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
+            PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
+            PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
+            PhotoDepartureKind.STITCH_PANORAMA -> panoramaToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -2493,7 +2683,7 @@ fun PhotoEditorScreen(
     val loadedPrecision = precisionSource
     val previewOriginal = original
     if (loadedPrecision != null && previewOriginal != null) {
-        RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, document) { notice = it }
+        RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, document, outputProof) { notice = it }
     } else {
         RenderRegularPhotoPreview(
             state = previewState,
@@ -2682,10 +2872,78 @@ fun PhotoEditorScreen(
         return
     }
 
+    hdrMergeToken?.let { launchToken ->
+        RegularHdrMergePanel(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            onCancel = { if (hdrMergeToken == launchToken) cancelDeparture() },
+            onPrepared = { merged ->
+                val pending = pendingDeparture
+                if (hdrMergeToken != launchToken || pending == null || pending.token != launchToken ||
+                    pending.kind != PhotoDepartureKind.MERGE_HDR || !departureOwned(pending) ||
+                    workspaceNavigation.current != WorkspaceMode.PHOTO) {
+                    false
+                } else {
+                    hdrMergeToken = null
+                    openPreparedPhoto(PhotoReplacement(merged.uri,
+                        precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = merged))
+                    true
+                }
+            }
+        )
+        return
+    }
+
+    focusStackToken?.let { launchToken ->
+        RegularFocusStackPanel(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            onCancel = { if (focusStackToken == launchToken) cancelDeparture() },
+            onPrepared = { stack ->
+                val pending = pendingDeparture
+                if (focusStackToken != launchToken || pending == null || pending.token != launchToken ||
+                    pending.kind != PhotoDepartureKind.STACK_FOCUS || !departureOwned(pending) ||
+                    workspaceNavigation.current != WorkspaceMode.PHOTO) {
+                    false
+                } else {
+                    focusStackToken = null
+                    openPreparedPhoto(PhotoReplacement(stack.uri,
+                        precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stack))
+                    true
+                }
+            }
+        )
+        return
+    }
+
+    panoramaToken?.let { launchToken ->
+        RegularPanoramaStitchPanel(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            onCancel = { if (panoramaToken == launchToken) cancelDeparture() },
+            onPrepared = { stitched ->
+                val pending = pendingDeparture
+                if (panoramaToken != launchToken || pending == null || pending.token != launchToken ||
+                    pending.kind != PhotoDepartureKind.STITCH_PANORAMA || !departureOwned(pending) ||
+                    workspaceNavigation.current != WorkspaceMode.PHOTO) {
+                    false
+                } else {
+                    panoramaToken = null
+                    openPreparedPhoto(PhotoReplacement(stitched.uri,
+                        precisionFormat = RegularPrecisionFormat.PANORAMA_FLOAT, panorama = stitched))
+                    true
+                }
+            }
+        )
+        return
+    }
+
     if (showCatalog && pendingDeparture == null) {
-        val operationInProgress = catalogBusy || catalogPickerRequest != null
+        val scanningDuplicates = catalogDuplicateJob != null && !catalogDuplicateCancelling
+        val operationInProgress = catalogBusy || catalogPickerRequest != null || scanningDuplicates
         BackHandler {
-            if (!operationInProgress) showCatalog = false
+            when {
+                scanningDuplicates -> cancelRegularCatalogDuplicateScan()
+                catalogDuplicateReport != null -> catalogDuplicateReport = null
+                !operationInProgress -> showCatalog = false
+            }
         }
         val snapshot = catalogSnapshot
         if (snapshot == null) {
@@ -2695,6 +2953,16 @@ fun PhotoEditorScreen(
                     Text("Close catalog")
                 }
             }
+        } else if (showRegularBatch) {
+            RegularBatchCatalogPanel(
+                catalog = snapshot.catalog,
+                selectedCollectionId = catalogSelectedCollection,
+                selectedItemId = catalogSelectedItem,
+                catalogStore = regularCatalogStore,
+                filters = catalogFilters,
+                onClose = { showRegularBatch = false },
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            )
         } else {
             RegularCatalogPanel(
                 catalog = snapshot.catalog,
@@ -2702,6 +2970,8 @@ fun PhotoEditorScreen(
                 selectedCollectionId = catalogSelectedCollection,
                 busy = operationInProgress,
                 status = catalogStatus,
+                filters = catalogFilters,
+                duplicateReport = catalogDuplicateReport,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
                 actions = RegularCatalogPanelActions(
                     onClose = { showCatalog = false },
@@ -2733,7 +3003,26 @@ fun PhotoEditorScreen(
                     },
                     onAddCurrentPhoto = if (original != null && precisionSource == null && sourceUri != null) ({
                         sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
-                    }) else null
+                    }) else null,
+                    onBatchExport = { showRegularBatch = true },
+                    onEditMetadata = { target, metadata ->
+                        mutateRegularCatalog("Photo details saved.") { current ->
+                            if (!target.matches(current.item(target.itemId))) {
+                                RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                            } else current.updateItem(target.itemId, target.itemVersion, metadata)
+                        }
+                    },
+                    offerCurrentEditsCopy = ::offerCurrentCatalogEditsCopy,
+                    onFindDuplicates = if (catalogDuplicateJob == null) ::findRegularCatalogDuplicates else null,
+                    onCancelDuplicates = if (scanningDuplicates) ::cancelRegularCatalogDuplicateScan else null,
+                    onCloseDuplicates = { catalogDuplicateReport = null },
+                    onFilterChange = { filters ->
+                        catalogFilters = filters
+                        if (snapshot.catalog.query(filters.query(catalogSelectedCollection))
+                                .none { it.id == catalogSelectedItem }) {
+                            catalogSelectedItem = null
+                        }
+                    }
                 )
             )
         }
@@ -2743,8 +3032,11 @@ fun PhotoEditorScreen(
     // The last processed image may be a cropped preview from another tool.
     // Only attach handles when the matching uncropped image is actually shown.
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
-    val selectedImage = if (compare) previewState.beforeImage ?: original
-        else readyCrop?.bitmap ?: previewState.processed ?: original
+    val selectedImage = when {
+        compare -> previewState.beforeImage ?: original
+        precisionSource != null && previewState.processedStamp?.proof != outputProof -> original
+        else -> readyCrop?.bitmap ?: previewState.processed ?: original
+    }
     val cropEditing = readyCrop != null && !compare && !busy && !exporting && zoom <= 1.001f
     val cropInset = if (cropTab) 16.dp else 0.dp
     val cropImageSize = readyCrop?.bitmap?.let { it.width to it.height } ?: original?.let {
@@ -2755,6 +3047,8 @@ fun PhotoEditorScreen(
         zoom <= 1.001f && document.creative.text.getOrNull(creativeTools.textIndex) != null
     val shapeEditing = selectedTab == EditTab.SHAPES && !compare && !busy && !exporting &&
         zoom <= 1.001f && document.creative.shapes.getOrNull(creativeTools.shapeIndex) != null
+    val activeSticker = if (selectedTab == EditTab.STICKERS && !compare && !busy && !exporting &&
+        zoom <= 1.001f) creativeTools.selectedSticker(document) else null
     val drawingActive = selectedTab == EditTab.DRAW && !compare && !busy && !exporting &&
         zoom <= 1.001f
     val activePrivacy = document.privacy.getOrNull(selectedPrivacy)
@@ -2890,6 +3184,17 @@ fun PhotoEditorScreen(
                         targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
                     )
                 }
+                activeSticker?.let { layer ->
+                    EditableObjectOverlay(
+                        imageWidth = stableCoordinates.width, imageHeight = stableCoordinates.height,
+                        centerX = layer.x, centerY = layer.y, width = layer.width, height = layer.height,
+                        showGuides = true,
+                        onChanged = { x, y, w, h -> moveSticker(layer.id, x, y, w, h) },
+                        onFinished = ::finishSlide, onCanceled = { cancelDraft() },
+                        onTap = { chromeVisible = !chromeVisible },
+                        targetKey = listOf(photoOwnerId, layer.id, gestureEpoch)
+                    )
+                }
                 if (shapeEditing) {
                     val layer = document.creative.shapes.getOrNull(creativeTools.shapeIndex)
                     if (layer != null) EditableObjectOverlay(
@@ -2938,6 +3243,9 @@ fun PhotoEditorScreen(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 ))) {
                 val hasPhoto = original != null && sourceUri != null
+                val isHdrMerge = precisionSource is RegularHdrSource
+                val isFocusStack = precisionSource is RegularFocusSource
+                val isPanorama = precisionSource is RegularPanoramaSource
                 val photoReason = "Open a photo first."
                 val child = onDoneCollagePhoto != null
                 EditorWorkspaceHeader(
@@ -2954,12 +3262,35 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                                 requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                             })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_HDR, "Merge HDR…") {
+                                requestDeparture(PhotoDepartureKind.MERGE_HDR, null, null)
+                            })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_FOCUS, "Focus stack…") {
+                                requestDeparture(PhotoDepartureKind.STACK_FOCUS, null, null)
+                            })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_PANORAMA, "Stitch panorama…") {
+                                requestDeparture(PhotoDepartureKind.STITCH_PANORAMA, null, null)
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
                         if (!child && recoverStandaloneRegular) {
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_CATALOG, "Catalog…",
                                 onInvoke = ::refreshRegularCatalog))
+                        }
+                        if (isFocusStack) {
+                            add(WorkspaceCommand(WorkspaceCommandId.FOCUS_MAP, "Focus source map") {
+                                if (!busy && !exporting && !cancelDraft()) {
+                                    focusMapToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                                }
+                            })
+                        }
+                        if (isPanorama) {
+                            add(WorkspaceCommand(WorkspaceCommandId.PANORAMA_PLACEMENT, "Panorama placement") {
+                                if (!busy && !exporting && !cancelDraft()) {
+                                    panoramaPlacementToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                                }
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.SAVE,
                             if (child) "Save photo project" else "Save project", hasPhoto,
@@ -2968,18 +3299,19 @@ fun PhotoEditorScreen(
                             if (child) "Save photo project as…" else "Save project as…", hasPhoto,
                             if (hasPhoto) null else photoReason, onInvoke = { saveProject(true) }))
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
-                            hasPhoto && !child, when {
+                            hasPhoto && !child && !isHdrMerge, when {
                                 child -> "Choose Done and export from the collage."
                                 !hasPhoto -> photoReason
+                                isHdrMerge -> "Save this HDR merge as a project to keep its scene-linear values."
                                 else -> null
                             }, onInvoke = {
                                 val precision = precisionSource
                                 if (precision == null) photoExport.openDialog()
-                                else photoExport.requestPrecision(
+                                else if (precision !is RegularHdrSource) photoExport.requestPrecision(
                                     sourceUri, precision.identity, document, photoOwnerId, precision.format
                                 )
                             }))
-                        if (hasPhoto && !child && precisionSource != null) {
+                        if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
                             add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                                 if (!busy && !exporting && !cancelDraft()) {
                                     tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
@@ -3016,6 +3348,12 @@ fun PhotoEditorScreen(
                         workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
                     workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
                 )
+                if (isHdrMerge) Text("Scene-linear HDR · SDR preview", color = EditorWhite,
+                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
+                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
+                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             }
@@ -3033,8 +3371,12 @@ fun PhotoEditorScreen(
                 if (original != null && photoToolsExpanded && precisionSource != null) {
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
+                        proof = outputProof,
+                        proofReady = original?.let { previewState.processedStamp == PreviewStamp(it, document, outputProof) } == true,
+                        onProofChange = { outputProof = it },
                         onCancel = { cancelDraft() },
-                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide
+                        onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
+                        inputProfile = precisionSource?.inputWorkingProfile()
                     )
                 } else if (original != null && photoToolsExpanded) {
                     RegularPhotoDock(
@@ -3057,7 +3399,7 @@ fun PhotoEditorScreen(
                                 cancelDraft()
                                 selectedTab = it
                                 if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
-                                    it == EditTab.SHAPES || it == EditTab.CROP) {
+                                    it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
                                     zoom = 1f
                                     panX = 0f
                                     panY = 0f
@@ -3084,6 +3426,7 @@ fun PhotoEditorScreen(
                             onCreativeTool = { cancelDraft(); creativeTools = it },
                             onNewText = { editWords(true) },
                             onEditText = { editWords(false) },
+                            onAddSticker = ::openStickerBrowser,
                             onHistogram = {},
                             onCommitAndSelect = { next, selected ->
                                 if (commit(next)) {
@@ -3144,13 +3487,54 @@ fun PhotoEditorScreen(
     if (onDoneCollagePhoto == null) {
         PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
     }
+    stickerPickerToken?.let { request ->
+        RegularStickerBrowser(
+            onDismiss = { if (stickerPickerToken == request) stickerPickerToken = null },
+            onLibraryProblem = { notice = it }
+        ) place@{ artwork ->
+            val input = original ?: return@place false
+            val layers = document.creative.stickers
+            if (stickerPickerToken != request || request.ownerId != photoOwnerId ||
+                request.contentRevision != contentRevision || selectedTab != EditTab.STICKERS ||
+                precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                busy || exporting || pendingDeparture != null || layers.size >= StickerOverlay.LIMIT) return@place false
+            val bounds = PhotoGeometryPlan(input.width, input.height, PhotoGeometry.from(document))
+            val edge = minOf(bounds.width, bounds.height) * .24f
+            val longerArtworkEdge = maxOf(artwork.width, artwork.height)
+            val placed = StickerOverlay(UUID.randomUUID(), artwork.ref, artwork.sha256,
+                width = (edge * artwork.width / longerArtworkEdge / bounds.width).coerceAtLeast(StickerOverlay.MIN_SIZE),
+                height = (edge * artwork.height / longerArtworkEdge / bounds.height).coerceAtLeast(StickerOverlay.MIN_SIZE))
+            val next = document.copy(creative = document.creative.copy(stickers = layers + placed))
+            if (!commit(next)) return@place false
+            creativeTools = creativeTools.copy(stickerId = placed.id)
+            activeLook = "custom"
+            stickerPickerToken = null
+            true
+        }
+    }
+
+    if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
+        (precisionSource as? RegularFocusSource)?.let { source ->
+            RegularFocusMapDialog(source) { focusMapToken = null }
+        }
+    }
+
+    if (panoramaPlacementToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
+        (precisionSource as? RegularPanoramaSource)?.let { source ->
+            RegularPanoramaPlacementDialog(source) { panoramaPlacementToken = null }
+        }
+    }
+
     tiffExportToken?.let { token ->
-        Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, onProfile = { colorSpace ->
+        val inputProfile = precisionSource?.inputWorkingProfile()
+        val selected = inputProfile?.let(document.precisionProfile::working)
+            ?.takeIf { !document.precisionProfile.isNeutral }
+        Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
             if (tiffExportToken == token) {
                 tiffExportToken = null
                 val precision = precisionSource
                 if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
-                    precision != null && sourceUri != null && !cancelDraft()) {
+                    precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
                     photoExport.requestPrecision(sourceUri, precision.identity, document,
                         photoOwnerId, precision.format, colorSpace)
                 }

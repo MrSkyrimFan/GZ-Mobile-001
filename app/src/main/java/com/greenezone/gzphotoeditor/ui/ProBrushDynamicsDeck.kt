@@ -1,0 +1,92 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProBrushSettings
+import com.greenezone.gzphotoeditor.editor.ProBrushStampPlan
+import com.greenezone.gzphotoeditor.editor.ProBrushTip
+import com.greenezone.gzphotoeditor.editor.ProBrushTipBitmap
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+internal fun ProBrushDynamicsDeck(
+    settings: ProBrushSettings,
+    size: Float,
+    opacity: Float,
+    color: Int,
+    eraser: Boolean,
+    canvas: ProPixelSize,
+    editable: Boolean,
+    onSettings: (ProBrushSettings) -> Unit
+) {
+    val defaults = ProBrushSettings()
+    ProBrushTipControls(settings, size, opacity, color, eraser, canvas, editable) { tip ->
+        onSettings(settings.copy(tip = tip))
+    }
+    DockChip("Stylus pressure", settings.pressure) { onSettings(settings.copy(pressure = !settings.pressure)) }
+    if (settings.pressure) {
+        Text("Finger input uses full pressure.", color = EditorMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 13.dp))
+    }
+    SingleAdjustment("Flow", settings.flow * 100, 5f, 100f, true,
+        onReset = { onSettings(settings.copy(flow = defaults.flow)) },
+        onChange = { onSettings(settings.copy(flow = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Hardness", settings.hardness * 100, 0f, 100f, true,
+        onReset = { onSettings(settings.copy(hardness = defaults.hardness)) },
+        onChange = { onSettings(settings.copy(hardness = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Spacing", settings.spacing * 100, 8f, 100f, true,
+        onReset = { onSettings(settings.copy(spacing = defaults.spacing)) },
+        onChange = { onSettings(settings.copy(spacing = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Stabilization", settings.stabilization * 100, 0f, 85f, true,
+        onReset = { onSettings(settings.copy(stabilization = defaults.stabilization)) },
+        onChange = { onSettings(settings.copy(stabilization = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+}
+
+@Composable
+private fun ProBrushTipControls(
+    settings: ProBrushSettings,
+    size: Float,
+    opacity: Float,
+    color: Int,
+    eraser: Boolean,
+    canvas: ProPixelSize,
+    editable: Boolean,
+    onTip: (ProBrushTip) -> Unit
+) {
+    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProBrushTip.entries.forEach { tip ->
+            FilterChip(selected = settings.tip == tip, enabled = editable, onClick = { onTip(tip) },
+                label = { Text(tip.label) }, modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag(if (tip == ProBrushTip.GRAIN) "pro-brush-tip-grain" else "pro-brush-tip-smooth"))
+        }
+    }
+    val tint = if (eraser) -1 else color
+    val preview = remember(settings.tip, settings.hardness, settings.flow, opacity, tint) {
+        ProBrushTipBitmap.create(settings.tip, settings.hardness, tint,
+            flowByte = (settings.flow * 255).roundToInt(), opacityByte = (opacity * 255).roundToInt()).asImageBitmap()
+    }
+    val diameter = ProBrushStampPlan.fullPressureDiameter(size, canvas.width, canvas.height)
+    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Image(preview, contentDescription = settings.tip.label + if (eraser) " eraser tip" else " brush tip",
+            modifier = Modifier.size(48.dp).testTag("pro-brush-tip-preview"))
+        Text(String.format(Locale.getDefault(), "Diameter %.1f px at full pressure", diameter), color = EditorMuted,
+            fontSize = 12.sp, modifier = Modifier.testTag("pro-brush-tip-diameter"))
+    }
+}

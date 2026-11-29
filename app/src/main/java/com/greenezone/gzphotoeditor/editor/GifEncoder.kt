@@ -132,12 +132,12 @@ object GifEncoder {
 
     /** One shared composition recipe for animated preview and final GIF frames. */
     fun renderFrame(source: Bitmap, doc: GifDocument, maxEdge: Int? = null,
-                    cancel: (() -> Unit)? = null): Bitmap =
-        renderFrame(source, doc, maxEdge, cancel, null)
+                    cancel: (() -> Unit)? = null, timedCaption: GifTimedCaption? = null): Bitmap =
+        renderFrame(source, doc, maxEdge, cancel, null, timedCaption)
 
     private fun renderFrame(
         source: Bitmap, doc: GifDocument, maxEdge: Int?, cancel: (() -> Unit)?,
-        colors: ImagePipeline.GifColors?
+        colors: ImagePipeline.GifColors?, timedCaption: GifTimedCaption? = null
     ): Bitmap {
         require(source.width > 0 && source.height > 0 && !source.isRecycled)
         val (w, h) = GifMath.dimensions(doc, maxEdge)
@@ -158,6 +158,17 @@ object GifEncoder {
             canvas.drawBitmap(input, null,
                 RectF((w - rw) / 2f, (h - rh) / 2f, (w + rw) / 2f, (h + rh) / 2f),
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            if (timedCaption != null) {
+                val y = when (timedCaption.placement) {
+                    GifCaptionPlacement.TOP -> .16f
+                    GifCaptionPlacement.CENTER -> .5f
+                    GifCaptionPlacement.BOTTOM -> .84f
+                }
+                CreativeRaster.drawIntoCanvas(canvas, CreativeDocument(text = listOf(
+                    TextOverlay(content = timedCaption.text, y = y, width = .9f,
+                        size = .075f, bold = true, outline = .14f)
+                )), w, h, cancel)
+            }
             return target
         } catch (failed: Throwable) {
             target.recycle()
@@ -222,6 +233,10 @@ object GifEncoder {
         val sinkTiming = GifStageTiming()
         var borrowedArgbFrames = 0
         val borrowAllowed = supportsBorrowedGifArgb(doc)
+        val captions = doc.timedCaptions?.let { GifCaptionSchedule(frameCount, delayAt, it) }
+        require(captions == null || captions.outputFrameCount <= GifVideoMath.MAX_OUTPUT_FRAMES) {
+            "Timed captions exceed the GIF frame limit. Shorten the source or remove a caption."
+        }
         val colors = totalTiming.measure {
             val colors = ImagePipeline.GifColors.forGrade(doc.edits.grade)
             // Separate the encoder's work from calls into its buffered/staged sink.
@@ -234,7 +249,7 @@ object GifEncoder {
             }
             val stream = BufferedOutputStream(measuredSink, 64 * 1024)
             val writer = LzwWriter(stream, cancel)
-            val palette = GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true)
+            val palette = GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true, options = doc.encodingPalette)
             val pixels = ByteArray(w * h)
             val table = ByteArray(256 * 3)
             encodeTiming.measure {
@@ -252,51 +267,61 @@ object GifEncoder {
             for (i in 0 until frameCount) {
                 cancel?.invoke()
                 val source = loaderTiming.measure { loader(i) }
-                var target: Bitmap? = null
                 val sourceBitmap = (source as? GifFramePixels.OwnedBitmap)?.bitmap
                 try {
-                    if (sourceBitmap != null) {
-                        // Photo sequences composite transparent input onto the same black canvas as preview.
-                        val needsPhotoBackground = doc.video == null && sourceBitmap.hasAlpha()
-                        target = renderTiming.measure {
-                            if (sourceBitmap.width == w && sourceBitmap.height == h && doc.edits == neutral &&
-                                !needsPhotoBackground) sourceBitmap
-                            else renderFrame(sourceBitmap, doc, maxEdge = null, cancel = cancel, colors = colors)
-                        }
-                    }
-                    paletteTiming.measure {
-                        when (source) {
-                            is GifFramePixels.OwnedBitmap -> palette.index(requireNotNull(target), pixels)
-                            is GifFramePixels.BorrowedArgb -> {
-                                require(source.width == w && source.height == h && borrowAllowed)
-                                palette.index(source, pixels)
-                                borrowedArgbFrames++
+                    val parts = captions?.periodParts(i)
+                    for (part in 0 until (parts?.size ?: 1)) {
+                        if (part > 0) cancel?.invoke()
+                        val cue = parts?.get(part)
+                        var target: Bitmap? = null
+                        try {
+                            if (sourceBitmap != null) {
+                                // Photo sequences composite transparent input onto the same black canvas as preview.
+                                val needsPhotoBackground = doc.video == null && sourceBitmap.hasAlpha()
+                                target = renderTiming.measure {
+                                    if (sourceBitmap.width == w && sourceBitmap.height == h && doc.edits == neutral &&
+                                        !needsPhotoBackground && cue?.caption == null) sourceBitmap
+                                    else renderFrame(sourceBitmap, doc, maxEdge = null, cancel = cancel, colors = colors,
+                                        timedCaption = cue?.caption)
+                                }
                             }
-                        }
-                        palette.colors.forEachIndexed { idx, color ->
-                            table[idx * 3] = (color ushr 16).toByte()
-                            table[idx * 3 + 1] = (color ushr 8).toByte()
-                            table[idx * 3 + 2] = color.toByte()
-                        }
-                    }
-                    encodeTiming.measure {
-                        var ticks = ((delayAt(i) + 5) / 10).coerceAtLeast(1)
-                        while (ticks > 0) {
-                            // Readers treat a one-tick hold as a fallback. Borrow a tick for the final block.
-                            val hold = if (ticks == MAX_DELAY_TICKS + 1) MAX_DELAY_TICKS - 1
-                                else min(MAX_DELAY_TICKS, ticks)
-                            stream.byte(0x21); stream.byte(0xf9); stream.byte(4)
-                            stream.byte(if (palette.transparent) 0x09 else 0x04)
-                            stream.short(hold); stream.byte(0); stream.byte(0)
-                            stream.byte(0x2c); stream.short(0); stream.short(0)
-                            stream.short(w); stream.short(h); stream.byte(0x87)
-                            stream.write(table); stream.byte(8)
-                            writer.write(pixels)
-                            ticks -= hold
+                            paletteTiming.measure {
+                                when (source) {
+                                    is GifFramePixels.OwnedBitmap -> palette.index(requireNotNull(target), pixels)
+                                    is GifFramePixels.BorrowedArgb -> {
+                                        require(source.width == w && source.height == h && borrowAllowed &&
+                                            captions == null)
+                                        palette.index(source, pixels)
+                                        borrowedArgbFrames++
+                                    }
+                                }
+                                palette.colors.forEachIndexed { idx, color ->
+                                    table[idx * 3] = (color ushr 16).toByte()
+                                    table[idx * 3 + 1] = (color ushr 8).toByte()
+                                    table[idx * 3 + 2] = color.toByte()
+                                }
+                            }
+                            encodeTiming.measure {
+                                var ticks = cue?.delay ?: GifCaptionSchedule.toTicks(delayAt(i))
+                                while (ticks > 0) {
+                                    // Readers treat a one-tick hold as a fallback. Borrow a tick for the final block.
+                                    val hold = if (ticks == MAX_DELAY_TICKS + 1) MAX_DELAY_TICKS - 1
+                                        else min(MAX_DELAY_TICKS, ticks)
+                                    stream.byte(0x21); stream.byte(0xf9); stream.byte(4)
+                                    stream.byte(if (palette.transparent) 0x09 else 0x04)
+                                    stream.short(hold); stream.byte(0); stream.byte(0)
+                                    stream.byte(0x2c); stream.short(0); stream.short(0)
+                                    stream.short(w); stream.short(h); stream.byte(0x87)
+                                    stream.write(table); stream.byte(8)
+                                    writer.write(pixels)
+                                    ticks -= hold
+                                }
+                            }
+                        } finally {
+                            if (target != null && target !== sourceBitmap) target.recycle()
                         }
                     }
                 } finally {
-                    if (target != null && target !== sourceBitmap) target.recycle()
                     source.release()
                 }
             }

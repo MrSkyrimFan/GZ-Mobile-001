@@ -7,6 +7,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Movie
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
@@ -36,7 +38,12 @@ import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifVideoMath
+import com.greenezone.gzphotoeditor.editor.GifTimedCaption
+import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
+import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
+import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
@@ -46,7 +53,9 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import java.io.OutputStream
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -94,6 +103,182 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalBytes[0], bytes(red))
         assertArrayEquals(originalBytes[1], bytes(blue))
         assertTrue(GifStore.names(context).isEmpty())
+    }
+
+    @Test fun rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-remember-video.mp4", "video/mp4") { out ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4").use {
+                it.copyTo(out)
+            }
+        }
+        val sourceBytes = bytes(source)
+        val recoveredSource = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-recovered-video.mp4", "video/mp4") {
+            it.write(sourceBytes)
+        }
+        val differentBytes = byteArrayOf(7, 22, 51, 55)
+        val wrong = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-wrong-video.mp4", "video/mp4") {
+            it.write(differentBytes)
+        }
+        val sentinel = byteArrayOf(14, 21, 40)
+        val firstOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-video-before.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val secondOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-video-after.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val initial = VideoGifSource.document(context, source)
+        val clip = requireNotNull(initial.video)
+        val edited = initial.copy(video = clip.copy(reverse = true), size = GifSize.SMALL)
+        val picker = DelayedPicker()
+        mount(context.filesDir, edited, picker)
+        val journal = PendingExportJournal(context.filesDir)
+        fun export(uri: Uri, ordinal: Int): ByteArray {
+            option("Export GIF…")
+            rule.waitUntil(30_000) { picker.exportCodes.size == ordinal }
+            assertArrayEquals(sentinel, bytes(uri))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.last(), uri) }
+            rule.waitUntil(30_000) { bytes(uri).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
+            return bytes(uri)
+        }
+        val expectedGif = export(firstOutput, 1)
+
+        option("Remember this source…")
+        rule.waitUntil(15_000) { current.video?.fingerprint != null }
+        val bound = current
+        val fingerprint = requireNotNull(bound.video?.fingerprint)
+        assertEquals(sourceBytes.size.toLong(), fingerprint.bytes)
+        assertEquals(edited, bound.copy(video = bound.video?.copy(fingerprint = null)))
+        val wire = GifStore.encode(bound)
+        assertTrue(wire.startsWith("{\"version\":11,"))
+        assertEquals(bound, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":11", "\"version\":8")))
+        assertNull(GifStore.decode(wire.replaceFirst(fingerprint.sha256, "invalid")))
+
+        requireNotNull(resolver.openOutputStream(source, "wt")).use { it.write(differentBytes) }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == bound }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("The remembered source is unavailable. Relink it from Options.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val owner = requireNotNull(retained.identity).ownerId
+
+        option("Relink original media…")
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), wrong) }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("This file differs from the remembered source. Your edits are unchanged.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(bound, current)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertArrayEquals(sentinel, bytes(secondOutput))
+
+        option("Relink original media…")
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 2 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), recoveredSource) }
+        val recovered = bound.copy(video = requireNotNull(bound.video).copy(uri = recoveredSource.toString()))
+        rule.waitUntil(15_000) { current == recovered }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == bound }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == recovered }
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Remembered video")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Remembered video")?.content == recovered &&
+                retained.identity?.project?.name == "Remembered video"
+        }
+        option("Open project…")
+        rule.onNodeWithText("Remembered video", substring = false).performClick()
+        rule.waitUntil(15_000) { retained.identity?.ownerId != owner && current == recovered }
+        assertArrayEquals(expectedGif, export(secondOutput, 2))
+        assertArrayEquals(differentBytes, bytes(source))
+        assertArrayEquals(differentBytes, bytes(wrong))
+        assertArrayEquals(sourceBytes, bytes(recoveredSource))
+    }
+
+    @Test fun videoSegmentsKeepTheirOrderIdentityAndExactEncodedTimingThroughNamedOpen() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-segmented-video.mp4", "video/mp4") { out ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
+        }
+        val untouched = bytes(source)
+        val sentinel = byteArrayOf(8, 31, 44)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-segmented-output.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val clip = requireNotNull(VideoGifSource.document(context, source).video)
+        val input = GifDocument(size = GifSize.SMALL, video = clip)
+        val picker = DelayedPicker()
+        mount(context.filesDir, input, picker)
+        val pivot = GifVideoMath.frameCount(clip) / 2
+        val splitTime = GifVideoMath.frameTimesMs(clip)[pivot]
+        rule.onNodeWithContentDescription("Scrub GIF frames")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { go ->
+                assertTrue(go(pivot.toFloat()))
+            }
+        rule.onNodeWithText("Split at playhead").performScrollTo().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items?.size == 2 }
+        val split = requireNotNull(current.video?.segments).items
+        assertEquals(listOf(0L to splitTime, splitTime to clip.durationMs),
+            split.map { it.startMs to it.endMs })
+        assertEquals(2, split.map { it.id }.toSet().size)
+        rule.onNodeWithText("Play", substring = false).performClick()
+        rule.onNodeWithText("Duplicate segment", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Pause", substring = false).performClick()
+        rule.onNodeWithText("Segment 2", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Duplicate segment", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items?.size == 3 }
+        val duplicate = requireNotNull(current.video?.segments).items.last()
+        assertNotEquals(split[1].id, duplicate.id)
+        assertEquals(split[1], duplicate.copy(id = split[1].id))
+        rule.onNodeWithText("Segment 3", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Earlier", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(split[0], duplicate, split[1]) }
+        rule.onNodeWithText("Segment 1", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Later", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(duplicate, split[0], split[1]) }
+        rule.onNodeWithText("Segment 3", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Remove segment", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(duplicate, split[0]) }
+        val edited = current
+        val timeline = requireNotNull(edited.video)
+        assertEquals(splitTime, GifVideoMath.frameTimesMs(timeline).first())
+        assertEquals(0L, GifVideoMath.frameTimesMs(timeline).first { it < splitTime })
+        assertEquals(clip, timeline.copy(segments = null))
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.video?.segments?.items == listOf(duplicate, split[0], split[1]) }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":12,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":12", "\"version\":11")))
+        assertNull(GifStore.decode(wire.replaceFirst(duplicate.id, split[0].id)))
+        val beforeOwner = requireNotNull(retained.identity).ownerId
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Video segments")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Video segments")?.content == edited &&
+                retained.identity?.project?.name == "Video segments"
+        }
+        option("Open project…")
+        rule.onNodeWithText("Video segments", substring = false).performClick()
+        rule.waitUntil(15_000) { current == edited && retained.identity?.ownerId != beforeOwner }
+
+        option("Export GIF…")
+        rule.waitUntil(45_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(destination))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(45_000) { bytes(destination).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
+        assertEquals(GifVideoMath.frameDelaysMs(timeline).map { it / 10 }, readGifDelays(bytes(destination)))
+        assertArrayEquals(untouched, bytes(source))
     }
 
     @Test fun dirtyVideoBackSavesCapturedRecipeBeforeOneDeparture() = isolated { context ->
@@ -288,6 +473,394 @@ class AndroidGifDepartureContractTest {
         assertEquals(listOf(9, 9, 17, 18, 17, 9), readGifDelays(bytes(output)))
         assertEquals(timed, GifStore.loadNamed(context, "Exact photo holds")?.content)
         originalBytes.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
+    }
+
+    @Test fun verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence() = isolated { context ->
+        val red = photo("gz-relink-red.png", Color.RED)
+        val blue = photo("gz-relink-blue.png", Color.BLUE)
+        val redBytes = bytes(red)
+        val blueBytes = bytes(blue)
+        val replacement = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-identical.png", "image/png") {
+            it.write(redBytes)
+        }
+        val sentinel = byteArrayOf(19, 39, 59)
+        val originalOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-before.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val recoveredOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-after.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val track = GifPhotoTrack(listOf(
+            GifPhotoFrame("71c80511-cc86-466e-b8dd-92a679f4e06b", red.toString(), 230),
+            GifPhotoFrame("7fc162bf-caf6-4023-9873-78c1e8e7d7f1", blue.toString(), 470)
+        ))
+        val initial = GifDocument(size = GifSize.SMALL).withPhotoTrack(track)
+        val oldWire = GifStore.encode(initial)
+        assertTrue(oldWire.startsWith("{\"version\":6,"))
+        assertEquals(initial, GifStore.decode(oldWire))
+
+        val picker = DelayedPicker()
+        val journal = PendingExportJournal(context.filesDir)
+        fun export(destination: Uri, ordinal: Int): ByteArray {
+            option("Export GIF…")
+            rule.waitUntil(30_000) { picker.exportCodes.size == ordinal }
+            assertArrayEquals(sentinel, bytes(destination))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.last(), destination) }
+            rule.waitUntil(30_000) {
+                bytes(destination).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+            }
+            return bytes(destination)
+        }
+
+        mount(context.filesDir, initial, picker)
+        val exactGif = export(originalOutput, 1)
+        assertEquals(listOf(23, 47), readGifDelays(exactGif))
+
+        rule.onNode(hasText("Photos", substring = false) and hasClickAction()).performScrollTo().performClick()
+        rule.onNodeWithText("Verify original photo", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.first()?.sourceIdentity != null }
+        val bound = current
+        val boundTrack = requireNotNull(bound.photoTrack)
+        val fingerprint = requireNotNull(boundTrack.frames.first().sourceIdentity)
+        assertEquals(redBytes.size.toLong(), fingerprint.bytes)
+        assertEquals(track.frames.first(), boundTrack.frames.first().copy(sourceIdentity = null))
+        assertEquals(track.frames.last(), boundTrack.frames.last())
+        val verifiedWire = GifStore.encode(bound)
+        assertTrue(verifiedWire.startsWith("{\"version\":10,"))
+        assertEquals(bound, GifStore.decode(verifiedWire))
+        assertNull(GifStore.decode(verifiedWire.replaceFirst("\"version\":10", "\"version\":6")))
+        assertNull(GifStore.decode(verifiedWire.replace(fingerprint.sha256, "not-a-digest")))
+
+        // Change the test-owned provider entry after verification, then trigger a real preview read.
+        requireNotNull(resolver.openOutputStream(red, "wt")).use { it.write(blueBytes) }
+        rule.onNodeWithText("Photo 2", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Photo 1", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Photo 1 unavailable. Relink its original source.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val owner = requireNotNull(retained.identity).ownerId
+        rule.onNodeWithText("Relink original photo…").performScrollTo().performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), blue) }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("This file could not be verified as the original photo. No edits changed.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(bound, current)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertArrayEquals(sentinel, bytes(recoveredOutput))
+
+        rule.onNodeWithText("Relink original photo…").performScrollTo().performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 2 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), replacement) }
+        val recovered = bound.withPhotoTrack(GifPhotoTrack(listOf(
+            boundTrack.frames.first().copy(uri = replacement.toString()), boundTrack.frames.last()
+        )))
+        rule.waitUntil(15_000) { current == recovered }
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == bound }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == recovered }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Verified original")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Verified original")?.content == recovered &&
+                retained.identity?.project?.name == "Verified original"
+        }
+        option("Open project…")
+        rule.onNodeWithText("Verified original", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            retained.identity?.ownerId != owner && current == recovered
+        }
+        assertArrayEquals(exactGif, export(recoveredOutput, 2))
+        assertArrayEquals(blueBytes, bytes(red))
+        assertArrayEquals(blueBytes, bytes(blue))
+        assertArrayEquals(redBytes, bytes(replacement))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun timedPhotoCaptionSplitsHoldsAndChangesOnlyItsEncodedTimeRange() = isolated { context ->
+        val red = photo("gz-timed-caption-red.png", Color.RED)
+        val blue = photo("gz-timed-caption-blue.png", Color.BLUE)
+        val originals = listOf(red, blue).associateWith(::bytes)
+        val sentinel = byteArrayOf(11, 42, 79)
+        val output = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-timed-caption.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        val initial = GifDocument(frames = listOf(red.toString(), blue.toString()), size = GifSize.SMALL)
+        val legacy = GifStore.encode(initial)
+        mount(context.filesDir, initial, picker)
+
+        rule.onNodeWithText("Captions", substring = false).performScrollTo().performClick()
+        rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().performClick()
+        rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("TIMED")
+        rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+        rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
+        rule.onNodeWithTag("gif-timed-caption-apply").assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.timedCaptions != null }
+        val edited = current
+        val cue = requireNotNull(edited.timedCaptions).items.single()
+        assertEquals(10L, cue.start)
+        assertEquals(50L, cue.end)
+        assertEquals("TIMED", cue.text)
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":7,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":7", "\"version\":6")))
+        assertEquals(legacy, GifStore.encode(initial))
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Timed photo caption")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) { GifStore.loadNamed(context, "Timed photo caption")?.content == edited }
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(output))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) {
+            bytes(output).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+        }
+        val gif = bytes(output)
+        assertEquals(listOf(10, 25, 15, 20), readGifDelays(gif))
+        val movie = requireNotNull(Movie.decodeByteArray(gif, 0, gif.size))
+        fun whitePixels(atMs: Int): Int {
+            movie.setTime(atMs)
+            val bitmap = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                movie.draw(Canvas(bitmap), 0f, 0f)
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                return pixels.count { pixel ->
+                    Color.red(pixel) >= 224 && Color.green(pixel) >= 224 && Color.blue(pixel) >= 224
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        assertEquals(0, whitePixels(50))
+        assertTrue(whitePixels(210) > 40)
+        assertTrue(whitePixels(415) > 40)
+        assertEquals(0, whitePixels(560))
+        option("Preview saved GIF")
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithTag("saved-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("saved-gif-encoded-preview").assertIsDisplayed()
+        rule.onNodeWithText("Close preview", substring = false).performClick()
+        assertEquals(edited, current)
+        assertEquals(edited, GifStore.loadNamed(context, "Timed photo caption")?.content)
+        originals.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun timedVideoCaptionUsesBitmapPreviewAndTheSameOutputTimeBoundary() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            "gz-timed-caption-video.mp4", "video/mp4") { output ->
+            InstrumentationRegistry.getInstrumentation().context.assets
+                .open("gif_sample_2sec_h264.mp4").use { it.copyTo(output) }
+        }
+        val originalBytes = bytes(source)
+        val unedited = VideoGifSource.document(context, source)
+        val clip = requireNotNull(unedited.video).copy(fps = 8)
+        val original = unedited.copy(video = clip, size = GifSize.SMALL)
+        val baseDelays = GifVideoMath.frameDelaysMs(clip).map { ((it + 5) / 10).coerceAtLeast(1) }
+        val first = baseDelays.first()
+        assertTrue(first >= 8)
+        val start = 3
+        val end = first - 3
+        fun seconds(ticks: Int) = String.format(Locale.US, "%.2f", ticks / 100.0)
+        val baseline = ByteArrayOutputStream().also { VideoGifSource.write(context, original, it) }.toByteArray()
+        val sentinel = byteArrayOf(19, 33, 49)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-timed-video.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+
+        rule.onNodeWithText("Caption", substring = false).performScrollTo().performClick()
+        rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().performClick()
+        rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("VIDEO CAPTION")
+        rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement(seconds(start))
+        rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement(seconds(end))
+        rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.timedCaptions != null }
+        val edited = current
+        assertEquals(edited, GifStore.decode(GifStore.encode(edited)))
+        rule.onNodeWithText("Preview", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("gif-frame").fetchSemanticsNodes().isNotEmpty() }
+
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(destination))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) {
+            bytes(destination).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+        }
+        val exported = bytes(destination)
+        assertEquals(baseDelays, readGifDelays(baseline))
+        assertEquals(listOf(start, end - start, first - end) + baseDelays.drop(1), readGifDelays(exported))
+        fun pixels(raw: ByteArray, timeMs: Int): IntArray {
+            val gif = requireNotNull(Movie.decodeByteArray(raw, 0, raw.size))
+            gif.setTime(timeMs)
+            val bitmap = Bitmap.createBitmap(gif.width(), gif.height(), Bitmap.Config.ARGB_8888)
+            try {
+                gif.draw(Canvas(bitmap), 0f, 0f)
+                return IntArray(bitmap.width * bitmap.height).also {
+                    bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        assertArrayEquals(pixels(baseline, 10), pixels(exported, 10))
+        assertFalse(pixels(baseline, (start + 1) * 10).contentEquals(pixels(exported, (start + 1) * 10)))
+        assertArrayEquals(pixels(baseline, (end + 1) * 10), pixels(exported, (end + 1) * 10))
+        assertEquals(edited, current)
+        assertArrayEquals(originalBytes, bytes(source))
+    }
+
+    @Test fun unchangedImportedGifCopiesExactlyAndTimedCaptionForcesEncodedWork() = isolated { context ->
+        val originalBytes = ByteArrayOutputStream().also { output ->
+            GifEncoder.write(output, GifDocument(frames = listOf("content://fixture/red", "content://fixture/blue"),
+                size = GifSize.SMALL)) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(if (index == 0) Color.RED else Color.BLUE)
+                }
+            }
+        }.toByteArray()
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-original-caption-target.gif", "image/gif") {
+            it.write(originalBytes)
+        }
+        val original = VideoGifSource.document(context, source)
+        val copied = ByteArrayOutputStream().also { VideoGifSource.write(context, original, it) }.toByteArray()
+        assertArrayEquals(originalBytes, copied)
+        val edit = original.copy(timedCaptions = GifTimedCaptions(listOf(
+            GifTimedCaption(java.util.UUID.randomUUID().toString(), "Existing animation", 10, 50)
+        )))
+        val rendered = ByteArrayOutputStream().also { VideoGifSource.write(context, edit, it) }.toByteArray()
+        assertFalse(originalBytes.contentEquals(rendered))
+        assertEquals(listOf(10, 25, 15, 20), readGifDelays(rendered))
+        assertArrayEquals(originalBytes, bytes(source))
+    }
+
+    @Test fun realVideoPingPongUsesExactReturnFramesInTheSavedGif() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            "gz-ping-pong-video.mp4", "video/mp4") { output ->
+            InstrumentationRegistry.getInstrumentation().context.assets
+                .open("gif_sample_2sec_h264.mp4").use { it.copyTo(output) }
+        }
+        val originalBytes = bytes(source)
+        val discovered = VideoGifSource.document(context, source)
+        val originalClip = requireNotNull(discovered.video)
+        val clip = originalClip.copy(endMs = minOf(originalClip.durationMs, 1_000), fps = 4)
+        val original = discovered.copy(video = clip, size = GifSize.SMALL, forever = false)
+        val base = GifVideoMath.frameDelaysMs(clip)
+        assertEquals(4, base.size)
+        assertTrue(GifStore.encode(original).startsWith("{\"version\":5,"))
+        val sentinel = byteArrayOf(5, 15, 51)
+        val output = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-ping-pong-video.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+
+        rule.onNodeWithText("Playback", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Ping-pong", substring = false).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.video?.pingPong == true }
+        val edited = current
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":8,"))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":8", "\"version\":7")))
+        assertEquals(edited, GifStore.decode(wire))
+        assertEquals(6, GifVideoMath.frameCount(requireNotNull(edited.video)))
+
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(output))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) {
+            bytes(output).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+        }
+        assertEquals(base.map { it / 10 } + listOf(base[2] / 10, base[1] / 10), readGifDelays(bytes(output)))
+        assertArrayEquals(originalBytes, bytes(source))
+    }
+
+    @Test fun actualOrderedPreviewAndProviderCopyKeepOneVerifiedGifStage() = isolated { context ->
+        val gray = photo("gz-ordered-mid-gray.png", Color.rgb(128, 128, 128))
+        val blue = photo("gz-ordered-blue.png", Color.BLUE)
+        val originalGray = bytes(gray)
+        val originalBlue = bytes(blue)
+        val original = GifDocument(frames = listOf(gray.toString(), blue.toString()), size = GifSize.SMALL)
+        val sentinel = byteArrayOf(26, 52, 79)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-ordered-stage.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+        rule.onNodeWithText("Output colors", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Stable colors", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Ordered", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.encodingPalette.orderedDither }
+        val edited = current
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":9,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":9", "\"version\":8")))
+
+        fun prepare(): Pair<File, ByteArray> {
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().performClick()
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(picker.exportCodes.isEmpty())
+            assertArrayEquals(sentinel, bytes(destination))
+            val request = requireNotNull(PendingExportJournal(context.filesDir).read(ExportWorkspace.GIF))
+            val stage = File(File(target.cacheDir, "gz-gif-export"), request.stageKey + ".gif")
+            return stage to stage.readBytes().also { assertTrue(it.startsWithGif()) }
+        }
+
+        val journal = PendingExportJournal(context.filesDir)
+        val (cancelledStage, discardedBytes) = prepare()
+        rule.onNodeWithText("Close preview", substring = false).performClick()
+        rule.waitUntil(15_000) { !cancelledStage.exists() && journal.read(ExportWorkspace.GIF) == null }
+        assertTrue(picker.exportCodes.isEmpty())
+        assertEquals(edited, current)
+
+        val (stage, stagedBytes) = prepare()
+        assertArrayEquals(discardedBytes, stagedBytes)
+        val decoded = requireNotNull(Movie.decodeByteArray(stagedBytes, 0, stagedBytes.size))
+        val bitmap = Bitmap.createBitmap(decoded.width(), decoded.height(), Bitmap.Config.ARGB_8888)
+        try {
+            decoded.setTime(1)
+            decoded.draw(Canvas(bitmap), 0f, 0f)
+            assertEquals(Color.rgb(153, 153, 153), bitmap.getPixel(0, 0))
+            assertEquals(Color.rgb(102, 102, 102), bitmap.getPixel(1, 0))
+            decoded.setTime(355)
+            decoded.draw(Canvas(bitmap), 0f, 0f)
+            assertEquals(Color.BLUE, bitmap.getPixel(0, 0))
+        } finally {
+            bitmap.recycle()
+        }
+        assertEquals(listOf(35, 35), readGifDelays(stagedBytes))
+        rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(stagedBytes, stage.readBytes())
+        assertArrayEquals(sentinel, bytes(destination))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+        rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null && !stage.exists() }
+        assertArrayEquals(stagedBytes, bytes(destination))
+        assertArrayEquals(originalGray, bytes(gray))
+        assertArrayEquals(originalBlue, bytes(blue))
+        assertEquals(edited, current)
     }
 
     private fun ByteArray.startsWithGif(): Boolean =

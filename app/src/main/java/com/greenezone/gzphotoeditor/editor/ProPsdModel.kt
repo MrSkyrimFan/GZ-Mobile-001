@@ -1,0 +1,204 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.IOException
+import java.io.OutputStream
+import java.util.Collections
+import kotlin.math.min
+
+internal class ProPsdRejected(message: String, val layerId: Int? = null) : IOException(message)
+
+/** PSD channels are straight eight-bit samples, including RGB beneath fully transparent pixels. */
+internal class ProPsdPixels private constructor(
+    val size: ProPixelSize,
+    private val channels: Map<Int, ByteArray>
+) {
+    val hasAlpha: Boolean get() = ALPHA in channels
+    val byteCount: Long get() = size.pixelCount * channels.size
+
+    fun copyPlane(channel: Int): ByteArray? = channels[channel]?.copyOf()
+
+    fun copyArgbRow(y: Int, destination: IntArray) {
+        require(y in 0 until size.height && destination.size >= size.width)
+        val r = channels.getValue(RED)
+        val g = channels.getValue(GREEN)
+        val b = channels.getValue(BLUE)
+        val a = channels[ALPHA]
+        val offset = y * size.width
+        for (x in 0 until size.width) {
+            val index = offset + x
+            destination[x] = ((a?.get(index)?.toInt()?.and(255) ?: 255) shl 24) or
+                ((r[index].toInt() and 255) shl 16) or ((g[index].toInt() and 255) shl 8) or
+                (b[index].toInt() and 255)
+        }
+    }
+
+    fun writePlane(channel: Int, output: OutputStream, checkActive: () -> Unit) {
+        val bytes = channels.getValue(channel)
+        var offset = 0
+        while (offset < bytes.size) {
+            checkActive()
+            val count = min(64 * 1024, bytes.size - offset)
+            output.write(bytes, offset, count)
+            offset += count
+        }
+    }
+
+    override fun equals(other: Any?): Boolean = other is ProPsdPixels && size == other.size &&
+        channels.keys == other.channels.keys &&
+        channels.all { (id, values) -> values.contentEquals(other.channels.getValue(id)) }
+
+    override fun hashCode(): Int = 31 * size.hashCode() + channels.entries.sumOf { (id, values) ->
+        31 * id.hashCode() + values.contentHashCode()
+    }
+
+    companion object {
+        const val RED = 0
+        const val GREEN = 1
+        const val BLUE = 2
+        const val ALPHA = -1
+        val rgbIds = listOf(RED, GREEN, BLUE)
+        val rgbaIds = rgbIds + ALPHA
+
+        fun fromPlanes(size: ProPixelSize, values: Map<Int, ByteArray>): ProPsdPixels =
+            takeOwned(size, values.mapValues { it.value.copyOf() })
+
+        /** Transfer fresh arrays from the codec or bounded raster bridge. */
+        internal fun takeOwned(size: ProPixelSize, values: Map<Int, ByteArray>): ProPsdPixels {
+            require(ProPsdLimits.supports(size))
+            require(values.keys == rgbIds.toSet() || values.keys == rgbaIds.toSet())
+            require(values.values.all { it.size.toLong() == size.pixelCount })
+            return ProPsdPixels(size, Collections.unmodifiableMap(LinkedHashMap(values)))
+        }
+
+        fun fromArgbRows(
+            size: ProPixelSize, hasAlpha: Boolean, checkActive: () -> Unit,
+            fill: (Int, IntArray) -> Unit
+        ): ProPsdPixels {
+            require(ProPsdLimits.supports(size))
+            val channels = (if (hasAlpha) rgbaIds else rgbIds).associateWith { ByteArray(size.pixelCount.toInt()) }
+            val red = channels.getValue(RED)
+            val green = channels.getValue(GREEN)
+            val blue = channels.getValue(BLUE)
+            val alpha = channels[ALPHA]
+            val row = IntArray(size.width)
+            for (y in 0 until size.height) {
+                checkActive()
+                fill(y, row)
+                for (x in row.indices) {
+                    val pixel = row[x]
+                    val index = y * size.width + x
+                    red[index] = (pixel ushr 16).toByte()
+                    green[index] = (pixel ushr 8).toByte()
+                    blue[index] = pixel.toByte()
+                    alpha?.set(index, (pixel ushr 24).toByte())
+                }
+            }
+            return takeOwned(size, channels)
+        }
+    }
+}
+
+internal data class ProPsdLayer(
+    val id: Int,
+    val name: String,
+    val x: Int,
+    val y: Int,
+    val pixels: ProPsdPixels,
+    val opacity: Int = 255,
+    val visible: Boolean = true,
+    val blend: ProBlend = ProBlend.NORMAL,
+    val protection: Int = 0,
+    val nativeId: String? = null
+) {
+    init {
+        require(id > 0 && opacity in 0..255 && protection in 0..7)
+        require(ProPsdLimits.validName(name) && x in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET &&
+            y in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET)
+        require(nativeId == null || ProMath.validId(nativeId))
+    }
+}
+
+/** Safe document metadata is preserved verbatim for PSD-to-PSD round trips. */
+internal class ProPsdImageResource(val id: Int, name: ByteArray, data: ByteArray) {
+    private val rawName = name.copyOf()
+    private val payload = data.copyOf()
+
+    init {
+        require(id in 0..65535 && name.size <= 255 && data.size <= ProPsdLimits.MAX_RESOURCE_BYTES)
+    }
+
+    val byteCount: Int get() = payload.size
+    fun nameBytes(): ByteArray = rawName.copyOf()
+    fun dataBytes(): ByteArray = payload.copyOf()
+
+    override fun equals(other: Any?): Boolean = other is ProPsdImageResource && id == other.id &&
+        rawName.contentEquals(other.rawName) && payload.contentEquals(other.payload)
+
+    override fun hashCode(): Int = 31 * (31 * id + rawName.contentHashCode()) + payload.contentHashCode()
+}
+
+internal data class ProPsdNote(val recordName: String, val detail: String, val layerId: Int? = null)
+
+/** The editor and PSD file both store layers in bottom-to-top paint order. */
+internal class ProPsdDocument(
+    val size: ProPixelSize,
+    layers: List<ProPsdLayer>,
+    val composite: ProPsdPixels,
+    selectedIds: List<Int> = emptyList(),
+    resources: List<ProPsdImageResource> = emptyList(),
+    notes: List<ProPsdNote> = emptyList()
+) {
+    val layers: List<ProPsdLayer> = Collections.unmodifiableList(ArrayList(layers))
+    val selectedIds: List<Int> = Collections.unmodifiableList(ArrayList(selectedIds))
+    val resources: List<ProPsdImageResource> = Collections.unmodifiableList(ArrayList(resources))
+    val notes: List<ProPsdNote> = Collections.unmodifiableList(ArrayList(notes))
+
+    init {
+        require(ProPsdLimits.supports(size) && composite.size == size)
+        require(layers.size in 1..ProPsdLimits.MAX_LAYERS)
+        val ids = layers.map { it.id }.toSet()
+        require(ids.size == layers.size && selectedIds.size == selectedIds.toSet().size && ids.containsAll(selectedIds))
+        val nativeIds = layers.mapNotNull { it.nativeId }
+        require(nativeIds.size == nativeIds.toSet().size)
+        require(layers.sumOf { it.pixels.byteCount } + composite.byteCount <= ProPsdLimits.MAX_DECODED_BYTES)
+        require(resources.size <= ProPsdLimits.MAX_RESOURCES && resources.map { it.id }.distinct().size == resources.size &&
+            resources.none { it.id == ProPsdLimits.SELECTION_RESOURCE } &&
+            resources.sumOf { it.byteCount } + (if (selectedIds.isEmpty()) 0 else 2 + 4 * selectedIds.size) <=
+                ProPsdLimits.MAX_RESOURCE_BYTES)
+    }
+}
+
+internal object ProPsdLimits {
+    const val MAX_FILE_BYTES = 32 * 1024 * 1024
+    const val MAX_DECODED_BYTES = 32L * 1024 * 1024
+    const val MAX_RESOURCE_BYTES = 1024 * 1024
+    const val MAX_RESOURCES = 80
+    const val MAX_RECORD_EXTRA_BYTES = 64 * 1024
+    const val MAX_NAME = 255
+    const val MAX_EDGE = 4096
+    const val MAX_PIXELS = 4_194_304L
+    const val MAX_OFFSET = 32768
+    const val MAX_LAYERS = ProMath.MAX_LAYERS + 1
+    const val SELECTION_RESOURCE = 1069
+    const val ICC_RESOURCE = 1039
+
+    fun supports(size: ProPixelSize): Boolean = size.width in 1..MAX_EDGE &&
+        size.height in 1..MAX_EDGE && size.pixelCount <= MAX_PIXELS
+
+    fun validName(value: String): Boolean = value.length in 1..MAX_NAME &&
+        value.none { it.code < 32 || it.code == 127 } && Charsets.UTF_16BE.newEncoder().canEncode(value)
+
+    val blendKeys = linkedMapOf(
+        ProBlend.NORMAL to "norm", ProBlend.DARKEN to "dark", ProBlend.MULTIPLY to "mul ",
+        ProBlend.COLOR_BURN to "idiv", ProBlend.LIGHTEN to "lite", ProBlend.SCREEN to "scrn",
+        ProBlend.COLOR_DODGE to "div ", ProBlend.OVERLAY to "over", ProBlend.SOFT_LIGHT to "sLit",
+        ProBlend.HARD_LIGHT to "hLit", ProBlend.DIFFERENCE to "diff", ProBlend.EXCLUSION to "smud",
+        ProBlend.HUE to "hue ", ProBlend.SATURATION to "sat ", ProBlend.COLOR to "colr",
+        ProBlend.LUMINOSITY to "lum "
+    )
+    val blends = blendKeys.entries.associate { (blend, key) -> key to blend }
+}
+
+internal fun requirePsd(valid: Boolean, message: String, layerId: Int? = null) {
+    if (!valid) throw ProPsdRejected(message, layerId)
+}

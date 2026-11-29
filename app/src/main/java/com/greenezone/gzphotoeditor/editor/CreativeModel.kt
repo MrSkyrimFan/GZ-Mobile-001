@@ -39,7 +39,9 @@ data class TextOverlay(
     val outlineColor: Int = -0x1000000,
     val shadow: Float = 0f,
     val align: TextAlignment = TextAlignment.CENTER,
-    val letterSpacing: Float = 0f
+    val letterSpacing: Float = 0f,
+    val arc: TextArc? = null,
+    val paragraph: TextParagraph? = null
 )
 
 data class InkStroke(
@@ -71,7 +73,9 @@ data class ShapeOverlay(
 data class CreativeDocument(
     val text: List<TextOverlay> = emptyList(),
     val strokes: List<InkStroke> = emptyList(),
-    val shapes: List<ShapeOverlay> = emptyList()
+    val shapes: List<ShapeOverlay> = emptyList(),
+    val stickers: List<StickerOverlay> = emptyList(),
+    val frame: RegularFrame? = null
 )
 
 enum class SocialPreset(val label: String, val width: Int, val height: Int) {
@@ -109,10 +113,24 @@ enum class ImageExportFormat(val label: String, val extension: String, val mime:
     PDF("PDF · Printable", "pdf", "application/pdf")
 }
 
+data class ExportPixelSize(val width: Int, val height: Int) {
+    val pixels: Long get() = width.toLong() * height
+
+    init { require(width in 1..MAX_EDGE && height in 1..MAX_EDGE && pixels <= MAX_PIXELS) }
+
+    companion object {
+        const val MAX_EDGE = 5_000
+        const val MAX_PIXELS = 24_000_000L
+    }
+}
+
 data class ExportSettings(
     val format: ImageExportFormat = ImageExportFormat.JPEG,
     val preset: SocialPreset = SocialPreset.ORIGINAL,
     val placement: ExportPlacement = ExportPlacement.FIT,
     val background: ExportBackground = ExportBackground.BLACK,
-    val quality: Int = 95
-)
+    val quality: Int = 95,
+    val customSize: ExportPixelSize? = null
+) {
+    init { require(customSize == null || preset == SocialPreset.ORIGINAL) }
+}

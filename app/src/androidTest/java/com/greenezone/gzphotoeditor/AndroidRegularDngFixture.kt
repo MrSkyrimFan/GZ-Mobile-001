@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -35,6 +36,8 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.Collections
 import java.util.UUID
@@ -50,14 +53,29 @@ internal object RegularDngTestBytes {
     val losslessJpegIdentity = RegularPrecisionSource.Identity(
         "dd7a9fe00994a9a241ea6869afc3acc2a3ab56a46d3f7585f84e47bafcf31299", 540L, 3, 4
     )
+    val individualCalibrationIdentity = RegularPrecisionSource.Identity(
+        "8f931146b2a8d21076ee7bdcb6242a8a2cb9fb3b81c5f93e648deb6f5f89cea9", 912L, 3, 4
+    )
+    val forwardMatrixIdentity = RegularPrecisionSource.Identity(
+        "b3a20e63d9681f88efad80be2a179befdc4242c4d82a887b26b625c58c37db51", 1_314L, 3, 4
+    )
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
+    val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
     fun supported(): ByteArray = Base64.decode(FIXTURE, Base64.DEFAULT)
 
     fun losslessJpeg(): ByteArray = Base64.decode(LOSSLESS_JPEG_FIXTURE, Base64.DEFAULT)
 
-    fun unsupportedAnalogBalance(): ByteArray = supported().apply {
-        this[384] = 2 // First unsigned rational changes from 1/1 to 2/1.
+    fun individualCalibration(): ByteArray = Base64.decode(INDIVIDUAL_CALIBRATION_FIXTURE, Base64.DEFAULT)
+
+    fun forwardMatrix(): ByteArray = Base64.decode(FORWARD_MATRIX_FIXTURE, Base64.DEFAULT)
+
+    fun unsupportedOutputReferred(): ByteArray = supported().apply {
+        val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+        check((tiff.getShort(262).toInt() and 0xffff) == 50_778)
+        check((tiff.getShort(274).toInt() and 0xffff) == 50_829)
+        copyOfRange(274, 286).copyInto(this, 262)
+        tiff.putShort(274, 50_879.toShort()).putShort(276, 3).putInt(278, 1).putInt(282, 1)
     }
 
     fun regularPng(): ByteArray {
@@ -72,7 +90,7 @@ internal object RegularDngTestBytes {
         }
     }
 
-    fun assertNativePngAtMinusOneEv(bytes: ByteArray) {
+    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -108,8 +126,6 @@ internal object RegularDngTestBytes {
             }
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunkNames)
-        // Independent equal-energy Bradford, sRGB primaries and -1 EV output encoding.
-        val expected = intArrayOf(25_939, 35_834, 49_786)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
             repeat(4) {
                 assertEquals(0, rows.readUnsignedByte())
@@ -128,6 +144,46 @@ internal object RegularDngTestBytes {
         "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
         "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
         "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//"
+
+    // Same Bayer grid with independent AB = diag(2,1,1), non-diagonal CC and
+    // matching camera/profile strings in different permitted TIFF field types.
+    private const val INDIVIDUAL_CALIBRATION_FIXTURE =
+        "SUkqAPIBAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAABAAAAAAQAACDG" +
+        "BAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3GBAAEAAAAsAEAAAAA" +
+        "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAgAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
+        "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//GgD+AAQA" +
+        "AQAAAAAAAAAAAQQAAQAAAAUAAAABAQQAAQAAAAUAAAACAQMAAQAAABAAAAADAQMAAQAAAAEAAAAGAQMAAQAAACOAAAARAQQA" +
+        "AQAAAMABAAASAQMAAQAAAAEAAAAVAQMAAQAAAAEAAAAWAQQAAQAAAAUAAAAXAQQAAQAAADIAAACNggMAAgAAAAIAAgCOggEA" +
+        "BAAAAAABAQISxgEABAAAAAEHAQATxgEABAAAAAEAAAAUxgIADgAAACIBAAAdxgQAAQAAAAAEAAAgxgQAAgAAADABAAAhxgoA" +
+        "CQAAADgBAAAjxgoACQAAADADAAAnxgUAAwAAAIABAAAoxgUAAwAAAJgBAABaxgMAAQAAABUAAACNxgQABAAAALABAADzxgEA" +
+        "DAAAAHgDAAD0xgIADAAAAIQDAAAAAAAAAQAAAAEAAAD/////CAAAAAAAAAABAAAAAQAAAAQAAAABAAAAAQAAAAEAAAAIAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAZmFjdG9yeS5jYWwAZmFjdG9yeS5jYWwA"
+
+    // Same analog and individual calibration tags, with a separate ForwardMatrix1
+    // that maps unit camera white into the D50 PCS.
+    private const val FORWARD_MATRIX_FIXTURE =
+        "SUkqAJADAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAABAAAAAAQAACDG" +
+        "BAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3GBAAEAAAAsAEAAAAA" +
+        "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAgAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
+        "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//GgD+AAQA" +
+        "AQAAAAAAAAAAAQQAAQAAAAUAAAABAQQAAQAAAAUAAAACAQMAAQAAABAAAAADAQMAAQAAAAEAAAAGAQMAAQAAACOAAAARAQQA" +
+        "AQAAAMABAAASAQMAAQAAAAEAAAAVAQMAAQAAAAEAAAAWAQQAAQAAAAUAAAAXAQQAAQAAADIAAACNggMAAgAAAAIAAgCOggEA" +
+        "BAAAAAABAQISxgEABAAAAAEHAQATxgEABAAAAAEAAAAUxgIADgAAACIBAAAdxgQAAQAAAAAEAAAgxgQAAgAAADABAAAhxgoA" +
+        "CQAAADgBAAAjxgoACQAAADADAAAnxgUAAwAAAIABAAAoxgUAAwAAAJgBAABaxgMAAQAAABUAAACNxgQABAAAALABAADzxgEA" +
+        "DAAAAHgDAAD0xgIADAAAAIQDAAAAAAAAAQAAAAEAAAD/////CAAAAAAAAAABAAAAAQAAAAQAAAABAAAAAQAAAAEAAAAIAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAZmFjdG9yeS5jYWwAZmFjdG9yeS5jYWwAGwD+AAQAAQAAAAAAAAAAAQQAAQAAAAUA" +
+        "AAABAQQAAQAAAAUAAAACAQMAAQAAABAAAAADAQMAAQAAAAEAAAAGAQMAAQAAACOAAAARAQQAAQAAAMABAAASAQMAAQAAAAEA" +
+        "AAAVAQMAAQAAAAEAAAAWAQQAAQAAAAUAAAAXAQQAAQAAADIAAACNggMAAgAAAAIAAgCOggEABAAAAAABAQISxgEABAAAAAEH" +
+        "AQATxgEABAAAAAEAAAAUxgIADgAAACIBAAAdxgQAAQAAAAAEAAAgxgQAAgAAADABAAAhxgoACQAAADgBAAAjxgoACQAAADAD" +
+        "AAAnxgUAAwAAAIABAAAoxgUAAwAAAJgBAABaxgMAAQAAABUAAACNxgQABAAAALABAADzxgEADAAAAHgDAAD0xgIADAAAAIQD" +
+        "AAAUxwoACQAAANoEAAAAAAAAqyUAABAnAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEA" +
+        "AAAAAAAAAQAAADsgAAAQJwAA"
 
     // The same Bayer samples independently encoded into a 92-byte SOF3 strip in TIFF.
     private const val LOSSLESS_JPEG_FIXTURE =
@@ -223,6 +279,14 @@ internal class RegularDngEditor(
 
     fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
 
+    fun chooseHdrBracket(photos: List<Uri>) {
+        option("Merge HDR…")
+        compose.onNodeWithText("Choose bracket photos…", substring = false)
+            .performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(15_000) { pickers.bracketReady }
+        compose.runOnIdle { pickers.deliverBracket(photos) }
+    }
+
     private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
         option(command)
         compose.waitUntil(15_000) { pickers.inputReady }
@@ -239,7 +303,9 @@ internal class RegularDngEditor(
     fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
         compose.runOnIdle { pickers.expectTiffDestination = true }
         option("Export 16-bit TIFF…")
-        tap(profile)
+        val choice = hasText(profile, substring = false) and hasClickAction() and hasAnyAncestor(isDialog())
+        compose.waitUntil(15_000) { compose.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(choice).assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
@@ -330,6 +396,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
 
     @Volatile private var input: PendingInput? = null
     @Volatile private var destinationCode: Int? = null
+    @Volatile private var bracketCode: Int? = null
+    val bracketReady get() = bracketCode != null
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
@@ -362,6 +430,11 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     }
                     this@RegularDngPickers.input = PendingInput(requestCode, kind)
                 }
+                is ActivityResultContracts.OpenMultipleDocuments -> {
+                    check(bracketCode == null)
+                    assertEquals(listOf("image/png"), (input as Array<*>).toList())
+                    bracketCode = requestCode
+                }
                 is ActivityResultContracts.PickVisualMedia -> {
                     check(this@RegularDngPickers.input == null)
                     ordinaryLaunches++
@@ -392,6 +465,18 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         val result = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
         val data = uri?.let { Intent().setData(it).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         activityResultRegistry.dispatchResult(launch.code, result, data)
+    }
+
+    fun deliverBracket(photos: List<Uri>) {
+        val code = requireNotNull(bracketCode)
+        bracketCode = null
+        val clip = ClipData.newRawUri("Exposure bracket", photos.first())
+        photos.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK,
+            Intent().apply {
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
     }
 
     fun deliverDestination(uri: Uri) {

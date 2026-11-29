@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.util.Collections
 
+enum class ProGroupCompositing { ISOLATED, PASS_THROUGH }
+
 /** Bottom-to-top contributors and their owning groups, independent of raster buffers. */
 sealed interface ProLayerNode {
     val id: String
@@ -19,7 +21,8 @@ sealed interface ProLayerNode {
         val children: List<ProLayerNode>,
         override val locked: Boolean = false,
         val opacity: Float = 1f,
-        val mask: ProGroupMask? = null
+        val mask: ProGroupMask? = null,
+        val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED
     ) : ProLayerNode
 }
 
@@ -27,6 +30,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
     val roots: List<ProLayerNode>
     val paintOrder: List<String>
     internal val groupMasks: List<ProGroupMask>
+    internal val hasPassThroughGroups: Boolean
     private val editable: Set<String>
     private val parentsUnlocked: Set<String>
 
@@ -37,6 +41,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         val leaves = mutableListOf<String>()
         val masks = mutableListOf<ProGroupMask>()
         var groups = 0
+        var passThrough = false
 
         fun copyAndValidate(siblings: List<ProLayerNode>, depth: Int, ancestorLocked: Boolean): List<ProLayerNode> {
             require(depth <= MAX_GROUP_DEPTH + 1 && siblings.size <= MAX_LAYERS + MAX_GROUPS)
@@ -61,7 +66,10 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                             require(mask.groupId == node.id)
                             masks += mask
                         }
-                        base = node.id
+                        if (node.compositing == ProGroupCompositing.PASS_THROUGH) {
+                            passThrough = true
+                            base = null
+                        } else base = node.id
                         node.copy(children = copyAndValidate(node.children, depth + 1, locked))
                     }
                 }
@@ -72,6 +80,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         paintOrder = Collections.unmodifiableList(leaves)
         require(masks.map { it.id }.toSet().size == masks.size && masks.none { it.id in seen })
         groupMasks = Collections.unmodifiableList(masks)
+        hasPassThroughGroups = passThrough
         editable = unlocked
         parentsUnlocked = unblockedParents
     }
@@ -97,6 +106,12 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return null
     }
 
+    internal fun owningSiblings(ids: Set<String>): List<ProLayerNode>? {
+        val first = ids.firstOrNull() ?: return null
+        val siblings = findInSiblings(first)?.first ?: return null
+        return siblings.takeIf { nodes -> nodes.count { it.id in ids } == ids.size }
+    }
+
     fun renameGroup(id: String, name: String): ProLayerTree? =
         editGroup(id) { it.copy(name = name.trim()) }
 
@@ -105,6 +120,15 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
 
     fun groupMask(id: String, mask: ProGroupMask?): ProLayerTree? =
         editGroup(id) { it.copy(mask = mask) }
+
+    fun canPassThrough(id: String): Boolean {
+        val (siblings, index) = findInSiblings(id) ?: return false
+        return siblings[index] is ProLayerNode.Group &&
+            (siblings.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != id
+    }
+
+    fun groupCompositing(id: String, compositing: ProGroupCompositing): ProLayerTree? =
+        editGroup(id) { it.copy(compositing = compositing) }
 
     private fun editGroup(id: String, transform: (ProLayerNode.Group) -> ProLayerNode.Group): ProLayerTree? {
         if (!canEdit(id)) return null
@@ -167,7 +191,9 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return change(setOf(id)) { siblings ->
             val index = siblings.indexOfFirst { it.id == id }
             val group = siblings[index] as? ProLayerNode.Group ?: return@change null
-            if (group.mask != null) return@change null
+            if (group.mask != null || (group.compositing == ProGroupCompositing.PASS_THROUGH && group.opacity != 1f)) {
+                return@change null
+            }
             siblings.take(index) + group.children + siblings.drop(index + 1)
         }
     }
@@ -197,6 +223,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         val (siblings, index) = findInSiblings(id) ?: return null
         if (siblings[index] !is ProLayerNode.Layer) return null
         val preceding = siblings.getOrNull(index - 1) ?: return null
+        if (preceding is ProLayerNode.Group && preceding.compositing == ProGroupCompositing.PASS_THROUGH) return null
         return (preceding as? ProLayerNode.Layer)?.clippingBase ?: preceding.id
     }
 

@@ -5,7 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -14,6 +16,9 @@ import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import kotlinx.coroutines.CancellationException
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularOutputProof
+import com.greenezone.gzphotoeditor.editor.developedProxy
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -23,7 +28,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-internal data class PreviewStamp(val source: Bitmap, val edits: EditDocument)
+internal data class PreviewStamp(
+    val source: Bitmap, val edits: EditDocument, val proof: RegularOutputProof? = null
+)
 
 internal data class CropPreview(val source: Bitmap, val edits: EditDocument, val bitmap: Bitmap)
 
@@ -49,6 +56,8 @@ internal fun RenderRegularPhotoPreview(
     currentDocument: () -> EditDocument,
     onError: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val stickers = remember(context) { regularStickerBitmaps(context) }
     val documentState = rememberUpdatedState(currentDocument)
     val errorHandler by rememberUpdatedState(onError)
     LaunchedEffect(original) {
@@ -71,7 +80,7 @@ internal fun RenderRegularPhotoPreview(
             snapshotFlow { documentState.value() }.conflate().collect { edits ->
                 state.processed = withContext(Dispatchers.Default) {
                     val running = currentCoroutineContext()
-                    ImagePipeline.render(fast, edits) { running.ensureActive() }
+                    ImagePipeline.renderWithStickers(fast, edits, stickers) { running.ensureActive() }
                 }
                 state.processedStamp = original?.let { PreviewStamp(it, edits) }
             }
@@ -92,7 +101,7 @@ internal fun RenderRegularPhotoPreview(
             if (fast != null && fast !== input && (!cropTab || liveGesture)) {
                 val preview = withContext(Dispatchers.Default) {
                     val running = currentCoroutineContext()
-                    ImagePipeline.render(fast, previewEdits) { running.ensureActive() }
+                    ImagePipeline.renderWithStickers(fast, previewEdits, stickers) { running.ensureActive() }
                 }
                 state.processed = preview
                 state.processedStamp = PreviewStamp(input, previewEdits)
@@ -101,7 +110,7 @@ internal fun RenderRegularPhotoPreview(
                 if (fast != null && fast !== input && !cropTab) delay(140L)
                 val quality = withContext(Dispatchers.Default) {
                     val running = currentCoroutineContext()
-                    ImagePipeline.render(input, previewEdits) { running.ensureActive() }
+                    ImagePipeline.renderWithStickers(input, previewEdits, stickers) { running.ensureActive() }
                 }
                 state.processed = quality
                 state.processedStamp = PreviewStamp(input, previewEdits)
@@ -166,17 +175,24 @@ internal fun RenderRegularPrecisionPreview(
     original: Bitmap,
     source: RegularDevelopSource,
     document: EditDocument,
+    proof: RegularOutputProof?,
     onError: (String) -> Unit
 ) {
+    val scratch = LocalContext.current.cacheDir
     val report by rememberUpdatedState(onError)
-    LaunchedEffect(original, source, document) {
-        val stamp = PreviewStamp(original, document)
+    LaunchedEffect(original, source, document, proof, scratch) {
+        val stamp = PreviewStamp(original, document, proof)
         if (state.processedStamp == stamp) return@LaunchedEffect
         var unowned: Bitmap? = null
         try {
-            val result = if (document == EditDocument()) original else withContext(Dispatchers.Default) {
+            val result = if (document == EditDocument() && proof == null) original
+            else withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                precisionDisplay(source, document) { job.ensureActive() }.also { unowned = it }
+                val proxy = source.developedProxy(
+                    ImagePipeline.PREVIEW_MAX_EDGE, document, { job.ensureActive() }, proof, scratch
+                )
+                Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+                    .also { unowned = it }
             }
             currentCoroutineContext().ensureActive()
             state.processed = result

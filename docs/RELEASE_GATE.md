@@ -1,10 +1,10 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current direction — November 28, 2026.** PR #74 is the qualified application at `0f45af697c123` with 356 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #78 is the exact merged qualification at `d5f64951875f` with 457 Android cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Current exact application gate
 
-PR #74 passed JVM, build, signing, 356 cases on each Android API and all three new-process recovery routes on its candidate and exact merge. The scope includes editable image masks, native Regular PNG16 and confirmed GIF stage recovery. The integrated professional scope and later owner/workspace/release gates remain open. [Exact PR #74 receipt](WORK_LEDGER.md#qualified-editable-masks-regular-png16-and-gif-stage-recovery).
+PR #78 at `d5f64951875f8a858a8bdad78be7f020a0988890` passed JVM, build, signing, 457 ordinary cases on each Android API and all three separate new-process recovery routes. PR #79 adds the next bounded integration and has a separate candidate and exact merged gate. The integrated pre-Video readiness and later owner/workspace/release gates remain open. [Exact PR #78 receipt](WORK_LEDGER.md#qualified-pr-76-and-current-pr-78-integration).
 
 ## Current Pro gate — PRO-01 and the full professional scope
 

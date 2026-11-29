@@ -30,8 +30,41 @@ internal class NativeWorkFiles(private val context: Context) {
     fun derivativeUri(sha: String) =
         FileProvider.getUriForFile(context, context.packageName + ".nativework", derivative(sha))
 
+    fun ownsHdrSourceUri(uri: Uri): Boolean {
+        if (uri.scheme != "content" || uri.authority != context.packageName + ".hdrmerge" ||
+            uri.query != null || uri.fragment != null) return false
+        val segments = uri.pathSegments
+        if (segments.size != 2 || segments[0] != "merges" || !segments[1].endsWith(".gzhdr")) return false
+        val id = segments[1].removeSuffix(".gzhdr")
+        if (uri.encodedPath != "/merges/" + id + ".gzhdr") return false
+        return runCatching { java.util.UUID.fromString(id).toString() == id }.getOrDefault(false)
+    }
+
+    fun ownsFocusSourceUri(uri: Uri): Boolean {
+        if (uri.scheme != "content" || uri.authority != context.packageName + ".focusstack" ||
+            uri.query != null || uri.fragment != null) return false
+        val segments = uri.pathSegments
+        val suffix = ".gzfocus"
+        if (segments.size != 2 || segments[0] != "focus-stacks" || !segments[1].endsWith(suffix)) return false
+        val id = segments[1].removeSuffix(suffix)
+        if (uri.encodedPath != "/focus-stacks/" + id + suffix) return false
+        return runCatching { java.util.UUID.fromString(id).toString() == id }.getOrDefault(false)
+    }
+
+    fun ownsPanoramaSourceUri(uri: Uri): Boolean {
+        if (uri.scheme != "content" || uri.authority != context.packageName + ".panoramastitch" ||
+            uri.query != null || uri.fragment != null) return false
+        val segments = uri.pathSegments
+        val suffix = ".gzpano"
+        if (segments.size != 2 || segments[0] != "panoramas" || !segments[1].endsWith(suffix)) return false
+        val id = segments[1].removeSuffix(suffix)
+        if (uri.encodedPath != "/panoramas/" + id + suffix) return false
+        return runCatching { java.util.UUID.fromString(id).toString() == id }.getOrDefault(false)
+    }
+
     fun derivativeSha(uri: Uri): String? {
         if (uri.authority != context.packageName + ".nativework") return null
+        if (ProOraSourceStore.requireSource(context, uri)) return null
         val segments = uri.pathSegments
         require(segments.size == 2 && segments[0] == "derivatives" && segments[1].endsWith(".png"))
         return segments[1].removeSuffix(".png").also { require(validSha(it)) }

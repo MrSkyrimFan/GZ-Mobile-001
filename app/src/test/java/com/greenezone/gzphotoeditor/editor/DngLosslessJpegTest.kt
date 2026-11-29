@@ -109,13 +109,43 @@ class DngLosslessJpegTest {
         assertThrows(DngSensor.Unsupported::class.java) { decode(prefix + table + table + body, 3, 3) }
     }
 
+    @Test fun interleavedComponentsUseIndependentPredictorsAndDcTables() {
+        val two = fixture("/9j/xABGAAAAAAARAAAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEAEAAAAAEQAAAAAAAAAAAAAAEA8ODQwLCgkIBwYFBAMCAQD/wwAOEAACAAMCCxEAKBEA/90ABAAD/9oACgILACgQAQAAeD5xWIhPSbNGjI//0Hh88P8A+jm202TT/9k=")
+        val four = fixture("/9j/xACKAAAAAAARAAAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEAEAAAAAEQAAAAAAAAAAAAAAEA8ODQwLCgkIBwYFBAMCAQACAAAAABEAAAAAAAAAAAAAAAABAgMEBQYHCAkKCwwNDg8QAwAAAAARAAAAAAAAAAAAAAAQDw4NDAsKCQgHBgUEAwIBAP/DABQMAAIAAgQJEQATEQAdEQAnEQD/2gAOBAkAExAdICcwBAABUAJgxU+azim0tE0BxwcOsItcj8F4/9k=")
+        assertArrayEquals(intArrayOf(1000, 44100, 1015, 44000, 1050, 44200, 2000, 65530, 1900, 65535, 1950, 65529),
+            decode(two, width = 6, rows = 2))
+        assertArrayEquals(intArrayOf(4, 100, 1000, 2000, 8, 110, 1040, 2160, 12, 94, 760, 1940, 22, 140, 1024, 2148),
+            decode(four, width = 4, rows = 4, bits = 12))
+    }
+
+    @Test fun rejectsIncompleteDuplicateAndReorderedInterleavedComponentsBeforePublishing() {
+        val two = fixture("/9j/xABGAAAAAAARAAAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEAEAAAAAEQAAAAAAAAAAAAAAEA8ODQwLCgkIBwYFBAMCAQD/wwAOEAACAAMCCxEAKBEA/90ABAAD/9oACgILACgQAQAAeD5xWIhPSbNGjI//0Hh88P8A+jm202TT/9k=")
+        fun marker(code: Int): Int = (0 until two.lastIndex).first {
+            unsigned(two[it]) == 0xff && unsigned(two[it + 1]) == code
+        }
+        val frame = marker(0xc3)
+        val scan = marker(0xda)
+        val invalid = listOf(
+            two.changed(frame + 13, unsigned(two[frame + 10])),
+            two.changed(scan + 4, 1),
+            two.changed(scan + 5, unsigned(two[scan + 7])),
+            two.changed(scan + 6, 0x30)
+        )
+        invalid.forEach { bytes ->
+            assertThrows(DngSensor.Malformed::class.java) { decode(bytes, width = 6, rows = 2) }
+        }
+        assertThrows(DngSensor.Malformed::class.java) { decode(two, width = 3, rows = 2) }
+    }
+
     @Test fun rejectsUnexpectedFrameModesAndResourceRanges() {
         val data = fixture(PREDICTORS.first())
-        val multi = data.copyOfRange(53, 66).copyOf(16).apply {
-            this[3] = 14
-            this[9] = 2
-            this[13] = 18
-            this[14] = 0x11
+        val multi = data.copyOfRange(53, 66).copyOf(25).apply {
+            this[3] = 23
+            this[9] = 5
+            for (i in 1..4) {
+                this[10 + i * 3] = (17 + i).toByte()
+                this[11 + i * 3] = 0x11
+            }
         }
         assertThrows(DngSensor.Unsupported::class.java) {
             decode(data.copyOfRange(0, 53) + multi + data.copyOfRange(66, data.size), 3, 3)
@@ -123,7 +153,7 @@ class DngLosslessJpegTest {
         for (unsupported in listOf(
             data.changed(54, 0xc0), // Baseline DCT SOF.
             data.changed(59, 0), // DNL would be required for a zero frame height.
-            data.changed(64, 0x21), // Subsampling is outside the single-component subset.
+            data.changed(64, 0x21), // Only unit sampling is supported.
             data.changed(73, 0), // Hierarchical predictor.
             data.changed(data.size - 1, 0xda) // Another scan.
         )) {

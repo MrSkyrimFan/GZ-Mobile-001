@@ -1,0 +1,399 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.net.URI
+import java.net.URISyntaxException
+import java.text.Normalizer
+import java.util.Collections
+import java.util.UUID
+
+/** Immutable batch plan and receipts. The storage owner CAS-publishes each accepted revision. */
+internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
+    val jobId: UUID get() = snapshot.jobId
+    val revision: Long get() = snapshot.revision
+    val status: JobStatus get() = snapshot.status
+    val items: List<FrozenItem> get() = snapshot.items
+    private val outputs = items.flatMap { it.outputs }.associateBy { it.plan.id }
+
+    enum class JobStatus { ACTIVE, CANCEL_REQUESTED, CANCELED }
+    enum class Phase { PLANNED, STAGED, COPYING, VERIFIED, UNCERTAIN, FAILED, CANCELED }
+    enum class Failure { SOURCE_UNAVAILABLE, SOURCE_CHANGED, LOW_STORAGE, ENCODE_FAILED }
+    enum class Rejection { STALE, MISSING, WRONG_PHASE, ID_COLLISION, UNSAFE_DESTINATION, EVIDENCE_MISMATCH, LIMIT }
+    enum class Rendering { REGULAR_SRGB_STRIP_INPUT_METADATA_V1 }
+
+    data class Selection(val itemId: UUID, val itemVersion: Long, val revisionId: UUID, val outputs: List<Request>)
+
+    data class Request(val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings)
+
+    data class OutputPlan internal constructor(
+        val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings
+    ) {
+        val fileName: String get() = stem + "-" + id.toString().replace("-", "") + "." + settings.format.extension
+        val mime: String get() = settings.format.mime
+    }
+
+    data class Bytes(val sha256: String, val length: Long) {
+        init {
+            require(isDigest(sha256) && length in 1L..MAX_STAGE_BYTES) { "Invalid staged or published bytes." }
+        }
+    }
+
+    data class Stage(val id: UUID, val bytes: Bytes) {
+        init { require(validId(id)) }
+    }
+
+    /**
+     * The adapter supplies a verified, stable provider object key and excludes original aliases
+     * or pre-existing unrelated documents before it passes an approved destination to the job.
+     */
+    data class Destination(val scopeUri: String, val uri: String, val objectKey: String) {
+        init {
+            require(canonicalUri(scopeUri) == scopeUri && canonicalUri(uri) == uri && uri != scopeUri &&
+                URI(scopeUri).rawAuthority == URI(uri).rawAuthority && validText(objectKey, MAX_KEY_BYTES) && objectKey.isNotBlank() && objectKey == objectKey.trim()) {
+                "Invalid batch destination."
+            }
+        }
+    }
+
+    data class Attempt(val id: UUID, val destination: Destination) {
+        init { require(validId(id)) }
+    }
+
+    data class Publication(val attemptId: UUID, val destination: Destination, val independentlyRead: Bytes)
+
+    data class Output internal constructor(
+        val plan: OutputPlan,
+        val phase: Phase = Phase.PLANNED,
+        val stage: Stage? = null,
+        val attempts: List<Attempt> = emptyList(),
+        val publication: Publication? = null,
+        val failure: Failure? = null
+    ) {
+        /** Earlier attempts remain unresolved after an explicitly requested fresh destination. */
+        val currentAttempt: Attempt? get() = attempts.lastOrNull()
+    }
+
+    data class FrozenItem internal constructor(
+        val id: UUID,
+        val version: Long,
+        val revisionId: UUID,
+        val origin: RegularCatalog.ItemOrigin,
+        val source: RegularCatalog.SourceAsset,
+        val recipe: String,
+        val outputs: List<Output>
+    ) {
+        fun document(): EditDocument = checkNotNull(EditDocumentCodec.decode(recipe))
+    }
+
+    data class Snapshot internal constructor(
+        val jobId: UUID,
+        val revision: Long,
+        val status: JobStatus,
+        val rendering: Rendering,
+        val items: List<FrozenItem>
+    )
+
+    sealed interface Update {
+        data class Accepted(val job: RegularBatchExport) : Update
+        data class Rejected(val reason: Rejection) : Update
+    }
+
+    fun output(id: UUID): Output? = outputs[id]
+
+    fun stage(expected: Long, outputId: UUID, stage: Stage): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.PLANNED, Rejection.WRONG_PHASE)
+            need(newId(stage.id), Rejection.ID_COLLISION)
+            output.copy(phase = Phase.STAGED, stage = stage)
+        }
+
+    /** Regenerate only the exact unpublished stage. The adapter also checks its provider create marker. */
+    fun regenerateStage(expected: Long, outputId: UUID, previous: Stage): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.STAGED && output.attempts.isEmpty(),
+                Rejection.WRONG_PHASE)
+            need(output.stage == previous, Rejection.EVIDENCE_MISMATCH)
+            output.copy(phase = Phase.PLANNED, stage = null)
+        }
+
+    fun failPreparation(expected: Long, outputId: UUID, failure: Failure): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.PLANNED, Rejection.WRONG_PHASE)
+            output.copy(phase = Phase.FAILED, failure = failure)
+        }
+
+    fun retryPreparation(expected: Long, outputId: UUID): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.FAILED, Rejection.WRONG_PHASE)
+            output.copy(phase = Phase.PLANNED, failure = null)
+        }
+
+    /** Persist COPYING before the adapter opens the provider output. */
+    fun beginCopy(expected: Long, outputId: UUID, attempt: Attempt): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.STAGED, Rejection.WRONG_PHASE)
+            need(attempt.destination.scopeUri == output.plan.scopeUri, Rejection.UNSAFE_DESTINATION)
+            startAttempt(output, attempt)
+        }
+
+    /** Requires an explicit fresh destination. The unresolved prior attempt stays in history. */
+    fun beginFreshCopy(expected: Long, outputId: UUID, uncertainAttempt: UUID, fresh: Attempt): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.phase == Phase.UNCERTAIN &&
+                output.currentAttempt?.id == uncertainAttempt, Rejection.WRONG_PHASE)
+            startAttempt(output, fresh)
+        }
+
+    fun markUncertain(expected: Long, outputId: UUID, attemptId: UUID): Update =
+        editOutput(expected, outputId) { output ->
+            need(output.phase == Phase.COPYING && output.currentAttempt?.id == attemptId, Rejection.WRONG_PHASE)
+            output.copy(phase = Phase.UNCERTAIN)
+        }
+
+    /** A close acknowledgement is insufficient. The adapter must independently read the exact target. */
+    fun verify(expected: Long, outputId: UUID, receipt: Publication): Update =
+        editOutput(expected, outputId) { output ->
+            need(output.phase == Phase.COPYING || output.phase == Phase.UNCERTAIN, Rejection.WRONG_PHASE)
+            val attempt = requireNotNull(output.currentAttempt)
+            need(attempt.id == receipt.attemptId && attempt.destination == receipt.destination &&
+                output.stage?.bytes == receipt.independentlyRead, Rejection.EVIDENCE_MISMATCH)
+            output.copy(phase = Phase.VERIFIED, publication = receipt)
+        }
+
+    /** A copy whose final acknowledgement is absent always recovers as uncertain. */
+    fun recoverAfterInterruption(expected: Long): Update = change(expected) {
+        if (outputs.values.none { it.phase == Phase.COPYING }) this else replaced(mapOutputs {
+            if (it.phase == Phase.COPYING) it.copy(phase = Phase.UNCERTAIN) else it
+        })
+    }
+
+    /** Stop new work and retain in-flight copies until their disposition is known. */
+    fun cancel(expected: Long): Update = change(expected) {
+        if (status != JobStatus.ACTIVE) this else replaced(mapOutputs {
+            when (it.phase) {
+                Phase.PLANNED, Phase.STAGED -> it.copy(phase = Phase.CANCELED)
+                else -> it
+            }
+        }, requested = JobStatus.CANCEL_REQUESTED)
+    }
+
+    /** Resume only outputs canceled outside provider access. */
+    fun resumeCanceled(expected: Long): Update = change(expected) {
+        need(status == JobStatus.CANCELED, Rejection.WRONG_PHASE)
+        replaced(mapOutputs {
+            if (it.phase != Phase.CANCELED) it else
+                it.copy(phase = if (it.stage == null) Phase.PLANNED else Phase.STAGED)
+        }, requested = JobStatus.ACTIVE)
+    }
+
+    private fun startAttempt(output: Output, attempt: Attempt): Output {
+        need(output.attempts.size < MAX_ATTEMPTS_PER_OUTPUT, Rejection.LIMIT)
+        need(newId(attempt.id), Rejection.ID_COLLISION)
+        val dest = attempt.destination
+        need(items.none { it.source.uri == dest.uri } &&
+            outputs.values.none { existing ->
+                existing.plan.scopeUri == dest.uri || existing.attempts.any {
+                    it.destination.uri == dest.uri || it.destination.objectKey == dest.objectKey
+                }
+            }, Rejection.UNSAFE_DESTINATION)
+        return output.copy(phase = Phase.COPYING, attempts = immutable(output.attempts + attempt))
+    }
+
+    private fun newId(id: UUID): Boolean = id != jobId &&
+        items.none { it.id == id || it.revisionId == id || it.source.id == id } &&
+        outputs.values.none { it.plan.id == id || it.stage?.id == id || it.attempts.any { a -> a.id == id } }
+
+    private inline fun editOutput(expected: Long, outputId: UUID, edit: (Output) -> Output): Update = change(expected) {
+        val current = outputs[outputId] ?: throw RejectedTransition(Rejection.MISSING)
+        val revised = edit(current)
+        replaced(mapOutputs { if (it.plan.id == outputId) revised else it })
+    }
+
+    private inline fun change(expected: Long, next: () -> RegularBatchExport): Update {
+        if (expected != revision) return Update.Rejected(Rejection.STALE)
+        if (revision == Long.MAX_VALUE) return Update.Rejected(Rejection.LIMIT)
+        return try {
+            Update.Accepted(next())
+        } catch (rejected: RejectedTransition) {
+            Update.Rejected(rejected.reason)
+        }
+    }
+
+    private fun mapOutputs(edit: (Output) -> Output): List<FrozenItem> =
+        immutable(items.map { item -> item.copy(outputs = immutable(item.outputs.map(edit))) })
+
+    private fun replaced(next: List<FrozenItem>, requested: JobStatus = status): RegularBatchExport {
+        val settled = if (requested == JobStatus.CANCEL_REQUESTED &&
+            next.none { item -> item.outputs.any { it.phase == Phase.COPYING } }) JobStatus.CANCELED else requested
+        return RegularBatchExport(snapshot.copy(revision = revision + 1L, status = settled, items = next))
+    }
+
+    private class RejectedTransition(val reason: Rejection) : RuntimeException()
+
+    companion object {
+        const val MAX_ITEMS = 128
+        const val MAX_OUTPUTS_PER_ITEM = 4
+        const val MAX_ATTEMPTS_PER_OUTPUT = 4
+        const val MAX_URI_BYTES = 4_096
+        const val MAX_KEY_BYTES = 1_024
+        const val MAX_STEM_BYTES = 200
+        const val MAX_STAGE_BYTES = 256L * 1024 * 1024
+        const val MAX_RECIPE_BYTES = RegularCatalog.MAX_RECIPE_BYTES
+        const val MAX_RECIPE_ITEM_BYTES = RegularCatalog.MAX_RECIPE_CHARS * 4
+
+        fun freeze(
+            jobId: UUID, catalog: RegularCatalog, selections: List<Selection>, checkActive: () -> Unit = {}
+        ): RegularBatchExport {
+            require(selections.size in 1..MAX_ITEMS) { "Select a bounded set of catalog items." }
+            val items = selections.map { requested ->
+                checkActive()
+                val item = requireNotNull(catalog.item(requested.itemId)) { "Catalog item is missing." }
+                require(item.version == requested.itemVersion && item.head.id == requested.revisionId) {
+                    "Catalog item changed before the batch was frozen."
+                }
+                require(requested.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
+                val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                val outputs = requested.outputs.map {
+                    val scope = requireNotNull(canonicalUri(it.scopeUri)) { "Choose a content destination." }
+                    val stem = Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
+                    require(validStem(stem)) { "The requested output name is invalid." }
+                    Output(OutputPlan(it.id, stem, scope, it.settings))
+                }
+                FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
+            }
+            return adopt(Snapshot(jobId, 0L, JobStatus.ACTIVE, Rendering.REGULAR_SRGB_STRIP_INPUT_METADATA_V1, items),
+                checkActive)
+        }
+
+        internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
+            require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
+            val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
+            val itemIndex = HashMap<UUID, FrozenItem>()
+            val idSet = hashSetOf(snapshot.jobId)
+            fun claim(id: UUID) = require(validId(id) && idSet.add(id)) { "Duplicate or invalid batch identity." }
+            var recipeBytes = 0L
+            for (item in snapshot.items) {
+                checkActive()
+                claim(item.id)
+                claim(item.revisionId)
+                itemIndex[item.id] = item
+                val source = item.source
+                require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
+                    canonicalUri(source.uri) == source.uri) { "Invalid catalog owner or source in batch." }
+                val prior = sources.putIfAbsent(source.id, source)
+                if (prior == null) claim(source.id) else require(prior == source) { "Conflicting batch source identity." }
+                require(item.recipe.length in 1..RegularCatalog.MAX_RECIPE_CHARS)
+                recipeBytes += item.recipe.toByteArray(Charsets.UTF_8).size
+                require(recipeBytes <= MAX_RECIPE_BYTES)
+                val doc = EditDocumentCodec.decode(item.recipe)
+                require(doc != null && EditDocumentCodec.encodeBounded(doc) == item.recipe) {
+                    "Invalid or noncanonical frozen edit recipe."
+                }
+                require(item.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
+            }
+            val originalUris = sources.values.mapTo(HashSet()) { it.uri }
+            val scopeUris = snapshot.items.flatMap { it.outputs }.mapTo(HashSet()) { it.plan.scopeUri }
+            val usedUris = HashSet<String>()
+            val usedKeys = HashSet<String>()
+            var copying = false
+            var canceled = false
+            var pending = false
+            val items = snapshot.items.map { item ->
+                checkActive()
+                verifyOrigin(item, itemIndex)
+                val outputs = item.outputs.map { output ->
+                    checkActive()
+                    val plan = output.plan
+                    claim(plan.id)
+                    require(plan.settings.customSize == null) { "Batch export cannot preserve custom dimensions." }
+                    require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
+                        plan.settings.quality in 1..100) { "Invalid frozen export options." }
+                    output.stage?.let { claim(it.id) }
+                    require(output.attempts.size <= MAX_ATTEMPTS_PER_OUTPUT)
+                    for ((index, attempt) in output.attempts.withIndex()) {
+                        claim(attempt.id)
+                        val dest = attempt.destination
+                        require((index != 0 || dest.scopeUri == plan.scopeUri) &&
+                            dest.uri !in originalUris && dest.uri !in scopeUris &&
+                            usedUris.add(dest.uri) && usedKeys.add(dest.objectKey)) { "Unsafe batch destination history." }
+                    }
+                    validateOutput(output)
+                    when (output.phase) {
+                        Phase.COPYING -> copying = true
+                        Phase.CANCELED -> canceled = true
+                        Phase.PLANNED, Phase.STAGED -> pending = true
+                        Phase.VERIFIED, Phase.UNCERTAIN, Phase.FAILED -> Unit
+                    }
+                    output.copy(attempts = immutable(output.attempts))
+                }
+                item.copy(outputs = immutable(outputs))
+            }
+            require(when (snapshot.status) {
+                JobStatus.ACTIVE -> !canceled
+                JobStatus.CANCEL_REQUESTED -> copying && !pending
+                JobStatus.CANCELED -> !copying && !pending
+            }) { "Batch cancellation state is inconsistent." }
+            checkActive()
+            return RegularBatchExport(snapshot.copy(items = immutable(items)))
+        }
+
+        private fun verifyOrigin(item: FrozenItem, items: Map<UUID, FrozenItem>) {
+            val seen = hashSetOf(item.id)
+            var origin = item.origin
+            while (origin is RegularCatalog.ItemOrigin.VirtualCopy) {
+                val parentId = origin.sourceItemId
+                require(validId(parentId) && seen.add(parentId)) { "Invalid virtual-copy lineage in batch." }
+                val parent = items[parentId] ?: break
+                require(parent.source == item.source) { "Conflicting virtual-copy source in batch." }
+                origin = parent.origin
+            }
+        }
+
+        private fun validateOutput(output: Output) {
+            val stage = output.stage
+            val attempt = output.currentAttempt
+            val receipt = output.publication
+            require((output.phase == Phase.FAILED) == (output.failure != null))
+            require((output.phase == Phase.VERIFIED) == (receipt != null))
+            require(when (output.phase) {
+                Phase.PLANNED, Phase.FAILED -> stage == null && attempt == null
+                Phase.STAGED -> stage != null && attempt == null
+                Phase.CANCELED -> attempt == null
+                Phase.COPYING, Phase.UNCERTAIN -> stage != null && attempt != null
+                Phase.VERIFIED -> stage != null && attempt != null && receipt != null &&
+                    attempt.id == receipt.attemptId && attempt.destination == receipt.destination &&
+                    stage.bytes == receipt.independentlyRead
+            }) { "Batch output state is inconsistent." }
+        }
+
+        private fun need(condition: Boolean, reason: Rejection) {
+            if (!condition) throw RejectedTransition(reason)
+        }
+
+        private fun validId(id: UUID) = id.mostSignificantBits != 0L || id.leastSignificantBits != 0L
+        private fun isDigest(digest: String) =
+            digest.length == 64 && digest.all { it in '0'..'9' || it in 'a'..'f' }
+
+        private fun validStem(stem: String): Boolean =
+            validText(stem, MAX_STEM_BYTES) && stem.isNotBlank() && stem == stem.trim() &&
+                !stem.endsWith('.') && Normalizer.isNormalized(stem, Normalizer.Form.NFC) &&
+                stem.none { it in "<>:\"/\\|?*" }
+
+        private fun validText(value: String, maxBytes: Int): Boolean =
+            value.length in 1..maxBytes && value.none(Char::isISOControl) &&
+                Charsets.UTF_8.newEncoder().canEncode(value) && value.toByteArray(Charsets.UTF_8).size <= maxBytes
+
+        private fun canonicalUri(value: String): String? {
+            if (!validText(value, MAX_URI_BYTES)) return null
+            val uri = try {
+                URI(value)
+            } catch (_: URISyntaxException) {
+                return null
+            }
+            if (!uri.scheme.equals("content", ignoreCase = true) || uri.isOpaque || uri.rawAuthority.isNullOrBlank() ||
+                uri.rawFragment != null) return null
+            return "content" + value.substring(uri.scheme.length)
+        }
+
+        private fun <T> immutable(values: List<T>): List<T> = Collections.unmodifiableList(values.toList())
+    }
+}

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 internal class PreparedRegularPhoto(
@@ -31,7 +32,8 @@ internal suspend fun prepareRegularPhoto(
     uri: Uri,
     edits: EditDocument?,
     verifiedContext: Context? = null,
-    expectedSource: ProMaskSourceRef? = null
+    expectedSource: ProMaskSourceRef? = null,
+    stickers: RegularStickerBitmaps? = null
 ): PreparedRegularPhoto {
     var decoded: Bitmap? = null
     var rendered: Bitmap? = null
@@ -61,10 +63,10 @@ internal suspend fun prepareRegularPhoto(
             decoded = input
             input to checkNotNull(header)
         }
-        val preview = if (edits != null && edits.privacy.isNotEmpty()) {
+        val preview = if (edits != null && (edits.privacy.isNotEmpty() || edits.creative.stickers.isNotEmpty())) {
             withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                ImagePipeline.render(bitmap, edits) { job.ensureActive() }.also { rendered = it }
+                ImagePipeline.renderWithStickers(bitmap, edits, stickers) { job.ensureActive() }.also { rendered = it }
             }
         } else bitmap
         currentCoroutineContext().ensureActive()
@@ -80,7 +82,7 @@ internal suspend fun prepareRegularPhoto(
 }
 
 internal suspend fun preparePrecisionPhoto(
-    resolver: ContentResolver,
+    context: Context,
     uri: Uri,
     edits: EditDocument?,
     expected: RegularPrecisionSource.Identity? = null,
@@ -92,7 +94,7 @@ internal suspend fun preparePrecisionPhoto(
     try {
         val source = withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
-            val stream = resolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
+            val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
             stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
         }
         val recipe = edits ?: EditDocument()
@@ -101,7 +103,7 @@ internal suspend fun preparePrecisionPhoto(
             val job = currentCoroutineContext()
             original = precisionDisplay(source, 0f) { job.ensureActive() }
             preview = if (recipe == EditDocument()) original
-                else precisionDisplay(source, recipe) { job.ensureActive() }
+                else precisionDisplay(source, recipe, context.cacheDir) { job.ensureActive() }
         }
         currentCoroutineContext().ensureActive()
         val prepared = PreparedRegularPhoto(checkNotNull(original),
@@ -119,13 +121,14 @@ internal suspend fun preparePrecisionPhoto(
 internal fun precisionDisplay(
     source: RegularDevelopSource, exposure: Float, checkActive: () -> Unit
 ): Bitmap {
-    return precisionDisplay(source, EditDocument(grade = Grade(exposure = exposure)), checkActive)
+    return precisionDisplay(source, EditDocument(grade = Grade(exposure = exposure)), null, checkActive)
 }
 
-internal fun precisionDisplay(
-    source: RegularDevelopSource, document: EditDocument, checkActive: () -> Unit
+private fun precisionDisplay(
+    source: RegularDevelopSource, document: EditDocument, scratchDirectory: File?, checkActive: () -> Unit
 ): Bitmap {
-    val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, checkActive)
+    val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, checkActive,
+        scratchDirectory = scratchDirectory)
     return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
 }
 

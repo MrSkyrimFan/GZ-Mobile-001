@@ -25,12 +25,14 @@ data class ProEffectInstance(
     val amount: Float = .5f,
     val strength: Int = 255,
     val enabled: Boolean = true,
-    val maskId: String? = null
+    val maskId: String? = null,
+    val paintedMask: ProPaintedEffectMask? = null
 ) {
     init {
         require(validEffectId(id) && kind != ProPixelEffect.NONE)
         require(amount in 0f..1f && strength in 0..255)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
+        require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
     }
 }
 

@@ -1,0 +1,69 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.ByteArrayOutputStream
+import java.io.EOFException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class RegularPanoramaDevelopTest {
+    @Test
+    fun verticalGuidePreservesExactUnionAlphaAndRejectsFalseCoverage() {
+        val first = shot("top", 0, 0)
+        val second = shot("bottom", -4, 39)
+        val prepared = RegularPanoramaDevelop.prepare(
+            listOf(first, second), RegularPanoramaSource.Direction.VERTICAL, 46
+        )
+        assertEquals(RegularPanoramaMerge.Bounds(-4, 0, 64, 111), prepared.recipe.bounds)
+        assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(-4, 39)),
+            prepared.recipe.inputs.map { it.position })
+        val stored = ByteArrayOutputStream()
+        RegularPanoramaSource.write(stored, prepared.recipe, prepared.plan)
+        val bytes = stored.toByteArray()
+        val source = RegularPanoramaSource.open(bytes.inputStream())
+        val same = RegularPanoramaSource.open(bytes.inputStream(), source.identity)
+        assertEquals(312, same.uncoveredPixels)
+        assertEquals(1_848, same.overlapPixels)
+        val row = FloatArray(same.identity.width * 4)
+        same.copyRow(0, row)
+        assertEquals(0f, row[3], 0f)
+        assertEquals(1f, row[4 * 4 + 3], 0f)
+        same.copyRow(70, row)
+        assertEquals(scene(20, 70), row[(20 + 4) * 4], .00015f)
+        val falseReceipt = bytes.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        assertThrows(IllegalArgumentException::class.java) { RegularPanoramaSource.open(falseReceipt.inputStream()) }
+        assertThrows(EOFException::class.java) { RegularPanoramaSource.open(bytes.copyOf(bytes.size - 1).inputStream()) }
+    }
+
+    @Test
+    fun distinctFlatSourcesCannotInventAnOverlap() {
+        val dark = read("dark", frame { _, _ -> .35f })
+        val light = read("light", frame { _, _ -> .55f })
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.prepare(listOf(dark, light), RegularPanoramaSource.Direction.HORIZONTAL, 46)
+        }
+        assertEquals("The guided overlap has too little usable detail.", error.message)
+    }
+
+    private fun shot(label: String, left: Int, top: Int) =
+        read(label, frame { x, y -> scene(left + x, top + y) })
+
+    private fun read(label: String, bytes: ByteArray) = RegularPanoramaDevelop.Shot("content://fixture/" + label,
+        RegularPanoramaDevelop.openShot(bytes.inputStream(), bytes.size.toLong()))
+
+    private fun frame(sample: (x: Int, y: Int) -> Float): ByteArray {
+        val output = ByteArrayOutputStream()
+        PrecisionPng16.writeLinearSrgb(60, 72, output) { y, row ->
+            for (x in 0 until 60) {
+                val red = sample(x, y)
+                row[x * 3] = red
+                row[x * 3 + 1] = red * .85f
+                row[x * 3 + 2] = red * .6f
+            }
+        }
+        return output.toByteArray()
+    }
+
+    private fun scene(x: Int, y: Int): Float =
+        .12f + (((x * 37 + y * 73 + x * y * 11) xor ((x + 17) * (y + 29))) and 127) * .0055f
+}

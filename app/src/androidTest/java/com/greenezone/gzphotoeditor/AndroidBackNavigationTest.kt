@@ -64,6 +64,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.After
 import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.GifStore
 import org.junit.Rule
 import org.junit.Test
@@ -1271,12 +1272,20 @@ class AndroidBackNavigationTest {
             }) {
                 assertEquals(original, current)
                 rule.onNodeWithText("Done").performClick()
+                rule.waitUntil(15_000) {
+                    check(rule.onAllNodesWithText("Could not retain the completed tile edit.", substring = true)
+                        .fetchSemanticsNodes().isEmpty()) { "Tile edit checkpoint publication failed." }
+                    rule.onAllNodesWithText("Collage ▾").fetchSemanticsNodes().isNotEmpty()
+                }
                 rule.onNodeWithText("Collage ▾").assertIsDisplayed()
+                val retained = requireNotNull(CollageTileRecoveryStore.read(instrumentation.targetContext).draft)
                 rule.runOnIdle {
                     assertEquals(1, changes)
                     assertEquals(original.photos.first(), current.photos.first())
                     assertEquals(original.photos.last().copy(uri = replacement.toString(),
                         sourceIdentity = identity(replacement)), current.photos.last())
+                    assertEquals(current, retained.document)
+                    assertEquals(original.photos.last().id, retained.selectedTileId)
                     assertEquals(original.layout, current.layout)
                 }
             }

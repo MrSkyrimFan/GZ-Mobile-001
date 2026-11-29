@@ -67,7 +67,7 @@ jobs:
   android-emulator:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
     permissions:
@@ -126,7 +126,7 @@ jobs:
   android-minimum-api29:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
       GZ_CI_HEAP_MIB: '256'

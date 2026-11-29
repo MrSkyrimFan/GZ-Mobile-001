@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticKind
@@ -21,7 +22,8 @@ import com.greenezone.gzphotoeditor.editor.GifExportGuard
 import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
-import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.GifPhotoSource
+import com.greenezone.gzphotoeditor.editor.GifVerifiedVideo
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
@@ -108,8 +110,13 @@ internal fun rememberGifExport(
 internal fun GifExportRecovery(operation: GifExportOperation) {
     RecoverableExportPicker(operation.request, operation.launchId, operation::launched,
         operation::launchFailed, operation::receive)
+    val stage = operation.stagedPreview
+    if (stage != null) {
+        StagedGifPreviewDialog(stage, onSave = { operation.savePreview(stage) },
+            onClose = { operation.closePreview(stage) })
+    }
     val request = operation.request
-    if (request != null && operation.recoveryOpen) {
+    if (stage == null && request != null && operation.recoveryOpen) {
         val recoverable = remember(request.id) { PendingGifRecipe.decode(request.recipe) != null }
         RecoverableExportDialog(request, operation::retry, operation::discard,
             onDismiss = { operation.recoveryOpen = false },
@@ -117,6 +124,8 @@ internal fun GifExportRecovery(operation: GifExportOperation) {
             failure = operation.recoveryFailure)
     }
 }
+
+internal data class StagedGifPreview(val requestId: String, val file: File)
 
 internal class GifExportOperation(
     private val context: Context,
@@ -135,6 +144,8 @@ internal class GifExportOperation(
     private var diagnosticId: Long? = null
     private var cancellationRequested = false
     private var timing: GifExportTiming? = null
+    private var publishingStart by mutableStateOf(false)
+    private var startAcknowledgedAt: Long? = null
     var visibleCompletion by mutableStateOf(0L)
         private set
     var uiAcknowledgement by mutableStateOf(0L)
@@ -144,15 +155,58 @@ internal class GifExportOperation(
         private set
     var launchId by mutableStateOf<String?>(null)
         private set
+    var stagedPreview by mutableStateOf<StagedGifPreview?>(null)
+        private set
     var recoveryOpen by mutableStateOf(initiallyShowRecovery && request != null)
     var recoveryFailure by mutableStateOf<String?>(null)
         private set
+    private var earlyProgress: VideoGifProgressView? = null
+    private var requestedPaintAt: Long? = null
+    private var firstProgressLayoutAt: Long? = null
+    private var firstProgressDrawAt: Long? = null
+
+    internal fun attachEarlyProgress(view: VideoGifProgressView) {
+        earlyProgress = view
+        view.bind(::noteStartProgressLayout, ::noteStartProgressDraw)
+    }
+
+    internal fun detachEarlyProgress(view: VideoGifProgressView) {
+        if (earlyProgress === view) earlyProgress = null
+    }
+
+    internal fun finishEarlyProgress() {
+        noteStartProgressLayout()
+        noteStartProgressDraw()
+        val view = earlyProgress ?: return
+        val request = requestedPaintAt
+        if (view.visibility == android.view.View.VISIBLE) view.post {
+            if (requestedPaintAt == request) view.render(false)
+        }
+    }
+
+    private fun noteStartProgressLayout() {
+        val start = requestedPaintAt ?: return
+        if (firstProgressLayoutAt != null) return
+        val now = System.nanoTime()
+        firstProgressLayoutAt = now
+        timing?.add("startProgressLayout", now - start)
+    }
+
+    private fun noteStartProgressDraw() {
+        val start = requestedPaintAt ?: return
+        if (firstProgressDrawAt != null) return
+        val now = System.nanoTime()
+        firstProgressDrawAt = now
+        timing?.add("startProgressDraw", now - start)
+    }
+
     var active by mutableStateOf(false)
         private set
     var committing by mutableStateOf(false)
         private set
     var progress by mutableStateOf("")
         private set
+    val canCancel get() = !publishingStart && !committing && !cancellationRequested
 
     init {
         journal.reconcileGifStages(stages::reconcile)
@@ -177,6 +231,7 @@ internal class GifExportOperation(
     }
 
     fun deleteUnavailableReason(ownerId: String): String? = when {
+        publishingStart -> "Wait for the GIF request to open."
         committing -> "Wait for the GIF to finish copying to its destination."
         cancellationRequested -> "Wait for GIF preparation to stop."
         active && request?.let { (it.nativeOwnerId ?: it.id) == ownerId } != true ->
@@ -191,6 +246,7 @@ internal class GifExportOperation(
         val owned = visible?.takeIf { (it.nativeOwnerId ?: it.id) == ownerId }
         if (owned == null) return true
         val wasActive = active
+        stagedPreview = null
         cancellationRequested = true
         try {
             if (wasActive) {
@@ -229,25 +285,64 @@ internal class GifExportOperation(
         return true
     }
 
-    fun start(recipe: PendingGifRecipe, operationId: Long? = null, nativeOwnerId: String? = null) {
+    fun start(recipe: PendingGifRecipe, operationId: Long? = null, nativeOwnerId: String? = null,
+              previewEncoded: Boolean = false) {
+        if (active || cancellationRequested) return
         val requestedAt = System.nanoTime()
-        if (active) return
-        val prior = readRequest()
-        if (prior != null) {
-            request = prior
-            recoveryOpen = true
-            return
-        }
+        requestedPaintAt = requestedAt
+        firstProgressLayoutAt = null
+        firstProgressDrawAt = null
         diagnosticId = operationId
-        try {
-            val filename = if (recipe.document.video != null) "GZEditorPro.gif" else "GZEditorPro_Animation.gif"
-            val pending = journal.begin(ExportWorkspace.GIF, "image/gif", filename, recipe.encode(), nativeOwnerId = nativeOwnerId)
+        timing = null
+        startAcknowledgedAt = null
+        publishingStart = true
+        active = true
+        progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
+        earlyProgress?.render(true, progress)
+        onNotice("")
+        uiAcknowledgement++
+        job = scope.launch {
+            val published = try {
+                // Give visible progress a frame before opening the journal or starting the decoder.
+                withFrameNanos { }
+                val publicationStarted = System.nanoTime()
+                withContext(Dispatchers.IO) {
+                    val prior = readRequest()
+                    if (prior != null) Triple(prior, false, 0L)
+                    else {
+                        val filename = if (recipe.document.video != null) "GZEditorPro.gif" else "GZEditorPro_Animation.gif"
+                        val created = journal.begin(ExportWorkspace.GIF, "image/gif", filename,
+                            recipe.encode(), nativeOwnerId = nativeOwnerId)
+                        Triple(created, true, System.nanoTime() - publicationStarted)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                request = withContext(Dispatchers.IO) { readRequest() }
+                active = false
+                recoveryOpen = request != null
+                onNotice("GIF export could not start. " + error.message.orEmpty())
+                return@launch
+            } finally {
+                publishingStart = false
+                if (job === coroutineContext[Job]) job = null
+            }
+
+            val (pending, created, publicationTime) = published
             request = pending
-            timing = GifExportTiming(pending.id, recipe.document, requestedAt)
-            uiAcknowledgement++
-            beginPicker(pending, recipe.document)
-        } catch (error: Exception) {
-            onNotice("GIF export failed. ${error.message.orEmpty()}")
+            if (!created) {
+                active = false
+                recoveryOpen = true
+                return@launch
+            }
+            timing = GifExportTiming(pending.id, recipe.document, requestedAt).also { item ->
+                item.add("requestPublication", publicationTime)
+                firstProgressLayoutAt?.let { item.add("startProgressLayout", it - requestedAt) }
+                firstProgressDrawAt?.let { item.add("startProgressDraw", it - requestedAt) }
+                startAcknowledgedAt?.let { item.add("startUiAcknowledgement", it - requestedAt) }
+            }
+            beginPicker(pending, recipe.document, previewEncoded)
         }
     }
 
@@ -291,22 +386,27 @@ internal class GifExportOperation(
         }
     }
 
-    private fun beginPicker(pending: PendingExport, document: GifDocument) {
+    private fun beginPicker(pending: PendingExport, document: GifDocument, previewEncoded: Boolean = false) {
         active = true
         onNotice("")
         trace(GifDiagnosticKind.EXPORT_STARTED, document)
-        if (document.video == null) {
+        if (document.video == null && !previewEncoded) {
             askDestination(pending)
             return
         }
-        progress = "Preparing GIF…"
+        progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
         val queued = System.nanoTime()
         job = scope.launch {
             timing?.add("queue", System.nanoTime() - queued)
             try {
-                prepareStage(pending, document)
+                val file = prepareStage(pending, document)
                 trace(GifDiagnosticKind.EXPORT_STAGED, document)
-                askDestination(pending)
+                if (request?.id == pending.id && !cancellationRequested) {
+                    if (previewEncoded) {
+                        progress = "Review GIF preview"
+                        stagedPreview = StagedGifPreview(pending.id, file)
+                    } else askDestination(pending)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -317,6 +417,19 @@ internal class GifExportOperation(
                 if (job === coroutineContext[Job]) job = null
             }
         }
+    }
+
+    fun savePreview(preview: StagedGifPreview) {
+        val pending = request ?: return
+        if (stagedPreview != preview || pending.id != preview.requestId || cancellationRequested) return
+        stagedPreview = null
+        askDestination(pending)
+    }
+
+    fun closePreview(preview: StagedGifPreview) {
+        if (stagedPreview != preview) return
+        stagedPreview = null
+        cancel()
     }
 
     private fun askDestination(pending: PendingExport) {
@@ -430,8 +543,9 @@ internal class GifExportOperation(
     }
 
     fun cancel() {
-        if (committing || cancellationRequested) return
+        if (!canCancel) return
         val pending = request ?: return
+        stagedPreview = null
         cancellationRequested = true
         val stopping = requestPreparationStop()
         scope.launch {
@@ -469,6 +583,7 @@ internal class GifExportOperation(
         stages.delete(previous)
         request = null
         launchId = null
+        stagedPreview = null
         recoveryOpen = false
         recoveryFailure = null
         committing = false
@@ -478,6 +593,7 @@ internal class GifExportOperation(
 
     private fun fail(previous: PendingExport, error: Throwable) {
         if (request?.id != previous.id || cancellationRequested) return
+        stagedPreview = null
         request = try {
             journal.failed(previous) ?: readRequest()
         } catch (_: Exception) {
@@ -503,30 +619,41 @@ internal class GifExportOperation(
         withContext(Dispatchers.IO) {
             val encode = currentCoroutineContext()
             stages.prepare(pending, timing) { file ->
-                if (document.video != null) {
-                    val quota = GifExportGuard.maxTemporaryBytes(context.cacheDir.usableSpace)
-                    if (quota < GifExportGuard.MIN_EXPORT_BYTES) {
-                        throw IOException("Not enough free storage to safely create a GIF. Free at least 72 MB.")
+                val video = document.video
+                if (video != null) {
+                    val source = video.fingerprint?.let {
+                        GifVerifiedVideo.snapshot(context, Uri.parse(video.uri), video.isGif, it) { encode.ensureActive() }
                     }
-                    val waiting = System.nanoTime()
-                    recoveredVideoReaderOwner.withLock {
-                        timing?.add("mutexWait", System.nanoTime() - waiting)
-                        val fileStream = file.outputStream()
-                        val measured = timing?.wrap(fileStream, "stage") ?: fileStream
-                        val writingAt = System.nanoTime()
-                        GifExportGuard.limit(measured, quota).buffered(65_536).use { stream ->
-                            VideoGifSource.write(context, document, stream, cancel = { encode.ensureActive() },
-                                onProgress = { index, count ->
-                                    if (index == count || index % 8 == 0) {
-                                        scope.launch {
-                                            if (request?.id == pending.id && active && !committing && !cancellationRequested) {
-                                                progress = "Writing frame $index of $count…"
+                    try {
+                        val resolved = source?.let {
+                            document.copy(video = video.copy(uri = it.uri.toString(), fingerprint = null))
+                        } ?: document
+                        val quota = GifExportGuard.maxTemporaryBytes(context.cacheDir.usableSpace)
+                        if (quota < GifExportGuard.MIN_EXPORT_BYTES) {
+                            throw IOException("Not enough free storage to safely create a GIF. Free at least 72 MB.")
+                        }
+                        val waiting = System.nanoTime()
+                        recoveredVideoReaderOwner.withLock {
+                            timing?.add("mutexWait", System.nanoTime() - waiting)
+                            val fileStream = file.outputStream()
+                            val measured = timing?.wrap(fileStream, "stage") ?: fileStream
+                            val writingAt = System.nanoTime()
+                            GifExportGuard.limit(measured, quota).buffered(65_536).use { stream ->
+                                VideoGifSource.write(context, resolved, stream, cancel = { encode.ensureActive() },
+                                    onProgress = { index, count ->
+                                        if (index == count || index % 8 == 0) {
+                                            scope.launch {
+                                                if (request?.id == pending.id && active && !committing && !cancellationRequested) {
+                                                    progress = "Writing frame $index of $count…"
+                                                }
                                             }
                                         }
-                                    }
-                                })
+                                    })
+                            }
+                            timing?.add("pipelineTotal", System.nanoTime() - writingAt)
                         }
-                        timing?.add("pipelineTotal", System.nanoTime() - writingAt)
+                    } finally {
+                        source?.close()
                     }
                 } else {
                     val fileStream = file.outputStream()
@@ -534,8 +661,8 @@ internal class GifExportOperation(
                     val writingAt = System.nanoTime()
                     measured.buffered(65_536).use { stream ->
                         GifEncoder.write(stream, document, cancel = { encode.ensureActive() }) { index ->
-                            ImagePipeline.decode(resolver, Uri.parse(document.frames[index]),
-                                document.size.maxEdge * 2, 1_100_000L)
+                            GifPhotoSource.decode(context, document, index,
+                                document.size.maxEdge * 2, 1_100_000L) { encode.ensureActive() }
                         }
                     }
                     timing?.add("pipelineTotal", System.nanoTime() - writingAt)
@@ -544,6 +671,10 @@ internal class GifExportOperation(
         }
 
     fun acknowledgeVisibleState() {
+        if (publishingStart) {
+            startAcknowledgedAt = System.nanoTime()
+            return
+        }
         timing?.let { item ->
             val start = item.cancelRequested ?: item.started
             item.add(if (item.cancelRequested == null) "startUiAcknowledgement" else "cancelUiAcknowledgement", System.nanoTime() - start)

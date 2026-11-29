@@ -12,6 +12,23 @@ object EditDocumentCodec {
     private const val ANCHORED_PRIVACY_VERSION = "2"
     private const val PRECISION_LENS_VERSION = "3"
     private const val PRECISION_LENS_KEY = "precision.lens"
+    private const val PRECISION_DETAIL_VERSION = "4"
+    private const val PRECISION_DETAIL_KEY = "precision.detail"
+    private const val PRECISION_PROFILE_VERSION = "5"
+    private const val PRECISION_PROFILE_KEY = "precision.profile"
+    private const val TEXT_ARC_VERSION = "6"
+    private const val STICKER_VERSION = "7"
+    private const val TEXT_PARAGRAPH_VERSION = "8"
+    private const val FRAME_VERSION = "9"
+    private const val PRECISION_PERSPECTIVE_VERSION = "10"
+    private const val PRECISION_HORIZONTAL_VERSION = "11"
+    private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
+    private const val FRAME_KEY = "creative.frame"
+    private const val STICKER_PREFIX = "creative.sticker."
+    private const val STICKER_COUNT = "creative.sticker.count"
+    private const val TEXT_PREFIX = "creative.text."
+    private const val TEXT_ARC_SUFFIX = ".arc"
+    private const val TEXT_PARAGRAPH_SUFFIX = ".paragraph"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -63,7 +80,48 @@ object EditDocumentCodec {
         if (document.creative.strokes.size > CreativeRaster.MAX_INK) throw RecipeTooLarge()
         val fields = RecipeFields(maxChars)
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
+        val stickers = document.creative.stickers
+        require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
+        val styledText = document.creative.text.filter { it.arc != null || it.paragraph != null }
+        val hasParagraph = styledText.any { it.paragraph != null }
+        val photoFrame = document.creative.frame
         fields["version"] = when {
+            photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
+                require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
+                    document.precisionLens.isNeutral && document.precisionPerspective.isNeutral &&
+                    styledText.all { it.content.take(500).isNotBlank() } &&
+                    document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
+                        it.arc != null || it.paragraph != null
+                    }) { "Invalid creative layer recipe." }
+                when {
+                    photoFrame != null -> FRAME_VERSION
+                    hasParagraph -> TEXT_PARAGRAPH_VERSION
+                    stickers.isNotEmpty() -> STICKER_VERSION
+                    else -> TEXT_ARC_VERSION
+                }
+            }
+            !document.precisionPerspective.isNeutral -> {
+                require(document.supportsPrecisionRecipe()) { "Perspective correction requires a high-bit recipe." }
+                fields[PRECISION_PERSPECTIVE_KEY] = document.precisionPerspective.wire()
+                if (!document.precisionProfile.isNeutral) fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
+                if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
+                if (!document.precisionLens.isNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
+                if (document.precisionPerspective.horizontal == 0f) PRECISION_PERSPECTIVE_VERSION
+                else PRECISION_HORIZONTAL_VERSION
+            }
+            !document.precisionProfile.isNeutral -> {
+                require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
+                fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
+                if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
+                if (!document.precisionLens.isNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
+                PRECISION_PROFILE_VERSION
+            }
+            !document.precisionDetail.isNeutral -> {
+                require(document.supportsPrecisionRecipe()) { "Detail adjustments require a high-bit recipe." }
+                fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
+                if (!document.precisionLens.isNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
+                PRECISION_DETAIL_VERSION
+            }
             !document.precisionLens.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Optical corrections require a high-bit recipe." }
                 fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
@@ -162,6 +220,13 @@ object EditDocumentCodec {
             fields[pre + "outlineColor"] = layer.outlineColor.toString()
             fields[pre + "shadow"] = layer.shadow.toString()
             fields[pre + "spacing"] = layer.letterSpacing.toString()
+            layer.arc?.let { fields[pre + "arc"] = it.wire() }
+            layer.paragraph?.let { fields[pre + "paragraph"] = it.wire() }
+        }
+        photoFrame?.let { fields[FRAME_KEY] = it.wire() }
+        if (stickers.isNotEmpty()) {
+            fields[STICKER_COUNT] = stickers.size.toString()
+            stickers.forEachIndexed { index, sticker -> fields[STICKER_PREFIX + index] = sticker.wire() }
         }
         fields["creative.shape.count"] = creative.shapes.take(CreativeRaster.MAX_SHAPES).size.toString()
         creative.shapes.take(CreativeRaster.MAX_SHAPES).forEachIndexed { i, shape ->
@@ -301,12 +366,78 @@ object EditDocumentCodec {
             if (index <= 0) null else line.substring(0, index) to line.substring(index + 1)
         }.toMap()
         val version = fields["version"]
+        val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
+        val paragraphKeys = fields.keys.filter {
+            it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_PARAGRAPH_SUFFIX)
+        }.toSet()
+        val frameVersion = version == FRAME_VERSION
+        val paragraphVersion = version == TEXT_PARAGRAPH_VERSION
+        val extendedCreative = frameVersion || paragraphVersion
+        if ((paragraphVersion && paragraphKeys.isEmpty()) ||
+            (!extendedCreative && paragraphKeys.isNotEmpty())) return null
+        if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
+            (version != TEXT_ARC_VERSION && version != STICKER_VERSION && !extendedCreative && arcKeys.isNotEmpty())) {
+            return null
+        }
+        if (fields.keys.any { it.startsWith("$FRAME_KEY.") }) return null
+        val frameWire = fields[FRAME_KEY]
+        if (frameVersion != (frameWire != null)) return null
+        val photoFrame = if (frameWire == null) null else {
+            if (content.lineSequence().count { it.substringBefore('=') == FRAME_KEY } != 1) return null
+            RegularFrame.read(frameWire) ?: return null
+        }
+        val styleKeys = arcKeys + paragraphKeys
+        if (styleKeys.isNotEmpty() &&
+            content.lineSequence().count { it.substringBefore('=') in styleKeys } != styleKeys.size) return null
+        val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
+        val stickers = if (version == STICKER_VERSION || (extendedCreative && stickerFields.isNotEmpty())) {
+            val size = fields[STICKER_COUNT]?.toIntOrNull() ?: return null
+            if (size !in 1..StickerOverlay.LIMIT || fields[STICKER_COUNT] != size.toString() ||
+                stickerFields.size != size + 1 ||
+                content.lineSequence().count { it.substringBefore('=') in stickerFields } != stickerFields.size) return null
+            List(size) { index -> StickerOverlay.read(fields[STICKER_PREFIX + index] ?: return null) ?: return null }
+                .takeIf { layers -> layers.map(StickerOverlay::id).distinct().size == layers.size } ?: return null
+        } else {
+            if (stickerFields.isNotEmpty()) return null
+            emptyList()
+        }
+        val horizontalVersion = version == PRECISION_HORIZONTAL_VERSION
+        val perspectiveVersion = horizontalVersion || version == PRECISION_PERSPECTIVE_VERSION
+        val perspectiveWire = fields[PRECISION_PERSPECTIVE_KEY]
+        if (perspectiveVersion != (perspectiveWire != null)) return null
+        val perspective = if (perspectiveWire == null) RegularPerspectiveEdits()
+            else RegularPerspectiveEdits.read(perspectiveWire) ?: return null
+        if (horizontalVersion != (perspective.horizontal != 0f)) return null
+        val profile = when (version) {
+            PRECISION_PROFILE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
+            PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION ->
+                fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) ?: return null }
+                ?: RegularProfileEdits()
+            else -> {
+                if (fields.containsKey(PRECISION_PROFILE_KEY)) return null
+                RegularProfileEdits()
+            }
+        }
+        val detail = when (version) {
+            PRECISION_DETAIL_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
+            PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION ->
+                fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
+                ?: RegularDetailEdits()
+            else -> {
+                if (fields.containsKey(PRECISION_DETAIL_KEY)) return null
+                RegularDetailEdits()
+            }
+        }
         val lens = when (version) {
-            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION -> {
+            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
+            TEXT_PARAGRAPH_VERSION, FRAME_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
             PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
+            PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION,
+            PRECISION_HORIZONTAL_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null }
+                ?: RegularLensEdits()
             else -> return null
         }
         fun numeric(key: String, default: Float, min: Float, max: Float): Float {
@@ -403,7 +534,8 @@ object EditDocumentCodec {
                 if (points.isNotEmpty()) strokes.add(BrushStroke(points))
             }
             val hasAnchorFields = fields.keys.any { it.startsWith(prefix + "geometry.") }
-            val authoringGeometry = if (version == ANCHORED_PRIVACY_VERSION && hasAnchorFields)
+            val authoringGeometry = if ((version == ANCHORED_PRIVACY_VERSION ||
+                version == TEXT_ARC_VERSION || version == STICKER_VERSION || extendedCreative) && hasAnchorFields)
                 privacyGeometry(prefix) ?: return null
             else null
             privacy.add(PrivacyEdit(
@@ -424,13 +556,22 @@ object EditDocumentCodec {
         val frame = cropFrame("crop.frame")
         fun color(key: String, fallback: Int): Int = fields[key]?.toIntOrNull() ?: fallback
         val texts = ArrayList<TextOverlay>()
+        var loadedArcs = 0
+        var loadedParagraphs = 0
         for (i in 0 until count("creative.text.count", CreativeRaster.MAX_TEXT)) {
             val pre = "creative.text." + i + "."
             val title = try {
                 String(Base64.getUrlDecoder().decode(fields[pre + "content"] ?: ""),
                     StandardCharsets.UTF_8).take(500)
             } catch (_: IllegalArgumentException) { "" }
-            if (title.isBlank()) continue
+            val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
+            val paragraph = fields[pre + "paragraph"]?.let { TextParagraph.read(it) ?: return null }
+            if (title.isBlank()) {
+                if (arc != null || paragraph != null) return null
+                continue
+            }
+            if (arc != null) loadedArcs++
+            if (paragraph != null) loadedParagraphs++
             texts.add(TextOverlay(
                 content = title,
                 font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] } ?: TextFont.SANS,
@@ -448,9 +589,12 @@ object EditDocumentCodec {
                 outline = numeric(pre + "outline", 0f, 0f, 1f),
                 outlineColor = color(pre + "outlineColor", -0x1000000),
                 shadow = numeric(pre + "shadow", 0f, 0f, 1f),
-                letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f)
+                letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f),
+                arc = arc,
+                paragraph = paragraph
             ))
         }
+        if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."
@@ -496,9 +640,14 @@ object EditDocumentCodec {
             masks = masks,
             privacy = privacy,
             cropFrame = frame,
-            creative = CreativeDocument(texts, ink, shapes),
+            creative = CreativeDocument(texts, ink, shapes, stickers, photoFrame),
             cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
-            precisionLens = lens
-        ).takeIf { lens.isNeutral || it.supportsPrecisionRecipe() }
+            precisionLens = lens,
+            precisionDetail = detail,
+            precisionProfile = profile,
+            precisionPerspective = perspective
+        ).takeIf {
+            (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral) || it.supportsPrecisionRecipe()
+        }?.takeIf { (version != PRECISION_PROFILE_VERSION && !perspectiveVersion) || encode(it) == content }
     }
 }

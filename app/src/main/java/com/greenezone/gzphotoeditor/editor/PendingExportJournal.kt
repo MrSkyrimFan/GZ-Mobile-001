@@ -122,9 +122,13 @@ internal class PendingExportJournal(
     }
 
     /** An unreadable journal cannot authorize deleting any completed stage. */
-    fun reconcileGifStages(cleanup: (PendingExport?) -> Unit) = synchronized(lock) {
-        val current = read(ExportWorkspace.GIF)
-        val base = file(ExportWorkspace.GIF).baseFile
+    fun reconcileGifStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.GIF, cleanup)
+
+    fun reconcileLayeredProStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.PRO, cleanup)
+
+    private fun reconcileStages(workspace: ExportWorkspace, cleanup: (PendingExport?) -> Unit) = synchronized(lock) {
+        val current = read(workspace)
+        val base = file(workspace).baseFile
         val unresolved = base.exists() || File(base.path + ".bak").exists() ||
             File(base.path + ".new").exists() || NamedProjectIdentity.hasPendingPublication(base)
         if (current != null || !unresolved) cleanup(current)

@@ -53,18 +53,20 @@ internal fun GifFramePreview(
     onFrame: (Int) -> Unit,
     onEnd: (Int) -> Unit,
     onError: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inspectedCaptionTick: Long? = null
 ) {
     val clip = document.video ?: return
     val context = LocalContext.current
     var shown by remember(operationId, clip.uri) { mutableStateOf<PreviewFrame?>(null) }
     val requestedFrame by rememberUpdatedState(startFrame)
+    val captionPlan = remember(document) { document.captionSchedule() }
     val reportFrame by rememberUpdatedState(onFrame)
     val reportEnd by rememberUpdatedState(onEnd)
     val reportError by rememberUpdatedState(onError)
     val cache = remember(document) {
-        object : LruCache<Int, Bitmap>(12 * 1024 * 1024) {
-            override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
+        object : LruCache<Any, Bitmap>(12 * 1024 * 1024) {
+            override fun sizeOf(key: Any, value: Bitmap) = value.allocationByteCount
         }
     }
     val reversePreviewWindow = remember(
@@ -83,9 +85,10 @@ internal fun GifFramePreview(
     var resumeFrom by remember(document, playing) { mutableStateOf<Int?>(null) }
     val generationCounter = remember(operationId) { AtomicLong() }
     val activeGeneration = remember(operationId) { AtomicLong() }
-    val prepareReverseStill = !playing && startFrame == 0 && reversePreviewWindow != null &&
+    val prepareReverseStill = !clip.pingPong && !playing && startFrame == 0 && reversePreviewWindow != null &&
         clip.sourceTimesMs.isNotEmpty()
-    val generation = remember(operationId, clip.uri, document, playing, nativeFailed, prepareReverseStill) {
+    val generation = remember(operationId, clip.uri, document, playing, nativeFailed, prepareReverseStill,
+        inspectedCaptionTick) {
         generationCounter.incrementAndGet()
     }
     val preferredRoute = remember(document, playing, nativeFailed, prepareReverseStill) {
@@ -174,7 +177,7 @@ internal fun GifFramePreview(
                             EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = playing,
                                 reversePreviewWindow = reversePreviewWindow, checkActive = ::checkCurrent)
                         } else {
-                            VideoGifSource.open(context, clip, batchFrames = playing,
+                            VideoGifSource.open(context, clip, batchFrames = playing && !clip.pingPong,
                                 allowScaledBatches = playing && preferredRoute == GifPreviewRoute.BITMAP_CODEC)
                         }
                         reader = opened
@@ -211,10 +214,17 @@ internal fun GifFramePreview(
                         }
                     }
                     try {
-                        suspend fun decode(index: Int, warmDecoder: Boolean = false): PreviewFrame {
+                        suspend fun decode(
+                            index: Int, warmDecoder: Boolean = false, atTick: Long? = inspectedCaptionTick
+                        ): PreviewFrame {
                             checkCurrent()
                             val startedAt = System.nanoTime()
-                            val cached = if (warmDecoder) null else cache.get(index)
+                            val cue = captionPlan?.let { timeline ->
+                                if (atTick == null) timeline.periodParts(index).first().caption
+                                else timeline.partAt(atTick)?.takeIf { it.sourceIndex == index }?.caption
+                            }
+                            val key: Any = if (cue == null) index else index to cue.id
+                            val cached = if (warmDecoder) null else cache.get(key)
                             if (cached != null) {
                                 if (activeGeneration.get() != generation) {
                                     GifPreviewDiagnostics.record(operationId, generation,
@@ -243,10 +253,10 @@ internal fun GifFramePreview(
                                 }
                                 if (reusable) sourceCache.put(time, it)
                             }
-                            val result = if (neutral && source.width == width && source.height == height) source
+                            val result = if (neutral && cue == null && source.width == width && source.height == height) source
                                 else try {
                                     GifEncoder.renderFrame(source, document, maxEdge = 480,
-                                        cancel = ::checkCurrent)
+                                        cancel = ::checkCurrent, timedCaption = cue)
                                 } finally {
                                     if (!reusable) source.recycle()
                                 }
@@ -259,7 +269,7 @@ internal fun GifFramePreview(
                                     frameIndex = index, frameCount = times.size)
                                 throw CancellationException("Superseded GIF preview generation")
                             }
-                            cache.put(index, result)
+                            cache.put(key, result)
                             GifPreviewDiagnostics.record(operationId, generation,
                                 if (playing) GifDiagnosticStage.G3_CONTINUOUS_PLAY
                                 else GifDiagnosticStage.G4_SEEK,
@@ -308,25 +318,48 @@ internal fun GifFramePreview(
                                         frameIndex = frame.index, frameCount = times.size)
                                 }
                             }
-                            val clock = GifPreviewClock(GifVideoMath.frameDelaysMs(clip))
                             val first = (resumeFrom ?: requestedFrame).coerceIn(times.indices)
-                            // A displayed still alone does not prepare a reverse sequence.
-                            // The reader can use the paused decoder's prepared pictures.
-                            // Start the clock once that sequence can supply moving frames.
-                            present(decode(first, warmDecoder = bitmapRoute == GifPreviewRoute.BITMAP_CODEC))
-                            var position = clock.startOf(first)
-                            val origin = SystemClock.uptimeMillis() - position
-                            val end = clock.endTime(document.loopCount)
-                            while (true) {
-                                val next = clock.nextBoundary(position)
-                                if (next >= end) break
-                                // Slow decoders may skip overdue preview samples. Export keeps every frame.
-                                position = maxOf(next, SystemClock.uptimeMillis() - origin).coerceAtMost(end - 1)
-                                val frame = decode(clock.frameAt(position))
-                                delay((origin + position - SystemClock.uptimeMillis()).coerceAtLeast(0))
-                                present(frame)
+                            if (captionPlan != null) {
+                                val period = captionPlan.duration * 10L
+                                val initial = inspectedCaptionTick?.let(captionPlan::partAt)
+                                    ?.takeIf { it.sourceIndex == first } ?: captionPlan.periodParts(first).first()
+                                var position = initial.start * 10L
+                                present(decode(first, warmDecoder = bitmapRoute == GifPreviewRoute.BITMAP_CODEC,
+                                    atTick = initial.start))
+                                val origin = SystemClock.uptimeMillis() - position
+                                val end = if (document.loopCount == 0) Long.MAX_VALUE
+                                    else period * (document.loopCount.coerceAtLeast(0) + 1L)
+                                var settled = initial
+                                while (position < end) {
+                                    val next = position - position % period + (settled.start + settled.delay) * 10L
+                                    if (next >= end) break
+                                    position = maxOf(next, SystemClock.uptimeMillis() - origin).coerceAtMost(end - 1)
+                                    settled = requireNotNull(captionPlan.partAt(position % period / 10L))
+                                    val frame = decode(settled.sourceIndex, atTick = settled.start)
+                                    delay((origin + position - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                                    present(frame)
+                                }
+                                if (end != Long.MAX_VALUE) {
+                                    delay((origin + end - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                                }
+                            } else {
+                                val clock = GifPreviewClock(GifVideoMath.frameDelaysMs(clip))
+                                // Prepare the reader before starting the playback clock.
+                                present(decode(first, warmDecoder = bitmapRoute == GifPreviewRoute.BITMAP_CODEC))
+                                var position = clock.startOf(first)
+                                val origin = SystemClock.uptimeMillis() - position
+                                val end = clock.endTime(document.loopCount)
+                                while (true) {
+                                    val next = clock.nextBoundary(position)
+                                    if (next >= end) break
+                                    // Slow decoders may skip overdue preview samples. Export keeps every frame.
+                                    position = maxOf(next, SystemClock.uptimeMillis() - origin).coerceAtMost(end - 1)
+                                    val frame = decode(clock.frameAt(position))
+                                    delay((origin + position - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                                    present(frame)
+                                }
+                                delay((origin + end - SystemClock.uptimeMillis()).coerceAtLeast(0))
                             }
-                            delay((origin + end - SystemClock.uptimeMillis()).coerceAtLeast(0))
                             withContext(Dispatchers.Main.immediate) {
                                 if (activeGeneration.get() == generation) {
                                     GifPreviewDiagnostics.record(operationId, generation,
