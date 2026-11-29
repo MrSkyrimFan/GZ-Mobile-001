@@ -13,6 +13,7 @@ internal object ProPsdCodec {
 
     private const val USER_MASK_CHANNEL = -2
     private const val USER_MASK_DISABLED = 2
+    private const val LAYER_HIDDEN = 0x02
     private const val GROUP_OPEN = 1
     private const val GROUP_CLOSED = 2
     private const val GROUP_BOUNDARY = 3
@@ -98,7 +99,7 @@ internal object ProPsdCodec {
                     skipMarkerChannels(layerSection, record.channels)
                     val children = stacks.removeAt(stacks.lastIndex)
                     stacks.last() += ProPsdFolder(id, record.name, children, record.nativeId,
-                        expanded = record.section == GROUP_OPEN, opacity = record.opacity)
+                        expanded = record.section == GROUP_OPEN, opacity = record.opacity, visible = record.visible)
                     continue
                 }
                 val leaf = requireNotNull(record.size)
@@ -223,8 +224,6 @@ internal object ProPsdCodec {
                 "PSD group $name contains unsupported group pixel or mask data.", id)
             requirePsd(section != GROUP_BOUNDARY || opacity == 255,
                 "PSD group boundary $name has unsupported opacity.", id)
-            requirePsd(section == GROUP_BOUNDARY || flags and 2 == 0,
-                "PSD group $name has unsupported visibility.", id)
             null
         }
         val userMask = if (USER_MASK_CHANNEL in ids) {
@@ -281,7 +280,7 @@ internal object ProPsdCodec {
         }
         if (section != 0) requirePsd(blend == ProBlend.NORMAL && protection == 0,
             "PSD group $name has unsupported blend or protection.", id)
-        return Record(id, name, left, top, size, channels, opacity, flags and 2 == 0, blend, protection, nativeId,
+        return Record(id, name, left, top, size, channels, opacity, flags and LAYER_HIDDEN == 0, blend, protection, nativeId,
             notes, userMask, section)
     }
 
@@ -474,7 +473,7 @@ internal object ProPsdCodec {
         writeBytes(ProPsdLimits.blendKeys.getValue(layer.blend))
         writeByte(layer.opacity)
         writeByte(0)
-        writeByte(8 or (if (layer.visible) 0 else 2) or (layer.protection and 1))
+        writeByte(8 or (if (layer.visible) 0 else LAYER_HIDDEN) or (layer.protection and 1))
         writeByte(0)
         val extra = encoded {
             val userMask = layer.userMask
@@ -516,7 +515,7 @@ internal object ProPsdCodec {
         writeBytes("norm")
         writeByte(folder?.opacity ?: 255)
         writeByte(0)
-        writeByte(if (folder == null) 0x1a else 0x18)
+        writeByte(0x18 or (if (folder?.visible != true) LAYER_HIDDEN else 0))
         writeByte(0)
         val extra = encoded {
             writeInt(0)

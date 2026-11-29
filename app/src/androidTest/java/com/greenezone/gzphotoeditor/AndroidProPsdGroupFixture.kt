@@ -112,7 +112,7 @@ internal object AndroidProPsdGroupFixture {
         }
     }
 
-    data class LayerHeader(val sectionType: Int, val opacity: Int)
+    data class LayerHeader(val sectionType: Int, val opacity: Int, val flags: Int)
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
 
@@ -132,7 +132,9 @@ internal object AndroidProPsdGroupFixture {
             val channels = data.short.toInt()
             skip(channels * 6 + 8)
             val opacity = data.get().toInt() and 255
-            skip(3)
+            skip(1)
+            val flags = data.get().toInt() and 255
+            skip(1)
             val extra = data.int
             val end = data.position() + extra
             val mask = data.int
@@ -152,7 +154,7 @@ internal object AndroidProPsdGroupFixture {
                 } else skip(bytesInTag)
                 if (bytesInTag % 2 != 0) skip(1)
             }
-            LayerHeader(type, opacity)
+            LayerHeader(type, opacity, flags)
         }
     }
 
