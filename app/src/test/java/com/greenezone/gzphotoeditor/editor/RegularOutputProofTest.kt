@@ -1,0 +1,39 @@
+package com.greenezone.gzphotoeditor.editor
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RegularOutputProofTest {
+    @Test fun warningsReportExposedTargetClippingAndPreserveStraightCoverage() {
+        val proof = RegularProofRow(RegularOutputProof(PrecisionTiff16.ColorSpace.SRGB, true), 2.0, 4, true)
+        val row = floatArrayOf(.1f, .2f, .4f, 1f, .7f, .1f, .2f, .5f, -.1f, .7f, .1f, 0f, .5f, .3f, .1f, .25f)
+        proof.prepare(row) {}
+        assertArrayEquals(floatArrayOf(.2f, .4f, .8f, 1f, 1f, .2f, .4f, .5f, 0f, 1f, .2f, 0f, 1f, .6f, .2f, .25f),
+            row, 1e-7f)
+        assertFalse(proof.isMarked(0))
+        assertTrue(proof.isMarked(1))
+        assertFalse(proof.isMarked(2))
+        assertFalse(proof.isMarked(3))
+    }
+
+    @Test fun displayP3TargetChecksBeforeScreenConversionAndUpdatesEveryRow() {
+        val proof = RegularProofRow(RegularOutputProof(PrecisionTiff16.ColorSpace.DISPLAY_P3, true), 1.0, 2, true)
+        val red = floatArrayOf(1f, 0f, 0f, .55f, 1.0004f, .2f, .4f, .5f)
+        proof.prepare(red) {}
+        // Linear P3 red is display-sRGB out of gamut. The source is valid for the selected target.
+        assertFalse(proof.isMarked(0))
+        assertTrue(proof.isMarked(1))
+        assertTrue(red[0] > 1.2f)
+        assertTrue(red[1] < -.04f)
+        assertTrue(red[2] < -.01f)
+        assertEquals(.55f, red[3], 0f)
+        val next = floatArrayOf(.25f, .25f, .25f, .55f, .15f, .15f, .15f, .5f)
+        proof.prepare(next) {}
+        assertFalse(proof.isMarked(0))
+        assertFalse(proof.isMarked(1))
+        assertEquals(.25f, next[0], 1e-5f)
+    }
+}

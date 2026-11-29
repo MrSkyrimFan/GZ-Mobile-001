@@ -11,8 +11,36 @@ internal object ProStrokeSampling {
         if (points.lastOrNull() == point) return points
         if (points.size < maxPoints) return points + point
 
-        // Drop the interior point with the smallest visual contribution. Include
-        // the previous endpoint as a candidate now that there is a newer one.
+        val discard = discardIndex(points, point, aspect)
+        return points.toMutableList().apply {
+            removeAt(discard)
+            add(point)
+        }
+    }
+
+    fun appendStyled(
+        stroke: InkStroke, dynamics: ProBrushDynamics, point: BrushPoint, pressure: Float, aspect: Float
+    ): Pair<InkStroke, ProBrushDynamics> {
+        val points = stroke.points
+        val sample = ProBrushDynamics.pressureByte(dynamics.settings, pressure)
+        if (points.last() == point) {
+            if (dynamics.pressures.last() == sample) return stroke to dynamics
+            return stroke to dynamics.copy(pressures = dynamics.pressures.dropLast(1) + sample)
+        }
+        val discard = if (points.size == MAX_POINTS) discardIndex(points, point, aspect) else -1
+        val nextPoints = points.toMutableList()
+        val nextPressures = dynamics.pressures.toMutableList()
+        if (discard >= 0) {
+            nextPoints.removeAt(discard)
+            nextPressures.removeAt(discard)
+        }
+        nextPoints.add(point)
+        nextPressures.add(sample)
+        return stroke.copy(points = nextPoints) to dynamics.copy(pressures = nextPressures)
+    }
+
+    private fun discardIndex(points: List<BrushPoint>, point: BrushPoint, aspect: Float): Int {
+        // Drop the interior point with the smallest visual contribution.
         var discard = 1
         var smallestImportance = Float.POSITIVE_INFINITY
         for (index in 1 until points.size) {
@@ -23,10 +51,7 @@ internal object ProStrokeSampling {
                 discard = index
             }
         }
-        return points.toMutableList().apply {
-            removeAt(discard)
-            add(point)
-        }
+        return discard
     }
 
     private fun removalImportance(

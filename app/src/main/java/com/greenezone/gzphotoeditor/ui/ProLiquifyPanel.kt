@@ -1,0 +1,65 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProLiquifyStroke
+import kotlin.math.roundToInt
+
+internal data class ProLiquifyBrush(val radius: Float = .14f, val strength: Int = 100)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProLiquifyPanel(
+    layerName: String,
+    brush: ProLiquifyBrush,
+    strokes: Int,
+    enabled: Boolean,
+    preparing: Boolean,
+    applying: Boolean,
+    message: String?,
+    onBrush: (ProLiquifyBrush) -> Unit,
+    onClear: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-liquify-panel")) {
+        Text("Liquify · $layerName", color = EditorWhite, fontSize = 15.sp)
+        FlowRow(Modifier.fillMaxWidth()) {
+            TextButton(enabled = !applying, onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("pro-liquify-close")) { Text("Subject & Background") }
+            TextButton(enabled = enabled && strokes > 0, onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("pro-liquify-clear")) { Text("Clear Liquify strokes") }
+        }
+        Text(message ?: when {
+            preparing -> "Verifying the original photo…"
+            applying -> "Applying the push stroke…"
+            else -> "Drag on the photo to push pixels. Each completed drag adds an Undo step."
+        }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-liquify-status"))
+        if (strokes > 0) {
+            Text(if (strokes == 1) "1 Liquify stroke" else "$strokes Liquify strokes", color = EditorMuted,
+                fontSize = 13.sp, modifier = Modifier.testTag("pro-liquify-stroke-count"))
+        }
+        Text("Push radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
+            valueRange = ProLiquifyStroke.MIN_RADIUS..ProLiquifyStroke.MAX_RADIUS,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pro-liquify-radius")
+                .semantics { contentDescription = "Liquify push radius" })
+        Text("Push strength · ${brush.strength}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.strength.toFloat(), { onBrush(brush.copy(strength = it.roundToInt())) }, enabled = enabled,
+            valueRange = 1f..100f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("pro-liquify-strength").semantics { contentDescription = "Liquify push strength" })
+    }
+}

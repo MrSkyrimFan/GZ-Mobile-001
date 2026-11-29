@@ -190,12 +190,20 @@ object ImagePipeline {
         render(input, document, null, cancelCheck)
 
     internal fun render(
-        input: Bitmap,
-        document: EditDocument,
-        gifColors: GifColors?,
+        input: Bitmap, document: EditDocument, gifColors: GifColors?, cancelCheck: (() -> Unit)?
+    ): Bitmap = render(input, document, gifColors, null, cancelCheck)
+
+    internal fun renderWithStickers(
+        input: Bitmap, document: EditDocument, stickers: RegularStickerBitmaps?, cancelCheck: (() -> Unit)? = null
+    ): Bitmap = render(input, document, null, stickers, cancelCheck)
+
+    private fun render(
+        input: Bitmap, document: EditDocument, gifColors: GifColors?, stickers: RegularStickerBitmaps?,
         cancelCheck: (() -> Unit)?
     ): Bitmap {
-        require(document.precisionLens.isNeutral) { "This optical recipe needs its verified high-bit source." }
+        require(document.precisionLens.isNeutral && document.precisionPerspective.isNeutral) {
+            "This optical recipe needs its verified high-bit source."
+        }
         val view = PhotoGeometry.from(document)
         val plan = PhotoGeometryPlan(input.width, input.height, view)
         val source = geometry(input, plan)
@@ -215,7 +223,7 @@ object ImagePipeline {
                     else image.copy(Bitmap.Config.ARGB_8888, true)
                         ?: throw IllegalStateException("Cannot allocate drawing layer")
                 try {
-                    CreativeRaster.drawInto(target, document.creative, cancelCheck)
+                    CreativeRaster.drawInto(target, document.creative, stickers, cancelCheck)
                 } catch (error: Throwable) {
                     if (target !== image && !target.isRecycled) target.recycle()
                     throw error

@@ -1,0 +1,60 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProEffectMaskPanel(
+    effectName: String,
+    layerName: String,
+    brush: ProEditableMaskBrush,
+    enabled: Boolean,
+    onBrush: (ProEditableMaskBrush) -> Unit,
+    onClose: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-effect-mask-panel")) {
+        Text("Effect mask · $effectName", color = EditorWhite, fontSize = 15.sp)
+        Text(layerName, color = EditorMuted, fontSize = 13.sp)
+        FlowRow(Modifier.fillMaxWidth()) {
+            TextButton(onClick = onClose, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-back")) { Text("Effect stack") }
+            TextButton(onClick = onRemove, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-remove")) {
+                Text("Remove effect mask")
+            }
+        }
+        FlowRow(Modifier.fillMaxWidth()) {
+            val reveal = ProEditableMaskBrushMode.REVEAL
+            val conceal = ProEditableMaskBrushMode.CONCEAL
+            DockChip("Reveal effect", brush.mode == reveal, enabled = enabled) { onBrush(brush.copy(mode = reveal)) }
+            DockChip("Conceal effect", brush.mode == conceal, enabled = enabled) { onBrush(brush.copy(mode = conceal)) }
+        }
+        Text("Paint on the selected photo. Each stroke updates the effect and adds one Undo step.",
+            color = EditorMuted, fontSize = 13.sp)
+        Text("Brush radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
+            valueRange = .01f..0.5f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("pro-effect-mask-radius").semantics { contentDescription = "Effect mask brush radius" })
+        Text("Softness · ${(brush.softness * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.softness, { onBrush(brush.copy(softness = it)) }, enabled = enabled,
+            valueRange = 0f..1f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("pro-effect-mask-softness").semantics { contentDescription = "Effect mask brush softness" })
+    }
+}

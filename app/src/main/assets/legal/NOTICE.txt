@@ -2,3 +2,8 @@ This product includes DNG technology under license by Adobe.
 
 Adobe Digital Negative (DNG) specification and patent license
 https://helpx.adobe.com/camera-raw/desktop/dng-and-file-formats/digital-negative.html#dng-license
+
+Microsoft Fluent Emoji 3D artwork
+Copyright (c) Microsoft Corporation. MIT License.
+https://github.com/microsoft/fluentui-emoji/tree/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc
+The complete notice is bundled in regular/stickers/FLUENT_MIT.txt and shown in Sticker credits.

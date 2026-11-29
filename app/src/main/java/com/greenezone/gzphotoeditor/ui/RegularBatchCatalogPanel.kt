@@ -1,0 +1,315 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
+import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private sealed interface BatchFolderRequest {
+    data class New(val items: List<RegularCatalogItemTarget>, val format: ImageExportFormat) : BatchFolderRequest
+    data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
+}
+
+@Composable
+internal fun RegularBatchCatalogPanel(
+    catalog: RegularCatalog,
+    selectedCollectionId: UUID?,
+    selectedItemId: UUID?,
+    catalogStore: RegularCatalogStore,
+    filters: RegularCatalogFilters,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val runner = remember(context) { RegularBatchRunner(context) }
+    val scope = rememberCoroutineScope()
+    val visible = remember(catalog, selectedCollectionId, filters) {
+        catalog.query(filters.query(selectedCollectionId))
+    }
+    var selected by remember(catalog, selectedCollectionId, selectedItemId) {
+        mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
+    }
+    var format by remember { mutableStateOf(ImageExportFormat.PNG) }
+    var loading by remember { mutableStateOf(true) }
+    var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
+    var work by remember { mutableStateOf<Job?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var canceling by remember { mutableStateOf(false) }
+    var newPlan by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var folder by remember { mutableStateOf<BatchFolderRequest?>(null) }
+    val busy = loading || running || canceling || folder != null
+
+    fun report(state: RegularBatchRunner.State) {
+        current = state
+        status = state.warning
+    }
+
+    suspend fun reportProgress(state: RegularBatchRunner.State) = withContext(Dispatchers.Main.immediate) {
+        report(state)
+    }
+
+    fun launchWork(block: suspend () -> RegularBatchRunner.State) {
+        if (running || canceling || loading) return
+        running = true
+        status = null
+        work = scope.launch {
+            try {
+                report(block())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                try {
+                    current = runner.active() ?: current
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the last exact snapshot when the journal is temporarily unavailable.
+                }
+                status = error.message ?: "The batch operation could not finish."
+            } finally {
+                running = false
+                work = null
+            }
+        }
+    }
+
+    val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val request = folder
+        folder = null
+        if (uri != null && request != null) launchWork {
+            when (request) {
+                is BatchFolderRequest.New -> {
+                    val started = runner.start(catalogStore, request.items, uri, request.format)
+                    report(started)
+                    newPlan = false
+                    runner.run(started.job.jobId, ::reportProgress)
+                }
+                is BatchFolderRequest.Fresh ->
+                    runner.retryUncertain(request.jobId, request.outputId, request.attemptId, uri)
+            }
+        }
+    }
+
+    LaunchedEffect(runner) {
+        try {
+            current = runner.active()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            status = error.message ?: "The existing batch could not be read."
+        } finally {
+            loading = false
+        }
+    }
+
+    BackHandler { if (!busy) onClose() }
+
+    Surface(modifier.fillMaxSize().testTag("regular-batch-panel")) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Batch export", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClose, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Back to catalog")
+                }
+            }
+            val displayed = current
+            if (loading) {
+                Text("Reading the batch journal…")
+            } else if (displayed == null || newPlan) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(format == ImageExportFormat.PNG, { format = ImageExportFormat.PNG },
+                        { Text("PNG") }, enabled = !busy)
+                    FilterChip(format == ImageExportFormat.JPEG, { format = ImageExportFormat.JPEG },
+                        { Text("JPEG") }, enabled = !busy)
+                }
+                Text("Original size · " + selected.size + " selected", style = MaterialTheme.typography.bodyMedium)
+                if (visible.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { selected = visible.mapTo(linkedSetOf()) { it.id } },
+                            enabled = !busy && visible.size <= RegularBatchExport.MAX_ITEMS
+                        ) { Text("Select all shown") }
+                        TextButton(onClick = { selected = emptySet() }, enabled = !busy && selected.isNotEmpty()) {
+                            Text("Clear")
+                        }
+                    }
+                }
+                if (visible.size > RegularBatchExport.MAX_ITEMS) {
+                    Text("Select up to " + RegularBatchExport.MAX_ITEMS + " photos for one batch.")
+                }
+                if (visible.isEmpty()) Text("There are no photos in this catalog view.")
+                Button(
+                    enabled = !busy && selected.isNotEmpty(),
+                    onClick = {
+                        val targets = visible.filter { it.id in selected }.map {
+                            RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
+                        }
+                        folder = BatchFolderRequest.New(targets, format)
+                        chooseFolder.launch(null)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Choose output folder…") }
+                status?.let { BatchStatus(it) }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    items(visible, key = { it.id }) { item ->
+                        val checked = item.id in selected
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                checked, enabled = !busy && (checked || selected.size < RegularBatchExport.MAX_ITEMS),
+                                role = Role.Checkbox
+                            ) { include ->
+                                selected = if (include) selected + item.id else selected - item.id
+                            }.padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked, onCheckedChange = null, enabled = !busy)
+                            Text(item.metadata.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            } else {
+                val job = displayed.job
+                val outputs = remember(job) { job.items.flatMap { it.outputs } }
+                val verified = outputs.count { it.phase == Phase.VERIFIED }
+                val complete = RegularBatchRunner.complete(job)
+                val canResume = job.status != JobStatus.ACTIVE || outputs.any {
+                    it.phase == Phase.PLANNED || it.phase == Phase.COPYING ||
+                        (it.phase == Phase.STAGED && it.plan.id !in displayed.unresolvedCreations)
+                }
+                BatchStatus(verified.toString() + " of " + outputs.size + " verified")
+                status?.let { BatchStatus(it) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when {
+                        running || canceling -> TextButton(onClick = {
+                            if (!canceling) {
+                                canceling = true
+                                scope.launch {
+                                    try {
+                                        report(runner.cancel(job.jobId))
+                                        work?.cancel()
+                                        work?.join()
+                                        runner.active()?.let(::report)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "The batch cancel could not be recorded."
+                                    } finally {
+                                        canceling = false
+                                    }
+                                }
+                            }
+                        }, enabled = !canceling) { Text(if (canceling) "Canceling…" else "Cancel batch") }
+                        complete -> TextButton(onClick = { newPlan = true }) { Text("New batch") }
+                        canResume -> TextButton(onClick = {
+                            launchWork {
+                                if (job.status == JobStatus.CANCELED) report(runner.resumeCanceled(job.jobId))
+                                runner.run(job.jobId, ::reportProgress)
+                            }
+                        }, enabled = !busy) { Text("Resume batch") }
+                    }
+                }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    items(outputs, key = { it.plan.id }) { output ->
+                        val creationUnresolved = output.plan.id in displayed.unresolvedCreations
+                        Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                            Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(batchOutputStatus(output, creationUnresolved),
+                                style = MaterialTheme.typography.bodySmall)
+                            if (!busy && output.phase == Phase.FAILED && job.status == JobStatus.ACTIVE) {
+                                TextButton(onClick = {
+                                    launchWork {
+                                        report(runner.retryPreparation(job.jobId, output.plan.id))
+                                        runner.run(job.jobId, ::reportProgress)
+                                    }
+                                }) { Text("Retry preparation") }
+                            }
+                            val attempt = output.currentAttempt
+                            if (!busy && output.phase == Phase.UNCERTAIN && attempt != null) {
+                                TextButton(onClick = {
+                                    launchWork { runner.reconcile(job.jobId, output.plan.id) }
+                                }) { Text("Verify existing output") }
+                                if (!creationUnresolved && job.status == JobStatus.ACTIVE) {
+                                    TextButton(onClick = {
+                                        folder = BatchFolderRequest.Fresh(job.jobId, output.plan.id, attempt.id)
+                                        chooseFolder.launch(null)
+                                    }) { Text("Retry in a different folder…") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchStatus(value: String) {
+    Text(value, style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+private fun batchOutputStatus(output: RegularBatchExport.Output, unresolvedCreation: Boolean): String =
+    if (unresolvedCreation) "Destination setup unconfirmed. Check the selected folder."
+    else when (output.phase) {
+        Phase.PLANNED -> "Waiting to prepare"
+        Phase.STAGED -> "Prepared"
+        Phase.COPYING -> "Writing to the selected folder"
+        Phase.VERIFIED -> "Verified"
+        Phase.UNCERTAIN -> "Destination uncertain"
+        Phase.FAILED -> when (output.failure) {
+            RegularBatchExport.Failure.SOURCE_UNAVAILABLE -> "Source unavailable"
+            RegularBatchExport.Failure.SOURCE_CHANGED -> "Source changed since it was cataloged"
+            RegularBatchExport.Failure.LOW_STORAGE -> "Not enough private staging space"
+            RegularBatchExport.Failure.ENCODE_FAILED, null -> "Could not prepare the original-size output"
+        }
+        Phase.CANCELED -> "Canceled"
+    }

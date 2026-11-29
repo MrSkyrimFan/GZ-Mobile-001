@@ -8,7 +8,7 @@ import java.util.TreeMap
 
 /**
  * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are 16-bit unsigned.
- * Lossless JPEG data is single-component with unsigned TIFF sample depth 8–16.
+ * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
  * Output is camera-linear sensor data in ActiveArea coordinates.
  *
  * This product includes DNG technology under license by Adobe.

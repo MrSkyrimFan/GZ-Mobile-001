@@ -1,0 +1,192 @@
+package com.greenezone.gzphotoeditor.editor
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.ceil
+import kotlin.math.hypot
+
+internal data class ProCubicPathWireBudget(val pathId: String, val contourCount: Int, val nodeCount: Int)
+
+/** Versioned native vector payload. The enclosing stream reader checks literal duplicate keys. */
+internal object ProCubicPathCodec {
+    const val FIELD = "cubicPath"
+    private const val VERSION = 1
+
+    fun encode(path: ProCubicPath): JSONObject = JSONObject()
+        .put("version", VERSION).put("id", path.id).put("layer", path.layerId)
+        .put("reference", JSONObject().put("width", path.referenceSize.width).put("height", path.referenceSize.height))
+        .put("contours", JSONArray().also { contours ->
+            for (contour in path.contours) {
+                contours.put(JSONObject().put("id", contour.id).put("closed", contour.closed)
+                    .put("nodes", JSONArray().also { nodes ->
+                        for (node in contour.nodes) {
+                            nodes.put(JSONObject().put("id", node.id).put("anchor", point(node.anchor)).apply {
+                                node.incoming?.let { put("incoming", point(it)) }
+                                node.outgoing?.let { put("outgoing", point(it)) }
+                            })
+                        }
+                    }))
+            }
+        })
+        .put("style", encodeStyle(path.style))
+
+    /** Reserve the document's aggregate contour/node limit before constructing any path lists. */
+    fun validateBudget(json: JSONObject, expectedLayerId: String): ProCubicPathWireBudget =
+        preflight(json, expectedLayerId).budget
+
+    fun decode(json: JSONObject, expectedLayerId: String): ProCubicPath {
+        val checked = preflight(json, expectedLayerId)
+        return ProCubicPath(checked.budget.pathId, expectedLayerId, checked.size,
+            List(checked.budget.contourCount) { index ->
+                val contour = checked.contours.item<JSONObject>(index)
+                val nodes = contour.field<JSONArray>("nodes")
+                ProCubicContour(contour.field("id"), contour.field("closed"), List(nodes.length()) { node ->
+                    readNode(nodes.item<JSONObject>(node))
+                })
+            }, checked.style)
+    }
+
+    private data class Checked(
+        val budget: ProCubicPathWireBudget,
+        val size: ProPixelSize,
+        val contours: JSONArray,
+        val style: ProVectorStyle
+    )
+
+    private fun preflight(json: JSONObject, expectedLayerId: String): Checked {
+        require(json.length() == 6)
+        exactInteger(json.field("version"), VERSION..VERSION)
+        val id = wireId(json.field("id"))
+        val layer = wireId(json.field("layer"))
+        require(layer == expectedLayerId && layer != id)
+        val reference = json.field<JSONObject>("reference")
+        require(reference.length() == 2)
+        val dimensions = 1..ProCubicPath.MAX_REFERENCE_EDGE
+        val size = ProPixelSize(exactInteger(reference.field("width"), dimensions),
+            exactInteger(reference.field("height"), dimensions))
+        val style = readStyle(json.field("style"))
+        val contours = json.field<JSONArray>("contours")
+        require(contours.length() in 1..ProCubicPath.MAX_CONTOURS)
+        var count = 0
+        for (index in 0 until contours.length()) {
+            val contour = contours.item<JSONObject>(index)
+            require(contour.length() == 3)
+            val nodes = contour.field<JSONArray>("nodes")
+            require(nodes.length() in 2..ProCubicPath.MAX_NODES)
+            count += nodes.length()
+            require(count <= ProCubicPath.MAX_NODES)
+        }
+
+        val used = mutableSetOf(id, layer)
+        var controlLength = 0.0
+        fun distance(a: ProGeometryPoint, b: ProGeometryPoint): Double =
+            hypot((b.x - a.x) * size.width, (b.y - a.y) * size.height)
+        fun addCurve(start: ProCubicNode, end: ProCubicNode) {
+            val a = start.outgoing ?: start.anchor
+            val b = end.incoming ?: end.anchor
+            controlLength += distance(start.anchor, a) + distance(a, b) + distance(b, end.anchor)
+            require(controlLength <= ProCubicPath.MAX_CONTROL_POLYGON_PIXELS)
+        }
+
+        for (index in 0 until contours.length()) {
+            val contour = contours.item<JSONObject>(index)
+            require(used.add(wireId(contour.field("id"))))
+            val closed = contour.field<Boolean>("closed")
+            val nodes = contour.field<JSONArray>("nodes")
+            val first = readNode(nodes.item<JSONObject>(0))
+            require(used.add(first.id))
+            var previous = first
+            for (nodeIndex in 1 until nodes.length()) {
+                val current = readNode(nodes.item<JSONObject>(nodeIndex))
+                require(used.add(current.id))
+                addCurve(previous, current)
+                previous = current
+            }
+            if (closed) addCurve(previous, first)
+        }
+        style.stroke?.dash?.let { dash ->
+            val periods = ceil(controlLength / dash.period) + 2 * contours.length()
+            require(periods * (dash.intervalsPx.size / 2) <= ProCubicPath.MAX_DASH_PIECES)
+        }
+        return Checked(ProCubicPathWireBudget(id, contours.length(), count), size, contours, style)
+    }
+
+    private fun readNode(json: JSONObject): ProCubicNode {
+        val incoming = if (json.has("incoming")) readPoint(json.field("incoming")) else null
+        val outgoing = if (json.has("outgoing")) readPoint(json.field("outgoing")) else null
+        require(json.length() == 2 + (if (incoming == null) 0 else 1) + (if (outgoing == null) 0 else 1))
+        return ProCubicNode(wireId(json.field("id")), readPoint(json.field("anchor")), incoming, outgoing)
+    }
+
+    private fun encodeStyle(style: ProVectorStyle): JSONObject = JSONObject()
+        .put("fillRule", style.fillRule.name).apply {
+            style.fillArgb?.let { put("fill", it) }
+            style.stroke?.let { stroke ->
+                put("stroke", JSONObject().put("argb", stroke.argb).put("width", bits(stroke.widthPx))
+                    .put("cap", stroke.cap.name).put("join", stroke.join.name).put("miter", bits(stroke.miterLimit))
+                    .apply {
+                        stroke.dash?.let { dash ->
+                            put("dash", JSONObject().put("phase", bits(dash.phasePx))
+                                .put("intervals", JSONArray().also { encoded ->
+                                    for (distance in dash.intervalsPx) encoded.put(bits(distance))
+                                }))
+                        }
+                    })
+            }
+        }
+
+    private fun readStyle(json: JSONObject): ProVectorStyle {
+        val fill = if (json.has("fill")) exactInteger(json.field("fill"), Int.MIN_VALUE..Int.MAX_VALUE) else null
+        val stroke = if (json.has("stroke")) readStroke(json.field("stroke")) else null
+        require(json.length() == 1 + (if (fill == null) 0 else 1) + (if (stroke == null) 0 else 1))
+        return ProVectorStyle(fill, ProVectorFillRule.valueOf(json.field("fillRule")), stroke)
+    }
+
+    private fun readStroke(json: JSONObject): ProVectorStroke {
+        val dash = if (json.has("dash")) {
+            val encoded = json.field<JSONObject>("dash")
+            require(encoded.length() == 2)
+            val intervals = encoded.field<JSONArray>("intervals")
+            require(intervals.length() in 2..8 && intervals.length() % 2 == 0)
+            ProVectorDash(List(intervals.length()) { readBits(intervals.item(it)) }, readBits(encoded.field("phase")))
+        } else null
+        require(json.length() == (if (dash == null) 5 else 6))
+        return ProVectorStroke(
+            exactInteger(json.field("argb"), Int.MIN_VALUE..Int.MAX_VALUE), readBits(json.field("width")),
+            ProVectorCap.valueOf(json.field("cap")), ProVectorJoin.valueOf(json.field("join")),
+            readBits(json.field("miter")), dash
+        )
+    }
+
+    private fun exactInteger(value: Number, range: IntRange): Int {
+        val integral = value.toInt()
+        require(integral in range && value.toDouble() == integral.toDouble())
+        return integral
+    }
+
+    private fun readPoint(encoded: JSONArray): ProGeometryPoint {
+        require(encoded.length() == 2)
+        return ProGeometryPoint(readBits(encoded.item(0)), readBits(encoded.item(1)))
+    }
+
+    private fun point(value: ProGeometryPoint): JSONArray =
+        JSONArray().put(bits(value.x)).put(bits(value.y))
+
+    private fun bits(value: Double): String = java.lang.Long.toHexString(value.toBits()).padStart(16, '0')
+
+    private fun readBits(raw: String): Double {
+        require(raw.length == 16 && raw.all { it in '0'..'9' || it in 'a'..'f' })
+        return Double.fromBits(java.lang.Long.parseUnsignedLong(raw, 16)).also { require(it.isFinite()) }
+    }
+
+    private val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private fun wireId(value: String): String = value.also {
+        require(it != "00000000-0000-0000-0000-000000000000" && uuid.matches(it))
+    }
+
+    private inline fun <reified T : Any> JSONObject.field(name: String): T =
+        requireNotNull(opt(name) as? T) { "Invalid cubic path field: $name" }
+
+    private inline fun <reified T : Any> JSONArray.item(index: Int): T =
+        requireNotNull(opt(index) as? T) { "Invalid cubic path array item: $index" }
+}

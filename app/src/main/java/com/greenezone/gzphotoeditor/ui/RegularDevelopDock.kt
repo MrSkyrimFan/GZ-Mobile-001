@@ -6,43 +6,110 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularOutputProof
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 
 private enum class DevelopControl(val label: String) {
-    EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette")
+    EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette"),
+    LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
+    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
 }
 
 @Composable
 internal fun RegularDevelopDock(
     document: EditDocument,
     enabled: Boolean,
+    proof: RegularOutputProof?,
+    proofReady: Boolean,
+    onProofChange: (RegularOutputProof?) -> Unit,
     onCancel: () -> Unit,
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
-    onFinish: () -> Unit
+    onFinish: () -> Unit,
+    inputProfile: RegularWorkingProfile? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
+    var proofOpen by remember { mutableStateOf(false) }
+    var profileOpen by remember(inputProfile) { mutableStateOf(false) }
     val lens = document.precisionLens
+    val detail = document.precisionDetail
+    val perspective = document.precisionPerspective
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp)
+            .testTag("regular-develop-tools"),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DevelopControl.entries.forEach { item ->
-            DockChip(item.label, item == control, enabled = enabled) {
-                if (item != control) {
+            DockChip(item.label, item == control && !proofOpen && !profileOpen, enabled = enabled) {
+                if (item != control || proofOpen || profileOpen) {
                     onCancel()
                     control = item
+                    proofOpen = false
+                    profileOpen = false
                 }
             }
         }
+        DockChip("Proof", proofOpen, enabled = enabled) {
+            onCancel()
+            proofOpen = !proofOpen
+            profileOpen = false
+        }
+        if (inputProfile != null) {
+            DockChip("Color profile", profileOpen, enabled = enabled) {
+                onCancel()
+                profileOpen = !profileOpen
+                proofOpen = false
+            }
+        }
+    }
+    if (profileOpen && inputProfile != null) {
+        RegularWorkingProfileControls(inputProfile, document.precisionProfile, enabled) { edits ->
+            onCommit(document.copy(precisionProfile = edits))
+        }
+        return
+    }
+    if (proofOpen) {
+        val srgb = PrecisionTiff16.ColorSpace.SRGB
+        val p3 = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            DockChip("Off", proof == null, enabled = enabled) { onProofChange(null) }
+            DockChip("sRGB", proof?.target == srgb, enabled = enabled) {
+                onProofChange(RegularOutputProof(srgb, proof?.markClipped == true))
+            }
+            DockChip("Display P3", proof?.target == p3, enabled = enabled) {
+                onProofChange(RegularOutputProof(p3, proof?.markClipped == true))
+            }
+            if (proof != null) {
+                DockChip("Mark clipping", proof.markClipped, enabled = enabled) {
+                    onProofChange(proof.copy(markClipped = !proof.markClipped))
+                }
+            }
+        }
+        if (proof != null) {
+            val target = if (proof.target == srgb) "sRGB" else "Display P3"
+            Text(
+                if (proofReady) "Output proof · $target" else "Preparing output proof…",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-output-proof-state")
+            )
+        }
+        return
     }
     val value = when (control) {
         DevelopControl.EXPOSURE -> document.grade.exposure
@@ -50,6 +117,11 @@ internal fun RegularDevelopDock(
         DevelopControl.RED -> lens.redShift
         DevelopControl.BLUE -> lens.blueShift
         DevelopControl.LIGHT -> lens.edgeLight
+        DevelopControl.LUMINANCE_NOISE -> detail.luminanceNoise
+        DevelopControl.COLOR_NOISE -> detail.colorNoise
+        DevelopControl.SHARPEN -> detail.sharpen
+        DevelopControl.UPRIGHT -> perspective.vertical
+        DevelopControl.HORIZONTAL_UPRIGHT -> perspective.horizontal
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -59,11 +131,30 @@ internal fun RegularDevelopDock(
             DevelopControl.RED -> document.copy(precisionLens = lens.copy(redShift = amount))
             DevelopControl.BLUE -> document.copy(precisionLens = lens.copy(blueShift = amount))
             DevelopControl.LIGHT -> document.copy(precisionLens = lens.copy(edgeLight = amount))
+            DevelopControl.LUMINANCE_NOISE -> document.copy(precisionDetail = detail.copy(luminanceNoise = amount))
+            DevelopControl.COLOR_NOISE -> document.copy(precisionDetail = detail.copy(colorNoise = amount))
+            DevelopControl.SHARPEN -> document.copy(precisionDetail = detail.copy(sharpen = amount))
+            DevelopControl.UPRIGHT -> document.copy(precisionPerspective = perspective.copy(vertical = amount))
+            DevelopControl.HORIZONTAL_UPRIGHT -> document.copy(precisionPerspective = perspective.copy(horizontal = amount))
         }
     }
-    val limit = if (control == DevelopControl.EXPOSURE) 2f else 1f
+    val min = when (control) {
+        DevelopControl.EXPOSURE -> -2f
+        DevelopControl.LUMINANCE_NOISE, DevelopControl.COLOR_NOISE, DevelopControl.SHARPEN -> 0f
+        else -> -1f
+    }
+    val max = if (control == DevelopControl.EXPOSURE) 2f else 1f
     androidx.compose.runtime.key(control) {
-        SingleAdjustment(control.label, value, -limit, limit, enabled,
+        val label = when (control) {
+            DevelopControl.UPRIGHT -> "Vertical perspective"
+            DevelopControl.HORIZONTAL_UPRIGHT -> "Horizontal perspective"
+            else -> control.label
+        }
+        if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT) {
+            Text("Uncovered edges stay transparent.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        SingleAdjustment(label, value, min, max, enabled,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
     }
 }

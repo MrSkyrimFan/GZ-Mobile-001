@@ -1,0 +1,169 @@
+package com.greenezone.gzphotoeditor.editor
+
+import androidx.core.util.AtomicFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.DataInputStream
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.util.UUID
+
+internal sealed interface ProActionLibraryEntry {
+    val id: String
+    val name: String
+
+    data class Available(val action: ProEffectAction) : ProActionLibraryEntry {
+        override val id: String get() = action.id
+        override val name: String get() = action.name
+    }
+
+    data class Unavailable(
+        override val id: String, override val name: String, val reason: String
+    ) : ProActionLibraryEntry
+}
+
+/** Individual durable records keep unavailable action versions intact. */
+internal class ProActionLibrary(private val storage: File) {
+    private val directory = File(storage, "pro-actions-v1")
+
+    fun read(): List<ProActionLibraryEntry> = synchronized(lock) { readLocked() }
+
+    fun save(name: String, pattern: ProEffectActionPattern): ProEffectAction = synchronized(lock) {
+        val normalized = ProEffectAction.actionName(name) ?: throw IOException("Enter an action name with 1–42 characters.")
+        val entries = readLocked()
+        if (entries.size >= MAX_ACTIONS) throw IOException("The saved action library is full.")
+        if (entries.any { ProEffectAction.nameKey(it.name) == ProEffectAction.nameKey(normalized) }) {
+            throw IOException("An action already uses that name.")
+        }
+        val id = UUID.randomUUID().toString()
+        val base = record(id)
+        if (entries.any { it.id == id } || base.exists()) throw IOException("Could not assign a new action identity.")
+        NativeWorkFiles.mkdir(directory)
+        if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("The saved action folder is unavailable.")
+        }
+        val action = ProEffectAction(id, normalized, pattern)
+        val bytes = ProActionCodec.encode(action).toString().toByteArray(Charsets.UTF_8)
+        NamedProjectIdentity.publish(base, bytes, MAX_RECORD_BYTES)
+        action
+    }
+
+    fun delete(expected: ProEffectAction): Boolean = synchronized(lock) {
+        val known = readLocked().filterIsInstance<ProActionLibraryEntry.Available>()
+            .firstOrNull { it.id == expected.id }?.action
+        if (known != expected) return@synchronized false
+        val base = record(expected.id)
+        AtomicFile(base).delete()
+        !base.exists() && !File(base.path + ".bak").exists() && !File(base.path + ".new").exists()
+    }
+
+    private fun readLocked(): List<ProActionLibraryEntry> {
+        if (!directory.exists()) return emptyList()
+        if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("The saved action folder is unavailable.")
+        }
+        val candidates = directory.listFiles() ?: throw IOException("The saved action folder could not be read.")
+        val ids = candidates.mapNotNull { entry ->
+            val id = entry.name.substringBefore('.')
+            id.takeIf { ProMath.validId(it) && entry.name.substringAfter('.', "") in durableNames }
+        }.distinct()
+        if (ids.size > MAX_ACTIONS) throw IOException("The saved action folder exceeds its record limit.")
+        return ids.map(::load).sortedWith(compareBy<ProActionLibraryEntry> { ProEffectAction.nameKey(it.name) }.thenBy { it.id })
+    }
+
+    private fun load(id: String): ProActionLibraryEntry {
+        val base = record(id)
+        var name = "Unavailable action"
+        return try {
+            val paths = listOf(base, File(base.path + ".bak"), File(base.path + ".new"))
+            if (paths.any { it.exists() && !NativeWorkFiles.regular(it) }) throw IOException("The action path is unavailable.")
+            NamedProjectIdentity.recoverPublication(base, MAX_RECORD_BYTES)
+            val actual = AtomicFile(base).openRead().use { input ->
+                val size = input.channel.size()
+                if (size !in 2L..MAX_RECORD_BYTES) throw IOException("The saved action exceeds its bound.")
+                val bytes = ByteArray(size.toInt())
+                DataInputStream(input).readFully(bytes)
+                if (input.read() != -1) throw IOException("The action changed while reading.")
+                JSONObject(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString())
+            }
+            val named = actual.opt("name") as? String
+            if (named != null) name = ProEffectAction.actionName(named) ?: name
+            ProActionLibraryEntry.Available(ProActionCodec.decode(actual, id))
+        } catch (unsupported: UnsupportedProAction) {
+            ProActionLibraryEntry.Unavailable(id, name, unsupported.message.orEmpty())
+        } catch (_: Exception) {
+            ProActionLibraryEntry.Unavailable(id, name, "The stored action could not be verified.")
+        }
+    }
+
+    private fun record(id: String): File = File(directory, "$id.json")
+
+    companion object {
+        const val MAX_ACTIONS = 64
+        private const val MAX_RECORD_BYTES = 16L * 1024
+        private val lock = Any()
+        private val durableNames = setOf("json", "json.bak", "json.new", "json.save-pending",
+            "json.save-pending.bak", "json.save-pending.new", "json.save-previous",
+            "json.save-previous.bak", "json.save-previous.new")
+    }
+}
+
+private class UnsupportedProAction(message: String) : IOException(message)
+
+internal object ProActionCodec {
+    fun encode(action: ProEffectAction): JSONObject = JSONObject()
+        .put("version", 1).put("id", action.id).put("name", action.name)
+        .put("steps", JSONArray().put(JSONObject().put("type", "replaceOrderedEffects")
+            .put("scope", action.pattern.scope.name)
+            .put("effects", JSONArray(action.pattern.effects.map { effect ->
+                JSONObject().put("kind", effect.kind.name).put("amountBits", effect.amount.toRawBits())
+                    .put("strength", effect.strength).put("enabled", effect.enabled)
+            }))))
+
+    fun decode(record: JSONObject, expectedId: String): ProEffectAction {
+        val version = record.exactInt("version")
+        if (version != 1) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        record.exactFields("version", "id", "name", "steps")
+        val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
+        val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
+        if (id != expectedId) throw IOException("The saved action identity does not match its record.")
+        val steps = record.getJSONArray("steps")
+        if (steps.length() != 1) throw UnsupportedProAction("This saved action contains an unsupported step sequence.")
+        val step = steps.getJSONObject(0)
+        if (step.opt("type") != "replaceOrderedEffects") {
+            throw UnsupportedProAction("This saved action contains an unsupported step.")
+        }
+        step.exactFields("type", "scope", "effects")
+        val scope = ProEffectScope.entries.firstOrNull {
+            it.name == step.opt("scope") && (it == ProEffectScope.LAYER_CONTENT || it == ProEffectScope.ADJUSTMENT_LAYER)
+        } ?: throw UnsupportedProAction("This saved action uses an unsupported layer type.")
+        val effects = step.getJSONArray("effects")
+        if (effects.length() !in 1..ProEffectStack.MAX_EFFECTS) throw IOException("Invalid action effect count.")
+        val pattern = ProEffectActionPattern(scope, List(effects.length()) { index ->
+            val row = effects.getJSONObject(index)
+            row.exactFields("kind", "amountBits", "strength", "enabled")
+            val kind = ProPixelEffect.entries.firstOrNull { it.name == row.opt("kind") && it != ProPixelEffect.NONE }
+                ?: throw UnsupportedProAction("This saved action references an unsupported effect.")
+            val bits = row.exactInt("amountBits")
+            val amount = Float.fromBits(bits)
+            val strength = row.exactInt("strength")
+            val enabled = row.get("enabled") as? Boolean ?: throw IOException("Invalid action enable state.")
+            if (bits < 0 || amount !in 0f..1f || strength !in 0..255) throw IOException("Invalid action effect settings.")
+            ProPortableEffect(kind, amount, strength, enabled)
+        })
+        return ProEffectAction(id, name, pattern)
+    }
+
+    private fun JSONObject.exactFields(vararg expected: String) {
+        if (keys().asSequence().toSet() != expected.toSet()) throw IOException("Unexpected saved action fields.")
+    }
+
+    private fun JSONObject.exactInt(field: String): Int = when (val value = get(field)) {
+        is Int -> value
+        is Long -> value.toInt().also { if (it.toLong() != value) throw IOException("Invalid action integer.") }
+        else -> throw IOException("Invalid action integer.")
+    }
+}

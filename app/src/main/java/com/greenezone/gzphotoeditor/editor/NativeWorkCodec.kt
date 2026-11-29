@@ -25,9 +25,16 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.PNG16 -> PNG_PRECISION_VERSION
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
             RegularPrecisionFormat.TIFF16 -> TIFF_PRECISION_VERSION
+            RegularPrecisionFormat.HDR_FLOAT -> HDR_FLOAT_VERSION
+            RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_FLOAT_VERSION
+            RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_FLOAT_VERSION
         }
+        state.regular?.let(::validateWorkingProfileUse)
         if (version != VERSION) {
             require(state.link == null)
+            if (version in HDR_FLOAT_VERSION..PANORAMA_FLOAT_VERSION) {
+                require(state.mode == NativeWorkMode.REGULAR && state.pro == null)
+            }
             validatePrecisionRegular(requireNotNull(state.regular))
         }
         val regularState = state.regular?.let(::encodeRegularState)
@@ -66,6 +73,18 @@ internal class NativeWorkCodec(
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.DNG.name && !state.has("link"))
                     TIFF_PRECISION_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name && !state.has("link"))
+                    HDR_FLOAT_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.HDR_FLOAT.name &&
+                        state.getString("mode") == NativeWorkMode.REGULAR.name &&
+                        !state.has("pro") && !state.has("link"))
+                    FOCUS_FLOAT_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.FOCUS_FLOAT.name &&
+                        state.getString("mode") == NativeWorkMode.REGULAR.name &&
+                        !state.has("pro") && !state.has("link"))
+                    PANORAMA_FLOAT_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.PANORAMA_FLOAT.name &&
+                        state.getString("mode") == NativeWorkMode.REGULAR.name &&
+                        !state.has("pro") && !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -76,6 +95,9 @@ internal class NativeWorkCodec(
         val format = when (json.get("version")) {
             DNG_PRECISION_VERSION -> RegularPrecisionFormat.DNG
             TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
+            HDR_FLOAT_VERSION -> RegularPrecisionFormat.HDR_FLOAT
+            FOCUS_FLOAT_VERSION -> RegularPrecisionFormat.FOCUS_FLOAT
+            PANORAMA_FLOAT_VERSION -> RegularPrecisionFormat.PANORAMA_FLOAT
             else -> RegularPrecisionFormat.PNG16
         }
         val state = NativeWorkState(
@@ -137,7 +159,10 @@ internal class NativeWorkCodec(
             json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) },
             precision = precision,
             precisionFormat = format
-        ).also { if (it.precision != null) validatePrecisionRegular(it) }
+        ).also {
+            validateWorkingProfileUse(it)
+            if (it.precision != null) validatePrecisionRegular(it)
+        }
     }
 
     private fun JSONObject.precisionInteger(key: String): Long {
@@ -145,14 +170,50 @@ internal class NativeWorkCodec(
         return number.toLong().also { require(it.toDouble() == number.toDouble()) }
     }
 
+    private fun NativeRegularState.documents(): Sequence<EditDocument> =
+        sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence()
+
+    private fun validateWorkingProfileUse(state: NativeRegularState) {
+        if (state.precision == null || !state.precisionFormat.supportsWorkingProfile()) {
+            require(state.documents().all { it.precisionProfile.isNeutral }) {
+                "This source cannot reopen working-profile edits."
+            }
+        }
+    }
+
     private fun validatePrecisionRegular(state: NativeRegularState) {
+        if (state.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) {
+            val identity = requireNotNull(state.precision)
+            require(files.ownsHdrSourceUri(state.uri) &&
+                identity.width in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
+                identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
+                identity.width.toLong() * identity.height <= RegularHdrSource.MAX_PIXELS) {
+                "The native HDR source identity is invalid."
+            }
+        }
+        if (state.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT) {
+            val identity = requireNotNull(state.precision)
+            require(files.ownsFocusSourceUri(state.uri) &&
+                identity.width in RegularHdrAlignment.MIN_EDGE / 2..RegularFocusSource.MAX_EDGE &&
+                identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularFocusSource.MAX_EDGE &&
+                identity.width.toLong() * identity.height <= RegularFocusSource.MAX_PIXELS) {
+                "The native focus source identity is invalid."
+            }
+        }
+        if (state.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT) {
+            val identity = requireNotNull(state.precision)
+            require(files.ownsPanoramaSourceUri(state.uri) &&
+                identity.width in RegularPanoramaDevelop.MIN_EDGE..RegularPanoramaSource.MAX_EDGE &&
+                identity.height in RegularPanoramaDevelop.MIN_EDGE..RegularPanoramaSource.MAX_EDGE &&
+                identity.width.toLong() * identity.height <= RegularPanoramaSource.MAX_PIXELS) {
+                "The native panorama identity is invalid."
+            }
+        }
         if (state.precisionFormat == RegularPrecisionFormat.DNG) {
             val identity = requireNotNull(state.precision)
             require(identity.width >= 2 && identity.height >= 2) { "Invalid DNG active dimensions." }
         }
-        val documents = sequenceOf(state.document, state.entry, state.clean, state.reset) +
-            state.history.undo.asSequence() + state.history.redo.asSequence()
-        require(documents.all(EditDocument::supportsPrecisionRecipe)) {
+        require(state.documents().all(EditDocument::supportsPrecisionRecipe)) {
             "This precision source can only reopen supported development edits."
         }
     }
@@ -411,6 +472,9 @@ internal class NativeWorkCodec(
         private const val PNG_PRECISION_VERSION = 2
         private const val DNG_PRECISION_VERSION = 3
         private const val TIFF_PRECISION_VERSION = 4
+        private const val HDR_FLOAT_VERSION = 5
+        private const val FOCUS_FLOAT_VERSION = 6
+        private const val PANORAMA_FLOAT_VERSION = 7
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200

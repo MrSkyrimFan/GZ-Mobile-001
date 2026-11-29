@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
@@ -63,6 +66,7 @@ private data class HierarchyRow(
 }
 
 /** One inline Layers deck. The caller's scroll also covers the bounded tree. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProHierarchyPanel(
     document: ProDocument,
@@ -74,11 +78,13 @@ internal fun ProHierarchyPanel(
     onToggleGrouping: (ProHierarchyTarget) -> Unit,
     onCancelGrouping: () -> Unit,
     onGroupSelected: () -> Unit,
+    onArrangeSelection: () -> Unit,
     onRenameGroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupOpacity: (ProHierarchyTarget.Group, Float) -> Unit,
     onGroupOpacityFinished: (ProHierarchyTarget.Group) -> Unit,
     onSetGroupLocked: (ProHierarchyTarget.Group, Boolean) -> Unit,
     onUngroup: (ProHierarchyTarget.Group) -> Unit,
+    onGroupCompositing: (ProHierarchyTarget.Group, ProGroupCompositing) -> Unit,
     onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
     groupOpacityDraft: Float? = null,
     thumbnail: (@Composable (ProLayer) -> Unit)? = null,
@@ -106,8 +112,8 @@ internal fun ProHierarchyPanel(
                 modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag("pro-group-select")
             ) { Text("Select layers") }
         } else {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TextButton(onClick = onGroupSelected, enabled = enabled && groupable,
@@ -119,10 +125,13 @@ internal fun ProHierarchyPanel(
                     Text("Done selecting")
                 }
             }
+            TextButton(onClick = onArrangeSelection, enabled = enabled && groupingSelection.size >= 2,
+                modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)
+                    .testTag("pro-arrange-selection")) { Text("Align and distribute") }
             Text(
                 if (groupingSelection.size >= 2 && !groupable)
-                    "Choose adjacent, unlocked items that can stay together with their clipping bases."
-                else "Select adjacent layers or groups at the same level.",
+                    "Grouping requires adjacent items that can keep their clipping bases."
+                else "Select unlocked layers or groups at the same level.",
                 color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)
             )
         }
@@ -132,12 +141,14 @@ internal fun ProHierarchyPanel(
             val ungroupable = remember(tree, selectedGroup) { tree?.ungroup(selectedGroup.id) != null }
             ProGroupProperties(
                 group, selectedRow.lockedByGroup, enabled, ungroupable,
+                canPassThrough = tree?.canPassThrough(group.id) == true,
                 opacity = groupOpacityDraft ?: group.opacity,
                 onRename = { onRenameGroup(selectedGroup) },
                 onOpacity = { onGroupOpacity(selectedGroup, it) },
                 onOpacityFinished = { onGroupOpacityFinished(selectedGroup) },
                 onLock = { onSetGroupLocked(selectedGroup, !group.locked) },
-                onUngroup = { onUngroup(selectedGroup) }
+                onUngroup = { onUngroup(selectedGroup) },
+                onCompositing = { onGroupCompositing(selectedGroup, it) }
             )
         }
 
@@ -153,12 +164,14 @@ private fun ProGroupProperties(
     lockedByGroup: Boolean,
     enabled: Boolean,
     ungroupable: Boolean,
+    canPassThrough: Boolean,
     opacity: Float,
     onRename: () -> Unit,
     onOpacity: (Float) -> Unit,
     onOpacityFinished: () -> Unit,
     onLock: () -> Unit,
-    onUngroup: () -> Unit
+    onUngroup: () -> Unit,
+    onCompositing: (ProGroupCompositing) -> Unit
 ) {
     val editable = enabled && !lockedByGroup && !group.locked
     val value = "${(opacity * 100).roundToInt()}%"
@@ -181,6 +194,19 @@ private fun ProGroupProperties(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-ungroup")) {
                 Text("Ungroup")
             }
+        }
+        val passThrough = group.compositing == ProGroupCompositing.PASS_THROUGH
+        val mode = if (passThrough) "Pass through" else "Isolated"
+        TextButton(
+            onClick = {
+                onCompositing(if (passThrough) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH)
+            },
+            enabled = editable && (passThrough || canPassThrough),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-compositing")
+                .semantics { stateDescription = mode }
+        ) { Text("Compositing · $mode") }
+        if (!canPassThrough) {
+            Text("Release clipping above this group to use Pass through.", color = EditorMuted, fontSize = 12.sp)
         }
         Text("Group opacity · $value", color = EditorWhite, fontSize = 13.sp)
         Slider(
@@ -239,7 +265,8 @@ private fun ProHierarchyRows(
             }
             val summary = if (layer == null) {
                 val group = row.node as ProLayerNode.Group
-                listOfNotNull("Group", "${(group.opacity * 100).roundToInt()}% opacity", lock)
+                listOfNotNull("Group", "Pass through".takeIf { group.compositing == ProGroupCompositing.PASS_THROUGH },
+                    "${(group.opacity * 100).roundToInt()}% opacity", lock)
             } else {
                 listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
                     layer.blend.label, "${(layer.opacity * 100).roundToInt()}%", lock)
@@ -296,16 +323,7 @@ private fun ProLayerTree.rowsTopFirst(): List<HierarchyRow> = buildList {
     addRows(roots, 0, false)
 }
 
-private fun HierarchyRow.canToggle(chosen: Set<String>): Boolean {
-    if (locked) return false
-    if (chosen.isEmpty()) return true
-    val positions = chosen.map(siblings::indexOf)
-    if (positions.any { it < 0 }) return false
-    val first = positions.min()
-    val last = positions.max()
-    val index = siblings.indexOf(node.id)
-    return if (node.id in chosen) index == first || index == last else index == first - 1 || index == last + 1
-}
+private fun HierarchyRow.canToggle(chosen: Set<String>): Boolean = !locked && siblings.containsAll(chosen)
 
 private fun canCreateGroup(tree: ProLayerTree, rows: List<HierarchyRow>, selection: Set<ProHierarchyTarget>): Boolean {
     if (selection.size < 2 || selection.any { target -> rows.none { it.target == target } }) return false

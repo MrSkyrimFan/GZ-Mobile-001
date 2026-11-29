@@ -39,7 +39,9 @@ data class TextOverlay(
     val outlineColor: Int = -0x1000000,
     val shadow: Float = 0f,
     val align: TextAlignment = TextAlignment.CENTER,
-    val letterSpacing: Float = 0f
+    val letterSpacing: Float = 0f,
+    val arc: TextArc? = null,
+    val paragraph: TextParagraph? = null
 )
 
 data class InkStroke(
@@ -71,7 +73,9 @@ data class ShapeOverlay(
 data class CreativeDocument(
     val text: List<TextOverlay> = emptyList(),
     val strokes: List<InkStroke> = emptyList(),
-    val shapes: List<ShapeOverlay> = emptyList()
+    val shapes: List<ShapeOverlay> = emptyList(),
+    val stickers: List<StickerOverlay> = emptyList(),
+    val frame: RegularFrame? = null
 )
 
 enum class SocialPreset(val label: String, val width: Int, val height: Int) {

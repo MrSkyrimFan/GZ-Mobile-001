@@ -1,0 +1,523 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.content.Context
+import android.net.Uri
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ExportSizing
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Attempt
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Bytes
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Failure
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Output
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Publication
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Update
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Sequential foreground processing. Durable journal state survives host or process loss. */
+internal class RegularBatchRunner(
+    private val context: Context,
+    private val documents: RegularBatchDocuments = SafRegularBatchDocuments(context.contentResolver)
+) {
+    data class State(
+        val job: RegularBatchExport,
+        val unresolvedCreations: Set<UUID>,
+        val warning: String? = null
+    )
+
+    suspend fun active(): State? = withContext(Dispatchers.IO) {
+        val id = activeId() ?: return@withContext null
+        val snapshot = read(store(id))
+        snapshot.job?.let(::state)
+    }
+
+    suspend fun start(
+        catalog: RegularCatalogStore,
+        items: List<RegularCatalogItemTarget>,
+        tree: Uri,
+        format: ImageExportFormat
+    ): State = serialized {
+        require(items.size in 1..RegularBatchExport.MAX_ITEMS)
+        require(format == ImageExportFormat.PNG || format == ImageExportFormat.JPEG)
+        val previous = activeId()
+        if (previous != null && read(store(previous)).job?.let { !complete(it) } == true) {
+            throw IOException("Resume the existing batch before creating another.")
+        }
+        documents.persistScope(tree)
+        val jobId = UUID.randomUUID()
+        var frozen: RegularBatchExport? = null
+        val receipt = catalog.withVerifiedSnapshot { latest ->
+            val selections = items.map { target ->
+                val item = latest.catalog.item(target.itemId)
+                if (item == null || item.version != target.itemVersion || item.head.id != target.revisionId ||
+                    item.sourceAssetId != target.sourceAssetId) {
+                    throw IOException("A selected catalog item changed. Select it again before exporting.")
+                }
+                RegularBatchExport.Selection(item.id, item.version, item.head.id, listOf(
+                    RegularBatchExport.Request(UUID.randomUUID(), fileStem(item.metadata.name), tree.toString(),
+                        ExportSettings(format = format))
+                ))
+            }
+            frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections)
+        }
+        val job = frozen.takeIf { receipt is RegularCatalogStore.Result.Ok }
+            ?: throw IOException("The selected catalog revisions could not be verified.")
+        // Store the pointer first. If creation is interrupted before publication, no provider work
+        // exists for its empty journal, and the next start may replace that pointer safely.
+        setActive(jobId)
+        val saved = committed(store(jobId), null, job)
+        state(requireNotNull(saved.job))
+    }
+
+    suspend fun run(jobId: UUID, onUpdate: suspend (State) -> Unit): State = serialized {
+        val store = store(jobId)
+        val opened = read(store)
+        val head = requireNotNull(opened.job)
+        if (head.items.any { item -> item.outputs.any { it.phase == Phase.COPYING } }) {
+            val recovered = store.recoverInterrupted(requireNotNull(opened.identity))
+            val unambiguous = when (recovered) {
+                is RegularBatchExportStore.Result.Ok -> recovered.snapshot
+                is RegularBatchExportStore.Result.Failed -> read(store)
+            }
+            if (unambiguous.job?.items?.any { item -> item.outputs.any { it.phase == Phase.COPYING } } != false) {
+                throw IOException("The interrupted write could not be reconciled with the batch journal.")
+            }
+        }
+        val files = StageFiles(context, jobId)
+        files.cleanupUnreferenced(requireNotNull(read(store).job))
+        var warning: String? = null
+        for (item in head.items) for (planned in item.outputs) {
+            currentCoroutineContext().ensureActive()
+            val current = requireNotNull(read(store).job)
+            if (current.status != JobStatus.ACTIVE) return@serialized state(current)
+            val output = requireNotNull(current.output(planned.plan.id))
+            if (output.phase == Phase.PLANNED) prepare(store, files, item, output)
+            val ready = requireNotNull(read(store).job?.output(planned.plan.id))
+            if (ready.phase == Phase.STAGED && !files.unconfirmedReservation(ready)) {
+                try {
+                    publish(store, files, ready, ready.plan, null)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    warning = error.message ?: "A batch output could not be published."
+                }
+            }
+            onUpdate(state(requireNotNull(read(store).job)).copy(warning = warning))
+        }
+        state(requireNotNull(read(store).job)).copy(warning = warning)
+    }
+
+    suspend fun cancel(jobId: UUID): State = withContext(Dispatchers.IO) {
+        state(change(store(jobId)) { it.cancel(it.revision) })
+    }
+
+    suspend fun resumeCanceled(jobId: UUID): State = serialized {
+        state(change(store(jobId)) { it.resumeCanceled(it.revision) })
+    }
+
+    suspend fun retryPreparation(jobId: UUID, outputId: UUID): State = serialized {
+        state(change(store(jobId)) { it.retryPreparation(it.revision, outputId) })
+    }
+
+    /** Reconciliation reads an existing exact target. It never opens a destination for writing. */
+    suspend fun reconcile(jobId: UUID, outputId: UUID): State = serialized {
+        val store = store(jobId)
+        val current = requireNotNull(read(store).job)
+        val output = requireNotNull(current.output(outputId))
+        val attempt = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN }
+            ?: throw IOException("This output has no uncertain write to verify.")
+        val expected = requireNotNull(output.stage).bytes
+        val job = currentCoroutineContext()
+        val measured = documents.read(attempt.destination).use { digest(it, expected.length) { job.ensureActive() } }
+        if (measured != expected) throw IOException("The destination could not be verified. It was left untouched.")
+        val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
+        StageFiles(context, jobId).removeVerified(requireNotNull(output.stage))
+        state(verified)
+    }
+
+    suspend fun retryUncertain(jobId: UUID, outputId: UUID, attemptId: UUID, tree: Uri): State = serialized {
+        val store = store(jobId)
+        val job = requireNotNull(read(store).job)
+        val output = requireNotNull(job.output(outputId))
+        val uncertain = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN && it.id == attemptId }
+            ?: throw IOException("The selected uncertain output changed.")
+        if (uncertain.destination.scopeUri == tree.toString()) throw IOException("Choose a different folder for this retry.")
+        documents.persistScope(tree)
+        val files = StageFiles(context, jobId)
+        if (output.attempts.size >= RegularBatchExport.MAX_ATTEMPTS_PER_OUTPUT) {
+            throw IOException("This output has reached its recorded attempt limit.")
+        }
+        if (files.unconfirmedReservation(output)) throw IOException("Destination setup remains unconfirmed for this output.")
+        publish(store, files, output, output.plan.copy(scopeUri = tree.toString()), attemptId)
+        state(requireNotNull(read(store).job))
+    }
+
+    private suspend fun prepare(
+        store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
+    ) {
+        val coroutine = currentCoroutineContext()
+        val expected = item.source
+        val media = try {
+            readCatalogMedia(context, Uri.parse(expected.uri), CatalogMediaIdentity(expected.sha256, expected.byteLength),
+                ImagePipeline.EXPORT_MAX_EDGE, 12_000_000L)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val failure = if (error.message == "The catalog source has changed.") Failure.SOURCE_CHANGED
+                else Failure.SOURCE_UNAVAILABLE
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, failure) }
+            return
+        } catch (_: OutOfMemoryError) {
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
+            return
+        }
+        var rendered: android.graphics.Bitmap? = null
+        var sized: android.graphics.Bitmap? = null
+        val stage = try {
+            if (media.dimensions != (media.bitmap.width to media.bitmap.height)) {
+                throw IOException("This photo exceeds the supported original-size batch bounds.")
+            }
+            val image = ImagePipeline.renderWithStickers(media.bitmap, item.document(), regularStickerBitmaps(context)) {
+                coroutine.ensureActive()
+            }
+            rendered = image
+            val laidOut = ExportSizing.layout(image, output.plan.settings)
+            sized = laidOut
+            files.createStage({ coroutine.ensureActive() }) { stream ->
+                ImageExportWriter.write(laidOut, output.plan.settings, stream)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: StageStorageLimit) {
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.LOW_STORAGE) }
+            return
+        } catch (_: Exception) {
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
+            return
+        } catch (_: OutOfMemoryError) {
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
+            return
+        } finally {
+            sized?.takeUnless { it === rendered || it === media.bitmap }?.recycle()
+            rendered?.takeUnless { it === media.bitmap }?.recycle()
+            media.bitmap.recycle()
+        }
+        val saved = change(store, allowCanceled = true) { it.stage(it.revision, output.plan.id, stage) }
+        if (saved.output(output.plan.id)?.stage != stage) files.removeVerified(stage)
+    }
+
+    private suspend fun publish(
+        store: RegularBatchExportStore,
+        files: StageFiles,
+        output: Output,
+        plan: RegularBatchExport.OutputPlan,
+        uncertainAttempt: UUID?
+    ) {
+        val stage = requireNotNull(output.stage)
+        val attemptId = UUID.randomUUID()
+        val active = currentCoroutineContext()
+        files.open(stage).use { input ->
+            if (digest(input, stage.bytes.length) { active.ensureActive() } != stage.bytes) {
+                throw IOException("The local staged batch bytes could not be verified.")
+            }
+            input.channel.position(0)
+            active.ensureActive()
+            withContext(NonCancellable) {
+                val current = requireNotNull(read(store).job)
+                if (current.status != JobStatus.ACTIVE || current.output(plan.id) != output) return@withContext
+                // An older marker matched to an acknowledged attempt is safe to remove. An
+                // unknown create stays blocked, even when the provider returned no usable URI.
+                if (files.unconfirmedReservation(output)) return@withContext
+                files.releaseReservation(plan.id)
+                val target = documents.create(plan) { files.reserve(plan.id, attemptId) }
+                val attempt = Attempt(attemptId, target)
+                val copying = change(store, allowCanceled = true) {
+                    if (uncertainAttempt == null) it.beginCopy(it.revision, plan.id, attempt)
+                    else it.beginFreshCopy(it.revision, plan.id, uncertainAttempt, attempt)
+                }
+                if (copying.output(plan.id)?.currentAttempt != attempt) return@withContext
+                files.releaseReservation(plan.id)
+                val measured = try {
+                    documents.write(target).use { destination -> transfer(input, destination, stage.bytes.length) }
+                    documents.read(target).use { digest(it, stage.bytes.length) {} }
+                } catch (_: Exception) {
+                    null
+                }
+                if (measured != null && measured == stage.bytes) {
+                    change(store) { it.verify(it.revision, plan.id, Publication(attempt.id, target, measured)) }
+                    files.removeVerified(stage)
+                } else {
+                    change(store) { it.markUncertain(it.revision, plan.id, attempt.id) }
+                }
+            }
+        }
+    }
+
+    private suspend fun change(
+        store: RegularBatchExportStore, allowCanceled: Boolean = false, move: (RegularBatchExport) -> Update
+    ): RegularBatchExport {
+        repeat(2) {
+            val before = read(store)
+            val job = requireNotNull(before.job)
+            if (allowCanceled && job.status != JobStatus.ACTIVE) return job
+            when (val next = move(job)) {
+                is Update.Rejected -> throw IOException("The batch state changed before this action.")
+                is Update.Accepted -> {
+                    val written = tryCommit(store, before.identity, next.job)
+                    if (written != null) return requireNotNull(written.job)
+                }
+            }
+        }
+        throw IOException("The batch changed before this action could be saved.")
+    }
+
+    private suspend fun committed(
+        store: RegularBatchExportStore, expected: RegularBatchExportCodec.Identity?,
+        job: RegularBatchExport
+    ): RegularBatchExportStore.Snapshot =
+        tryCommit(store, expected, job) ?: throw IOException("Another batch writer changed this job.")
+
+    private suspend fun tryCommit(
+        store: RegularBatchExportStore, expected: RegularBatchExportCodec.Identity?,
+        job: RegularBatchExport
+    ): RegularBatchExportStore.Snapshot? = when (val result = store.commit(expected, job)) {
+        is RegularBatchExportStore.Result.Ok -> result.snapshot
+        is RegularBatchExportStore.Result.Failed -> when (result.reason) {
+            RegularBatchExportStore.Failure.STALE -> null
+            RegularBatchExportStore.Failure.PUBLICATION_UNVERIFIED -> {
+                val observed = read(store)
+                if (result.attemptedIdentity == null || observed.identity != result.attemptedIdentity ||
+                    observed.job?.snapshot != job.snapshot) throw IOException("The batch journal publication is unconfirmed.")
+                observed
+            }
+            else -> throw IOException("The batch journal could not record this action.")
+        }
+    }
+
+    private suspend fun read(store: RegularBatchExportStore): RegularBatchExportStore.Snapshot =
+        when (val loaded = store.load()) {
+            is RegularBatchExportStore.Result.Ok -> loaded.snapshot
+            is RegularBatchExportStore.Result.Failed -> throw IOException("The batch journal could not be read.")
+        }
+
+    private fun state(job: RegularBatchExport): State {
+        val files = StageFiles(context, job.jobId)
+        val unresolved = job.items.flatMap { it.outputs }.filter {
+            (it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN) && files.unconfirmedReservation(it)
+        }.mapTo(linkedSetOf()) { it.plan.id }
+        return State(job, unresolved)
+    }
+
+    private fun store(id: UUID) = RegularBatchExportStore(context, id)
+
+    private fun activeId(): UUID? = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        .getString(ACTIVE, null)?.let { UUID.fromString(it) }
+
+    private fun setActive(id: UUID) {
+        val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (!prefs.edit().putString(ACTIVE, id.toString()).commit() || activeId() != id) {
+            throw IOException("The active batch could not be recorded.")
+        }
+    }
+
+    private suspend fun <T> serialized(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { worker.withLock { block() } }
+
+    companion object {
+        private const val PREFERENCES = "regular-batch-active"
+        private const val ACTIVE = "job"
+        private val worker = Mutex()
+
+        fun complete(job: RegularBatchExport): Boolean =
+            job.items.all { item -> item.outputs.all { it.phase == Phase.VERIFIED } }
+
+        private fun fileStem(name: String): String {
+            val cleaned = name.map { if (it in "<>:\"/\\|?*" || it.isISOControl()) '_' else it }
+                .joinToString("").take(48).dropLastWhile { Character.isHighSurrogate(it) }.trim().trimEnd('.')
+            return cleaned.ifBlank { "Photo" }
+        }
+    }
+}
+
+private class StageStorageLimit : IOException("Not enough private storage to safely stage another batch output.")
+
+private class StageFiles(context: Context, jobId: UUID) {
+    private val files = context.filesDir
+    private val base = File(files, "regular-batch-stages")
+    private val directory = File(base, jobId.toString())
+
+    private fun encoded(id: UUID) = File(directory, id.toString() + ".image")
+    private fun reservation(outputId: UUID) = File(directory, outputId.toString() + ".creation")
+
+    private fun prepareDirectory() {
+        NativeWorkFiles.mkdir(directory)
+        NativeWorkFiles.syncDirectory(files)
+        NativeWorkFiles.syncDirectory(base)
+    }
+
+    fun unconfirmedReservation(output: Output): Boolean {
+        val marker = reservation(output.plan.id)
+        val path = marker.toPath()
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return false
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || marker.length() != 36L) return true
+        val attempt = try {
+            marker.inputStream().use { input ->
+                val bytes = ByteArray(36)
+                java.io.DataInputStream(input).readFully(bytes)
+                if (input.read() != -1) null else UUID.fromString(bytes.toString(Charsets.US_ASCII))
+            }
+        } catch (_: Exception) { return true }
+        return output.attempts.none { it.id == attempt }
+    }
+
+    fun cleanupUnreferenced(job: RegularBatchExport) {
+        val keep = job.items.flatMap { it.outputs }.mapNotNullTo(HashSet()) {
+            it.stage?.id?.takeUnless { _ -> it.phase == Phase.VERIFIED }
+        }
+        directory.listFiles().orEmpty().forEach { file ->
+            val identity = try { UUID.fromString(file.name.substringBeforeLast('.')) }
+                catch (_: IllegalArgumentException) { return@forEach }
+            if (file.name != identity.toString() + ".part" &&
+                (file.name != identity.toString() + ".image" || identity in keep)) return@forEach
+            if (Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete()
+        }
+    }
+
+    /** A durable create intent prevents a blind second create after an ambiguous provider response. */
+    fun reserve(outputId: UUID, attemptId: UUID) {
+        prepareDirectory()
+        val marker = reservation(outputId)
+        Files.createFile(marker.toPath())
+        FileOutputStream(marker).use {
+            it.write(attemptId.toString().toByteArray(Charsets.US_ASCII))
+            it.fd.sync()
+        }
+        NativeWorkFiles.syncDirectory(directory)
+    }
+
+    fun releaseReservation(outputId: UUID) {
+        val marker = reservation(outputId)
+        if (Files.isRegularFile(marker.toPath(), LinkOption.NOFOLLOW_LINKS) && marker.delete()) {
+            runCatching { NativeWorkFiles.syncDirectory(directory) }
+        }
+    }
+
+    fun createStage(check: () -> Unit, write: (OutputStream) -> Boolean): Stage {
+        prepareDirectory()
+        val stagedBytes = directory.listFiles().orEmpty().sumOf { file ->
+            if (file.name.endsWith(".image") && Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+                file.length() else 0L
+        }
+        val budget = minOf(RegularBatchExport.MAX_STAGE_BYTES, MAX_JOB_STAGE_BYTES - stagedBytes,
+            directory.usableSpace - FREE_SPACE_RESERVE)
+        if (budget <= 0L) throw StageStorageLimit()
+        val id = UUID.randomUUID()
+        val part = File(directory, id.toString() + ".part")
+        val target = encoded(id)
+        var ownsTarget = false
+        try {
+            Files.createFile(part.toPath())
+            val bytes = FileOutputStream(part).use { output ->
+                val bounded = object : OutputStream() {
+                    var size = 0L
+                    private fun reserve(length: Int) {
+                        check()
+                        if (size > budget - length) throw StageStorageLimit()
+                        size += length
+                    }
+                    override fun write(value: Int) { reserve(1); output.write(value) }
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                        reserve(length)
+                        output.write(buffer, offset, length)
+                    }
+                    override fun flush() = output.flush()
+                }
+                if (!write(bounded)) throw IOException("The batch encoder did not finish.")
+                output.fd.sync()
+                part.inputStream().use { digest(it, budget, check) }
+            }
+            check()
+            Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            ownsTarget = true
+            NativeWorkFiles.syncDirectory(directory)
+            check()
+            return Stage(id, bytes).also { ownsTarget = false }
+        } finally {
+            part.delete()
+            if (ownsTarget) target.delete()
+        }
+    }
+
+    fun open(stage: Stage): java.io.FileInputStream {
+        val path = encoded(stage.id).toPath()
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("The batch stage is missing.")
+        return path.toFile().inputStream()
+    }
+
+    fun removeVerified(stage: Stage) {
+        val target = encoded(stage.id)
+        if (Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS)) target.delete()
+    }
+
+    private companion object {
+        const val MAX_JOB_STAGE_BYTES = 512L * 1024 * 1024
+        const val FREE_SPACE_RESERVE = 64L * 1024 * 1024
+    }
+}
+
+private fun digest(input: InputStream, limit: Long, check: () -> Unit): Bytes {
+    val hash = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(64 * 1024)
+    var length = 0L
+    while (true) {
+        check()
+        val read = input.read(buffer, 0, minOf(buffer.size.toLong(), limit - length + 1).toInt())
+        if (read < 0) break
+        if (read == 0 || length > limit - read) throw IOException("The batch bytes exceed their verified length.")
+        hash.update(buffer, 0, read)
+        length += read
+    }
+    if (length == 0L) throw IOException("The batch stream is empty.")
+    return Bytes(hash.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }, length)
+}
+
+private fun transfer(input: InputStream, output: OutputStream, expected: Long) {
+    val buffer = ByteArray(64 * 1024)
+    var remaining = expected
+    while (remaining > 0L) {
+        val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+        if (read <= 0) throw IOException("The batch stage ended while copying.")
+        output.write(buffer, 0, read)
+        remaining -= read
+    }
+    if (input.read() != -1) throw IOException("The batch stage changed while copying.")
+    output.flush()
+}

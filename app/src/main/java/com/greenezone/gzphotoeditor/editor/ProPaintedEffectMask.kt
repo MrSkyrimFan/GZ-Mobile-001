@@ -1,0 +1,88 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.graphics.Matrix
+
+/** Editable coverage belongs to one effect and one verified original Photo layer. */
+data class ProPaintedEffectMask(
+    val id: String,
+    val effectId: String,
+    val layerId: String,
+    val placementId: String,
+    val source: ProMaskSourceRef,
+    val coverage: ProMaskCoverage = ProMaskCoverage()
+) {
+    init {
+        require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
+        require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
+    }
+
+    internal fun belongsTo(layer: ProLayer, effect: ProEffectInstance): Boolean =
+        layer.kind == ProLayerKind.IMAGE && layer.layerId == layerId && layer.nativePlacementId == placementId &&
+            layer.sourceSize == source.size && effect.id == effectId && effect.maskId == id
+}
+
+internal fun ProLayer.effectMaskSource(): ProMaskSourceRef? =
+    effectStack?.effects?.firstNotNullOfOrNull { it.paintedMask?.source }
+
+internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
+    paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource() ?: liquify?.source
+
+internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
+    val stack = effectStack ?: return this
+    if (stack.effects.none { it.paintedMask != null }) return this
+    val placement = requireNotNull(nativePlacementId)
+    return copy(effectStack = ProEffectStack(stack.owner, stack.effects.map { effect ->
+        val mask = effect.paintedMask
+        if (mask == null) effect else effect.copy(paintedMask = mask.copy(placementId = placement))
+    }))
+}
+
+/** Evaluates source-normalized mask strokes at the centers of already prepared image pixels. */
+internal class ProEffectImageMaskTiles(
+    private val stack: ProEffectStack,
+    layer: ProLayer,
+    decodedSize: ProPixelSize,
+    width: Int,
+    height: Int,
+    private val checkActive: () -> Unit
+) : ProEffectMaskReader {
+    private val masks = stack.effects.associateBy(ProEffectInstance::id)
+    private val samplers = mutableMapOf<String, ProMaskCoverageSampler>()
+    private val sourceX: DoubleArray
+    private val sourceY: DoubleArray
+
+    init {
+        require(stack.owner == layer.effectOwner() && stack.owner.scope == ProEffectScope.LAYER_CONTENT)
+        val neutral = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(EditDocument()))
+        val edited = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(layer.edits))
+        require(edited.width == width && edited.height == height)
+        val editedToSource = Matrix()
+        check(edited.projectFrom(neutral).fromAuthoring.invert(editedToSource))
+        val inverse = FloatArray(9).also(editedToSource::getValues)
+        check(inverse[Matrix.MPERSP_0] == 0f && inverse[Matrix.MPERSP_1] == 0f && inverse[Matrix.MPERSP_2] == 1f)
+        sourceX = doubleArrayOf(inverse[Matrix.MSCALE_X].toDouble() / decodedSize.width,
+            inverse[Matrix.MSKEW_X].toDouble() / decodedSize.width,
+            inverse[Matrix.MTRANS_X].toDouble() / decodedSize.width)
+        sourceY = doubleArrayOf(inverse[Matrix.MSKEW_Y].toDouble() / decodedSize.height,
+            inverse[Matrix.MSCALE_Y].toDouble() / decodedSize.height,
+            inverse[Matrix.MTRANS_Y].toDouble() / decodedSize.height)
+    }
+
+    override fun read(
+        owner: ProEffectOwner, effectId: String, maskId: String, tile: ProEffectTile, coverage: IntArray
+    ): Boolean {
+        if (owner != stack.owner) return false
+        val mask = masks[effectId]?.paintedMask ?: return false
+        if (mask.id != maskId || mask.effectId != effectId) return false
+        val sampler = samplers.getOrPut(maskId) {
+            mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
+        }
+        val region = ProMaskRegion(tile.width, tile.height,
+            sourceX[0] * .5 + sourceX[1] * .5 + sourceX[2],
+            sourceY[0] * .5 + sourceY[1] * .5 + sourceY[2],
+            sourceX[0], sourceY[0], sourceX[1], sourceY[1],
+            tile.left, tile.top)
+        sampler.write(region, coverage, checkActive)
+        return true
+    }
+}

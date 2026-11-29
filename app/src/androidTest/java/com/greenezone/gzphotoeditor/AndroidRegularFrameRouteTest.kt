@@ -1,0 +1,222 @@
+package com.greenezone.gzphotoeditor
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularFrame
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularFrameRouteTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun regularFrameWidthIsEditableAcrossNativeUndoAndNamedColdReopen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidPng()
+        val custom = RegularFrame(width = .08f)
+        val name = "Editable frame fixture"
+        RegularDngWorkspace(target).use { fixture ->
+            val uri = fixture.png("regular-frame", original)
+            lateinit var savedState: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(uri)
+                val plain = editor.awaitRegular { it.uri == uri }
+                assertNull(plain.document.creative.frame)
+                selectFrames()
+                tap("+ Add frame")
+                val added = editor.awaitRegular { it.ownerId == plain.ownerId &&
+                    it.document.creative.frame == RegularFrame() }
+                assertEquals(plain.document, added.history.undo.last())
+                setWidth(8f)
+                val edited = editor.awaitRegular { it.ownerId == plain.ownerId &&
+                    it.document.creative.frame == custom }
+                assertEquals(added.document, edited.history.undo.last())
+                editor.undo()
+                editor.awaitRegular { it.ownerId == plain.ownerId && it.document == added.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == plain.ownerId && it.document == edited.document }
+                editor.saveProject(name)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(edited.document, project.content.document)
+                savedState = editor.awaitRegular {
+                    it.ownerId == plain.ownerId && it.uri == uri && it.savedRef == project.project &&
+                        it.document == edited.document && it.clean == edited.document
+                }
+            }
+            fixture.withEditor(compose) { editor ->
+                val current = editor.awaitRegular {
+                    it.ownerId == savedState.ownerId && it.uri == uri && it.savedRef == savedState.savedRef &&
+                        it.document == savedState.document && it.clean == savedState.clean
+                }
+                editor.openProject(name)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != current.ownerId && it.uri == uri && it.savedRef == savedState.savedRef &&
+                        it.document == savedState.document && it.clean == savedState.clean
+                }
+                selectFrames()
+                compose.onNodeWithTag("regular-frame-controls")
+                    .performScrollToNode(hasText("Remove frame", substring = false))
+                tap("Remove frame")
+                val removed = editor.awaitRegular { it.ownerId == reopened.ownerId && it.document.creative.frame == null }
+                assertEquals(reopened.document, removed.history.undo.last())
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    @Test fun selectedDuplicateCollageTileKeepsItsOwnFrameAcrossParentUndoAndColdReopen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidPng()
+        val name = "Independent tile frame fixture"
+        val frame = RegularFrame(width = .09f)
+        RegularDngWorkspace(target).use { fixture ->
+            val uri = fixture.png("collage-frame", original)
+            val digest = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") {
+                "%02x".format(it.toInt() and 255)
+            }
+            val source = ProMaskSourceRef(digest, original.size.toLong(), ProPixelSize(240, 160))
+            val first = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = -.15f)),
+                sourceIdentity = source)
+            val second = CollagePhoto(uri.toString(), sourceIdentity = source)
+            val unframed = CollageDocument(listOf(first, second))
+            val framed = unframed.copy(photos = listOf(first, second.copy(
+                edits = second.edits.copy(creative = second.edits.creative.copy(frame = frame))
+            )))
+            assertTrue(CollageStore.save(fixture.storage, name, unframed))
+            mountCollage(fixture) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == unframed }
+                editSecondTile()
+                selectFrames()
+                tap("+ Add frame")
+                setWidth(9f)
+                assertEquals(unframed, observed.get())
+                tap("Done")
+                compose.waitUntil(15_000) { observed.get() == framed }
+
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == unframed }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == framed }
+                chooseCommand("Save project")
+                dialogAction("Save")
+                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == framed }
+            }
+            mountCollage(fixture) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == framed }
+                editSecondTile()
+                selectFrames()
+                compose.onNodeWithContentDescription("Adjust Frame width", substring = false).assertIsDisplayed()
+                compose.onNodeWithText("+9.00%", substring = false).assertIsDisplayed()
+                assertEquals(framed, observed.get())
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    private fun mountCollage(fixture: RegularDngWorkspace, test: (AtomicReference<CollageDocument>) -> Unit) {
+        val initial = CollageDocument()
+        val observed = AtomicReference(initial)
+        val document = mutableStateOf(initial)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val storage = object : ContextWrapper(activity) {
+                    override fun getFilesDir(): File = fixture.storage.filesDir
+                    override fun getCacheDir(): File = fixture.storage.cacheDir
+                    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                        fixture.storage.getSharedPreferences(name, Context.MODE_PRIVATE)
+                }
+                activity.setContent {
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            CollageWorkspaceScreen(document.value, { document.value = it; observed.set(it) }, {})
+                        }
+                    }
+                }
+            }
+            test(observed)
+        }
+    }
+
+    private fun openCollage(name: String) {
+        chooseCommand("Open project…")
+        dialogAction(name)
+        dialogAction("Open")
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun editSecondTile() {
+        compose.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos", substring = false))
+        tap("Photos")
+        tap("Photo 2")
+        compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected", substring = false))
+        tap("Edit selected")
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun selectFrames() {
+        compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Frames", substring = false))
+        tap("Frames")
+    }
+
+    private fun setWidth(percent: Float) {
+        compose.onNodeWithContentDescription("Adjust Frame width", substring = false).assertIsDisplayed()
+            .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(percent)) }
+    }
+
+    private fun tap(label: String) =
+        compose.onNodeWithText(label, substring = false).assertIsEnabled().performClick()
+
+    private fun chooseCommand(label: String) {
+        compose.onNodeWithTag("workspace-options").performClick()
+        tap(label)
+    }
+
+    private fun dialogAction(label: String) {
+        val match = hasText(label, substring = false) and hasAnyAncestor(isDialog())
+        compose.waitUntil(15_000) { compose.onAllNodes(match).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(match).assertIsEnabled().performClick()
+    }
+
+    private fun solidPng(): ByteArray = ByteArrayOutputStream().also { bytes ->
+        val bitmap = Bitmap.createBitmap(240, 160, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(Color.rgb(30, 59, 85))
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+        } finally { bitmap.recycle() }
+    }.toByteArray()
+}

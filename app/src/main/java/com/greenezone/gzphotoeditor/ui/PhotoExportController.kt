@@ -38,7 +38,13 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularLensEdits
+import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
+import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
+import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import com.greenezone.gzphotoeditor.editor.supportsPrecisionRecipe
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
@@ -46,6 +52,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,10 +63,13 @@ import org.json.JSONObject
 import java.io.IOException
 
 private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
+private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
+private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
+private const val PANORAMA_TO_PNG_SCHEMA = "planar-panorama-to-srgb-rgba16-v1"
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
     background = ExportBackground.TRANSPARENT
@@ -72,17 +82,36 @@ internal data class PhotoExportRequest(
     val precision: RegularPrecisionSource.Identity? = null,
     val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
     val tiffColorSpace: PrecisionTiff16.ColorSpace? = null,
-    val catalogIdentity: CatalogMediaIdentity? = null
+    val catalogIdentity: CatalogMediaIdentity? = null,
+    val jpegMetadata: RegularJpegMetadata.Selection? = null
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
 
     init {
+        require(precisionFormat != RegularPrecisionFormat.HDR_FLOAT) {
+            "Native HDR export requires an explicit output conversion."
+        }
+        require(edits.precisionProfile.isNeutral || (precision != null && precisionFormat.supportsWorkingProfile())) {
+            "This photo cannot export working-profile edits."
+        }
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
-            tiffColorSpace == null && edits.precisionLens.isNeutral))
+            tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral &&
+            edits.precisionPerspective.isNeutral))
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
+            }
+        }
+        if (jpegMetadata != null) {
+            require(precision == null && settings.format == ImageExportFormat.JPEG &&
+                source.scheme == "content" && !source.authority.isNullOrEmpty()) {
+                "Selected metadata requires an ordinary JPEG export."
+            }
+            if (catalogIdentity != null) {
+                require(jpegMetadata.source == RegularJpegMetadata.Source(catalogIdentity.sha256, catalogIdentity.byteLength)) {
+                    "The JPEG metadata source differs from the verified catalog photo."
+                }
             }
         }
         if (precision != null) {
@@ -105,11 +134,17 @@ internal data class PhotoExportRequest(
                     put("bytes", identity.byteLength)
                 })
             }
+            jpegMetadata?.let { selection ->
+                put("jpegMetadataSchema", JPEG_METADATA_SCHEMA)
+                put("jpegMetadata", selection.encode())
+            }
         } else JSONObject().apply {
             put("precisionSchema", when {
                 tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.DNG -> DNG_PRECISION_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
+                precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
+                precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
                 else -> PRECISION_SCHEMA
             })
             if (tiffColorSpace != null) {
@@ -125,6 +160,9 @@ internal data class PhotoExportRequest(
             })
             put("exposureBits", edits.grade.exposure.toRawBits())
             if (!edits.precisionLens.isNeutral) put("lens", edits.precisionLens.wire())
+            if (!edits.precisionDetail.isNeutral) put("detail", edits.precisionDetail.wire())
+            if (!edits.precisionProfile.isNeutral) put("profile", edits.precisionProfile.wire())
+            if (!edits.precisionPerspective.isNeutral) put("perspective", edits.precisionPerspective.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -136,8 +174,10 @@ internal data class PhotoExportRequest(
             return try {
                 val photo = JSONObject(image.payload)
                 if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
-                    photo.has("sourceFormat") || photo.has("workingSpace")) {
+                    photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective")) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
+                } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
+                    decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("catalogSchema") || photo.has("catalogSource")) {
                     decodeCatalog(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else {
@@ -149,8 +189,26 @@ internal data class PhotoExportRequest(
             } catch (_: Exception) { null }
         }
 
+        private fun decodeJpegMetadata(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
+            val hasCatalog = photo.has("catalogSchema") || photo.has("catalogSource")
+            if (photo.length() != (if (hasCatalog) 6 else 4) ||
+                photo.get("jpegMetadataSchema") != JPEG_METADATA_SCHEMA) return null
+            val catalog = if (hasCatalog) decodeCatalogIdentity(photo) ?: return null else null
+            val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
+            val selection = RegularJpegMetadata.Selection.decode(photo.getJSONObject("jpegMetadata"))
+            return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
+                catalogIdentity = catalog, jpegMetadata = selection)
+        }
+
         private fun decodeCatalog(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
-            if (photo.length() != 4 || photo.get("catalogSchema") != CATALOG_SOURCE_SCHEMA) return null
+            if (photo.length() != 4) return null
+            val identity = decodeCatalogIdentity(photo) ?: return null
+            val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
+            return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits, catalogIdentity = identity)
+        }
+
+        private fun decodeCatalogIdentity(photo: JSONObject): CatalogMediaIdentity? {
+            if (photo.get("catalogSchema") != CATALOG_SOURCE_SCHEMA) return null
             val source = photo.getJSONObject("catalogSource")
             if (source.length() != 2) return null
             val bytes = when (val stored = source.get("bytes")) {
@@ -158,10 +216,7 @@ internal data class PhotoExportRequest(
                 is Long -> stored
                 else -> return null
             }
-            val identity = CatalogMediaIdentity(source.get("sha256") as String, bytes)
-            val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
-            return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
-                catalogIdentity = identity)
+            return CatalogMediaIdentity(source.get("sha256") as String, bytes)
         }
 
         private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
@@ -171,11 +226,24 @@ internal data class PhotoExportRequest(
                 RegularLensEdits.read(photo.get("lens") as String) ?: return null
             } else RegularLensEdits()
             val schemaFields = if (isTiff) 5 else 3
-            if (photo.length() != schemaFields + (if (lens.isNeutral) 0 else 1)) return null
+            val detail = if (photo.has("detail")) {
+                RegularDetailEdits.read(photo.get("detail") as String) ?: return null
+            } else RegularDetailEdits()
+            val profile = if (photo.has("profile")) {
+                RegularProfileEdits.read(photo.get("profile") as String) ?: return null
+            } else RegularProfileEdits()
+            val perspective = if (photo.has("perspective")) {
+                RegularPerspectiveEdits.read(photo.get("perspective") as String) ?: return null
+            } else RegularPerspectiveEdits()
+            val optional = (if (lens.isNeutral) 0 else 1) + (if (detail.isNeutral) 0 else 1) +
+                (if (profile.isNeutral) 0 else 1) + (if (perspective.isNeutral) 0 else 1)
+            if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
                 DNG_PRECISION_SCHEMA -> RegularPrecisionFormat.DNG
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
+                FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
+                PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
                 TIFF_PRECISION_SCHEMA -> RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
             }
@@ -197,7 +265,8 @@ internal data class PhotoExportRequest(
             return PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
-                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens),
+                EditDocument(grade = Grade(exposure = exposure), precisionLens = lens, precisionDetail = detail,
+                    precisionProfile = profile, precisionPerspective = perspective),
                 identity,
                 format,
                 tiffSpace
@@ -281,9 +350,10 @@ internal class PhotoExportController(
         source: Uri?,
         document: EditDocument,
         nativeOwnerId: String? = null,
-        catalogIdentity: CatalogMediaIdentity? = null
+        catalogIdentity: CatalogMediaIdentity? = null,
+        jpegMetadata: RegularJpegMetadata.Selection? = null
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, settings, document, catalogIdentity = catalogIdentity)
+        PhotoExportRequest(it, settings, document, catalogIdentity = catalogIdentity, jpegMetadata = jpegMetadata)
     }
 
     fun requestPrecision(
@@ -441,8 +511,8 @@ internal class PhotoExportController(
                 },
                 checkActive = { ensureActive() }) { stream ->
                 val space = request.tiffColorSpace
-                if (space == null) source.writeDevelopedPng(stream, request.edits) { ensureActive() }
-                else source.writeDevelopedTiff(stream, space, request.edits) { ensureActive() }
+                if (space == null) source.writeDevelopedPng(stream, request.edits, context.cacheDir) { ensureActive() }
+                else source.writeDevelopedTiff(stream, space, request.edits, context.cacheDir) { ensureActive() }
                 true
             }
             val format = when (request.tiffColorSpace) {
@@ -459,25 +529,37 @@ internal class PhotoExportController(
             var rendered: Bitmap? = null
             var sized: Bitmap? = null
             try {
-                val source = if (request.catalogIdentity == null) {
-                    ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
-                } else {
-                    readCatalogMedia(context, request.source, request.catalogIdentity,
-                        ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels).bitmap
+                val metadata = request.jpegMetadata
+                val source = when {
+                    metadata != null -> withContext(Dispatchers.IO) {
+                        RegularJpegMetadata.decodeVerified(context, request.source, metadata.source,
+                            ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels) { ensureActive() }.also { decoded = it }
+                    }
+                    request.catalogIdentity != null ->
+                        readCatalogMedia(context, request.source, request.catalogIdentity,
+                            ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels).bitmap
+                    else -> ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
                 }
                 decoded = source
-                val full = ImagePipeline.render(source, request.edits) { ensureActive() }
+                val full = ImagePipeline.renderWithStickers(source, request.edits, regularStickerBitmaps(context)) {
+                    ensureActive()
+                }
                 rendered = full
                 val photo = ExportSizing.layout(full, request.settings)
                 sized = photo
                 withContext(Dispatchers.IO) {
-                    writeStagedImage(context.cacheDir,
-                        openDestination = {
-                            journal.copying(record)
-                            resolver.openOutputStream(output, "wt")
-                        },
-                        checkActive = { ensureActive() }) { stream ->
-                        ImageExportWriter.write(photo, request.settings, stream)
+                    val openDestination = {
+                        journal.copying(record)
+                        resolver.openOutputStream(output, "wt")
+                    }
+                    if (metadata == null) {
+                        writeStagedImage(context.cacheDir, openDestination = openDestination,
+                            checkActive = { ensureActive() }) { stream ->
+                            ImageExportWriter.write(photo, request.settings, stream)
+                        }
+                    } else {
+                        RegularJpegMetadata.writeStaged(context.cacheDir, photo, request.settings, metadata,
+                            openDestination = openDestination, checkActive = { ensureActive() })
                     }
                 }
                 photo.width.toString() + " × " + photo.height
@@ -514,6 +596,7 @@ internal fun rememberPhotoExportController(
 @Composable
 internal fun Tiff16ExportDialog(
     onDismiss: () -> Unit,
+    workingProfile: RegularWorkingProfile? = null,
     onProfile: (PrecisionTiff16.ColorSpace) -> Unit
 ) {
     AlertDialog(
@@ -522,6 +605,7 @@ internal fun Tiff16ExportDialog(
         text = {
             Column {
                 Text("Choose the color profile to embed in the original-size image.")
+                workingProfile?.let { Text("Current working profile · " + it.label) }
                 TextButton(onClick = { onProfile(PrecisionTiff16.ColorSpace.SRGB) }) { Text("sRGB") }
                 TextButton(onClick = { onProfile(PrecisionTiff16.ColorSpace.DISPLAY_P3) }) { Text("Display P3") }
             }
@@ -554,12 +638,34 @@ internal fun PhotoExportDialogs(
         )
     }
     if (owner.dialogVisible) {
-        ExportDialog(
-            settings = owner.settings,
-            onSettings = owner::updateSettings,
-            onSave = { owner.request(source, document, nativeOwnerId, catalogIdentity) },
-            onDismiss = owner::closeDialog,
-            originalOutput = owner.originalOutput(sourceSize, document)
-        )
+        var metadata by remember(source, nativeOwnerId, catalogIdentity) {
+            mutableStateOf<RegularJpegMetadata.Selection?>(null)
+        }
+        var editingMetadata by remember(source, nativeOwnerId, catalogIdentity) { mutableStateOf(false) }
+        val jpeg = owner.settings.format == ImageExportFormat.JPEG
+        if (editingMetadata && source != null && jpeg) {
+            RegularJpegMetadataDialog(
+                uri = source,
+                expected = catalogIdentity?.let { RegularJpegMetadata.Source(it.sha256, it.byteLength) },
+                initial = metadata,
+                onApply = { metadata = it; editingMetadata = false },
+                onDismiss = { editingMetadata = false }
+            )
+        } else {
+            ExportDialog(
+                settings = owner.settings,
+                onSettings = owner::updateSettings,
+                onSave = { owner.request(source, document, nativeOwnerId, catalogIdentity, metadata.takeIf { jpeg }) },
+                onDismiss = owner::closeDialog,
+                originalOutput = owner.originalOutput(sourceSize, document),
+                jpegMetadataControl = if (source == null) null else {
+                    {
+                        TextButton(onClick = { editingMetadata = true }) {
+                            Text(if (metadata == null) "JPEG metadata…" else "JPEG metadata · Selected")
+                        }
+                    }
+                }
+            )
+        }
     }
 }

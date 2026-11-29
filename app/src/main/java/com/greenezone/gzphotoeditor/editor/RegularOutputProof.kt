@@ -1,0 +1,41 @@
+package com.greenezone.gzphotoeditor.editor
+
+internal data class RegularOutputProof(
+    val target: PrecisionTiff16.ColorSpace,
+    val markClipped: Boolean = false
+)
+
+/** Simulates the SDR output gamut on an sRGB preview surface. */
+internal class RegularProofRow(
+    private val proof: RegularOutputProof,
+    private val exposure: Double,
+    width: Int,
+    private val hasAlpha: Boolean
+) {
+    private val channels = if (hasAlpha) 4 else 3
+    private val clipped = BooleanArray(width)
+
+    fun prepare(row: FloatArray, checkActive: () -> Unit) {
+        require(row.size == clipped.size * channels)
+        for (x in clipped.indices) {
+            if (x % 64 == 0) checkActive()
+            val offset = x * channels
+            var outOfGamut = false
+            for (channel in 0..2) {
+                val index = offset + channel
+                val exposed = row[index] * exposure
+                if (exposed < -PRECISION_TOLERANCE || exposed > 1.0 + PRECISION_TOLERANCE) outOfGamut = true
+                row[index] = exposed.coerceIn(0.0, 1.0).toFloat()
+            }
+            clipped[x] = proof.markClipped && outOfGamut && (!hasAlpha || row[offset + 3] > 0f)
+        }
+        convertLinearWorkingRgbRow(row, channels, proof.target, PrecisionTiff16.ColorSpace.SRGB, checkActive)
+    }
+
+    fun isMarked(x: Int): Boolean = clipped[x]
+
+    companion object {
+        private const val PRECISION_TOLERANCE = .000001
+        const val WARNING_RGB = 0x00ff00cc
+    }
+}

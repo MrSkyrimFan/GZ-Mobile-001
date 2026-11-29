@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
@@ -28,6 +29,7 @@ import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
+import java.util.UUID
 
 data class CreativeToolState(
     val textIndex: Int = 0,
@@ -35,7 +37,8 @@ data class CreativeToolState(
     val inkColor: Int = -1,
     val inkThickness: Float = .012f,
     val inkOpacity: Float = 1f,
-    val erase: Boolean = false
+    val erase: Boolean = false,
+    val stickerId: UUID? = null
 )
 
 internal val EditingColors = listOf(
@@ -84,7 +87,7 @@ fun TextDeck(
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
     val controls = listOf("Font", "Color", "Style", "Size", "Width", "Height",
-        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color")
+        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path", "Paragraph")
     fun change(next: TextOverlay, slide: Boolean = false) {
         if (current == null) return
         val list = layers.toMutableList()
@@ -124,7 +127,7 @@ fun TextDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
         return
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -146,6 +149,14 @@ fun TextDeck(
         "Color" -> PaletteBar(current.color, { change(current.copy(color = it)) }, enabled)
         "Outline color" -> PaletteBar(current.outlineColor,
             { change(current.copy(outlineColor = it)) }, enabled)
+        "Path" -> RegularTextPathControls(current.arc, enabled,
+            onCommit = { change(current.copy(arc = it)) },
+            onSlide = { change(current.copy(arc = it), slide = true) },
+            onFinished = onFinished)
+        "Paragraph" -> RegularParagraphControls(current, enabled,
+            onCommit = { change(current.copy(paragraph = it)) },
+            onSlide = { change(current.copy(paragraph = it), slide = true) },
+            onFinished = onFinished)
         "Style" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -153,7 +164,12 @@ fun TextDeck(
             item { DockChip("Bold", current.bold, enabled) { change(current.copy(bold = !current.bold)) } }
             item { DockChip("Italic", current.italic, enabled) { change(current.copy(italic = !current.italic)) } }
             itemsIndexed(TextAlignment.entries) { _, align ->
-                DockChip(align.label, current.align == align, enabled) {
+                val label = if (current.arc == null && current.paragraph != null) when (align) {
+                    TextAlignment.LEFT -> "Start"
+                    TextAlignment.CENTER -> "Center"
+                    TextAlignment.RIGHT -> "End"
+                } else align.label
+                DockChip(label, current.align == align, enabled) {
                     change(current.copy(align = align))
                 }
             }

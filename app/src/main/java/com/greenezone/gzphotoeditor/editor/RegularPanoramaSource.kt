@@ -1,0 +1,309 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.URI
+import java.nio.ByteBuffer
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.Locale
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/** Native planar panorama with exact ordered shot placement and straight linear coverage. */
+internal class RegularPanoramaSource private constructor(
+    override val identity: RegularPrecisionSource.Identity,
+    val recipe: Recipe,
+    val uncoveredPixels: Int,
+    val overlapPixels: Int,
+    private val rgba: FloatArray
+) : RegularDevelopSource {
+    override val format: RegularPrecisionFormat = RegularPrecisionFormat.PANORAMA_FLOAT
+
+    enum class Direction(val code: Int) { HORIZONTAL(0), VERTICAL(1) }
+
+    data class Position(val x: Int, val y: Int)
+    data class Input(
+        val uri: String, val identity: RegularPrecisionSource.Identity, val position: Position
+    )
+
+    class Recipe(
+        val direction: Direction, val overlapGuide: Int, val bounds: RegularPanoramaMerge.Bounds,
+        val feather: Int, inputs: List<Input>
+    ) {
+        val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
+    }
+
+    fun copyRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
+        val samples = identity.width * 4
+        require(y in 0 until identity.height && destination.size >= samples)
+        checkActive()
+        rgba.copyInto(destination, 0, y * samples, (y + 1) * samples)
+    }
+
+    override fun linearRows(colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit): RegularLinearRows =
+        RegularLinearRows(true) { y, row ->
+            copyRow(y, row, checkActive)
+            convertLinearWorkingRgbRow(row, 4, PrecisionTiff16.ColorSpace.SRGB, colorSpace, checkActive)
+        }
+
+    override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy {
+        require(maxEdge >= 1 && exposureEv.isFinite() && exposureEv in -2f..2f)
+        val scale = minOf(1.0, maxEdge.toDouble() / maxOf(identity.width, identity.height))
+        val width = (identity.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (identity.height * scale).roundToInt().coerceAtLeast(1)
+        val exposure = 2.0.pow(exposureEv.toDouble())
+        fun display(value: Float): Int {
+            val linear = (value * exposure).coerceIn(0.0, 1.0)
+            val srgb = if (linear <= .0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - .055
+            return (srgb * 255).roundToInt()
+        }
+        val argb = IntArray(width * height)
+        for (y in 0 until height) {
+            cancelCheck()
+            val sy = ((y + .5) * identity.height / height).toInt()
+            for (x in 0 until width) {
+                val sx = ((x + .5) * identity.width / width).toInt()
+                val at = (sy * identity.width + sx) * 4
+                if (rgba[at + 3] > 0f) {
+                    argb[y * width + x] = -0x1000000 or (display(rgba[at]) shl 16) or
+                        (display(rgba[at + 1]) shl 8) or display(rgba[at + 2])
+                }
+            }
+        }
+        cancelCheck()
+        return PrecisionPng16.DisplayProxy(width, height, argb)
+    }
+
+    override fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.Info =
+        PrecisionPng16.writeLinearSrgb(identity.width, identity.height, destination,
+            hasAlpha = true, exposureEv = exposureEv, cancelCheck = cancelCheck) { y, row -> copyRow(y, row, cancelCheck) }
+
+    override fun writeTiff(
+        destination: OutputStream, colorSpace: PrecisionTiff16.ColorSpace,
+        exposureEv: Float, cancelCheck: () -> Unit
+    ): PrecisionTiff16.Info = PrecisionTiff16.writeLinearRgb(identity.width, identity.height, destination, colorSpace,
+        PrecisionWorkingProfiles.bytes(colorSpace), hasAlpha = true, exposureEv = exposureEv,
+        cancelCheck = cancelCheck) { y, row ->
+        copyRow(y, row, cancelCheck)
+        convertLinearWorkingRgbRow(row, 4, PrecisionTiff16.ColorSpace.SRGB, colorSpace, cancelCheck)
+    }
+
+    companion object {
+        const val MAX_INPUT_EDGE = 1_400
+        const val MAX_INPUT_PIXELS = 700_000L
+        const val MAX_TOTAL_INPUT_PIXELS = 2_000_000L
+        const val MAX_INPUTS = 5
+        const val MAX_INPUT_BYTES = 40L * 1024 * 1024
+        const val MAX_EDGE = PrecisionPng16.MAX_EDGE
+        const val MAX_PIXELS = 1_200_000L
+        private const val MAGIC = 0x475A504E // GZPN
+        private const val VERSION = 1
+        private const val PIXEL_BYTES = 4 * Float.SIZE_BYTES
+
+        fun measure(inputs: List<Input>): RegularPanoramaMerge.Bounds {
+            val left = inputs.minOf { it.position.x }
+            val top = inputs.minOf { it.position.y }
+            val right = inputs.maxOf { it.position.x + it.identity.width }
+            val bottom = inputs.maxOf { it.position.y + it.identity.height }
+            val w = right - left
+            val h = bottom - top
+            require(w in 1..MAX_EDGE && h in 1..MAX_EDGE && w.toLong() * h <= MAX_PIXELS) {
+                "The stitched panorama exceeds the current 1,400-pixel edge or 1.2-megapixel limit."
+            }
+            return RegularPanoramaMerge.Bounds(left, top, w, h)
+        }
+
+        fun write(
+            destination: OutputStream, recipe: Recipe, plan: RegularPanoramaMerge.Plan, checkActive: () -> Unit = {}
+        ) {
+            validate(recipe)
+            checkActive()
+            val lineage = plan.lineage
+            require(lineage.bounds == recipe.bounds && lineage.space == RegularPanoramaMerge.Space.LINEAR_SRGB &&
+                lineage.featherPixels == recipe.feather.toDouble())
+            val intended = recipe.inputs.sortedBy { it.identity.sha256 }
+            require(lineage.contributions.size == intended.size)
+            lineage.contributions.zip(intended).forEach { (measured, input) ->
+                val (x, y) = input.position
+                require(measured.input == RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
+                    RegularPanoramaMerge.Transform(1.0, 0.0, x.toDouble(), 0.0, 1.0, y.toDouble())))
+            }
+            val out = DataOutputStream(destination)
+            out.writeInt(MAGIC)
+            out.writeShort(VERSION)
+            out.writeByte(recipe.direction.code)
+            out.writeByte(recipe.overlapGuide)
+            out.writeByte(recipe.feather)
+            out.writeByte(recipe.inputs.size)
+            val bounds = recipe.bounds
+            out.writeInt(bounds.left)
+            out.writeInt(bounds.top)
+            out.writeInt(bounds.width)
+            out.writeInt(bounds.height)
+            for (input in recipe.inputs) {
+                checkActive()
+                out.writeUTF(input.uri)
+                out.writeUTF(input.identity.sha256)
+                out.writeLong(input.identity.byteLength)
+                out.writeInt(input.identity.width)
+                out.writeInt(input.identity.height)
+                out.writeInt(input.position.x)
+                out.writeInt(input.position.y)
+            }
+            val bytes = ByteArray(bounds.width * PIXEL_BYTES)
+            val bits = ByteBuffer.wrap(bytes)
+            val result = plan.compositeRows(checkActive) { _, row, _, count ->
+                bits.clear()
+                for (x in 0 until bounds.width) {
+                    val expectedAlpha = if (count[x] == 0) 0f else 1f
+                    val at = x * 4
+                    for (channel in 0..2) {
+                        val value = row[at + channel]
+                        require(value in 0f..1f && (expectedAlpha == 1f || value == 0f)) { "Invalid native panorama color." }
+                        bits.putInt(value.toRawBits())
+                    }
+                    require(row[at + 3] == expectedAlpha) { "Invalid native panorama coverage." }
+                    bits.putInt(expectedAlpha.toRawBits())
+                }
+                out.write(bytes)
+            }
+            out.writeInt(result.uncoveredPixels)
+            out.writeInt(result.overlapPixels)
+            checkActive()
+            out.flush()
+        }
+
+        fun open(
+            source: InputStream, expected: RegularPrecisionSource.Identity? = null, checkActive: () -> Unit = {}
+        ): RegularPanoramaSource {
+            checkActive()
+            val measured = PanoramaInput(source, expected?.byteLength ?: PrecisionPng16.MAX_SOURCE_BYTES.toLong())
+            val digest = MessageDigest.getInstance("SHA-256")
+            val input = DataInputStream(DigestInputStream(measured, digest))
+            require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION) { "Unsupported native panorama." }
+            val directionCode = input.readUnsignedByte()
+            val direction = Direction.entries.singleOrNull { it.code == directionCode }
+                ?: throw IOException("Unknown native panorama direction.")
+            val overlapGuide = input.readUnsignedByte()
+            val feather = input.readUnsignedByte()
+            val sourceCount = input.readUnsignedByte()
+            require(sourceCount in 2..MAX_INPUTS)
+            val bounds = RegularPanoramaMerge.Bounds(input.readInt(), input.readInt(), input.readInt(), input.readInt())
+            val inputs = List(sourceCount) {
+                checkActive()
+                val uri = input.readUTF()
+                val identity = RegularPrecisionSource.Identity(
+                    input.readUTF(), input.readLong(), input.readInt(), input.readInt()
+                )
+                Input(uri, identity, Position(input.readInt(), input.readInt()))
+            }
+            val recipe = Recipe(direction, overlapGuide, bounds, feather, inputs)
+            validate(recipe)
+            if (expected != null && (expected.width != bounds.width || expected.height != bounds.height)) {
+                throw IOException("The native panorama has changed.")
+            }
+            val samplesPerRow = bounds.width * 4
+            val rgba = FloatArray(samplesPerRow * bounds.height)
+            val bytes = ByteArray(bounds.width * PIXEL_BYTES)
+            val bits = ByteBuffer.wrap(bytes)
+            val plane = IntArray(bounds.width + 1)
+            var uncovered = 0
+            var overlap = 0
+            for (y in 0 until bounds.height) {
+                checkActive()
+                input.readFully(bytes)
+                bits.clear()
+                plane.fill(0)
+                val worldY = y + bounds.top
+                for (sourcePlacement in inputs) {
+                    val (left, top) = sourcePlacement.position
+                    val (width, height) = sourcePlacement.identity.width to sourcePlacement.identity.height
+                    if (worldY >= top && worldY < top + height) {
+                        plane[left - bounds.left]++
+                        plane[left - bounds.left + width]--
+                    }
+                }
+                var contributions = 0
+                for (x in 0 until bounds.width) {
+                    contributions += plane[x]
+                    if (contributions == 0) uncovered++ else if (contributions > 1) overlap++
+                    val at = y * samplesPerRow + x * 4
+                    for (channel in 0..2) {
+                        val value = Float.fromBits(bits.int)
+                        require(value in 0f..1f && (contributions > 0 || value == 0f)) { "Invalid native panorama color." }
+                        rgba[at + channel] = value
+                    }
+                    val alpha = Float.fromBits(bits.int)
+                    require(alpha == if (contributions == 0) 0f else 1f) { "Invalid native panorama coverage." }
+                    rgba[at + 3] = alpha
+                }
+            }
+            require(input.readInt() == uncovered && input.readInt() == overlap && input.read() == -1) {
+                "The panorama coverage receipt is invalid or includes extra data."
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }
+            val actual = RegularPrecisionSource.Identity(sha, measured.length, bounds.width, bounds.height)
+            if (expected != null && actual != expected) throw IOException("The native panorama has changed.")
+            checkActive()
+            return RegularPanoramaSource(actual, recipe, uncovered, overlap, rgba)
+        }
+
+        private fun validate(recipe: Recipe) {
+            val inputs = recipe.inputs
+            require(inputs.size in 2..MAX_INPUTS && recipe.feather in 0..48 &&
+                recipe.overlapGuide in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP)
+            val first = inputs.first().identity
+            require(first.width in RegularPanoramaDevelop.MIN_EDGE..MAX_INPUT_EDGE &&
+                first.height in RegularPanoramaDevelop.MIN_EDGE..MAX_INPUT_EDGE &&
+                first.width.toLong() * first.height <= MAX_INPUT_PIXELS &&
+                first.width.toLong() * first.height * inputs.size <= MAX_TOTAL_INPUT_PIXELS)
+            require(inputs.sumOf { it.identity.byteLength } <= MAX_INPUT_BYTES &&
+                inputs.map { it.identity.sha256 }.distinct().size == inputs.size)
+            require(inputs.first().position == Position(0, 0))
+            for (entry in inputs) {
+                val uri = URI(entry.uri)
+                require(entry.uri.toByteArray(Charsets.UTF_8).size in 1..4_096 &&
+                    uri.scheme == "content" && !uri.isOpaque && !uri.rawAuthority.isNullOrEmpty() &&
+                    uri.rawFragment == null)
+                require(entry.identity.width == first.width && entry.identity.height == first.height &&
+                    entry.position.x in -MAX_EDGE..MAX_EDGE && entry.position.y in -MAX_EDGE..MAX_EDGE)
+            }
+            inputs.zipWithNext().forEach { (a, b) ->
+                val shift = Position(b.position.x - a.position.x, b.position.y - a.position.y)
+                require(RegularPanoramaDevelop.isGuidedStep(shift, first.width, first.height,
+                    recipe.direction, recipe.overlapGuide)) { "Invalid panorama shot placement." }
+            }
+            require(recipe.bounds == measure(inputs))
+        }
+    }
+
+    private class PanoramaInput(input: InputStream, private val limit: Long) : FilterInputStream(input) {
+        var length = 0L
+            private set
+
+        override fun read(): Int {
+            val value = super.read()
+            if (value >= 0) count(1)
+            return value
+        }
+
+        override fun read(bytes: ByteArray, offset: Int, requested: Int): Int {
+            if (requested == 0) return 0
+            val value = super.read(bytes, offset, minOf(requested.toLong(), limit - length + 1).toInt())
+            if (value == 0) throw IOException("The native panorama source did not supply bytes.")
+            if (value > 0) count(value)
+            return value
+        }
+
+        private fun count(read: Int) {
+            if (length > limit - read) throw IOException("The native panorama exceeds its exact byte limit.")
+            length += read
+        }
+    }
+}

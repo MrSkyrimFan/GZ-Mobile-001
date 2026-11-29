@@ -1,0 +1,330 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
+import com.greenezone.gzphotoeditor.editor.RegularStickerChoice
+import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
+import com.greenezone.gzphotoeditor.editor.RegularStickerUsage
+import com.greenezone.gzphotoeditor.editor.choice
+import java.text.Normalizer
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun RegularStickerBrowser(
+    onDismiss: () -> Unit,
+    onLibraryProblem: (String) -> Unit = {},
+    onPlace: (RegularStickerChoice) -> Boolean
+) {
+    val context = LocalContext.current
+    val custom = remember(context) { RegularCustomStickerStore(context) }
+    val usage = remember(context) { RegularStickerUsage(context) }
+    val place by rememberUpdatedState(onPlace)
+    val report by rememberUpdatedState(onLibraryProblem)
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var activeCategory by remember { mutableStateOf<String?>(null) }
+    var credits by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var pickPending by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    var retiring by remember { mutableStateOf<RegularStickerChoice?>(null) }
+    var savingFavorite by remember { mutableStateOf(false) }
+    var organizationRevision by remember { mutableIntStateOf(0) }
+    var organization by remember { mutableStateOf(RegularStickerUsage.Snapshot(emptySet(), emptyList())) }
+    val result by produceState<Result<RegularStickerLibrary>?>(initialValue = null, key1 = context) {
+        value = try {
+            Result.success(withContext(Dispatchers.IO) {
+                RegularStickerLibrary.load(context) { ensureActive() }
+            })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+    val customs by produceState<List<RegularStickerChoice>>(emptyList(), context, revision) {
+        value = try {
+            withContext(Dispatchers.IO) { custom.list() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            message = "The custom sticker list could not be read."
+            emptyList()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(usage) {
+        val stored = withContext(Dispatchers.IO) { usage.load() }
+        if (organizationRevision == 0) organization = stored
+    }
+    fun rememberPlacement(sticker: RegularStickerChoice) {
+        try {
+            organization = usage.notePlacement(sticker.ref)
+            organizationRevision++
+        }
+        catch (_: Exception) { report("Sticker placed. Its recent entry could not be saved.") }
+    }
+    fun add(sticker: RegularStickerChoice) {
+        if (!place(sticker)) message = "The photo changed while the sticker picker was open."
+        else rememberPlacement(sticker)
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (pickPending) {
+            pickPending = false
+            if (uri != null) {
+                working = true
+                message = "Checking the sticker file…"
+                scope.launch {
+                    var staged: RegularCustomStickerStore.Prepared? = null
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val prepared = custom.prepare(uri) { ensureActive() }.also { staged = it }
+                            custom.retain(prepared) { ensureActive() }
+                        }
+                        val prepared = requireNotNull(staged)
+                        if (place(prepared.choice)) {
+                            try { custom.show(prepared) }
+                            catch (_: Exception) { report("Sticker placed. Its custom library entry could not be saved.") }
+                            rememberPlacement(prepared.choice)
+                            revision++
+                        } else {
+                            message = "The photo changed while the sticker was imported."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        message = error.message ?: "The sticker file could not be imported."
+                    } finally {
+                        staged?.close()
+                        working = false
+                    }
+                }
+            }
+        }
+    }
+    val library = result?.getOrNull()
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 340.dp, max = 570.dp)
+                .testTag("regular-sticker-browser"),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (credits) "Sticker credits" else "Stickers",
+                        style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close") }
+                }
+                val selectedRetirement = retiring
+                if (selectedRetirement != null) {
+                    Text("Remove " + selectedRetirement.name + " from the browser? Existing projects keep their artwork.",
+                        modifier = Modifier.weight(1f, fill = false))
+                    TextButton(enabled = !working, onClick = {
+                        working = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { custom.retire(selectedRetirement.ref) }
+                                retiring = null
+                                revision++
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                message = "The sticker could not be retired."
+                                retiring = null
+                            } finally { working = false }
+                        }
+                    }) { Text("Retire sticker") }
+                    TextButton(onClick = { retiring = null }, enabled = !working) { Text("Back to stickers") }
+                } else if (credits && library != null) {
+                    val license by produceState<String?>(initialValue = null, key1 = library) {
+                        value = try {
+                            withContext(Dispatchers.IO) { library.attributionText() }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            "The offline license could not be read."
+                        }
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Text("Microsoft Fluent Emoji · 3D artwork", style = MaterialTheme.typography.titleSmall)
+                        Text(license ?: "Loading the bundled license…", style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { credits = false }) { Text("Back to stickers") }
+                } else if (library == null) {
+                    Text(if (result == null) "Loading offline artwork…" else "The offline artwork could not be verified.")
+                } else {
+                    OutlinedTextField(
+                        value = query, onValueChange = {
+                            if (it.length <= 100) {
+                                query = it
+                                message = null
+                            }
+                        },
+                        label = { Text("Search stickers") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("regular-sticker-query")
+                    )
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("regular-sticker-categories"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DockChip("All", activeCategory == null) { activeCategory = null }
+                        for (category in listOf("Favorites", "Recent", RegularCustomStickerStore.CATEGORY) + library.categories) {
+                            DockChip(category, activeCategory == category) { activeCategory = category }
+                        }
+                    }
+                    val matches = remember(library, query, activeCategory, customs, organization) {
+                        val bundle = library.query(query, activeCategory?.takeIf { it in library.categories })
+                            .map { it.choice() }
+                        val all = bundle + customs.filter { customMatches(it, query) }
+                        when (activeCategory) {
+                            "Favorites" -> all.filter { it.ref in organization.favorites }
+                            "Recent" -> {
+                                val indexed = all.associateBy { it.ref }
+                                organization.recent.mapNotNull(indexed::get)
+                            }
+                            RegularCustomStickerStore.CATEGORY -> all.filter { it.category == RegularCustomStickerStore.CATEGORY }
+                            null -> all
+                            else -> bundle
+                        }
+                    }
+                    if (matches.isEmpty()) Text("No stickers match this search.")
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(80.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("regular-sticker-grid"),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        items(matches, key = { it.ref.pack + "/" + it.ref.artwork }) { item ->
+                            RegularStickerCard(library, custom, item, item.ref in organization.favorites,
+                                enabled = !working && !pickPending,
+                                onPick = { add(item) },
+                                onFavorite = {
+                                    if (!savingFavorite) {
+                                        savingFavorite = true
+                                        scope.launch {
+                                            try {
+                                                organization = withContext(Dispatchers.IO) { usage.toggleFavorite(item.ref) }
+                                                organizationRevision++
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: Exception) { message = "The favorite could not be saved." }
+                                            finally { savingFavorite = false }
+                                        }
+                                    }
+                                },
+                                onRetire = if (activeCategory == RegularCustomStickerStore.CATEGORY) {
+                                    { retiring = item }
+                                } else null)
+                        }
+                    }
+                    message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    TextButton(onClick = {
+                        pickPending = true
+                        picker.launch(arrayOf("image/png", "image/webp"))
+                    }, enabled = !working && !pickPending, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Import PNG or WebP…")
+                    }
+                    TextButton(onClick = { credits = true }, enabled = !working,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Sticker credits") }
+                }
+            }
+        }
+    }
+}
+
+private fun customMatches(choice: RegularStickerChoice, query: String): Boolean {
+    fun search(value: String) = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
+        .replace(Regex("\\p{M}+"), "")
+    val label = search(choice.name)
+    return search(query).split(' ').filter(String::isNotBlank).all { it in label }
+}
+
+@Composable
+private fun RegularStickerCard(
+    library: RegularStickerLibrary, custom: RegularCustomStickerStore, item: RegularStickerChoice,
+    favorite: Boolean, enabled: Boolean, onPick: () -> Unit, onFavorite: () -> Unit, onRetire: (() -> Unit)?
+) {
+    val thumbnail by produceState<Bitmap?>(initialValue = null, key1 = library, key2 = item.ref) {
+        value = try {
+            withContext(Dispatchers.IO) {
+                if (item.ref.pack == RegularCustomStickerStore.PACK_ID) {
+                    custom.bitmap(item.ref, item.sha256, thumbnail = true, checkActive = { ensureActive() })
+                } else library.bitmap(item.ref, thumbnail = true) { ensureActive() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { null }
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 78.dp)
+                .clickable(enabled = enabled && thumbnail != null, role = Role.Button, onClick = onPick)
+                .testTag("regular-sticker-" + item.ref.artwork)
+                .padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                thumbnail?.let { Image(bitmap = it.asImageBitmap(), contentDescription = null) }
+            }
+            Text(item.name, style = MaterialTheme.typography.labelSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(
+            onClick = onFavorite, enabled = enabled && thumbnail != null,
+            modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("regular-sticker-favorite-" + item.ref.artwork)
+                .semantics { contentDescription = if (favorite) "Remove favorite " + item.name else "Favorite " + item.name }
+        ) { Text(if (favorite) "★" else "☆") }
+        if (onRetire != null) {
+            TextButton(onClick = onRetire, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Retire")
+            }
+        }
+    }
+}

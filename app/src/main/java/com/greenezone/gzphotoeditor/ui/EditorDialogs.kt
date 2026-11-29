@@ -66,7 +66,8 @@ fun ExportDialog(
     onSettings: (ExportSettings) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
-    originalOutput: String = "Original edited image dimensions"
+    originalOutput: String = "Original edited image dimensions",
+    jpegMetadataControl: (@Composable () -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -125,6 +126,7 @@ fun ExportDialog(
                         }
                     }
                 }
+                if (settings.format == ImageExportFormat.JPEG) jpegMetadataControl?.invoke()
                 Text(
                     "New file only. No watermark. JPEG, BMP, TIFF and PDF flatten " +
                         "transparency over white. Some photo apps cannot display TIFF or BMP.",

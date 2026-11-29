@@ -1,0 +1,142 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+
+/** The provider adapter must attest a newly created empty document before it allows a write. */
+internal interface RegularBatchDocuments {
+    fun persistScope(tree: Uri)
+    fun requireScope(tree: Uri)
+    fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination
+    fun write(target: RegularBatchExport.Destination): OutputStream
+    fun read(target: RegularBatchExport.Destination): InputStream
+}
+
+internal class SafRegularBatchDocuments(private val resolver: ContentResolver) : RegularBatchDocuments {
+    override fun persistScope(tree: Uri) {
+        requireTree(tree)
+        try {
+            resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            throw IOException("This folder cannot grant durable read and write access for batch export.")
+        }
+        requireScope(tree)
+    }
+
+    override fun requireScope(tree: Uri) {
+        val id = requireTree(tree)
+        if (resolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission && it.isWritePermission }) {
+            throw IOException("The batch folder needs durable read and write access.")
+        }
+        val info = documentInfo(DocumentsContract.buildDocumentUriUsingTree(tree, id))
+        if (info.id != id || info.mime != Document.MIME_TYPE_DIR ||
+            info.flags and Document.FLAG_DIR_SUPPORTS_CREATE == 0) {
+            throw IOException("This folder cannot create batch documents.")
+        }
+    }
+
+    override fun create(
+        plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+    ): RegularBatchExport.Destination {
+        val tree = Uri.parse(plan.scopeUri)
+        requireScope(tree)
+        val parentId = requireTree(tree)
+        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val existing = HashSet<String>()
+        val rows = resolver.query(childUri, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME),
+            null, null, null) ?: throw IOException("The batch folder could not be checked for existing files.")
+        rows.use {
+            while (it.moveToNext()) {
+                if (existing.size >= MAX_FOLDER_ENTRIES) throw IOException("Choose a folder with fewer files.")
+                val id = it.getString(0) ?: throw IOException("The provider did not report a document identity.")
+                val name = it.getString(1) ?: throw IOException("The provider did not report an existing file name.")
+                if (!existing.add(id)) throw IOException("The provider returned duplicate document identities.")
+                if (name.equals(plan.fileName, ignoreCase = true)) {
+                    throw IOException("This batch filename already exists. No existing file was changed.")
+                }
+            }
+        }
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
+        beforeCreate()
+        val created = DocumentsContract.createDocument(resolver, parent, plan.mime, plan.fileName)
+            ?: throw IOException("The provider did not confirm the new batch file.")
+        if (created.authority != tree.authority) throw IOException("The provider returned a different authority.")
+        val createdId = DocumentsContract.getDocumentId(created)
+        if (createdId == parentId || createdId in existing) {
+            throw IOException("The provider did not return a fresh batch file.")
+        }
+        val child = DocumentsContract.buildDocumentUriUsingTree(tree, createdId)
+        val confirmed = documentInfo(child)
+        if (confirmed.id != createdId || confirmed.name != plan.fileName || confirmed.mime != plan.mime ||
+            confirmed.bytes != 0L || confirmed.flags and Document.FLAG_SUPPORTS_WRITE == 0) {
+            throw IOException("The provider could not attest the new empty batch file.")
+        }
+        return RegularBatchExport.Destination(tree.toString(), child.toString(), objectKey(tree, createdId))
+    }
+
+    override fun write(target: RegularBatchExport.Destination): OutputStream {
+        val uri = requireExactDestination(target)
+        val info = documentInfo(uri)
+        if (info.bytes != 0L || info.flags and Document.FLAG_SUPPORTS_WRITE == 0) {
+            throw IOException("The new batch destination is no longer empty. It was left untouched.")
+        }
+        return resolver.openOutputStream(uri, "wt") ?: throw IOException("The batch destination could not be opened.")
+    }
+
+    override fun read(target: RegularBatchExport.Destination): InputStream {
+        val uri = requireExactDestination(target)
+        return resolver.openInputStream(uri) ?: throw IOException("The batch destination could not be read back.")
+    }
+
+    private fun requireExactDestination(target: RegularBatchExport.Destination): Uri {
+        val tree = Uri.parse(target.scopeUri)
+        requireScope(tree)
+        val uri = Uri.parse(target.uri)
+        val id = DocumentsContract.getDocumentId(uri)
+        if (uri != DocumentsContract.buildDocumentUriUsingTree(tree, id) ||
+            objectKey(tree, id) != target.objectKey || documentInfo(uri).id != id) {
+            throw IOException("The batch destination identity changed.")
+        }
+        return uri
+    }
+
+    private data class DocumentInfo(val id: String, val name: String, val mime: String, val bytes: Long?, val flags: Int)
+
+    private fun documentInfo(uri: Uri): DocumentInfo {
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_FLAGS)
+        val row = resolver.query(uri, columns, null, null, null)
+            ?: throw IOException("The provider did not identify the selected document.")
+        return row.use {
+            if (!it.moveToFirst()) throw IOException("The selected document is unavailable.")
+            val id = it.getString(0) ?: throw IOException("The selected document has no identity.")
+            val name = it.getString(1) ?: throw IOException("The provider did not report the document name.")
+            val mime = it.getString(2) ?: throw IOException("The provider did not report the document format.")
+            val info = DocumentInfo(id, name, mime, if (it.isNull(3)) null else it.getLong(3), it.getInt(4))
+            if (it.moveToNext()) throw IOException("The selected document identity is ambiguous.")
+            info
+        }
+    }
+
+    private fun requireTree(tree: Uri): String {
+        if (tree.scheme != ContentResolver.SCHEME_CONTENT || tree.authority.isNullOrEmpty() ||
+            !DocumentsContract.isTreeUri(tree) || tree.fragment != null) {
+            throw IOException("Pick one document folder for batch export.")
+        }
+        return DocumentsContract.getTreeDocumentId(tree)
+    }
+
+    private fun objectKey(tree: Uri, documentId: String) = tree.authority + ":" + documentId
+
+    private companion object {
+        const val MAX_FOLDER_ENTRIES = 4_096
+    }
+}

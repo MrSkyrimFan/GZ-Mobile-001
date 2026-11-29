@@ -14,6 +14,7 @@ internal class CollageSourceSnapshots(
     private data class Key(val uri: String, val identity: ProMaskSourceRef)
 
     private val renders = Mutex()
+    private val stickers = regularStickerBitmaps(context)
     private val entries = mutableMapOf<Key, ProMaskSource.Snapshot>()
     private var bytes = 0L
     private var rendering = false
@@ -27,7 +28,7 @@ internal class CollageSourceSnapshots(
             rendering = true
         }
         try {
-            CollageRaster.renderWithLoader(collage, width, height, preview, checkActive) { photo, edge, budget ->
+            CollageRaster.renderWithLoader(collage, width, height, preview, checkActive, stickers) { photo, edge, budget ->
                 val uri = Uri.parse(photo.uri)
                 require(uri.scheme == "content") { "Collage entries require a local Android photo URI" }
                 val identity = photo.sourceIdentity

@@ -52,7 +52,11 @@ internal data class RegularCatalogPanelActions(
     val onVirtualCopy: (RegularCatalogItemTarget, String) -> Unit,
     val onRename: (RegularCatalogItemTarget, String) -> Unit,
     val onRemoveFromCollection: (RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit,
-    val onAddCurrentPhoto: (() -> Unit)? = null
+    val onAddCurrentPhoto: (() -> Unit)? = null,
+    val onBatchExport: (() -> Unit)? = null,
+    val onEditMetadata: ((RegularCatalogItemTarget, RegularCatalog.Metadata) -> Unit)? = null,
+    val onFilterChange: ((RegularCatalogFilters) -> Unit)? = null,
+    val offerCurrentEditsCopy: (RegularCatalogItemTarget) -> ((String) -> Unit)? = { null }
 )
 
 internal object RegularCatalogPanelTags {
@@ -65,6 +69,7 @@ internal object RegularCatalogPanelTags {
     const val OPEN_EDITS = "regular-catalog-open-edits"
     const val OPEN_ORIGINAL = "regular-catalog-open-original"
     const val COPY = "regular-catalog-copy"
+    const val COPY_CURRENT_EDITS = "regular-catalog-copy-current-edits"
     const val RENAME = "regular-catalog-rename"
     const val REMOVE_MEMBERSHIP = "regular-catalog-remove-membership"
     const val NAME = "regular-catalog-name"
@@ -88,19 +93,27 @@ internal fun RegularCatalogPanel(
     actions: RegularCatalogPanelActions,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
-    status: String? = null
+    status: String? = null,
+    filters: RegularCatalogFilters = RegularCatalogFilters()
 ) {
     var collectionChooser by remember { mutableStateOf(false) }
+    var editFilters by remember { mutableStateOf(false) }
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
-    val visible = remember(catalog, selectedCollectionId) {
-        catalog.query(RegularCatalog.Query(collectionId = selectedCollectionId))
+    val visible = remember(catalog, selectedCollectionId, filters) {
+        catalog.query(filters.query(selectedCollectionId))
     }
     Surface(modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.PANEL)) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Catalog", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                actions.onBatchExport?.let { openBatch ->
+                    TextButton(onClick = openBatch, enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-catalog-batch-export")) {
+                        Text("Batch export…")
+                    }
+                }
                 TextButton(onClick = actions.onClose, enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CLOSE)) {
                     Text("Close")
@@ -153,9 +166,25 @@ internal fun RegularCatalogPanel(
                         }
                     }
                 }
+                actions.onFilterChange?.let { update ->
+                    item(key = "metadata-filters") {
+                        CatalogAction(if (filters.active) "Filters active" else "Filter photos…",
+                            "regular-catalog-metadata-filter", !busy, { editFilters = !editFilters })
+                        if (editFilters) {
+                            RegularCatalogFilterForm(filters, !busy, { editFilters = false }) {
+                                editFilters = false
+                                update(it)
+                            }
+                        }
+                    }
+                }
                 if (visible.isEmpty()) {
                     item(key = "empty") {
-                        Text(if (selectedCollectionId == null) "No photos in the catalog." else "No photos in this collection.",
+                        Text(when {
+                            filters.active -> "No photos match these filters."
+                            selectedCollectionId == null -> "No photos in the catalog."
+                            else -> "No photos in this collection."
+                        },
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
                     }
                 }
@@ -169,9 +198,11 @@ internal fun RegularCatalogPanel(
     }
 }
 
-private enum class NameAction { RENAME, COPY }
+private enum class NameAction { RENAME, COPY, COPY_CURRENT }
 
-private data class NameDraft(val action: NameAction, val value: String)
+private data class NameDraft(
+    val action: NameAction, val value: String, val currentCopy: ((String) -> Unit)? = null
+)
 
 @Composable
 private fun CatalogItem(
@@ -183,17 +214,25 @@ private fun CatalogItem(
     actions: RegularCatalogPanelActions
 ) {
     var draft by remember(item.id, item.version, selected) { mutableStateOf<NameDraft?>(null) }
+    var editMetadata by remember(item.id, item.version, selected) { mutableStateOf(false) }
     val target = RegularCatalogItemTarget(item.id, item.version, item.sourceAssetId, item.head.id)
-    val subtitle = when (item.origin) {
+    val provenance = when (item.origin) {
         RegularCatalog.ItemOrigin.Original -> "Original item"
         is RegularCatalog.ItemOrigin.VirtualCopy -> if (sourceName == null) "Virtual copy"
             else "Virtual copy of " + sourceName
         RegularCatalog.ItemOrigin.Unrecorded -> "Photo"
     }
+    val subtitle = buildList {
+        add(provenance)
+        if (item.metadata.rating > 0) add(ratingLabel(item.metadata.rating))
+        if (item.metadata.flag != RegularCatalog.Flag.UNFLAGGED) add(flagLabel(item.metadata.flag))
+    }.joinToString(" · ")
     Column(Modifier.fillMaxWidth()) {
         CatalogSelectable(item.metadata.name, selected, !busy, RegularCatalogPanelTags.item(item.id),
             { actions.onSelectItem(item.id) }, subtitle)
         if (selected) {
+            val copyName = item.metadata.name.take(RegularCatalog.MAX_NAME_CHARS - 5)
+                .dropLastWhile { Character.isHighSurrogate(it) }.trimEnd() + " copy"
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CatalogAction("Open edits", RegularCatalogPanelTags.OPEN_EDITS, !busy,
                     { actions.onOpenItem(target) }, Modifier.weight(1f))
@@ -202,17 +241,37 @@ private fun CatalogItem(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CatalogAction("Rename", RegularCatalogPanelTags.RENAME, !busy,
-                    { draft = NameDraft(NameAction.RENAME, item.metadata.name) }, Modifier.weight(1f))
+                    {
+                        editMetadata = false
+                        draft = NameDraft(NameAction.RENAME, item.metadata.name)
+                    }, Modifier.weight(1f))
                 CatalogAction("Create virtual copy", RegularCatalogPanelTags.COPY, !busy, {
-                    val stem = item.metadata.name.take(RegularCatalog.MAX_NAME_CHARS - 5)
-                        .dropLastWhile { Character.isHighSurrogate(it) }.trimEnd()
-                    draft = NameDraft(NameAction.COPY, stem + " copy")
+                    editMetadata = false
+                    draft = NameDraft(NameAction.COPY, copyName)
                 }, Modifier.weight(1f))
+            }
+            actions.offerCurrentEditsCopy(target)?.let { offer ->
+                CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {
+                    editMetadata = false
+                    draft = NameDraft(NameAction.COPY_CURRENT, copyName, offer)
+                })
             }
             if (collection != null && item.id in collection.itemIds) {
                 CatalogAction("Remove from collection", RegularCatalogPanelTags.REMOVE_MEMBERSHIP, !busy, {
                     actions.onRemoveFromCollection(target, RegularCatalogCollectionTarget(collection.id, collection.version))
                 })
+            }
+            actions.onEditMetadata?.let { save ->
+                CatalogAction("Edit photo details", "regular-catalog-edit-details", !busy, {
+                    draft = null
+                    editMetadata = !editMetadata
+                })
+                if (editMetadata) {
+                    RegularCatalogMetadataForm(item.metadata, !busy, { editMetadata = false }) { metadata ->
+                        editMetadata = false
+                        save(target, metadata)
+                    }
+                }
             }
             draft?.let { current ->
                 OutlinedTextField(
@@ -233,6 +292,7 @@ private fun CatalogItem(
                             when (current.action) {
                                 NameAction.RENAME -> actions.onRename(target, value)
                                 NameAction.COPY -> actions.onVirtualCopy(target, value)
+                                NameAction.COPY_CURRENT -> requireNotNull(current.currentCopy)(value)
                             }
                         }, Modifier.weight(1f))
                 }

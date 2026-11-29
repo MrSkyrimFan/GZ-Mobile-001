@@ -48,13 +48,15 @@ data class ProPaintedMask(
     val source: ProMaskSourceRef,
     val coverage: ProMaskCoverage = ProMaskCoverage(),
     val enabled: Boolean = true,
-    val subject: ProSubjectMatte? = null
+    val subject: ProSubjectMatte? = null,
+    val colorRange: ProColorRangeMask? = null
 ) {
     init {
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
+        require(colorRange == null || (subject == null && colorRange.size == source.size))
     }
 
-    internal val hasRasterCoverage: Boolean get() = subject != null || coverage.strokes.isNotEmpty()
+    internal val hasRasterCoverage: Boolean get() = subject != null || colorRange != null || coverage.strokes.isNotEmpty()
 }
 
 data class ProLayer(
@@ -79,7 +81,13 @@ data class ProLayer(
     val layerId: String? = null,
     val paintedMask: ProPaintedMask? = null,
     val compoundMask: ProCompoundMask? = null,
-    val effectStack: ProEffectStack? = null
+    val effectStack: ProEffectStack? = null,
+    val cubicPath: ProCubicPath? = null,
+    val authoredClone: ProAuthoredClone? = null,
+    val advancedPrecision: ProPrecisionTransform? = null,
+    val authoredHeal: ProAuthoredClone? = null,
+    val liquify: ProLiquifyRecord? = null,
+    val brushDynamics: List<ProBrushStrokeDynamics> = emptyList()
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -118,15 +126,37 @@ internal fun ProLayerKind.effectScope(): ProEffectScope? = when (this) {
 }
 
 internal fun ProLayer.withNewLayerId(): ProLayer {
-    val identified = copy(layerId = UUID.randomUUID().toString(), effectStack = null)
+    val id = UUID.randomUUID().toString()
+    val copiedPath = cubicPath?.let { path ->
+        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize,
+            path.contours.map { contour ->
+                ProCubicContour(UUID.randomUUID().toString(), contour.closed,
+                    contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
+            }, path.style)
+    }
+    val identified = copy(layerId = id, effectStack = null, cubicPath = copiedPath)
     val stack = effectStack ?: return identified
     val owner = requireNotNull(identified.effectOwner())
     val copied = stack.effects.map { effect ->
-        require(effect.maskId == null)
-        effect.copy(id = UUID.randomUUID().toString())
+        val effectId = UUID.randomUUID().toString()
+        val mask = effect.paintedMask?.copy(id = UUID.randomUUID().toString(), effectId = effectId, layerId = id)
+        effect.copy(id = effectId, maskId = mask?.id, paintedMask = mask)
     }
     return identified.copy(effectStack = ProEffectStack(owner, copied))
 }
+
+internal fun ProLayer.cubicFrame(canvasWidth: Int, canvasHeight: Int): ProPrecisionFrame? {
+    val path = cubicPath ?: return null
+    if (canvasWidth <= 0 || canvasHeight <= 0) return null
+    val size = path.referenceSize
+    val fit = minOf(canvasWidth.toDouble() / size.width, canvasHeight.toDouble() / size.height)
+    val placed = .65 * fit * scale
+    return ProPrecisionFrame(ProGeometryPoint((x * canvasWidth).toDouble(), (y * canvasHeight).toDouble()),
+        size.width * placed, size.height * placed, rotationDegrees.toDouble())
+}
+
+internal fun ProLayer.cubicProjection(width: Int, height: Int): ProPrecisionProjection? =
+    cubicFrame(width, height)?.let { ProPrecisionProjection.create(it, advancedPrecision ?: ProLayerPrecision.neutral) }
 
 internal fun ProDocument.indexOfLayerId(id: String): Int =
     layers.withIndex().singleOrNull { it.value.layerId == id }?.index ?: -1
@@ -148,8 +178,18 @@ data class ProPixelSize(val width: Int, val height: Int) {
         )
     }
 }
-internal fun ProLayer.withBrushStroke(stroke: InkStroke): ProLayer =
-    copy(edits = edits.copy(creative = edits.creative.copy(strokes = edits.creative.strokes + stroke)))
+internal fun ProLayer.withBrushStroke(stroke: InkStroke, dynamics: ProBrushDynamics? = null): ProLayer {
+    val creative = edits.creative
+    val records = if (dynamics == null) brushDynamics else
+        brushDynamics + ProBrushStrokeDynamics(creative.strokes.size, dynamics)
+    return copy(edits = edits.copy(creative = creative.copy(strokes = creative.strokes + stroke)),
+        brushDynamics = records)
+}
+
+internal fun ProLayer.keepBrushStrokes(count: Int): ProLayer = copy(
+    edits = edits.copy(creative = edits.creative.copy(strokes = edits.creative.strokes.take(count))),
+    brushDynamics = brushDynamics.filter { it.index < count }
+)
 
 data class ProSaveTarget(
     val workId: Long = 0,
@@ -247,6 +287,8 @@ object ProMath {
     internal const val MAX_PAINTED_POINTS = 8_192
     internal const val MAX_SUBJECT_SAMPLES = 1_048_576L
     internal const val MAX_EFFECT_INSTANCES = 64
+    internal const val MAX_DOCUMENT_CUBIC_CONTOURS = 32
+    internal const val MAX_DOCUMENT_CUBIC_NODES = 1024
     internal const val MAX_COMPOUND_OPERATIONS = 96
     internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
@@ -256,7 +298,7 @@ object ProMath {
     private val layerIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private const val NIL_LAYER_ID = "00000000-0000-0000-0000-000000000000"
 
-    private fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
+    internal fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
 
     fun validSourceAspect(ratio: Float): Boolean = ratio in MIN_SOURCE_ASPECT..MAX_SOURCE_ASPECT
     private fun validHierarchy(document: ProDocument): Boolean {
@@ -277,17 +319,25 @@ object ProMath {
     internal fun paintedPointCount(document: ProDocument): Int {
         val layerMasks = document.layers.mapNotNull { it.paintedMask?.coverage }
         val groupMasks = document.layerTree?.groupMasks.orEmpty().map { it.coverage }
-        return (layerMasks + groupMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
+        val effectMasks = document.layers.flatMap { layer ->
+            layer.effectStack?.effects.orEmpty().mapNotNull { it.paintedMask?.coverage }
+        }
+        return (layerMasks + groupMasks + effectMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
     }
 
     private fun validMaskBudgets(document: ProDocument): Boolean {
         val groups = document.layerTree?.groupMasks.orEmpty()
-        val ids = document.layers.mapNotNull { it.paintedMask?.id } + groups.map { it.id }
+        val effectMaskIds = document.layers.flatMap { layer ->
+            layer.effectStack?.effects.orEmpty().mapNotNull { it.paintedMask?.id }
+        }
+        val ids = document.layers.mapNotNull { it.paintedMask?.id } + groups.map { it.id } + effectMaskIds
         if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
             return false
         }
         val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
+        val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
+        if (sampledPixels > ProColorRangeMask.MAX_DOCUMENT_PIXELS) return false
         val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }
         return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
@@ -298,12 +348,33 @@ object ProMath {
 
     private fun validEffectStacks(document: ProDocument): Boolean {
         val ids = mutableSetOf<String>()
+        val masks = mutableSetOf<String>()
         for (layer in document.layers) {
             val stack = layer.effectStack ?: continue
             if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            val expected = layer.boundPhotoSource()
             for (effect in stack.effects) {
-                if (effect.maskId != null || !ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                val mask = effect.paintedMask
+                if (mask == null && effect.maskId != null) return false
+                if (mask != null && (!mask.belongsTo(layer, effect) || mask.source != expected || !masks.add(mask.id))) {
+                    return false
+                }
             }
+        }
+        return ids.intersect(masks).isEmpty()
+    }
+
+    private fun validCubicPaths(document: ProDocument): Boolean {
+        val ids = mutableSetOf<String>()
+        var contours = 0
+        var nodes = 0
+        for (layer in document.layers) {
+            val path = layer.cubicPath ?: continue
+            if (layer.kind != ProLayerKind.SHAPE || path.layerId != layer.layerId || !ids.add(path.id)) return false
+            contours += path.contours.size
+            nodes += path.contours.sumOf { it.nodes.size }
+            if (contours > MAX_DOCUMENT_CUBIC_CONTOURS || nodes > MAX_DOCUMENT_CUBIC_NODES) return false
         }
         return true
     }
@@ -312,6 +383,27 @@ object ProMath {
         document.layers.isEmpty() && document.canvasSize?.edge?.let { it <= MAX_EXPORT_EDGE } == true &&
             document.layerTree == null && document.linkedFinishes.isEmpty() &&
             document.savedSelections.channels.isEmpty()
+
+    private fun validBrushDynamics(document: ProDocument): Boolean {
+        var samples = 0
+        for (layer in document.layers) {
+            val records = layer.brushDynamics
+            if (records.isEmpty()) continue
+            val strokes = layer.edits.creative.strokes
+            if (layer.kind != ProLayerKind.DRAWING || records.size > strokes.size) return false
+            var previous = -1
+            for (item in records) {
+                val ink = strokes.getOrNull(item.index) ?: return false
+                if (item.index <= previous || item.dynamics.pressures.size != ink.points.size ||
+                    ink.points.any { it.x !in 0f..1f || it.y !in 0f..1f } ||
+                    ink.thickness !in .0015f..0.16f || ink.opacity !in 0f..1f) return false
+                previous = item.index
+                samples += item.dynamics.pressures.size
+                if (samples > ProBrushDynamics.MAX_DOCUMENT_SAMPLES) return false
+            }
+        }
+        return true
+    }
 
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
@@ -328,19 +420,24 @@ object ProMath {
             } &&
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
+            validCubicPaths(document) && ProAuthoredClone.valid(document) && ProLiquifyRecord.valid(document) &&
+            validBrushDynamics(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096
                     ProLayerKind.TEXT -> item.uri.isEmpty() &&
                         item.edits.creative.text.size == 1 &&
                         item.edits.creative.text[0].content.length <= 500
-                    ProLayerKind.SHAPE -> item.uri.isEmpty() && item.edits.creative.shapes.size == 1
+                    ProLayerKind.SHAPE -> item.uri.isEmpty() && if (item.cubicPath == null) {
+                        item.edits.creative.shapes.size == 1
+                    } else item.edits == EditDocument()
                     ProLayerKind.DRAWING -> item.uri.isEmpty() &&
                         item.edits.creative.strokes.size <= CreativeRaster.MAX_INK &&
                         item.edits.creative.strokes.all { it.points.size <= ProStrokeSampling.MAX_POINTS }
                     ProLayerKind.ADJUSTMENT -> item.uri.isEmpty()
                 }
-                sourceValid && (item.sourceSize == null || item.kind == ProLayerKind.IMAGE) &&
+                sourceValid && ProLayerPrecision.validLayer(item) &&
+                    (item.sourceSize == null || item.kind == ProLayerKind.IMAGE) &&
                     (item.sourcePlacement == null ||
                         (item.kind == ProLayerKind.IMAGE && item.sourcePlacement.valid())) &&
                     item.name.isNotBlank() && item.name.length <= 42 &&
@@ -437,6 +534,13 @@ object ProMath {
         if (layer.kind != ProLayerKind.IMAGE || canvasWidth <= 0 || canvasHeight <= 0 ||
             !validSourceAspect(layer.aspect))
             return null
+        val advanced = layer.advancedPrecision
+        if (advanced != null) {
+            val projection = ProLayerPrecision.projection(layer, canvasWidth, canvasHeight) ?: return null
+            val local = projection.hit(ProGeometryPoint((canvasPoint.x * canvasWidth).toDouble(),
+                (canvasPoint.y * canvasHeight).toDouble())) ?: return null
+            return BrushPoint(local.x.toFloat(), local.y.toFloat())
+        }
         val rect = bounds(layer, canvasWidth, canvasHeight)
         val centerX = layer.x * canvasWidth
         val centerY = layer.y * canvasHeight

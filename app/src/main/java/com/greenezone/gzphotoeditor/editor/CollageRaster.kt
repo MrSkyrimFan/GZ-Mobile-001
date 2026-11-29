@@ -24,6 +24,11 @@ object CollageRaster {
         preview: Boolean,
         cancelCheck: (() -> Unit)? = null,
         loader: (CollagePhoto, Int, Long) -> Bitmap
+    ): Bitmap = renderWithLoader(collage, width, height, preview, cancelCheck, null, loader)
+
+    internal fun renderWithLoader(
+        collage: CollageDocument, width: Int, height: Int, preview: Boolean, cancelCheck: (() -> Unit)?,
+        stickers: RegularStickerBitmaps?, loader: (CollagePhoto, Int, Long) -> Bitmap
     ): Bitmap {
         require(CollageMath.validCount(collage.photos.size))
         require(width > 0 && height > 0 && width.toLong() * height <= 24_000_000L)
@@ -65,7 +70,10 @@ object CollageRaster {
                         throw MissingPhoto(index, failure)
                     }
                     source = decoded
-                    val result = ImagePipeline.render(decoded, photo.edits, cancelCheck)
+                    val frame = photo.edits.creative.frame
+                    val edits = if (frame == null) photo.edits else
+                        photo.edits.copy(creative = photo.edits.creative.copy(frame = null))
+                    val result = ImagePipeline.renderWithStickers(decoded, edits, stickers, cancelCheck)
                     edited = result
                     val scale = if (collage.layout.cellMode == CollageCellMode.FILL) {
                         maxOf(cell.width() / result.width, cell.height() / result.height)
@@ -84,6 +92,11 @@ object CollageRaster {
                     try {
                         canvas.clipPath(clipPath)
                         canvas.drawBitmap(result, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+                        if (frame != null) {
+                            cancelCheck?.invoke()
+                            val visiblePhoto = RectF(dest)
+                            if (visiblePhoto.intersect(cell)) RegularFrameRaster.draw(canvas, frame, visiblePhoto)
+                        }
                     } finally {
                         canvas.restore()
                     }

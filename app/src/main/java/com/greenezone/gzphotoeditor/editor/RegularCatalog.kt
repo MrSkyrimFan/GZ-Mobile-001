@@ -130,7 +130,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         expectedVersion: Long,
         newItemId: UUID,
         newRevisionId: UUID,
-        name: String
+        name: String,
+        document: EditDocument? = null
     ): Update {
         val item = item(sourceItemId) ?: return reject(Rejection.MISSING)
         if (item.version != expectedVersion) return reject(Rejection.STALE)
@@ -138,9 +139,12 @@ internal class RegularCatalog private constructor(private val state: State) {
         val ids = listOf(newItemId, newRevisionId)
         idFailure(ids)?.let { return reject(it) }
         val metadata = normalizedMetadata(item.metadata.copy(name = name)) ?: return reject(Rejection.INVALID_METADATA)
-        val copy = Item(newItemId, item.sourceAssetId, 1, metadata, Revision(newRevisionId, item.head.recipe),
-            origin = ItemOrigin.VirtualCopy(item.id))
-        return addItem(copy, ids, state.sources)
+        fun addCopy(recipe: String): Update {
+            val copy = Item(newItemId, item.sourceAssetId, 1, metadata, Revision(newRevisionId, recipe),
+                origin = ItemOrigin.VirtualCopy(item.id))
+            return addItem(copy, ids, state.sources)
+        }
+        return if (document == null) addCopy(item.head.recipe) else withRecipe(document, ::addCopy)
     }
 
     fun updateItem(itemId: UUID, expectedVersion: Long, metadata: Metadata): Update {
@@ -394,7 +398,7 @@ internal class RegularCatalog private constructor(private val state: State) {
             return metadata.copy(name = name, tags = tags)
         }
 
-        private fun normalizeTags(tags: Set<String>): Set<String>? {
+        internal fun normalizeTags(tags: Set<String>): Set<String>? {
             if (tags.size > MAX_TAGS_PER_ITEM) return null
             val normalized = LinkedHashSet<String>()
             for (tag in tags) {

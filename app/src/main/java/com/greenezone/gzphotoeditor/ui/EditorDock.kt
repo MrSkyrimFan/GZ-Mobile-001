@@ -92,7 +92,9 @@ enum class EditTab(val title: String) {
     TEXT("Text"),
     DRAW("Draw"),
     SHAPES("Shapes"),
-    CROP("Crop")
+    CROP("Crop"),
+    STICKERS("Stickers"),
+    FRAMES("Frames")
 }
 
 /**
@@ -136,7 +138,8 @@ fun EditorDock(
     onHistogram: (() -> Unit)? = null,
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit = { next, selected ->
         onCommit(next); onCreativeTool(selected)
-    }
+    },
+    onAddSticker: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -174,6 +177,8 @@ fun EditorDock(
                 document, creativeTool, onCreativeTool, !busy, onNewText, onEditText,
                 onCommit, onSlide, onSlideFinished, onCommitAndSelect
             )
+            EditTab.STICKERS -> RegularStickerDeck(document, creativeTool, !busy, onCreativeTool, onAddSticker,
+                onCommit, onSlide, onSlideFinished, onCommitAndSelect)
             EditTab.DRAW -> DrawDeck(
                 document, creativeTool, onCreativeTool, !busy, onCommit
             )
@@ -181,6 +186,7 @@ fun EditorDock(
                 document, creativeTool, onCreativeTool, !busy,
                 onCommit, onSlide, onSlideFinished, onCommitAndSelect
             )
+            EditTab.FRAMES -> RegularFrameDeck(document, !busy, onCommit, onSlide, onSlideFinished)
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,
                 cropImageWidth, cropImageHeight

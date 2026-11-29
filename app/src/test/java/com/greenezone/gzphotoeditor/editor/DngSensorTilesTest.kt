@@ -40,14 +40,16 @@ class DngSensorTilesTest {
     }
 
     @Test fun eachLosslessTileHasItsOwnPaddedSampleViewAndCanReshapeItsJpegFrame() {
-        val input = fixture(ByteOrder.LITTLE_ENDIAN, compressed = true)
-        val actual = DngSensor.decode(input.bytes)
-        for (y in 0 until actual.height) for (x in 0 until actual.width) {
-            assertEquals("($x, $y)", raw(x + 1, y + 1), actual.rawSample(x, y))
+        for (components in listOf(1, 2)) {
+            val input = fixture(ByteOrder.LITTLE_ENDIAN, compressed = true, jpegComponents = components)
+            val actual = DngSensor.decode(input.bytes)
+            for (y in 0 until actual.height) for (x in 0 until actual.width) {
+                assertEquals("($x, $y)", raw(x + 1, y + 1), actual.rawSample(x, y))
+            }
+            val decoded = RegularDngSource.open(input.bytes.inputStream())
+            assertEquals(17, decoded.identity.width)
+            assertEquals(19, decoded.identity.height)
         }
-        val decoded = RegularDngSource.open(input.bytes.inputStream())
-        assertEquals(17, decoded.identity.width)
-        assertEquals(19, decoded.identity.height)
     }
 
     @Test fun incompleteMixedOverlappingAndUnpaddedLayoutsFailBeforeReturningPixels() {
@@ -93,7 +95,8 @@ class DngSensorTilesTest {
         order: ByteOrder,
         tiled: Boolean = true,
         compressed: Boolean = false,
-        extraStripTag: Boolean = false
+        extraStripTag: Boolean = false,
+        jpegComponents: Int = 1
     ): Wire {
         fun values(tag: Int, type: Int, vararg elements: Int): Field {
             val size = if (type == 3) 2 else 4
@@ -109,7 +112,7 @@ class DngSensorTilesTest {
             listOf(IntArray(19 * 21) { raw(it % 19, it / 19) })
         }
         val encoded = blocks.map { samples ->
-            if (compressed) losslessJpeg(samples)
+            if (compressed) losslessJpeg(samples, jpegComponents)
             else ByteBuffer.allocate(samples.size * 2).order(order).apply {
                 samples.forEach { putShort(it.toShort()) }
             }.array()
@@ -163,9 +166,9 @@ class DngSensorTilesTest {
         return Wire(out.array().copyOf(end), order, offsets.toList(), entries, data)
     }
 
-    // A test-only SOF3 writer. It codes a flat tile as 8 × 32 with predictor 1
-    // and one canonical five-bit DC code per difference category.
-    private fun losslessJpeg(samples: IntArray): ByteArray {
+    // Predictor 1 with five-bit category codes. The stored frame dimensions
+    // differ from the TIFF tile while the total sample count stays exact.
+    private fun losslessJpeg(samples: IntArray, components: Int): ByteArray {
         val bytes = ByteArrayOutputStream()
         val out = DataOutputStream(bytes)
         out.writeShort(0xffd8)
@@ -175,14 +178,24 @@ class DngSensorTilesTest {
         repeat(16) { out.writeByte(if (it == 4) 17 else 0) }
         repeat(17) { out.writeByte(it) }
         out.writeShort(0xffc3)
-        out.writeShort(11)
+        out.writeShort(8 + 3 * components)
         out.writeByte(16)
-        out.writeShort(32)
+        out.writeShort(32 / components)
         out.writeShort(8)
-        out.write(byteArrayOf(1, 1, 0x11, 0))
+        out.writeByte(components)
+        repeat(components) {
+            out.writeByte(it + 1)
+            out.writeByte(0x11)
+            out.writeByte(0)
+        }
         out.writeShort(0xffda)
-        out.writeShort(8)
-        out.write(byteArrayOf(1, 1, 0, 1, 0, 0))
+        out.writeShort(6 + 2 * components)
+        out.writeByte(components)
+        repeat(components) {
+            out.writeByte(it + 1)
+            out.writeByte(0)
+        }
+        out.write(byteArrayOf(1, 0, 0))
 
         var queued = 0
         var bitCount = 0
@@ -197,11 +210,12 @@ class DngSensorTilesTest {
                 }
             }
         }
+        val scanStride = 8 * components
         samples.forEachIndexed { i, sample ->
             val previous = when {
-                i == 0 -> 32_768
-                i % 8 == 0 -> samples[i - 8]
-                else -> samples[i - 1]
+                i < components -> 32_768
+                i % scanStride < components -> samples[i - scanStride]
+                else -> samples[i - components]
             }
             val delta = sample - previous
             val category = Int.SIZE_BITS - Integer.numberOfLeadingZeros(kotlin.math.abs(delta))
