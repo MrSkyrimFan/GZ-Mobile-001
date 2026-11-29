@@ -84,6 +84,7 @@ class AndroidRegularTextParagraphRouteTest {
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == styled.document }
                 editor.saveProject(PROJECT)
                 val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                assertEquals(PROJECT, project.project.name)
                 assertEquals(styled.document, project.content.document)
                 savedState = editor.awaitRegular {
                     it.ownerId == entry.ownerId && it.uri == input && it.savedRef == project.project &&
@@ -130,6 +131,6 @@ class AndroidRegularTextParagraphRouteTest {
 
     private companion object {
         const val CAPTION = "Café 42 مرحبا\nالعربية café 42\n日本語 con acento"
-        const val PROJECT = "Native multilingual paragraph fixture"
+        const val PROJECT = "Multilingual paragraph"
     }
 }

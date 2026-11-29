@@ -113,6 +113,35 @@ class RegularBatchExportTest {
         assertEquals(reconciled.snapshot, roundTrip(reconciled).snapshot)
     }
 
+    @Test fun regenerationRequiresExactUnpublishedStageAndKeepsAuthoritativeReceipts() {
+        var job = job(3)
+        job = accepted(job.stage(job.revision, id(201), stage(301)))
+        job = accepted(job.stage(job.revision, id(202), stage(302)))
+        job = accepted(job.stage(job.revision, id(203), stage(303)))
+        val verified = attempt(401, "verified")
+        val uncertain = attempt(402, "unknown")
+        job = accepted(job.beginCopy(job.revision, id(201), verified))
+        job = accepted(job.verify(job.revision, id(201), publication(verified)))
+        job = accepted(job.beginCopy(job.revision, id(202), uncertain))
+        job = accepted(job.markUncertain(job.revision, id(202), uncertain.id))
+        reject(Rejection.WRONG_PHASE, job.regenerateStage(job.revision, id(201), stage(301)))
+        reject(Rejection.WRONG_PHASE, job.regenerateStage(job.revision, id(202), stage(302)))
+        reject(Rejection.STALE, job.regenerateStage(job.revision - 1, id(203), stage(303)))
+        reject(Rejection.EVIDENCE_MISMATCH, job.regenerateStage(job.revision, id(203), stage(313)))
+        val canceled = accepted(job.cancel(job.revision))
+        reject(Rejection.WRONG_PHASE, canceled.regenerateStage(canceled.revision, id(203), stage(303)))
+
+        val reset = accepted(job.regenerateStage(job.revision, id(203), stage(303)))
+        assertEquals(job.output(id(201)), reset.output(id(201)))
+        assertEquals(job.output(id(202)), reset.output(id(202)))
+        assertEquals(job.output(id(203))?.plan, reset.output(id(203))?.plan)
+        assertEquals(Phase.PLANNED, reset.output(id(203))?.phase)
+        assertNull(reset.output(id(203))?.stage)
+        assertEquals(job.items.single().source, reset.items.single().source)
+        assertEquals(job.items.single().recipe, reset.items.single().recipe)
+        assertEquals(reset.snapshot, roundTrip(reset).snapshot)
+    }
+
     @Test fun explicitFreshAttemptProtectsAllOriginalAndPreviouslyUsedDestinations() {
         var job = job(2)
         job = accepted(job.stage(job.revision, id(201), stage(301)))
