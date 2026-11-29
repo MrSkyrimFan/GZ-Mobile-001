@@ -110,6 +110,11 @@ private data class ProCloneDonor(val position: ProCloneDonorPosition, val source
 
 private data class ProCloneDonorRequest(val owner: ProLayerEditOwner, val position: ProCloneDonorPosition)
 
+private data class ProCloneAlignment(
+    val donor: ProCloneDonor, val anchor: ProMaskPoint, val document: ProDocument,
+    val history: ProHistory, val revision: Long
+)
+
 private data class ProContinuousCloneGesture(
     val owner: ProLayerEditOwner,
     val kind: ProAuthoredRepairKind,
@@ -119,7 +124,8 @@ private data class ProContinuousCloneGesture(
     val canvasWidth: Int,
     val canvasHeight: Int,
     val points: List<ProMaskPoint>,
-    val exceedsBudget: Boolean = false
+    val exceedsBudget: Boolean = false,
+    val alignedDestination: ProMaskPoint? = null
 )
 
 private data class ProContinuousCloneCapture(
@@ -646,6 +652,8 @@ internal fun ProWorkspaceScreenContent(
     val localTone = remember { ProLocalToneWorkflow() }
     var authoredRepairKind by remember { mutableStateOf<ProAuthoredRepairKind?>(null) }
     var cloneDonor by remember { mutableStateOf<ProCloneDonor?>(null) }
+    var cloneDonorMode by remember { mutableStateOf(ProCloneDonorMode.FIXED) }
+    var cloneAlignment by remember { mutableStateOf<ProCloneAlignment?>(null) }
     var cloneDonorRequest by remember { mutableStateOf<ProCloneDonorRequest?>(null) }
     var cloneBrush by remember { mutableStateOf(ProCloneBrush()) }
     var cloneGesture by remember { mutableStateOf<ProContinuousCloneGesture?>(null) }
@@ -829,6 +837,8 @@ internal fun ProWorkspaceScreenContent(
         cloneCapture = null
         cloneDonorRequest = null
         cloneDonor = null
+        cloneAlignment = null
+        cloneDonorMode = ProCloneDonorMode.FIXED
         authoredRepairKind = null
     }
 
@@ -1125,6 +1135,12 @@ internal fun ProWorkspaceScreenContent(
                 layer?.let { ProAuthoredClone.basisFor(it) } == donor.position.target
         }
 
+    fun currentCloneAlignment(donor: ProCloneDonor?): ProCloneAlignment? =
+        cloneAlignment?.takeIf {
+            donor === it.donor && it.document === latestDocument &&
+                it.history === history && it.revision == contentRevision
+        }
+
     fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (section != ProSection.RETOUCH || authoredRepairKind == null ||
             authoredRepairKind?.needsDonor == false || layer == null ||
@@ -1136,6 +1152,7 @@ internal fun ProWorkspaceScreenContent(
             notice = "Tap inside the selected photo to set the donor."
         } else {
             cloneDonor = null
+            cloneAlignment = null
             cloneDonorRequest = ProCloneDonorRequest(owner, ProCloneDonorPosition(
                 saveTarget.workId, sourceRevision, target, ProMaskPoint(image.x, image.y), point))
             notice = ""
@@ -1182,8 +1199,12 @@ internal fun ProWorkspaceScreenContent(
         val brush = if (kind.usesSmallPatch) {
             cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(ProHarmonicFill.maxBrushRadius(target.size)))
         } else cloneBrush
+        val start = ProMaskPoint(image.x, image.y)
+        val anchor = if (kind == ProAuthoredRepairKind.CLONE && cloneDonorMode == ProCloneDonorMode.ALIGNED) {
+            currentCloneAlignment(donor)?.anchor ?: start
+        } else null
         cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, brush, width, height,
-            listOf(ProMaskPoint(image.x, image.y)))
+            listOf(start), alignedDestination = anchor)
     }
 
     fun extendClone(point: BrushPoint) {
@@ -1216,7 +1237,11 @@ internal fun ProWorkspaceScreenContent(
         val selection = ProMaskStroke(points, brush.radius, 255, brush.hardness)
         val stroke = draft.donor?.let {
             val donor = if (blend) ProSeamlessBlend.nativeCenter(it.position.point, target.size) else it.position.point
-            ProCloneStroke(donor, selection, brush.strength)
+            ProCloneStroke(donor, selection, brush.strength, draft.alignedDestination)
+        }
+        if (stroke?.alignedDestination != null && !stroke.alignedDonorPathFits()) {
+            notice = "The aligned donor would leave the original photo. Use a shorter stroke or choose a new donor."
+            return
         }
         if (blend && (stroke == null || stroke.donorRegionFor(target)?.let {
                 ProSeamlessBlend.targetRegion(stroke, target, it)
@@ -1310,9 +1335,14 @@ internal fun ProWorkspaceScreenContent(
             if (cloneCapture !== capture) return@LaunchedEffect
             cloneCapture = null
             val updated = if (heal) layer.copy(authoredHeal = record) else layer.copy(authoredClone = record)
+            val next = withEditedLayer(owner, updated)
             if (section == ProSection.RETOUCH && authoredRepairKind == draft.kind && ownsLayerEdit(owner) &&
                 (!draft.kind.needsDonor || draft.donor === currentCloneDonor(layer)) &&
-                commit(withEditedLayer(owner, updated))) {
+                (draft.alignedDestination == null || cloneDonorMode == ProCloneDonorMode.ALIGNED) &&
+                commit(next)) {
+                draft.alignedDestination?.let { anchor ->
+                    cloneAlignment = ProCloneAlignment(requireNotNull(draft.donor), anchor, next, history, contentRevision)
+                }
                 notice = when (draft.kind) {
                     ProAuthoredRepairKind.PATCH -> "Matched patch applied."
                     ProAuthoredRepairKind.FILL -> "Filled from nearby edges."
@@ -5657,7 +5687,8 @@ internal fun ProWorkspaceScreenContent(
                     toolGestureOwner = if (section == ProSection.RETOUCH && localTone.isOpen) {
                         localTone.binding ?: localTone.opening
                     } else if (section == ProSection.RETOUCH && authoredRepairKind != null) {
-                        Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
+                        Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId),
+                            Triple(authoredRepairKind, cloneDonorMode, cloneDonor))
                     } else if (section == ProSection.SUBJECT && showLiquify) {
                         renderedRetexture?.owner ?: composingLiquifyAreaCapture?.owner ?: liquifyBinding ?: liquifyOpening
                     } else if (showMoveGuides) {
@@ -7055,8 +7086,22 @@ internal fun ProWorkspaceScreenContent(
                                         kind = repairKind,
                                         maximumRadius = maximumRadius,
                                         onBrush = { if (ownsDocumentDeck() && cloneGesture == null) cloneBrush = it },
-                                        onClearDonor = { if (ownsDocumentDeck() && cloneGesture == null) cloneDonor = null },
-                                        onBack = { if (ownsDocumentDeck()) clearCloneTool() }
+                                        onClearDonor = {
+                                            if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null) {
+                                                cloneDonor = null
+                                                cloneAlignment = null
+                                            }
+                                        },
+                                        onBack = { if (ownsDocumentDeck()) clearCloneTool() },
+                                        donorMode = cloneDonorMode,
+                                        alignmentSet = currentCloneAlignment(currentCloneDonor(active)) != null,
+                                        onDonorMode = { mode ->
+                                            if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null &&
+                                                authoredRepairKind == ProAuthoredRepairKind.CLONE && cloneDonorMode != mode) {
+                                                cloneDonorMode = mode
+                                                cloneAlignment = null
+                                            }
+                                        }
                                     )
                                 } else {
                                     if (ProLocalToneRecord.supports(active)) {

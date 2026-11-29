@@ -33,9 +33,22 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
+import com.greenezone.gzphotoeditor.editor.ProCloneDonorPatch
+import com.greenezone.gzphotoeditor.editor.ProCloneOperation
 import com.greenezone.gzphotoeditor.editor.ProCloneOperationKind
+import com.greenezone.gzphotoeditor.editor.ProCloneRecipe
+import com.greenezone.gzphotoeditor.editor.ProCloneRegion
+import com.greenezone.gzphotoeditor.editor.ProCloneStroke
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProLocalToneKind
+import com.greenezone.gzphotoeditor.editor.ProLocalToneRecord
+import com.greenezone.gzphotoeditor.editor.ProLocalToneStroke
 import com.greenezone.gzphotoeditor.editor.ProMaskPoint
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProMaskStroke
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -43,6 +56,7 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -249,6 +263,193 @@ class AndroidProContinuousCloneGestureTest {
             assertArrayEquals(expected, exportPng(work, owned, chooseFormat = true))
             assertArrayEquals(originalBytes, bytes(work.photo))
         }
+
+    @Test fun realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt() =
+        withWork(sourcePixels = ::alignedMarkerPixels) { work, owned ->
+            val original = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val before = snapshot(work)
+            rule.openProTool("Repair")
+            rule.onNodeWithTag("pro-continuous-clone").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            pickDonor(.20f, .25f)
+            fun donorMode(mode: String) {
+                rule.onNodeWithTag("pro-clone-donor-$mode").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.onNodeWithTag("pro-clone-donor-$mode").assertIsSelected()
+            }
+
+            donorMode("aligned")
+            waitText("Start a clone stroke to set the distance and direction from the donor.")
+            canvas.performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                down(0, center + Offset(.18f * edge, -.15f * edge))
+                updatePointerTo(0, center + Offset(.26f * edge, -.15f * edge))
+                move()
+                down(1, center + Offset(0f, .18f * edge))
+                up(1)
+                up(0)
+            }
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+            waitText("Start a clone stroke to set the distance and direction from the donor.")
+
+            drawStroke(.60f, .25f, .78f, .25f)
+            rule.waitUntil(15_000) { work.document.value.layers.single().authoredClone?.recipe?.operations?.size == 1 }
+            waitText("Drag to clone with the same distance and direction from the donor.")
+            val first = snapshot(work)
+            val firstStroke = first.record.recipe.operations.single().stroke
+            assertEquals(firstStroke.destination.points.first(), firstStroke.alignedDestination)
+            assertEquals(before.session.history.undo.size + 1, first.session.history.undo.size)
+
+            drawStroke(.18f, .50f, .29f, .50f)
+            waitText("The aligned donor would leave the original photo. Use a shorter stroke or choose a new donor.")
+            assertEquals(first.document, snapshot(work).document)
+            assertEquals(first.session.history, snapshot(work).session.history)
+            drawStroke(.60f, .67f, .78f, .67f)
+            rule.waitUntil(15_000) { work.document.value.layers.single().authoredClone?.recipe?.operations?.size == 2 }
+            val second = snapshot(work)
+            val secondStroke = second.record.recipe.operations.last().stroke
+            assertEquals(firstStroke.alignedDestination, secondStroke.alignedDestination)
+            assertEquals(firstStroke.donor, secondStroke.donor)
+            assertEquals(firstStroke.offsetX, secondStroke.offsetX, 0.0)
+            assertEquals(firstStroke.offsetY, secondStroke.offsetY, 0.0)
+            assertEquals(first.session.history.undo.size + 1, second.session.history.undo.size)
+
+            donorMode("fixed")
+            waitText("Drag on the photo to clone. Each stroke uses this donor.")
+            drawStroke(.60f, .84f, .78f, .84f)
+            rule.waitUntil(15_000) { work.document.value.layers.single().authoredClone?.recipe?.operations?.size == 3 }
+            val edited = snapshot(work)
+            val operations = edited.record.recipe.operations
+            assertEquals(second.record.recipe.operations, operations.take(2))
+            assertNull(operations.last().stroke.alignedDestination)
+            assertEquals(firstStroke.donor, operations.last().stroke.donor)
+            assertEquals(edited.layer.layerId, edited.record.target.layerId)
+            assertEquals(edited.layer.nativePlacementId, edited.record.target.placementId)
+            assertEquals(before.session.sourceRevision, edited.session.sourceRevision)
+            assertEquals(before.session.history.undo.size + 3, edited.session.history.undo.size)
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.RED, pixels[16 * EDGE + 44])
+            assertEquals(Color.BLUE, pixels[43 * EDGE + 44])
+            assertEquals(Color.RED, pixels[54 * EDGE + 44])
+            assertEquals(TARGET, pixels[31 * EDGE + 44])
+            assertEquals(Color.BLUE, pixels[43 * EDGE + 14])
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == second.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == edited.document }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(edited.document, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            fun repair(root: JSONObject) = root.getJSONArray("layers").getJSONObject(0).getJSONObject("authoredClone")
+            assertEquals(52, JSONObject(native).getInt("version"))
+            assertEquals(2, repair(JSONObject(native)).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 51).toString()))
+            val oldNested = JSONObject(native)
+            repair(oldNested).put("version", 1)
+            assertNull(ProStore.decode(oldNested.toString()))
+            val wrongKind = JSONObject(native)
+            repair(wrongKind).getJSONArray("strokes").getJSONObject(0).put("kind", "HARMONIC_FILL")
+            assertNull(ProStore.decode(wrongKind.toString()))
+            val wrongTarget = JSONObject(native)
+            val wrongAnchor = repair(wrongTarget).getJSONArray("strokes").getJSONObject(1)
+                .getJSONArray("alignedDestination")
+            wrongAnchor.put(0, 1f.toRawBits())
+            assertNull(ProStore.decode(wrongTarget.toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == edited.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(operations, snapshot(work).record.recipe.operations)
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun nonSquareAlignedNativeAnchorsReplayByExactSourceOffsetsAlongsideLegacyCloneAndBlur() {
+        val size = ProPixelSize(91, 47)
+        val source = ProMaskSourceRef("e".repeat(64), 501L, size)
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/align-source").withNewLayerId(), size)
+        val other = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/blur-source").withNewLayerId(), size)
+        val target = requireNotNull(ProAuthoredClone.basisFor(layer))
+        fun pixel(x: Int, y: Int) =
+            if (x >= 40) TARGET else if (y < 20) Color.RED else Color.BLUE
+        fun point(x: Int, y: Int) = ProMaskPoint((x + .5f) / size.width, (y + .5f) / size.height)
+        val donor = point(18, 9)
+        val originalAnchor = point(57, 9)
+        fun captured(y: Int, anchor: ProMaskPoint?): ProCloneOperation {
+            val cover = ProMaskStroke(listOf(point(57, y), point(70, y)), .04f, 255)
+            val stroke = ProCloneStroke(donor, cover, alignedDestination = anchor)
+            val patch = requireNotNull(ProCloneDonorPatch.capture(target, 8L, stroke) { region, pixels ->
+                for (row in 0 until region.height) for (column in 0 until region.width) {
+                    pixels[row * region.width + column] = pixel(region.left + column, region.top + row)
+                }
+            })
+            return ProCloneOperation(UUID.randomUUID().toString(), stroke, patch)
+        }
+        val fixed = captured(40, null)
+        val aligned = captured(32, originalAnchor)
+        val first = captured(9, originalAnchor)
+        val old = ProDocument(listOf(layer.copy(authoredClone = ProAuthoredClone(source, ProCloneRecipe(listOf(fixed))))),
+            canvasSize = size)
+        val blur = ProLocalToneStroke(UUID.randomUUID().toString(), ProLocalToneKind.BLUR, 60,
+            ProMaskStroke(listOf(point(16, 16)), .03f, 255))
+        val blurredLayer = other.copy(localTone = ProLocalToneRecord(requireNotNull(other.layerId),
+            requireNotNull(other.nativePlacementId), source, listOf(blur)))
+        val prior = old.copy(layers = old.layers + blurredLayer)
+        val editedPhoto = layer.copy(authoredClone = ProAuthoredClone(source, ProCloneRecipe(listOf(first, aligned, fixed))))
+        val edited = prior.copy(layers = listOf(editedPhoto, blurredLayer))
+        for ((document, version) in listOf(old to 19, prior to 51, edited to 52)) {
+            val bytes = ProStore.encode(document)
+            assertEquals(version, JSONObject(bytes).getInt("version"))
+            assertEquals(document, ProStore.decode(bytes))
+            assertEquals(bytes, ProStore.encode(requireNotNull(ProStore.decode(bytes))))
+        }
+        val wire = ProStore.encode(edited)
+        val reopened = requireNotNull(ProStore.decode(wire))
+        val native = requireNotNull(reopened.layers.first().authoredClone)
+        assertEquals(first.stroke.offsetX, aligned.stroke.offsetX, 0.0)
+        assertEquals(first.stroke.offsetY, aligned.stroke.offsetY, 0.0)
+        assertEquals(listOf(first, aligned, fixed), native.recipe.operations)
+        val bitmap = IntArray(size.pixelCount.toInt()) { index -> pixel(index % size.width, index / size.width) }
+        val output = IntArray(bitmap.size)
+        requireNotNull(native.recipe.samplerFor(target, size))
+            .fill(ProCloneRegion(0, 0, size.width, size.height), bitmap, output)
+        fun at(x: Int, y: Int) = output[y * size.width + x]
+        assertEquals(Color.RED, at(64, 9))
+        assertEquals(Color.BLUE, at(64, 32))
+        assertEquals(Color.RED, at(64, 40))
+        assertEquals(TARGET, at(64, 25))
+        assertEquals(Color.BLUE, at(22, 32))
+        assertNull(ProStore.decode(JSONObject(ProStore.encode(prior)).put("version", 52).toString()))
+        val movedToHeal = JSONObject(wire)
+        val photo = movedToHeal.getJSONArray("layers").getJSONObject(0)
+        photo.put("authoredHeal", photo.remove("authoredClone"))
+        assertNull(ProStore.decode(movedToHeal.toString()))
+    }
+
+    private fun alignedMarkerPixels(): IntArray = IntArray(EDGE * EDGE) { index ->
+        if (index % EDGE >= 28) TARGET else if (index / EDGE < 30) Color.RED else Color.BLUE
+    }
 
     private fun seamlessPixels(): IntArray = IntArray(EDGE * EDGE) { i ->
         val x = i % EDGE
