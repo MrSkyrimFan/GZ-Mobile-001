@@ -4434,7 +4434,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     val composingLiquifyAreaCapture = liquifyAreaCapture?.takeIf(::ownsLiquifyArea)
-    LaunchedEffect(liquifyAreaCapture, chrome, expanded, document, saveTarget.workId, sourceRevision) {
+    LaunchedEffect(liquifyAreaCapture, composingLiquifyAreaCapture) {
         val capture = liquifyAreaCapture
         if (capture != null && !ownsLiquifyArea(capture)) {
             liquifyAreaCapture = null
