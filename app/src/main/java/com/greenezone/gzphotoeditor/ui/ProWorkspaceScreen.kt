@@ -90,6 +90,8 @@ private class ProLayerEditOwner(
     val revision: Long
 )
 
+private data class ProCanvasSizeEdit(val document: ProDocument, val workId: Long, val revision: Long)
+
 private const val SUBJECT_GUIDE_RADIUS = .035f
 
 private class ProSubjectFrame(
@@ -337,6 +339,7 @@ internal fun ProWorkspaceScreenContent(
     var subjectTask by remember { mutableStateOf<Any?>(null) }
     var subjectJob by remember { mutableStateOf<Job?>(null) }
     var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null) }
+    var canvasSizeEdit by remember { mutableStateOf<ProCanvasSizeEdit?>(null) }
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
@@ -483,6 +486,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun clearToolDrafts() {
+        canvasSizeEdit = null
         clearSubjectDraft()
         showOrderedEffects = false
         orderedEffectsEpoch++
@@ -526,6 +530,7 @@ internal fun ProWorkspaceScreenContent(
                 return
             }
             clearSubjectDraft()
+            canvasSizeEdit = null
             showOrderedEffects = false
             orderedEffectsEpoch++
             selectedOrderedEffect = null
@@ -1664,6 +1669,7 @@ internal fun ProWorkspaceScreenContent(
         notice = when {
             replacementOnly -> "Source replaced. Layer edits preserved."
             project != null -> "Pro project opened"
+            ProMath.sizedBlankCanvas(prepared) -> "Blank canvas ready."
             prepared.layers.isEmpty() -> "New canvas. Add a layer before saving."
             else -> "Photo opened as a new Pro document."
         }
@@ -1873,7 +1879,8 @@ internal fun ProWorkspaceScreenContent(
         when (val action = request.destination) {
             ProDestination.Back, is ProDestination.Switch -> finishDeparture(request)
             ProDestination.NewCanvas -> {
-                val blank = ProDocument()
+                val neutral = ProDocument()
+                val blank = neutral.copy(canvasSize = ProMath.intendedCanvasSize(neutral))
                 val established = blank.copy(sourceCanvasSetup = ProCanvasSetup.from(blank))
                 finishDeparture(request, established, established)
             }
@@ -2668,8 +2675,8 @@ internal fun ProWorkspaceScreenContent(
                             val canEditTarget = if (activeGroup == null) canEditLayer(selected)
                                 else section == ProSection.MASK && document.layerTree?.canEdit(activeGroup.id) == true
                             val canEdit = available && grouping == null && !showingFinishedOutput &&
-                                (section == ProSection.LAYERS || canEditTarget) && (pristine || bitmap != null ||
-                                document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
+                                (section == ProSection.LAYERS || canEditTarget || ProMath.sizedBlankCanvas(document)) &&
+                                (pristine || bitmap != null || document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
                             val displaySize = if (showingFinishedOutput && bitmap != null) {
                                 bitmap.width to bitmap.height
                             } else artboardSize
@@ -3075,6 +3082,15 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
                                     if (section == ProSection.CANVAS) {
+                                        if (ProMath.sizedBlankCanvas(document)) {
+                                            val size = requireNotNull(document.canvasSize)
+                                            TextButton(onClick = {
+                                                if (ownsDocumentDeck()) canvasSizeEdit =
+                                                    ProCanvasSizeEdit(document, saveTarget.workId, contentRevision)
+                                            }, enabled = available, modifier = Modifier.testTag("pro-blank-canvas-size")) {
+                                                Text("Canvas size · ${size.width} × ${size.height}")
+                                            }
+                                        }
                                         if (active == null) TextButton(enabled = available, onClick = ::openLayerCreation) {
                                             Text("+ Add layer", color = EditorMint)
                                         }
@@ -3857,8 +3873,24 @@ internal fun ProWorkspaceScreenContent(
                 "Project canvas: ${intendedExportSize.width} × ${intendedExportSize.height} pixels."
         }
     )
+    canvasSizeEdit?.let { edit ->
+        ProCanvasSizeDialog(
+            size = requireNotNull(edit.document.canvasSize),
+            onDismiss = { if (canvasSizeEdit === edit) canvasSizeEdit = null },
+            onApply = { size ->
+                if (canvasSizeEdit === edit && section == ProSection.CANVAS && latestDocument === edit.document &&
+                    edit.workId == saveTarget.workId && edit.revision == contentRevision && canEditDocument()) {
+                    canvasSizeEdit = null
+                    if (size != edit.document.canvasSize) {
+                        val updated = edit.document.copy(canvasSize = size, sourceAspectRatio = null)
+                        commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+                    }
+                }
+            }
+        )
+    }
     pendingDeparture?.takeIf { departureStage == ProDepartureStage.PROMPT }?.let { request ->
-        val emptySetup = request.document.layers.isEmpty()
+        val emptySetup = request.document.layers.isEmpty() && !ProMath.valid(request.document)
         WorkspaceDepartureDialog(
             title = if (emptySetup) "Unsaved canvas setup" else "Unsaved Pro changes",
             message = if (emptySetup)
