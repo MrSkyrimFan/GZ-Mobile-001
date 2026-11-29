@@ -37,6 +37,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProColorRangeMask
 import com.greenezone.gzphotoeditor.editor.ProColorRangeOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangePick
@@ -660,12 +662,12 @@ class AndroidProPaintedMaskGestureTest {
 
         history("Undo")
         rule.waitUntil(15_000) { fixture.document.value == beforeRaised.first }
-        exportPng(fixture) { verify(it, 255) }
+        exportPng(fixture, awaitPublication = true) { verify(it, 255) }
         history("Redo")
         rule.waitUntil(15_000) { fixture.document.value == authored.first }
         separateOutput()
         var pixels = IntArray(0)
-        exportPng(fixture, choosePng = false) { bitmap ->
+        exportPng(fixture, choosePng = false, awaitPublication = true) { bitmap ->
             verify(bitmap, 63)
             pixels = bitmapPixels(bitmap)
         }
@@ -691,7 +693,7 @@ class AndroidProPaintedMaskGestureTest {
         assertEquals(pressure, groupMask().coverage.strokes[1].pressureSamples)
         assertEquals(listOf(192), groupMask().coverage.strokes.last().pressureSamples)
         separateOutput()
-        exportPng(fixture) { bitmap ->
+        exportPng(fixture, awaitPublication = true) { bitmap ->
             verify(bitmap, 63)
             assertArrayEquals(pixels, bitmapPixels(bitmap))
         }
@@ -816,7 +818,10 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
-    private fun exportPng(fixture: Fixture, choosePng: Boolean = true, verify: (Bitmap) -> Unit) {
+    private fun exportPng(
+        fixture: Fixture, choosePng: Boolean = true, awaitPublication: Boolean = false,
+        verify: (Bitmap) -> Unit
+    ) {
         val output = rule.runOnIdle { fixture.nextOutput }
         option("Export image…")
         if (choosePng) {
@@ -824,6 +829,16 @@ class AndroidProPaintedMaskGestureTest {
             tapText("PNG · Lossless")
         }
         tapText("Save PNG")
+        if (awaitPublication) {
+            val end = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
+            val journal = PendingExportJournal(fixture.context.filesDir)
+            // The previous successful export can leave the same notice visible.
+            rule.waitUntil(15_000) {
+                val current = runCatching { bytes(output) }.getOrNull()
+                current != null && current.size > end.size && current.takeLast(end.size) == end &&
+                    journal.read(ExportWorkspace.PRO) == null
+            }
+        }
         waitText("Exported 64 × 64.", substring = true)
         val bitmap = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
