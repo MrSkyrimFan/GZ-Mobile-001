@@ -19,9 +19,11 @@ internal enum class RegularRawCameraCapability(
     val width: Int get() = sensorWidth - 2 * inset
     val height: Int get() = sensorHeight - 2 * inset
 
+    fun matchesDimensions(width: Int, height: Int): Boolean = width == this.width && height == this.height
+
     fun acceptsIdentity(source: RegularPrecisionSource.Identity): Boolean {
         val rasterBytes = sensorWidth.toLong() * sensorHeight * 12 / 8
-        return source.width == width && source.height == height &&
+        return matchesDimensions(source.width, source.height) &&
             source.byteLength in (rasterBytes + 8)..NikonD1hNefSensor.MAX_BYTES.toLong()
     }
 

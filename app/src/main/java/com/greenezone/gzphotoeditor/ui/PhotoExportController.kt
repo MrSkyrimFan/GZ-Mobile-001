@@ -61,7 +61,6 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
-import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
@@ -109,11 +108,8 @@ internal data class PhotoExportRequest(
             (hdrWhitePoint == null || precision != null && tiffColorSpace == null)) {
             "Native HDR export requires an explicit SDR output conversion."
         }
-        if (precisionFormat == RegularPrecisionFormat.NIKON_D1H_NEF) {
-            require(precision != null &&
-                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.acceptsIdentity(precision)) {
-                "Invalid Nikon D1H sensor identity."
-            }
+        require(precision == null || precision.matchesFormat(precisionFormat)) {
+            "The verified precision source does not match this format."
         }
         require(edits.precisionProfile.isNeutral || (precision != null && precisionFormat.supportsWorkingProfile())) {
             "This photo cannot export working-profile edits."

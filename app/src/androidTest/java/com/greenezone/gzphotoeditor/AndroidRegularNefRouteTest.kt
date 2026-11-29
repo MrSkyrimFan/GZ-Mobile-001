@@ -127,6 +127,11 @@ class AndroidRegularNefRouteTest {
                     assertNull(PhotoExportRequest.decode(pending.copy(
                         recipe = wire.copy(payload = payload.toString()).encode()
                     )))
+                    payload.getJSONObject("precisionSource").put("width", WIDTH)
+                    payload.put("precisionSchema", "srgb-png16-v1")
+                    assertNull(PhotoExportRequest.decode(pending.copy(
+                        recipe = wire.copy(payload = payload.toString()).encode()
+                    )))
                     assertArrayEquals(sentinel, fixture.read(destination))
                 }
                 compose.waitUntil(60_000) {

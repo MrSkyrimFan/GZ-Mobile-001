@@ -39,7 +39,7 @@ internal class RegularNikonNefSource private constructor(
     override fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.Info {
         val rows = linearRows(PrecisionTiff16.ColorSpace.SRGB, cancelCheck)
         return PrecisionPng16.writeLinearSrgb(
-            identity.width, identity.height, destination, exposureEv, cancelCheck, rows.read
+            identity.width, identity.height, destination, false, exposureEv, cancelCheck, format, rows.read
         )
     }
 
@@ -50,7 +50,8 @@ internal class RegularNikonNefSource private constructor(
         val rows = linearRows(colorSpace, cancelCheck)
         return PrecisionTiff16.writeLinearRgb(
             identity.width, identity.height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
-            exposureEv = exposureEv, cancelCheck = cancelCheck, fillRow = rows.read
+            hasAlpha = false, exposureEv = exposureEv, cancelCheck = cancelCheck, sourceFormat = format,
+            fillRow = rows.read
         )
     }
 

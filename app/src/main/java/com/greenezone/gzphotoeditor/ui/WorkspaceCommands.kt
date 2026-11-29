@@ -16,6 +16,7 @@ data class WorkspaceCommand(
 /** Source actions precede common commands and retain the caller's order. */
 internal fun WorkspaceCommandId.optionsPosition(): Int = when (this) {
     WorkspaceCommandId.NEW, WorkspaceCommandId.OPEN_MEDIA, WorkspaceCommandId.OPEN_SECONDARY_MEDIA,
+    WorkspaceCommandId.OPEN_CAMERA_RAW,
     WorkspaceCommandId.OPEN_TERTIARY_MEDIA, WorkspaceCommandId.OPEN_HDR, WorkspaceCommandId.OPEN_FOCUS,
     WorkspaceCommandId.OPEN_PANORAMA,
     WorkspaceCommandId.ADD_PHOTOS -> 0
@@ -29,5 +30,5 @@ internal fun WorkspaceCommandId.optionsPosition(): Int = when (this) {
     WorkspaceCommandId.RESET -> 5
     WorkspaceCommandId.DELETE -> 6
     WorkspaceCommandId.HELP -> 7
-    WorkspaceCommandId.VIEW_DNG_PREVIEW, WorkspaceCommandId.OPEN_CAMERA_RAW -> 8
+    WorkspaceCommandId.VIEW_DNG_PREVIEW -> 8
 }

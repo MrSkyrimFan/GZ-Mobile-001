@@ -50,6 +50,9 @@ internal data class NativeRegularState(
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
             "A typed native state requires a verified precision source."
         }
+        require(precision == null || precision.matchesFormat(precisionFormat)) {
+            "The verified precision source does not match this format."
+        }
         require((sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence())
             .mapNotNull { it.precisionLens.calibrationProfile }
             .all { it.matchesSource(precisionFormat, precision) }) {

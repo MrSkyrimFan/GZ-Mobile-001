@@ -77,10 +77,15 @@ internal class RegularPrecisionSource private constructor(
             require(byteLength in 1L..PrecisionPng16.MAX_SOURCE_BYTES.toLong()) {
                 "Precision source length exceeds the supported limit."
             }
-            require(width in 1..PrecisionPng16.MAX_EDGE && height in 1..PrecisionPng16.MAX_EDGE &&
-                width.toLong() * height <= PrecisionPng16.MAX_PIXELS) {
+            require(PrecisionPng16.supportsStandardDimensions(width, height) ||
+                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.matchesDimensions(width, height)) {
                 "Precision source dimensions exceed the supported limit."
             }
+        }
+        fun matchesFormat(format: RegularPrecisionFormat): Boolean = when (format) {
+            RegularPrecisionFormat.NIKON_D1H_NEF ->
+                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.acceptsIdentity(this)
+            else -> PrecisionPng16.supportsStandardDimensions(width, height)
         }
     }
 
