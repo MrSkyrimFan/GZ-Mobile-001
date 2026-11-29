@@ -1,0 +1,47 @@
+name: Verify bounded native Auto Tone and inherited tonal curves
+on:
+  push:
+    branches: ["diag/p80-regular-native-auto-tone-kernel"]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Run independent percentile and inherited tone checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir p80-auto-tone
+          git rev-parse HEAD > p80-auto-tone/wrapper.txt
+          git rev-parse 'HEAD^' > p80-auto-tone/application-commit.txt
+          git rev-parse 'HEAD^{tree}' > p80-auto-tone/wrapper-tree.txt
+          git rev-parse 'HEAD^:app' > p80-auto-tone/application-app-tree.txt
+          grep -Fx '57a9f9bcd5c8fe0ece95d23cc7293a5bdfbcd03a' p80-auto-tone/application-commit.txt
+          set +e
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*RegularPrecisionAutoToneTest' --tests '*RegularPrecisionToneTest' --tests '*RegularToneRecipeTest' --tests '*AutoEnhanceMathTest'
+          status="$?"
+          set -e
+          cp app/build/test-results/testDebugUnitTest/TEST-*.xml p80-auto-tone/
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-native-auto-tone
+          path: p80-auto-tone/
+          if-no-files-found: error
