@@ -1,0 +1,147 @@
+package com.greenezone.gzphotoeditor
+
+import android.graphics.Color
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.nio.ByteBuffer
+import kotlin.math.abs
+
+/** Photoshop section placement built independently of the production PSD writer. */
+internal object AndroidProPsdGroupFixture {
+    data class Entry(
+        val id: Int,
+        val name: String,
+        val type: Int,
+        val left: Int = 0,
+        val color: Int = 0,
+        val opacity: Int = 255,
+        val flags: Int = if (type == 0) 8 else 0x18,
+        val sectionBlend: String = "norm",
+        val neutralDualTags: Boolean = false
+    )
+
+    fun entries(): List<Entry> = listOf(
+        Entry(11, "Red base", 0, 0, Color.RED),
+        Entry(21, "</Layer group>", 3),
+        Entry(12, "Half green", 0, 8, Color.argb(128, 0, 255, 0)),
+        Entry(22, "</Layer group>", 3),
+        Entry(13, "Half blue", 0, 16, Color.argb(128, 0, 0, 255)),
+        Entry(22, "Inner folder", 2),
+        Entry(21, "Outer folder", 1)
+    )
+
+    fun bytes(entries: List<Entry> = entries()): ByteArray {
+        val info = build {
+            writeShort(-entries.size)
+            for (entry in entries) {
+                val leaf = entry.type == 0
+                writeInt(if (leaf) 8 else 0)
+                writeInt(entry.left)
+                writeInt(if (leaf) 24 else 0)
+                writeInt(if (leaf) entry.left + 16 else 0)
+                writeShort(4)
+                for (id in listOf(-1, 0, 1, 2)) {
+                    writeShort(id)
+                    writeInt(if (leaf) 258 else 2)
+                }
+                writeBytes("8BIMnorm")
+                writeByte(entry.opacity)
+                writeByte(0)
+                writeByte(entry.flags)
+                writeByte(0)
+                val name = entry.name.toByteArray(Charsets.US_ASCII)
+                val extra = build {
+                    writeInt(0)
+                    writeInt(0)
+                    writeByte(name.size)
+                    write(name)
+                    repeat((4 - (name.size + 1) % 4) % 4) { writeByte(0) }
+                    writeBytes("8BIMlyid")
+                    writeInt(4)
+                    writeInt(entry.id)
+                    if (leaf && entry.neutralDualTags) {
+                        for (key in listOf("lsct", "lsdk")) {
+                            writeBytes("8BIM$key")
+                            writeInt(4)
+                            writeInt(0)
+                        }
+                    } else if (!leaf) {
+                        writeBytes("8BIMlsct")
+                        writeInt(12)
+                        writeInt(entry.type)
+                        writeBytes("8BIM")
+                        writeBytes(entry.sectionBlend)
+                    }
+                }
+                writeInt(extra.size)
+                write(extra)
+            }
+            for (entry in entries) for (shift in listOf(24, 16, 8, 0)) {
+                writeShort(0)
+                if (entry.type == 0) {
+                    write(ByteArray(16 * 16) { (entry.color ushr shift).toByte() })
+                }
+            }
+        }
+        val layerInfo = if (info.size % 2 == 0) info else info + 0.toByte()
+        return build {
+            writeBytes("8BPS")
+            writeShort(1)
+            write(ByteArray(6))
+            writeShort(4)
+            writeInt(32)
+            writeInt(32)
+            writeShort(8)
+            writeShort(3)
+            writeInt(0)
+            writeInt(0)
+            writeInt(layerInfo.size + 8)
+            writeInt(layerInfo.size)
+            write(layerInfo)
+            writeInt(0)
+            writeShort(0)
+            write(ByteArray(4 * 32 * 32))
+        }
+    }
+
+    /** Inspect the encoded layer headers without calling the production PSD reader. */
+    fun rawSectionTypes(bytes: ByteArray): List<Int> {
+        val data = ByteBuffer.wrap(bytes)
+        fun skip(count: Int) { data.position(data.position() + count) }
+        skip(26)
+        val color = data.int
+        skip(color)
+        val resources = data.int
+        skip(resources)
+        skip(8)
+        val count = abs(data.short.toInt())
+        return List(count) {
+            skip(16)
+            val channels = data.short.toInt()
+            skip(channels * 6 + 12)
+            val extra = data.int
+            val end = data.position() + extra
+            val mask = data.int
+            skip(mask)
+            val ranges = data.int
+            skip(ranges)
+            val length = data.get().toInt() and 255
+            skip(length + (4 - (length + 1) % 4) % 4)
+            var type = 0
+            while (data.position() < end) {
+                skip(4)
+                val key = data.int
+                val bytesInTag = data.int
+                if (key == 0x6c736374) {
+                    type = data.int
+                    skip(bytesInTag - 4)
+                } else skip(bytesInTag)
+                if (bytesInTag % 2 != 0) skip(1)
+            }
+            type
+        }
+    }
+
+    private fun build(write: DataOutputStream.() -> Unit): ByteArray =
+        ByteArrayOutputStream().also { bytes -> DataOutputStream(bytes).use { it.write() } }.toByteArray()
+}
