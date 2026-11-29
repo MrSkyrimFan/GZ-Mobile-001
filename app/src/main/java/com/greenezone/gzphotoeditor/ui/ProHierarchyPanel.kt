@@ -1,7 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -235,8 +233,8 @@ private fun ProGroupProperties(
     Column(Modifier.fillMaxWidth().testTag("pro-selected-group").padding(horizontal = 12.dp, vertical = 4.dp)) {
         Text(group.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = EditorWhite,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        FlowRow(
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             TextButton(onClick = onRename, enabled = editable,
