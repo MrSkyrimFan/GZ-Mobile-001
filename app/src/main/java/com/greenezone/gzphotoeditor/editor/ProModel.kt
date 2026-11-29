@@ -92,7 +92,8 @@ data class ProLayer(
     val authoredHeal: ProAuthoredClone? = null,
     val liquify: ProLiquifyRecord? = null,
     val brushDynamics: List<ProBrushStrokeDynamics> = emptyList(),
-    val backdropGradient: ProBackdropGradient? = null
+    val backdropGradient: ProBackdropGradient? = null,
+    val localTone: ProLocalToneRecord? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -139,7 +140,8 @@ internal fun ProLayer.withNewLayerId(): ProLayer {
                     contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
             }, path.style)
     }
-    val identified = copy(layerId = id, effectStack = null, cubicPath = copiedPath)
+    val withoutEffects = copy(layerId = id, effectStack = null, cubicPath = copiedPath, localTone = null)
+    val identified = localTone?.let { withoutEffects.copy(localTone = it.rebound(withoutEffects)) } ?: withoutEffects
     val stack = effectStack ?: return identified
     val owner = requireNotNull(identified.effectOwner())
     val copied = stack.effects.map { effect ->
@@ -430,6 +432,7 @@ object ProMath {
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
             validCubicPaths(document) && ProAuthoredClone.valid(document) && ProLiquifyRecord.valid(document) &&
+            ProLocalToneRecord.valid(document) &&
             validBrushDynamics(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {

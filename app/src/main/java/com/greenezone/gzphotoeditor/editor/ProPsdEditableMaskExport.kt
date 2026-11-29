@@ -28,7 +28,7 @@ internal object ProPsdEditableMaskExport {
                 ProPsdLimits.supports(base.size) && layer.edits == EditDocument() && layer.rotationDegrees == 0f &&
                 layer.advancedPrecision == null && layer.mask == null && layer.compoundMask == null &&
                 layer.retouches.isEmpty() && layer.authoredClone == null && layer.authoredHeal == null &&
-                layer.liquify == null && layer.effectStack == null && layer.effect == ProPixelEffect.NONE
+                layer.liquify == null && layer.localTone == null && layer.effectStack == null && layer.effect == ProPixelEffect.NONE
             requirePsd(supported,
                 "The editable pixel mask on ${layer.name} needs its original image pixels and an unrotated layer.")
             val opacity = (layer.opacity * 255f).roundToInt()

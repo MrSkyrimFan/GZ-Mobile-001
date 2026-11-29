@@ -54,6 +54,7 @@ object ProStore {
     private const val COLOR_RANGE_SET_VERSION = 35
     private const val INSET_BEVEL_VERSION = 36
     private const val SUBJECT_OPACITY_VERSION = 37
+    private const val LOCAL_TONE_VERSION = 38
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -414,6 +415,26 @@ object ProStore {
         return records
     }
 
+    private fun readLocalToneRecords(layers: JSONArray, version: Int): Map<Int, ProLocalToneRecord> {
+        val records = mutableMapOf<Int, ProLocalToneRecord>()
+        val ids = mutableSetOf<String>()
+        var remaining = ProLocalToneRecord.MAX_DOCUMENT_POINTS
+        for (index in 0 until layers.length()) {
+            val layer = layers.getJSONObject(index)
+            if (!layer.has(ProLocalToneCodec.FIELD)) continue
+            require(version >= LOCAL_TONE_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
+            val record = ProLocalToneCodec.decode(layer.getJSONObject(ProLocalToneCodec.FIELD), remaining)
+            require(record.layerId == layer.get(LAYER_ID) &&
+                record.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
+                record.source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
+            require(record.strokes.all { ids.add(it.id) })
+            remaining -= record.pointCount
+            records[index] = record
+        }
+        if (version == LOCAL_TONE_VERSION) require(records.isNotEmpty())
+        return records
+    }
+
     private fun JSONObject.readEffectStack(): ProEffectStack {
         val owner = ProEffectOwner(ProEffectScope.valueOf(get("scope") as String), get("owner") as String)
         val instances = getJSONArray("instances")
@@ -576,6 +597,7 @@ object ProStore {
                 layer.authoredClone?.let { put(ProAuthoredCloneCodec.FIELD, ProAuthoredCloneCodec.encode(it)) }
                 layer.authoredHeal?.let { put(AUTHORED_HEAL, ProAuthoredCloneCodec.encode(it)) }
                 layer.liquify?.let { put(ProLiquifyCodec.FIELD, ProLiquifyCodec.encode(it)) }
+                layer.localTone?.let { put(ProLocalToneCodec.FIELD, ProLocalToneCodec.encode(it)) }
                 if (layer.brushDynamics.isNotEmpty()) {
                     put(ProBrushDynamicsCodec.FIELD, ProBrushDynamicsCodec.encode(layer.brushDynamics))
                 }
@@ -641,6 +663,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.localTone != null } -> LOCAL_TONE_VERSION
                 document.layers.any { it.paintedMask?.subject?.opacity != null } -> SUBJECT_OPACITY_VERSION
                 document.layers.any { it.insetBevelSource() != null } -> INSET_BEVEL_VERSION
                 document.layers.any { it.paintedMask?.colorRange?.usesSetOperations == true } -> COLOR_RANGE_SET_VERSION
@@ -768,7 +791,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SUBJECT_OPACITY_VERSION) return null
+            if (version !in 1..LOCAL_TONE_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -786,6 +809,7 @@ object ProStore {
             }
             val authoredRepairs = prepareAuthoredRepairs(array, version)
             val parsedLiquify = readLiquifyRecords(array, version)
+            val parsedTone = readLocalToneRecords(array, version)
             validateCubicBudget(array, version)
             validateEffectBudget(array, version)
             validateMaskBudgets(array, roots, version)
@@ -875,7 +899,7 @@ object ProStore {
                     effect = value(o.optString("effect", ""), ProPixelEffect.NONE),
                     effectAmount = unit(o, "effectAmount", .5, 0f, 1f),
                     sourceSize = when {
-                        paintedMask != null || idx in parsedLiquify || authoredRepairs.containsKey(idx to ProAuthoredCloneCodec.FIELD) ||
+                        paintedMask != null || idx in parsedLiquify || idx in parsedTone || authoredRepairs.containsKey(idx to ProAuthoredCloneCodec.FIELD) ||
                             authoredRepairs.containsKey(idx to AUTHORED_HEAL) ->
                             o.getJSONObject("sourceSize").readPaintedSourceSize()
                         version >= PIXEL_GEOMETRY_VERSION -> o.pixelSize("sourceSize")
@@ -907,7 +931,8 @@ object ProStore {
                             allowTexturedTip = version >= BRUSH_TEXTURE_VERSION,
                             allowStylusTilt = version >= BRUSH_STYLUS_TILT_VERSION)
                     } else emptyList(),
-                    backdropGradient = o.readBackdropGradient(version)
+                    backdropGradient = o.readBackdropGradient(version),
+                    localTone = parsedTone[idx]
                 )
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
@@ -993,7 +1018,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesBrushDynamicsWire() ||
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesBrushDynamicsWire() ||
                     it.usesBackdropGradientWire() || it.usesImportedPixelMaskWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
@@ -1007,7 +1032,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() ||
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() ||
                     it.usesBrushDynamicsWire() || it.usesBackdropGradientWire() || it.usesImportedPixelMaskWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
@@ -1339,6 +1364,12 @@ object ProStore {
         }
     }
 
+    private fun JSONObject.usesLocalToneWire(): Boolean {
+        if (optInt("version", -1) == LOCAL_TONE_VERSION) return true
+        val layers = optJSONArray("layers") ?: return false
+        return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLocalToneCodec.FIELD) == true }
+    }
+
     private fun JSONObject.usesLiquifyWire(): Boolean {
         if (optInt("version", -1) in setOf(LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
@@ -1370,7 +1401,7 @@ object ProStore {
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredRepairWire() ||
-            usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesBrushDynamicsWire() ||
+            usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesLocalToneWire() || usesBrushDynamicsWire() ||
             usesBackdropGradientWire() || usesImportedPixelMaskWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true

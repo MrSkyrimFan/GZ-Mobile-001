@@ -813,6 +813,7 @@ object ProRaster {
         var edited: Bitmap? = null
         var prepared: Bitmap? = null
         var cloned: Bitmap? = null
+        var localAdjusted: Bitmap? = null
         var result: Bitmap? = null
         try {
             val liquify = layer.liquify
@@ -838,27 +839,32 @@ object ProRaster {
                 renderClonedImage(cooked, it, canReuse = cooked !== source, checkActive = cancel ?: {})
             } ?: cooked
             cloned = retouched
+            val toned = layer.localTone?.let {
+                check(it.belongsTo(layer))
+                ProLocalToneRaster.render(retouched, it, cancel ?: {})
+            } ?: retouched
+            localAdjusted = toned
             val filtered = layer.effectStack.active()?.let { stack ->
                 val checkActive = cancel ?: {}
                 val masks = if (stack.effects.any { it.paintedMask != null }) {
                     ProEffectImageMaskTiles(stack, layer, ProPixelSize(source.width, source.height),
-                        retouched.width, retouched.height, checkActive)
+                        toned.width, toned.height, checkActive)
                 } else null
-                renderOrderedImage(retouched, stack, canReuse = retouched !== source, checkActive = checkActive, masks = masks)
-            } ?: retouched
+                renderOrderedImage(toned, stack, canReuse = toned !== source, checkActive = checkActive, masks = masks)
+            } ?: toned
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))
         } finally {
             if (source !== sourceEdit && source !== edgeCleaned && source !== edited &&
-                source !== prepared && source !== cloned && source !== result) source.recycle()
+                source !== prepared && source !== cloned && source !== localAdjusted && source !== result) source.recycle()
             if (sourceEdit !== edgeCleaned && sourceEdit !== edited && sourceEdit !== prepared &&
-                sourceEdit !== cloned && sourceEdit !== result) sourceEdit?.recycle()
-            if (edgeCleaned !== edited && edgeCleaned !== prepared && edgeCleaned !== cloned && edgeCleaned !== result) {
-                edgeCleaned?.recycle()
-            }
-            if (edited !== prepared && edited !== cloned && edited !== result) edited?.recycle()
-            if (prepared !== cloned && prepared !== result) prepared?.recycle()
-            if (cloned !== result) cloned?.recycle()
+                sourceEdit !== cloned && sourceEdit !== localAdjusted && sourceEdit !== result) sourceEdit?.recycle()
+            if (edgeCleaned !== edited && edgeCleaned !== prepared && edgeCleaned !== cloned &&
+                edgeCleaned !== localAdjusted && edgeCleaned !== result) edgeCleaned?.recycle()
+            if (edited !== prepared && edited !== cloned && edited !== localAdjusted && edited !== result) edited?.recycle()
+            if (prepared !== cloned && prepared !== localAdjusted && prepared !== result) prepared?.recycle()
+            if (cloned !== localAdjusted && cloned !== result) cloned?.recycle()
+            if (localAdjusted !== result) localAdjusted?.recycle()
         }
     }
 }

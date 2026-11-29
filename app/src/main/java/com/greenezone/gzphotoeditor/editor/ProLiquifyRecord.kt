@@ -105,7 +105,7 @@ class ProLiquifyRecord internal constructor(
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect || !supportsSize(size) ||
                 layer.mask != null || layer.paintedMask != null || layer.compoundMask != null ||
                 layer.retouches.isNotEmpty() || layer.authoredClone != null || layer.authoredHeal != null ||
-                layer.effectMaskSource() != null) return false
+                layer.effectMaskSource() != null || layer.localTone != null) return false
             val geometry = PhotoGeometry.from(layer.edits)
             return geometry.quarterTurns == 0 && !geometry.mirrored && !geometry.flipVertical &&
                 geometry.straightenDegrees == 0f && geometry.crop == CropRatio.ORIGINAL && geometry.cropFrame == null

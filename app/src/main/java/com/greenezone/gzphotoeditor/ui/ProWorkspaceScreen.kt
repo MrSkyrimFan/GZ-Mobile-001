@@ -78,7 +78,7 @@ internal enum class ProTransform(val title: String) {
     SIZE("Size"), HORIZONTAL("X"), VERTICAL("Y"), ROTATE("Rotate")
 }
 
-private class ProLayerEditOwner(
+internal class ProLayerEditOwner(
     val document: ProDocument,
     val history: ProHistory,
     val index: Int,
@@ -595,6 +595,7 @@ internal fun ProWorkspaceScreenContent(
     var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
     var retouchSourceImage by remember { mutableStateOf<BrushPoint?>(null) }
+    val localTone = remember { ProLocalToneWorkflow() }
     var authoredRepairKind by remember { mutableStateOf<ProAuthoredRepairKind?>(null) }
     var cloneDonor by remember { mutableStateOf<ProCloneDonor?>(null) }
     var cloneDonorRequest by remember { mutableStateOf<ProCloneDonorRequest?>(null) }
@@ -773,6 +774,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun clearToolDrafts() {
+        localTone.close()
         clearCloneTool()
         closeAdvancedTransform()
         cubicEditing = null
@@ -942,7 +944,7 @@ internal fun ProWorkspaceScreenContent(
         val layer = document.layers.getOrNull(index) ?: return
         if (!canEditLayer(index) || layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
         val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null, compoundMask = null,
-            authoredClone = null, authoredHeal = null, liquify = null).withNewLayerId()
+            authoredClone = null, authoredHeal = null, liquify = null, localTone = null).withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement).rebindEffectMaskPlacement()
@@ -973,8 +975,14 @@ internal fun ProWorkspaceScreenContent(
             notice = "This project cannot hold another copy of the selected Liquify strokes."
             return
         }
+        if (ProLocalToneRecord.pointCount(document) + (layer.localTone?.pointCount ?: 0) >
+            ProLocalToneRecord.MAX_DOCUMENT_POINTS) {
+            notice = "This project cannot hold another copy of the selected Dodge & burn strokes."
+            return
+        }
         val duplicate = duplicateWithMask.copy(authoredClone = clone?.rebound(duplicateWithMask),
-            authoredHeal = heal?.rebound(duplicateWithMask), liquify = liquify?.reowned(duplicateWithMask))
+            authoredHeal = heal?.rebound(duplicateWithMask), liquify = liquify?.reowned(duplicateWithMask),
+            localTone = layer.localTone?.rebound(duplicateWithMask))
         val duplicateId = requireNotNull(duplicate.layerId)
         val tree = document.layerTree
         val next = if (tree != null) {
@@ -1824,7 +1832,7 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
-            insetBevelOpening != null || insetBevelDraft != null ||
+            insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
             liquifyStroke != null || liquifyApplying != null || retextureGesture != null ||
             layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
@@ -1832,6 +1840,7 @@ internal fun ProWorkspaceScreenContent(
         closeAdvancedTransform()
         pendingEffectSlider = null
         closeInsetBevel()
+        localTone.drawingOff()
         cubicGesture = null
         cloneGesture = null
         cloneCapture = null
@@ -2239,6 +2248,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun hasUnresolvedToolDraft(): Boolean {
+        if (localTone.draft != null || localTone.working) {
+            notice = "Apply or cancel the current Dodge & burn draft first."
+            return true
+        }
         if (retextureEdit?.changed == true || retextureApplying != null) {
             notice = "Apply or cancel the current texture edits first."
             return true
@@ -2503,6 +2516,10 @@ internal fun ProWorkspaceScreenContent(
             cloneCapture != null || cloneGesture != null -> {
                 cancelGesture()
                 notice = "Unfinished clone stroke canceled."
+            }
+            localTone.isOpen -> {
+                val draft = localTone.draft
+                if (draft != null) localTone.cancelDraft(draft) else localTone.close()
             }
             authoredRepairKind != null -> clearCloneTool()
             showArrangement -> {
@@ -3099,6 +3116,7 @@ internal fun ProWorkspaceScreenContent(
                                     val liquify = previous.liquify
                                     val hasFilterMask = previous.effectMaskSource() != null
                                     val hasBevel = previous.insetBevelSource() != null
+                                    val hasLocalTone = previous.localTone != null
                                     val expected = previous.boundPhotoSource()
                                     val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
                                     else {
@@ -3110,6 +3128,7 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
+                                                    hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
                                                     heal != null -> "These heal strokes belong to the original photo. Add a new image layer for a different photo."
                                                     liquify != null -> "These Liquify strokes belong to the original photo. Add a new layer for a different photo."
@@ -3121,7 +3140,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
-                                        placementId = if (hasFilterMask || hasBevel || liquify != null)
+                                        placementId = if (hasFilterMask || hasBevel || liquify != null || hasLocalTone)
                                             requireNotNull(previous.nativePlacementId)
                                             else (clone ?: heal)?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
@@ -3730,7 +3749,26 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun ownsLocalTone(owner: ProLayerEditOwner): Boolean =
+        section == ProSection.RETOUCH && localTone.isOpen && ownsLayerEdit(owner)
+
+    fun beginLocalTone(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+        val owner = layer?.let(::layerEditOwner) ?: return false
+        return localTone.begin(owner, point, width, height, sourceRevision, ::ownsLocalTone)
+    }
+
+    LaunchedEffect(active, section, saveTarget.workId, sourceRevision, composedContentRevision) {
+        if (section != ProSection.RETOUCH) localTone.close()
+        else localTone.expire(active, saveTarget.workId, sourceRevision, ::ownsLocalTone)
+    }
+
+    val tonePresentation = localTone.draft?.takeIf { localTone.after && ownsLocalTone(it.owner) }
+    val toneLayerEdit = remember(tonePresentation) {
+        tonePresentation?.let { ProLayerEditDraft(it.owner, it.layer) }
+    }
+    val latestToneLayerEdit by rememberUpdatedState(toneLayerEdit)
     val visibleLayerEdit = layerEditDraft?.takeIf { ownsLayerEdit(it.owner) && it.layer != it.owner.layer }
+        ?: toneLayerEdit
     val panelLayer = visibleLayerEdit?.layer ?: active
     val ordinaryLayerEdit = visibleLayerEdit?.takeUnless { maskStroke?.owner === it.owner }
     val visibleGroupEdit = groupOpacityEdit?.takeIf { ownsGroupEdit(it.first) }
@@ -4656,7 +4694,7 @@ internal fun ProWorkspaceScreenContent(
                 preview = bitmap
                 layerEditFrame = null
                 subjectDisplayed = subjectRenderLayer
-            } else if (layerEditDraft === draft && ownsLayerEdit(draft.owner)) {
+            } else if ((layerEditDraft === draft || latestToneLayerEdit === draft) && ownsLayerEdit(draft.owner)) {
                 layerEditFrame = ProLayerEditFrame(draft, bitmap)
             } else bitmap.recycle()
         } catch (cancelled: CancellationException) {
@@ -4802,7 +4840,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    val available = canEditDocument() && retextureApplying == null && insetBevelApply == null
+    val available = canEditDocument() && retextureApplying == null && insetBevelApply == null && !localTone.working
     val hasUnsavedWork = linkedDraftDirty || workspaceSnapshot().isDirty(document)
     val hasWork = documentEstablished || resetDocument != null || document != ProDocument() ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
@@ -4954,7 +4992,7 @@ internal fun ProWorkspaceScreenContent(
                                     } ?: document.background.argb) or -0x1000000
                                     notice = "Brush color sampled from canvas."
                                 }
-                            } else if (section == ProSection.RETOUCH && authoredRepairKind == null &&
+                            } else if (section == ProSection.RETOUCH && authoredRepairKind == null && !localTone.isOpen &&
                                 active?.kind == ProLayerKind.IMAGE &&
                                 active.visible && active.opacity > 0f) {
                                 val target = ProMath.canvasToImageNormalized(active, canvasW, canvasH, point)
@@ -4976,6 +5014,10 @@ internal fun ProWorkspaceScreenContent(
                         dragStart = start@{ point, input ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 beginEffectMaskStroke(active, point, canvasW, canvasH)
+                                return@start
+                            }
+                            if (section == ProSection.RETOUCH && localTone.isOpen) {
+                                beginLocalTone(active, point, canvasW, canvasH)
                                 return@start
                             }
                             if (section == ProSection.RETOUCH && authoredRepairKind != null) {
@@ -5019,6 +5061,10 @@ internal fun ProWorkspaceScreenContent(
                         drag = drag@{ start, point, input ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 extendEffectMaskStroke(point)
+                                return@drag
+                            }
+                            if (section == ProSection.RETOUCH && localTone.isOpen) {
+                                localTone.extend(point, ::ownsLocalTone)
                                 return@drag
                             }
                             if (section == ProSection.RETOUCH && authoredRepairKind != null) {
@@ -5068,6 +5114,10 @@ internal fun ProWorkspaceScreenContent(
                         dragEnd = end@{ cancel ->
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 finishEffectMaskStroke(cancel)
+                                return@end
+                            }
+                            if (section == ProSection.RETOUCH && localTone.isOpen) {
+                                localTone.finish(cancel, ::ownsLocalTone)
                                 return@end
                             }
                             if (section == ProSection.RETOUCH && authoredRepairKind != null) {
@@ -5130,6 +5180,9 @@ internal fun ProWorkspaceScreenContent(
                                 true
                             } else if (section == ProSection.SELECT && colorRangeOwner != null) {
                                 takeColorRangeSample(point, canvasW, canvasH)
+                            } else if (section == ProSection.RETOUCH && localTone.isOpen) {
+                                if (beginLocalTone(active, point, canvasW, canvasH)) localTone.finish(false, ::ownsLocalTone)
+                                true
                             } else if (section == ProSection.RETOUCH && authoredRepairKind?.needsDonor == false) {
                                 beginClone(active, point, canvasW, canvasH)
                                 finishClone(cancel = false)
@@ -5163,7 +5216,9 @@ internal fun ProWorkspaceScreenContent(
                         }
                     ), modifier = Modifier.fillMaxSize(),
                     draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
-                    toolGestureOwner = if (section == ProSection.RETOUCH && authoredRepairKind != null) {
+                    toolGestureOwner = if (section == ProSection.RETOUCH && localTone.isOpen) {
+                        localTone.binding ?: localTone.opening
+                    } else if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                         Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
                     } else if (section == ProSection.SUBJECT && showLiquify) {
                         renderedRetexture?.owner ?: liquifyBinding ?: liquifyOpening
@@ -6327,7 +6382,40 @@ internal fun ProWorkspaceScreenContent(
                             }
                             ProSection.RETOUCH -> ProToolDeckContent {
                                 val repairKind = authoredRepairKind
-                                if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
+                                if (localTone.isOpen) {
+                                    val toneOwner = localTone.binding ?: localTone.opening
+                                    ProLocalTonePanel(active, localTone, available,
+                                        ready = tonePresentation != null && layerEditFrame?.draft === toneLayerEdit,
+                                        onBack = {
+                                            if (ownsDocumentDeck() && (localTone.binding ?: localTone.opening) === toneOwner) {
+                                                localTone.close()
+                                            }
+                                        },
+                                        onApply = apply@{ draft ->
+                                            if (!ownsDocumentDeck() || tonePresentation !== draft ||
+                                                layerEditFrame?.draft !== toneLayerEdit) return@apply
+                                            localTone.apply(context, scope, draft, ::ownsLocalTone, commit = { rendered ->
+                                                val frame = layerEditFrame?.takeIf {
+                                                    it.draft === latestToneLayerEdit && it.draft.layer === rendered.layer
+                                                }
+                                                frame != null && commit(withEditedLayer(rendered.owner, rendered.layer)).also { changed ->
+                                                    if (changed) preview = frame.bitmap
+                                                }
+                                            }, accepted = { notice = "Dodge & burn edit applied." })
+                                        },
+                                        onSelect = { id ->
+                                            if (ownsDocumentDeck() && localTone.binding === toneOwner) {
+                                                layerEditOwner(active)?.let { localTone.select(it, id, sourceRevision, ::ownsLocalTone) }
+                                            }
+                                        },
+                                        onRevise = { id, strength ->
+                                            if (ownsDocumentDeck() && localTone.binding === toneOwner) {
+                                                layerEditOwner(active)?.let {
+                                                    localTone.revise(it, id, strength, sourceRevision, ::ownsLocalTone)
+                                                }
+                                            }
+                                        })
+                                } else if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                     val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
                                         else active.authoredClone
                                     val maximumRadius = if (repairKind == ProAuthoredRepairKind.FILL) {
@@ -6351,6 +6439,17 @@ internal fun ProWorkspaceScreenContent(
                                         onBack = { if (ownsDocumentDeck()) clearCloneTool() }
                                     )
                                 } else {
+                                    if (ProLocalToneRecord.supports(active)) {
+                                        ProOpenLocalTone(available && active.visible && active.opacity > 0f && canEditLayer(selected)) {
+                                            if (ownsDocumentDeck()) {
+                                                layerEditOwner(active)?.let {
+                                                    retouchSource = null
+                                                    retouchSourceImage = null
+                                                    localTone.open(context, scope, it, sourceRevision, ::ownsLocalTone)
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (ProAuthoredClone.basisFor(active) != null) {
                                         FlowRow(Modifier.fillMaxWidth()) {
                                             ProAuthoredRepairKind.entries.forEach { kind ->

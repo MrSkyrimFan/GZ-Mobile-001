@@ -200,7 +200,7 @@ internal object ProOraInterop {
             } else "The editable ${layer.kind.label.lowercase()} geometry is represented as a separate raster layer."
             notes += ProOraRecordNote(id, layer.name, detail)
             if (layer.edits != EditDocument() && layer.kind == ProLayerKind.IMAGE || layer.retouches.isNotEmpty() ||
-                layer.authoredClone != null || layer.authoredHeal != null || layer.liquify != null ||
+                layer.authoredClone != null || layer.authoredHeal != null || layer.liquify != null || layer.localTone != null ||
                 layer.effectStack != null || layer.mask != null || layer.paintedMask != null || layer.compoundMask != null) {
                 notes += ProOraRecordNote(id, layer.name, "The native edits, effects or masks are rendered into this layer's pixels.")
             }
