@@ -1,0 +1,47 @@
+name: Verify native automatic white balance relative to the existing ICC transform
+on:
+  push:
+    branches: ["diag/p80-regular-auto-white-balance-kernel"]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Run independent neutral and inherited color checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir p80-auto-white-balance
+          git rev-parse HEAD > p80-auto-white-balance/wrapper.txt
+          git rev-parse 'HEAD^' > p80-auto-white-balance/application-commit.txt
+          git rev-parse 'HEAD^{tree}' > p80-auto-white-balance/wrapper-tree.txt
+          git rev-parse 'HEAD^:app' > p80-auto-white-balance/application-app-tree.txt
+          grep -Fx '705bd6cf3ce2eba0c6b69c8b87e23b77985c9379' p80-auto-white-balance/application-commit.txt
+          set +e
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*RegularPrecisionAutoWhiteBalanceTest' --tests '*RegularPrecisionWhiteBalanceTest' --tests '*DngColorTransformTest'
+          status="$?"
+          set -e
+          cp app/build/test-results/testDebugUnitTest/TEST-*.xml p80-auto-white-balance/
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-native-auto-white-balance
+          path: p80-auto-white-balance/
+          if-no-files-found: error
