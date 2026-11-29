@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
+import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -62,7 +63,10 @@ private enum class BatchFormatChoice(val label: String, val formats: List<ImageE
 }
 
 private sealed interface BatchFolderRequest {
-    data class New(val items: List<RegularCatalogItemTarget>, val formats: List<ImageExportFormat>) : BatchFolderRequest
+    data class New(
+        val items: List<RegularCatalogItemTarget>, val formats: List<ImageExportFormat>,
+        val numberedNames: RegularBatchNumberedNames?
+    ) : BatchFolderRequest
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
 
@@ -91,6 +95,9 @@ internal fun RegularBatchCatalogPanel(
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
     }
     var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
+    var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
+    var showNames by remember { mutableStateOf(false) }
+    val selectedShown = visible.count { it.id in selected }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -160,7 +167,7 @@ internal fun RegularBatchCatalogPanel(
         if (uri != null && request != null) launchWork {
             when (request) {
                 is BatchFolderRequest.New -> {
-                    val started = runner.start(catalogStore, request.items, uri, request.formats)
+                    val started = runner.start(catalogStore, request.items, uri, request.formats, request.numberedNames)
                     report(started)
                     newPlan = false
                     runner.run(started.job.jobId, ::reportProgress)
@@ -184,6 +191,15 @@ internal fun RegularBatchCatalogPanel(
     }
 
     BackHandler { if (!busy) onClose() }
+    if (showNames) {
+        RegularBatchNumberedNamesDialog(numberedNames, selectedShown, format.formats,
+            onClose = { showNames = false }, onChoose = {
+                if (!busy && showNames) {
+                    numberedNames = it
+                    showNames = false
+                }
+            })
+    }
 
     Surface(modifier.fillMaxSize().testTag("regular-batch-panel")) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -203,8 +219,8 @@ internal fun RegularBatchCatalogPanel(
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
                     }
                 }
-                val fileCount = if (format.formats.size > 1) " · ${selected.size * format.formats.size} files" else ""
-                Text("Original size · ${selected.size} selected$fileCount", style = MaterialTheme.typography.bodyMedium)
+                val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
+                Text("Original size · ${selectedShown} selected$fileCount", style = MaterialTheme.typography.bodyMedium)
                 if (visible.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(
@@ -220,14 +236,21 @@ internal fun RegularBatchCatalogPanel(
                     Text("Select up to " + RegularBatchExport.MAX_ITEMS + " photos for one batch.")
                 }
                 if (visible.isEmpty()) Text("There are no photos in this catalog view.")
+                TextButton(onClick = { if (!busy) showNames = true }, enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-naming")) {
+                    val label = if (numberedNames == null) "Naming · Catalog names" else "Naming · Numbered prefix"
+                    Text(label)
+                }
                 Button(
-                    enabled = !busy && selected.isNotEmpty(),
+                    enabled = !busy && selectedShown > 0,
                     onClick = {
                         val targets = visible.filter { it.id in selected }.map {
                             RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                         }
-                        folder = BatchFolderRequest.New(targets, format.formats)
-                        chooseFolder.launch(null)
+                        if (targets.isNotEmpty() && !busy) {
+                            folder = BatchFolderRequest.New(targets, format.formats, numberedNames)
+                            chooseFolder.launch(null)
+                        }
                     },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("Choose output folder…") }

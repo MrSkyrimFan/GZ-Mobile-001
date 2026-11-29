@@ -5,9 +5,9 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 
 internal enum class ProLiquifyMode(val label: String) {
-    PUSH("Push"), EXPAND("Expand"), SHRINK("Shrink"), FREEZE("Freeze"), THAW("Thaw");
+    PUSH("Push"), EXPAND("Expand"), SHRINK("Shrink"), FREEZE("Freeze"), THAW("Thaw"), PULL("Pull");
 
-    val usesSinglePoint: Boolean get() = this != PUSH
+    val usesSinglePoint: Boolean get() = this != PUSH && this != PULL
     val paintsProtection: Boolean get() = this == FREEZE || this == THAW
 }
 
@@ -69,7 +69,15 @@ class ProLiquifyRecord internal constructor(
 
     val strokes: List<ProLiquifyStroke> = Collections.unmodifiableList(ArrayList(strokes))
     internal val usesShapeModes: Boolean get() = strokes.any { it.mode != ProLiquifyMode.PUSH }
+    internal val usesPull: Boolean get() = strokes.any { it.mode == ProLiquifyMode.PULL }
     internal val hasProtection: Boolean get() = strokes.any { it.mode.paintsProtection }
+
+    internal fun withoutStroke(stroke: ProLiquifyStroke): ProLiquifyRecord? {
+        require(strokes.any { it === stroke })
+        val retained = strokes.filterNot { it === stroke }
+        return if (retained.isEmpty() && material == null) null
+        else ProLiquifyRecord(layerId, placementId, source, retained, material)
+    }
 
     internal fun belongsTo(layer: ProLayer): Boolean = supports(layer) && layer.layerId == layerId &&
         layer.nativePlacementId == placementId && layer.sourceSize == source.size
@@ -105,7 +113,7 @@ class ProLiquifyRecord internal constructor(
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect || !supportsSize(size) ||
                 layer.mask != null || layer.paintedMask != null || layer.compoundMask != null ||
                 layer.retouches.isNotEmpty() || layer.authoredClone != null || layer.authoredHeal != null ||
-                layer.effectMaskSource() != null || layer.localTone != null) return false
+                layer.effectMaskSource() != null) return false
             val geometry = PhotoGeometry.from(layer.edits)
             return geometry.quarterTurns == 0 && !geometry.mirrored && !geometry.flipVertical &&
                 geometry.straightenDegrees == 0f && geometry.crop == CropRatio.ORIGINAL && geometry.cropFrame == null

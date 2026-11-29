@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProBackdropGradient
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicNodeTarget
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
@@ -57,15 +58,18 @@ internal data class ProCubicEditing(
 
 internal val FIRST_CUBIC_STROKE = 0xff056d71.toInt()
 
+private enum class ProCubicStyleTool { STROKE, GRADIENT }
+
 @Composable
 internal fun ProCubicPathPanel(
     layer: ProLayer,
     path: ProCubicPath,
     editing: ProCubicEditing?,
     enabled: Boolean,
-    strokeOwner: Any,
-    onBeginStroke: () -> Boolean,
+    styleOwner: Any,
+    onBeginStyle: () -> Boolean,
     onStroke: (ProVectorStroke?) -> Unit,
+    onGradient: (ProBackdropGradient) -> Unit,
     onEditing: (ProCubicEditing?) -> Unit,
     onClosed: (String, Boolean) -> Unit,
     onFill: (Boolean) -> Unit,
@@ -73,15 +77,27 @@ internal fun ProCubicPathPanel(
     onSplit: (ProCubicEditing) -> Unit,
     onRemoveNode: (ProCubicEditing) -> Unit
 ) {
-    var editingStroke by remember(strokeOwner, path.id) { mutableStateOf(false) }
-    if (editingStroke) {
-        BackHandler { editingStroke = false }
-        ProCubicStrokePanel(path, enabled,
-            onApply = {
-                editingStroke = false
-                onStroke(it)
-            },
-            onCancel = { editingStroke = false })
+    var styleTool by remember(styleOwner, path.id) { mutableStateOf<ProCubicStyleTool?>(null) }
+    if (styleTool != null) {
+        BackHandler { styleTool = null }
+        when (styleTool) {
+            ProCubicStyleTool.STROKE -> ProCubicStrokePanel(path, enabled,
+                onApply = {
+                    styleTool = null
+                    onStroke(it)
+                },
+                onCancel = { styleTool = null })
+            ProCubicStyleTool.GRADIENT -> ProBackdropGradientEditor(
+                path.style.gradientFill, enabled,
+                onApply = {
+                    styleTool = null
+                    onGradient(it)
+                },
+                onCancel = { styleTool = null },
+                initial = path.style.gradientFill
+                    ?: ProBackdropGradient(startArgb = path.style.fillArgb ?: 0xff8ad5c0.toInt()))
+            null -> Unit
+        }
         return
     }
     val current = editing?.takeIf { it.node(path) != null }
@@ -154,15 +170,26 @@ internal fun ProCubicPathPanel(
                 .testTag("pro-cubic-closed"), onClick = { onClosed(contour.id, !contour.closed) }) {
                 Text(if (contour.closed) "Open path" else "Close path")
             }
-            TextButton(enabled = enabled && (possibleFill || path.style.fillArgb != null), modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                .testTag("pro-cubic-fill"), onClick = { onFill(path.style.fillArgb == null) }) {
-                Text(if (path.style.fillArgb == null) "Fill path" else "Remove fill")
+            TextButton(enabled = enabled && (possibleFill || path.style.hasFill),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-fill"),
+                onClick = { onFill(!path.style.hasFill) }) {
+                Text(if (path.style.hasFill) "Remove fill" else "Fill path")
             }
         }
         TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
             .testTag("pro-cubic-stroke-style"), onClick = {
-            if (onBeginStroke()) editingStroke = true
+            if (onBeginStyle()) styleTool = ProCubicStyleTool.STROKE
         }) { Text("Stroke style…") }
+        TextButton(enabled = enabled && possibleFill, modifier = Modifier.heightIn(min = 48.dp)
+            .testTag("pro-cubic-gradient-fill"), onClick = {
+            if (onBeginStyle()) styleTool = ProCubicStyleTool.GRADIENT
+        }) { Text(if (path.style.gradientFill == null) "Gradient fill…" else "Edit gradient fill…") }
+        if (path.style.gradientFill != null) {
+            TextButton(enabled = enabled, onClick = { onFill(true) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-solid-fill")) {
+                Text("Use start color as solid")
+            }
+        }
     }
 }
 

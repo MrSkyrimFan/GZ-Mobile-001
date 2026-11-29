@@ -57,6 +57,11 @@ object ProStore {
     private const val LOCAL_TONE_VERSION = 38
     private const val PAINTED_ATTACHMENT_VERSION = 39
     private const val BRUSH_BRISTLES_VERSION = 40
+    private const val CUBIC_GRADIENT_VERSION = 41
+    private const val LIQUIFY_PULL_VERSION = 42
+    private const val SUBJECT_MATTE_REFINEMENT_VERSION = 43
+    private const val SEAMLESS_BLEND_VERSION = 44
+    private const val VECTOR_PERSPECTIVE_VERSION = 45
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -146,6 +151,7 @@ object ProStore {
         var subjectSamples = 0L
         var hasSubjectDefringe = false
         var hasSubjectOpacity = false
+        var hasSubjectMatteRefinement = false
         var hasAttachment = false
         var sampledPixels = 0L
         var hasColorRangeSetOperations = false
@@ -184,10 +190,12 @@ object ProStore {
                     val subject = mask.getJSONObject(ProSubjectMatteCodec.FIELD)
                     subjectSamples += ProSubjectMatteCodec.validateBudget(subject, basis,
                         allowDefringe = version >= SUBJECT_DEFRINGE_VERSION,
-                        allowOpacity = version >= SUBJECT_OPACITY_VERSION)
+                        allowOpacity = version >= SUBJECT_OPACITY_VERSION,
+                        allowRefinement = version >= SUBJECT_MATTE_REFINEMENT_VERSION)
                     require(subjectSamples <= ProMath.MAX_SUBJECT_SAMPLES)
                     hasSubjectDefringe = hasSubjectDefringe || ProSubjectMatteCodec.hasDefringe(subject)
                     hasSubjectOpacity = hasSubjectOpacity || ProSubjectMatteCodec.hasOpacity(subject)
+                    hasSubjectMatteRefinement = hasSubjectMatteRefinement || ProSubjectMatteCodec.hasRefinement(subject)
                 }
                 if (mask.has(ProColorRangeCodec.FIELD)) {
                     require(version >= COLOR_RANGE_VERSION && !mask.has(ProSubjectMatteCodec.FIELD))
@@ -227,6 +235,7 @@ object ProStore {
         if (version == SUBJECT_MASK_VERSION) require(subjectSamples > 0)
         if (version == SUBJECT_DEFRINGE_VERSION) require(hasSubjectDefringe)
         if (version == SUBJECT_OPACITY_VERSION) require(hasSubjectOpacity)
+        if (version == SUBJECT_MATTE_REFINEMENT_VERSION) require(hasSubjectMatteRefinement)
         if (version == PAINTED_ATTACHMENT_VERSION) require(hasAttachment)
         if (version == COLOR_RANGE_VERSION) require(sampledPixels > 0L)
         if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
@@ -359,7 +368,8 @@ object ProStore {
             if (!layer.has(ProCubicPathCodec.FIELD)) continue
             require(version >= CUBIC_PATH_VERSION && layer.get("kind") == ProLayerKind.SHAPE.name)
             val owner = readHierarchyId(layer.get(LAYER_ID))
-            val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner)
+            val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner,
+                allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
             require(ids.add(budget.pathId))
             contours += budget.contourCount
             nodes += budget.nodeCount
@@ -382,7 +392,8 @@ object ProStore {
                 if (!layer.has(field)) continue
                 require(version >= firstVersion && layer.get("kind") == ProLayerKind.IMAGE.name)
                 val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(field),
-                    allowHarmonicFill = field == ProAuthoredCloneCodec.FIELD && version >= HARMONIC_FILL_VERSION)
+                    allowHarmonicFill = field == ProAuthoredCloneCodec.FIELD && version >= HARMONIC_FILL_VERSION,
+                    allowSeamlessBlend = field == ProAuthoredCloneCodec.FIELD && version >= SEAMLESS_BLEND_VERSION)
                 require(record.target.layerId == layer.get(LAYER_ID) &&
                     record.target.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                     record.target.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -396,6 +407,7 @@ object ProStore {
             if (version == firstVersion) require(records.keys.any { it.second == field })
         }
         if (version == HARMONIC_FILL_VERSION) require(records.values.any { it.hasHarmonicFill })
+        if (version == SEAMLESS_BLEND_VERSION) require(records.values.any { it.hasSeamlessBlend })
         return records
     }
 
@@ -409,7 +421,8 @@ object ProStore {
             if (!layer.has(ProLiquifyCodec.FIELD)) continue
             require(version >= LIQUIFY_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
             val record = ProLiquifyCodec.decode(layer.getJSONObject(ProLiquifyCodec.FIELD), remaining,
-                allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial)
+                allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial,
+                allowPull = version >= LIQUIFY_PULL_VERSION)
             remainingMaterial -= record.material?.pointCount ?: 0
             require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
@@ -422,6 +435,7 @@ object ProStore {
         if (version == LIQUIFY_VERSION) require(records.isNotEmpty())
         if (version == LIQUIFY_MODES_VERSION) require(records.values.any { it.usesShapeModes })
         if (version == MATERIAL_RETEXTURE_VERSION) require(records.values.any { it.material != null })
+        if (version == LIQUIFY_PULL_VERSION) require(records.values.any { it.usesPull })
         return records
     }
 
@@ -674,6 +688,13 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.hasVectorPerspective() -> VECTOR_PERSPECTIVE_VERSION
+                document.layers.any { layer ->
+                    layer.authoredClone?.recipe?.operations?.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND } == true
+                } -> SEAMLESS_BLEND_VERSION
+                document.layers.any { it.paintedMask?.subject?.refinement != null } -> SUBJECT_MATTE_REFINEMENT_VERSION
+                document.layers.any { it.liquify?.usesPull == true } -> LIQUIFY_PULL_VERSION
+                document.layers.any { it.hasCubicGradient() } -> CUBIC_GRADIENT_VERSION
                 document.layers.any { it.hasBristlesTip() } -> BRUSH_BRISTLES_VERSION
                 document.layers.any { it.paintedMask?.attachment != null } -> PAINTED_ATTACHMENT_VERSION
                 document.layers.any { it.localTone != null } -> LOCAL_TONE_VERSION
@@ -748,13 +769,17 @@ object ProStore {
         } catch (_: Exception) { null }
     }
 
+    private fun ProDocument.hasVectorPerspective(): Boolean =
+        layers.any { it.advancedPrecision?.hasPerspective == true }
+
     private fun ProDocument.hasAdvancedPrecision(): Boolean =
         layers.any { it.advancedPrecision != null || it.mask?.anchor?.precision != null }
 
-    private fun JSONObject.readAdvancedPrecision(version: Int): ProPrecisionTransform? {
+    private fun JSONObject.readAdvancedPrecision(version: Int, layerPose: Boolean = false): ProPrecisionTransform? {
         if (!has(ProLayerPrecisionCodec.FIELD)) return null
         require(version >= ADVANCED_PRECISION_VERSION)
-        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD))
+        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD),
+            allowPerspective = layerPose && version >= VECTOR_PERSPECTIVE_VERSION)
     }
 
     private fun ProDocument.hasAuthoredRefinement(): Boolean =
@@ -799,6 +824,8 @@ object ProStore {
     private fun ProLayer.hasTexturedTip(): Boolean =
         brushDynamics.any { it.dynamics.settings.tip != ProBrushTip.SMOOTH }
 
+    private fun ProLayer.hasCubicGradient(): Boolean = cubicPath?.style?.gradientFill != null
+
     private fun ProLayer.hasBristlesTip(): Boolean =
         brushDynamics.any { it.dynamics.settings.tip == ProBrushTip.BRISTLES }
 
@@ -807,7 +834,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..BRUSH_BRISTLES_VERSION) return null
+            if (version !in 1..VECTOR_PERSPECTIVE_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -935,10 +962,11 @@ object ProStore {
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack() else null,
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
-                        ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)))
+                        ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)),
+                            allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
-                    advancedPrecision = o.readAdvancedPrecision(version),
+                    advancedPrecision = o.readAdvancedPrecision(version, layerPose = true),
                     authoredHeal = authoredRepairs[idx to AUTHORED_HEAL]?.decode(),
                     liquify = parsedLiquify[idx],
                     brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
@@ -958,6 +986,7 @@ object ProStore {
             if (version == BRUSH_TEXTURE_VERSION && layers.none { it.hasTexturedTip() }) return null
             if (version == BRUSH_STYLUS_TILT_VERSION && layers.none { it.hasStylusTilt() }) return null
             if (version == BRUSH_BRISTLES_VERSION && layers.none { it.hasBristlesTip() }) return null
+            if (version == CUBIC_GRADIENT_VERSION && layers.none { it.hasCubicGradient() }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -984,7 +1013,8 @@ object ProStore {
                 }.orEmpty(), tree, savedSelections)
                 .takeIf { ProMath.valid(it) &&
                     (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) &&
-                    (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) }
+                    (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) &&
+                    (version != VECTOR_PERSPECTIVE_VERSION || it.hasVectorPerspective()) }
         } catch (_: Exception) { null }
     }
 
@@ -1335,7 +1365,9 @@ object ProStore {
     private fun JSONObject.usesAuthoredRefinementWire(): Boolean = optInt("version", -1) == AUTHORED_REFINEMENT_VERSION
 
     private fun JSONObject.usesSubjectWire(): Boolean {
-        if (optInt("version", -1) in setOf(SUBJECT_MASK_VERSION, SUBJECT_DEFRINGE_VERSION, SUBJECT_OPACITY_VERSION)) return true
+        if (optInt("version", -1) in setOf(
+                SUBJECT_MASK_VERSION, SUBJECT_DEFRINGE_VERSION, SUBJECT_OPACITY_VERSION, SUBJECT_MATTE_REFINEMENT_VERSION
+            )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.has(ProSubjectMatteCodec.FIELD) == true
@@ -1349,13 +1381,15 @@ object ProStore {
     }
 
     private fun JSONObject.usesCubicWire(): Boolean {
-        if (optInt("version", -1) == CUBIC_PATH_VERSION) return true
+        if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProCubicPathCodec.FIELD) == true }
     }
 
     private fun JSONObject.usesAuthoredRepairWire(): Boolean {
-        if (optInt("version", -1) in setOf(AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION, HARMONIC_FILL_VERSION)) return true
+        if (optInt("version", -1) in setOf(
+                AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION, HARMONIC_FILL_VERSION, SEAMLESS_BLEND_VERSION
+            )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)
@@ -1364,7 +1398,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesAdvancedPrecisionWire(): Boolean {
-        if (optInt("version", -1) == ADVANCED_PRECISION_VERSION) return true
+        if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)
@@ -1397,7 +1431,9 @@ object ProStore {
     }
 
     private fun JSONObject.usesLiquifyWire(): Boolean {
-        if (optInt("version", -1) in setOf(LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION)) return true
+        if (optInt("version", -1) in setOf(
+                LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION
+            )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }
     }

@@ -56,8 +56,10 @@ internal val EditingColors = listOf(
 )
 
 @Composable
-private fun PaletteBar(selectedColor: Int, onChoose: (Int) -> Unit, enabled: Boolean) {
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+private fun PaletteBar(
+    selectedColor: Int, onChoose: (Int) -> Unit, enabled: Boolean, modifier: Modifier = Modifier
+) {
+    LazyRow(modifier.fillMaxWidth().height(46.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -273,7 +275,7 @@ fun ShapesDeck(
         val nextDoc = document.copy(creative = document.creative.copy(shapes = copy))
         if (slide) onSlide(nextDoc) else onCommit(nextDoc)
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-shape-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -311,16 +313,22 @@ fun ShapesDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         return
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        item(key = "shape-actions") {
+            RegularShapeActionsMenu(document, index, enabled) { next, selected ->
+                onCommitAndSelect(next, tool.copy(shapeIndex = selected))
+            }
+        }
         itemsIndexed(settings) { i, name ->
             DockChip(name, setting == i, enabled) { setting = i }
         }
     }
     if (setting == 0) {
-        PaletteBar(current.color, { change(current.copy(color = it)) }, enabled)
+        PaletteBar(current.color, { change(current.copy(color = it)) }, enabled,
+            modifier = Modifier.testTag("regular-shape-colors"))
     } else {
         val v: Float
         val low: Float

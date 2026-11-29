@@ -2,6 +2,11 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.util.Collections
 import kotlin.math.abs
+import kotlin.math.pow
+
+internal const val MAX_FOCUS_EXPOSURE_QUARTERS = 8
+
+internal fun focusExposureGain(quarterStops: Int): Float = 2.0.pow(quarterStops / 4.0).toFloat()
 
 /** Row-bounded focus stacking over an aligned, consistently developed linear image grid. */
 internal object RegularFocusStack {
@@ -54,12 +59,20 @@ internal object RegularFocusStack {
         }
     }
 
-    data class Source(val identity: SourceIdentity, val sourceToGrid: Alignment)
+    data class Source(
+        val identity: SourceIdentity,
+        val sourceToGrid: Alignment,
+        val exposureQuarterStops: Int = 0
+    ) {
+        init {
+            require(exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS)
+        }
+    }
 
     /**
      * Fill every RGBA sample in the borrowed row from the verified source.
      * RGB is straight, signed linear working-space data. Coverage alpha is in [0,1].
-     * The source adapter supplies resampling and consistent exposure/white balance.
+     * The source adapter supplies resampling and consistent white balance.
      */
     fun interface Rows {
         fun read(y: Int, rgba: FloatArray, checkActive: () -> Unit)
@@ -156,6 +169,9 @@ internal object RegularFocusStack {
         val hashes = ordered.map { it.source.identity.sha256 }.toSet()
         require(hashes.size == images.size && referenceSha256 in hashes) { "Focus sources or reference are invalid." }
         val referenceIndex = ordered.indexOfFirst { it.source.identity.sha256 == referenceSha256 }
+        require(ordered[referenceIndex].source.exposureQuarterStops == 0) {
+            "The focus reference defines zero exposure correction."
+        }
         if (manualRegion != null) {
             require(manualRegion.sourceSha256 in hashes &&
                 manualRegion.region.right <= grid.width && manualRegion.region.bottom <= grid.height) {
@@ -213,6 +229,7 @@ internal object RegularFocusStack {
     private class Frame(private val image: Image) {
         private val width = image.grid.width
         private val height = image.grid.height
+        private val exposure = focusExposureGain(image.source.exposureQuarterStops)
         private val pixels = Array(5) { Scanline(width) }
         private val horizontalScores = Array(3) { FloatArray(width) }
         private val response = FloatArray(width)
@@ -252,6 +269,11 @@ internal object RegularFocusStack {
                 require(samples[i] in -RGB_LIMIT..RGB_LIMIT && samples[i + 1] in -RGB_LIMIT..RGB_LIMIT &&
                     samples[i + 2] in -RGB_LIMIT..RGB_LIMIT && samples[i + 3] in 0f..1f) {
                     "A linear focus sample is missing or invalid."
+                }
+                if (exposure != 1f) {
+                    samples[i] *= exposure
+                    samples[i + 1] *= exposure
+                    samples[i + 2] *= exposure
                 }
                 line.luma[x] = samples[i] * space.redY + samples[i + 1] * space.greenY +
                     samples[i + 2] * space.blueY

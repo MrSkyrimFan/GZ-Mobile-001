@@ -1,0 +1,372 @@
+package com.greenezone.gzphotoeditor.ui
+
+import android.content.Context
+import android.net.Uri
+import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifMath
+import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifUndoStack
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.NamedProjectRef
+import com.greenezone.gzphotoeditor.editor.ProjectKind
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Native edit recovery, independent of named projects and staged GIF exports. */
+internal object GifRootRecoveryStore {
+    private const val FILE_NAME = "gz_gif_last_root"
+    private const val MAX_BYTES = 12_000_000L
+    private const val MAX_HISTORY = 30
+    private const val MAX_IDENTITIES = 1 + 4 * MAX_HISTORY
+    private const val MAX_RECIPES = 1 + 2 * MAX_IDENTITIES + 2 * MAX_HISTORY
+    private const val MAX_SOURCES = 240
+    private const val MAX_SOURCE_BYTES = 512L * 1024 * 1024
+    private const val MAX_VERIFY_BYTES = 768L * 1024 * 1024
+    private val hex = Regex("[0-9a-f]{64}")
+
+    data class Capture(val document: GifDocument, val session: GifWorkspaceSession, val revision: Long)
+
+    internal data class SourceKey(val ownerId: String, val uri: String)
+    internal data class Fingerprint(val bytes: Long, val sha256: String) {
+        init {
+            require(bytes in 1..MAX_SOURCE_BYTES && hex.matches(sha256))
+        }
+    }
+
+    data class Draft internal constructor(
+        val capture: Capture,
+        internal val sources: Map<SourceKey, Fingerprint>
+    )
+
+    data class Snapshot(val draft: Draft?, val version: String?)
+    data class Retirement(val previous: Snapshot, val version: String)
+
+    private fun file(context: Context) = File(context.filesDir, FILE_NAME)
+
+    @Synchronized fun read(context: Context): Snapshot = read(file(context))
+
+    fun bind(context: Context, capture: Capture, previous: Draft?, checkActive: () -> Unit): Draft {
+        val requirements = requirements(capture)
+        val earlier = previous?.sources.orEmpty()
+        require(requirements.all { (key, expected) -> earlier[key] == null || earlier[key] == expected }) {
+            "A GIF source identity changed."
+        }
+        val sourcesToRead = requirements.filter { (key, _) -> key !in earlier }
+        verifySources(context, sourcesToRead, checkActive)
+        return Draft(capture, requirements)
+    }
+
+    fun verify(context: Context, draft: Draft, checkActive: () -> Unit) {
+        val fingerprints = draft.sources
+        check(requirements(draft.capture) == fingerprints) { "A GIF source identity changed." }
+        verifySources(context, fingerprints, checkActive)
+        val session = draft.capture.session
+        for (owner in session.identities.values) {
+            val reference = owner.project ?: continue
+            checkActive()
+            val named = GifStore.loadNamed(context, reference.name)
+            check(named != null && named.project == reference && named.content == owner.savedDocument) {
+                "A saved GIF project changed."
+            }
+        }
+    }
+
+    @Synchronized fun publish(context: Context, expected: Snapshot, draft: Draft,
+        checkActive: () -> Unit): Snapshot {
+        val path = file(context)
+        val current = read(path)
+        check(current.version == expected.version) { "The GIF recovery copy changed." }
+        val before = current.draft?.capture
+        val after = draft.capture
+        if (before?.session?.identity?.ownerId == after.session.identity?.ownerId && before != null) {
+            check(before.revision <= after.revision) { "A newer GIF edit already exists." }
+            if (before.revision == after.revision) check(before.document == after.document) { "Two GIF edits share one revision." }
+        }
+        if (current.draft == draft) return current
+        val bytes = encode(draft)
+        return Snapshot(draft, publish(path, bytes, checkActive))
+    }
+
+    @Synchronized fun retire(context: Context, ownerId: String, expectedVersion: String?): Retirement? {
+        val path = file(context)
+        val current = read(path)
+        if (current.draft?.capture?.session?.identity?.ownerId != ownerId) return null
+        if (current.version != expectedVersion) throw IOException("A newer GIF recovery copy already exists.")
+        val marker = JSONObject().put("version", 1).put("retired", UUID.randomUUID().toString())
+            .toString().toByteArray(Charsets.UTF_8)
+        return Retirement(current, publish(path, marker) {})
+    }
+
+    @Synchronized fun undoRetirement(context: Context, retired: Retirement) {
+        val path = file(context)
+        val current = read(path)
+        if (current.version != retired.version || current.draft != null) return
+        val bytes = encode(checkNotNull(retired.previous.draft))
+        check(NamedProjectIdentity.version(bytes) == retired.previous.version)
+        publish(path, bytes) {}
+    }
+
+    private fun publish(file: File, bytes: ByteArray, checkActive: () -> Unit): String =
+        NamedProjectIdentity.publish(file, bytes, MAX_BYTES) { path, expected, max ->
+            checkActive()
+            NamedProjectIdentity.verify(path, expected, max)
+            checkActive()
+        }
+
+    private fun read(file: File): Snapshot {
+        val parsed = NamedProjectIdentity.readPayload(file, MAX_BYTES) { stream, length ->
+            val raw = ByteArray(length.toInt())
+            java.io.DataInputStream(stream).readFully(raw)
+            if (stream.read() != -1) return@readPayload null
+            decode(raw)
+        }
+        if (parsed != null) return parsed.content.copy(version = parsed.version)
+        if (file.exists() || File(file.path + ".bak").exists()) throw IOException("The GIF recovery copy is damaged.")
+        return Snapshot(null, null)
+    }
+
+    private fun validId(value: String): Boolean = UUID.fromString(value).let {
+        it.toString() == value && it != UUID(0L, 0L)
+    }
+
+    private fun route(document: GifDocument) =
+        if (document.video == null && (document.frames.isNotEmpty() || document.photoTrack != null))
+            GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
+
+    private fun documents(capture: Capture): List<Pair<String, GifDocument>> = buildList {
+        val session = capture.session
+        val active = checkNotNull(session.identity)
+        add(active.ownerId to capture.document)
+        for (identity in session.identities.values) {
+            add(identity.ownerId to identity.entryDocument)
+            identity.savedDocument?.let { add(identity.ownerId to it) }
+        }
+        for (entry in session.history.undo + session.history.redo) {
+            add(checkNotNull(entry.identity).ownerId to entry.document)
+        }
+    }.distinct()
+
+    private fun requirements(capture: Capture): Map<SourceKey, Fingerprint> {
+        val active = capture.document
+        val currentVideo = active.video
+        val currentPhotos = active.photoTrack
+        require(if (currentVideo != null) currentVideo.fingerprint != null
+            else currentPhotos != null && currentPhotos.frames.all { it.sourceIdentity != null }) {
+            "Verify the current GIF originals before keeping this work for recovery."
+        }
+        val output = linkedMapOf<SourceKey, Fingerprint?>()
+        fun add(owner: String, uri: String, expected: Fingerprint?) {
+            require(uri.startsWith("content://") && uri.length <= 4096)
+            val key = SourceKey(owner, uri)
+            val prior = output[key]
+            require(prior == null || expected == null || prior == expected)
+            output[key] = prior ?: expected
+            require(output.size <= MAX_SOURCES)
+        }
+        for ((owner, document) in documents(capture)) {
+            val video = document.video
+            if (video != null) {
+                add(owner, video.uri, video.fingerprint?.let { Fingerprint(it.bytes, it.sha256) })
+            } else {
+                for ((i, uri) in document.frames.withIndex()) {
+                    val identity = document.photoTrack?.frames?.getOrNull(i)?.sourceIdentity
+                    add(owner, uri, identity?.let { Fingerprint(it.bytes, it.sha256) })
+                }
+            }
+        }
+        val bound = output.mapValues { (_, value) ->
+            requireNotNull(value) { "A source in the GIF edit history could not be verified." }
+        }
+        require(bound.isNotEmpty()) { "No GIF originals are available for recovery." }
+        require(bound.entries.distinctBy { (key, expected) -> key.uri to expected }
+            .sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
+        return bound
+    }
+
+    private fun verifySources(context: Context, sources: Map<SourceKey, Fingerprint>, checkActive: () -> Unit) {
+        val inputs = sources.entries.distinctBy { (key, expected) -> key.uri to expected }
+        require(inputs.sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
+        for ((key, expected) in inputs) {
+            checkActive()
+            verifySource(context, key, expected, checkActive)
+        }
+    }
+
+    private fun verifySource(context: Context, key: SourceKey, expected: Fingerprint, checkActive: () -> Unit) {
+        val checksum = MessageDigest.getInstance("SHA-256")
+        val uri = Uri.parse(key.uri)
+        val reader = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("An original GIF source is unavailable.")
+        val buffer = ByteArray(64 * 1024)
+        var count = 0L
+        reader.use { input ->
+            while (true) {
+                checkActive()
+                val read = input.read(buffer)
+                if (read == -1) break
+                if (read == 0) throw IOException("An original GIF source did not return data.")
+                count += read
+                if (count > expected.bytes) throw IOException("An original GIF source changed.")
+                checksum.update(buffer, 0, read)
+            }
+        }
+        val proof = Fingerprint(count, checksum.digest().joinToString("") { "%02x".format(it.toInt() and 255) })
+        if (proof != expected) throw IOException("An original GIF source changed.")
+    }
+
+    private fun validate(capture: Capture) {
+        val s = capture.session
+        require(GifMath.validForRecovery(capture.document) && capture.revision >= 0 &&
+            route(capture.document) == s.route)
+        require(capture.revision == s.contentRevision)
+        require(s.photoIndex in 0..GifMath.MAX_FRAMES && s.videoSeek >= 0 && s.videoPosition >= 0)
+        val active = checkNotNull(s.identity)
+        require(s.identities[active.ownerId] == active && active.project?.name == s.savedName)
+        require(s.history.undo.size <= MAX_HISTORY && s.history.redo.size <= MAX_HISTORY)
+        require(s.identities.size <= 1 + 2 * MAX_HISTORY)
+        for ((id, owner) in s.identities) {
+            require(id == owner.ownerId && validId(id))
+            require((owner.project == null) == (owner.savedDocument == null))
+            owner.project?.let {
+                require(it.kind == ProjectKind.GIF && validId(it.id) && hex.matches(it.version) &&
+                    it.name.isNotBlank() && it.name.length <= 36)
+            }
+        }
+        for (entry in s.history.undo + s.history.redo) {
+            val id = checkNotNull(entry.identity)
+            require(id.ownerId in s.identities && (entry.document == GifDocument() || entry.route == route(entry.document)))
+            require(entry.savedName == null || entry.savedName.length in 1..36)
+            entry.selectedPhotoId?.let { selected ->
+                require(entry.document.photoTrack?.frames?.any { it.id == selected } == true)
+            }
+        }
+    }
+
+    private fun encode(draft: Draft): ByteArray {
+        val capture = draft.capture
+        validate(capture)
+        val s = capture.session
+        val declarations = requirements(capture)
+        val sources = draft.sources
+        require(sources == declarations)
+        val recipes = linkedMapOf<GifDocument, Int>()
+        val identities = linkedMapOf<GifDocumentIdentity, Int>()
+        fun recipe(doc: GifDocument): Int = recipes.getOrPut(doc) { recipes.size }
+        fun identity(value: GifDocumentIdentity): Int = identities.getOrPut(value) { identities.size }
+        fun entries(items: List<GifProjectSnapshot>): JSONArray = JSONArray().apply {
+            items.forEach { item ->
+                put(JSONObject().put("doc", recipe(item.document)).put("owner", identity(checkNotNull(item.identity)))
+                    .put("name", item.savedName.orEmpty()).put("route", item.route.name)
+                    .put("selected", item.selectedPhotoId.orEmpty()))
+            }
+        }
+        val root = JSONObject().put("version", 1).put("revision", capture.revision)
+            .put("active", recipe(capture.document)).put("owner", identity(checkNotNull(s.identity)))
+            .put("route", checkNotNull(s.route).name).put("tool", s.photoTool.name).put("photo", s.photoIndex)
+            .put("tab", s.videoTab.name).put("seek", s.videoSeek).put("position", s.videoPosition)
+            .put("collapsed", s.videoCollapsed).put("photoChrome", s.photoChromeVisible)
+            .put("videoChrome", s.videoChromeVisible).put("photoExpanded", s.photoToolsExpanded)
+            .put("offerExport", s.offerExportRecoveryOnEntry)
+            .put("owners", JSONArray(s.identities.values.sortedBy { it.ownerId }.map(::identity)))
+            .put("undo", entries(s.history.undo)).put("redo", entries(s.history.redo))
+        val identityTable = JSONArray()
+        for (value in identities.keys) {
+            val item = JSONObject().put("id", value.ownerId).put("entry", recipe(value.entryDocument))
+            value.project?.let {
+                item.put("name", it.name).put("project", it.id).put("version", it.version)
+                    .put("saved", recipe(checkNotNull(value.savedDocument)))
+            }
+            identityTable.put(item)
+        }
+        root.put("identity", identityTable)
+        require(recipes.size in 1..MAX_RECIPES)
+        val table = JSONArray()
+        var recipeBytes = 0L
+        for (doc in recipes.keys) {
+            val text = if (doc == GifDocument()) "" else GifStore.encodeRecovery(doc)
+            val decoded = if (text.isEmpty()) GifDocument() else GifStore.decodeRecovery(text)
+            require(decoded == doc)
+            recipeBytes += text.toByteArray(Charsets.UTF_8).size
+            require(recipeBytes <= MAX_BYTES)
+            table.put(text)
+        }
+        root.put("recipes", table)
+        root.put("sources", JSONArray().apply {
+            for ((key, value) in sources.entries.sortedWith(compareBy({ it.key.ownerId }, { it.key.uri }))) {
+                put(JSONObject().put("owner", key.ownerId).put("uri", key.uri)
+                    .put("bytes", value.bytes).put("sha256", value.sha256))
+            }
+        })
+        val bytes = root.toString().toByteArray(Charsets.UTF_8)
+        require(bytes.size.toLong() <= MAX_BYTES)
+        check(decode(bytes)?.draft == draft) { "The GIF recovery copy could not be read back." }
+        return bytes
+    }
+
+    private fun decode(bytes: ByteArray): Snapshot? {
+        val root = JSONObject(bytes.toString(Charsets.UTF_8))
+        if (root.getInt("version") != 1) return null
+        if (root.has("retired")) {
+            return if (root.length() == 2 && validId(root.getString("retired"))) Snapshot(null, null) else null
+        }
+        val values = root.getJSONArray("recipes")
+        if (values.length() !in 1..MAX_RECIPES) return null
+        val recipes = List(values.length()) { i ->
+            val text = values.getString(i)
+            if (text.isEmpty()) GifDocument() else GifStore.decodeRecovery(text) ?: return null
+        }
+        val raw = root.getJSONArray("identity")
+        if (raw.length() !in 1..MAX_IDENTITIES) return null
+        val identities = List(raw.length()) { i ->
+            val item = raw.getJSONObject(i)
+            val name = item.optString("name")
+            GifDocumentIdentity(item.getString("id"), recipes[item.getInt("entry")],
+                if (name.isEmpty()) null else NamedProjectRef(ProjectKind.GIF,
+                    item.getString("project"), name, item.getString("version")),
+                if (name.isEmpty()) null else recipes[item.getInt("saved")])
+        }
+        val owner = identities[root.getInt("owner")]
+        val keys = root.getJSONArray("owners")
+        if (keys.length() !in 1..1 + 2 * MAX_HISTORY) return null
+        val retained = List(keys.length()) { identities[keys.getInt(it)] }.associateBy { it.ownerId }
+        if (retained.size != keys.length()) return null
+        fun entries(name: String): List<GifProjectSnapshot> {
+            val list = root.getJSONArray(name)
+            require(list.length() <= MAX_HISTORY)
+            return List(list.length()) { i ->
+                val entry = list.getJSONObject(i)
+                GifProjectSnapshot(recipes[entry.getInt("doc")], entry.getString("name").ifBlank { null },
+                    GifWorkspaceRoute.valueOf(entry.getString("route")),
+                    identities[entry.getInt("owner")], entry.getString("selected").ifBlank { null })
+            }
+        }
+        val capture = Capture(recipes[root.getInt("active")], GifWorkspaceSession(
+            route = GifWorkspaceRoute.valueOf(root.getString("route")),
+            photoTool = GifTool.valueOf(root.getString("tool")), photoIndex = root.getInt("photo"),
+            history = GifUndoStack(entries("undo"), entries("redo")), savedName = owner.project?.name,
+            videoTab = VideoGifTab.valueOf(root.getString("tab")), videoSeek = root.getInt("seek"),
+            videoPosition = root.getInt("position"), videoCollapsed = root.getBoolean("collapsed"),
+            identity = owner, identities = retained, photoChromeVisible = root.getBoolean("photoChrome"),
+            videoChromeVisible = root.getBoolean("videoChrome"), photoToolsExpanded = root.getBoolean("photoExpanded"),
+            offerExportRecoveryOnEntry = root.getBoolean("offerExport"), contentRevision = root.getLong("revision")
+        ), root.getLong("revision"))
+        validate(capture)
+        val table = root.getJSONArray("sources")
+        if (table.length() !in 1..MAX_SOURCES) return null
+        val sources = buildMap {
+            repeat(table.length()) {
+                val row = table.getJSONObject(it)
+                val key = SourceKey(row.getString("owner"), row.getString("uri"))
+                if (put(key, Fingerprint(row.getLong("bytes"), row.getString("sha256"))) != null)
+                    throw IOException("A GIF source was recorded twice.")
+            }
+        }
+        val requirements = requirements(capture)
+        if (sources != requirements) return null
+        return Snapshot(Draft(capture, sources), null)
+    }
+}

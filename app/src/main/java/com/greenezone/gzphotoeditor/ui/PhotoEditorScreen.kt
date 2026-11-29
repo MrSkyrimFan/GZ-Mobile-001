@@ -505,10 +505,12 @@ fun PhotoEditorScreen(
     var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var panoramaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var panoramaPlacementToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var dngPreviewToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -814,6 +816,8 @@ fun PhotoEditorScreen(
         focusMapToken = null
         panoramaToken = null
         panoramaPlacementToken = null
+        dngPreviewToken = null
+        hdrSdrExportToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1246,6 +1250,8 @@ fun PhotoEditorScreen(
         focusMapToken = null
         panoramaToken = null
         panoramaPlacementToken = null
+        dngPreviewToken = null
+        hdrSdrExportToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -3336,6 +3342,11 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
                             requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.VIEW_DNG_PREVIEW, "View DNG embedded preview…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
+                                dngPreviewToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                         })
@@ -3388,6 +3399,13 @@ fun PhotoEditorScreen(
                                 sourceUri, precision.identity, document, photoOwnerId, precision.format
                             )
                         }))
+                    if (hasPhoto && !child && isHdrMerge) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export tone-mapped SDR…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
+                                hdrSdrExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
                     if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                             if (!busy && !exporting && !cancelDraft()) {
@@ -3584,6 +3602,14 @@ fun PhotoEditorScreen(
                 }
             }
 
+            dngPreviewToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                key(token.operationId) {
+                    RegularDngPreviewDialog { if (dngPreviewToken == token) dngPreviewToken = null }
+                }
+            }
+
             panoramaPlacementToken?.takeIf { it.ownerId == photoOwnerId && it.contentRevision == contentRevision }?.let { token ->
                 (precisionSource as? RegularPanoramaSource)?.let { source ->
                     val onReblend: ((PreparedPanorama) -> Boolean)? = if (standaloneRegularRoot() == null) null
@@ -3608,6 +3634,26 @@ fun PhotoEditorScreen(
                 }
             }
 
+            hdrSdrExportToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                (precisionSource as? RegularHdrSource)?.let { source ->
+                    val captured = document
+                    key(token.operationId) {
+                        RegularHdrSdrExportDialog(source, captured, onDismiss = {
+                            if (hdrSdrExportToken == token) hdrSdrExportToken = null
+                        }) { whitePoint ->
+                            if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
+                                token.contentRevision == contentRevision && document == captured &&
+                                precisionSource === source && !busy && !exporting && pendingDeparture == null &&
+                                switchRequest == null && gestureStart == null) {
+                                hdrSdrExportToken = null
+                                photoExport.requestHdrSdrPng(sourceUri, source.identity, captured, token.ownerId, whitePoint)
+                            }
+                        }
+                    }
+                }
+            }
             tiffExportToken?.let { token ->
                 val inputProfile = precisionSource?.inputWorkingProfile()
                 val selected = inputProfile?.let(document.precisionProfile::working)

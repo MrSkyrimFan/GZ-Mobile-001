@@ -755,7 +755,7 @@ object ProRaster {
         return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h), pose)
     }
 
-    private fun imageDecodeBudget(layer: ProLayer, width: Int, height: Int, preview: Boolean): Pair<Int, Long> {
+    internal fun imageDecodeBudget(layer: ProLayer, width: Int, height: Int, preview: Boolean): Pair<Int, Long> {
         val original = layer.sourceSize
         val editedDimensions = original?.let { ProImageGeometry.editedSize(it, layer.edits) }
         val cropFactor = if (original != null && editedDimensions != null) {

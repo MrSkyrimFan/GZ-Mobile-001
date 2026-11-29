@@ -68,22 +68,7 @@ internal object ProHarmonicFill {
             val values = IntArray(source.size) { index ->
                 if (coverage[index] > 0) initial else ((source[index] ushr shift) and 255) shl FRACTION_BITS
             }
-            fun sweep(indices: IntArray, count: Int): Int {
-                var change = 0
-                for (position in 0 until count) {
-                    val at = indices[position]
-                    val value = (values[at - 1] + values[at + 1] + values[at - width] + values[at + width] + 2) / 4
-                    change = maxOf(change, abs(values[at] - value))
-                    values[at] = value
-                }
-                return change
-            }
-            for (pass in 0 until MAX_SWEEPS) {
-                checkActive()
-                val evenChange = sweep(evens, even)
-                val oddChange = sweep(odds, odd)
-                if (maxOf(evenChange, oddChange) <= 1) break
-            }
+            relaxRepairHarmonicPlane(values, width, evens, even, odds, odd, MAX_SWEEPS, checkActive)
             for (i in result.indices) if (coverage[i] > 0) {
                 val intensity = (values[i] + (1 shl (FRACTION_BITS - 1))) ushr FRACTION_BITS
                 result[i] = (result[i] and (255 shl shift).inv()) or (intensity shl shift)
@@ -124,5 +109,28 @@ internal object ProHarmonicFill {
                 ?: throw Declined("The marked pixels already match their surroundings.")
             filled.copyInto(pixels)
         }
+    }
+}
+
+/** Integer red-black relaxation. Signed values round once per local update. */
+internal fun relaxRepairHarmonicPlane(
+    values: IntArray, width: Int, evens: IntArray, evenCount: Int,
+    odds: IntArray, oddCount: Int, maxSweeps: Int, checkActive: () -> Unit
+) {
+    fun sweep(indices: IntArray, count: Int): Int {
+        var change = 0
+        for (position in 0 until count) {
+            val at = indices[position]
+            val value = (values[at - 1] + values[at + 1] + values[at - width] + values[at + width] + 2) shr 2
+            change = maxOf(change, abs(values[at] - value))
+            values[at] = value
+        }
+        return change
+    }
+    for (pass in 0 until maxSweeps) {
+        checkActive()
+        val evenChange = sweep(evens, evenCount)
+        val oddChange = sweep(odds, oddCount)
+        if (maxOf(evenChange, oddChange) <= 1) break
     }
 }

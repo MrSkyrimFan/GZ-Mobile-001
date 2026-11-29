@@ -158,8 +158,11 @@ internal class ProLiquifyWarp private constructor(
                     checkActive()
                     check(++emitted <= ProLiquifyRecord.MAX_STEPS)
                     val changed = when (stroke.mode) {
-                        ProLiquifyMode.PUSH -> grid.deform(size, x, y, (x - lastX) * strength, (y - lastY) * strength,
-                            radius, 0.0, scratchX, scratchY, checkActive)
+                        ProLiquifyMode.PUSH, ProLiquifyMode.PULL -> {
+                            val directedStrength = if (stroke.mode == ProLiquifyMode.PULL) -strength else strength
+                            grid.deform(size, x, y, (x - lastX) * directedStrength, (y - lastY) * directedStrength,
+                                radius, 0.0, scratchX, scratchY, checkActive)
+                        }
                         ProLiquifyMode.EXPAND, ProLiquifyMode.SHRINK -> {
                             val direction = if (stroke.mode == ProLiquifyMode.EXPAND) -1.0 else 1.0
                             val fraction = if (initial) 1.0 else (hypot(x - lastX, y - lastY) / step).coerceIn(0.0, 1.0)

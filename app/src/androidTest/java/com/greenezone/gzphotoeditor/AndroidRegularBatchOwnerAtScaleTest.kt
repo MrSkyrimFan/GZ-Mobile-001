@@ -1,8 +1,10 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -17,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
@@ -40,9 +45,13 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
+import java.io.IOException
 import java.security.MessageDigest
+import java.text.Normalizer
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
@@ -185,6 +194,150 @@ class AndroidRegularBatchOwnerAtScaleTest {
             inputs.uris.forEachIndexed { index, uri ->
                 assertArrayEquals("Original source $index", inputs.sourceBytes[index], fixture.read(uri))
             }
+        }
+    }
+
+    @Test fun numberedNamesStayFrozenThroughACaseCollisionAndColdResume() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(3)
+            val collectionId = UUID.randomUUID()
+            val originalCatalog = snapshot(fixture.catalogStore)
+            val excluded = requireNotNull(originalCatalog.catalog.item(inputs.targets[2].itemId))
+            val flagged = originalCatalog.catalog.updateItem(excluded.id, excluded.version,
+                excluded.metadata.copy(flag = RegularCatalog.Flag.PICKED)) as RegularCatalog.Update.Accepted
+            val filtered = flagged.catalog.createSmartCollection(collectionId, "Two selected photos",
+                RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted
+            assertTrue(fixture.catalogStore.commit(originalCatalog.identity, filtered.catalog) is RegularCatalogStore.Result.Ok)
+            val baseline = snapshot(fixture.catalogStore)
+            val ordered = baseline.catalog.query(RegularCatalog.Query(collectionId = collectionId))
+            assertEquals(2, ordered.size)
+            assertTrue(ordered.none { it.id == excluded.id })
+            val prefix = "Vacación " + UUID.randomUUID().toString().take(8)
+            val firstPng = prefix + "-001.png"
+            val names = listOf(firstPng, prefix + "-001.jpg", prefix + "-002.png", prefix + "-002.jpg")
+            val preexisting = byteArrayOf(12, 33, 40, 71, 98)
+            val collisionName = Normalizer.normalize(firstPng.uppercase(Locale.ROOT), Normalizer.Form.NFD)
+            val collision = fixture.media(collisionName, preexisting)
+            val delegate = MediaDocuments(fixture)
+            fun displayName(uri: Uri): String = fixture.resolver.query(
+                uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
+            )!!.use {
+                check(it.moveToFirst())
+                it.getString(0)
+            }
+            val collidingName = displayName(collision)
+            assertTrue(collidingName != firstPng && Normalizer.normalize(collidingName, Normalizer.Form.NFC)
+                .equals(firstPng, ignoreCase = true))
+            val documents = object : RegularBatchDocuments by delegate {
+                // The MediaStore test adapter mirrors the SAF pre-create display-name rejection.
+                override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
+                    if (plan.matchesFileName(displayName(collision))) {
+                        throw IOException("This batch filename already exists. No existing file was changed.")
+                    }
+                    return delegate.create(plan, beforeCreate)
+                }
+            }
+            val runner: (Context) -> RegularBatchRunner = { context -> RegularBatchRunner(context, documents) }
+            val tree = Uri.parse("content://media/tree/batch")
+            val pending = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val chooser = FolderPicker()
+                mount(host, fixture, chooser, runner)
+                openBatch(collectionId)
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                await("Original size · 2 selected · 4 files")
+                touchTag("regular-batch-naming")
+                val field = compose.onNodeWithTag("regular-batch-name-prefix")
+                field.performScrollTo().assertIsDisplayed().performTextReplacement("../invalid")
+                compose.onNodeWithTag("regular-batch-name-use").assertIsDisplayed().assertIsNotEnabled()
+                assertNull(chooser.pending)
+                field.performTextReplacement("  " + prefix + "  ")
+                compose.onNodeWithTag("regular-batch-name-first").performScrollTo().assertIsDisplayed()
+                    .assertTextContains("First photo · " + firstPng + " · " + names[1])
+                compose.onNodeWithTag("regular-batch-name-last").performScrollTo().assertIsDisplayed()
+                    .assertTextContains("Last photo · " + names[2] + " · " + names[3])
+                touchTag("regular-batch-name-use")
+                await("Naming · Numbered prefix").assertIsDisplayed()
+                tap("Choose output folder…")
+                deliver(chooser, null)
+                assertNull(runner(fixture.storage).active())
+                assertEquals(0, delegate.createCalls)
+                tap("Choose output folder…")
+                deliver(chooser, tree)
+                await("3 of 4 verified", 60_000).assertIsDisplayed()
+                await("This batch filename already exists. No existing file was changed.").assertIsDisplayed()
+                await("Resume batch").assertIsEnabled()
+                requireNotNull(runner(fixture.storage).active()).job
+            }
+            assertEquals(prefix, pending.snapshot.numberedNames?.prefix)
+            assertEquals(ordered.map { it.id }, pending.items.map { it.id })
+            val first = pending.items.first().outputs.first()
+            assertEquals(Phase.STAGED, first.phase)
+            assertTrue(first.attempts.isEmpty() && first.stage != null)
+            val finished = pending.items.flatMap { it.outputs }.filter { it.phase == Phase.VERIFIED }
+            assertEquals(3, finished.size)
+            assertEquals(names, pending.items.flatMap { item -> item.outputs.map { it.plan.fileName } })
+            assertEquals(3, delegate.createCalls)
+            assertEquals(collidingName, displayName(collision))
+            assertArrayEquals(preexisting, fixture.read(collision))
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), runner)
+                openBatch(collectionId)
+                await("3 of 4 verified").assertIsDisplayed()
+                assertEquals(pending.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                assertEquals(1, fixture.resolver.update(collision, ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "preserved-" + UUID.randomUUID() + ".png")
+                }, null, null))
+                assertArrayEquals(preexisting, fixture.read(collision))
+                tap("Resume batch")
+                await("4 of 4 verified", 60_000).assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(runner(fixture.storage).active()).job
+            assertEquals(pending.jobId, completed.jobId)
+            assertTrue(RegularBatchRunner.complete(completed))
+            assertEquals(finished, completed.items.flatMap { it.outputs }.filter { it.plan.id != first.plan.id })
+            assertEquals(4, delegate.createCalls)
+            assertEquals(4, delegate.writeCalls)
+            assertEquals(1, delegate.scopeClaims)
+            for (item in completed.items) {
+                val catalog = ordered.single { it.id == item.id }
+                assertEquals(catalog.head.id, item.revisionId)
+                assertEquals(catalog.version, item.version)
+                assertEquals(baseline.catalog.sourceAsset(catalog.sourceAssetId), item.source)
+                val original = BitmapFactory.decodeByteArray(fixture.read(Uri.parse(item.source.uri)), 0,
+                    item.source.byteLength.toInt())
+                try {
+                    for (output in item.outputs) {
+                        assertEquals(1, output.attempts.size)
+                        val publication = requireNotNull(output.publication)
+                        val uri = Uri.parse(publication.destination.uri)
+                        assertEquals(delegate.created.getValue(output.plan.id), uri)
+                        assertEquals(output.plan.fileName, displayName(uri))
+                        val bytes = fixture.read(uri)
+                        assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), publication.independentlyRead)
+                        val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, info)
+                        assertEquals(output.plan.mime, info.outMimeType)
+                        assertEquals(3, info.outWidth)
+                        assertEquals(2, info.outHeight)
+                        if (output.plan.settings.format == ImageExportFormat.PNG) {
+                            val actual = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            try {
+                                assertEquals(original.getPixel(1, 1), actual.getPixel(1, 1))
+                            } finally {
+                                actual.recycle()
+                            }
+                        }
+                    }
+                } finally {
+                    original.recycle()
+                }
+            }
+            assertArrayEquals(preexisting, fixture.read(collision))
+            assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
+            inputs.uris.forEachIndexed { i, uri -> assertArrayEquals(inputs.sourceBytes[i], fixture.read(uri)) }
         }
     }
 

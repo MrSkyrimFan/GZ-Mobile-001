@@ -34,10 +34,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCanvasSetup
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProGuideMatchSemanticsKey
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -266,6 +269,180 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
+    @Test fun actualRulersFollowTheZoomedCanvasAndStayOutOfTheExport() = withWork { work, owned ->
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val unadorned = exportPng(work, owned, chooseFormat = true)
+        rule.openProTool("Transform")
+        val initial = snapshot(work)
+        val guideToggle = rule.onNodeWithTag("pro-transform-guide-snap")
+        val rulerToggle = rule.onNodeWithTag("pro-transform-artboard-rulers")
+        fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        val rail = Color.rgb(37, 46, 59)
+        fun railInteriorPixels(): Int {
+            val image = canvas.captureToImage()
+            val viewport = viewport()
+            val extent = minOf(image.width, image.height) * viewport.zoom
+            val left = (image.width / 2f - extent * viewport.x).coerceAtLeast(0f)
+            val top = (image.height / 2f - extent * viewport.y).coerceAtLeast(0f)
+            val density = rule.activity.resources.displayMetrics.density
+            val pixels = image.toPixelMap()
+            // The ruler sits underneath the 2dp object boundary. Sample within
+            // the top rail and beyond the object's outline and the "px" label.
+            return (5..9).sumOf { y ->
+                (24..32 step 2).count { x ->
+                    pixels[(left + x * density).toInt(), (top + y * density).toInt()].toArgb() == rail
+                }
+            }
+        }
+
+        assertEquals(0, railInteriorPixels())
+        rulerToggle.performScrollTo().assertIsDisplayed().assertIsNotSelected()
+        tag("pro-transform-artboard-rulers")
+        rulerToggle.assertIsSelected()
+        guideToggle.assertIsNotSelected()
+        val status = canvas.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertTrue(status.endsWith("Artboard rulers, 64 by 64 pixels"))
+        rule.waitUntil(15_000) { railInteriorPixels() >= 16 }
+
+        canvas.performTouchInput {
+            val radius = minOf(width, height) * .12f
+            val left = Offset(radius, 0f)
+            val pan = Offset(radius * .55f, radius * .25f)
+            down(0, center - left)
+            down(1, center + left)
+            updatePointerTo(0, center - left * 2f)
+            updatePointerTo(1, center + left * 2f)
+            move()
+            updatePointerTo(0, center - left * 2f - pan)
+            updatePointerTo(1, center + left * 2f - pan)
+            move()
+            up(0)
+            up(1)
+        }
+        rule.waitUntil(15_000) {
+            val view = viewport()
+            view.zoom in 1.9f..2.1f && (view.x > .515f || view.y > .51f)
+        }
+        rule.waitUntil(15_000) { railInteriorPixels() >= 16 }
+        val zoomed = snapshot(work)
+        assertEquals(initial.document, zoomed.document)
+        assertEquals(initial.session.history, zoomed.session.history)
+        assertEquals(initial.session.contentRevision, zoomed.session.contentRevision)
+
+        assertArrayEquals(unadorned, exportPng(work, owned, chooseFormat = false))
+        assertArrayEquals(original, bytes(work.photo))
+        tag("pro-transform-artboard-rulers")
+        rulerToggle.assertIsNotSelected()
+        assertEquals(0, railInteriorPixels())
+        assertEquals(zoomed.session.history, snapshot(work).session.history)
+    }
+
+    @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() = withWork { work, owned ->
+        val mainSource = bytes(work.photo)
+        val smallSource = media("extent-neighbor") { output ->
+            val bitmap = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888)
+            try {
+                val pixels = IntArray(12 * 8) { index -> if (index % 12 < 6) Color.GREEN else Color.YELLOW }
+                bitmap.setPixels(pixels, 0, 12, 0, 0, 12, 8)
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally { bitmap.recycle() }
+        }.also { owned += it }
+        val smallBytes = bytes(smallSource)
+        val originalSize = ProPixelSize(64, 64)
+        val largeSize = ProPixelSize(96, 80)
+        val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
+        val main = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f).withNewLayerId(), originalSize
+        )
+        val neighbor = ProImageGeometry.recordImport(
+            ProLayer(smallSource.toString(), name = "Neighbor", x = .84375f, y = .75f,
+                scale = .1875f, rotationDegrees = 90f).withNewLayerId(), ProPixelSize(12, 8)
+        )
+        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val neutral = requireNotNull(ProImageGeometry.reset(initial))
+        val seedName = "Extent source"
+        assertTrue(ProStore.save(work.context, seedName, initial, neutral))
+        option("Open project…")
+        tapText(seedName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
+        waitForEditableCanvas()
+        val initialPixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(RED, initialPixels[32 * 64 + 8])
+        assertEquals(BLUE, initialPixels[32 * 64 + 40])
+        assertEquals(Color.GREEN, initialPixels[45 * 64 + 54])
+        assertEquals(Color.YELLOW, initialPixels[51 * 64 + 54])
+        assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
+
+        rule.openProTool("Canvas")
+        val before = snapshot(work)
+        tag("pro-layered-canvas-size")
+        waitText("Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.")
+        val width = rule.onNodeWithTag("pro-canvas-width")
+        val height = rule.onNodeWithTag("pro-canvas-height")
+        width.performTextReplacement("40")
+        tapText("Apply canvas size")
+        waitText("Neighbor would exceed the supported photo placement range.")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        width.performTextReplacement("96")
+        height.performTextReplacement("80")
+        tapText("Apply canvas size")
+        rule.waitUntil(15_000) { work.document.value.canvasSize == largeSize }
+        val resized = snapshot(work)
+        assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
+        assertEquals(initial, resized.session.history.undo.last().document)
+        assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+        assertEquals(initial.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+        assertEquals(initial.layers, resized.document.layers.mapIndexed { index, layer ->
+            val previous = initial.layers[index]
+            layer.copy(x = previous.x, y = previous.y, scale = previous.scale)
+        })
+
+        val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = largeSize)
+        for (y in 0 until largeSize.height) for (x in 0 until largeSize.width) {
+            val expected = if (x < originalSize.width && y < originalSize.height)
+                initialPixels[y * originalSize.width + x] else Color.TRANSPARENT
+            assertEquals("Physical pixel ($x, $y)", expected, pixels[y * largeSize.width + x])
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+
+        option("Save project as…")
+        val saveAsName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        saveAsName.performTextReplacement(work.name)
+        saveAsName.assertTextContains(work.name, substring = false)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(work.name, saved.project.name)
+        assertEquals(resized.document, saved.content.document)
+        assertEquals(neutral, saved.content.resetDocument)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == resized.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        option("Reset all edits")
+        rule.waitUntil(15_000) { work.document.value == neutral }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = largeSize))
+        assertArrayEquals(mainSource, bytes(work.photo))
+        assertArrayEquals(smallBytes, bytes(smallSource))
+    }
+
     @Test fun paintedAndAnalyticMaskBindingsUseTheSameAffineAsPhotoHitTesting() {
         val size = ProPixelSize(EDGE, EDGE)
         val ordinary = ProImageGeometry.recordImport(
@@ -344,7 +521,9 @@ class AndroidProAdvancedTransformTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPng(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, expectedSize: ProPixelSize = ProPixelSize(EDGE, EDGE)
+    ): IntArray {
         val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
         rule.runOnIdle { work.output = output }
         option("Export image…")
@@ -358,12 +537,14 @@ class AndroidProAdvancedTransformTest {
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported ${expectedSize.width} × ${expectedSize.height}.", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(EDGE, image.width)
-            assertEquals(EDGE, image.height)
-            return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+            assertEquals(expectedSize.width, image.width)
+            assertEquals(expectedSize.height, image.height)
+            return IntArray(expectedSize.pixelCount.toInt()).also {
+                image.getPixels(it, 0, expectedSize.width, 0, 0, expectedSize.width, expectedSize.height)
+            }
         } finally {
             image.recycle()
         }

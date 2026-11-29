@@ -43,7 +43,8 @@ internal fun ProLiquifyPanel(
     onShowProtection: (Boolean) -> Unit,
     onClear: () -> Unit,
     onRetexture: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onEditStrokes: (() -> Unit)? = null
 ) {
     val mode = brush.mode
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-liquify-panel")) {
@@ -77,6 +78,7 @@ internal fun ProLiquifyPanel(
             applying && mode == ProLiquifyMode.PUSH -> "Applying the push stroke…"
             applying -> "Applying ${mode.label.lowercase()}…"
             mode == ProLiquifyMode.PUSH -> "Drag on the photo to push pixels. Each completed drag adds an Undo step."
+            mode == ProLiquifyMode.PULL -> "Drag to pull nearby pixels opposite your movement. Each completed stroke can be undone."
             mode == ProLiquifyMode.EXPAND -> "Tap or drag to expand a local area."
             mode == ProLiquifyMode.SHRINK -> "Tap or drag to shrink a local area."
             mode == ProLiquifyMode.FREEZE -> "Paint the area to protect from later Liquify strokes."
@@ -96,6 +98,12 @@ internal fun ProLiquifyPanel(
             Slider(brush.strength.toFloat(), { onBrush(brush.copy(strength = it.roundToInt())) }, enabled = enabled,
                 valueRange = 1f..100f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("pro-liquify-strength").semantics { contentDescription = "Liquify ${mode.label.lowercase()} strength" })
+        }
+        if (onEditStrokes != null && strokes > 0) {
+            TextButton(enabled = enabled, onClick = onEditStrokes,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-edit-strokes")) {
+                Text("Edit strokes…")
+            }
         }
     }
 }

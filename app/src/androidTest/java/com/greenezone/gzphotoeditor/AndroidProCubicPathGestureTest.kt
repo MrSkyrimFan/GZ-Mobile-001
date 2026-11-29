@@ -23,7 +23,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -65,9 +67,16 @@ class AndroidProCubicPathGestureTest {
         assertTrue(snapshot(work).document.layers.isEmpty())
         rule.openProTool("Canvas")
         tag("pro-blank-canvas-size")
-        rule.onNodeWithTag("pro-canvas-width").performTextReplacement(EDGE.toString())
-        rule.onNodeWithTag("pro-canvas-height").performTextReplacement(EDGE.toString())
-        text("Apply canvas size")
+        val edgeText = EDGE.toString()
+        for (tag in listOf("pro-canvas-width", "pro-canvas-height")) {
+            val field = rule.onNode(hasTestTag(tag) and hasAnyAncestor(isDialog()))
+            field.assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetText) {
+                assertTrue(it(AnnotatedString(edgeText)))
+            }
+            field.assertTextContains(edgeText, substring = false)
+        }
+        rule.onNode(hasText("Apply canvas size", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         rule.waitUntil(15_000) { work.document.value.canvasSize == ProPixelSize(EDGE, EDGE) }
         text("Transparent", scroll = true)
         rule.waitUntil(15_000) { work.document.value.background == ProBackground.TRANSPARENT }
@@ -171,6 +180,395 @@ class AndroidProCubicPathGestureTest {
         assertTrue(work.outputPickers >= 4)
     }
 
+    @Test fun vectorGradientFollowsTheClosedPathThroughActualExportAndNamedOpen() = withWork { work, owned ->
+        val size = ProPixelSize(EDGE, EDGE)
+        fun id(n: Int) = "be172000-0000-4000-8000-" + n.toString().padStart(12, '0')
+        fun point(n: Int, x: Int, y: Int) = ProCubicNode(id(n), ProGeometryPoint(x / 128.0, y / 128.0))
+        val contour = ProCubicContour(id(3), true,
+            listOf(point(11, 24, 24), point(12, 104, 24), point(13, 104, 104), point(14, 24, 104)))
+        val stroke = ProVectorStroke(Color.GREEN, 2.0)
+        val path = ProCubicPath(id(2), id(1), size, listOf(contour), ProVectorStyle(fillArgb = Color.RED, stroke = stroke))
+        val layer = ProLayer("", name = "Gradient path", scale = (1.0 / .65).toFloat(), kind = ProLayerKind.SHAPE,
+            layerId = id(1), cubicPath = path)
+        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val sourceName = "Solid path fixture"
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        assertEquals(18, JSONObject(ProStore.encode(initial)).getInt("version"))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Shapes")
+        val before = snapshot(work)
+
+        fun fadeEnd() {
+            tag("pro-gradient-end")
+            rule.onNodeWithTag("pro-gradient-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+        }
+        tag("pro-cubic-gradient-fill")
+        rule.onNodeWithTag("pro-gradient-preview").assertExists()
+        fadeEnd()
+        tag("pro-gradient-cancel")
+        val canceled = snapshot(work)
+        assertEquals(before.document, canceled.document)
+        assertEquals(before.session.history, canceled.session.history)
+
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-vertical")
+        fadeEnd()
+        tag("pro-gradient-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath?.style?.gradientFill != null }
+        val authored = snapshot(work)
+        assertCheckpoint(before, authored)
+        val gradient = requireNotNull(authored.path.style.gradientFill)
+        assertEquals(Color.RED, gradient.startArgb)
+        assertEquals(0, Color.alpha(gradient.endArgb))
+        assertEquals(90, gradient.angleDegrees)
+        assertNull(authored.path.style.fillArgb)
+        assertEquals(stroke, authored.path.style.stroke)
+        assertEquals(path.contours, authored.path.contours)
+        assertEquals(path.id, authored.path.id)
+        assertEquals(path.layerId, authored.path.layerId)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+        val png = export(work, owned, chooseFormat = true)
+        fun verifyPixel(x: Int, y: Int, expectedAlpha: Int, pixels: IntArray) {
+            val actual = pixels[y * EDGE + x]
+            assertTrue("Gradient alpha at ($x, $y)", kotlin.math.abs(Color.alpha(actual) - expectedAlpha) <= 3)
+            assertEquals(255, Color.red(actual))
+            assertEquals(0, Color.blue(actual))
+        }
+        verifyPixel(64, 32, 228, png)
+        verifyPixel(64, 64, 126, png)
+        verifyPixel(64, 96, 24, png)
+        assertEquals(Color.GREEN, png[64 * EDGE + 24])
+        assertEquals(0, png[10 * EDGE + 10])
+
+        option("Save project as…")
+        val saveAsName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        saveAsName.performTextReplacement(work.name)
+        saveAsName.assertTextContains(work.name, substring = false)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(work.name, saved.project.name)
+        assertEquals(authored.document, saved.content.document)
+        assertEquals(41, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+        rule.openProTool("Shapes")
+        val reopened = snapshot(work)
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-horizontal")
+        tag("pro-gradient-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath?.style?.gradientFill?.angleDegrees == 0 }
+        val revised = snapshot(work)
+        assertCheckpoint(reopened, revised)
+        assertEquals(gradient.copy(angleDegrees = 0), revised.path.style.gradientFill)
+        val horizontal = export(work, owned, chooseFormat = false)
+        verifyPixel(32, 64, 228, horizontal)
+        verifyPixel(96, 64, 24, horizontal)
+        assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+    }
+
+    @Test fun subtractingTwoRectanglesMakesAnEditableHoleAndKeepsUnrelatedLayers() = withWork { work, owned ->
+        fun id(index: Int) = "c77c9300-0000-4000-8000-" + index.toString().padStart(12, '0')
+        fun rectangle(index: Int, name: String, x: Float, y: Float, edge: Float, color: Int) =
+            ProLayer(
+                "", name = name, x = x, y = y, kind = ProLayerKind.SHAPE, layerId = id(index),
+                edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(kind = ShapeKind.RECTANGLE, color = color, width = edge, height = edge, filled = true)
+                )))
+            )
+        val bystander = rectangle(1, "Blue corner", .125f, .125f, .125f, Color.BLUE)
+        val lower = rectangle(2, "Red outer", .5f, .5f, .5f, Color.RED)
+        val upper = rectangle(3, "Green center", .5f, .5f, .25f, Color.GREEN)
+        val initial = ProDocument(listOf(bystander, lower, upper), background = ProBackground.TRANSPARENT,
+            canvasSize = ProPixelSize(EDGE, EDGE))
+        val sourceName = "Shape Boolean source"
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Layers")
+        val original = snapshot(work)
+
+        tag("pro-group-select")
+        tag("pro-layer-0")
+        tag("pro-layer-2")
+        tag("pro-rectangle-boolean-open")
+        rule.onNodeWithTag("pro-rectangle-boolean-apply").assertDoesNotExist()
+        tag("pro-rectangle-boolean-cancel")
+        assertEquals(original.document, snapshot(work).document)
+        assertEquals(original.session.history, snapshot(work).session.history)
+
+        tag("pro-layer-0")
+        tag("pro-layer-1")
+        rule.onNodeWithTag("pro-layer-0").assertIsOff()
+        rule.onNodeWithTag("pro-layer-1").assertIsOn()
+        rule.onNodeWithTag("pro-layer-2").assertIsOn()
+        tag("pro-rectangle-boolean-open")
+        waitText("Bottom · Red outer")
+        waitText("Top · Green center")
+        tag("pro-rectangle-boolean-intersect")
+        tag("pro-rectangle-boolean-cancel")
+        assertEquals(original.session.history, snapshot(work).session.history)
+        tag("pro-rectangle-boolean-open")
+        tag("pro-rectangle-boolean-subtract")
+        tag("pro-rectangle-boolean-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.size == 2 && work.document.value.layers.last().cubicPath != null }
+        val authored = snapshot(work)
+        // Removing a layer advances the ordered source-list generation even when both URIs are empty.
+        assertCheckpoint(original, authored, sourceRevisionDelta = 1L)
+        assertTrue(authored.document.layers.all { it.uri.isEmpty() })
+        assertEquals(listOf(id(1), id(2)), authored.document.layerTree?.paintOrder)
+        assertEquals(bystander, authored.document.layers.first())
+        val result = authored.document.layers.last()
+        assertEquals(lower.layerId, result.layerId)
+        assertEquals(lower.name, result.name)
+        assertEquals(lower.x, result.x, 0f)
+        assertEquals(lower.y, result.y, 0f)
+        val path = requireNotNull(result.cubicPath)
+        assertEquals(result.layerId, path.layerId)
+        assertEquals(ProVectorStyle(fillArgb = Color.RED, fillRule = ProVectorFillRule.EVEN_ODD), path.style)
+        assertEquals(listOf(4, 4), path.contours.map { it.nodes.size })
+        assertTrue(path.contours.all { it.closed })
+        assertEquals(id(2), authored.document.layers[authored.session.selectedLayer].layerId)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == original.document }
+        assertEquals(upper, snapshot(work).document.layers.last())
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+        val png = export(work, owned, chooseFormat = true)
+        fun at(x: Int, y: Int) = png[y * EDGE + x]
+        assertEquals(Color.BLUE, at(16, 16))
+        assertEquals(0, at(25, 16))
+        assertEquals(Color.RED, at(36, 64))
+        assertEquals(Color.RED, at(64, 85))
+        assertEquals(0, at(64, 64))
+        assertEquals(0, at(100, 64))
+        assertEquals(initial, ProStore.loadNamed(work.context, sourceName)?.content?.document)
+
+        option("Save project as…")
+        val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        name.performTextReplacement(work.name)
+        name.assertTextContains(work.name, substring = false)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        assertEquals(18, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+        rule.openProTool("Layers")
+        tag("pro-layer-1")
+        rule.openProTool("Shapes")
+        tag("pro-cubic-edit-nodes")
+        val node = path.contours.first().nodes.first()
+        tag("pro-cubic-node-${node.id}")
+        val reopened = snapshot(work)
+        moveFramePoint(node.anchor.x.toFloat(), node.anchor.y.toFloat(),
+            (node.anchor.x + .08).toFloat(), node.anchor.y.toFloat())
+        rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath != path }
+        val editedSnapshot = snapshot(work)
+        assertCheckpoint(reopened, editedSnapshot)
+        val edited = requireNotNull(editedSnapshot.document.layers.last().cubicPath)
+        assertEquals(path.id, edited.id)
+        assertEquals(node.id, edited.contours.first().nodes.first().id)
+        assertEquals(node.anchor.x + .08, edited.contours.first().nodes.first().anchor.x, .03)
+        assertEquals(path.contours.last(), edited.contours.last())
+        assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+    }
+
+    @Test fun authoredVectorPerspectiveMatchesIndependentPixelsAndInverseEditingAfterOpen() =
+        withWork { work, owned ->
+            fun id(n: Int) = "892db6f2-4d61-44b9-a689-" + n.toString().padStart(12, '0')
+            val color = Color.MAGENTA
+            val nodes = listOf(
+                ProCubicNode(id(4), ProGeometryPoint(.2, .2)),
+                ProCubicNode(id(5), ProGeometryPoint(.8, .2)),
+                ProCubicNode(id(6), ProGeometryPoint(.8, .8)),
+                ProCubicNode(id(7), ProGeometryPoint(.2, .8))
+            )
+            val size = ProPixelSize(EDGE, EDGE)
+            val path = ProCubicPath(id(2), id(1), size, listOf(ProCubicContour(id(3), true, nodes)),
+                ProVectorStyle(fillArgb = color))
+            val layer = ProLayer(uri = "", name = "Vector card", kind = ProLayerKind.SHAPE,
+                layerId = id(1), cubicPath = path, scale = (1.0 / .65).toFloat())
+            val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val affine = initial.copy(layers = listOf(layer.copy(advancedPrecision = ProPrecisionTransform(skewX = .1))))
+            val affineBytes = ProStore.encode(affine)
+            fun record(root: JSONObject) = root.getJSONArray("layers").getJSONObject(0)
+                .getJSONObject("advancedPrecision")
+            assertEquals(20, JSONObject(affineBytes).getInt("version"))
+            assertEquals(1, record(JSONObject(affineBytes)).getInt("version"))
+            assertFalse(record(JSONObject(affineBytes)).has("perspectiveX"))
+            assertEquals(affineBytes, ProStore.encode(requireNotNull(ProStore.decode(affineBytes))))
+
+            val sourceName = "Vector perspective source"
+            assertTrue(ProStore.save(work.context, sourceName, initial))
+            option("Open project…")
+            text(sourceName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName
+            }
+            val before = snapshot(work)
+            val unwarped = export(work, owned, chooseFormat = true)
+            fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+            assertEquals(color, at(unwarped, 101, 35))
+            assertEquals(0, at(unwarped, 23, 90))
+            assertEquals(color, at(unwarped, 90, 26))
+            assertEquals(0, at(unwarped, 28, 104))
+
+            fun changeAxes() {
+                for ((axis, value) in listOf("x" to .25f, "y" to -.125f)) {
+                    rule.onNodeWithTag("pro-advanced-perspective-$axis").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) {
+                            assertTrue(it(value))
+                        }
+                }
+            }
+            fun open() {
+                rule.openProTool("Transform")
+                tag("pro-advanced-transform-open")
+            }
+            open()
+            changeAxes()
+            tag("pro-advanced-transform-cancel")
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+            open()
+            changeAxes()
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-advanced-transform-apply") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            tag("pro-advanced-transform-apply")
+            val authored = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+            rule.waitUntil(15_000) { work.document.value.layers.single().advancedPrecision == authored }
+            val edited = snapshot(work)
+            assertCheckpoint(before, edited)
+            assertEquals(layer.copy(advancedPrecision = authored), edited.layer)
+            assertEquals(path, edited.path)
+            val pixels = export(work, owned, chooseFormat = false)
+            // Independent homogeneous corners are (24.10,24.10), (98.52,29.48),
+            // (101.01,101.01), and (20.73,107.27) at this 128px artboard.
+            assertEquals(0, at(pixels, 101, 35))
+            assertEquals(color, at(pixels, 23, 90))
+            assertEquals(0, at(pixels, 90, 26))
+            assertEquals(color, at(pixels, 28, 104))
+            assertEquals(color, at(pixels, 64, 64))
+            assertEquals(0, at(pixels, 12, 12))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == edited.document }
+            option("Save project as…")
+            val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            name.performTextReplacement(work.name)
+            name.assertTextContains(work.name, substring = false)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(edited.document, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            assertEquals(45, JSONObject(native).getInt("version"))
+            assertEquals(2, record(JSONObject(native)).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 20).toString()))
+            assertNull(ProStore.decode(JSONObject(affineBytes).put("version", 45).toString()))
+            val neutral = JSONObject(native)
+            record(neutral).put("perspectiveX", "0000000000000000").put("perspectiveY", "0000000000000000")
+            assertNull(ProStore.decode(neutral.toString()))
+            val badAxis = JSONObject(native)
+            record(badAxis).put("perspectiveX", "7ff8000000000000")
+            assertNull(ProStore.decode(badAxis.toString()))
+            val linkedRecipe = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(.3, .3, .7, .7))))
+            val mask = requireNotNull(ProCompoundMask.attach(linkedRecipe, layer, EDGE, EDGE))
+            val masked = initial.copy(layers = listOf(layer.copy(compoundMask = mask)))
+            val maskedWire = ProStore.encode(masked)
+            assertEquals(masked, ProStore.decode(maskedWire))
+            val illegalPair = JSONObject(maskedWire).put("version", 45)
+            illegalPair.getJSONArray("layers").getJSONObject(0)
+                .put("advancedPrecision", record(JSONObject(native)))
+            assertNull(ProStore.decode(illegalPair.toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            text(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == edited.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(pixels, export(work, owned, chooseFormat = true))
+            val protected = snapshot(work)
+            rule.openProTool("Select")
+            text("Combine shapes", scroll = true)
+            canvas.performTouchInput {
+                val edge = minOf(width, height) * .2f
+                swipe(center - Offset(edge, edge), center + Offset(edge, edge), durationMillis = 350)
+            }
+            text("Apply linked mask", scroll = true)
+            waitText("Reset vector perspective to attach a linked selection. Your draft is still available.")
+            assertEquals(protected.document, snapshot(work).document)
+            assertEquals(protected.session.history, snapshot(work).session.history)
+            rule.onNodeWithText("Apply linked mask").assertIsEnabled()
+
+            rule.openProTool("Shapes")
+            tag("pro-cubic-edit-nodes")
+            val reopened = snapshot(work)
+            val localX = .34f
+            val localY = .29f
+            val divisor = 1f + .25f * (localX - .5f) - .125f * (localY - .5f)
+            canvas.performTouchInput {
+                val screenEdge = minOf(width, height).toFloat()
+                click(center + Offset((localX - .5f) * screenEdge / divisor,
+                    (localY - .5f) * screenEdge / divisor))
+            }
+            rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath != path }
+            val moved = snapshot(work)
+            assertCheckpoint(reopened, moved)
+            assertEquals(authored, moved.layer.advancedPrecision)
+            assertEquals(id(4), moved.first.id)
+            assertEquals(localX.toDouble(), moved.first.anchor.x, .025)
+            assertEquals(localY.toDouble(), moved.first.anchor.y, .025)
+            assertEquals(nodes.drop(1), moved.path.contours.single().nodes.drop(1))
+            assertEquals(edited.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+        }
+
     private fun clickFramePoint(x: Float, y: Float) {
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()
@@ -189,11 +587,11 @@ class AndroidProCubicPathGestureTest {
 
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
-    private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
+    private fun assertCheckpoint(before: Snapshot, after: Snapshot, sourceRevisionDelta: Long = 0L) {
         assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
         assertEquals(before.document, after.session.history.undo.last().document)
         assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
-        assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+        assertEquals(before.session.sourceRevision + sourceRevisionDelta, after.session.sourceRevision)
         assertTrue(after.session.history.redo.isEmpty())
     }
 
