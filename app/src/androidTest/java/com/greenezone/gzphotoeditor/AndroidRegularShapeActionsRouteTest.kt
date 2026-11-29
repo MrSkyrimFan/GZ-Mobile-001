@@ -5,13 +5,16 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.util.Log
 import android.view.KeyEvent
+import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -137,8 +140,7 @@ class AndroidRegularShapeActionsRouteTest {
                 openShapeActions()
                 compose.onNodeWithTag("regular-shape-action-forward").assertIsDisplayed().assertIsNotEnabled()
                 compose.onNodeWithTag("regular-shape-action-backward").assertIsDisplayed().assertIsEnabled()
-                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                compose.onNodeWithTag("regular-shape-action-backward").assertDoesNotExist()
+                dismissFocusedShapeMenuWithBack()
                 editor.sendOrdinaryPng(redOutput) { assertArrayEquals(sentinel, workspace.read(redOutput)) }
                 editor.waitText("Saved 96 × 72", substring = true)
                 assertPixels(workspace.read(redOutput), Red)
@@ -372,6 +374,38 @@ class AndroidRegularShapeActionsRouteTest {
     private fun openShapeActions() {
         compose.onNodeWithTag("regular-shape-actions").assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
+    }
+
+    private fun dismissFocusedShapeMenuWithBack() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var popupId: Int? = null
+        var lastWindows = ""
+        try {
+            compose.waitUntil(timeoutMillis = 8_000) {
+                compose.runOnIdle {
+                    val windows = WindowInspector.getGlobalWindowViews()
+                    lastWindows = windows.joinToString { view ->
+                        "${view.javaClass.simpleName}:attached=${view.isAttachedToWindow},focused=${view.hasWindowFocus()}"
+                    }
+                    // Compose UI 1.11 adds its PopupLayout as the root of the actual popup window.
+                    popupId = windows.singleOrNull { view ->
+                        view.javaClass.name == "androidx.compose.ui.window.PopupLayout" &&
+                            view.isAttachedToWindow && view.hasWindowFocus()
+                    }?.let { System.identityHashCode(it) }
+                    popupId != null
+                }
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            Log.e("GzExactShapeBack", "Shape popup did not gain input focus. App window roots: $lastWindows")
+            throw timeout
+        }
+        Log.i("GzExactShapeBack", "Focused Shape actions window=$popupId. Sending hardware Back.")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntil(timeoutMillis = 8_000) {
+            compose.onAllNodesWithTag("regular-shape-action-backward").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("regular-shape-action-backward").assertDoesNotExist()
+        Log.i("GzExactShapeBack", "Shape actions closed after hardware Back in window=$popupId.")
     }
 
     private fun shapeAction(tag: String) = compose.onNodeWithTag("regular-shape-action-" + tag)
