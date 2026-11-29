@@ -128,14 +128,20 @@ class ProCloneDonorPatch private constructor(
     }
 }
 
+enum class ProCloneOperationKind { DONOR, HARMONIC_FILL }
+
 data class ProCloneOperation(
     val id: String,
     val stroke: ProCloneStroke,
-    val donor: ProCloneDonorPatch
+    val donor: ProCloneDonorPatch,
+    val kind: ProCloneOperationKind = ProCloneOperationKind.DONOR
 ) {
     init {
         require(canonicalCloneId(id))
         require(donor.ref.region == stroke.donorRegionFor(donor.ref.target))
+        require(kind != ProCloneOperationKind.HARMONIC_FILL ||
+            (stroke.alignedDestination == null && stroke.offsetX == 0.0 && stroke.offsetY == 0.0 &&
+                ProHarmonicFill.supported(donor.ref.region)))
     }
 }
 

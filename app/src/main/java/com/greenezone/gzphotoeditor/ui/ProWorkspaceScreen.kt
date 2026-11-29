@@ -999,7 +999,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         if (section != ProSection.RETOUCH || authoredRepairKind == null ||
-            authoredRepairKind == ProAuthoredRepairKind.PATCH || layer == null ||
+            authoredRepairKind?.needsDonor == false || layer == null ||
             !layer.visible || layer.opacity <= 0f) return false
         val owner = layerEditOwner(layer) ?: return false
         val target = ProAuthoredClone.basisFor(layer) ?: return false
@@ -1043,14 +1043,17 @@ internal fun ProWorkspaceScreenContent(
         if (section != ProSection.RETOUCH || layer == null || !layer.visible || layer.opacity <= 0f) return
         val owner = layerEditOwner(layer) ?: return
         val target = ProAuthoredClone.basisFor(layer) ?: return
-        val donor = if (kind == ProAuthoredRepairKind.PATCH) null else currentCloneDonor(layer)
-        if (kind != ProAuthoredRepairKind.PATCH && donor == null) {
+        val donor = if (kind.needsDonor) currentCloneDonor(layer) else null
+        if (kind.needsDonor && donor == null) {
             notice = if (cloneDonorRequest != null) "Checking the original photo."
                 else "Tap the original photo to set a donor first."
             return
         }
         val image = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
-        cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, cloneBrush, width, height,
+        val brush = if (kind == ProAuthoredRepairKind.FILL) {
+            cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(ProHarmonicFill.maxBrushRadius(target.size)))
+        } else cloneBrush
+        cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, brush, width, height,
             listOf(ProMaskPoint(image.x, image.y)))
     }
 
@@ -1070,7 +1073,7 @@ internal fun ProWorkspaceScreenContent(
         cloneGesture = null
         val owner = draft.owner
         if (cancel || draft.kind != authoredRepairKind || !ownsLayerEdit(owner) ||
-            (draft.kind != ProAuthoredRepairKind.PATCH && draft.donor !== currentCloneDonor(owner.layer))) return
+            (draft.kind.needsDonor && draft.donor !== currentCloneDonor(owner.layer))) return
         if (draft.exceedsBudget) {
             notice = "This ${draft.kind.stroke} stroke is too long. Try two shorter strokes."
             return
@@ -1101,7 +1104,7 @@ internal fun ProWorkspaceScreenContent(
         val layer = owner.layer
         val target = draft.target
         val heal = draft.kind == ProAuthoredRepairKind.HEAL
-        val matched = draft.kind == ProAuthoredRepairKind.PATCH
+        val harmonic = draft.kind == ProAuthoredRepairKind.FILL
         val prior = if (heal) layer.authoredHeal else layer.authoredClone
         try {
             val record = withContext(Dispatchers.IO) {
@@ -1118,21 +1121,27 @@ internal fun ProWorkspaceScreenContent(
                             region.width, region.height)
                     }
                     val previous = prior?.recipe ?: ProCloneRecipe()
-                    val stroke = capture.stroke ?: ProMatchedPatch.plan(
-                        opened.bitmap, target, capture.selection, draft.brush.strength
-                    ) { job.ensureActive() }
+                    val stroke = capture.stroke ?: if (harmonic) {
+                        ProHarmonicFill.plan(target, capture.selection, draft.brush.strength)
+                    } else {
+                        ProMatchedPatch.plan(opened.bitmap, target, capture.selection, draft.brush.strength) { job.ensureActive() }
+                    }
                     val donorPixels = stroke.donorRegionFor(target)?.pixelCount ?: 0
                     if (donorPixels !in 1..ProAuthoredClone.MAX_PATCH_PIXELS ||
                         ProAuthoredClone.documentDonorPixels(owner.document) + donorPixels >
                             ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS ||
-                        !previous.canAppend(target, capture.id, stroke)) throw ProMatchedPatch.NoMatch()
-                    val patch = requireNotNull(if (heal) {
-                        ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
-                    } else {
-                        ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                        !previous.canAppend(target, capture.id, stroke)) {
+                        if (harmonic) throw ProHarmonicFill.Declined("This fill exceeds the project’s repair limit.")
+                        throw ProMatchedPatch.NoMatch()
+                    }
+                    val patch = requireNotNull(when {
+                        harmonic -> ProHarmonicFill.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                        heal -> ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                        else -> ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                     })
+                    val kind = if (harmonic) ProCloneOperationKind.HARMONIC_FILL else ProCloneOperationKind.DONOR
                     ProAuthoredClone(opened.source, ProCloneRecipe(previous.operations +
-                        ProCloneOperation(capture.id, stroke, patch)))
+                        ProCloneOperation(capture.id, stroke, patch, kind)))
                 } finally {
                     opened.bitmap.recycle()
                 }
@@ -1141,15 +1150,19 @@ internal fun ProWorkspaceScreenContent(
             cloneCapture = null
             val updated = if (heal) layer.copy(authoredHeal = record) else layer.copy(authoredClone = record)
             if (section == ProSection.RETOUCH && authoredRepairKind == draft.kind && ownsLayerEdit(owner) &&
-                (matched || draft.donor === currentCloneDonor(layer)) && commit(withEditedLayer(owner, updated))) {
+                (!draft.kind.needsDonor || draft.donor === currentCloneDonor(layer)) &&
+                commit(withEditedLayer(owner, updated))) {
                 notice = when (draft.kind) {
                     ProAuthoredRepairKind.PATCH -> "Matched patch applied."
+                    ProAuthoredRepairKind.FILL -> "Filled from nearby edges."
                     ProAuthoredRepairKind.HEAL -> "Heal stroke applied."
                     ProAuthoredRepairKind.CLONE -> "Clone stroke applied."
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (declined: ProHarmonicFill.Declined) {
+            if (cloneCapture === capture) notice = declined.message.orEmpty()
         } catch (_: ProMatchedPatch.NoMatch) {
             if (cloneCapture === capture) notice = "No nearby patch fits this area. Try a smaller mark or set a donor with Clone."
         } catch (_: ProSampledHealing.NeedsOpaquePhoto) {
@@ -4715,7 +4728,7 @@ internal fun ProWorkspaceScreenContent(
                                             true
                                         } else if (section == ProSection.SELECT && colorRangeOwner != null) {
                                             takeColorRangeSample(point, canvasW, canvasH)
-                                        } else if (section == ProSection.RETOUCH && authoredRepairKind == ProAuthoredRepairKind.PATCH) {
+                                        } else if (section == ProSection.RETOUCH && authoredRepairKind?.needsDonor == false) {
                                             beginClone(active, point, canvasW, canvasH)
                                             finishClone(cancel = false)
                                             true
@@ -5847,15 +5860,22 @@ internal fun ProWorkspaceScreenContent(
                                         if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                             val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
                                                 else active.authoredClone
+                                            val maximumRadius = if (repairKind == ProAuthoredRepairKind.FILL) {
+                                                ProHarmonicFill.maxBrushRadius(requireNotNull(active.sourceSize))
+                                            } else ProAuthoredClone.MAX_RADIUS
                                             ProAuthoredClonePanel(
                                                 layerName = active.name,
-                                                strokeCount = record?.recipe?.operations?.size ?: 0,
-                                                brush = cloneBrush,
+                                                strokeCount = record?.recipe?.operations?.count {
+                                                    (it.kind == ProCloneOperationKind.HARMONIC_FILL) ==
+                                                        (repairKind == ProAuthoredRepairKind.FILL)
+                                                } ?: 0,
+                                                brush = cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(maximumRadius)),
                                                 donorChosen = currentCloneDonor(active) != null,
                                                 checkingDonor = cloneDonorRequest != null,
                                                 enabled = available && cloneGesture == null && canEditLayer(selected),
                                                 capturing = cloneCapture != null,
                                                 kind = repairKind,
+                                                maximumRadius = maximumRadius,
                                                 onBrush = { if (ownsDocumentDeck() && cloneGesture == null) cloneBrush = it },
                                                 onClearDonor = { if (ownsDocumentDeck() && cloneGesture == null) cloneDonor = null },
                                                 onBack = { if (ownsDocumentDeck()) clearCloneTool() }
@@ -5880,6 +5900,7 @@ internal fun ProWorkspaceScreenContent(
                                                                     ProAuthoredRepairKind.CLONE -> "pro-continuous-clone"
                                                                     ProAuthoredRepairKind.HEAL -> "pro-sampled-heal"
                                                                     ProAuthoredRepairKind.PATCH -> "pro-matched-patch"
+                                                                    ProAuthoredRepairKind.FILL -> "pro-fill-from-edges"
                                                                 }
                                                             )
                                                         ) { Text(kind.title) }

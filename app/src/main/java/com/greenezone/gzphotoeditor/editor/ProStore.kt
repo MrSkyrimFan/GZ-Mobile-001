@@ -47,6 +47,7 @@ object ProStore {
     private const val SUBJECT_DEFRINGE_VERSION = 28
     private const val BACKDROP_GRADIENT_VERSION = 29
     private const val BRUSH_TEXTURE_VERSION = 30
+    private const val HARMONIC_FILL_VERSION = 31
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -309,7 +310,8 @@ object ProStore {
             for ((field, firstVersion) in repairFields) {
                 if (!layer.has(field)) continue
                 require(version >= firstVersion && layer.get("kind") == ProLayerKind.IMAGE.name)
-                val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(field))
+                val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(field),
+                    allowHarmonicFill = field == ProAuthoredCloneCodec.FIELD && version >= HARMONIC_FILL_VERSION)
                 require(record.target.layerId == layer.get(LAYER_ID) &&
                     record.target.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                     record.target.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -322,6 +324,7 @@ object ProStore {
         for ((field, firstVersion) in repairFields) {
             if (version == firstVersion) require(records.keys.any { it.second == field })
         }
+        if (version == HARMONIC_FILL_VERSION) require(records.values.any { it.hasHarmonicFill })
         return records
     }
 
@@ -566,6 +569,9 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.authoredClone?.recipe?.operations?.any { it.kind == ProCloneOperationKind.HARMONIC_FILL } == true
+                } -> HARMONIC_FILL_VERSION
                 document.layers.any { it.hasTexturedTip() } -> BRUSH_TEXTURE_VERSION
                 document.layers.any { it.backdropGradient != null } -> BACKDROP_GRADIENT_VERSION
                 document.layers.any { it.paintedMask?.subject?.defringe != null } -> SUBJECT_DEFRINGE_VERSION
@@ -682,7 +688,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..BRUSH_TEXTURE_VERSION) return null
+            if (version !in 1..HARMONIC_FILL_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -1220,7 +1226,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesAuthoredRepairWire(): Boolean {
-        if (optInt("version", -1) in setOf(AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION)) return true
+        if (optInt("version", -1) in setOf(AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION, HARMONIC_FILL_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)

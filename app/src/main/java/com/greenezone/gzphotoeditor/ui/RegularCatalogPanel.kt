@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,7 +61,9 @@ internal data class RegularCatalogPanelActions(
     val offerCurrentEditsCopy: (RegularCatalogItemTarget) -> ((String) -> Unit)? = { null },
     val onFindDuplicates: (() -> Unit)? = null,
     val onCancelDuplicates: (() -> Unit)? = null,
-    val onCloseDuplicates: (() -> Unit)? = null
+    val onCloseDuplicates: (() -> Unit)? = null,
+    val onSaveSmartCollection: ((RegularCatalogCollectionTarget?, String, RegularCatalog.SmartRule) -> Unit)? = null,
+    val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -81,6 +84,8 @@ internal object RegularCatalogPanelTags {
     const val CANCEL_NAME = "regular-catalog-cancel-name"
     const val FIND_DUPLICATES = "regular-catalog-find-duplicates"
     const val CLOSE_DUPLICATES = "regular-catalog-close-duplicates"
+    const val CREATE_SMART = "regular-catalog-smart-create"
+    const val EDIT_SMART = "regular-catalog-smart-edit"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -105,6 +110,8 @@ internal fun RegularCatalogPanel(
 ) {
     var collectionChooser by remember { mutableStateOf(false) }
     var editFilters by remember { mutableStateOf(false) }
+    var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
+    var deleteSmart by remember { mutableStateOf<RegularCatalog.Collection?>(null) }
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
     val visible = remember(catalog, selectedCollectionId, filters) {
@@ -217,7 +224,19 @@ internal fun RegularCatalogPanel(
                                 RegularCatalogPanelTags.collection(collection.id), {
                                     collectionChooser = false
                                     actions.onSelectCollection(collection.id)
-                                })
+                                }, if (collection.rule != null) "Smart collection" else null)
+                        }
+                    }
+                }
+                if (actions.onSaveSmartCollection != null) {
+                    item(key = RegularCatalogPanelTags.CREATE_SMART) {
+                        CatalogAction("New smart collection…", RegularCatalogPanelTags.CREATE_SMART, !busy,
+                            { smartDraft = SmartCollectionDraft() })
+                    }
+                    if (activeCollection?.rule != null) {
+                        item(key = RegularCatalogPanelTags.EDIT_SMART) {
+                            CatalogAction("Edit smart collection…", RegularCatalogPanelTags.EDIT_SMART, !busy,
+                                { smartDraft = SmartCollectionDraft(activeCollection) })
                         }
                     }
                 }
@@ -251,7 +270,36 @@ internal fun RegularCatalogPanel(
             }
         }
     }
+    smartDraft?.let { draft ->
+        val initial = draft.initial
+        val requestDelete = if (initial != null && actions.onDeleteSmartCollection != null) ({
+            smartDraft = null
+            deleteSmart = initial
+        }) else null
+        RegularCatalogSmartCollectionForm(initial, !busy, { smartDraft = null }, requestDelete) { name, rule ->
+            smartDraft = null
+            val target = initial?.let { RegularCatalogCollectionTarget(it.id, it.version) }
+            actions.onSaveSmartCollection?.invoke(target, name, rule)
+        }
+    }
+    deleteSmart?.let { collection ->
+        AlertDialog(onDismissRequest = { if (!busy) deleteSmart = null },
+            title = { Text("Delete smart collection?") },
+            text = { Text("Remove “${collection.name}” from the catalog. Its photos and edits stay in the catalog.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    deleteSmart = null
+                    actions.onDeleteSmartCollection?.invoke(RegularCatalogCollectionTarget(collection.id, collection.version))
+                }, modifier = Modifier.testTag("regular-catalog-smart-confirm-delete")) { Text("Delete collection") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { deleteSmart = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
+
+private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null)
 
 private enum class NameAction { RENAME, COPY, COPY_CURRENT }
 

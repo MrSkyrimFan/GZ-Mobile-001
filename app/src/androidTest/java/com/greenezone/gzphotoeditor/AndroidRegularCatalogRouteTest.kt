@@ -687,6 +687,128 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun smartCollectionSurvivesColdNavigationAndTracksLiveDetailsWithoutTouchingCurrentEdits() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 32)
+            val otherBytes = png(8, 67)
+            val originalUri = fixture.createMedia(originalBytes)
+            val otherUri = fixture.createMedia(otherBytes)
+            fun asset(uri: Uri, content: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(content), content.size.toLong())
+            val originalAsset = asset(originalUri, originalBytes)
+            val otherAsset = asset(otherUri, otherBytes)
+            val originalId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            val manualId = UUID.randomUUID()
+            fun accept(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { start ->
+                var catalog = accept(start.importOriginal(originalAsset, originalId, UUID.randomUUID(), "Night market"))
+                catalog = accept(catalog.importOriginal(otherAsset, otherId, UUID.randomUUID(), "Day market"))
+                catalog = accept(catalog.updateItem(originalId, 1,
+                    RegularCatalog.Metadata("Night market", 4, RegularCatalog.Flag.PICKED, setOf("night"))))
+                catalog = accept(catalog.updateItem(otherId, 1,
+                    RegularCatalog.Metadata("Day market", 5, RegularCatalog.Flag.PICKED, setOf("day"))))
+                catalog = accept(catalog.createCollection(manualId, "Manual photos"))
+                catalog.setMembership(manualId, 1, otherId, true)
+            }
+            val originalItem = requireNotNull(fixture.catalog().item(originalId))
+            val otherItem = requireNotNull(fixture.catalog().item(otherId))
+            lateinit var dirty: NativeRegularState
+            lateinit var smart: RegularCatalog.Collection
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(originalId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == originalUri }
+                tap("Golden")
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CREATE_SMART)
+                panelAction(Tags.CREATE_SMART)
+                val nameField = "regular-catalog-smart-name"
+                compose.onNodeWithTag(nameField).performTextReplacement("Picked nights")
+                panelAction("regular-catalog-smart-minimum")
+                compose.onNodeWithTag("regular-catalog-smart-minimum-4").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-smart-flag")
+                compose.onNodeWithTag("regular-catalog-smart-flag-2").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("regular-catalog-smart-tags").performScrollTo().performTextReplacement("Night")
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                smart = fixture.catalog().collections().single { it.rule != null }
+                assertEquals("Picked nights", smart.name)
+                assertEquals(1L, smart.version)
+                assertEquals(RegularCatalog.SmartRule(4, RegularCatalog.Flag.PICKED, setOf("night")), smart.rule)
+                assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(smart.id)).map { it.id })
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                awaitText("Golden")
+                assertEquals(dirty, fixture.native())
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(smart.id))
+                panelAction(Tags.collection(smart.id))
+                assertEquals(smart, fixture.catalog().collection(smart.id))
+                select(originalId)
+                panelAction("regular-catalog-edit-details")
+                panelAction("regular-catalog-rating")
+                compose.onNodeWithTag("regular-catalog-rating-3").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("empty")
+                awaitText("No photos in this collection.")
+                val changed = requireNotNull(fixture.catalog().item(originalId))
+                assertEquals(originalItem.head, changed.head)
+                assertEquals(originalItem.sourceAssetId, changed.sourceAssetId)
+                assertEquals(originalItem.metadata.copy(rating = 3), changed.metadata)
+                assertEquals(smart, fixture.catalog().collection(smart.id))
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                panelAction(Tags.EDIT_SMART)
+                panelAction("regular-catalog-smart-minimum")
+                compose.onNodeWithTag("regular-catalog-smart-minimum-3").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                val editedRule = requireNotNull(fixture.catalog().collection(smart.id))
+                assertEquals(smart.version + 1, editedRule.version)
+                assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(smart.id)).map { it.id })
+                assertEquals(changed, fixture.catalog().item(originalId))
+
+                panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("Stale local name")
+                fixture.changeCatalog {
+                    it.updateSmartCollection(editedRule.id, editedRule.version, "Independent nights",
+                        requireNotNull(editedRule.rule))
+                }
+                panelAction("regular-catalog-smart-save")
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val independent = requireNotNull(fixture.catalog().collection(smart.id))
+                assertEquals("Independent nights", independent.name)
+                assertEquals(editedRule.version + 1, independent.version)
+                assertEquals(dirty, fixture.native())
+
+                panelAction(Tags.EDIT_SMART)
+                panelAction("regular-catalog-smart-delete")
+                panelAction("regular-catalog-smart-confirm-delete")
+                awaitText("Smart collection deleted.")
+                val final = fixture.catalog()
+                assertNull(final.collection(smart.id))
+                assertEquals(setOf(otherId), final.collection(manualId)?.itemIds)
+                assertEquals(changed, final.item(originalId))
+                assertEquals(otherItem, final.item(otherId))
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(originalBytes, fixture.read(originalUri))
+                assertArrayEquals(otherBytes, fixture.read(otherUri))
+            }
+        }
+    }
+
     private fun awaitRetry(fixture: Fixture, attempt: String) {
         compose.waitUntil(15_000) {
             fixture.pendingExport()?.let { it.id == attempt && it.phase == PendingExportPhase.RETRY } == true

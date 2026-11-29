@@ -1531,6 +1531,7 @@ fun PhotoEditorScreen(
         success: String,
         selectAfter: UUID? = null,
         checkOwner: () -> Unit = {},
+        selectCollectionAfter: UUID? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
@@ -1539,6 +1540,19 @@ fun PhotoEditorScreen(
         catalogDuplicateReport = null
         catalogBusy = true
         catalogStatus = null
+        fun showSnapshot(snapshot: RegularCatalogStore.Snapshot?, adopted: Boolean) {
+            catalogSnapshot = snapshot
+            if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
+                catalogSelectedCollection = null
+            if (adopted && selectAfter != null) {
+                catalogSelectedItem = selectAfter
+                catalogSelectedCollection = null
+            }
+            if (adopted && selectCollectionAfter != null) {
+                catalogSelectedItem = null
+                catalogSelectedCollection = selectCollectionAfter
+            }
+        }
         scope.launch {
             try {
                 checkOwner()
@@ -1552,7 +1566,7 @@ fun PhotoEditorScreen(
                     is RegularCatalog.Update.Accepted -> {
                         if (update.catalog === expected.catalog) {
                             val latest = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
-                            catalogSnapshot = latest
+                            showSnapshot(latest, latest != null && latest.identity == expected.identity)
                             catalogStatus = when {
                                 latest == null -> "Could not verify the current catalog."
                                 latest.identity == expected.identity -> success
@@ -1562,23 +1576,15 @@ fun PhotoEditorScreen(
                         }
                         when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, checkOwner)) {
                             is RegularCatalogStore.Result.Ok -> {
-                                catalogSnapshot = committed.value
-                                if (selectAfter != null) {
-                                    catalogSelectedItem = selectAfter
-                                    catalogSelectedCollection = null
-                                }
+                                showSnapshot(committed.value, adopted = true)
                                 catalogStatus = success
                             }
                             is RegularCatalogStore.Result.Failed -> {
                                 if (committed.reason == RegularCatalogStore.Failure.STALE ||
                                     committed.reason == RegularCatalogStore.Failure.PUBLICATION_UNVERIFIED) {
                                     val recovered = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
-                                    catalogSnapshot = recovered
                                     val adopted = committed.attemptedIdentity?.let { it == recovered?.identity } == true
-                                    if (adopted && selectAfter != null) {
-                                        catalogSelectedItem = selectAfter
-                                        catalogSelectedCollection = null
-                                    }
+                                    showSnapshot(recovered, adopted)
                                     catalogStatus = if (adopted) success else
                                         "The catalog changed. Check the refreshed entries before trying again."
                                 } else catalogStatus = "Could not save this catalog change."
@@ -3016,6 +3022,18 @@ fun PhotoEditorScreen(
                     onFindDuplicates = if (catalogDuplicateJob == null) ::findRegularCatalogDuplicates else null,
                     onCancelDuplicates = if (scanningDuplicates) ::cancelRegularCatalogDuplicateScan else null,
                     onCloseDuplicates = { catalogDuplicateReport = null },
+                    onSaveSmartCollection = { target, name, rule ->
+                        val id = target?.collectionId ?: UUID.randomUUID()
+                        mutateRegularCatalog("Smart collection saved.", selectCollectionAfter = id) { current ->
+                            if (target == null) current.createSmartCollection(id, name, rule)
+                            else current.updateSmartCollection(id, target.collectionVersion, name, rule)
+                        }
+                    },
+                    onDeleteSmartCollection = { target ->
+                        mutateRegularCatalog("Smart collection deleted.") { current ->
+                            current.deleteSmartCollection(target.collectionId, target.collectionVersion)
+                        }
+                    },
                     onFilterChange = { filters ->
                         catalogFilters = filters
                         if (snapshot.catalog.query(filters.query(catalogSelectedCollection))
