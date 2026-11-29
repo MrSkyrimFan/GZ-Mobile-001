@@ -63,6 +63,7 @@ import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrPng
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -136,7 +137,8 @@ internal data class PhotoExportRequest(
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
             tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral &&
             edits.precisionPerspective.isNeutral && edits.precisionWhiteBalance.isNeutral &&
-            edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral))
+            edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral &&
+            edits.precisionComponentCurves.isNeutral))
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
@@ -213,6 +215,7 @@ internal data class PhotoExportRequest(
             if (!edits.precisionTone.isNeutral) put("tone", edits.precisionTone.wire())
             if (!edits.precisionCurve.isNeutral) put("masterCurve", edits.precisionCurve.wire())
             if (!edits.precisionSaturation.isNeutral) put("saturation", edits.precisionSaturation.wire())
+            if (!edits.precisionComponentCurves.isNeutral) put("componentCurves", edits.precisionComponentCurves.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -226,7 +229,7 @@ internal data class PhotoExportRequest(
                 if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
                     photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone") ||
-                    photo.has("masterCurve") || photo.has("saturation")) {
+                    photo.has("masterCurve") || photo.has("saturation") || photo.has("componentCurves")) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
                     decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
@@ -312,11 +315,14 @@ internal data class PhotoExportRequest(
             val saturation = if (photo.has("saturation")) {
                 RegularPrecisionSaturationEdits.read(photo.get("saturation") as String) ?: return null
             } else RegularPrecisionSaturationEdits()
+            val componentCurves = if (photo.has("componentCurves")) {
+                RegularPrecisionChannelCurvesEdits.read(photo.get("componentCurves") as String) ?: return null
+            } else RegularPrecisionChannelCurvesEdits()
             val optional = (if (lens.isManualNeutral) 0 else 1) + (if (calibration == null) 0 else 1) +
                 (if (detail.isNeutral) 0 else 1) + (if (profile.isNeutral) 0 else 1) +
                 (if (perspective.isNeutral) 0 else 1) + (if (whiteBalance.isNeutral) 0 else 1) +
                 (if (tone.isNeutral) 0 else 1) + (if (curve.isNeutral) 0 else 1) +
-                (if (saturation.isNeutral) 0 else 1)
+                (if (saturation.isNeutral) 0 else 1) + (if (componentCurves.isNeutral) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -353,7 +359,7 @@ internal data class PhotoExportRequest(
                 EditDocument(grade = Grade(exposure = exposure), precisionLens = lens.copy(calibrationProfile = calibration),
                     precisionDetail = detail, precisionProfile = profile, precisionPerspective = perspective,
                     precisionWhiteBalance = whiteBalance, precisionTone = tone, precisionCurve = curve,
-                    precisionSaturation = saturation),
+                    precisionSaturation = saturation, precisionComponentCurves = componentCurves),
                 identity,
                 format,
                 tiffSpace,
