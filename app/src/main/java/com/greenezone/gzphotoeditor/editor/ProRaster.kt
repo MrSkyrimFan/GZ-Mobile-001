@@ -307,7 +307,9 @@ object ProRaster {
         require(uri.scheme == "content")
         val bound = layer.boundPhotoSource()
         require(comparisonSource == null || bound == null || bound == comparisonSource)
-        val expected = bound ?: comparisonSource
+        val privateSource = context?.let { EmbeddedProSources.proof(it, uri) }
+        val expected = bound ?: comparisonSource ?: privateSource
+        if (privateSource != null && privateSource != expected) throw ProMaskSource.Changed()
         return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
         else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
     }

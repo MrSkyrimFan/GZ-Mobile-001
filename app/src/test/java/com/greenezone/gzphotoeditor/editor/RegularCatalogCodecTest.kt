@@ -189,6 +189,71 @@ class RegularCatalogCodecTest {
         }
     }
 
+    @Test fun independentlyEncodedFavoritesVersionPreservesExistingMetadataAndSavedFilter() {
+        val wire = handWire(version = 5, smart = true, favorite = true, favoritesRule = true)
+        val input = wire.sealed()
+        val decoded = RegularCatalogCodec.read(input.inputStream()).catalog
+        val item = requireNotNull(decoded.item(id(20)))
+        assertEquals(RegularCatalog.Metadata("Fixture", 4, RegularCatalog.Flag.PICKED,
+            setOf("blue", "city"), favorite = true), item.metadata)
+        val saved = requireNotNull(decoded.collection(id(60)))
+        assertTrue(requireNotNull(saved.rule).favoritesOnly)
+        assertEquals(listOf(item), decoded.query(RegularCatalog.Query(collectionId = saved.id)))
+        assertEquals(listOf(item), decoded.query(RegularCatalog.Query(favoritesOnly = true)))
+        val output = ByteArrayOutputStream()
+        RegularCatalogCodec.write(decoded, output)
+        assertArrayEquals(input, output.toByteArray())
+    }
+
+    @Test fun favoritesArePerItemAndVirtualCopyOwnsItsInheritedState() {
+        val decoded = RegularCatalogCodec.read(handWire(version = 2).sealed().inputStream()).catalog
+        val original = requireNotNull(decoded.item(id(20)))
+        fun accepted(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
+        val favored = accepted(decoded.updateItem(original.id, original.version, original.metadata.copy(favorite = true)))
+        val first = requireNotNull(favored.item(original.id))
+        val copyId = id(70)
+        val withCopy = accepted(favored.virtualCopy(first.id, first.version, copyId, id(71), "Separate favorite"))
+        val copy = requireNotNull(withCopy.item(copyId))
+        assertTrue(copy.metadata.favorite)
+        assertEquals(first.sourceAssetId, copy.sourceAssetId)
+        assertNotEquals(first.head.id, copy.head.id)
+        val after = accepted(withCopy.updateItem(copy.id, copy.version, copy.metadata.copy(favorite = false)))
+        assertEquals(first, after.item(first.id))
+        assertEquals(copy.metadata.copy(favorite = false), after.item(copyId)?.metadata)
+        assertEquals(listOf(first), after.query(RegularCatalog.Query(favoritesOnly = true)))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE),
+            after.updateItem(copy.id, copy.version, copy.metadata))
+
+        val stackId = id(72)
+        val stacked = accepted(after.saveStack(stackId, null, "Both copies", listOf(first.id, copyId)))
+        fun roundTrip(catalog: RegularCatalog): Pair<Int, RegularCatalog> {
+            val output = ByteArrayOutputStream()
+            RegularCatalogCodec.write(catalog, output)
+            val bytes = output.toByteArray()
+            return ByteBuffer.wrap(bytes).getShort(4).toInt() to RegularCatalogCodec.read(bytes.inputStream()).catalog
+        }
+        val (v5, reopened) = roundTrip(stacked)
+        assertEquals(5, v5)
+        assertEquals(stacked.dehydrate(), reopened.dehydrate())
+        val clear = accepted(reopened.updateItem(first.id, first.version, first.metadata.copy(favorite = false)))
+        val (v4, legacyShape) = roundTrip(clear)
+        assertEquals(4, v4)
+        assertEquals(clear.dehydrate(), legacyShape.dehydrate())
+    }
+
+    @Test fun favoritesWireRejectsNoncanonicalFlagsAndUnneededVersion() {
+        val wire = handWire(version = 5, smart = true, favorite = true, favoritesRule = true)
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(wire.sealed { put(wire.at("favorite"), 2) }.inputStream())
+        }
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(wire.sealed { put(wire.at("smartFavorite"), 2) }.inputStream())
+        }
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(handWire(version = 5, smart = true).sealed().inputStream())
+        }
+    }
+
     @Test fun hashAndExactEofRejectCorruptionTruncationAndExtraBodies() {
         val wire = handWire()
         val good = wire.sealed()
@@ -275,7 +340,8 @@ class RegularCatalogCodecTest {
     /** Independent minimal nonempty fixture, without using the production catalog encoder. */
     private fun handWire(
         name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
-        version: Int = 2, copyParent: Long? = null, smart: Boolean = false
+        version: Int = 2, copyParent: Long? = null, smart: Boolean = false,
+        favorite: Boolean = false, favoritesRule: Boolean = false
     ): HandWire {
         val buffer = ByteArrayOutputStream()
         val data = DataOutputStream(buffer)
@@ -323,6 +389,10 @@ class RegularCatalogCodecTest {
         data.writeByte(4)
         mark("flag")
         data.writeByte(1)
+        if (version == 5) {
+            mark("favorite")
+            data.writeByte(if (favorite) 1 else 0)
+        }
         data.writeInt(2)
         string("blue")
         data.writeInt(4)
@@ -343,7 +413,7 @@ class RegularCatalogCodecTest {
         mark("collectionVersion")
         data.writeLong(2)
         string("Collection")
-        if (version == 3) data.writeByte(0)
+        if (version >= 3) data.writeByte(0)
         data.writeInt(1)
         mark("memberId")
         uuid(20)
@@ -357,6 +427,10 @@ class RegularCatalogCodecTest {
             data.writeByte(4)
             mark("smartFlag")
             data.writeByte(2)
+            if (version == 5) {
+                mark("smartFavorite")
+                data.writeByte(if (favoritesRule) 1 else 0)
+            }
             mark("smartTagCount")
             data.writeInt(2)
             data.writeInt(4)
@@ -365,6 +439,7 @@ class RegularCatalogCodecTest {
             string("city")
         }
 
+        if (version == 5) data.writeInt(0) // no stacks
         data.writeInt(if (smart) 6 else 5)
         mark("allocatedFirst")
         for (number in listOf(10L, 20L, 30L, 40L, 50L)) uuid(number)

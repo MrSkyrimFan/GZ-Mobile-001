@@ -198,7 +198,8 @@ class AndroidRegularShapeActionsRouteTest {
     }
 
     private fun selectShapes() {
-        compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Shapes", substring = false))
+        compose.onNodeWithTag("photo-tools", useUnmergedTree = true)
+            .performScrollToNode(hasText("Shapes", substring = false))
         tap("Shapes")
     }
 

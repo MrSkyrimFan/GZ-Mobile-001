@@ -257,7 +257,9 @@ internal fun RegularCatalogPanel(
                                 RegularCatalogPanelTags.collection(collection.id), {
                                     collectionChooser = false
                                     actions.onSelectCollection(collection.id)
-                                }, if (collection.rule != null) "Smart collection" else null)
+                                }, collection.rule?.let {
+                                    if (it.favoritesOnly) "Smart collection · Favorites only" else "Smart collection"
+                                })
                         }
                     }
                 }
@@ -280,8 +282,12 @@ internal fun RegularCatalogPanel(
                 }
                 actions.onFilterChange?.let { update ->
                     item(key = "metadata-filters") {
-                        CatalogAction(if (filters.active) "Filters active" else "Filter photos…",
-                            "regular-catalog-metadata-filter", !busy, { editFilters = !editFilters })
+                        val filterLabel = when {
+                            filters.favoritesOnly -> "Favorites only"
+                            filters.active -> "Filters active"
+                            else -> "Filter photos…"
+                        }
+                        CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy, { editFilters = !editFilters })
                         if (editFilters) {
                             RegularCatalogFilterForm(filters, !busy, { editFilters = false }) {
                                 editFilters = false
@@ -444,6 +450,7 @@ private fun CatalogItem(
         add(provenance)
         if (item.metadata.rating > 0) add(ratingLabel(item.metadata.rating))
         if (item.metadata.flag != RegularCatalog.Flag.UNFLAGGED) add(flagLabel(item.metadata.flag))
+        if (item.metadata.favorite) add("Favorite")
     }.joinToString(" · ")
     Column(Modifier.fillMaxWidth()) {
         CatalogSelectable(item.metadata.name, selected, !busy, RegularCatalogPanelTags.item(item.id),

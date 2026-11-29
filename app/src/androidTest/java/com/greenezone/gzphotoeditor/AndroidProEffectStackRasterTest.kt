@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectMaskReader
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -175,6 +176,30 @@ class AndroidProEffectStackRasterTest {
         assertArrayEquals(intArrayOf(
             0xffffffff.toInt(), 0xffffffff.toInt(), 0xffffffff.toInt(), 0xffffffff.toInt(), 0x12345678
         ), out)
+    }
+
+    @Test
+    fun conditionUsesThePreviousStraightPixelAndMultipliesExistingCoverageOnce() {
+        val conditional = invert.copy(id = id(8), strength = 128, maskId = id(9),
+            brightnessRange = ProEffectBrightnessRange(96, 160, 32))
+        val stack = ProEffectStack(owner, listOf(invert, conditional))
+        fun gray(value: Int, alpha: Int = 255) = (alpha shl 24) or (value shl 16) or (value shl 8) or value
+        val original = intArrayOf(gray(175, 64), gray(96), gray(32), gray(175, 0))
+        val read = ProEffectMaskReader { actualOwner, effect, mask, _, output ->
+            assertEquals(owner, actualOwner)
+            assertEquals(conditional.id, effect)
+            assertEquals(conditional.maskId, mask)
+            output.fill(128)
+            true
+        }
+        val tile = ProEffectTile(0, 0, 4, 1)
+        val result = render(stack, original, tile, read)
+        // 175 is inverted to 80. The range contributes 128/255, mask is 128/255,
+        // and strength is 128/255, so the second invert adds 12 to straight gray 80.
+        assertArrayEquals(intArrayOf(gray(92, 64), gray(143), gray(223), gray(175, 0)), result)
+        val reordered = requireNotNull(stack.moveBefore(conditional.id, invert.id))
+        assertEquals(gray(93, 64), render(reordered, original, tile, read)[0])
+        assertEquals(gray(175, 64), original[0])
     }
 
     private fun sampler(stack: ProEffectStack): ProEffectStackSampler = checkNotNull(stack.samplerFor(owner))

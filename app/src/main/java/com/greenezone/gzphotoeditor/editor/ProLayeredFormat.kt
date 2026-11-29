@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -18,14 +19,34 @@ internal enum class ProLayeredFormat(
     OPEN_RASTER("OpenRaster", "ora", ProOraPreparedExport.MIME, "archive",
         ProOraLimits.MAX_ARCHIVE_BYTES, listOf("application/octet-stream", "application/zip")),
     PSD("PSD", "psd", ProPsdCodec.MIME, "document", ProPsdLimits.MAX_FILE_BYTES.toLong(),
-        listOf("image/x-photoshop", "image/psd", "application/x-photoshop", "application/octet-stream"));
+        listOf("image/x-photoshop", "image/psd", "application/x-photoshop", "application/octet-stream")),
+    EMBEDDED_PRO("Pro project", "gzpropack", EmbeddedProProjectFile.MIME, "package",
+        EmbeddedProProjectFile.MAX_BYTES, listOf("application/octet-stream"));
 
     val pickerTypes: Array<String> get() = (listOf(mime) + alternativeTypes).toTypedArray()
     val filename: String get() = "GZEditorPro_Pro.$extension"
 
     fun acceptsDestinationMime(type: String): Boolean = type == mime || type in alternativeTypes
 
-    fun prepareImport(
+    fun open(context: Context, uri: Uri, input: InputStream, checkActive: () -> Unit): ProLayeredOpened {
+        if (this == EMBEDDED_PRO) {
+            val opened = EmbeddedProProjectFile.open(context, input, checkActive).use { it.publish(checkActive) }
+            return ProLayeredOpened(opened.project.document, opened.project.resetDocument,
+                opened.selectedLayerId, emptyList(), opened::discardUnadopted,
+                opened::prepareAdoption, opened::adopted)
+        }
+        val plan = prepareImport(context, uri, input, checkActive)
+        val staged = ProOraSourceStore(context).stage(plan.assets, checkActive)
+        try {
+            val document = plan.materialize(context, staged.uris, checkActive)
+            return ProLayeredOpened(document, document, plan.selectedLayerId, plan.notes, staged::discardUnadopted)
+        } catch (failure: Throwable) {
+            staged.discardUnadopted()
+            throw failure
+        }
+    }
+
+    private fun prepareImport(
         context: Context, uri: Uri, input: InputStream, checkActive: () -> Unit
     ): ProLayeredImportPlan = when (this) {
         OPEN_RASTER -> {
@@ -38,10 +59,11 @@ internal enum class ProLayeredFormat(
             )
             ProLayeredImportPlan(plan.assets, plan.selectedLayerId, plan.review, plan::materialize)
         }
+        EMBEDDED_PRO -> throw IOException("This package requires its exact native originals.")
     }
 
     fun writeStage(
-        context: Context, document: ProDocument, name: String, selectedId: String?,
+        context: Context, document: ProDocument, reset: ProDocument, name: String, selectedId: String?,
         output: OutputStream, checkActive: () -> Unit
     ): List<ProOraRecordNote> = when (this) {
         OPEN_RASTER -> {
@@ -54,12 +76,17 @@ internal enum class ProLayeredFormat(
             ProPsdCodec.write(artifact.document, output, checkActive)
             artifact.review
         }
+        EMBEDDED_PRO -> {
+            EmbeddedProProjectFile.write(context, ProStore.SavedProject(document, reset), selectedId, output, checkActive)
+            emptyList()
+        }
     }
 
-    fun verifyStage(input: InputStream, checkActive: () -> Unit) {
+    fun verifyStage(context: Context, input: InputStream, checkActive: () -> Unit) {
         when (this) {
             OPEN_RASTER -> ProOraArchive.read(input, checkActive)
             PSD -> ProPsdCodec.read(input, checkActive)
+            EMBEDDED_PRO -> EmbeddedProProjectFile.verify(context, input, checkActive)
         }
     }
 
@@ -68,7 +95,21 @@ internal enum class ProLayeredFormat(
     }
 }
 
-internal class ProLayeredImportPlan(
+internal class ProLayeredOpened(
+    val document: ProDocument,
+    val reset: ProDocument,
+    val selectedLayerId: String?,
+    val notes: List<ProOraRecordNote>,
+    private val cleanupSources: () -> Unit,
+    private val prepareSources: () -> Unit = {},
+    private val acceptSources: () -> Unit = {}
+) {
+    fun prepareAdoption() = prepareSources()
+    fun adopted() = acceptSources()
+    fun discardUnadopted() = cleanupSources()
+}
+
+private class ProLayeredImportPlan(
     val assets: List<ProOraImportAsset>,
     val selectedLayerId: String?,
     val notes: List<ProOraRecordNote>,

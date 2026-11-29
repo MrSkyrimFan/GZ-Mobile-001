@@ -30,7 +30,11 @@ internal fun ProOraReviewDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(if (format == ProLayeredFormat.OPEN_RASTER) "pro-openraster-review" else "pro-psd-review"),
+        modifier = Modifier.testTag(when (format) {
+            ProLayeredFormat.OPEN_RASTER -> "pro-openraster-review"
+            ProLayeredFormat.PSD -> "pro-psd-review"
+            ProLayeredFormat.EMBEDDED_PRO -> "pro-project-package-review"
+        }),
         title = { Text(title) },
         text = {
             Column(
