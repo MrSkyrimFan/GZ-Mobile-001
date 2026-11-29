@@ -1,10 +1,10 @@
 # GZ Editor Pro
 
-> **Current direction — November 28, 2026.** PR #73 is the qualified application at `2dc264da8991` with 334 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #74 is the qualified application at `0f45af697c123` with 356 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 **Greenezone Software LLC** · Android photo editing · Target **$2.99 one-time** purchase
 
-**Current engineering and phone status** — PR #73 qualifies Pro’s inline tool strip, Layers and layer properties on Android API 29 and 35. Lance’s earlier functional check applies to the PR #68 v28 phone package. Complete professional scope and formal owner workspace approvals are pending. [Exact qualification](docs/WORK_LEDGER.md#qualified-pro-inline-workspace) · [v28 phone check](docs/coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
+**Current engineering and phone status** — PR #74 qualifies editable Pro image masks, native Regular PNG16 and confirmed GIF stage recovery on API 29 and 35. Lance’s earlier phone checks apply to the supplied PR #68 package. The full pre-Video program and formal workspaces remain open. [Exact app evidence](docs/WORK_LEDGER.md#qualified-editable-masks-regular-png16-and-gif-stage-recovery).
 
 **Next engineering action** — Continue editable masks, professional Pro workflows and the remaining Regular, Collage, GIF and shared reliability work through integrated qualification. [Live execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md).
 
@@ -88,7 +88,7 @@ The emulator job produces `gz-editor-pro-phone-test`. This versioned debug insta
 
 ## Build and test
 
-The qualified application is PR #70 at `a737086480f8f5188afb51492c28a1144ad3a3fc`. JVM/build/signing, 326 ordinary cases per API and the three recovery lanes passed exact candidate and merge. [Merged verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46180874424) · [Stable-target receipt](docs/coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
+The qualified application is PR #74 at `0f45af697c123b04ebe68103082f016a44628e40`. The candidate and exact merge passed the JVM/build/signing checks, all 356 ordinary Android cases on each API and three process-recovery routes. [Merged verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46208065496) · [Exact evidence](docs/WORK_LEDGER.md#qualified-editable-masks-regular-png16-and-gif-stage-recovery).
 
 The retained [0.12.15 Test/code27 APK evidence ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773/artifacts/15252211361) is the exact PR #62 API35 handset artifact, `com.greenezone.gzphotoeditor.phonetest.v27`, with separate project storage. It precedes PR #64's recovery slice and the new Pro corrections; it is not a newly fixed Pro candidate. [Exact artifact and evidence boundary](docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#exact-source-and-qualification-boundary).
 

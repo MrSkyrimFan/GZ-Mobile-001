@@ -1,6 +1,10 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current direction — November 28, 2026.** PR #73 is the qualified application at `2dc264da8991` with 334 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #74 is the qualified application at `0f45af697c123` with 356 cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+
+## Current exact application gate
+
+PR #74 passed JVM, build, signing, 356 cases on each Android API and all three new-process recovery routes on its candidate and exact merge. The scope includes editable image masks, native Regular PNG16 and confirmed GIF stage recovery. The integrated professional scope and later owner/workspace/release gates remain open. [Exact PR #74 receipt](WORK_LEDGER.md#qualified-editable-masks-regular-png16-and-gif-stage-recovery).
 
 ## Current Pro gate — PRO-01 and the full professional scope
 
@@ -84,7 +88,7 @@ Historical tests using removed File/More/Histogram, old Yes/No/Resume or reset-a
 A missing owner clip/settings/physical observation holds only that F03 reproduction or closure. The active ledger records the U1 qualification dependency. Do not infer F03 fixed from the small fixture or issue a 'fully fixed' claim with a known reproduced high-impact regression. If a candidate is needed to collect the outstanding phone evidence, state F03's open status and its focused purpose. One coherent wave is the delivery unit; no serial partial APKs or repeated historical phone scripts.
 
 
-## Current engineering qualification — PR #70
+## Retained engineering qualification — PR #70
 
 The stable-layer target slice passed its exact candidate and merge gates while preserving the v5–v7 file records and layered native custody. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md). The supplied focused v28 functional checks on PR #68 now have owner credit; full Pro tool UI, PR #70 handset-specific behavior and wider acceptance remain separate.
 
