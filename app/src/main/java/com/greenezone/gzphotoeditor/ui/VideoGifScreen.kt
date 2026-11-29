@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -714,12 +715,20 @@ internal fun VideoGifScreenContent(
                 }
             })
         }
-        // The attached status reports preparation on the first available Android draw.
         VideoGifProgress(gifExport, Modifier.align(Alignment.Center))
-        if (busy && !exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
+        if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp)
+            .then(if (exporting) Modifier.traceGifStartProgress(gifExport).drawWithContent {
+                drawContent()
+                gifExport.finishEarlyProgress()
+            } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = EditorMint)
-            Text("Opening source…", color = EditorWhite)
+            Text(if (exporting) gifExport.progress else "Opening source…", color = EditorWhite)
+            if (exporting) {
+                TextButton(enabled = gifExport.canCancel, onClick = gifExport::cancel) {
+                    Text("Cancel export", color = if (gifExport.canCancel) EditorMint else EditorMuted)
+                }
+            }
         }
     }
     GifMediaPicker(mediaPick) { expected, selected ->

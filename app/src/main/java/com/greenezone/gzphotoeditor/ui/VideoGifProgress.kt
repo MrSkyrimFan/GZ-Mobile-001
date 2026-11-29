@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -17,7 +16,6 @@ import kotlin.math.roundToInt
 /** Keeps the video progress status available before the editor's next composition. */
 internal class VideoGifProgressView(context: Context) : LinearLayout(context) {
     private val status = TextView(context)
-    private val cancel = Button(context)
     private var firstLayout: (() -> Unit)? = null
     private var firstDraw: (() -> Unit)? = null
 
@@ -35,19 +33,15 @@ internal class VideoGifProgressView(context: Context) : LinearLayout(context) {
         status.gravity = Gravity.CENTER
         status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         addView(status, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        cancel.text = "Cancel export"
-        addView(cancel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
-    fun bind(onCancel: () -> Unit, onLayout: () -> Unit, onDraw: () -> Unit) {
-        cancel.setOnClickListener { onCancel() }
+    fun bind(onLayout: () -> Unit, onDraw: () -> Unit) {
         firstLayout = onLayout
         firstDraw = onDraw
     }
 
-    fun render(show: Boolean, message: String, canCancel: Boolean) {
+    fun render(show: Boolean, message: String = "") {
         status.text = message.ifBlank { "Preparing GIF…" }
-        cancel.isEnabled = canCancel
         importantForAccessibility = if (show) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = if (show) View.VISIBLE else View.INVISIBLE
@@ -69,7 +63,8 @@ internal class VideoGifProgressView(context: Context) : LinearLayout(context) {
 internal fun VideoGifProgress(operation: GifExportOperation, modifier: Modifier = Modifier) {
     AndroidView(
         factory = { context -> VideoGifProgressView(context).also(operation::attachEarlyProgress) },
-        update = { it.render(operation.active, operation.progress, operation.canCancel) },
+        update = { if (!operation.active) it.render(false) },
+        onReset = null,
         onRelease = operation::detachEarlyProgress,
         modifier = modifier
     )

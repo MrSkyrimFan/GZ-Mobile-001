@@ -175,7 +175,12 @@ internal class GifExportOperation(
 
     internal fun attachEarlyProgress(view: VideoGifProgressView) {
         earlyProgress = view
-        view.bind(::cancel, ::noteStartProgressLayout, ::noteStartProgressDraw)
+        view.bind(::noteStartProgressLayout, ::noteStartProgressDraw)
+    }
+
+    internal fun finishEarlyProgress() {
+        val view = earlyProgress ?: return
+        if (view.visibility == android.view.View.VISIBLE) view.post { view.render(false) }
     }
 
     internal fun detachEarlyProgress(view: VideoGifProgressView) {
@@ -280,7 +285,7 @@ internal class GifExportOperation(
         publishingStart = true
         active = true
         progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
-        earlyProgress?.render(true, progress, false)
+        earlyProgress?.render(true, progress)
         onNotice("")
         uiAcknowledgement++
         job = scope.launch {
