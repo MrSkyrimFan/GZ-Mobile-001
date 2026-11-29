@@ -56,6 +56,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -84,6 +85,16 @@ internal class PreparedPanorama internal constructor(
 }
 
 private data class ChosenPanoramaShot(val uri: Uri, val name: String)
+
+private data class PanoramaBlendRequest(
+    val selection: UUID,
+    val sources: List<Uri>,
+    val direction: RegularPanoramaSource.Direction,
+    val overlap: Int,
+    val feather: Int
+)
+
+private class PanoramaPreview(val request: PanoramaBlendRequest, val preparation: PanoramaPreparation)
 
 private class PanoramaPreparation(
     val stage: PreparedPanorama,
@@ -134,11 +145,7 @@ private suspend fun preparePanorama(
                 val sources = selected.map { uri ->
                     ensureActive()
                     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
-                    try {
-                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (_: SecurityException) {
-                        // A session-only source may still be verified for this merge.
-                    }
+                    if (!showPreview) keepPanoramaReadGrant(context, uri)
                     val source = context.contentResolver.openInputStream(uri)?.use { input ->
                         RegularPanoramaDevelop.openShot(input, RegularPanoramaSource.MAX_INPUT_BYTES - total, ::ensureActive)
                     } ?: throw IOException("A selected panorama shot is unavailable.")
@@ -191,16 +198,41 @@ private suspend fun preparePanorama(
     }
 }
 
+private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
+    try {
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (_: SecurityException) {
+        // The verified composite remains usable after a session-only grant expires.
+    }
+}
+
 private suspend fun recheckPanoramaPreview(context: Context, preview: PanoramaPreparation) {
     val coroutine = currentCoroutineContext()
     runInterruptible(Dispatchers.IO) {
+        val buffer = ByteArray(32 * 1024)
+        val digest = MessageDigest.getInstance("SHA-256")
         for (input in preview.inputs) {
             coroutine.ensureActive()
+            val identity = input.identity
             val source = context.contentResolver.openInputStream(Uri.parse(input.uri))
                 ?: throw IOException("A previewed panorama shot is unavailable.")
             source.use {
-                RegularPrecisionSource.open(it, expected = input.identity) { coroutine.ensureActive() }
+                var remaining = identity.byteLength
+                while (remaining > 0L) {
+                    coroutine.ensureActive()
+                    val count = it.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                    if (count <= 0) throw IOException("The previewed panorama shot changed.")
+                    digest.update(buffer, 0, count)
+                    remaining -= count
+                }
+                if (it.read() != -1) throw IOException("The previewed panorama shot changed.")
             }
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            if (sha256 != identity.sha256) throw IOException("The previewed panorama shot changed.")
+        }
+        for (input in preview.inputs) {
+            coroutine.ensureActive()
+            keepPanoramaReadGrant(context, Uri.parse(input.uri))
         }
     }
 }
@@ -217,7 +249,7 @@ internal fun RegularPanoramaStitchPanel(
     var direction by remember { mutableStateOf(RegularPanoramaSource.Direction.HORIZONTAL) }
     var overlapText by remember { mutableStateOf("35") }
     var featherText by remember { mutableStateOf(RegularPanoramaDevelop.DEFAULT_FEATHER_PIXELS.toString()) }
-    var preview by remember { mutableStateOf<PanoramaPreparation?>(null) }
+    var preview by remember { mutableStateOf<PanoramaPreview?>(null) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -225,12 +257,12 @@ internal fun RegularPanoramaStitchPanel(
     var status by remember { mutableStateOf<String?>(null) }
 
     fun clearPreview() {
-        preview?.stage?.discard()
+        preview?.preparation?.stage?.discard()
         preview = null
     }
 
     DisposableEffect(Unit) {
-        onDispose { preview?.stage?.discard() }
+        onDispose { preview?.preparation?.stage?.discard() }
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -282,12 +314,20 @@ internal fun RegularPanoramaStitchPanel(
         onCancel()
     }
 
-    fun stitch(guide: Int, feather: Int, previewOnly: Boolean) {
-        val owner = selection ?: return
-        val existing = if (previewOnly) null else preview
+    fun currentRequest(): PanoramaBlendRequest? {
+        val owner = selection ?: return null
+        val overlap = overlapText.toIntOrNull() ?: return null
+        val feather = featherText.toIntOrNull() ?: return null
+        if (overlap !in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP ||
+            feather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) return null
+        return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather)
+    }
+
+    fun stitch(previewOnly: Boolean) {
+        if (working || pickPending || selectedPhotos.size < 2) return
+        val request = currentRequest() ?: return
+        val existing = preview?.takeIf { !previewOnly && it.request == request }?.preparation
         if (existing == null) clearPreview() else preview = null
-        val inputs = selectedPhotos.map { it.uri }
-        val order = direction
         working = true
         status = if (existing != null) "Verifying the previewed shots…" else "Aligning and stitching…"
         work = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -297,13 +337,13 @@ internal fun RegularPanoramaStitchPanel(
                     recheckPanoramaPreview(context, existing)
                     existing
                 } else {
-                    preparePanorama(context, inputs, order, guide, feather, previewOnly)
+                    preparePanorama(context, request.sources, request.direction, request.overlap, request.feather, previewOnly)
                 }
                 staged = candidate.stage
                 currentCoroutineContext().ensureActive()
-                if (selection == owner) {
+                if (currentRequest() == request) {
                     if (previewOnly) {
-                        preview = candidate
+                        preview = PanoramaPreview(request, candidate)
                         status = null
                         staged = null
                     } else if (onPrepared(candidate.stage)) {
@@ -313,15 +353,15 @@ internal fun RegularPanoramaStitchPanel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (selection == owner) {
+                if (currentRequest() == request) {
                     status = if (existing != null) "A previewed shot changed or became unavailable. Build a new preview."
                         else error.message ?: "The panorama could not be built."
                 }
             } catch (_: OutOfMemoryError) {
-                if (selection == owner) status = "There is not enough memory to build this panorama."
+                if (currentRequest() == request) status = "There is not enough memory to build this panorama."
             } finally {
                 staged?.discard()
-                if (selection == owner) {
+                if (selection == request.selection) {
                     work = null
                     working = false
                 }
@@ -350,8 +390,10 @@ internal fun RegularPanoramaStitchPanel(
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                     selected = direction == choice, enabled = !working, role = Role.RadioButton,
                     onClick = {
-                        if (direction != choice) clearPreview()
-                        direction = choice
+                        if (!working && direction != choice) {
+                            clearPreview()
+                            direction = choice
+                        }
                     }
                 ), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = direction == choice, onClick = null, enabled = !working)
@@ -361,7 +403,7 @@ internal fun RegularPanoramaStitchPanel(
             OutlinedTextField(
                 value = overlapText,
                 onValueChange = { value ->
-                    if (value != overlapText && value.length <= 2 && value.all { it in '0'..'9' }) {
+                    if (!working && value != overlapText && value.length <= 2 && value.all { it in '0'..'9' }) {
                         clearPreview()
                         overlapText = value
                     }
@@ -373,7 +415,7 @@ internal fun RegularPanoramaStitchPanel(
             OutlinedTextField(
                 value = featherText,
                 onValueChange = { value ->
-                    if (value != featherText && value.length <= 2 && value.all { it in '0'..'9' }) {
+                    if (!working && value != featherText && value.length <= 2 && value.all { it in '0'..'9' }) {
                         clearPreview()
                         featherText = value
                     }
@@ -414,7 +456,7 @@ internal fun RegularPanoramaStitchPanel(
                 it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS
             }
             val ready = !working && !pickPending && selectedPhotos.size >= 2 && overlap != null && feather != null
-            preview?.preview?.let { image ->
+            preview?.preparation?.preview?.let { image ->
                 Image(
                     bitmap = image,
                     contentDescription = "Panorama seam preview",
@@ -423,12 +465,12 @@ internal fun RegularPanoramaStitchPanel(
             }
             TextButton(
                 enabled = ready && preview == null,
-                onClick = { stitch(requireNotNull(overlap), requireNotNull(feather), previewOnly = true) },
+                onClick = { stitch(previewOnly = true) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-preview-action")
             ) { Text("Preview seam blend") }
             Button(
                 enabled = ready,
-                onClick = { stitch(requireNotNull(overlap), requireNotNull(feather), previewOnly = false) },
+                onClick = { stitch(previewOnly = false) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-stitch-submit")
             ) { Text(if (preview == null) "Stitch and open" else "Open previewed panorama") }
             status?.let {
