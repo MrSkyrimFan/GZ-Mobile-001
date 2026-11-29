@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Current direction — November 29, 2026.** PR #80 at `dec941e810ce` is the latest fully engineering-qualified merge. Its 638 ordinary tests and all three external process-recovery paths passed on Android 10 and Android 15. The subsequent 749-method pre-Video candidate is in qualification. Owner handset evidence remains scoped to PR #68 v28. [Current integration](#current-749-method-integration) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion).
+> **Current direction — November 29, 2026.** PR #80 at `dec941e810ce` is the latest fully engineering-qualified merge. Its 638 ordinary tests and all three external process-recovery paths passed on Android 10 and Android 15. The subsequent 749-method pre-Video candidate is in qualification. Owner handset evidence remains scoped to PR #68 v28. [Current integration](#current-749-method-integration) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion) · [Child evidence](PRE_VIDEO_CHILD_EVIDENCE.md).
 
 
 <a id="current-engineering-qualification"></a>
