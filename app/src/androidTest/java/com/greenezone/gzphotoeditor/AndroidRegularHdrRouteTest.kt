@@ -242,6 +242,10 @@ class AndroidRegularHdrRouteTest {
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
                     native = opened.uri
                     exact = sending.read(opened.uri).inputStream().use { RegularHdrSource.open(it, opened.precision) }
+                    val exposure = hasContentDescription("Adjust Exposure", substring = false) and isEnabled()
+                    // The native store can acknowledge before this Activity mounts the developed photo.
+                    compose.waitUntil(15_000) { compose.onAllNodes(exposure).fetchSemanticsNodes().size == 1 }
+                    editor.exposureValue("+0.00")
                     editor.setExposure(-1f, "-1.00")
                     captured = editor.awaitRegular { it.document.grade.exposure == -1f }
                     editor.sendPhotoPackage(packageUri, withOriginal = false)
