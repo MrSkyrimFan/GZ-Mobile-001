@@ -451,6 +451,7 @@ fun PhotoEditorScreen(
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
     var outputProof by remember(sourceUri, precisionSource) { mutableStateOf<RegularOutputProof?>(null) }
+    var widePreviewRequested by remember(sourceUri, precisionSource) { mutableStateOf(false) }
     var catalogIdentity by remember { mutableStateOf<CatalogMediaIdentity?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
@@ -2693,8 +2694,18 @@ fun PhotoEditorScreen(
     } else document
     val loadedPrecision = precisionSource
     val previewOriginal = original
+    val widePreviewActive = useRegularWidePreviewWindow(widePreviewRequested && loadedPrecision != null &&
+        previewOriginal != null && nativeReady && workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog)
+    val wideBefore = widePreviewActive && compare
+    val precisionPreviewDocument = if (wideBefore) EditDocument() else document
+    val precisionPreviewProof = if (wideBefore) null else outputProof
+    val widePreviewReady = widePreviewActive && previewOriginal?.let {
+        previewState.processedStamp == PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = true)
+    } == true
     if (loadedPrecision != null && previewOriginal != null) {
-        RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, document, outputProof) { notice = it }
+        RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, precisionPreviewDocument,
+            precisionPreviewProof, wideGamut = widePreviewActive,
+            onWidePreviewFailure = { widePreviewRequested = false }) { notice = it }
     } else {
         RenderRegularPhotoPreview(
             state = previewState,
@@ -3098,8 +3109,10 @@ fun PhotoEditorScreen(
     // Only attach handles when the matching uncropped image is actually shown.
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
     val selectedImage = when {
+        widePreviewActive -> previewState.processed.takeIf { widePreviewReady } ?: original
         compare -> previewState.beforeImage ?: original
-        precisionSource != null && previewState.processedStamp?.proof != outputProof -> original
+        precisionSource != null && (previewState.processedStamp?.proof != outputProof ||
+            previewState.processedStamp?.wideGamut == true) -> original
         else -> readyCrop?.bitmap ?: previewState.processed ?: original
     }
     val cropEditing = readyCrop != null && !compare && !busy && !exporting && zoom <= 1.001f
@@ -3437,11 +3450,18 @@ fun PhotoEditorScreen(
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
                         proof = outputProof,
-                        proofReady = original?.let { previewState.processedStamp == PreviewStamp(it, document, outputProof) } == true,
+                        proofReady = original?.let {
+                            previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
+                        } == true,
                         onProofChange = { outputProof = it },
                         onCancel = { cancelDraft() },
                         onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
-                        inputProfile = precisionSource?.inputWorkingProfile()
+                        inputProfile = precisionSource?.inputWorkingProfile(),
+                        widePreviewRequested = widePreviewRequested,
+                        widePreviewActive = widePreviewActive,
+                        widePreviewReady = widePreviewReady,
+                        widePreviewBefore = wideBefore,
+                        onWidePreviewChange = { widePreviewRequested = it }
                     )
                 } else if (original != null && photoToolsExpanded) {
                     RegularPhotoDock(

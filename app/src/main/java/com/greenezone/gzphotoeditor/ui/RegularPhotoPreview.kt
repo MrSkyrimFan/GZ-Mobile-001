@@ -17,6 +17,7 @@ import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import kotlinx.coroutines.CancellationException
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
+import com.greenezone.gzphotoeditor.editor.developedP3Bitmap
 import com.greenezone.gzphotoeditor.editor.developedProxy
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 internal data class PreviewStamp(
-    val source: Bitmap, val edits: EditDocument, val proof: RegularOutputProof? = null
+    val source: Bitmap, val edits: EditDocument, val proof: RegularOutputProof? = null,
+    val wideGamut: Boolean = false
 )
 
 internal data class CropPreview(val source: Bitmap, val edits: EditDocument, val bitmap: Bitmap)
@@ -168,7 +170,7 @@ internal fun RenderRegularPhotoPreview(
     }
 }
 
-/** This explicitly 8-bit proxy is regenerated from the native precision samples. */
+/** Regenerates the active Android preview directly from the native precision samples. */
 @Composable
 internal fun RenderRegularPrecisionPreview(
     state: RegularPhotoPreviewState,
@@ -176,23 +178,29 @@ internal fun RenderRegularPrecisionPreview(
     source: RegularDevelopSource,
     document: EditDocument,
     proof: RegularOutputProof?,
+    wideGamut: Boolean = false,
+    onWidePreviewFailure: () -> Unit = {},
     onError: (String) -> Unit
 ) {
     val scratch = LocalContext.current.cacheDir
     val report by rememberUpdatedState(onError)
-    LaunchedEffect(original, source, document, proof, scratch) {
-        val stamp = PreviewStamp(original, document, proof)
+    val fallback by rememberUpdatedState(onWidePreviewFailure)
+    LaunchedEffect(original, source, document, proof, wideGamut, scratch) {
+        val stamp = PreviewStamp(original, document, proof, wideGamut)
         if (state.processedStamp == stamp) return@LaunchedEffect
         var unowned: Bitmap? = null
         try {
-            val result = if (document == EditDocument() && proof == null) original
+            val result = if (document == EditDocument() && proof == null && !wideGamut) original
             else withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                val proxy = source.developedProxy(
-                    ImagePipeline.PREVIEW_MAX_EDGE, document, { job.ensureActive() }, proof, scratch
-                )
-                Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
-                    .also { unowned = it }
+                val check = { job.ensureActive() }
+                val bitmap = if (wideGamut) source.developedP3Bitmap(
+                    ImagePipeline.PREVIEW_MAX_EDGE, document, proof, scratch, check
+                ) else {
+                    val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, check, proof, scratch)
+                    Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+                }
+                bitmap.also { unowned = it }
             }
             currentCoroutineContext().ensureActive()
             state.processed = result
@@ -201,9 +209,17 @@ internal fun RenderRegularPrecisionPreview(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OutOfMemoryError) {
-            report("There is not enough memory to show the precision preview.")
+            currentCoroutineContext().ensureActive()
+            if (wideGamut) {
+                fallback()
+                report("There is not enough memory for a Display P3 preview. Showing sRGB.")
+            } else report("There is not enough memory to show the precision preview.")
         } catch (error: Exception) {
-            report(error.message ?: "The precision preview could not be updated.")
+            currentCoroutineContext().ensureActive()
+            if (wideGamut) {
+                fallback()
+                report("Could not show the Display P3 preview. Showing sRGB.")
+            } else report(error.message ?: "The precision preview could not be updated.")
         } finally {
             unowned?.recycle()
         }
