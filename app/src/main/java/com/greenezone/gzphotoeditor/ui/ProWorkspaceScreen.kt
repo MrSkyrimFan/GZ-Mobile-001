@@ -142,7 +142,7 @@ private data class ProCubicGesture(
     val accepted: Boolean = false
 )
 
-private data class ProEffectMaskEditor(
+private class ProEffectMaskEditor(
     val layerId: String, val workId: Long, val sourceRevision: Long, val effectId: String, val maskId: String
 )
 
@@ -5305,6 +5305,29 @@ internal fun ProWorkspaceScreenContent(
     val artboardSize = remember(document.canvasAspectRatio, previewEdge, maxPreviewPixels) {
         ProMath.dimensions(document, previewEdge, maxPreviewPixels)
     }
+    val inspectedEffectEditor = active?.let { layer ->
+        effectMaskEditor?.takeIf {
+            chrome && expanded && !showingFinishedOutput && ownsEffectMaskEditor(it, layer)
+        }
+    }
+    var effectMaskView by remember(inspectedEffectEditor) { mutableStateOf(ProEditableMaskView.COMPOSITE) }
+    val inspectedEffect = active?.takeIf { inspectedEffectEditor != null }?.let(::selectedEffectOn)
+    val effectMaskStamp = inspectedEffectEditor?.let {
+        ProEffectMaskCompositeStamp(saveTarget.workId, contentRevision, sourceRevision, artboardSize)
+    }
+    var displayedEffectMaskBase by remember { mutableStateOf<ProEffectMaskCompositeStamp?>(null) }
+    val inspectingEffectView = effectMaskView
+    val effectMaskInspection = rememberProEffectMaskInspection(inspectedEffectEditor, active, inspectedEffect,
+        inspectingEffectView, effectMaskStamp?.takeIf {
+            inspectingEffectView != ProEditableMaskView.OVERLAY || displayedEffectMaskBase == it
+        }) { staleOwner, failedEffect ->
+        if (active != null && inspectedEffectEditor != null && inspectedEffectEditor === staleOwner &&
+            effectMaskView == inspectingEffectView && ownsDocumentDeck() &&
+            ownsEffectMaskEditor(inspectedEffectEditor, active) && selectedEffectOn(active) === failedEffect) {
+            notice = "This effect mask view could not be displayed."
+            effectMaskView = ProEditableMaskView.COMPOSITE
+        }
+    }
     val inspectedGroup = activeGroup?.takeIf {
         section == ProSection.MASK && chrome && expanded && !showingFinishedOutput &&
             groupMaskView != ProEditableMaskView.COMPOSITE && it.mask?.enabled == true
@@ -5390,11 +5413,13 @@ internal fun ProWorkspaceScreenContent(
     // An already-applied matte can reproduce an equal document with a new preview owner.
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
         ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId,
-        sharpenComparison) {
+        sharpenComparison, effectMaskStamp) {
         val draft = ordinaryLayerEdit
+        displayedEffectMaskBase = null
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
             layerEditFrame = null
+            displayedEffectMaskBase = effectMaskStamp
             rendering = false
             if (document.layers.isEmpty()) chrome = true
             return@LaunchedEffect
@@ -5421,6 +5446,7 @@ internal fun ProWorkspaceScreenContent(
             if (draft == null) {
                 preview = bitmap
                 layerEditFrame = null
+                if (!showingFinishedOutput && maskInspection == null) displayedEffectMaskBase = effectMaskStamp
                 subjectDisplayed = subjectRenderLayer
             } else if ((layerEditDraft === draft || latestToneLayerEdit === draft) && ownsLayerEdit(draft.owner)) {
                 layerEditFrame = ProLayerEditFrame(draft, bitmap)
@@ -6001,7 +6027,7 @@ internal fun ProWorkspaceScreenContent(
                     liquifyProtection = liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
-                    compoundCoverage = groupMaskInspection
+                    compoundCoverage = effectMaskInspection ?: groupMaskInspection
                         ?: coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                     subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                         subjectGuidance?.hints.orEmpty().map {
@@ -7580,8 +7606,13 @@ internal fun ProWorkspaceScreenContent(
                                         val effect = requireNotNull(selectedEffectOn(active))
                                         ProEffectMaskPanel(
                                             effectName = effect.label, layerName = active.name,
-                                            brush = effectMaskBrush,
+                                            brush = effectMaskBrush, view = effectMaskView,
+                                            inspectionReady = effectMaskInspection != null,
                                             enabled = available && effectMaskStroke == null,
+                                            onView = {
+                                                if (ownsDocumentDeck() && effectMaskStroke == null &&
+                                                    ownsEffectMaskEditor(maskEditor, active)) effectMaskView = it
+                                            },
                                             onBrush = {
                                                 if (ownsDocumentDeck() && ownsEffectMaskEditor(maskEditor, active)) {
                                                     effectMaskBrush = it

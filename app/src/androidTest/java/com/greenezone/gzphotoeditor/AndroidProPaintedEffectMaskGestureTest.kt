@@ -508,6 +508,119 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertArrayEquals(originalSource, bytes(work.photo))
         }
 
+    @Test fun selectedEffectMaskViewsShowOnlyThatPhotoCoverageAndLeaveOrdinaryPngUntouched() =
+        withWork { work, owned ->
+            fun id(index: Int) = "316f6a0c-c083-4338-ace3-" + index.toString().padStart(12, '0')
+            val sourceBytes = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val source = ProMaskSourceRef(
+                MessageDigest.getInstance("SHA-256").digest(sourceBytes).joinToString("") { "%02x".format(it) },
+                sourceBytes.size.toLong(), size
+            )
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Inspect input", layerId = id(1), scale = .75f,
+                    opacity = .5f), size, placementId = id(2)
+            )
+            val photoMask = ProPaintedMask(id(3), id(1), id(2), source, ProMaskCoverage(listOf(
+                ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .08f, 0)
+            )))
+            val leftMask = ProPaintedEffectMask(id(4), id(5), id(1), id(2), source, ProMaskCoverage(listOf(
+                ProMaskStroke(listOf(ProMaskPoint(.25f, .50f)), .10f, 0),
+                ProMaskStroke(listOf(ProMaskPoint(.50f, .28f)), .08f, 96)
+            )))
+            val rightMask = ProPaintedEffectMask(id(6), id(7), id(1), id(2), source, ProMaskCoverage(listOf(
+                ProMaskStroke(listOf(ProMaskPoint(.75f, .50f)), .10f, 0)
+            )))
+            val invert = ProEffectInstance(id(5), ProPixelEffect.INVERT, strength = 191,
+                maskId = leftMask.id, paintedMask = leftMask)
+            val threshold = ProEffectInstance(id(7), ProPixelEffect.THRESHOLD, amount = .75f,
+                maskId = rightMask.id, paintedMask = rightMask)
+            val initial = ProDocument(listOf(photo.copy(paintedMask = photoMask,
+                effectStack = ProEffectStack(requireNotNull(photo.effectOwner()), listOf(invert, threshold)))),
+                background = ProBackground.BLACK, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.name, initial))
+
+            fun openNamed() {
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == initial && work.session.value.saveTarget.savedRef?.name == work.name
+                }
+                waitForEditableCanvas()
+            }
+            fun selectEffect(id: String) {
+                rule.onNodeWithTag("pro-effects-order").performScrollTo().assertIsDisplayed()
+                tag("pro-effect-instance-$id")
+                tag("pro-effect-mask-open")
+                rule.onNodeWithTag("pro-effect-mask-view-composite").performScrollTo()
+                    .assertIsDisplayed().assertIsSelected()
+            }
+            fun gray(value: Int) = Color.rgb(value, value, value)
+            fun left() = canvasPixel(.3125f, .50f)
+            fun right() = canvasPixel(.6875f, .50f)
+            fun openStack() {
+                rule.openProTool("Effects")
+                tag("pro-ordered-effects-open")
+            }
+
+            openNamed()
+            val baseline = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.BLACK, baseline[32 * EDGE + 20])
+            assertTrue(Color.red(baseline[32 * EDGE + 44]) in 62..65)
+            openStack()
+            selectEffect(invert.id)
+            val before = snapshot(work)
+            rule.waitUntil(15_000) { left() == Color.BLACK && Color.red(right()) in 62..65 }
+            val rightComposite = right()
+
+            tag("pro-effect-mask-view-overlay")
+            rule.onNodeWithTag("pro-effect-mask-view-overlay").assertIsSelected()
+            rule.waitUntil(15_000) {
+                val rgb = left()
+                Color.red(rgb) in 137..140 && Color.green(rgb) in 30..33 && Color.blue(rgb) in 32..36
+            }
+            assertEquals(rightComposite, right())
+            tag("pro-effect-mask-view-mask_only")
+            rule.onNodeWithTag("pro-effect-mask-view-mask_only").assertIsSelected()
+            rule.waitUntil(15_000) {
+                left() == Color.BLACK && right() == Color.WHITE &&
+                    canvasPixel(.50f, .335f) == gray(96)
+            }
+            assertEquals(Color.WHITE, canvasPixel(.50f, .50f))
+            assertEquals(Color.BLACK, canvasPixel(.08f, .50f))
+            assertArrayEquals(baseline, exportPng(work, owned, chooseFormat = false))
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+
+            rule.onNodeWithContentDescription("Collapse tools", substring = false).assertIsDisplayed()
+                .performTouchInput { click(center) }
+            rule.onNodeWithContentDescription("Expand tools", substring = false).assertIsDisplayed()
+                .performTouchInput { click(center) }
+            rule.onNodeWithTag("pro-effect-mask-view-composite").performScrollTo()
+                .assertIsDisplayed().assertIsSelected()
+            rule.waitUntil(15_000) { right() == rightComposite }
+            tag("pro-effect-mask-back")
+            selectEffect(threshold.id)
+            tag("pro-effect-mask-view-mask_only")
+            rule.waitUntil(15_000) { left() == Color.WHITE && right() == Color.BLACK }
+            assertEquals(Color.WHITE, canvasPixel(.50f, .335f))
+            tag("pro-effect-mask-back")
+            selectEffect(invert.id)
+            rule.waitUntil(15_000) { right() == rightComposite }
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed()
+            openStack()
+            selectEffect(threshold.id)
+            assertEquals(initial, work.document.value)
+            assertArrayEquals(baseline, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(sourceBytes, bytes(work.photo))
+        }
+
     private fun channelRangeSource(): IntArray = IntArray(EDGE * EDGE) { index ->
         when (index % EDGE) {
             in 0..31 -> Color.rgb(200, 0, 0)
