@@ -54,6 +54,7 @@ internal object ProPsdNativeBridge {
     ): ProPsdPreparedExport {
         fun verifyGroups(nodes: List<ProLayerNode>) {
             for (node in nodes) if (node is ProLayerNode.Group) {
+                requirePsd(node.visible, "The hidden group ${node.name} cannot retain its visibility in this PSD subset.")
                 requirePsd(node.compositing == ProGroupCompositing.ISOLATED && node.opacity == 1f &&
                     !node.locked && node.mask == null,
                     "PSD group ${node.name} requires isolated Normal blending, full opacity, no lock and no group mask.")

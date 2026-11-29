@@ -2356,6 +2356,16 @@ internal fun ProWorkspaceScreenContent(
         if (next != layout) commit(identified.withLayerTree(next))
     }
 
+    fun reparentOwnedLayer(move: ProLayerParentMove) {
+        if (section != ProSection.LAYERS || showLayerProperties || !ownsDocumentDeck() ||
+            grouping != null || activeGroupId != null || groupOpacityEdit != null ||
+            latestDocument.layers.getOrNull(selected)?.layerId != move.layerId ||
+            move !in latestDocument.layerParentMoves(move.layerId)) return
+        val next = latestDocument.layerTree?.reparentLayer(move) ?: return
+        if (cancelGesture()) return
+        if (commit(latestDocument.withLayerTree(next))) finishedOutput = false
+    }
+
     fun changeMaskAttachment(owner: ProLayerEditOwner, mask: ProPaintedMask, linked: Boolean?) {
         if (!ownsDocumentDeck() || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK ||
             !ownsLayerEdit(owner) || owner.layer.paintedMask !== mask || maskStroke != null) return
@@ -6217,6 +6227,17 @@ internal fun ProWorkspaceScreenContent(
                                                 applyGroupEdit(target) { it.lock(group.id, locked) }
                                             }
                                         },
+                                        onSetGroupVisibility = { group, expected ->
+                                            if (section == ProSection.LAYERS && grouping == null && groupOpacityEdit == null) {
+                                                groupEdit(group.id)?.let { target ->
+                                                    if (target.original.layerTree?.node(group.id) === expected) {
+                                                        if (applyGroupEdit(target) { it.groupVisibility(group.id, !expected.visible) }) {
+                                                            finishedOutput = false
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
                                         onUngroup = { group ->
                                             groupEdit(group.id)?.let { target ->
                                                 if (applyGroupEdit(target) { it.ungroup(group.id) }) clearToolDrafts()
@@ -6228,6 +6249,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onGroupMove = ::moveOwnedGroup,
+                                        onLayerParentMove = ::reparentOwnedLayer,
                                         onVisibility = { layer ->
                                             if (ownsDocumentDeck() && grouping == null) {
                                                 toggleLayerVisibility(document.indexOfLayerId(layer.id))
