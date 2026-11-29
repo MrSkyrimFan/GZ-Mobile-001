@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -140,25 +141,31 @@ internal fun GifTimedCaptionDeck(
                 }
                 for ((index, appearance) in current.keys.withIndex()) key(appearance.id) {
                     Text("Appearance key ${index + 1}", style = MaterialTheme.typography.titleSmall)
-                    fun update(next: GifCaptionKeyDraft) {
-                        draft = current.copy(keys = current.keys.map { if (it.id == appearance.id) next else it })
+                    fun update(change: (GifCaptionKeyDraft) -> GifCaptionKeyDraft) {
+                        val live = draft ?: return
+                        if (live.id != current.id) return
+                        draft = live.copy(keys = live.keys.map { if (it.id == appearance.id) change(it) else it })
                     }
                     OutlinedTextField(appearance.time,
-                        { update(appearance.copy(time = it.take(9))) },
+                        { value -> update { it.copy(time = value.take(9)) } },
                         modifier = Modifier.fillMaxWidth().testTag("gif-appearance-key-time-$index"),
                         singleLine = true, label = { Text("Time after caption start (s)") })
-                    GifCaptionPlacementPicker(appearance.placement, enabled, "gif-key-$index") {
-                        update(appearance.copy(placement = it))
+                    GifCaptionPlacementPicker(appearance.placement, enabled, "gif-key-$index") { placement ->
+                        update { it.copy(placement = placement) }
                     }
                     GifOptions {
                         GifCaptionTone.entries.forEach { tone ->
-                            DockChip(tone.label, appearance.tone == tone, enabled) {
-                                update(appearance.copy(tone = tone))
-                            }
+                            FilterChip(selected = appearance.tone == tone, enabled = enabled,
+                                onClick = { update { it.copy(tone = tone) } },
+                                label = { Text(tone.label) },
+                                modifier = Modifier.testTag("gif-key-tone-$index-" + tone.name))
                         }
                     }
                     TextButton(enabled = enabled, onClick = {
-                        draft = current.copy(keys = current.keys.filterNot { it.id == appearance.id })
+                        val live = draft
+                        if (live != null && live.id == current.id) {
+                            draft = live.copy(keys = live.keys.filterNot { it.id == appearance.id })
+                        }
                     }) { Text("Remove key ${index + 1}") }
                 }
                 if (current.keys.isNotEmpty() && (keys.isFailure || keyOffsets.any { it > length - 2 })) {
