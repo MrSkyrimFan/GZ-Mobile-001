@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-> **Current direction — November 28, 2026.** PR #76 is the latest exact merged qualification at `a8e46680e864` with 384 cases on each API. PR #78 is merged at `d5f64951875f` and has its own exact verification run. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current direction — November 28, 2026.** PR #78 is the exact merged qualification at `d5f64951875f` with 457 Android cases on each API. Pro now uses Regular’s inline interaction pattern. Owner handset evidence remains scoped to the supplied PR #68 v28 checks. Complete all remaining required pre-Video work. [Latest directive](docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Current owner contract
 
