@@ -164,7 +164,9 @@ class AndroidProEffectStackIntegrationTest {
         val unbound = image.copy(effectStack = ProEffectStack(owner, listOf(instance.copy(maskId = id(5)))))
         assertFalse(ProMath.valid(valid.copy(layers = listOf(unbound))))
 
-        val copied = valid.layers.single().withNewLayerId()
+        val identified = valid.layers.single().withNewLayerId()
+        val copied = ProImageGeometry.recordImport(identified, checkNotNull(image.sourceSize),
+            placement = image.sourcePlacement)
         val copiedStack = checkNotNull(copied.effectStack)
         assertNotEquals(owner, copiedStack.owner)
         assertNotEquals(instance.id, copiedStack.effects.single().id)
