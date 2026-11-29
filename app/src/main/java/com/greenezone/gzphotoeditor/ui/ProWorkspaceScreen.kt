@@ -6156,22 +6156,32 @@ internal fun ProWorkspaceScreenContent(
                                     val pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral
                                     val projectiveChange = pose.hasPerspective ||
                                         owner.layer.advancedPrecision?.hasPerspective == true
+                                    fun stagePose(requested: ProPrecisionTransform): Boolean {
+                                        if (!ownsDocumentDeck() || advancedTransformOwner !== owner || !ownsLayerEdit(owner) ||
+                                            !ProLayerPrecision.accepts(owner.layer, requested)) return false
+                                        layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
+                                            advancedPrecision = ProLayerPrecision.canonical(requested,
+                                                allowPerspective = requested.hasPerspective)
+                                        ))
+                                        return true
+                                    }
                                     ProAdvancedTransformPanel(
                                         name = owner.layer.name,
+                                        owner = owner,
+                                        draft = advancedDraft,
                                         pose = pose,
                                         enabled = available,
                                         changed = draftLayer != owner.layer &&
                                             (!projectiveChange || layerEditFrame?.draft === advancedDraft),
                                         vectorPerspective = ProLayerPrecision.supportsVectorPerspective(owner.layer),
                                         onPose = { requested ->
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner)) {
-                                                if (ProLayerPrecision.accepts(owner.layer, requested)) {
-                                                    layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
-                                                        advancedPrecision = ProLayerPrecision.canonical(requested,
-                                                            allowPerspective = requested.hasPerspective)
-                                                    ))
-                                                } else notice = "This perspective would put part of the path beyond the transform limit."
+                                            if (ownsDocumentDeck() && advancedTransformOwner === owner &&
+                                                ownsLayerEdit(owner) && !stagePose(requested)) {
+                                                notice = "This perspective would put part of the path beyond the transform limit."
                                             }
+                                        },
+                                        onExactPose = { requested ->
+                                            layerEditDraft === advancedDraft && stagePose(requested)
                                         },
                                         onApply = {
                                             if (ownsDocumentDeck() && advancedTransformOwner === owner &&
