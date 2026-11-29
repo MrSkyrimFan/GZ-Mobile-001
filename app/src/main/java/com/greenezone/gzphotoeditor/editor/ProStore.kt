@@ -66,6 +66,7 @@ object ProStore {
     private const val CONDITIONAL_EFFECT_VERSION = 47
     private const val PAINTED_STROKE_OPACITY_VERSION = 48
     private const val ORIGINAL_IDENTITY_VERSION = 49
+    private const val LIQUIFY_REGION_VERSION = 50
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
@@ -472,7 +473,8 @@ object ProStore {
             require(version >= LIQUIFY_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
             val record = ProLiquifyCodec.decode(layer.getJSONObject(ProLiquifyCodec.FIELD), remaining,
                 allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial,
-                allowPull = version >= LIQUIFY_PULL_VERSION)
+                allowPull = version >= LIQUIFY_PULL_VERSION,
+                allowRegion = version >= LIQUIFY_REGION_VERSION)
             remainingMaterial -= record.material?.pointCount ?: 0
             require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
@@ -486,6 +488,7 @@ object ProStore {
         if (version == LIQUIFY_MODES_VERSION) require(records.values.any { it.usesShapeModes })
         if (version == MATERIAL_RETEXTURE_VERSION) require(records.values.any { it.material != null })
         if (version == LIQUIFY_PULL_VERSION) require(records.values.any { it.usesPull })
+        if (version == LIQUIFY_REGION_VERSION) require(records.values.any { it.usesRegions })
         return records
     }
 
@@ -758,6 +761,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.liquify?.usesRegions == true } -> LIQUIFY_REGION_VERSION
                 document.layers.any { it.originalIdentity != null } -> ORIGINAL_IDENTITY_VERSION
                 document.layers.any { it.hasPaintedStrokeOpacity() } -> PAINTED_STROKE_OPACITY_VERSION
                 document.layers.any { layer ->
@@ -913,7 +917,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..ORIGINAL_IDENTITY_VERSION) return null
+            if (version !in 1..LIQUIFY_REGION_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1533,7 +1537,8 @@ object ProStore {
 
     private fun JSONObject.usesLiquifyWire(): Boolean {
         if (optInt("version", -1) in setOf(
-                LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION
+                LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION,
+                LIQUIFY_REGION_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }

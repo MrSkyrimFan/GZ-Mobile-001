@@ -89,7 +89,8 @@ internal fun ProCanvasSurface(
     moveGuides: Boolean = false,
     rulerSize: ProPixelSize? = null,
     polygonVertices: List<ProSelectionPoint> = emptyList(),
-    lockControlsVisible: Boolean = false
+    lockControlsVisible: Boolean = false,
+    liquifyArea: ProLiquifyAreaGuide? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -259,6 +260,9 @@ internal fun ProCanvasSurface(
             }
             if (section == ProSection.SUBJECT && layer?.sourceSize != null && liquifyProtection != null) {
                 ProLiquifyFreezeOverlay.draw(canvas, layer, width, height, liquifyProtection, bitmapPaint)
+            }
+            if (section == ProSection.SUBJECT && layer != null && layer.visible && layer.opacity > 0f) {
+                liquifyArea?.draw(canvas, layer, width, height)
             }
             if (cubicEditing != null && displayedLayer?.visible == true && displayedLayer.opacity > 0f) {
                 drawCubicPointGuides(canvas, displayedLayer, cubicEditing, width, height, 6.dp.toPx() / frame.scale)

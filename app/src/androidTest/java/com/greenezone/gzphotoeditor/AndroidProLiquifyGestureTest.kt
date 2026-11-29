@@ -431,6 +431,105 @@ class AndroidProLiquifyGestureTest {
             assertArrayEquals(original, bytes(work.photo))
         }
 
+    @Test fun actualChosenLiquifyAreaKeepsEarlierAndOutsidePixelsAndSurvivesNamedOpen() = withWork { work, owned ->
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("pro-liquify-mode-push") and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        drawStroke(.42f, .16f, .68f, .16f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 1 }
+        val earlier = snapshot(work)
+        assertNull(earlier.record.strokes.single().region)
+        rule.waitUntil(15_000) { canvasPixel(.58f, .16f) == Color.RED }
+        val earlierPixels = exportPng(work, owned, chooseFormat = true)
+
+        tag("pro-liquify-area-open")
+        waitText("Tap the first corner on the photo.")
+        dab(12f / EDGE, 19f / EDGE)
+        waitText("Tap the opposite corner on the photo.")
+        dab(12f / EDGE, 19f / EDGE)
+        waitText("Choose an opposite corner farther from the first.")
+        tag("pro-liquify-area-cancel")
+        assertEquals(earlier.document, snapshot(work).document)
+        assertEquals(earlier.session.history, snapshot(work).session.history)
+
+        tag("pro-liquify-area-open")
+        dab(12f / EDGE, 19f / EDGE)
+        waitText("Tap the opposite corner on the photo.")
+        dab(49f / EDGE, 46f / EDGE)
+        waitText("Liquify will reshape inside the outlined area.")
+        assertEquals(earlier.session.history, snapshot(work).session.history)
+
+        // An intentionally misplaced drag cannot create a history step.
+        drawStroke(.42f, .16f, .68f, .16f)
+        waitText("Start the brush inside the outlined Liquify area.")
+        assertEquals(earlier.document, snapshot(work).document)
+        assertEquals(earlier.session.history, snapshot(work).session.history)
+
+        drawStroke(.42f, .50f, .68f, .50f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 2 }
+        val edited = snapshot(work)
+        val stroke = edited.record.strokes.last()
+        val area = requireNotNull(stroke.region)
+        assertEquals(12, area.left)
+        assertEquals(19, area.top)
+        assertEquals(49, area.right)
+        assertEquals(46, area.bottom)
+        assertEquals(earlier.record.strokes.single(), edited.record.strokes.first())
+        assertEquals(earlier.record.source, edited.record.source)
+        assertEquals(earlier.layer.layerId, edited.layer.layerId)
+        assertEquals(earlier.layer.nativePlacementId, edited.layer.nativePlacementId)
+        assertEquals(earlier.session.history.undo.size + 1, edited.session.history.undo.size)
+        assertEquals(earlier.document, edited.session.history.undo.last().document)
+        assertEquals(earlier.session.contentRevision + 1, edited.session.contentRevision)
+
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.BLUE, earlierPixels[32 * EDGE + 37])
+        assertEquals(Color.RED, pixels[32 * EDGE + 37])
+        assertEquals(Color.RED, earlierPixels[10 * EDGE + 37])
+        for (index in pixels.indices) {
+            val x = index % EDGE
+            val y = index / EDGE
+            if (x !in 12 until 49 || y !in 19 until 46) {
+                assertEquals("Pixel outside chosen area at ${x},${y}", earlierPixels[index], pixels[index])
+            }
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == earlier.document && canvasPixel(.58f, .5f) == Color.BLUE }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == edited.document && canvasPixel(.58f, .5f) == Color.RED }
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(edited.document, saved.content.document)
+        assertEquals(50, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == edited.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertEquals(stroke.id, snapshot(work).record.strokes.last().id)
+        assertEquals(area, snapshot(work).record.strokes.last().region)
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     private fun dab(x: Float, y: Float) {
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()

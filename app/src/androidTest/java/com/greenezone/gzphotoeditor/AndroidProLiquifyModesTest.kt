@@ -197,6 +197,46 @@ class AndroidProLiquifyModesTest {
         } finally { input.recycle() }
     }
 
+    @Test
+    fun v50OwnsOnlyExactSourcePixelAreasAndPreservesUnrestrictedPullBytes() {
+        val photo = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/restricted-pull", layerId = id(1)), size, placementId = id(2)
+        )
+        val path = listOf(ProMaskPoint(.38f, .52f), ProMaskPoint(.68f, .52f))
+        val prior = ProLiquifyStroke(id(51), .20f, 73, path, ProLiquifyMode.PULL)
+        val freeze = stamp(52, ProLiquifyMode.FREEZE, .14f)
+        val area = ProLiquifyRegion(13, 20, 77, 70)
+        val inside = ProLiquifyStroke(id(53), .20f, 72, path, ProLiquifyMode.PUSH, area)
+        val linkedPhoto = photo.copy(originalIdentity = source)
+        val legacy = ProDocument(listOf(photo.copy(liquify = record(prior, freeze))), canvasSize = size)
+        val v49 = legacy.copy(layers = listOf(linkedPhoto.copy(liquify = record(prior, freeze))))
+        val restricted = v49.copy(layers = listOf(linkedPhoto.copy(liquify = record(prior, freeze, inside))))
+        val oldWire = ProStore.encode(legacy)
+        val linkedWire = ProStore.encode(v49)
+        val currentWire = ProStore.encode(restricted)
+        assertEquals(42, JSONObject(oldWire).getInt("version"))
+        assertEquals(49, JSONObject(linkedWire).getInt("version"))
+        assertEquals(50, JSONObject(currentWire).getInt("version"))
+        assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+        assertEquals(linkedWire, ProStore.encode(requireNotNull(ProStore.decode(linkedWire))))
+        assertEquals(restricted, ProStore.decode(currentWire))
+        assertEquals(currentWire, ProStore.encode(requireNotNull(ProStore.decode(currentWire))))
+
+        fun reject(change: (JSONObject, JSONObject, JSONArray) -> Unit) {
+            val root = JSONObject(currentWire)
+            val warp = root.getJSONArray("layers").getJSONObject(0).getJSONObject("liquify")
+            change(root, warp, warp.getJSONArray("strokes"))
+            assertNull(ProStore.decode(root.toString()))
+        }
+        reject { root, _, _ -> root.put("version", 49) }
+        reject { _, warp, _ -> warp.put("version", 4) }
+        reject { _, _, steps -> steps.getJSONObject(2).remove("region") }
+        reject { _, _, steps -> steps.getJSONObject(2).getJSONArray("region").put(0, 13.5) }
+        reject { _, _, steps -> steps.getJSONObject(2).getJSONArray("region").put(2, 97) }
+        reject { _, _, steps -> steps.getJSONObject(1).put("region", JSONArray().put(13).put(20).put(77).put(70)) }
+        assertNull(ProStore.decode(JSONObject(linkedWire).put("version", 50).toString()))
+    }
+
     private fun insertLegacyRecord(baseline: String, legacy: JSONObject, version: Int): String {
         val root = JSONObject(baseline)
         val oldLayers = root.getJSONArray("layers")

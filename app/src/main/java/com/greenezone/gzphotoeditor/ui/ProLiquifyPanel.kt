@@ -44,7 +44,13 @@ internal fun ProLiquifyPanel(
     onClear: () -> Unit,
     onRetexture: () -> Unit,
     onClose: () -> Unit,
-    onEditStrokes: (() -> Unit)? = null
+    onEditStrokes: (() -> Unit)? = null,
+    hasArea: Boolean = false,
+    choosingArea: Boolean = false,
+    firstCorner: Boolean = false,
+    onChooseArea: () -> Unit = {},
+    onCancelArea: () -> Unit = {},
+    onClearArea: () -> Unit = {}
 ) {
     val mode = brush.mode
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-liquify-panel")) {
@@ -52,14 +58,14 @@ internal fun ProLiquifyPanel(
         FlowRow(Modifier.fillMaxWidth()) {
             TextButton(enabled = !applying, onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-liquify-close")) { Text("Subject & Background") }
-            TextButton(enabled = enabled, onClick = onRetexture, modifier = Modifier.heightIn(min = 48.dp)
+            TextButton(enabled = enabled && !choosingArea, onClick = onRetexture, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-retexture-open")) { Text("Retexture") }
-            TextButton(enabled = enabled && strokes > 0, onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)
+            TextButton(enabled = enabled && !choosingArea && strokes > 0, onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-liquify-clear")) { Text("Clear Liquify strokes") }
         }
         FlowRow(Modifier.fillMaxWidth()) {
             for (tool in ProLiquifyMode.entries) {
-                TextButton(enabled = enabled, onClick = { onBrush(brush.copy(mode = tool)) },
+                TextButton(enabled = enabled && !choosingArea, onClick = { onBrush(brush.copy(mode = tool)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                         .semantics { selected = tool == mode }
                         .testTag("pro-liquify-mode-${tool.name.lowercase()}")) {
@@ -68,10 +74,18 @@ internal fun ProLiquifyPanel(
             }
         }
         if (hasProtection) {
-            TextButton(enabled = enabled, onClick = { onShowProtection(!showingProtection) },
+            TextButton(enabled = enabled && !choosingArea, onClick = { onShowProtection(!showingProtection) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-protection-overlay")) {
                 Text(if (showingProtection) "Hide freeze mask" else "Show freeze mask")
             }
+        }
+        LiquifyAreaControls(enabled, hasArea, choosingArea, firstCorner, onChooseArea, onCancelArea, onClearArea)
+        if (choosingArea) {
+            message?.let { Text(it, color = EditorMuted, fontSize = 13.sp) }
+            return@Column
+        }
+        if (hasArea && mode.paintsProtection) {
+            Text("Freeze and Thaw still paint across the photo.", color = EditorMuted, fontSize = 13.sp)
         }
         Text(message ?: when {
             preparing -> "Verifying the original photo…"
@@ -104,6 +118,29 @@ internal fun ProLiquifyPanel(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-edit-strokes")) {
                 Text("Edit strokes…")
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiquifyAreaControls(
+    enabled: Boolean, active: Boolean, choosing: Boolean, hasCorner: Boolean,
+    onChoose: () -> Unit, onCancel: () -> Unit, onClear: () -> Unit
+) {
+    if (choosing) {
+        Text(if (hasCorner) "Tap the opposite corner on the photo."
+            else "Tap the first corner on the photo.", color = EditorMuted, fontSize = 13.sp)
+        TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)
+            .testTag("pro-liquify-area-cancel")) { Text("Cancel area selection") }
+    } else {
+        FlowRow(Modifier.fillMaxWidth()) {
+            TextButton(enabled = enabled, onClick = onChoose, modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("pro-liquify-area-open")) {
+                Text(if (active) "Change Liquify area…" else "Restrict Liquify area…")
+            }
+            if (active) TextButton(enabled = enabled, onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("pro-liquify-area-clear")) { Text("Clear area") }
         }
     }
 }
