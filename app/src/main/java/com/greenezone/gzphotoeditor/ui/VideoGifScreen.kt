@@ -77,7 +77,9 @@ internal fun VideoGifScreenContent(
     onSwitch: (WorkspaceMode) -> Unit,
     onOpenLegacyPhotoProject: (GifDocument) -> Unit,
     session: GifWorkspaceSession,
-    onSession: (GifWorkspaceSession) -> Unit
+    onSession: (GifWorkspaceSession) -> Unit,
+    rootRecovery: GifRootRecoveryController? = null,
+    onRecoverRoot: ((GifRootRecoveryStore.Snapshot) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -167,7 +169,7 @@ internal fun VideoGifScreenContent(
     }
     val custody = remember { GifDocumentCustody(document, session) }
     val departure = remember { GifDepartureGate(custody) }
-    val deletion = remember(custody, gifExport) { GifWorkDeletion(custody, gifExport) }
+    val deletion = remember(custody, gifExport, rootRecovery) { GifWorkDeletion(custody, gifExport, rootRecovery) }
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
     var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
@@ -207,8 +209,8 @@ internal fun VideoGifScreenContent(
             GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
     ) = GifProjectSnapshot(current, name, route, custody.identity)
 
-    fun persistVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) {
-        onSession(custody.retain(session.copy(
+    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) =
+        custody.retain(session.copy(
             route = route,
             videoTab = tab,
             videoSeek = seek,
@@ -218,7 +220,17 @@ internal fun VideoGifScreenContent(
             videoCollapsed = collapsed,
             videoChromeVisible = chromeVisible,
             offerExportRecoveryOnEntry = true
-        ), history))
+        ), history)
+
+    fun persistVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) =
+        onSession(captureVideoSession(route))
+
+    if (rootRecovery != null) {
+        val rootCheckpoint = if (enabled && dragStart == null && !playing && custody.revision > 0 &&
+            custody.current.video != null && GifMath.valid(custody.current)) {
+            GifRootRecoveryStore.Capture(custody.current, captureVideoSession(), custody.revision)
+        } else null
+        SideEffect { rootRecovery.offer(rootCheckpoint) }
     }
 
     fun applySnapshot(next: GifProjectSnapshot, frame: Int) {
@@ -273,8 +285,14 @@ internal fun VideoGifScreenContent(
         history = entry.second
         applySnapshot(entry.first, 0)
     }
-    fun discardWorking(): Boolean {
-        if (!gifExport.suppressNativeRestore(custody.identity.ownerId)) return false
+    fun discardWorking(keepRecoveryCopy: Boolean = false): Boolean {
+        val owner = custody.identity.ownerId
+        val allowed = if (keepRecoveryCopy || rootRecovery == null) gifExport.suppressNativeRestore(owner)
+            else rootRecovery.discard(owner) { gifExport.suppressNativeRestore(owner) }
+        if (!allowed) {
+            notice = "Could not update local GIF recovery. Your edits are still open."
+            return false
+        }
         val baseline = custody.identity.baseline
         history = GifUndoStack()
         applySnapshot(snapshot(baseline), 0)
@@ -340,6 +358,27 @@ internal fun VideoGifScreenContent(
         departure.request(action)
     }
 
+    fun recoverRoot() = requestCommand {
+        val recovery = rootRecovery ?: return@requestCommand
+        val apply = onRecoverRoot ?: return@requestCommand
+        busy = true
+        scope.launch {
+            try {
+                val saved = recovery.confirmed()
+                if (saved.draft == null) {
+                    notice = if (recovery.unableToKeep) "The current GIF could not be kept for recovery."
+                        else "No complete GIF project to recover."
+                } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
+            } finally {
+                busy = false
+                departure.cancel()
+            }
+        }
+    }
+
     fun startLinkedFile(action: LinkedGifVideoAction) {
         if (!enabled) return
         finishSlide()
@@ -355,7 +394,7 @@ internal fun VideoGifScreenContent(
             scope.launch {
                 try {
                     adoptLinkedGifSources(context, document) {
-                        custody.matches(expected) && departure.complete(::discardWorking) {
+                        custody.matches(expected) && departure.complete({ discardWorking() }) {
                             commit(document, 0, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
                             lastExport = null
                             collapsed = false
@@ -406,7 +445,7 @@ internal fun VideoGifScreenContent(
                     width = openedClip.width,
                     height = openedClip.height,
                     durationMs = openedClip.durationMs)
-                if (!departure.complete(::discardWorking) {
+                if (!departure.complete({ discardWorking() }) {
                     commit(fresh, 0, nextName = null, identity = custody.fresh(fresh))
                     lastExport = null
                     collapsed = false
@@ -588,7 +627,7 @@ internal fun VideoGifScreenContent(
         scope.launch {
             try {
                 val fresh = prepareGifPhotoSequence(resolver, uris)
-                departure.complete(::discardWorking) {
+                departure.complete({ discardWorking() }) {
                     finishVideoRouteExit()
                     lastExport = null
                     commit(fresh, 0, nextName = null, identity = custody.fresh(fresh))
@@ -601,7 +640,7 @@ internal fun VideoGifScreenContent(
     }
 
     fun leave(action: () -> Unit) {
-        departure.complete(::discardWorking) {
+        departure.complete({ discardWorking() }) {
             finishVideoRouteExit()
             persistVideoSession()
             action()
@@ -650,6 +689,8 @@ internal fun VideoGifScreenContent(
                         WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
                         if (enabled) null else "Finish the current operation first") { openProjects() },
+                    if (rootRecovery != null) WorkspaceCommand(WorkspaceCommandId.RECOVER_GIF,
+                        "Recover GIF project…", enabled, onInvoke = ::recoverRoot) else null,
                     if (clip != null) WorkspaceCommand(WorkspaceCommandId.VERIFY_GIF_SOURCE,
                         if (clip.fingerprint == null) "Remember this source…" else "Relink original media…",
                         enabled, onInvoke = ::chooseRememberedSource) else null,
@@ -1020,7 +1061,7 @@ internal fun VideoGifScreenContent(
                 try {
                     val saved = withContext(Dispatchers.IO) { GifStore.loadNamed(context, name) }
                     if (saved == null) notice = "Could not read the saved project or its source file."
-                    else departure.complete(::discardWorking) {
+                    else departure.complete({ discardWorking() }) {
                         if (saved.content.video == null) finishVideoRouteExit() else finishSlide()
                         commit(saved.content, 0, nextName = saved.project.name,
                             identity = custody.fresh(saved.content, saved.project))
