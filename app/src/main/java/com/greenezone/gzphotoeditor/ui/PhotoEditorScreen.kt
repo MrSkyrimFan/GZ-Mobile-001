@@ -2881,6 +2881,9 @@ fun PhotoEditorScreen(
                 onInlineSaveAcknowledged = { consumed ->
                     if (inlineProSaveAcknowledgement === consumed) inlineProSaveAcknowledgement = null
                 },
+                linkedPortableLineage = nativeActive?.state?.let { active ->
+                    active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey() && active.regular != null
+                } == true,
                 linkedDraftDirty = nativeActive?.state?.let { active ->
                     active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey() &&
                         active.regular?.ownerId == photoOwnerId &&

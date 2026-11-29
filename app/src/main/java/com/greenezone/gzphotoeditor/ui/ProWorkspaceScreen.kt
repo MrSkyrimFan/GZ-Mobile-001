@@ -476,7 +476,8 @@ internal fun ProWorkspaceScreenContent(
     onOpenWorkingDraft: ((String, ProDocument, ProWorkspaceSession) -> Unit)? = null,
     linkedDraftDirty: Boolean = false,
     inlineSaveAcknowledgement: ProInlineSaveAcknowledgement? = null,
-    onInlineSaveAcknowledged: (ProInlineSaveAcknowledgement) -> Unit = {}
+    onInlineSaveAcknowledged: (ProInlineSaveAcknowledgement) -> Unit = {},
+    linkedPortableLineage: Boolean = false
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -655,6 +656,7 @@ internal fun ProWorkspaceScreenContent(
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val layeredTransfer = remember(context) { ProOraExportTransfer(context) }
     var layeredExportReview by remember { mutableStateOf<ProOraPreparedExport?>(null) }
+    var packageReviewOwner by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var layeredReviewFailure by remember { mutableStateOf<String?>(null) }
     var layeredImportReview by remember { mutableStateOf<ProLayeredImportReview?>(null) }
     val actionLibrary = remember(context) { ProActionLibrary(context.filesDir) }
@@ -2188,7 +2190,8 @@ internal fun ProWorkspaceScreenContent(
     fun publishMaskStroke(draft: ProMaskStrokeDraft) {
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
             maskTarget != ProEditableMaskTarget.MASK) return
-        val stroke = ProMaskStroke(draft.points, draft.brush.radius, draft.brush.coverage, draft.brush.hardness)
+        val brush = draft.brush
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent)
         val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
         layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
     }
@@ -2497,7 +2500,11 @@ internal fun ProWorkspaceScreenContent(
         if (hasUnresolvedToolDraft()) return
         val snapshot = workspaceSnapshot()
         pendingDeparture = ProDepartureRequest(operationToken(), document, snapshot, destination)
-        departureStage = if (snapshot.isDirty(document)) ProDepartureStage.PROMPT else ProDepartureStage.READY
+        val opensPackage = destination is ProDestination.ImportLayered &&
+            destination.format == ProLayeredFormat.EMBEDDED_PRO
+        departureStage = if (snapshot.isDirty(document) || (opensPackage && linkedDraftDirty)) {
+            ProDepartureStage.PROMPT
+        } else ProDepartureStage.READY
     }
     fun ownsEffectAction(target: ProEffectActionOwner): Boolean {
         if (!owns(target.token) || target.document !== latestDocument || target.history !== history ||
@@ -2652,6 +2659,7 @@ internal fun ProWorkspaceScreenContent(
     fun closeLayeredExportReview() {
         val review = layeredExportReview ?: return
         layeredExportReview = null
+        packageReviewOwner = null
         layeredReviewFailure = null
         scope.launch { withContext(Dispatchers.IO) { layeredTransfer.discard(review.stage) } }
     }
@@ -2994,7 +3002,9 @@ internal fun ProWorkspaceScreenContent(
         replacementOnly: Boolean = false,
         preparedSelection: Int? = null,
         openedNamedProject: NamedProject<ProStore.SavedProject>? = null,
-        priorRecoverySuperseded: Boolean = false
+        priorRecoverySuperseded: Boolean = false,
+        prepareSourceAdoption: (() -> Unit)? = null,
+        adoptPreparedSources: (() -> Unit)? = null
     ): Boolean {
         if (pendingDeparture?.token?.operationId != request.token.operationId ||
             !owns(request.token) || latestDocument != request.document) {
@@ -3002,6 +3012,7 @@ internal fun ProWorkspaceScreenContent(
             notice = "The work changed. The pending action was canceled."
             return false
         }
+        if (prepared != null) prepareSourceAdoption?.invoke()
         if (request.discard && !priorRecoverySuperseded) {
             val wasBusy = busy
             busy = true
@@ -3019,6 +3030,7 @@ internal fun ProWorkspaceScreenContent(
             }
         }
         val (retained, retainedSession) = resolved(request)
+        if (prepared != null) adoptPreparedSources?.invoke()
         clearToolDrafts()
         installMetadata(retainedSession)
         if (prepared == null) {
@@ -3073,7 +3085,10 @@ internal fun ProWorkspaceScreenContent(
         notice = when {
             replacementOnly -> "Source replaced. Layer edits preserved."
             project != null -> "Pro project opened"
-            request.destination is ProDestination.ImportLayered -> "${request.destination.format.label} opened as a new Pro document."
+            request.destination is ProDestination.ImportLayered -> {
+                if (request.destination.format == ProLayeredFormat.EMBEDDED_PRO) "Pro project package opened."
+                else "${request.destination.format.label} opened as a new Pro document."
+            }
             ProMath.sizedBlankCanvas(prepared) -> "Blank canvas ready."
             prepared.layers.isEmpty() -> "New canvas. Add a layer before saving."
             else -> "Photo opened as a new Pro document."
@@ -3399,23 +3414,24 @@ internal fun ProWorkspaceScreenContent(
             departureStage = ProDepartureStage.LOADING
             busy = true
             scope.launch {
-                var batch: ProOraSourceStore.Batch? = null
+                var opened: ProLayeredOpened? = null
                 var adopted = false
                 try {
-                    val (opened, plan) = withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
                         val input = resolver.openInputStream(uri)
                             ?: throw java.io.IOException("Could not read the selected ${format.label} file.")
-                        val prepared = input.buffered().use { stream ->
-                            format.prepareImport(context, uri, stream) { job.ensureActive() }
+                        opened = input.buffered().use { stream ->
+                            format.open(context, uri, stream) { job.ensureActive() }
                         }
-                        val staged = ProOraSourceStore(context).stage(prepared.assets) { job.ensureActive() }
-                        batch = staged
-                        prepared.materialize(context, staged.uris) { job.ensureActive() } to prepared
                     }
-                    val target = plan.selectedLayerId?.let(opened::indexOfLayerId)?.takeIf { it >= 0 }
-                    adopted = finishDeparture(request, opened, opened, preparedSelection = target)
-                    if (adopted && plan.notes.isNotEmpty()) layeredImportReview = ProLayeredImportReview(format, plan.notes)
+                    val prepared = requireNotNull(opened)
+                    val target = prepared.selectedLayerId?.let(prepared.document::indexOfLayerId)?.takeIf { it >= 0 }
+                    adopted = finishDeparture(request, prepared.document, prepared.reset, preparedSelection = target,
+                        prepareSourceAdoption = prepared::prepareAdoption, adoptPreparedSources = prepared::adopted)
+                    if (adopted) {
+                        if (prepared.notes.isNotEmpty()) layeredImportReview = ProLayeredImportReview(format, prepared.notes)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: OutOfMemoryError) {
@@ -3425,7 +3441,7 @@ internal fun ProWorkspaceScreenContent(
                     cancelDeparture()
                     notice = (error.message ?: "Could not open the ${format.label} file.") + " Current work kept."
                 } finally {
-                    if (!adopted) withContext(NonCancellable + Dispatchers.IO) { batch?.discardUnadopted() }
+                    if (!adopted) withContext(NonCancellable + Dispatchers.IO) { opened?.discardUnadopted() }
                     busy = false
                 }
             }
@@ -3720,6 +3736,11 @@ internal fun ProWorkspaceScreenContent(
         val snapshot = document
         val token = operationToken()
         val baseline = resetDocument ?: snapshot
+        if (format == ProLayeredFormat.EMBEDDED_PRO && (linkedPortableLineage ||
+                snapshot.linkedFinishes.isNotEmpty() || baseline.linkedFinishes.isNotEmpty())) {
+            notice = "Save this linked work as a native project to retain its Regular lineage."
+            return
+        }
         val retained = listOf(snapshot, baseline) + (history.undo + history.redo).flatMap {
             listOfNotNull(it.document, it.resetDocument)
         }
@@ -3739,6 +3760,7 @@ internal fun ProWorkspaceScreenContent(
                 }
                 if (owns(token) && latestDocument == snapshot) {
                     layeredReviewFailure = null
+                    packageReviewOwner = token.takeIf { format == ProLayeredFormat.EMBEDDED_PRO }
                     layeredExportReview = prepared
                 } else notice = "The Pro work changed. Prepare the ${format.label} export again."
             } catch (cancelled: CancellationException) {
@@ -3755,9 +3777,18 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun confirmLayeredExport() {
-        val review = layeredExportReview ?: return
-        if (busy || exporting || !exportJournalReady || pendingDeparture != null || latestDocument != review.primary) return
+    fun confirmLayeredExport(review: ProOraPreparedExport) {
+        if (layeredExportReview !== review) return
+        if (busy || exporting || !exportJournalReady || pendingDeparture != null) return
+        if (review.format == ProLayeredFormat.EMBEDDED_PRO &&
+            (packageReviewOwner?.let(::owns) != true || latestDocument !== review.primary ||
+                (resetDocument ?: latestDocument) != review.reset || latestSession.ownerId != ownerId ||
+                latestSession.contentRevision > contentRevision || latestSession.sourceRevision > sourceRevision)) {
+            closeLayeredExportReview()
+            notice = "The work changed. Prepare the Pro package again."
+            return
+        }
+        if (latestDocument != review.primary) return
         val nativeOwner = workspaceSnapshot().nativeOwnerKey()
         busy = true
         scope.launch {
@@ -3767,6 +3798,7 @@ internal fun ProWorkspaceScreenContent(
                         review.format.filename, review.encode(), nativeOwner)
                 }
                 layeredExportReview = null
+                packageReviewOwner = null
                 exportFailure = null
                 exportRecoveryUnavailable = null
                 pendingExport = pending
@@ -5125,6 +5157,10 @@ internal fun ProWorkspaceScreenContent(
                             if (!available) operationUnavailable else null) {
                             requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.PSD))
                         },
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_EMBEDDED_PRO, "Open Pro package…", available,
+                            if (!available) operationUnavailable else null) {
+                            requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.EMBEDDED_PRO))
+                        },
                         WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
                             available && ProMath.valid(document) &&
                                 (saveTarget.savedRef == null || hasUnsavedWork),
@@ -5155,6 +5191,10 @@ internal fun ProWorkspaceScreenContent(
                             available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
                             if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
                             onInvoke = { prepareLayeredExport(ProLayeredFormat.PSD) }),
+                        WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_PRO, "Export Pro package…",
+                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
+                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
+                            onInvoke = { prepareLayeredExport(ProLayeredFormat.EMBEDDED_PRO) }),
                         WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", available && hasWork,
                             if (!hasWork) "There is no Pro work to reset." else if (!available) operationUnavailable else null,
                             onInvoke = ::resetAllEdits),
@@ -7066,6 +7106,14 @@ internal fun ProWorkspaceScreenContent(
                                             onEnabled = { request, enabled ->
                                                 updateEffect(request) { it.copy(enabled = enabled) }
                                             },
+                                            onBrightnessRange = { request, range ->
+                                                if (ownsSelectedEffect(request)) {
+                                                    updateEffect(request) { effect ->
+                                                        if (effect.insetBevel != null) effect
+                                                        else effect.copy(brightnessRange = range)
+                                                    }
+                                                }
+                                            },
                                             onStrength = { request, value ->
                                                 updateEffect(request, ProOrderedEffectSetting.STRENGTH) { it.copy(strength = value) }
                                             },
@@ -7215,11 +7263,14 @@ internal fun ProWorkspaceScreenContent(
     effectActionState?.let { ProEffectActionDialog(it.dialog, ::onEffectActionEvent) }
     layeredExportReview?.let { review ->
         ProOraReviewDialog(
-            title = "Export ${review.format.label}",
-            warning = "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project.",
+            title = if (review.format == ProLayeredFormat.EMBEDDED_PRO) "Export Pro project package"
+                else "Export ${review.format.label}",
+            warning = if (review.format == ProLayeredFormat.EMBEDDED_PRO)
+                "Includes the editable project, Reset state and original assets."
+                else "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project.",
             notes = review.notes,
             confirmLabel = "Choose destination…",
-            onConfirm = ::confirmLayeredExport,
+            onConfirm = { confirmLayeredExport(review) },
             onDismiss = { if (!busy) closeLayeredExportReview() },
             failure = layeredReviewFailure,
             busy = busy,

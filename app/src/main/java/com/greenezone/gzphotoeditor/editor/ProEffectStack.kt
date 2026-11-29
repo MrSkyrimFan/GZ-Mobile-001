@@ -27,11 +27,13 @@ data class ProEffectInstance(
     val enabled: Boolean = true,
     val maskId: String? = null,
     val paintedMask: ProPaintedEffectMask? = null,
-    val insetBevel: ProInsetBevel? = null
+    val insetBevel: ProInsetBevel? = null,
+    val brightnessRange: ProEffectBrightnessRange? = null
 ) {
     init {
         require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == (insetBevel != null)))
         require(amount in 0f..1f && strength in 0..255)
+        require(brightnessRange == null || insetBevel == null)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
         require(insetBevel == null || paintedMask == null ||
@@ -46,6 +48,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
     init {
         require(effects.size <= MAX_EFFECTS)
         require(owner.scope == ProEffectScope.LAYER_CONTENT || effects.none { it.insetBevel != null })
+        require(owner.scope != ProEffectScope.GROUP_OUTPUT || effects.none { it.brightnessRange != null })
         val ids = effects.flatMap { listOfNotNull(it.id, it.maskId) }
         require(ids.size == ids.toSet().size)
     }
@@ -54,7 +57,8 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
 
     fun append(effect: ProEffectInstance): ProEffectStack? {
         if (effects.size == MAX_EFFECTS || !available(effect) ||
-            (effect.insetBevel != null && owner.scope != ProEffectScope.LAYER_CONTENT)) return null
+            (effect.insetBevel != null && owner.scope != ProEffectScope.LAYER_CONTENT) ||
+            (effect.brightnessRange != null && owner.scope == ProEffectScope.GROUP_OUTPUT)) return null
         return ProEffectStack(owner, effects + effect)
     }
 
@@ -62,6 +66,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
     fun replace(effect: ProEffectInstance): ProEffectStack? {
         val index = effects.indexOfFirst { it.id == effect.id }
         if (index < 0 || effects[index].kind != effect.kind || effects[index].insetBevel != effect.insetBevel ||
+            (effect.brightnessRange != null && owner.scope == ProEffectScope.GROUP_OUTPUT) ||
             !available(effect, effect.id)) return null
         if (effects[index] == effect) return this
         val next = effects.toMutableList()
@@ -209,7 +214,9 @@ class ProEffectStackSampler internal constructor(private val stack: ProEffectSta
                     if ((i and 1023) == 0) checkActive()
                     val pixel = working[i]
                     if ((pixel and ALPHA_BITS) == 0) continue
-                    val weight = effect.strength * (if (maskId == null) 255 else coverage[i])
+                    val maskWeight = effect.strength * (if (maskId == null) 255 else coverage[i])
+                    val range = effect.brightnessRange
+                    val weight = if (range == null) maskWeight else (maskWeight * range.coverage(pixel) + 127) / 255
                     if (weight != 0) working[i] = mixEffectRgb(pixel, colors[i], weight)
                 }
             }

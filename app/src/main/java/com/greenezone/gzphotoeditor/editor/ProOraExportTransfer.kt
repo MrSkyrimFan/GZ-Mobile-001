@@ -129,13 +129,13 @@ internal class ProOraExportTransfer(private val context: Context) {
         var accepted = false
         try {
             val notes = FileOutputStream(partial).use { stream ->
-                val review = format.writeStage(context, document, name, selectedId, stream, checkActive)
+                val review = format.writeStage(context, document, reset, name, selectedId, stream, checkActive)
                 stream.fd.sync()
                 review
             }
             val stage = ProOraExportStage(id, partial.length(),
                 NativeWorkFiles.digest(partial, format.maxBytes), format)
-            partial.inputStream().buffered().use { format.verifyStage(it, checkActive) }
+            partial.inputStream().buffered().use { format.verifyStage(context, it, checkActive) }
             checkActive()
             synchronized(lock) {
                 if (!attached) throw java.util.concurrent.CancellationException("The Pro workspace was closed.")
@@ -191,6 +191,13 @@ internal class ProOraExportTransfer(private val context: Context) {
             }
         }
         val format = request.format
+        if (format == ProLayeredFormat.EMBEDDED_PRO) {
+            val file = verify(request.stage)
+            val protected = request.protectedSourceUris.map(Uri::parse)
+            VerifiedNewDocument.write(context, destination, "Pro project package", request.stage.bytes,
+                request.stage.sha256, file::inputStream, checkActive, protected, onWriting = onCopying)
+            return
+        }
         val type = runCatching { resolver.getType(destination) }.getOrNull()
         if (type != null && type.startsWith("image/") && !format.acceptsDestinationMime(type)) {
             val destinationLabel = if (format == ProLayeredFormat.OPEN_RASTER) "an OpenRaster" else "a PSD"

@@ -4,4 +4,5 @@
     <files-path name="ora-sources" path="ora-sources-v1/" />
     <cache-path name="gif-source-snapshots" path="gif-source-snapshots-v1/" />
     <files-path name="collage-package-sources" path="collage-package-sources-v1/" />
+    <files-path name="pro-package-sources" path="pro-package-sources-v1/" />
 </paths>
