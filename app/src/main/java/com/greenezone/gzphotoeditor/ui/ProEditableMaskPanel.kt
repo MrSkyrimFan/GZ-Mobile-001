@@ -150,7 +150,58 @@ internal fun ProEditableMaskPanel(
             Text(if (mask.enabled) "Disable mask" else "Enable mask", color = if (enabled) EditorMint else EditorMuted)
         }
 
-        if (target == ProEditableMaskTarget.MASK && onSetLinked != null) {
+        val reason = when {
+            !enabled -> "Finish the current operation first."
+            !mask.enabled -> "Enable the mask to paint."
+            target != ProEditableMaskTarget.MASK -> "Select Mask to inspect or paint."
+            else -> paintingUnavailable
+        }
+        if (reason != null) Text(reason, color = EditorMuted, fontSize = 13.sp)
+        if (target != ProEditableMaskTarget.MASK) return@Column
+        if (mask.enabled) {
+            val canPaint = reason == null
+
+            MaskChoiceRow {
+                ProEditableMaskBrushMode.entries.forEach { mode ->
+                    MaskChoice(mode.label, "pro-mask-brush-mode-" + mode.name.lowercase(),
+                        selected = mode == brush.mode, enabled = canPaint, onClick = { onBrush(brush.copy(mode = mode)) })
+                }
+            }
+            val hasPartial = brush.mode == ProEditableMaskBrushMode.PARTIAL
+            val activeAdjustment = if (!hasPartial && adjustment == ProMaskBrushAdjustment.COVERAGE) {
+                ProMaskBrushAdjustment.SIZE
+            } else adjustment
+            MaskChoiceRow {
+                ProMaskBrushAdjustment.entries
+                    .filter { hasPartial || it != ProMaskBrushAdjustment.COVERAGE }
+                    .forEach { item ->
+                        MaskChoice(item.label, "pro-mask-adjust-" + item.name.lowercase(),
+                            selected = item == activeAdjustment, enabled = canPaint, onClick = { adjustment = item })
+                    }
+            }
+
+            val percent = remember { NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 } }
+            when (activeAdjustment) {
+                ProMaskBrushAdjustment.SIZE -> {
+                    val diameter = brush.radius * 2f
+                    val display = percent.format(diameter)
+                    MaskAdjustment("Brush diameter", "$display of the short edge", "pro-mask-brush-radius",
+                        brush.radius, MIN_MASK_BRUSH_RADIUS..1f, canPaint) {
+                        onBrush(brush.copy(radius = it))
+                    }
+                }
+                ProMaskBrushAdjustment.SOFTNESS -> MaskAdjustment(
+                    "Brush softness", percent.format(brush.softness), "pro-mask-brush-softness",
+                    brush.softness, 0f..1f, canPaint
+                ) { onBrush(brush.copy(softness = it)) }
+                ProMaskBrushAdjustment.COVERAGE -> MaskAdjustment(
+                    "Mask coverage", percent.format(brush.partialCoverage / 255f), "pro-mask-brush-coverage",
+                    brush.partialCoverage.toFloat(), 1f..254f, canPaint
+                ) { onBrush(brush.copy(partialCoverage = it.roundToInt().coerceIn(1, 254))) }
+            }
+        }
+
+        if (onSetLinked != null) {
             val linked = mask.isLinkedToPhoto
             Text(if (linked) "Mask follows photo" else "Mask fixed on canvas",
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-mask-placement-status"))
@@ -164,55 +215,6 @@ internal fun ProEditableMaskPanel(
                     Text("Reset mask placement")
                 }
             }
-        }
-
-        val reason = when {
-            !enabled -> "Finish the current operation first."
-            !mask.enabled -> "Enable the mask to paint."
-            target != ProEditableMaskTarget.MASK -> "Select Mask to inspect or paint."
-            else -> paintingUnavailable
-        }
-        if (reason != null) Text(reason, color = EditorMuted, fontSize = 13.sp)
-        if (target != ProEditableMaskTarget.MASK || !mask.enabled) return@Column
-        val canPaint = reason == null
-
-        MaskChoiceRow {
-            ProEditableMaskBrushMode.entries.forEach { mode ->
-                MaskChoice(mode.label, "pro-mask-brush-mode-" + mode.name.lowercase(),
-                    selected = mode == brush.mode, enabled = canPaint, onClick = { onBrush(brush.copy(mode = mode)) })
-            }
-        }
-        val hasPartial = brush.mode == ProEditableMaskBrushMode.PARTIAL
-        val activeAdjustment = if (!hasPartial && adjustment == ProMaskBrushAdjustment.COVERAGE) {
-            ProMaskBrushAdjustment.SIZE
-        } else adjustment
-        MaskChoiceRow {
-            ProMaskBrushAdjustment.entries
-                .filter { hasPartial || it != ProMaskBrushAdjustment.COVERAGE }
-                .forEach { item ->
-                    MaskChoice(item.label, "pro-mask-adjust-" + item.name.lowercase(),
-                        selected = item == activeAdjustment, enabled = canPaint, onClick = { adjustment = item })
-                }
-        }
-
-        val percent = remember { NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 } }
-        when (activeAdjustment) {
-            ProMaskBrushAdjustment.SIZE -> {
-                val diameter = brush.radius * 2f
-                val display = percent.format(diameter)
-                MaskAdjustment("Brush diameter", "$display of the short edge", "pro-mask-brush-radius",
-                    brush.radius, MIN_MASK_BRUSH_RADIUS..1f, canPaint) {
-                    onBrush(brush.copy(radius = it))
-                }
-            }
-            ProMaskBrushAdjustment.SOFTNESS -> MaskAdjustment(
-                "Brush softness", percent.format(brush.softness), "pro-mask-brush-softness",
-                brush.softness, 0f..1f, canPaint
-            ) { onBrush(brush.copy(softness = it)) }
-            ProMaskBrushAdjustment.COVERAGE -> MaskAdjustment(
-                "Mask coverage", percent.format(brush.partialCoverage / 255f), "pro-mask-brush-coverage",
-                brush.partialCoverage.toFloat(), 1f..254f, canPaint
-            ) { onBrush(brush.copy(partialCoverage = it.roundToInt().coerceIn(1, 254))) }
         }
     }
 }

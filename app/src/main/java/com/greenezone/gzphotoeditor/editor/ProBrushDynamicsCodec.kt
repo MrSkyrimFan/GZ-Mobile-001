@@ -36,7 +36,8 @@ internal object ProBrushDynamicsCodec {
         entries: JSONArray,
         strokes: List<InkStroke>,
         allowTexturedTip: Boolean = false,
-        allowStylusTilt: Boolean = false
+        allowStylusTilt: Boolean = false,
+        allowBristles: Boolean = false
     ): List<ProBrushStrokeDynamics> {
         require(entries.length() in 1..strokes.size && strokes.size <= CreativeRaster.MAX_INK)
         var previous = -1
@@ -47,7 +48,7 @@ internal object ProBrushDynamicsCodec {
             require((!hasTip || allowTexturedTip) && (!hasTilt || allowStylusTilt))
             require(item.length() == 7 + (if (hasTip) 1 else 0) + (if (hasTilt) 1 else 0))
             val tip = if (hasTip) ProBrushTip.valueOf(item.get(TIP) as String).also {
-                require(it != ProBrushTip.SMOOTH)
+                require(it != ProBrushTip.SMOOTH && (it != ProBrushTip.BRISTLES || allowBristles))
             } else ProBrushTip.SMOOTH
             val encodedIndex = item.get("index")
             require(encodedIndex is Int || encodedIndex is Long)

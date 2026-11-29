@@ -56,6 +56,7 @@ object ProStore {
     private const val SUBJECT_OPACITY_VERSION = 37
     private const val LOCAL_TONE_VERSION = 38
     private const val PAINTED_ATTACHMENT_VERSION = 39
+    private const val BRUSH_BRISTLES_VERSION = 40
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -673,6 +674,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.hasBristlesTip() } -> BRUSH_BRISTLES_VERSION
                 document.layers.any { it.paintedMask?.attachment != null } -> PAINTED_ATTACHMENT_VERSION
                 document.layers.any { it.localTone != null } -> LOCAL_TONE_VERSION
                 document.layers.any { it.paintedMask?.subject?.opacity != null } -> SUBJECT_OPACITY_VERSION
@@ -797,12 +799,15 @@ object ProStore {
     private fun ProLayer.hasTexturedTip(): Boolean =
         brushDynamics.any { it.dynamics.settings.tip != ProBrushTip.SMOOTH }
 
+    private fun ProLayer.hasBristlesTip(): Boolean =
+        brushDynamics.any { it.dynamics.settings.tip == ProBrushTip.BRISTLES }
+
     private fun ProLayer.hasStylusTilt(): Boolean = brushDynamics.any { it.dynamics.hasStylusTilt }
 
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PAINTED_ATTACHMENT_VERSION) return null
+            if (version !in 1..BRUSH_BRISTLES_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -940,7 +945,8 @@ object ProStore {
                         require(version >= BRUSH_DYNAMICS_VERSION && o.get("kind") == ProLayerKind.DRAWING.name)
                         ProBrushDynamicsCodec.decode(o.getJSONArray(ProBrushDynamicsCodec.FIELD), edits.creative.strokes,
                             allowTexturedTip = version >= BRUSH_TEXTURE_VERSION,
-                            allowStylusTilt = version >= BRUSH_STYLUS_TILT_VERSION)
+                            allowStylusTilt = version >= BRUSH_STYLUS_TILT_VERSION,
+                            allowBristles = version >= BRUSH_BRISTLES_VERSION)
                     } else emptyList(),
                     backdropGradient = o.readBackdropGradient(version),
                     localTone = parsedTone[idx]
@@ -951,6 +957,7 @@ object ProStore {
             if (version == BACKDROP_GRADIENT_VERSION && layers.none { it.backdropGradient != null }) return null
             if (version == BRUSH_TEXTURE_VERSION && layers.none { it.hasTexturedTip() }) return null
             if (version == BRUSH_STYLUS_TILT_VERSION && layers.none { it.hasStylusTilt() }) return null
+            if (version == BRUSH_BRISTLES_VERSION && layers.none { it.hasBristlesTip() }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -1396,7 +1403,9 @@ object ProStore {
     }
 
     private fun JSONObject.usesBrushDynamicsWire(): Boolean {
-        if (optInt("version", -1) in setOf(BRUSH_DYNAMICS_VERSION, BRUSH_TEXTURE_VERSION, BRUSH_STYLUS_TILT_VERSION)) return true
+        if (optInt("version", -1) in setOf(
+                BRUSH_DYNAMICS_VERSION, BRUSH_TEXTURE_VERSION, BRUSH_STYLUS_TILT_VERSION, BRUSH_BRISTLES_VERSION
+            )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProBrushDynamicsCodec.FIELD) == true }
     }

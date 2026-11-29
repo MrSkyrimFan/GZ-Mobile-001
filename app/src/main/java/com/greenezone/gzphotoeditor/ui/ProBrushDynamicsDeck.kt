@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,7 @@ internal fun ProBrushDynamicsDeck(
         onChange = { onSettings(settings.copy(stabilization = it / 100f)) }, onFinished = {}, valueSuffix = "%")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProBrushTipControls(
     settings: ProBrushSettings,
@@ -78,11 +81,11 @@ private fun ProBrushTipControls(
     editable: Boolean,
     onTip: (ProBrushTip) -> Unit
 ) {
-    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ProBrushTip.entries.forEach { tip ->
             FilterChip(selected = settings.tip == tip, enabled = editable, onClick = { onTip(tip) },
                 label = { Text(tip.label) }, modifier = Modifier.heightIn(min = 48.dp)
-                    .testTag(if (tip == ProBrushTip.GRAIN) "pro-brush-tip-grain" else "pro-brush-tip-smooth"))
+                    .testTag("pro-brush-tip-" + tip.name.lowercase(Locale.ROOT)))
         }
     }
     val tint = if (eraser) -1 else color
