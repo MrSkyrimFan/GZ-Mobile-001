@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import java.util.UUID
 
@@ -63,11 +64,14 @@ internal data class RegularCatalogPanelActions(
     val onCancelDuplicates: (() -> Unit)? = null,
     val onCloseDuplicates: (() -> Unit)? = null,
     val onSaveSmartCollection: ((RegularCatalogCollectionTarget?, String, RegularCatalog.SmartRule) -> Unit)? = null,
-    val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null
+    val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onSyncAdjustments: ((RegularCatalogAdjustments.Anchor, List<RegularCatalogAdjustments.Anchor>,
+        Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
     const val PANEL = "regular-catalog-panel"
+    const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
     const val ADD_CURRENT = "regular-catalog-add-current"
@@ -86,6 +90,7 @@ internal object RegularCatalogPanelTags {
     const val CLOSE_DUPLICATES = "regular-catalog-close-duplicates"
     const val CREATE_SMART = "regular-catalog-smart-create"
     const val EDIT_SMART = "regular-catalog-smart-edit"
+    const val SYNC = "regular-catalog-sync"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -112,6 +117,11 @@ internal fun RegularCatalogPanel(
     var editFilters by remember { mutableStateOf(false) }
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var deleteSmart by remember { mutableStateOf<RegularCatalog.Collection?>(null) }
+    var syncDraft by remember { mutableStateOf<CatalogSyncDraft?>(null) }
+    val startSync = if (actions.onSyncAdjustments != null && catalog.itemCount > 1) ({
+        item: RegularCatalog.Item ->
+        syncDraft = CatalogSyncDraft(item, catalog.query().filter { it.id != item.id })
+    }) else null
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
     val visible = remember(catalog, selectedCollectionId, filters) {
@@ -146,7 +156,7 @@ internal fun RegularCatalogPanel(
             if (feedback != null) {
                 Text(feedback, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite })
+                        .testTag(RegularCatalogPanelTags.STATUS).semantics { liveRegion = LiveRegionMode.Polite })
             }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).testTag(RegularCatalogPanelTags.LIST),
@@ -180,7 +190,7 @@ internal fun RegularCatalogPanel(
                         }
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
-                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions)
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync)
                             }
                         }
                     }
@@ -265,9 +275,15 @@ internal fun RegularCatalogPanel(
                 items(visible, key = { RegularCatalogPanelTags.item(it.id) }) { item ->
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
-                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions)
+                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions, startSync)
                 }
             }
+        }
+    }
+    syncDraft?.let { draft ->
+        RegularCatalogSyncDialog(draft.source, draft.candidates, !busy, { syncDraft = null }) { targets, scopes ->
+            syncDraft = null
+            actions.onSyncAdjustments?.invoke(RegularCatalogAdjustments.Anchor.of(draft.source), targets, scopes)
         }
     }
     smartDraft?.let { draft ->
@@ -299,6 +315,8 @@ internal fun RegularCatalogPanel(
     }
 }
 
+private data class CatalogSyncDraft(val source: RegularCatalog.Item, val candidates: List<RegularCatalog.Item>)
+
 private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null)
 
 private enum class NameAction { RENAME, COPY, COPY_CURRENT }
@@ -314,7 +332,8 @@ private fun CatalogItem(
     collection: RegularCatalog.Collection?,
     sourceName: String?,
     busy: Boolean,
-    actions: RegularCatalogPanelActions
+    actions: RegularCatalogPanelActions,
+    startSync: ((RegularCatalog.Item) -> Unit)?
 ) {
     var draft by remember(item.id, item.version, selected) { mutableStateOf<NameDraft?>(null) }
     var editMetadata by remember(item.id, item.version, selected) { mutableStateOf(false) }
@@ -352,6 +371,9 @@ private fun CatalogItem(
                     editMetadata = false
                     draft = NameDraft(NameAction.COPY, copyName)
                 }, Modifier.weight(1f))
+            }
+            startSync?.let { sync ->
+                CatalogAction("Sync adjustments…", RegularCatalogPanelTags.SYNC, !busy, { sync(item) })
             }
             actions.offerCurrentEditsCopy(target)?.let { offer ->
                 CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {

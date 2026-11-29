@@ -600,7 +600,7 @@ internal fun VideoGifScreenContent(
         .windowInsetsPadding(WindowInsets.safeDrawing)) {
         val compactHeight = maxHeight < 420.dp
         val deckHeight = maxHeight * if (compactHeight) .42f else .38f
-        if (!exporting) VideoGifWorkspaceLayout(content = {
+        VideoGifWorkspaceLayout(content = {
             if (chromeVisible || clip == null) EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOfNotNull(
@@ -667,7 +667,7 @@ internal fun VideoGifScreenContent(
                     Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
                 }
             } else {
-                if (busy || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
+                if (busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
                     // Suspend decoding, frame caches and thumbnail bitmaps while
                     // replacing the source or encoding output, particularly on
                     // low-memory Android 10 devices.

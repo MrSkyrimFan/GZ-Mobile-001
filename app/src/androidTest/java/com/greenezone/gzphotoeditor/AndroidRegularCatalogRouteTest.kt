@@ -21,16 +21,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
+import com.greenezone.gzphotoeditor.editor.CropFrame
+import com.greenezone.gzphotoeditor.editor.CropRatio
+import com.greenezone.gzphotoeditor.editor.CurvePoints
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkRef
@@ -40,9 +47,15 @@ import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PhotoGeometry
+import com.greenezone.gzphotoeditor.editor.PrivacyEdit
+import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
+import com.greenezone.gzphotoeditor.ui.CatalogSyncTags
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
@@ -427,8 +440,10 @@ class AndroidRegularCatalogRouteTest {
     @Test fun currentCatalogEditsCreateAnIndependentColdOpenableCopyAndRejectSourceSubstitution() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
-            val bytes = png(8, 32)
-            val otherBytes = png(8, 67)
+            val bytes = png(8, 32, stored = true)
+            val otherBytes = png(8, 67, stored = true)
+            assertEquals(bytes.size, otherBytes.size)
+            assertNotEquals(sha256(bytes), sha256(otherBytes))
             val source = fixture.createMedia(bytes)
             val other = fixture.createMedia(otherBytes)
             val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
@@ -462,14 +477,26 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(Tags.COPY_CURRENT_EDITS).assertDoesNotExist()
                 select(parentId)
                 panelAction(Tags.COPY_CURRENT_EDITS)
-                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Rejected substitution")
+                val rejectedName = compose.onNodeWithTag(Tags.NAME).performScrollTo()
+                rejectedName.performTextReplacement("Rejected substitution")
+                rejectedName.assertTextContains("Rejected substitution")
                 fixture.replace(source, otherBytes)
-                panelAction(Tags.SUBMIT_NAME)
-                awaitText("The catalog source has changed.")
+                val substituted = fixture.read(source)
+                assertArrayEquals("Provider did not expose the replacement bytes", otherBytes, substituted)
+                assertEquals(sha256(bytes), asset.sha256)
+                routePhase("current-copy:replacement-visible",
+                    "original=${asset.sha256},replacement=${sha256(substituted)},bytes=${substituted.size}")
+                val submit = compose.onNodeWithTag(Tags.SUBMIT_NAME).performScrollTo()
+                submit.assertIsDisplayed().assertIsEnabled().performClick()
+                routePhase("current-copy:submitted")
+                val outcome = awaitCurrentCopyOutcome(fixture)
                 assertEquals(listOf(parent, unrelated), fixture.catalog().query())
                 assertEquals(edited, fixture.native())
+                assertEquals("The catalog source has changed.", outcome)
+                compose.onNodeWithTag(Tags.NAME).assertDoesNotExist()
 
                 fixture.replace(source, bytes)
+                assertArrayEquals(bytes, fixture.read(source))
                 select(parentId)
                 panelAction(Tags.COPY_CURRENT_EDITS)
                 compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Current edit copy")
@@ -807,6 +834,147 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(otherBytes, fixture.read(otherUri))
             }
         }
+    }
+
+    @Test fun catalogSyncAppliesOnlyChosenAdjustmentsAndRejectsAStaleTargetAtomically() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val media = listOf(21, 47, 68, 95).map { png(8, it) }
+            val uris = media.map(fixture::createMedia)
+            val ids = List(4) { UUID.randomUUID() }
+            val assets = media.zip(uris).map { (bytes, uri) ->
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            }
+            val sourceGrade = Grade(exposure = .42f, contrast = .23f, fade = .14f, saturation = .35f,
+                temperature = .27f, sharpen = .2f, vignette = .2f,
+                redCurve = CurvePoints().change(1, .35f), masterCurve = CurvePoints().change(2, .63f))
+            val source = EditDocument(grade = sourceGrade, mirrored = true,
+                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)),
+                privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f)))
+
+            fun target(shift: Float, turns: Int, text: String): EditDocument {
+                val geometry = EditDocument(
+                    grade = Grade(exposure = -.22f, saturation = shift, temperature = -.2f, sharpen = .12f),
+                    quarterTurns = turns, crop = CropRatio.FREE, cropFrame = CropFrame(.1f, .1f, .9f, .85f),
+                    masks = listOf(LocalMask(centerX = .36f + shift, centerY = .67f, exposure = -.15f)),
+                    creative = CreativeDocument(text = listOf(TextOverlay(content = text)))
+                )
+                return geometry.copy(privacy = listOf(PrivacyEdit(PrivacyKind.BLACK_BAR, centerX = .59f,
+                    authoringGeometry = PhotoGeometry.from(geometry))))
+            }
+            val documents = listOf(source, target(.1f, 1, "Keep left"), target(.2f, 2, "Keep right"), EditDocument())
+            val keys = listOf("Sync source", "First selected target", "Second selected target", "Unchecked target")
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                var current = initial
+                for (index in ids.indices) {
+                    current = accept(current.importOriginal(assets[index], ids[index], UUID.randomUUID(),
+                        keys[index], documents[index]))
+                }
+                current.updateItem(ids[1], 1,
+                    RegularCatalog.Metadata(keys[1], 3, RegularCatalog.Flag.PICKED, setOf("protected")))
+            }
+            val before = fixture.catalog().query().associateBy { it.id }
+            val keepEdits = "Save this photo project, discard the unsaved changes, or cancel."
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(ids[0])
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == uris[0] }
+                assertEquals(source, opened.document)
+                tap("Golden")
+                val dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != source }
+                openCatalog()
+                select(ids[0])
+
+                fun chooseSync() {
+                    panelAction(Tags.SYNC)
+                    compose.onNodeWithTag(CatalogSyncTags.APPLY).assertIsNotEnabled()
+                    fun toggle(key: String) {
+                        compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(key)
+                        panelAction(key)
+                    }
+                    toggle(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.LIGHT))
+                    toggle(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.CURVES))
+                    toggle(CatalogSyncTags.item(ids[1]))
+                    toggle(CatalogSyncTags.item(ids[2]))
+                    compose.onNodeWithTag(CatalogSyncTags.APPLY).assertTextContains("Sync 2 photos")
+                }
+
+                chooseSync()
+                val external = before.getValue(ids[2])
+                fixture.changeCatalog {
+                    it.updateItem(external.id, external.version, external.metadata.copy(name = "Independently renamed"))
+                }
+                panelAction(CatalogSyncTags.APPLY)
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val refreshed = fixture.catalog().query().associateBy { it.id }
+                assertEquals(before.getValue(ids[1]), refreshed.getValue(ids[1]))
+                assertEquals(external.head, refreshed.getValue(ids[2]).head)
+                assertEquals("Independently renamed", refreshed.getValue(ids[2]).metadata.name)
+                assertEquals(dirty, fixture.native())
+
+                select(ids[0])
+                chooseSync()
+                panelAction(CatalogSyncTags.APPLY)
+                awaitText("Adjustments synced.")
+                val after = fixture.catalog().query().associateBy { it.id }
+                assertEquals(before.getValue(ids[0]), after.getValue(ids[0]))
+                assertEquals(before.getValue(ids[3]), after.getValue(ids[3]))
+                assertEquals(dirty, fixture.native())
+                val expected = (1..2).associateWith { index ->
+                    val oldItem = refreshed.getValue(ids[index])
+                    val updated = after.getValue(ids[index])
+                    val recipe = documents[index].copy(grade = documents[index].grade.copy(
+                        exposure = .42f, contrast = .23f, fade = .14f,
+                        redCurve = CurvePoints().change(1, .35f), masterCurve = CurvePoints().change(2, .63f)))
+                    assertEquals(recipe, updated.head.document())
+                    assertEquals(oldItem.metadata, updated.metadata)
+                    assertEquals(oldItem.sourceAssetId, updated.sourceAssetId)
+                    assertEquals(oldItem.origin, updated.origin)
+                    assertEquals(oldItem.version + 1, updated.version)
+                    assertEquals(listOf(oldItem.head), updated.undo)
+                    assertTrue(updated.redo.isEmpty())
+                    recipe
+                }
+                assertNotEquals(after.getValue(ids[1]).head.id, after.getValue(ids[2]).head.id)
+
+                select(ids[1])
+                panelAction(Tags.OPEN_EDITS)
+                awaitText(keepEdits)
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                val adopted = awaitNative(fixture) { it.ownerId != dirty.ownerId && it.uri == uris[1] }
+                assertEquals(expected.getValue(1), adopted.document)
+                assertEquals(expected.getValue(1), adopted.clean)
+                assertEquals("regular-catalog:" + assets[1].id, adopted.sourceId)
+                for ((index, uri) in uris.withIndex()) assertArrayEquals(media[index], fixture.read(uri))
+            }
+        }
+    }
+
+    private fun awaitCurrentCopyOutcome(fixture: Fixture): String {
+        var latest: String? = null
+        fun visible(tag: String): Boolean = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.waitUntil(15_000) {
+                latest = compose.onAllNodesWithTag(Tags.STATUS).fetchSemanticsNodes().singleOrNull()
+                    ?.config?.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
+                latest != null && latest != "Working…"
+            }
+        } catch (failure: ComposeTimeoutException) {
+            val draft = visible(Tags.NAME)
+            val button = visible(Tags.SUBMIT_NAME)
+            val root = fixture.native()
+            val revisions = fixture.catalog().query().map { it.id to it.head.id }
+            throw AssertionError("Current-edit copy did not settle. " +
+                "status=$latest, nameField=$draft, submit=$button, " +
+                "nativeOwner=${root?.ownerId}, nativeSource=${root?.sourceId}, catalogRevisions=$revisions", failure)
+        }
+        val result = checkNotNull(latest)
+        routePhase("current-copy:settled", result)
+        return result
     }
 
     private fun awaitRetry(fixture: Fixture, attempt: String) {

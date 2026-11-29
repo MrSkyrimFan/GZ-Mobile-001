@@ -105,6 +105,7 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
@@ -3032,6 +3033,17 @@ fun PhotoEditorScreen(
                     onDeleteSmartCollection = { target ->
                         mutateRegularCatalog("Smart collection deleted.") { current ->
                             current.deleteSmartCollection(target.collectionId, target.collectionVersion)
+                        }
+                    },
+                    onSyncAdjustments = { source, targets, scopes ->
+                        val requests = targets.map { RegularCatalogAdjustments.Destination(it, UUID.randomUUID()) }
+                        mutateRegularCatalog("Adjustments synced.") { current ->
+                            withContext(Dispatchers.Default) {
+                                val coroutine = currentCoroutineContext()
+                                RegularCatalogAdjustments.sync(current, source, requests, scopes) {
+                                    coroutine.ensureActive()
+                                }
+                            }
                         }
                     },
                     onFilterChange = { filters ->
