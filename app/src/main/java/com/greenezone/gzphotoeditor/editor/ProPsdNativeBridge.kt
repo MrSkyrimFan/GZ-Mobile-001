@@ -54,7 +54,6 @@ internal object ProPsdNativeBridge {
     ): ProPsdPreparedExport {
         fun verifyGroups(nodes: List<ProLayerNode>) {
             for (node in nodes) if (node is ProLayerNode.Group) {
-                requirePsd(node.visible, "The hidden group ${node.name} cannot retain its visibility in this PSD subset.")
                 requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked && node.mask == null,
                     "PSD group ${node.name} requires isolated Normal blending, no lock and no group mask.")
                 verifyGroups(node.children)
@@ -116,7 +115,7 @@ internal object ProPsdNativeBridge {
                     val opacity = (item.opacity * 255f).roundToInt()
                     if (opacity / 255f != item.opacity) review += ProOraRecordNote(item.id, item.name,
                         "PSD stores this group opacity as one eight-bit value.")
-                    ProPsdFolder(id, item.name, encodeNodes(item.children), item.id, opacity = opacity)
+                    ProPsdFolder(id, item.name, encodeNodes(item.children), item.id, opacity = opacity, visible = item.visible)
                 }
             }
         }
@@ -179,7 +178,8 @@ internal object ProPsdNativeBridge {
                 is ProPsdFolder -> {
                     if (!item.expanded) notes += ProOraRecordNote(id, item.name,
                         "Folder expansion state remains in the original PSD.")
-                    ProOraNode.Group(id, item.name, importNodes(item.children), opacity = item.opacity / 255f)
+                    ProOraNode.Group(id, item.name, importNodes(item.children),
+                        opacity = item.opacity / 255f, visible = item.visible)
                 }
             }
         }
