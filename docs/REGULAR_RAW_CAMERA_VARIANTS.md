@@ -58,3 +58,21 @@ An independent reader measured physical sensor codes and computed high-bit +0.50
 | 2343, 536 | 17461, 25004, 25479 |
 | 2414, 804 | 31156, 30986, 25765 |
 | 2463, 1631 | 16658, 17306, 0 |
+
+## Canon EOS 350D lossless 12-bit CR2
+
+In Regular, open **Options → Open Canon EOS 350D CR2…** and choose the camera original. Regular develops the registered sensor data and retains the source unchanged. [Canon EOS 350D manual](https://files.canon-europe.com/files/soft29409/Manual/EOS_350D_hardware_Eng_toc.pdf)
+
+| Scope | Registered variant |
+| --- | --- |
+| Native format | `CANON_350D_CR2`, native manifest version 10 and exact sRGB PNG16 retry recipe `canon-350d-cr2-to-srgb-png16-v1` |
+| Original | Little-endian CR2 v2, TIFF make `Canon` and model `Canon EOS 350D DIGITAL`, normal orientation |
+| Bayer | 3,516 × 2,328 unsigned 12-bit samples, RGGB on the stored sensor, two vertical slices, exact SOF3 frame and scan, exact file end |
+| Active output | 3,456 × 2,304, from the verified in-camera active bounds x=52, y=19. The original CFA phase and full-sensor interpolation neighbors remain in use. |
+| Color | Model reference black 255 and white 4095. ColorData1 As Shot red, first green and blue and the reference XYZ-to-camera coefficients feed ICC Bradford adaptation. |
+| Output | Actual original-size RGB16 sRGB PNG and managed Display P3 TIFF, retaining separate native history and named source identity |
+| Explicit limits | Alternate model tags, orientation, sensor geometry, compression or ColorData encoding remain outside this registered variant. Imported lens calibration is unavailable for the registered CR2 path. |
+
+The CFA, black and white reference and matrix values match the primary RawSpeed camera record. The ColorData1 field and coefficient order match its implementation. The nine scalar values also appear in the unrestricted dcraw record. The app uses the existing Kotlin lossless JPEG and color pipelines. [RawSpeed camera record](https://raw.githubusercontent.com/darktable-org/rawspeed/develop/data/cameras.xml) · [RawSpeed ColorData1](https://raw.githubusercontent.com/darktable-org/rawspeed/develop/src/librawspeed/decoders/Cr2Decoder.cpp) · [dcraw data and notice](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/)
+
+Raw PIXLS record 758 is the exact camera-produced CC0 source. It is 10,586,467 bytes with SHA-256 `8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38`. The diagnostic test APK only receives this exact source after host verification. The independent masked Bayer array is SHA-256 `78a48b8796257c32e92d5c8b6c79036f5cda65d232f5a6258eb3bbefe4dca9c5` from dcraw 9.28 and the existing Kotlin decoder with registered shape. Actual Android 10 and 15 checks compare ten separately derived pixel locations from the mounted source, including both sides of the original slice boundary, through native PNG16 and P3 TIFF16. [Original 758](https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%20350D%20-%20RAW%20%283%3A2%29.CR2) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) · [Reference Bayer](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46249775829/artifacts/15305770408) · [Android 10](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46251832929/artifacts/15306667140) · [Android 15](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46251832929/artifacts/15306607665)

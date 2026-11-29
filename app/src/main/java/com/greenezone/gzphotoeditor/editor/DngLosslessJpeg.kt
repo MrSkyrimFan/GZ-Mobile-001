@@ -15,6 +15,13 @@ internal object DngLosslessJpeg {
     private const val MAX_HEADER_MARKERS = 64
     private const val MAX_SCAN_COMPONENTS = 4
     private const val SAMPLE_MASK = 0xffff
+    private const val MAX_REGISTERED_EDGE = 4096
+    private const val MAX_REGISTERED_SAMPLES = 3516 * 2328
+
+    data class ScanLayout(
+        val width: Int, val height: Int, val components: Int, val precision: Int,
+        val predictor: Int, val pointTransform: Int
+    )
 
     /**
      * Decodes a borrowed strip or tile slice to unsigned samples in TIFF row-major order.
@@ -28,19 +35,31 @@ internal object DngLosslessJpeg {
         width: Int,
         rows: Int,
         bitsPerSample: Int,
+        expectedLayout: ScanLayout? = null,
         checkActive: () -> Unit = {}
     ): ShortArray {
         valid(offset >= 0 && byteCount >= 4 && byteCount <= source.size && offset <= source.size - byteCount,
             "Invalid lossless JPEG strip range.")
-        supported(byteCount <= DngSensor.MAX_SOURCE_BYTES &&
+        val supportedGeometry = if (expectedLayout == null) {
             width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE &&
-            width.toLong() * rows <= DngSensor.MAX_PIXELS && bitsPerSample in 8..16,
-            "Lossless JPEG exceeds the supported TIFF strip range.")
+                width.toLong() * rows <= DngSensor.MAX_PIXELS
+        } else {
+            width in 1..MAX_REGISTERED_EDGE && rows in 1..MAX_REGISTERED_EDGE &&
+                width.toLong() * rows <= MAX_REGISTERED_SAMPLES &&
+                width.toLong() == expectedLayout.width.toLong() * expectedLayout.components &&
+                rows == expectedLayout.height && bitsPerSample == expectedLayout.precision
+        }
+        supported(byteCount <= DngSensor.MAX_SOURCE_BYTES && supportedGeometry && bitsPerSample in 8..16,
+            "Lossless JPEG exceeds the supported source strip range.")
         checkActive()
         val input = StripReader(source, offset, offset + byteCount, checkActive)
         valid(input.byte() == 0xff && input.byte() == 0xd8, "Missing lossless JPEG SOI.")
         val count = width * rows
-        val scan = readScan(input, count, bitsPerSample, checkActive)
+        val scan = readScan(input, count, bitsPerSample, expectedLayout, checkActive)
+        expectedLayout?.let { exact ->
+            supported(scan.predictor == exact.predictor && scan.pointTransform == exact.pointTransform,
+                "Lossless JPEG scan does not match the registered sensor layout.")
+        }
         return readSamples(input, scan, count, checkActive)
     }
 
@@ -54,7 +73,8 @@ internal object DngLosslessJpeg {
         val restartRows: Int
     )
 
-    private fun readScan(input: StripReader, expected: Int, tiffBits: Int, checkActive: () -> Unit): Scan {
+    private fun readScan(input: StripReader, expected: Int, tiffBits: Int,
+                         exact: ScanLayout?, checkActive: () -> Unit): Scan {
         var frame: Frame? = null
         var restartInterval: Int? = null
         val tables = arrayOfNulls<Huffman>(4)
@@ -63,7 +83,7 @@ internal object DngLosslessJpeg {
             when (val marker = input.marker()) {
                 SOF3 -> {
                     valid(frame == null, "Duplicate lossless JPEG frame.")
-                    frame = readFrame(input, expected, tiffBits)
+                    frame = readFrame(input, expected, tiffBits, exact)
                 }
                 DHT -> readHuffmanTables(input, tables)
                 DRI -> {
@@ -83,7 +103,7 @@ internal object DngLosslessJpeg {
         throw DngSensor.Unsupported("Lossless JPEG exceeds the supported header marker count.")
     }
 
-    private fun readFrame(input: StripReader, expected: Int, tiffBits: Int): Frame {
+    private fun readFrame(input: StripReader, expected: Int, tiffBits: Int, exact: ScanLayout?): Frame {
         val end = input.segmentEnd()
         valid(end - input.position >= 6, "Truncated lossless JPEG frame.")
         val precision = input.byte()
@@ -95,8 +115,13 @@ internal object DngLosslessJpeg {
             "Lossless JPEG requires fixed height and at most four interleaved components.")
         valid(precision in 2..16, "Invalid lossless JPEG precision.")
         valid(precision <= tiffBits, "Lossless JPEG precision exceeds the TIFF sample depth.")
-        supported(width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE,
-            "Lossless JPEG frame exceeds the supported edge limit.")
+        if (exact == null) {
+            supported(width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE,
+                "Lossless JPEG frame exceeds the supported edge limit.")
+        } else {
+            supported(width == exact.width && rows == exact.height && components == exact.components &&
+                precision == exact.precision, "Lossless JPEG frame does not match the registered sensor layout.")
+        }
         valid(width.toLong() * rows * components == expected.toLong(),
             "Lossless JPEG sample count differs from the TIFF block.")
         val ids = IntArray(components) {

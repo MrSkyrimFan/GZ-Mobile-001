@@ -710,7 +710,7 @@ internal object DngSensor {
 
         fun decodeLosslessBlock(
             offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, checkActive: () -> Unit
-        ): ShortArray = DngLosslessJpeg.decodeStrip(bytes, offset, length, width, rows, bitsPerSample, checkActive)
+        ): ShortArray = DngLosslessJpeg.decodeStrip(bytes, offset, length, width, rows, bitsPerSample, checkActive = checkActive)
 
         fun directory(offset: Long, checkActive: () -> Unit): Directory {
             checkActive()
