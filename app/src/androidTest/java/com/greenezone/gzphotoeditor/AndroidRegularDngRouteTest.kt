@@ -30,7 +30,19 @@ class AndroidRegularDngRouteTest {
     @Test fun actualLosslessJpegDngOpensExportsExactPng16AndReopensWithItsCompressedIdentity() =
         verifyCalibratedDngRoute(RegularDngTestBytes.losslessJpeg(), RegularDngTestBytes.losslessJpegIdentity)
 
-    private fun verifyCalibratedDngRoute(sourceBytes: ByteArray, identity: RegularPrecisionSource.Identity) {
+    @Test fun actualDngUsesCapturedAnalogBalanceAndMatchingIndividualCalibrationThroughNamedReopen() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.individualCalibration(),
+            RegularDngTestBytes.individualCalibrationIdentity,
+            // Independently expanded AB × CC × CM, then Bradford and sRGB at -1 EV.
+            intArrayOf(0, 34_870, 37_344)
+        )
+
+    private fun verifyCalibratedDngRoute(
+        sourceBytes: ByteArray,
+        identity: RegularPrecisionSource.Identity,
+        minusOneEv: IntArray = RegularDngTestBytes.standardMinusOneEv
+    ) {
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) })
@@ -66,7 +78,7 @@ class AndroidRegularDngRouteTest {
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
                 val nativePng = fixture.read(output)
-                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                 assertArrayEquals(sourceBytes, fixture.read(source))
 

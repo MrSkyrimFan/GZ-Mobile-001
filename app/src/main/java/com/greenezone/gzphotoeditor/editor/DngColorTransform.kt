@@ -4,8 +4,8 @@ import kotlin.math.abs
 
 /**
  * Converts white-balanced camera rows to linear D65 RGB. The caller establishes the
- * single-ColorMatrix1 DNG subset with identity AnalogBalance and CameraCalibration,
- * no ForwardMatrix, and AsShotNeutral for the same source as the row.
+ * single-ColorMatrix1 scene-referred DNG subset, with captured AnalogBalance and
+ * matching CameraCalibration1 when present. The same frame supplies AsShotNeutral.
  */
 internal class DngColorTransform private constructor(
     val space: Space,
@@ -46,7 +46,7 @@ internal class DngColorTransform private constructor(
                     is DngSensor.CalibrationSupport.Malformed -> throw DngSensor.Malformed(support.reason)
                 }
                 val transform = try {
-                    fromSingleCalibration(metadata.colorMatrix1, metadata.asShotNeutral, space)
+                    fromSingleCalibration(xyzToCamera(metadata), metadata.asShotNeutral, space)
                 } catch (error: IllegalArgumentException) {
                     throw DngSensor.Malformed(error.message ?: "DNG color calibration is not usable.")
                         .also { it.initCause(error) }
@@ -117,6 +117,20 @@ internal class DngColorTransform private constructor(
         fun fromVerifiedFrame(frame: DngSensor.Frame, space: Space): VerifiedFrame =
             VerifiedFrame.bind(frame, space)
 
+        /** Adobe DNG 1.7.1.0 Ch. 6: XYZtoCamera = AnalogBalance × CameraCalibration × ColorMatrix. */
+        private fun xyzToCamera(metadata: DngSensor.Metadata): List<Double> {
+            val camera = metadata.activeCameraCalibration
+            val analog = metadata.analogBalance
+            if (camera == null && analog == null) return metadata.colorMatrix1
+            val reference = metadata.colorMatrix1.toDoubleArray()
+            val individual = if (camera == null) reference else product(camera.toDoubleArray(), reference)
+            // A diagonal AnalogBalance matrix scales the rows of the individual camera matrix.
+            if (analog != null) {
+                for (i in individual.indices) individual[i] *= analog[i / 3]
+            }
+            return individual.toList()
+        }
+
         /** Low-level matrix path for callers that already established the calibration assumptions. */
         fun fromSingleCalibration(
             colorMatrix1: List<Double>,
@@ -138,7 +152,7 @@ internal class DngColorTransform private constructor(
             require(sum.isFinite() && unitWhite.all { it > 0.0 }) { "Invalid normalized DNG white point." }
 
             // Each row has already received gains nGreen / nChannel. Recover its
-            // native reference values before applying the inverse of ColorMatrix1.
+            // native values before applying the inverse of the calibrated XYZ-to-camera matrix.
             val undoBalance = DoubleArray(3) { neutral[it] / neutral[1] }
             require(undoBalance.all { it.isFinite() && it > 0.0 }) { "Invalid DNG white-balance gains." }
             val nativeXyz = product(cameraToXyz, diagonal(undoBalance))

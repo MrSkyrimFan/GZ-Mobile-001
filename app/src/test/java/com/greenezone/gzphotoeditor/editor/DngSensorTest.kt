@@ -190,11 +190,49 @@ class DngSensorTest {
         assertArrayEquals(expected, actual, 0f)
     }
 
+    @Test fun individualCalibrationUsesMatchingUtf8SignaturesAndAlwaysAppliesAnalogBalance() {
+        val analog = fractions(50_727, 5, 2, 1, 1, 1, 1, 1)
+        val camera = fractions(50_723, 10, 1, 1, 0, 1, 0, 1, 1, 8, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)
+        val label = "fixture-é\u0000".toByteArray(Charsets.UTF_8)
+        val different = "fixture-É\u0000".toByteArray(Charsets.UTF_8)
+        val cameraSignature = datum(50_931, 1, label.size, label)
+        val matching = datum(50_932, 2, label.size, label)
+        val mismatched = datum(50_932, 2, different.size, different)
+        // Independent expansion of AB × CC × CM. Row 2 depends on the 1/8
+        // camera cross term and the -1/8 reference cross term.
+        val effective = listOf(2.0, -.25, 0.0, .125, 63.0 / 64.0, 0.0, 0.0, 0.0, 1.0)
+        val withoutCamera = listOf(2.0, -.25, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for ((signatures, expectedMatrix) in listOf(
+                listOf(cameraSignature, matching) to effective,
+                listOf(cameraSignature, mismatched) to withoutCamera,
+                listOf(cameraSignature) to withoutCamera,
+                emptyList<Entry>() to effective
+            )) {
+                val frame = DngSensor.decode(fixture(order = order, extraCalibration = listOf(analog, camera) + signatures).bytes)
+                assertSame(DngSensor.CalibrationSupport.Verified, frame.metadata.calibrationSupport)
+                assertInspectable(frame)
+                val sensor = FloatArray(15)
+                frame.writeCameraRgbRow(2, sensor)
+                for (space in DngColorTransform.Space.entries) {
+                    val reference = DngColorTransform.fromSingleCalibration(
+                        expectedMatrix, listOf(.5, 1.0, .75), space
+                    )
+                    val expected = FloatArray(15)
+                    val output = FloatArray(15)
+                    reference.writeLinearRgbRow(sensor, expected)
+                    val calibrated = DngColorTransform.fromVerifiedFrame(frame, space)
+                    calibrated.writeLinearRgbRow(2, output)
+                    assertArrayEquals(expected, output, 0f)
+                    assertEquals(reference.sourceWhite, calibrated.sourceWhite)
+                }
+            }
+        }
+    }
+
     @Test fun meaningfulOptionalProfileTransformsRejectOnlyCalibratedColor() {
         val cases = listOf(
-            "AnalogBalance" to listOf(fractions(50_727, 5, 2, 1, 1, 1, 1, 1)),
-            "CameraCalibration1" to listOf(fractions(50_723, 10,
-                2, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)),
+            "Output-referred" to listOf(shorts(50_879, 1)),
             "ForwardMatrix" to listOf(identityMatrix(50_964)),
             "ForwardMatrix" to listOf(identityMatrix(52_532)),
             "More than one" to listOf(identityMatrix(50_722), shorts(50_779, 23)),
@@ -220,6 +258,12 @@ class DngSensorTest {
             fixture(extraCalibration = listOf(fractions(50_727, 5, 1, 0, 1, 1, 1, 1))).bytes,
             fixture(extraCalibration = listOf(shorts(50_727, 1, 1, 1))).bytes,
             fixture(extraCalibration = listOf(fractions(50_723, 10, 1, 1))).bytes,
+            fixture(extraCalibration = listOf(datum(50_931, 1, 2, byteArrayOf(0xC3.toByte(), 0)))).bytes,
+            fixture(extraCalibration = listOf(datum(50_932, 2, 2, byteArrayOf(65, 66)))).bytes,
+            fixture(extraCalibration = listOf(datum(50_931, 1, 3, byteArrayOf(65, 0, 0)))).bytes,
+            fixture(extraCalibration = listOf(shorts(50_932, 1))).bytes,
+            fixture(extraCalibration = listOf(shorts(50_879, 3))).bytes,
+            fixture(preview = byteArrayOf(-1, 0, -1), extraRaw = datum(50_931, 1, 1, byteArrayOf(0))).bytes,
             fixture(extraCalibration = listOf(fractions(50_964, 10, 1, 1))).bytes,
             fixture(extraCalibration = listOf(fractions(51_109, 5, 0, 0))).bytes,
             fixture(extraCalibration = listOf(fractions(50_729, 5, 3127, 10000, 3290, 10000))).bytes,

@@ -1535,7 +1535,7 @@ private fun CollageControls(
     val layout = document.layout
     when (section) {
         CollageSection.TEMPLATES -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp),
+            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-layouts"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageTemplate.entries) { kind ->
@@ -1549,7 +1549,7 @@ private fun CollageControls(
                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp))
         }
         CollageSection.ASPECT -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp),
+            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-aspects"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageAspect.entries) { aspect ->
@@ -1563,7 +1563,7 @@ private fun CollageControls(
                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp))
         }
         CollageSection.FRAME -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp),
+            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-frame-controls"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(FrameControl.entries) { item ->
@@ -1594,7 +1594,7 @@ private fun CollageControls(
             )
         }
         CollageSection.BACKGROUND -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp),
+            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-backgrounds"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageBackground.entries) { bg ->
