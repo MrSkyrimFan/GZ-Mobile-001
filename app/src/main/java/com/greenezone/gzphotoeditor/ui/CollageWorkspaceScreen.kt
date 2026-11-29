@@ -83,6 +83,7 @@ import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageExportStages
+import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
 import com.greenezone.gzphotoeditor.editor.CollageHistory
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollageMath
@@ -225,8 +226,13 @@ private sealed interface CollageDestination {
     data object Back : CollageDestination
     data class Switch(val mode: WorkspaceMode) : CollageDestination
     data class Open(val project: NamedProject<CollageDocument>) : CollageDestination
+    data class Linked(val document: CollageDocument) : CollageDestination
     data class Recover(val snapshot: CollageTileRecoveryStore.Snapshot) : CollageDestination
 }
+private data class CollageLinkedTransfer(
+    val token: WorkspaceOperationToken,
+    val action: LinkedCollageAction
+)
 private data class CollageDeparture(
     val token: WorkspaceOperationToken,
     val original: CollageDocument,
@@ -346,6 +352,7 @@ internal fun CollageWorkspaceScreenContent(
     var deleteChoice by remember { mutableStateOf<NamedProjectRef?>(null) }
     var mediaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showExport by remember { mutableStateOf(false) }
+    var linkedTransfer by remember { mutableStateOf<CollageLinkedTransfer?>(null) }
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val exportStages = remember(exportJournal) { CollageExportStages(context.filesDir, exportJournal) }
     LaunchedEffect(exportStages) {
@@ -361,7 +368,7 @@ internal fun CollageWorkspaceScreenContent(
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
     fun busy() = exporting || loadingProject || preparingSources || writingProject || deletingWork ||
-        recoveringTileEdit || publishingTileEdit
+        recoveringTileEdit || publishingTileEdit || linkedTransfer != null
     fun hasCurrentWork() = latestDocument.photos.isNotEmpty() || savedProject != null ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
     fun baseline() = if (savedProject != null) savedDocument else entryDocument
@@ -481,12 +488,12 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun adoptProject(next: CollageDocument, reference: NamedProjectRef? = null,
-        recoveredTileId: String? = null, recoveryVersion: String? = null) {
+        recoveredTileId: String? = null, recoveryVersion: String? = null, linkedDraft: Boolean = false) {
         recordTileChanges(latestDocument, next)
         documentId = UUID.randomUUID().toString()
         contentRevision = 0
         tileRevisions = emptyMap()
-        entryDocument = if (recoveredTileId == null) next else CollageDocument()
+        entryDocument = if (recoveredTileId == null && !linkedDraft) next else CollageDocument()
         entryHistory = CollageHistory()
         recoveredTileVersion = recoveryVersion
         savedProject = reference
@@ -512,7 +519,8 @@ internal fun CollageWorkspaceScreenContent(
     fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
         resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false) {
         val destination = departure.destination
-        if (destination is CollageDestination.Recover && !recoveryVerified) {
+        val sourceRecovery = destination is CollageDestination.Recover || destination is CollageDestination.Linked
+        if (sourceRecovery && !recoveryVerified) {
             if (recoveringTileEdit || pendingDeparture?.token != departure.token || !valid(departure)) return
             recoveringTileEdit = true
             scope.launch {
@@ -520,15 +528,25 @@ internal fun CollageWorkspaceScreenContent(
                 try {
                     withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
-                        checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
-                        check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
+                        when (destination) {
+                            is CollageDestination.Recover -> {
+                                checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
+                                check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
+                            }
+                            is CollageDestination.Linked -> LinkedCollageFile.verifyRestorable(context, destination.document) {
+                                coroutine.ensureActive()
+                            }
+                            else -> error("Invalid collage recovery destination.")
+                        }
                     }
                     verified = true
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         clearDeparture()
-                        conflictNotice = "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
+                        conflictNotice = if (destination is CollageDestination.Linked) {
+                            "An original photo changed. Your current collage is still open."
+                        } else "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
                     }
                 } finally {
                     recoveringTileEdit = false
@@ -544,7 +562,7 @@ internal fun CollageWorkspaceScreenContent(
                 failureMessage = "The collage changed while this action was pending. Your current work is still open."
                 return@commitPrepared false
             }
-            if (discard || destination is CollageDestination.Open || destination is CollageDestination.Recover) {
+            if (discard || destination is CollageDestination.Open || sourceRecovery) {
                 try {
                     // Export retry owns its immutable recipe independently. Only
                     // suppress native restoration of this departing document.
@@ -566,6 +584,10 @@ internal fun CollageWorkspaceScreenContent(
             }
             clearDeparture()
             when (destination) {
+                is CollageDestination.Linked -> {
+                    adoptProject(destination.document, linkedDraft = true)
+                    notice = "Linked collage opened"
+                }
                 is CollageDestination.Open -> {
                     adoptProject(destination.project.content, destination.project.project)
                     notice = "Saved collage opened"
@@ -612,6 +634,12 @@ internal fun CollageWorkspaceScreenContent(
         menuExpanded = false
         if (dirty(candidate)) showDeparture = true
         else completeDeparture(departure, candidate, departure.candidateHistory)
+    }
+
+    fun startLinkedTransfer(action: LinkedCollageAction) {
+        if (busy() || pendingDeparture != null || saveAttempt != null || editingTile != null || cancelLayout()) return
+        savedList = false
+        linkedTransfer = CollageLinkedTransfer(WorkspaceOperationToken(documentId, contentRevision), action)
     }
 
     fun validDelete(request: CollageDeleteRequest): Boolean =
@@ -1348,6 +1376,10 @@ internal fun CollageWorkspaceScreenContent(
                             if (pendingExport != null) showExportRecovery = true else showExport = true
                         }
                     },
+                    WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Save linked collage file…",
+                        !busy() && canSave, if (!canSave) "Add at least one photo before saving." else null) {
+                        startLinkedTransfer(LinkedCollageAction.Save(latestDocument))
+                    },
                     WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", !busy() && canSave,
                         if (!canSave) "Add photos to reset edits." else null, ::resetAllEdits),
                     WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", !busy() && hasCurrentWork(),
@@ -1531,6 +1563,9 @@ internal fun CollageWorkspaceScreenContent(
                     savedNames.forEach { name ->
                         DockChip(name, savedChoice == name, !loadingProject) { savedChoice = name }
                     }
+                    TextButton(enabled = !loadingProject, onClick = { startLinkedTransfer(LinkedCollageAction.Open) }) {
+                        Text("Open linked collage file…")
+                    }
                 }
             },
             confirmButton = { TextButton(enabled = savedChoice != null && !loadingProject,
@@ -1540,6 +1575,27 @@ internal fun CollageWorkspaceScreenContent(
                     onClick = { savedChoice?.let(::requestDelete) }) { Text("Delete saved project", color = EditorMuted) }
                 TextButton(enabled = !loadingProject, onClick = { savedList = false }) { Text("Cancel", color = EditorMuted) }
             } })
+    }
+
+    linkedTransfer?.let { transfer ->
+        key(transfer) {
+            fun owns(): Boolean = linkedTransfer === transfer && documentId == transfer.token.ownerId &&
+                contentRevision == transfer.token.contentRevision
+            LinkedCollageFileFlow(context, transfer.action, ::owns,
+                protectsDestination = { uri, originals -> exportStages.destinationMatchesSource(resolver, uri, originals) },
+                onOpened = { linked ->
+                    if (owns()) {
+                        linkedTransfer = null
+                        requestDeparture(CollageDestination.Linked(linked))
+                    }
+                },
+                onFinished = { message ->
+                    if (linkedTransfer === transfer) {
+                        linkedTransfer = null
+                        if (message != null) notice = message
+                    }
+                })
+        }
     }
 
     deleteChoice?.let { target ->
