@@ -37,7 +37,8 @@ internal data class GifSaveCapture(
     val token: WorkspaceOperationToken,
     val document: GifDocument,
     val project: NamedProjectRef?,
-    val saveAs: Boolean
+    val saveAs: Boolean,
+    val createOnly: Boolean = false
 )
 
 @Composable
@@ -64,7 +65,11 @@ internal fun GifProjectSaveDialog(
                 val result = withContext(Dispatchers.IO) { GifStore.saveNamed(context, intent, capture.document) }
                 when (result) {
                     is ProjectSaveResult.Saved -> onSaved(result.project)
-                    is ProjectSaveResult.Exists -> { retryIntent = null; conflict = result.project }
+                    is ProjectSaveResult.Exists -> {
+                        retryIntent = null
+                        if (capture.createOnly) error = "Choose a different name to keep the existing project."
+                        else conflict = result.project
+                    }
                     is ProjectSaveResult.Rejected -> {
                         if (result.reason == ProjectSaveFailure.INVALID_NAME) retryIntent = null
                         error = when (result.reason) {
@@ -129,8 +134,15 @@ internal fun GifProjectSaveDialog(
             dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) } }
         )
         else -> SaveNameDialog(
-            if (capture.saveAs) "Save GIF project as" else "Save GIF project",
-            error.ifBlank { "Reopen your sources with these edits and timing settings." },
+            when {
+                capture.createOnly -> "Name corrected GIF copy"
+                capture.saveAs -> "Save GIF project as"
+                else -> "Save GIF project"
+            },
+            error.ifBlank {
+                if (capture.createOnly) "The original project keeps its current framing."
+                else "Reopen your sources with these edits and timing settings."
+            },
             draft, { draft = it; error = "" },
             {
                 val name = GifStore.projectName(draft)

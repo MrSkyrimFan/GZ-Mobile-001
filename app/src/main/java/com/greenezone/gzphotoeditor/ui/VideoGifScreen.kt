@@ -28,8 +28,10 @@ import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -131,11 +133,12 @@ internal fun VideoGifScreenContent(
     val departure = remember { GifDepartureGate(custody) }
     val deletion = remember(custody, gifExport) { GifWorkDeletion(custody, gifExport) }
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
+    var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
     var history by remember { mutableStateOf(session.history) }
     val savedName = custody.savedName
     val editingAvailable = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
-        deletion.target == null && !deletion.working
+        framingOffer == null && deletion.target == null && !deletion.working
     val enabled = editingAvailable && !exporting
     val deleteUnavailable = when {
         clip == null && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
@@ -247,6 +250,46 @@ internal fun VideoGifScreenContent(
         saveCapture = GifSaveCapture(departure.saveToken(), custody.current, custody.identity.project, saveAs)
         departure.beginSave()
     }
+    fun compareDisplayFraming() {
+        if (!enabled || custody.identity.project == null) return
+        finishSlide()
+        pauseAt(position)
+        val captured = custody.current
+        val token = custody.token()
+        val frame = position
+        busy = true
+        scope.launch {
+            var pendingImages: GifFramingImages? = null
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val operation = coroutineContext
+                    videoReaderOwner.withLock {
+                        val corrected = inspectLegacyGifFraming(context, captured) ?: return@withLock null
+                        val images = previewGifFraming(context, captured, corrected, frame) { operation.ensureActive() }
+                        pendingImages = images
+                        GifFramingOffer(token, captured, corrected, images)
+                    }
+                }
+                if (custody.matches(token)) {
+                    if (prepared == null) notice = "This source has no verified display correction for the saved timeline."
+                    else {
+                        framingOffer = prepared
+                        pendingImages = null
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice = "The original GIF project source could not be checked."
+            } catch (_: OutOfMemoryError) {
+                notice = "There is not enough memory to compare this framing."
+            } finally {
+                pendingImages?.close()
+                busy = false
+            }
+        }
+    }
+
     fun requestCommand(action: () -> Unit) {
         if (!enabled) return
         finishSlide()
@@ -433,6 +476,11 @@ internal fun VideoGifScreenContent(
                         WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
                         if (enabled) null else "Finish the current operation first") { openProjects() },
+                    if (savedName != null && clip != null && !clip.isGif && !clip.hasCorrectedGeometry &&
+                        clip.sourceTimesMs.isNotEmpty()) {
+                        WorkspaceCommand(WorkspaceCommandId.REVIEW_FRAMING, "Compare display framing…", enabled,
+                            onInvoke = ::compareDisplayFraming)
+                    } else null,
                     WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project", enabled && GifMath.valid(document),
                         if (!GifMath.valid(document)) "Open a supported source before saving" else null) { beginSave() },
                     WorkspaceCommand(WorkspaceCommandId.SAVE_AS, "Save project as…", enabled && GifMath.valid(document),
@@ -699,14 +747,33 @@ internal fun VideoGifScreenContent(
         saveEnabled = GifMath.valid(custody.current),
         saveDisabledReason = if (GifMath.valid(custody.current)) null else "Open a supported source before saving",
         onSave = { beginSave() }, onDiscard = departure::discard, onCancel = departure::cancel)
+    framingOffer?.let { offer ->
+        GifFramingDialog(offer, onAdopt = {
+            if (custody.matches(offer.token)) {
+                saveCapture = GifSaveCapture(offer.token, offer.corrected, null, saveAs = true, createOnly = true)
+            }
+            framingOffer = null
+        }, onDismiss = { framingOffer = null })
+    }
     saveCapture?.let { capture ->
         GifProjectSaveDialog(capture, onSaved = { project ->
-            val currentRevision = custody.saved(capture.token, project, capture.document)
             saveCapture = null
-            persistVideoSession()
-            notice = "Project saved"
-            if (currentRevision) departure.saved(capture.token)
-            else { departure.cancel(); notice = "The captured project was saved; newer edits are still here." }
+            if (capture.createOnly) {
+                if (custody.matches(capture.token)) {
+                    commit(capture.document, position, project.name, custody.fresh(capture.document, project))
+                    lastExport = null
+                    persistVideoSession()
+                    notice = "Corrected copy saved"
+                } else {
+                    notice = "The corrected copy was saved. Your current project stayed open."
+                }
+            } else {
+                val currentRevision = custody.saved(capture.token, project, capture.document)
+                persistVideoSession()
+                notice = "Project saved"
+                if (currentRevision) departure.saved(capture.token)
+                else { departure.cancel(); notice = "The captured project was saved; newer edits are still here." }
+            }
         }, onDismiss = { saveCapture = null; departure.cancel() })
     }
     if (showSaved) GifSavedProjectsDialog(
