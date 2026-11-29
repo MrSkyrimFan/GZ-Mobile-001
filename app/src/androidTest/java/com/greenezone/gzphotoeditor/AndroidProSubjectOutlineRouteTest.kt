@@ -221,6 +221,7 @@ class AndroidProSubjectOutlineRouteTest {
             rule.onNodeWithTag("pro-subject-before").assertIsSelected()
             tag("pro-subject-after")
             rule.onNodeWithTag("pro-subject-after").assertIsSelected()
+            waitEnabled("pro-subject-apply")
             tag("pro-subject-apply")
             rule.waitUntil(15_000) {
                 work.document.value.layers.single().paintedMask?.subject != null &&
