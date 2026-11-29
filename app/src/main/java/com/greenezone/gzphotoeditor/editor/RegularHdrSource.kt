@@ -7,6 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
+import java.nio.ByteBuffer
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Collections
@@ -55,6 +56,27 @@ internal class RegularHdrSource private constructor(
         checkActive()
         samples.copyInto(destination, 0, y * width, (y + 1) * width)
         checkActive()
+    }
+
+    /** Keep the verified pixels and original identities when copying a bracket to new provider locations. */
+    fun writeWithOriginalLocations(
+        destination: OutputStream, locations: List<String>, checkActive: () -> Unit = {}
+    ) {
+        checkActive()
+        require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
+        val rebound = Recipe(recipe.crop, recipe.referenceSha256,
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.motionProtection)
+        validate(rebound)
+        val out = DataOutputStream(destination)
+        writeHeader(out, rebound, checkActive)
+        val scanline = ByteBuffer.allocate(identity.width * 3 * Float.SIZE_BYTES)
+        for (y in 0 until identity.height) {
+            checkActive()
+            writeSampleRow(out, scanline, samples, y * identity.width * 3)
+        }
+        for (decision in RegularHdrMerge.Decision.entries) out.writeInt(count(decision))
+        checkActive()
+        out.flush()
     }
 
     override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy {
@@ -129,6 +151,18 @@ internal class RegularHdrSource private constructor(
                 require(source.exposureStops == input.stops && source.sourceToGrid == expected)
             }
             val out = DataOutputStream(destination)
+            writeHeader(out, recipe, checkActive)
+            val scanline = ByteBuffer.allocate(crop.width * 3 * Float.SIZE_BYTES)
+            val result = plan.mergeRows(checkActive) { _, rgb, _, _ ->
+                writeSampleRow(out, scanline, rgb, 0)
+            }
+            for (decision in RegularHdrMerge.Decision.entries) out.writeInt(result.count(decision))
+            checkActive()
+            out.flush()
+        }
+
+        private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
+            val crop = recipe.crop
             out.writeInt(MAGIC)
             when (recipe.motionProtection) {
                 RegularHdrMerge.MotionProtection.BALANCED -> out.writeShort(VERSION)
@@ -154,19 +188,16 @@ internal class RegularHdrSource private constructor(
                 out.writeByte(input.offset.dx)
                 out.writeByte(input.offset.dy)
             }
-            val scanline = ByteArray(crop.width * 3 * Float.SIZE_BYTES)
-            val bits = java.nio.ByteBuffer.wrap(scanline)
-            val result = plan.mergeRows(checkActive) { _, rgb, _, _ ->
-                bits.clear()
-                for (sample in rgb) {
-                    require(sample in -MAX_LINEAR..MAX_LINEAR)
-                    bits.putInt(sample.toRawBits())
-                }
-                out.write(scanline)
+        }
+
+        private fun writeSampleRow(out: DataOutputStream, row: ByteBuffer, samples: FloatArray, offset: Int) {
+            row.clear()
+            for (index in offset until offset + row.capacity() / Float.SIZE_BYTES) {
+                val sample = samples[index]
+                require(sample in -MAX_LINEAR..MAX_LINEAR)
+                row.putInt(sample.toRawBits())
             }
-            for (decision in RegularHdrMerge.Decision.entries) out.writeInt(result.count(decision))
-            checkActive()
-            out.flush()
+            out.write(row.array())
         }
 
         /** Verify exact encoded bytes through EOF and return only a complete native RGB frame. */

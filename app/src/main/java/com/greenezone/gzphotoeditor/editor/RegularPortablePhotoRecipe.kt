@@ -21,10 +21,9 @@ internal data class RegularPortablePhotoRecipe(
 ) {
     init {
         require(width in 1..65_535 && height in 1..65_535)
-        require(precisionFormat != RegularPrecisionFormat.HDR_FLOAT &&
-            precisionFormat != RegularPrecisionFormat.FOCUS_FLOAT &&
+        require(precisionFormat != RegularPrecisionFormat.FOCUS_FLOAT &&
             precisionFormat != RegularPrecisionFormat.PANORAMA_FLOAT) {
-            "A composed HDR, focus stack, or panorama needs a package that retains every input."
+            "A focus stack or panorama needs a package that retains every input."
         }
         require(history.undo.size <= HISTORY_LIMIT && history.redo.size <= HISTORY_LIMIT)
     }
