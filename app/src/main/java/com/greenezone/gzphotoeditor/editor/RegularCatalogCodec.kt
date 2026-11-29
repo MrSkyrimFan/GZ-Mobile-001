@@ -24,6 +24,7 @@ internal object RegularCatalogCodec {
     private const val SMART_COLLECTION_VERSION = 3
     private const val PHOTO_STACK_VERSION = 4
     private const val FAVORITES_VERSION = 5
+    private const val COLOR_LABELS_VERSION = 6
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -50,6 +51,8 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.items.any { it.metadata.colorLabel != null } ||
+                snapshot.collections.any { it.rule?.colorLabel != null } -> COLOR_LABELS_VERSION
             snapshot.items.any { it.metadata.favorite } ||
                 snapshot.collections.any { it.rule?.favoritesOnly == true } -> FAVORITES_VERSION
             snapshot.stacks.isNotEmpty() -> PHOTO_STACK_VERSION
@@ -87,7 +90,8 @@ internal object RegularCatalogCodec {
             output.text(metadata.name)
             output.writeByte(metadata.rating)
             output.writeByte(flagCode(metadata.flag))
-            if (version == FAVORITES_VERSION) output.writeByte(if (metadata.favorite) 1 else 0)
+            if (version >= FAVORITES_VERSION) output.writeByte(if (metadata.favorite) 1 else 0)
+            if (version >= COLOR_LABELS_VERSION) output.writeByte(metadata.colorLabel?.code ?: 0)
             output.tags(metadata.tags)
             output.writeInt(item.undo.size)
             output.writeInt(item.redo.size)
@@ -115,7 +119,8 @@ internal object RegularCatalogCodec {
             } else {
                 output.writeByte(rule.minimumRating)
                 output.writeByte(rule.flag?.let { flagCode(it) + 1 } ?: 0)
-                if (version == FAVORITES_VERSION) output.writeByte(if (rule.favoritesOnly) 1 else 0)
+                if (version >= FAVORITES_VERSION) output.writeByte(if (rule.favoritesOnly) 1 else 0)
+                if (version >= COLOR_LABELS_VERSION) output.writeByte(rule.colorLabel?.code ?: 0)
                 output.tags(rule.requiredTags)
             }
         }
@@ -157,7 +162,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..FAVORITES_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..COLOR_LABELS_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -210,6 +215,11 @@ internal object RegularCatalogCodec {
                     "Catalog favorites version has no favorite or saved favorites rule."
                 }
             }
+            if (version == COLOR_LABELS_VERSION) {
+                require(items.any { it.metadata.colorLabel != null } || collections.any { it.rule?.colorLabel != null }) {
+                    "Catalog color-label version has no labeled item or saved label rule."
+                }
+            }
             val stacks = if (version >= PHOTO_STACK_VERSION) {
                 val stackCount = count(RegularCatalog.MAX_STACKS)
                 require(version != PHOTO_STACK_VERSION || stackCount > 0) { "Catalog stack version has no saved stack." }
@@ -217,6 +227,13 @@ internal object RegularCatalogCodec {
             } else emptyList()
             val allocated = sortedIds(count(RegularCatalog.MAX_ALLOCATED_IDS))
             return RegularCatalog.Snapshot(sources, items, collections, allocated, stacks)
+        }
+
+        private fun readColorLabel(): RegularCatalog.ColorLabel? {
+            val code = input.readUnsignedByte()
+            if (code == 0) return null
+            return RegularCatalog.ColorLabel.entries.firstOrNull { it.code == code }
+                ?: throw Malformed("Unknown catalog color label.")
         }
 
         private fun item(): RegularCatalog.Item {
@@ -237,13 +254,14 @@ internal object RegularCatalogCodec {
             val rating = input.readUnsignedByte()
             require(rating in 0..5) { "Invalid catalog rating." }
             val flag = readFlag(input.readUnsignedByte())
-            val favorite = version == FAVORITES_VERSION && readFavorite()
+            val favorite = version >= FAVORITES_VERSION && readFavorite()
+            val colorLabel = if (version >= COLOR_LABELS_VERSION) readColorLabel() else null
             val tags = tags()
             val undo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - 1)
             val redo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - undo - 1)
             val head = revision()
             return RegularCatalog.Item(
-                id, source, itemVersion, RegularCatalog.Metadata(name, rating, flag, tags, favorite), head,
+                id, source, itemVersion, RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel), head,
                 List(undo) { revision() }, List(redo) { revision() }, origin
             )
         }
@@ -266,9 +284,10 @@ internal object RegularCatalogCodec {
                     require(rating in 0..5) { "Invalid smart collection rating." }
                     val flagCode = input.readUnsignedByte()
                     val flag = if (flagCode == 0) null else readFlag(flagCode - 1)
-                    val favoritesOnly = version == FAVORITES_VERSION && readFavorite()
+                    val favoritesOnly = version >= FAVORITES_VERSION && readFavorite()
+                    val colorLabel = if (version >= COLOR_LABELS_VERSION) readColorLabel() else null
                     RegularCatalog.Collection(id, recordVersion, name,
-                        rule = RegularCatalog.SmartRule(rating, flag, tags(), favoritesOnly))
+                        rule = RegularCatalog.SmartRule(rating, flag, tags(), favoritesOnly, colorLabel))
                 }
                 else -> throw Malformed("Unknown catalog collection kind.")
             }

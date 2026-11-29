@@ -955,6 +955,138 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun actualCatalogColorLabelAppliesIndependentlyAndSurvivesColdSavedFilterAndXmp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 62)
+            val source = fixture.createMedia(bytes)
+            val sidecarNamespace = "http://ns.adobe.com/photoshop/1.0/"
+            val incoming = """
+                <a:xmpmeta xmlns:a="adobe:ns:meta/">
+                  <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                    <r:Description r:about="" xmlns:p="$sidecarNamespace"
+                        xmlns:b="http://ns.adobe.com/xap/1.0/" p:LabelColor="Purple" b:Label="Red"/>
+                  </r:RDF>
+                </a:xmpmeta>
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+            val sidecar = fixture.createMedia(incoming)
+            val output = fixture.createMedia(byteArrayOf())
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(), sha256(bytes), bytes.size.toLong())
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            fun accepted(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { start ->
+                val original = accepted(start.importOriginal(asset, originalId, UUID.randomUUID(), "Pier"))
+                val catalog = accepted(original.updateItem(originalId, 1,
+                    RegularCatalog.Metadata("Pier", 4, RegularCatalog.Flag.PICKED, setOf("sea"), favorite = true)))
+                val item = requireNotNull(catalog.item(originalId))
+                catalog.virtualCopy(item.id, item.version, copyId, UUID.randomUUID(), "Pier copy")
+            }
+            val original = requireNotNull(fixture.catalog().item(originalId))
+            val copy = requireNotNull(fixture.catalog().item(copyId))
+            lateinit var dirty: NativeRegularState
+            lateinit var labeledCopy: RegularCatalog.Item
+            lateinit var smart: RegularCatalog.Collection
+            val blue = RegularCatalog.ColorLabel.BLUE
+            val purple = RegularCatalog.ColorLabel.PURPLE
+            val picker = PickerResults(allowXmp = true)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, picker)
+                openCatalog()
+                select(originalId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == source }
+                tap("Golden")
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+                openCatalog()
+                select(copyId)
+                panelAction("regular-catalog-edit-details")
+                panelAction("regular-catalog-item-color")
+                panelAction("regular-catalog-item-color-4")
+                compose.onNodeWithText("Color label: Blue").assertIsDisplayed()
+                tap("Cancel")
+                assertEquals(copy, fixture.catalog().item(copyId))
+
+                panelAction("regular-catalog-edit-details")
+                panelAction("regular-catalog-item-color")
+                panelAction("regular-catalog-item-color-4")
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                labeledCopy = requireNotNull(fixture.catalog().item(copyId))
+                assertEquals(copy.copy(version = copy.version + 1, metadata = copy.metadata.copy(colorLabel = blue)), labeledCopy)
+                assertEquals(original, fixture.catalog().item(originalId))
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                panelAction("regular-catalog-filter-color")
+                panelAction("regular-catalog-filter-color-4")
+                panelAction("regular-catalog-apply-filters")
+                select(copyId)
+                compose.onNodeWithTag(Tags.item(originalId)).assertDoesNotExist()
+                assertEquals(listOf(labeledCopy), fixture.catalog().query(RegularCatalog.Query(colorLabel = blue)))
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                panelAction("regular-catalog-reset-filters")
+
+                select(originalId)
+                panelAction(Tags.XMP_SIDECAR)
+                panelAction(CatalogXmpTags.IMPORT)
+                deliver(picker, ActivityResultContracts.OpenDocument::class.java, sidecar)
+                awaitText("Color label · Purple")
+                assertEquals(original, fixture.catalog().item(originalId))
+                panelAction(CatalogXmpTags.APPLY)
+                awaitText("XMP metadata imported.")
+                assertEquals(original.copy(version = original.version + 1, metadata = original.metadata.copy(colorLabel = purple)),
+                    fixture.catalog().item(originalId))
+                assertEquals(labeledCopy, fixture.catalog().item(copyId))
+
+                select(originalId)
+                panelAction(Tags.XMP_SIDECAR)
+                panelAction(CatalogXmpTags.EXPORT)
+                deliver(picker, ActivityResultContracts.CreateDocument::class.java, output)
+                awaitText("XMP sidecar verified.")
+                val parsed = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                    .newDocumentBuilder().parse(fixture.read(output).inputStream())
+                val labels = parsed.getElementsByTagNameNS(sidecarNamespace, "LabelColor")
+                assertEquals(1, labels.length)
+                assertEquals("purple", labels.item(0).textContent)
+                panelAction(CatalogXmpTags.CANCEL)
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CREATE_SMART)
+                panelAction(Tags.CREATE_SMART)
+                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("Purple pier")
+                panelAction("regular-catalog-smart-color")
+                panelAction("regular-catalog-smart-color-5")
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                smart = fixture.catalog().collections().single()
+                assertEquals(RegularCatalog.SmartRule(colorLabel = purple), smart.rule)
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                awaitText("Golden")
+                assertEquals(dirty, fixture.native())
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(smart.id))
+                panelAction(Tags.collection(smart.id))
+                select(originalId)
+                compose.onNodeWithTag(Tags.item(copyId)).assertDoesNotExist()
+                assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(collectionId = smart.id)).map { it.id })
+                assertEquals(smart, fixture.catalog().collection(smart.id))
+                assertEquals(labeledCopy, fixture.catalog().item(copyId))
+                assertEquals(asset, fixture.catalog().sourceAsset(asset.id))
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(bytes, fixture.read(source))
+                assertArrayEquals(incoming, fixture.read(sidecar))
+            }
+        }
+    }
+
     @Test fun catalogSyncAppliesOnlyChosenAdjustmentsAndRejectsAStaleTargetAtomically() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

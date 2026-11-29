@@ -14,7 +14,7 @@ import org.xml.sax.SAXException
 import org.xml.sax.SAXParseException
 import org.xml.sax.helpers.DefaultHandler
 
-/** Metadata-only UTF-8 RDF/XML subset: xmp:Rating, dc:title x-default and dc:subject Bag. */
+/** Reads and writes a bounded photo sidecar subset, including named Photoshop color labels. */
 internal object RegularCatalogXmp {
     const val MAX_BYTES = 64 * 1024
     const val MIME = "application/rdf+xml"
@@ -37,14 +37,18 @@ internal object RegularCatalogXmp {
     private val rating = Name(XMP, "Rating")
     private val title = Name(DC, "title")
     private val keywords = Name(DC, "subject")
+    private val colorLabel = Name(PHOTOSHOP, "LabelColor")
     private val credit = Name(PHOTOSHOP, "Credit")
     private val usageTerms = Name(XMP_RIGHTS, "UsageTerms")
     private val language = Name(XML, "lang")
     private val integralDecimal = Regex("[+]?[0-9]{1,12}(?:\\.0{1,12})?")
 
-    data class Patch(val name: String?, val rating: Int?, val tags: Set<String>?) {
+    data class Patch(
+        val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null
+    ) {
         fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
-            metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating, tags = tags ?: metadata.tags)
+            metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating,
+                tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel)
     }
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -102,6 +106,9 @@ internal object RegularCatalogXmp {
             appendLine("  <rdf:RDF xmlns:rdf=\"$RDF\">")
             appendLine("    <rdf:Description rdf:about=\"\" xmlns:dc=\"$DC\" xmlns:xmp=\"$XMP\">")
             appendLine("      <xmp:Rating>${metadata.rating}</xmp:Rating>")
+            metadata.colorLabel?.let { color ->
+                appendLine("      <photoshop:LabelColor xmlns:photoshop=\"$PHOTOSHOP\">${color.name.lowercase(java.util.Locale.ROOT)}</photoshop:LabelColor>")
+            }
             appendLine("      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">${xmlText(label)}</rdf:li></rdf:Alt></dc:title>")
             appendLine("      <dc:subject><rdf:Bag>")
             for (tag in tags) appendLine("        <rdf:li>${xmlText(tag)}</rdf:li>")
@@ -190,12 +197,14 @@ internal object RegularCatalogXmp {
         val fields = linkedMapOf<Name, Element>()
         var resource: String? = null
         var ratingAttribute: String? = null
-        val known = setOf(rating, title, keywords)
+        var colorAttribute: String? = null
+        val known = setOf(rating, title, keywords, colorLabel)
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
             val nodes = entry.children.filter { it.name in known }
             val rawRating = entry.attributes[rating]
-            if (rawRating == null && nodes.isEmpty()) continue
+            val rawColor = entry.attributes[colorLabel]
+            if (rawRating == null && rawColor == null && nodes.isEmpty()) continue
             if (Name(RDF, "nodeID") in entry.attributes || Name(RDF, "ID") in entry.attributes)
                 throw Malformed("XMP metadata for RDF nodes is unsupported.")
             val subject = entry.attributes[about].orEmpty()
@@ -206,11 +215,16 @@ internal object RegularCatalogXmp {
                 if (ratingAttribute != null) throw Malformed("The XMP rating occurs more than once.")
                 ratingAttribute = rawRating
             }
+            if (rawColor != null) {
+                if (colorAttribute != null) throw Malformed("The XMP color label occurs more than once.")
+                colorAttribute = rawColor
+            }
             for (node in nodes) {
                 if (fields.put(node.name, node) != null) throw Malformed("An XMP field occurs more than once.")
             }
         }
         if (ratingAttribute != null && rating in fields) throw Malformed("The XMP rating occurs more than once.")
+        if (colorAttribute != null && colorLabel in fields) throw Malformed("The XMP color label occurs more than once.")
         val stars = (ratingAttribute ?: fields[rating]?.plainText())?.trim()?.let {
             val number = if (integralDecimal.matches(it)) it.substringBefore('.').toIntOrNull() else null
             if (number == null || number !in 0..5) throw Malformed("This XMP subset accepts whole-number ratings from 0 to 5.")
@@ -218,8 +232,14 @@ internal object RegularCatalogXmp {
         }
         val name = fields[title]?.let { readDefaultAlternative(it, "title", ::safeName) }
         val tags = fields[keywords]?.let(::readKeywords)
-        if (name == null && stars == null && tags == null) throw Malformed("No supported photo metadata was found.")
-        return Patch(name, stars, tags)
+        val colorText = (colorAttribute ?: fields[colorLabel]?.plainText())?.trim()
+        val color = colorText?.let { text ->
+            RegularCatalog.ColorLabel.entries.firstOrNull { it.label.equals(text, ignoreCase = true) }
+        }
+        if (name == null && stars == null && tags == null && color == null) {
+            throw Malformed("No supported photo metadata was found.")
+        }
+        return Patch(name, stars, tags, color)
     }
 
     private fun readDefaultAlternative(node: Element, property: String, validate: (String) -> String): String? {

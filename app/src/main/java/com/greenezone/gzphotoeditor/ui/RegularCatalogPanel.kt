@@ -258,7 +258,11 @@ internal fun RegularCatalogPanel(
                                     collectionChooser = false
                                     actions.onSelectCollection(collection.id)
                                 }, collection.rule?.let {
-                                    if (it.favoritesOnly) "Smart collection · Favorites only" else "Smart collection"
+                                    buildList {
+                                        add("Smart collection")
+                                        if (it.favoritesOnly) add("Favorites only")
+                                        it.colorLabel?.let { color -> add(color.label + " label") }
+                                    }.joinToString(" · ")
                                 })
                         }
                     }
@@ -283,7 +287,8 @@ internal fun RegularCatalogPanel(
                 actions.onFilterChange?.let { update ->
                     item(key = "metadata-filters") {
                         val filterLabel = when {
-                            filters.favoritesOnly -> "Favorites only"
+                            filters.favoritesOnly && filters.colorLabel == null -> "Favorites only"
+                            filters.colorLabel != null -> filters.colorLabel.label + " label filter"
                             filters.active -> "Filters active"
                             else -> "Filter photos…"
                         }
@@ -451,6 +456,7 @@ private fun CatalogItem(
         if (item.metadata.rating > 0) add(ratingLabel(item.metadata.rating))
         if (item.metadata.flag != RegularCatalog.Flag.UNFLAGGED) add(flagLabel(item.metadata.flag))
         if (item.metadata.favorite) add("Favorite")
+        item.metadata.colorLabel?.let { add(it.label + " label") }
     }.joinToString(" · ")
     Column(Modifier.fillMaxWidth()) {
         CatalogSelectable(item.metadata.name, selected, !busy, RegularCatalogPanelTags.item(item.id),
