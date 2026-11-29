@@ -387,8 +387,11 @@ class AndroidProColorRangeGestureTest {
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == cold.document }
 
-            option("Add Photo")
+            rule.openProTool("Layers")
+            tapText("+ Add layer", scroll = true)
+            tapText("Add Photo", scroll = true)
             rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+            assertEquals(2, work.pickedPhotos)
             val duplicate = work.document.value.layers.last()
             assertEquals(cold.layer.uri, duplicate.uri)
             assertNotEquals(range.layerId, duplicate.layerId)
