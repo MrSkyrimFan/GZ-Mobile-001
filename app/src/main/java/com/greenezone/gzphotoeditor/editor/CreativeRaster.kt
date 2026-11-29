@@ -260,7 +260,9 @@ object CreativeRaster {
         val bw = layer.width.coerceIn(.07f, 1f) * w
         val bh = layer.height.coerceIn(.04f, 1f) * h
         val size = layer.size.coerceIn(.012f, .24f) * short
-        val face = Typeface.create(
+        val face = if (layer.font == TextFont.NOTO_NASKH_ARABIC_2_021) {
+            RegularBundledTypeface.notoNaskhArabic(layer.bold, layer.italic)
+        } else Typeface.create(
             layer.font.family, when {
                 layer.bold && layer.italic -> Typeface.BOLD_ITALIC
                 layer.bold -> Typeface.BOLD

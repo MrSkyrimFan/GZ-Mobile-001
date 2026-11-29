@@ -301,11 +301,13 @@ object ProRaster {
 
     private fun decodeSource(
         resolver: ContentResolver, layer: ProLayer, edge: Int, pixels: Long,
-        context: Context? = null, cancel: (() -> Unit)? = null
+        context: Context? = null, cancel: (() -> Unit)? = null, comparisonSource: ProMaskSourceRef? = null
     ): Bitmap {
         val uri = Uri.parse(layer.uri)
         require(uri.scheme == "content")
-        val expected = layer.boundPhotoSource()
+        val bound = layer.boundPhotoSource()
+        require(comparisonSource == null || bound == null || bound == comparisonSource)
+        val expected = bound ?: comparisonSource
         return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
         else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
     }
@@ -319,19 +321,20 @@ object ProRaster {
     internal fun renderBoundSources(
         context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
         inspection: MaskInspection? = null, cancel: (() -> Unit)? = null
-    ): Bitmap = renderBoundSources(context, document, width, height, preview, inspection, null, cancel)
+    ): Bitmap = renderBoundSources(context, document, width, height, preview, inspection, null, cancel = cancel)
 
     internal fun renderBoundSources(
         context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
-        inspection: MaskInspection?, defringeComparisonLayerId: String?, cancel: (() -> Unit)?
+        inspection: MaskInspection?, defringeComparisonLayerId: String?,
+        sharpenComparison: ProLocalSharpenComparison? = null, cancel: (() -> Unit)?
     ): Bitmap = renderComposition(document, width, height, preview, cancel, inspection = inspection,
-        regularStickers = regularStickerBitmaps(context)) { layer, edge, pixels ->
+        regularStickers = regularStickerBitmaps(context), sharpenComparison = sharpenComparison) { layer, edge, pixels ->
         // Before and after use exactly the same oriented source lattice.
         val sourceSize = layer.paintedMask?.subject?.takeIf {
             defringeComparisonLayerId != null && defringeComparisonLayerId == layer.layerId && it.atNativeResolution
         }?.mask?.sampleSize
         decodeSource(context.contentResolver, layer, sourceSize?.edge ?: edge, sourceSize?.pixelCount ?: pixels,
-            context, cancel)
+            context, cancel, comparisonSource = sharpenComparison?.sourceFor(layer))
     }
 
     fun render(
@@ -416,6 +419,12 @@ object ProRaster {
         loader: (ProLayer, Int, Long) -> Bitmap
     ): Bitmap = renderComposition(document, width, height, preview, cancel, loader = loader)
 
+    internal fun renderWithLoader(
+        document: ProDocument, width: Int, height: Int, preview: Boolean,
+        sharpenComparison: ProLocalSharpenComparison, loader: (ProLayer, Int, Long) -> Bitmap
+    ): Bitmap = renderComposition(document, width, height, preview, cancel = null,
+        sharpenComparison = sharpenComparison, loader = loader)
+
     private fun renderComposition(
         document: ProDocument,
         width: Int, height: Int, preview: Boolean,
@@ -427,6 +436,7 @@ object ProRaster {
         draftDynamics: ProBrushDynamics? = null,
         draftImage: ProLayer? = null,
         inspection: MaskInspection? = null,
+        sharpenComparison: ProLocalSharpenComparison? = null,
         loader: (ProLayer, Int, Long) -> Bitmap
     ): Bitmap {
         require(ProMath.valid(document))
@@ -510,7 +520,7 @@ object ProRaster {
             }
             val prepared = images?.get(index)
             val image = prepared ?: prepareImage(index, layer, width, height, preview,
-                images?.pixelsPerSource, regularStickers, cancel, loader)
+                images?.pixelsPerSource, regularStickers, cancel, loader, sharpenComparison?.sourceFor(layer)?.size)
             val outputImage = image.bitmap
             var retained = prepared != null
             try {
@@ -811,13 +821,15 @@ object ProRaster {
     private fun prepareImage(
         index: Int, layer: ProLayer, width: Int, height: Int, preview: Boolean,
         previewSourceLimit: Long?, regularStickers: RegularStickerBitmaps?, cancel: (() -> Unit)?,
-        loader: (ProLayer, Int, Long) -> Bitmap
+        loader: (ProLayer, Int, Long) -> Bitmap, comparisonSize: ProPixelSize?
     ): PreparedImage {
         val painted = layer.paintedMask?.takeIf { it.enabled }
         val subject = painted?.subject?.takeIf { it.defringe != null }
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview)
         val source = try {
             val nativeSize = subject?.mask?.sampleSize
+                ?: layer.localTone?.takeIf { it.hasSharpen }?.source?.size
+                ?: comparisonSize
             if (nativeSize == null) loader(layer, edge, minOf(pixels, previewSourceLimit ?: pixels))
             else loader(layer, nativeSize.edge, nativeSize.pixelCount)
         } catch (cancelled: CancellationException) {

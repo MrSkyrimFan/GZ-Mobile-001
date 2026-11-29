@@ -7,6 +7,9 @@ internal object ProLocalToneRaster {
     fun render(source: Bitmap, record: ProLocalToneRecord, checkActive: () -> Unit): Bitmap {
         checkActive()
         val native = record.source.size
+        val sharpen = record.hasSharpen
+        if (sharpen) require(source.width == native.width && source.height == native.height &&
+            ProLocalToneRecord.supportsSharpen(native))
         val samplers = record.strokes.map { stroke ->
             ProMaskCoverage(listOf(stroke.cover)).sampler(native.width, native.height, checkActive)
         }
@@ -16,6 +19,7 @@ internal object ProLocalToneRaster {
         require(rowsPerTile > 0 && width.toLong() * height <= ProAuthoredClone.MAX_SOURCE_PIXELS)
         val pixels = IntArray(width * rowsPerTile)
         val coverage = IntArray(pixels.size)
+        val halo = if (sharpen) IntArray(width * minOf(rowsPerTile + 2, height)) else null
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
             it.setHasAlpha(source.hasAlpha())
         }
@@ -26,10 +30,27 @@ internal object ProLocalToneRaster {
                     1.0 / width, 0.0, 0.0, 1.0 / height, rowOffset = top)
                 checkActive()
                 source.getPixels(pixels, 0, width, 0, top, width, rows)
+                val haloTop = maxOf(0, top - 1)
+                val haloRows = minOf(height, top + rows + 1) - haloTop
+                if (halo != null) source.getPixels(halo, 0, width, 0, haloTop, width, haloRows)
                 for ((index, stroke) in record.strokes.withIndex()) {
                     coverage.fill(0, toIndex = region.size)
                     samplers[index].apply(region, coverage, checkActive)
-                    for (pixel in 0 until region.size) {
+                    if (stroke.kind == ProLocalToneKind.SHARPEN) {
+                        val basis = requireNotNull(halo)
+                        for (row in 0 until rows) {
+                            checkActive()
+                            val offset = row * width
+                            val sourceRow = top + row - haloTop
+                            for (column in 0 until width) {
+                                val pixel = offset + column
+                                if (coverage[pixel] != 0) {
+                                    pixels[pixel] = localSharpenPixel(pixels[pixel], basis, width, haloRows,
+                                        column, sourceRow, stroke.strength, coverage[pixel])
+                                }
+                            }
+                        }
+                    } else for (pixel in 0 until region.size) {
                         if (coverage[pixel] != 0) {
                             pixels[pixel] = localTonePixel(pixels[pixel], stroke.kind, stroke.strength, coverage[pixel])
                         }

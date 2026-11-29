@@ -1,0 +1,52 @@
+package com.greenezone.gzphotoeditor.editor
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RegularBundledFontCodecTest {
+    @Test fun oldSystemFontsKeepTheirLegacyRecipeAndUnknownFontFallback() {
+        val old = EditDocument(creative = CreativeDocument(text = listOf(TextOverlay("Classic", font = TextFont.SERIF))))
+        val wire = EditDocumentCodec.encode(old)
+        assertTrue("version=1" in wire.lineSequence())
+        assertTrue("creative.text.0.font=SERIF" in wire.lineSequence())
+        assertEquals(old, EditDocumentCodec.decode(wire))
+        assertEquals(wire, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(wire))))
+        assertEquals(TextFont.SANS,
+            EditDocumentCodec.decode(wire.replace("font=SERIF", "font=UNKNOWN"))?.creative?.text?.single()?.font)
+    }
+
+    @Test fun onlyBundledFontRecipesUseTheNewVersionAndRetainCreativePeers() {
+        val text = listOf(
+            TextOverlay("سلام", font = bundled, bold = true, italic = true),
+            TextOverlay("Café", arc = TextArc(-70f, .25f)),
+            TextOverlay("日本語", paragraph = TextParagraph(TextDirection.RTL, 1.25f, justified = true))
+        )
+        val previous = EditDocument(creative = CreativeDocument(text = text.drop(1), frame = RegularFrame()))
+        assertTrue("version=12" in EditDocumentCodec.encode(previous).lineSequence())
+        val document = previous.copy(creative = previous.creative.copy(text = text))
+        val wire = EditDocumentCodec.encode(document)
+        assertTrue("version=14" in wire.lineSequence())
+        assertTrue("creative.text.0.font=NOTO_NASKH_ARABIC_2_021" in wire.lineSequence())
+        assertEquals(document, EditDocumentCodec.decode(wire))
+        assertEquals(wire, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(wire))))
+    }
+
+    @Test fun bundledFontCannotDowngradeOrLoseItsKnownExactOwner() {
+        val document = EditDocument(creative = CreativeDocument(text = listOf(
+            TextOverlay("سلام", font = bundled), TextOverlay("Café", font = TextFont.SERIF)
+        )))
+        val wire = EditDocumentCodec.encode(document)
+        for (changed in listOf(
+            wire.replace("version=14", "version=1"),
+            wire.replace("font=NOTO_NASKH_ARABIC_2_021", "font=SANS"),
+            wire.replace("font=SERIF", "font=UNKNOWN"),
+            wire.replace("creative.text.0.font=", "creative.text.2.font="),
+            wire + "\ncreative.text.0.font=NOTO_NASKH_ARABIC_2_021",
+            wire + "\nversion=14"
+        )) assertNull(EditDocumentCodec.decode(changed))
+    }
+
+    private val bundled = TextFont.NOTO_NASKH_ARABIC_2_021
+}
