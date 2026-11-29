@@ -160,6 +160,46 @@ internal class GifExportOperation(
     var recoveryOpen by mutableStateOf(initiallyShowRecovery && request != null)
     var recoveryFailure by mutableStateOf<String?>(null)
         private set
+    private var earlyProgress: VideoGifProgressView? = null
+    private var requestedPaintAt: Long? = null
+    private var firstProgressLayoutAt: Long? = null
+    private var firstProgressDrawAt: Long? = null
+
+    internal fun attachEarlyProgress(view: VideoGifProgressView) {
+        earlyProgress = view
+        view.bind(::noteStartProgressLayout, ::noteStartProgressDraw)
+    }
+
+    internal fun detachEarlyProgress(view: VideoGifProgressView) {
+        if (earlyProgress === view) earlyProgress = null
+    }
+
+    internal fun finishEarlyProgress() {
+        noteStartProgressLayout()
+        noteStartProgressDraw()
+        val view = earlyProgress ?: return
+        val request = requestedPaintAt
+        if (view.visibility == android.view.View.VISIBLE) view.post {
+            if (requestedPaintAt == request) view.render(false)
+        }
+    }
+
+    private fun noteStartProgressLayout() {
+        val start = requestedPaintAt ?: return
+        if (firstProgressLayoutAt != null) return
+        val now = System.nanoTime()
+        firstProgressLayoutAt = now
+        timing?.add("startProgressLayout", now - start)
+    }
+
+    private fun noteStartProgressDraw() {
+        val start = requestedPaintAt ?: return
+        if (firstProgressDrawAt != null) return
+        val now = System.nanoTime()
+        firstProgressDrawAt = now
+        timing?.add("startProgressDraw", now - start)
+    }
+
     var active by mutableStateOf(false)
         private set
     var committing by mutableStateOf(false)
@@ -249,12 +289,16 @@ internal class GifExportOperation(
               previewEncoded: Boolean = false) {
         if (active || cancellationRequested) return
         val requestedAt = System.nanoTime()
+        requestedPaintAt = requestedAt
+        firstProgressLayoutAt = null
+        firstProgressDrawAt = null
         diagnosticId = operationId
         timing = null
         startAcknowledgedAt = null
         publishingStart = true
         active = true
         progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
+        earlyProgress?.render(true, progress)
         onNotice("")
         uiAcknowledgement++
         job = scope.launch {
@@ -294,6 +338,8 @@ internal class GifExportOperation(
             }
             timing = GifExportTiming(pending.id, recipe.document, requestedAt).also { item ->
                 item.add("requestPublication", publicationTime)
+                firstProgressLayoutAt?.let { item.add("startProgressLayout", it - requestedAt) }
+                firstProgressDrawAt?.let { item.add("startProgressDraw", it - requestedAt) }
                 startAcknowledgedAt?.let { item.add("startUiAcknowledgement", it - requestedAt) }
             }
             beginPicker(pending, recipe.document, previewEncoded)

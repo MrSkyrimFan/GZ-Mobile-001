@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -596,7 +597,7 @@ internal fun VideoGifScreenContent(
         .windowInsetsPadding(WindowInsets.safeDrawing)) {
         val compactHeight = maxHeight < 420.dp
         val deckHeight = maxHeight * if (compactHeight) .42f else .38f
-        VideoGifWorkspaceLayout(content = {
+        if (!exporting) VideoGifWorkspaceLayout(content = {
             if (chromeVisible || clip == null) EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOfNotNull(
@@ -663,7 +664,7 @@ internal fun VideoGifScreenContent(
                     Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
                 }
             } else {
-                if (busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
+                if (busy || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
                     // Suspend decoding, frame caches and thumbnail bitmaps while
                     // replacing the source or encoding output, particularly on
                     // low-memory Android 10 devices.
@@ -848,7 +849,13 @@ internal fun VideoGifScreenContent(
                 }
             }
         })
-        if (busy || exporting || verificationVisible) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
+        VideoGifProgress(gifExport, Modifier.align(Alignment.Center))
+        if (busy || exporting || verificationVisible) Column(
+            Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp)
+                .then(if (exporting) Modifier.drawWithContent {
+                    drawContent()
+                    gifExport.finishEarlyProgress()
+                } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = EditorMint)
             Text(when {
