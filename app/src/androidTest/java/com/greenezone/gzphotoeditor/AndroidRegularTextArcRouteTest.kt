@@ -73,7 +73,12 @@ class AndroidRegularTextArcRouteTest {
                 editor.redo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == shifted.document }
                 editor.saveProject(PROJECT)
-                assertEquals(shifted.document, requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT)).content.document)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                assertEquals(shifted.document, project.content.document)
+                editor.awaitRegular {
+                    it.ownerId == entry.ownerId && it.uri == input && it.savedRef == project.project &&
+                        it.document == shifted.document && it.clean == shifted.document
+                }
             }
             fixture.withEditor(compose) { editor ->
                 val restored = editor.awaitRegular {

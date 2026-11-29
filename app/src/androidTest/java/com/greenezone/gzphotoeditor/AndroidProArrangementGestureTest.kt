@@ -85,7 +85,7 @@ class AndroidProArrangementGestureTest {
         val left = rectangle("Left", .125f, .21875f, Color.RED).withNewLayerId()
         val untouched = rectangle("Unselected", .55f, .86f, Color.YELLOW)
         val photo = ProImageGeometry.recordImport(
-            ProLayer(work.photo.toString(), name = "Skewed photo", x = .4375f, y = .40625f, scale = .25f)
+            ProLayer(work.photo.toString(), name = "Skewed photo", x = .390625f, y = .40625f, scale = .25f)
                 .withNewLayerId(), size
         ).copy(advancedPrecision = ProPrecisionTransform(scaleX = .5, scaleY = .5, skewX = .25))
         val base = ProLayer("", name = "Cubic", x = .8125f, y = .6875f, scale = .25f, kind = ProLayerKind.SHAPE)
@@ -130,6 +130,9 @@ class AndroidProArrangementGestureTest {
         assertEquals(initialBoxes.map { it.left }, topBoxes.map { it.left })
         assertEquals(bounds(original, Color.YELLOW), bounds(alignedPixels, Color.YELLOW))
 
+        val initialFirstGap = topBoxes[1].left - topBoxes[0].right
+        val initialSecondGap = topBoxes[2].left - topBoxes[1].right
+        assertTrue("The fixture must require a genuine horizontal move", abs(initialFirstGap - initialSecondGap) > 2)
         tag("pro-arrange-horizontal_gaps")
         rule.waitUntil(15_000) { work.document.value.layers[2].x != aligned.document.layers[2].x }
         val distributed = snapshot(work)

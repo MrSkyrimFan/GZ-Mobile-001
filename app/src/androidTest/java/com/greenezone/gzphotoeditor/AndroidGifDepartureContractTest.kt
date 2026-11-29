@@ -509,6 +509,75 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalBytes, bytes(source))
     }
 
+    @Test fun actualOrderedPreviewAndProviderCopyKeepOneVerifiedGifStage() = isolated { context ->
+        val gray = photo("gz-ordered-mid-gray.png", Color.rgb(128, 128, 128))
+        val blue = photo("gz-ordered-blue.png", Color.BLUE)
+        val originalGray = bytes(gray)
+        val originalBlue = bytes(blue)
+        val original = GifDocument(frames = listOf(gray.toString(), blue.toString()), size = GifSize.SMALL)
+        val sentinel = byteArrayOf(26, 52, 79)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-ordered-stage.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+        rule.onNodeWithText("Output colors", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Stable colors", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Ordered", substring = false).performScrollTo().performClick()
+        rule.waitUntil(15_000) { current.encodingPalette.orderedDither }
+        val edited = current
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":9,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":9", "\"version\":8")))
+
+        fun prepare(): Pair<File, ByteArray> {
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().performClick()
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(picker.exportCodes.isEmpty())
+            assertArrayEquals(sentinel, bytes(destination))
+            val request = requireNotNull(PendingExportJournal(context.filesDir).read(ExportWorkspace.GIF))
+            val stage = File(File(target.cacheDir, "gz-gif-export"), request.stageKey + ".gif")
+            return stage to stage.readBytes().also { assertTrue(it.startsWithGif()) }
+        }
+
+        val journal = PendingExportJournal(context.filesDir)
+        val (cancelledStage, discardedBytes) = prepare()
+        rule.onNodeWithText("Close preview", substring = false).performClick()
+        rule.waitUntil(15_000) { !cancelledStage.exists() && journal.read(ExportWorkspace.GIF) == null }
+        assertTrue(picker.exportCodes.isEmpty())
+        assertEquals(edited, current)
+
+        val (stage, stagedBytes) = prepare()
+        assertArrayEquals(discardedBytes, stagedBytes)
+        val decoded = requireNotNull(Movie.decodeByteArray(stagedBytes, 0, stagedBytes.size))
+        val bitmap = Bitmap.createBitmap(decoded.width(), decoded.height(), Bitmap.Config.ARGB_8888)
+        try {
+            decoded.setTime(1)
+            decoded.draw(Canvas(bitmap), 0f, 0f)
+            assertEquals(Color.rgb(153, 153, 153), bitmap.getPixel(0, 0))
+            assertEquals(Color.rgb(102, 102, 102), bitmap.getPixel(1, 0))
+            decoded.setTime(355)
+            decoded.draw(Canvas(bitmap), 0f, 0f)
+            assertEquals(Color.BLUE, bitmap.getPixel(0, 0))
+        } finally {
+            bitmap.recycle()
+        }
+        assertEquals(listOf(35, 35), readGifDelays(stagedBytes))
+        rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(stagedBytes, stage.readBytes())
+        assertArrayEquals(sentinel, bytes(destination))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+        rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null && !stage.exists() }
+        assertArrayEquals(stagedBytes, bytes(destination))
+        assertArrayEquals(originalGray, bytes(gray))
+        assertArrayEquals(originalBlue, bytes(blue))
+        assertEquals(edited, current)
+    }
+
     private fun ByteArray.startsWithGif(): Boolean =
         size >= 13 && copyOfRange(0, 6).toString(Charsets.US_ASCII) == "GIF89a"
 
