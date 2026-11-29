@@ -37,6 +37,8 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProColorRangeOperation
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProSampledSelectionMetric
+import com.greenezone.gzphotoeditor.editor.ProSampledSelectionMode
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -164,6 +166,132 @@ class AndroidProColorRangeGestureTest {
         assertEquals(2, work.outputPickers)
     }
 
+    @Test fun connectedLuminanceIntersectionAndVisibleInverseStayEditableAfterNamedOpen() =
+        withWork(sourcePixel = { luminanceStripe(it % EDGE) }) { work, owned ->
+            val bytesBefore = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val original = snapshot(work)
+            rule.openProTool("Select")
+
+            fun draft() {
+                tag("pro-color-range-open")
+                waitText("Tap the photo to sample an area.")
+                tapText("Luminance", scroll = true)
+                tapText("Connected", scroll = true)
+                tolerance(32f)
+                sample(.12f, .45f)
+                waitText("2048 pixels selected · 1/8 samples")
+                tapText("Intersect samples", scroll = true)
+                sample(.6f, .45f)
+                waitText("1024 pixels selected · 2/8 samples")
+                tapText("Invert visible selection", scroll = true)
+                waitText("2816 pixels selected · 2/8 samples")
+            }
+
+            draft()
+            tapText("Result", scroll = true)
+            rule.waitUntil(15_000) {
+                canvasPixel(.12f, .45f) == luminanceStripe(7) &&
+                    canvasPixel(.37f, .45f) != luminanceStripe(23)
+            }
+            assertEquals(original.document, snapshot(work).document)
+            assertEquals(original.session.history, snapshot(work).session.history)
+            tag("pro-color-range-close")
+            rule.waitUntil(15_000) { canvasPixel(.37f, .45f) == luminanceStripe(23) }
+            assertEquals(original.document, snapshot(work).document)
+            assertEquals(original.session.history, snapshot(work).session.history)
+
+            draft()
+            tag("pro-color-range-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.colorRange != null }
+            val applied = snapshot(work)
+            assertEquals(original.layer.layerId, applied.mask.layerId)
+            assertEquals(original.layer.nativePlacementId, applied.mask.placementId)
+            assertEquals(ProPixelSize(EDGE, EDGE), applied.mask.source.size)
+            assertEquals(bytesBefore.size.toLong(), applied.mask.source.bytes)
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytesBefore).joinToString("") { "%02x".format(it) }
+            assertEquals(digest, applied.mask.source.sha256)
+            assertTrue(applied.range.settings.inverted)
+            assertEquals(ProSampledSelectionMetric.LUMINANCE, applied.range.settings.metric)
+            assertEquals(ProSampledSelectionMode.CONTIGUOUS, applied.range.settings.mode)
+            assertEquals(32, applied.range.settings.tolerance)
+            assertEquals(listOf(ProColorRangeOperation.ADD, ProColorRangeOperation.INTERSECT),
+                applied.range.picks.map { it.operation })
+            assertEquals(2816, applied.range.selectedPixels)
+            assertEquals(original.session.history.undo.size + 1, applied.session.history.undo.size)
+            assertEquals(original.document, applied.session.history.undo.last().document)
+            assertEquals(original.session.sourceRevision, applied.session.sourceRevision)
+            assertEquals(original.session.contentRevision + 1L, applied.session.contentRevision)
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            for (row in 0 until EDGE) for (column in 0 until EDGE) {
+                val expected = if (column in 16..31) 0 else luminanceStripe(column)
+                assertEquals("PNG pixel ($column, $row)", expected, pixels[row * EDGE + column])
+            }
+            assertEquals(128, Color.alpha(pixels[32 * EDGE + 62]))
+            assertArrayEquals(bytesBefore, bytes(work.photo))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == original.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(applied.document, saved.content.document)
+            val wire = ProStore.encode(saved.content.document)
+            assertEquals(35, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            fun invalid(change: (JSONObject, JSONObject) -> Unit) {
+                val root = JSONObject(wire)
+                val range = root.getJSONArray("layers").getJSONObject(0).getJSONObject("paintedMask")
+                    .getJSONObject("colorRange")
+                change(root, range)
+                assertNull(ProStore.decode(root.toString()))
+            }
+            invalid { root, _ -> root.put("version", 21) }
+            invalid { _, range -> range.put("version", 1).remove("inverted") }
+            invalid { _, range -> range.put("inverted", "true") }
+            invalid { _, range -> range.getJSONArray("picks").getJSONArray(0).put(2, "INTERSECT") }
+            invalid { _, range ->
+                range.put("inverted", false).getJSONArray("picks").getJSONArray(1).put(2, "SUBTRACT")
+            }
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(applied.mask.id, snapshot(work).mask.id)
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            rule.openProTool("Select")
+            tag("pro-color-range-open")
+            waitText("2816 pixels selected · 2/8 samples")
+            tolerance(0f)
+            waitText("3840 pixels selected · 2/8 samples")
+            tag("pro-color-range-close")
+            assertEquals(applied.document, snapshot(work).document)
+            assertArrayEquals(bytesBefore, bytes(work.photo))
+        }
+
+    private fun luminanceStripe(column: Int): Int = when (column) {
+        in 0..15 -> Color.rgb(32, 32, 32)
+        in 16..31, in 48..55 -> Color.rgb(102, 102, 102)
+        in 32..47 -> Color.rgb(175, 175, 175)
+        in 56..59 -> 0
+        else -> Color.argb(128, 102, 102, 102)
+    }
+
     private fun sample(x: Float, y: Float) {
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()
@@ -242,7 +370,16 @@ class AndroidProColorRangeGestureTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(
+        sourcePixel: (Int) -> Int = { index ->
+            when {
+                index % EDGE >= EDGE / 2 -> Color.GREEN
+                index / EDGE < EDGE / 2 -> Color.RED
+                else -> Color.BLUE
+            }
+        },
+        test: (Work, MutableList<Uri>) -> Unit
+    ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-color-range-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -256,13 +393,7 @@ class AndroidProColorRangeGestureTest {
             val photo = media("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
-                    val pixels = IntArray(EDGE * EDGE) { index ->
-                        when {
-                            index % EDGE >= EDGE / 2 -> Color.GREEN
-                            index / EDGE < EDGE / 2 -> Color.RED
-                            else -> Color.BLUE
-                        }
-                    }
+                    val pixels = IntArray(EDGE * EDGE, sourcePixel)
                     bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {

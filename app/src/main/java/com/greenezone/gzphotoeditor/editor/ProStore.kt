@@ -51,6 +51,7 @@ object ProStore {
     private const val IMPORTED_PIXEL_MASK_VERSION = 32
     private const val BRUSH_STYLUS_TILT_VERSION = 33
     private const val MATERIAL_RETEXTURE_VERSION = 34
+    private const val COLOR_RANGE_SET_VERSION = 35
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -136,6 +137,7 @@ object ProStore {
         var subjectSamples = 0L
         var hasSubjectDefringe = false
         var sampledPixels = 0L
+        var hasColorRangeSetOperations = false
         var importedSamples = 0L
 
         fun countPaint(mask: JSONObject, strict: Boolean) {
@@ -175,7 +177,10 @@ object ProStore {
                     require(layer.get("kind") == ProLayerKind.IMAGE.name && layer.get(LAYER_ID) == mask.get("layer"))
                     require(layer.getJSONObject("sourcePlacement").get("id") == mask.get("placement") &&
                         layer.getJSONObject("sourceSize").readPaintedSourceSize() == source.size)
-                    sampledPixels += ProColorRangeCodec.validateBudget(mask.getJSONObject(ProColorRangeCodec.FIELD), source.size)
+                    val sampled = mask.getJSONObject(ProColorRangeCodec.FIELD)
+                    sampledPixels += ProColorRangeCodec.validateBudget(sampled, source.size,
+                        allowSetOperations = version >= COLOR_RANGE_SET_VERSION)
+                    hasColorRangeSetOperations = hasColorRangeSetOperations || ProColorRangeCodec.hasSetOperations(sampled)
                     require(sampledPixels <= ProColorRangeMask.MAX_DOCUMENT_PIXELS)
                 }
                 if (mask.has(ProImportedPixelMaskCodec.FIELD)) {
@@ -204,6 +209,7 @@ object ProStore {
         if (version == SUBJECT_MASK_VERSION) require(subjectSamples > 0)
         if (version == SUBJECT_DEFRINGE_VERSION) require(hasSubjectDefringe)
         if (version == COLOR_RANGE_VERSION) require(sampledPixels > 0L)
+        if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
         if (version == IMPORTED_PIXEL_MASK_VERSION) require(importedSamples > 0L)
         if (version < GROUP_MASK_VERSION || roots == null) return
         fun countGroupMasks(nodes: JSONArray, depth: Int) {
@@ -593,6 +599,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask?.colorRange?.usesSetOperations == true } -> COLOR_RANGE_SET_VERSION
                 document.layers.any { it.liquify?.material != null } -> MATERIAL_RETEXTURE_VERSION
                 document.layers.any { it.hasStylusTilt() } -> BRUSH_STYLUS_TILT_VERSION
                 document.layers.any { it.paintedMask?.importedPixelMask != null } -> IMPORTED_PIXEL_MASK_VERSION
@@ -717,8 +724,8 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..MATERIAL_RETEXTURE_VERSION) return null
-            if (version == BRUSH_STYLUS_TILT_VERSION || version == MATERIAL_RETEXTURE_VERSION) {
+            if (version !in 1..COLOR_RANGE_SET_VERSION) return null
+            if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
             val array = obj.optJSONArray("layers") ?: return null
@@ -1281,7 +1288,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesColorRangeWire(): Boolean {
-        if (optInt("version", -1) == COLOR_RANGE_VERSION) return true
+        if (optInt("version", -1) in setOf(COLOR_RANGE_VERSION, COLOR_RANGE_SET_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.has(ProColorRangeCodec.FIELD) == true

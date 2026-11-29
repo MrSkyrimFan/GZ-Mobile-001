@@ -6,14 +6,16 @@ import org.json.JSONObject
 
 internal object ProColorRangeCodec {
     const val FIELD = "colorRange"
-    private const val VERSION = 1
+    private const val LEGACY_VERSION = 1
+    private const val SET_OPERATIONS_VERSION = 2
     private val keys = setOf("version", "tolerance", "metric", "mode", "picks", "bits")
 
     fun encode(mask: ProColorRangeMask) = JSONObject().apply {
-        put("version", VERSION)
+        put("version", if (mask.usesSetOperations) SET_OPERATIONS_VERSION else LEGACY_VERSION)
         put("tolerance", mask.settings.tolerance)
         put("metric", mask.settings.metric.name)
         put("mode", mask.settings.mode.name)
+        if (mask.usesSetOperations) put("inverted", mask.settings.inverted)
         put("picks", JSONArray().also { array ->
             mask.picks.forEach { pick ->
                 array.put(JSONArray().put(pick.column).put(pick.row).put(pick.operation.name))
@@ -22,14 +24,21 @@ internal object ProColorRangeCodec {
         put("bits", Base64.encodeToString(mask.copyCoverage(), Base64.NO_WRAP))
     }
 
-    fun validateBudget(json: JSONObject, size: ProPixelSize): Long {
-        require(ProColorRangeMask.supports(size) && json.keys().asSequence().toSet() == keys)
-        exactInteger(json.get("version"), VERSION..VERSION)
+    fun hasSetOperations(json: JSONObject): Boolean =
+        exactInteger(json.get("version"), LEGACY_VERSION..SET_OPERATIONS_VERSION) == SET_OPERATIONS_VERSION
+
+    fun validateBudget(json: JSONObject, size: ProPixelSize, allowSetOperations: Boolean = false): Long {
+        val extended = hasSetOperations(json)
+        val schema = if (extended) keys + "inverted" else keys
+        require(ProColorRangeMask.supports(size) && (!extended || allowSetOperations) &&
+            json.keys().asSequence().toSet() == schema)
+        val inverted = extended && (json.get("inverted") as Boolean)
         exactInteger(json.get("tolerance"), 0..100)
         ProSampledSelectionMetric.valueOf(json.get("metric") as String)
         ProSampledSelectionMode.valueOf(json.get("mode") as String)
         val picks = json.getJSONArray("picks")
         require(picks.length() in 1..ProColorRangeMask.MAX_PICKS)
+        var hasIntersection = false
         for (index in 0 until picks.length()) {
             val entry = picks.getJSONArray(index)
             require(entry.length() == 3)
@@ -37,7 +46,12 @@ internal object ProColorRangeCodec {
             exactInteger(entry.get(1), 0 until size.height)
             val op = ProColorRangeOperation.valueOf(entry.get(2) as String)
             if (index == 0) require(op == ProColorRangeOperation.ADD)
+            if (op == ProColorRangeOperation.INTERSECT) {
+                require(extended)
+                hasIntersection = true
+            }
         }
+        if (extended) require(inverted || hasIntersection)
         val bytes = ProColorRangeMask.byteCount(size)
         require((json.get("bits") as String).length == (bytes + 2) / 3 * 4)
         return size.pixelCount
@@ -55,7 +69,8 @@ internal object ProColorRangeCodec {
         }
         val settings = ProColorRangeSettings(json.getInt("tolerance"),
             ProSampledSelectionMetric.valueOf(json.getString("metric")),
-            ProSampledSelectionMode.valueOf(json.getString("mode")))
+            ProSampledSelectionMode.valueOf(json.getString("mode")),
+            inverted = hasSetOperations(json) && (json.get("inverted") as Boolean))
         return ProColorRangeMask(size, settings, recipe, bytes)
     }
 

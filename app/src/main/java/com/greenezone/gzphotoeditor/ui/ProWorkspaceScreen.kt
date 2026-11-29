@@ -5625,6 +5625,7 @@ internal fun ProWorkspaceScreenContent(
                                                         colorRangePicks = colorRangePicks.dropLast(1)
                                                         if (colorRangePicks.isEmpty()) {
                                                             colorRangeOperation = ProColorRangeOperation.ADD
+                                                            colorRangeSettings = colorRangeSettings.copy(inverted = false)
                                                             colorRangeOverlay = true
                                                         }
                                                     }
