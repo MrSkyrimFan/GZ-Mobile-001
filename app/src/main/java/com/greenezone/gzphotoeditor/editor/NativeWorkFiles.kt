@@ -30,6 +30,16 @@ internal class NativeWorkFiles(private val context: Context) {
     fun derivativeUri(sha: String) =
         FileProvider.getUriForFile(context, context.packageName + ".nativework", derivative(sha))
 
+    fun ownsHdrSourceUri(uri: Uri): Boolean {
+        if (uri.scheme != "content" || uri.authority != context.packageName + ".hdrmerge" ||
+            uri.query != null || uri.fragment != null) return false
+        val segments = uri.pathSegments
+        if (segments.size != 2 || segments[0] != "merges" || !segments[1].endsWith(".gzhdr")) return false
+        val id = segments[1].removeSuffix(".gzhdr")
+        if (uri.encodedPath != "/merges/" + id + ".gzhdr") return false
+        return runCatching { java.util.UUID.fromString(id).toString() == id }.getOrDefault(false)
+    }
+
     fun derivativeSha(uri: Uri): String? {
         if (uri.authority != context.packageName + ".nativework") return null
         val segments = uri.pathSegments

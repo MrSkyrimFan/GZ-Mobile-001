@@ -104,6 +104,7 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -168,7 +169,8 @@ private data class PhotoReplacement(
     val projectName: String? = null,
     val projectRef: NamedProjectRef? = null,
     val precisionFormat: RegularPrecisionFormat? = null,
-    val catalogOpen: CatalogPhotoOpen? = null
+    val catalogOpen: CatalogPhotoOpen? = null,
+    val hdrMerge: PreparedHdrMerge? = null
 )
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -320,7 +322,9 @@ private suspend fun prepareCatalogPhoto(
 }
 
 
-private enum class PhotoDepartureKind { CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, OPEN_PROJECT, REPLACE_PHOTO }
+private enum class PhotoDepartureKind {
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, OPEN_PROJECT, REPLACE_PHOTO
+}
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
     val kind: PhotoDepartureKind,
@@ -482,6 +486,7 @@ fun PhotoEditorScreen(
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
     var photoPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrMergeToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
@@ -636,6 +641,7 @@ fun PhotoEditorScreen(
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
         onCatalogFailure: (String) -> Unit = {},
+        onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
     ) {
@@ -687,11 +693,12 @@ fun PhotoEditorScreen(
                 }
             } finally {
                 unownedPhoto?.discard()
+                onLoadFinished()
                 if (request == loadingToken) {
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -782,6 +789,7 @@ fun PhotoEditorScreen(
         showTileExit = false
         showPhotoDelete = false
         photoPickerToken = null
+        hdrMergeToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1155,6 +1163,7 @@ fun PhotoEditorScreen(
         photoRetryIntent = null
         pendingDeparture = null
         photoPickerToken = null
+        hdrMergeToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1236,8 +1245,13 @@ fun PhotoEditorScreen(
     }
 
     fun openPreparedPhoto(candidate: PhotoReplacement) {
-        val pending = pendingDeparture ?: return
-        if (!departureOwned(pending)) { cancelDeparture(); return }
+        val hdrMerge = candidate.hdrMerge
+        val pending = pendingDeparture ?: run { hdrMerge?.discard(); return }
+        if (!departureOwned(pending)) {
+            hdrMerge?.discard()
+            cancelDeparture()
+            return
+        }
         fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending)
         val catalogOpen = candidate.catalogOpen
         fun finishOpen() {
@@ -1264,6 +1278,7 @@ fun PhotoEditorScreen(
                 return
             }
             if (candidate.precisionFormat != null) {
+                hdrMerge?.discard()
                 cancelDeparture()
                 notice = "Open precision photos from the standalone Regular workspace."
                 return
@@ -1279,12 +1294,15 @@ fun PhotoEditorScreen(
 
         val owner = UUID.randomUUID().toString()
         val initialDocument = candidate.edits ?: EditDocument()
+        var hdrPublicationSubmitted = false
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
+            expectedPrecision = hdrMerge?.identity,
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
             onCatalogFailure = { catalogStatus = it },
+            onLoadFinished = { if (!hdrPublicationSubmitted) hdrMerge?.discard() },
             publish = publication@{ photo, loadIsCurrent, install ->
                 val regular = NativeRegularState(
                     ownerId = owner,
@@ -1319,7 +1337,10 @@ fun PhotoEditorScreen(
                             if (catalogOpen == null) {
                                 if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
                                     NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
-                                else nativeStore.acknowledge(catalog.revision, staged)
+                                else {
+                                    if (hdrMerge != null) hdrPublicationSubmitted = true
+                                    nativeStore.acknowledge(catalog.revision, staged)
+                                }
                             } else {
                                 var suppressed = emptyList<PendingExport>()
                                 var outcome: NativeWorkResult<NativeWorkCatalog>? = null
@@ -2136,6 +2157,7 @@ fun PhotoEditorScreen(
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
+            PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -2686,6 +2708,27 @@ fun PhotoEditorScreen(
         return
     }
 
+    hdrMergeToken?.let { launchToken ->
+        RegularHdrMergePanel(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            onCancel = { if (hdrMergeToken == launchToken) cancelDeparture() },
+            onPrepared = { merged ->
+                val pending = pendingDeparture
+                if (hdrMergeToken != launchToken || pending == null || pending.token != launchToken ||
+                    pending.kind != PhotoDepartureKind.MERGE_HDR || !departureOwned(pending) ||
+                    workspaceNavigation.current != WorkspaceMode.PHOTO) {
+                    false
+                } else {
+                    hdrMergeToken = null
+                    openPreparedPhoto(PhotoReplacement(merged.uri,
+                        precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = merged))
+                    true
+                }
+            }
+        )
+        return
+    }
+
     if (showCatalog && pendingDeparture == null) {
         val operationInProgress = catalogBusy || catalogPickerRequest != null
         BackHandler {
@@ -2971,6 +3014,7 @@ fun PhotoEditorScreen(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 ))) {
                 val hasPhoto = original != null && sourceUri != null
+                val isHdrMerge = precisionSource is RegularHdrSource
                 val photoReason = "Open a photo first."
                 val child = onDoneCollagePhoto != null
                 EditorWorkspaceHeader(
@@ -2987,6 +3031,9 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                                 requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                             })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_HDR, "Merge HDR…") {
+                                requestDeparture(PhotoDepartureKind.MERGE_HDR, null, null)
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
@@ -3001,18 +3048,19 @@ fun PhotoEditorScreen(
                             if (child) "Save photo project as…" else "Save project as…", hasPhoto,
                             if (hasPhoto) null else photoReason, onInvoke = { saveProject(true) }))
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
-                            hasPhoto && !child, when {
+                            hasPhoto && !child && !isHdrMerge, when {
                                 child -> "Choose Done and export from the collage."
                                 !hasPhoto -> photoReason
+                                isHdrMerge -> "Save this HDR merge as a project to keep its scene-linear values."
                                 else -> null
                             }, onInvoke = {
                                 val precision = precisionSource
                                 if (precision == null) photoExport.openDialog()
-                                else photoExport.requestPrecision(
+                                else if (precision !is RegularHdrSource) photoExport.requestPrecision(
                                     sourceUri, precision.identity, document, photoOwnerId, precision.format
                                 )
                             }))
-                        if (hasPhoto && !child && precisionSource != null) {
+                        if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
                             add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                                 if (!busy && !exporting && !cancelDraft()) {
                                     tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
@@ -3049,6 +3097,8 @@ fun PhotoEditorScreen(
                         workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
                     workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
                 )
+                if (isHdrMerge) Text("Scene-linear HDR · SDR preview", color = EditorWhite,
+                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             }
@@ -3186,7 +3236,7 @@ fun PhotoEditorScreen(
                 tiffExportToken = null
                 val precision = precisionSource
                 if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
-                    precision != null && sourceUri != null && !cancelDraft()) {
+                    precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
                     photoExport.requestPrecision(sourceUri, precision.identity, document,
                         photoOwnerId, precision.format, colorSpace)
                 }

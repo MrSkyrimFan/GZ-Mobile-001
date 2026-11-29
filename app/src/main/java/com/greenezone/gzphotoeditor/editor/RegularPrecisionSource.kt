@@ -31,6 +31,7 @@ internal sealed interface RegularDevelopSource {
             RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
         }
     }
 }

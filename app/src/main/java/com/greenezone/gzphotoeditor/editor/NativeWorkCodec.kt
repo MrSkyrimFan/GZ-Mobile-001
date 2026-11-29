@@ -25,9 +25,11 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.PNG16 -> PNG_PRECISION_VERSION
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
             RegularPrecisionFormat.TIFF16 -> TIFF_PRECISION_VERSION
+            RegularPrecisionFormat.HDR_FLOAT -> HDR_FLOAT_VERSION
         }
         if (version != VERSION) {
             require(state.link == null)
+            if (version == HDR_FLOAT_VERSION) require(state.mode == NativeWorkMode.REGULAR && state.pro == null && state.link == null)
             validatePrecisionRegular(requireNotNull(state.regular))
         }
         val regularState = state.regular?.let(::encodeRegularState)
@@ -66,6 +68,10 @@ internal class NativeWorkCodec(
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.DNG.name && !state.has("link"))
                     TIFF_PRECISION_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name && !state.has("link"))
+                    HDR_FLOAT_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.HDR_FLOAT.name &&
+                        state.getString("mode") == NativeWorkMode.REGULAR.name &&
+                        !state.has("pro") && !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -76,6 +82,7 @@ internal class NativeWorkCodec(
         val format = when (json.get("version")) {
             DNG_PRECISION_VERSION -> RegularPrecisionFormat.DNG
             TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
+            HDR_FLOAT_VERSION -> RegularPrecisionFormat.HDR_FLOAT
             else -> RegularPrecisionFormat.PNG16
         }
         val state = NativeWorkState(
@@ -146,6 +153,15 @@ internal class NativeWorkCodec(
     }
 
     private fun validatePrecisionRegular(state: NativeRegularState) {
+        if (state.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) {
+            val identity = requireNotNull(state.precision)
+            require(files.ownsHdrSourceUri(state.uri) &&
+                identity.width in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
+                identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
+                identity.width.toLong() * identity.height <= RegularHdrSource.MAX_PIXELS) {
+                "The native HDR source identity is invalid."
+            }
+        }
         if (state.precisionFormat == RegularPrecisionFormat.DNG) {
             val identity = requireNotNull(state.precision)
             require(identity.width >= 2 && identity.height >= 2) { "Invalid DNG active dimensions." }
@@ -411,6 +427,7 @@ internal class NativeWorkCodec(
         private const val PNG_PRECISION_VERSION = 2
         private const val DNG_PRECISION_VERSION = 3
         private const val TIFF_PRECISION_VERSION = 4
+        private const val HDR_FLOAT_VERSION = 5
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200

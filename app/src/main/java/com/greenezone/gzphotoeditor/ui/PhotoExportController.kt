@@ -79,6 +79,9 @@ internal data class PhotoExportRequest(
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
 
     init {
+        require(precisionFormat != RegularPrecisionFormat.HDR_FLOAT) {
+            "Native HDR export requires an explicit output conversion."
+        }
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
             tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral))
         if (catalogIdentity != null) {
