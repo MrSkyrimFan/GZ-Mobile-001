@@ -36,6 +36,7 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -554,7 +555,9 @@ internal class PhotoExportController(
             var nativeStat: StructStat? = null
             val source = if (white != null) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
-                require(request.source.authority == nativeAuthority) { "The native HDR source authority is invalid." }
+                require(NativeWorkFiles(context).ownsHdrSourceUri(request.source)) {
+                    "The native HDR source is outside its private vault."
+                }
                 // The vault FileProvider can resolve multiple content URIs to one private file.
                 if (output.authority?.substringAfterLast('@').equals(nativeAuthority, ignoreCase = true)) {
                     throw IOException("Choose a destination outside the native HDR source vault.")

@@ -154,6 +154,7 @@ class AndroidRegularHdrRouteTest {
                         it.precision == prior.precision && it.document.grade.exposure == -1f }
                     openToneDialog(editor)
                     selectWhiteProof(editor, 2, intArrayOf(181, 168, 154))
+                    editor.expectHdrSdrPngDestination()
                     compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed()
                         .assertIsEnabled().performTouchInput { click(center) }
                     // FileProvider resolves its path irrespective of the URI query.
@@ -176,6 +177,7 @@ class AndroidRegularHdrRouteTest {
 
                     openToneDialog(editor)
                     selectWhiteProof(editor, 2, intArrayOf(181, 168, 154))
+                    editor.expectHdrSdrPngDestination()
                     compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed()
                         .assertIsEnabled().performTouchInput { click(center) }
                     val alternate = changeFirstSceneSample(exact)
@@ -210,6 +212,7 @@ class AndroidRegularHdrRouteTest {
                     val held = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                     assertEquals(opened.ownerId, held.nativeOwnerId)
                     assertEquals(RegularHdrWhitePoint.TWO, PhotoExportRequest.decode(held)?.hdrWhitePoint)
+                    editor.expectHdrSdrPngDestination()
                     compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
                     editor.deliverPngExport(destination) {
                         assertArrayEquals(firstSentinel, workspace.read(protected))

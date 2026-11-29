@@ -385,6 +385,8 @@ internal class RegularDngEditor(
         deliverPngExport(destination, beforeDelivery)
     }
 
+    fun expectHdrSdrPngDestination() = compose.runOnIdle { pickers.expectHdrSdrDestination = true }
+
     fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) {
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
@@ -504,6 +506,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
     var expectOrdinaryDestination = false
+    var expectHdrSdrDestination = false
 
     var dngLaunches = 0
         private set
@@ -550,10 +553,15 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
                     val extension = if (expectTiffDestination) "tif" else "png"
                     assertEquals(expectedMime, intent.type)
-                    val stem = if (expectOrdinaryDestination) "GZEditorPro_Edit" else "GZEditorPro_16bit"
+                    val stem = when {
+                        expectHdrSdrDestination -> "GZEditorPro_HDR_to_SDR"
+                        expectOrdinaryDestination -> "GZEditorPro_Edit"
+                        else -> "GZEditorPro_16bit"
+                    }
                     assertEquals("$stem.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
                     expectTiffDestination = false
                     expectOrdinaryDestination = false
+                    expectHdrSdrDestination = false
                     check(destinationCode == null)
                     destinationLaunches++
                     destinationCode = requestCode
