@@ -75,6 +75,7 @@ import com.greenezone.gzphotoeditor.editor.adoptLinkedGifSources
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
@@ -635,6 +636,43 @@ private fun GifMakerRouteContent(
         commit(document.withPhotoTrack(track))
     }
 
+    fun verifyAllPhotoOriginals() {
+        val captured = custody.current
+        val track = captured.photoTrack ?: return
+        if (!enabled || photoSourceJob != null || captured !== document ||
+            track.frames.none { it.sourceIdentity == null }) return
+        val authority = custody.token()
+        playing = false
+        finishPhotoTiming()
+        openingProject = true
+        notice = "Checking the original photos…"
+        photoSourceJob = scope.launch {
+            try {
+                val verified = withContext(Dispatchers.IO) {
+                    val operation = currentCoroutineContext()
+                    val identities = track.frames.groupBy { it.uri }.mapValues { (path, frames) ->
+                        val expected = frames.mapNotNull { it.sourceIdentity }.distinct()
+                        check(expected.size <= 1) { "Different originals share the same source." }
+                        val decoded = ProMaskSource.open(context, Uri.parse(path), 1, 1,
+                            expected.singleOrNull()) { operation.ensureActive() }
+                        try { decoded.source } finally { decoded.bitmap.recycle() }
+                    }
+                    GifPhotoTrack(track.frames.map { it.copy(sourceIdentity = identities.getValue(it.uri)) })
+                }
+                if (custody.matches(authority) && custody.current === captured) {
+                    commit(captured.withPhotoTrack(verified))
+                    notice = "Original photos verified"
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                if (custody.matches(authority)) notice = "An original photo could not be verified. Your GIF is unchanged."
+            } finally {
+                openingProject = false
+                photoSourceJob = null
+            }
+        }
+    }
+
     fun editCurrentPhoto(transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
         if (!enabled || custody.current !== document) return
         val track = document.photoTrack ?: return
@@ -831,6 +869,7 @@ private fun GifMakerRouteContent(
 
     fun openSource(uri: Uri) {
         openingProject = true
+        notice = ""
         scope.launch {
             try {
                 try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -1135,6 +1174,12 @@ private fun GifMakerRouteContent(
                                     modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(if (selectedFrame?.sourceIdentity == null) "Verify original photo"
                                         else "Relink original photo…")
+                                }
+                            }
+                            if (document.photoTrack?.frames?.any { it.sourceIdentity == null } == true) {
+                                TextButton(enabled = enabled, onClick = ::verifyAllPhotoOriginals,
+                                    modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Text("Verify all originals")
                                 }
                             }
                             if (selectedFrame != null) {

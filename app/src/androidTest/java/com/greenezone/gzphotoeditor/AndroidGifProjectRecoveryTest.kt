@@ -26,8 +26,6 @@ import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
-import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
-import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifTool
@@ -79,8 +77,7 @@ class AndroidGifProjectRecoveryTest {
             assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }, null, null))
-            return GifPhotoFrame(UUID.randomUUID().toString(), uri.toString(), if (media.size == 1) 270 else 510,
-                ProMaskSourceRef(NamedProjectIdentity.version(bytes), bytes.size.toLong(), ProPixelSize(48, 48)))
+            return GifPhotoFrame(UUID.randomUUID().toString(), uri.toString(), if (media.size == 1) 270 else 510)
         }
         try {
             rule.setContent {
@@ -106,6 +103,14 @@ class AndroidGifProjectRecoveryTest {
                 waitText("Root sequence original")
                 rule.onNodeWithText("Root sequence original").performClick()
                 waitText("Photo 2")
+                tapVisible("Verify all originals")
+                waitText("Original photos verified")
+                rule.runOnIdle {
+                    val exact = requireNotNull(displayed.value.photoTrack).frames
+                    assertEquals(listOf(redPixels, bluePixels).map(NamedProjectIdentity::version),
+                        exact.map { it.sourceIdentity?.sha256 })
+                    assertEquals(named.photoTrack?.frames?.map { it.id }, exact.map { it.id })
+                }
                 tapVisible("Photo 2")
                 tapVisible("Timing")
                 tapVisible("Reverse")

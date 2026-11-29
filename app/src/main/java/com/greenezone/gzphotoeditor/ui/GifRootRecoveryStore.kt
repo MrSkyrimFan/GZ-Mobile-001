@@ -150,13 +150,20 @@ internal object GifRootRecoveryStore {
     }.distinct()
 
     private fun requirements(capture: Capture): Map<SourceKey, Fingerprint> {
-        val output = linkedMapOf<SourceKey, Fingerprint>()
+        val active = capture.document
+        val currentVideo = active.video
+        val currentPhotos = active.photoTrack
+        require(if (currentVideo != null) currentVideo.fingerprint != null
+            else currentPhotos != null && currentPhotos.frames.all { it.sourceIdentity != null }) {
+            "Verify the current GIF originals before keeping this work for recovery."
+        }
+        val output = linkedMapOf<SourceKey, Fingerprint?>()
         fun add(owner: String, uri: String, expected: Fingerprint?) {
             require(uri.startsWith("content://") && uri.length <= 4096)
-            val exact = requireNotNull(expected) { "Verify every original before keeping this GIF for recovery." }
             val key = SourceKey(owner, uri)
-            val prior = output.put(key, exact)
-            require(prior == null || prior == exact)
+            val prior = output[key]
+            require(prior == null || expected == null || prior == expected)
+            output[key] = prior ?: expected
             require(output.size <= MAX_SOURCES)
         }
         for ((owner, document) in documents(capture)) {
@@ -170,9 +177,12 @@ internal object GifRootRecoveryStore {
                 }
             }
         }
-        require(output.entries.distinctBy { (key, expected) -> key.uri to expected }
+        val bound = output.mapValues { (_, value) ->
+            requireNotNull(value) { "A source in the GIF edit history could not be verified." }
+        }
+        require(bound.entries.distinctBy { (key, expected) -> key.uri to expected }
             .sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
-        return output
+        return bound
     }
 
     private fun verifySources(context: Context, sources: Map<SourceKey, Fingerprint>, checkActive: () -> Unit) {
