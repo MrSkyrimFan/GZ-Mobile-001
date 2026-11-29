@@ -260,6 +260,13 @@ internal class GifExportOperation(
               previewEncoded: Boolean = false) {
         if (active || cancellationRequested) return
         val requestedAt = System.nanoTime()
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        main.post {
+            Log.d("GzGifDispatchPhase", "nextMainDispatchMs=" + (System.nanoTime() - requestedAt) / 1_000_000)
+        }
+        android.view.Choreographer.getInstance().postFrameCallback {
+            Log.d("GzGifDispatchPhase", "nextChoreographerMs=" + (System.nanoTime() - requestedAt) / 1_000_000)
+        }
         diagnosticId = operationId
         timing = null
         startAcknowledgedAt = null
