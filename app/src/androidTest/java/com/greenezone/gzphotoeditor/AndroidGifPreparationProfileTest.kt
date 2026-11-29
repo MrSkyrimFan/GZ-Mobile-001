@@ -307,7 +307,9 @@ class AndroidGifPreparationProfileTest {
 
     private fun publish(collection: Uri, name: String, mime: String, write: (OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            val suffix = java.util.UUID.randomUUID().toString()
+            val uniqueName = name.substringBeforeLast('.') + "-" + suffix + "." + name.substringAfterLast('.')
+            put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
