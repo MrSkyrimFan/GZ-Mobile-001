@@ -2,10 +2,13 @@ package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,11 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
+import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 
 private enum class DevelopControl(val label: String, val manualLens: Boolean = false) {
@@ -117,14 +123,19 @@ internal fun RegularDevelopDock(
         ) {
             DockChip("Off", proof == null, enabled = enabled) { onProofChange(null) }
             DockChip("sRGB", proof?.target == srgb, enabled = enabled) {
-                onProofChange(RegularOutputProof(srgb, proof?.markClipped == true))
+                onProofChange(proof?.copy(target = srgb) ?: RegularOutputProof(srgb))
             }
             DockChip("Display P3", proof?.target == p3, enabled = enabled) {
-                onProofChange(RegularOutputProof(p3, proof?.markClipped == true))
+                onProofChange(proof?.copy(target = p3) ?: RegularOutputProof(p3))
             }
             if (proof != null) {
                 DockChip("Mark clipping", proof.markClipped, enabled = enabled) {
                     onProofChange(proof.copy(markClipped = !proof.markClipped))
+                }
+                if (proof.markClipped) {
+                    RegularProofWarningMenu(proof.warningRange, enabled) { range ->
+                        onProofChange(proof.copy(warningRange = range))
+                    }
                 }
             }
         }
@@ -204,5 +215,30 @@ internal fun RegularDevelopDock(
         }
         SingleAdjustment(label, value, min, max, enabled && !paused,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
+    }
+}
+
+@Composable
+private fun RegularProofWarningMenu(
+    current: RegularProofWarningRange,
+    enabled: Boolean,
+    onSelect: (RegularProofWarningRange) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        DockChip("Warnings · ${current.label}", false, enabled) { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (range in RegularProofWarningRange.entries) {
+                DropdownMenuItem(
+                    text = { Text(range.label) },
+                    enabled = enabled,
+                    modifier = Modifier.semantics { selected = range == current },
+                    onClick = {
+                        expanded = false
+                        onSelect(range)
+                    }
+                )
+            }
+        }
     }
 }

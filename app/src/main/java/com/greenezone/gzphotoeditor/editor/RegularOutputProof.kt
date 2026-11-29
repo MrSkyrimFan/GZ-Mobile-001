@@ -1,8 +1,15 @@
 package com.greenezone.gzphotoeditor.editor
 
+internal enum class RegularProofWarningRange(val label: String) {
+    BOTH("Both limits"),
+    ABOVE_WHITE("Above target white"),
+    BELOW_BLACK("Below target black")
+}
+
 internal data class RegularOutputProof(
     val target: PrecisionTiff16.ColorSpace,
-    val markClipped: Boolean = false
+    val markClipped: Boolean = false,
+    val warningRange: RegularProofWarningRange = RegularProofWarningRange.BOTH
 )
 
 /** Simulates target SDR clipping before conversion to the active display space. */
@@ -21,14 +28,21 @@ internal class RegularProofRow(
         for (x in clipped.indices) {
             if (x % 64 == 0) checkActive()
             val offset = x * channels
-            var outOfGamut = false
+            var belowBlack = false
+            var aboveWhite = false
             for (channel in 0..2) {
                 val index = offset + channel
                 val exposed = row[index] * exposure
-                if (exposed < -PRECISION_TOLERANCE || exposed > 1.0 + PRECISION_TOLERANCE) outOfGamut = true
+                if (exposed < -PRECISION_TOLERANCE) belowBlack = true
+                if (exposed > 1.0 + PRECISION_TOLERANCE) aboveWhite = true
                 row[index] = exposed.coerceIn(0.0, 1.0).toFloat()
             }
-            clipped[x] = proof.markClipped && outOfGamut && (!hasAlpha || row[offset + 3] > 0f)
+            val warn = when (proof.warningRange) {
+                RegularProofWarningRange.BOTH -> belowBlack || aboveWhite
+                RegularProofWarningRange.ABOVE_WHITE -> aboveWhite
+                RegularProofWarningRange.BELOW_BLACK -> belowBlack
+            }
+            clipped[x] = proof.markClipped && warn && (!hasAlpha || row[offset + 3] > 0f)
         }
         convertLinearWorkingRgbRow(row, channels, proof.target, displaySpace, checkActive)
     }
