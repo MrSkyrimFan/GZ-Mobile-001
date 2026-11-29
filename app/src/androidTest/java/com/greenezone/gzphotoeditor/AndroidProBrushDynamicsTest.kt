@@ -75,7 +75,7 @@ class AndroidProBrushDynamicsTest {
 
     @Test fun actualFingerUsesFullPressureAndOwnsOneEditThroughUndoAndNamedSave() {
         val directory = Files.createTempDirectory(target.cacheDir.toPath(), "gz-dynamic-brush-").toFile()
-        val context = object : ContextWrapper(target) {
+        val context = object : ContextWrapper(rule.activity) {
             override fun getFilesDir(): File = directory
             override fun getCacheDir(): File = File(directory, "cache").also { it.mkdirs() }
         }

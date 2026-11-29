@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor.editor
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Base64
 import java.util.concurrent.CancellationException
 import java.util.zip.CRC32
@@ -85,7 +87,15 @@ class RegularDngSourceTest {
     }
 
     @Test fun unverifiedOrMalformedCameraCalibrationNeverReturnsAColorSource() {
-        val unsupported = fixture().apply { this[ANALOG_BALANCE_OFFSET] = 2 }
+        val unsupported = fixture().apply {
+            // Keep IFD ordering and the same Bayer source. Replace the distinct
+            // light-source entry with a valid output-referred color declaration.
+            val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+            check((tiff.getShort(262).toInt() and 0xffff) == 50_778)
+            check((tiff.getShort(274).toInt() and 0xffff) == 50_829)
+            copyOfRange(274, 286).copyInto(this, 262)
+            tiff.putShort(274, 50_879.toShort()).putShort(276, 3).putInt(278, 1).putInt(282, 1)
+        }
         assertEquals(3, DngSensor.decode(unsupported).width)
         assertThrows(DngSensor.Unsupported::class.java) { RegularDngSource.open(unsupported.inputStream()) }
         val malformed = fixture().apply { this[ANALOG_BALANCE_OFFSET + 4] = 0 }
