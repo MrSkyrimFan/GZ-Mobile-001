@@ -1,0 +1,58 @@
+name: Verify both actual registered Canon CR2 layouts and unchanged DNG
+on:
+  push:
+    branches: ["diag/p80-canon-cr2-registered-models"]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify originals and full independent Bayer evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir canon-cr2-proof
+          export GZ_CANON_RECEIPT="$PWD/canon-cr2-proof"
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          export GZ_CANON_350D="$scratch/eos350d.cr2"
+          export GZ_CANON_450D="$scratch/eos450d.cr2"
+          git rev-parse HEAD > "$GZ_CANON_RECEIPT/wrapper.txt"
+          git rev-parse 'HEAD^' > "$GZ_CANON_RECEIPT/application-commit.txt"
+          grep -Fx 'ece16a484f691168d90d863b81cd2ba28493de4e' "$GZ_CANON_RECEIPT/application-commit.txt"
+          fetch() {
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 95 --max-filesize 24000000 "$1" --output "$2"
+            printf '%s  %s\n' "$3" "$2" | sha256sum --check
+            printf '%s\n' "$3" > "$GZ_CANON_RECEIPT/$4"
+          }
+          fetch 'https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%20350D%20-%20RAW%20%283%3A2%29.CR2' "$GZ_CANON_350D" '8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38' eos350d-sha256.txt
+          fetch 'https://raw.pixls.us/getfile.php/1353/nice/Canon%20-%20EOS%20450D%20-%20RAW%20%283%3A2%29.CR2' "$GZ_CANON_450D" 'e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a' eos450d-sha256.txt
+          set +e
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest --tests '*CanonCr2RegisteredModelProbe' --tests '*DngLosslessJpegTest' --tests '*RegularCanonNativeLatticeTest'
+          status="$?"
+          set -e
+          cp app/build/test-results/testDebugUnitTest/TEST-*.xml "$GZ_CANON_RECEIPT/"
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canon-cr2-registered-models
+          path: canon-cr2-proof/
+          if-no-files-found: error
