@@ -171,6 +171,25 @@ class AndroidLinkedGifVideoWorkflowTest {
             val frameReader = requireNotNull(decoded)
             assertEquals(480, frameReader.width())
             assertEquals(480, frameReader.height())
+            val probe = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+            try {
+                for ((time, expectedColor) in listOf(150 to Color.RED, 410 to Color.BLUE, 560 to Color.RED, 720 to Color.BLUE)) {
+                    probe.eraseColor(Color.TRANSPARENT)
+                    assertTrue("Decoded time $time", frameReader.setTime(time))
+                    frameReader.draw(android.graphics.Canvas(probe), 0f, 0f)
+                    assertEquals("Decoded center at $time ms", expectedColor, probe.getPixel(240, 240))
+                }
+            } finally {
+                probe.recycle()
+            }
+            current = GifDocument()
+            val reopened = Picker()
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { it.setContent { mountPhotos(GifDocument(), reopened) } }
+            option("Open project…")
+            tap(name)
+            rule.waitUntil(30_000) { current == adopted }
+            assertEquals(ids, current.photoTrack?.frames?.map { it.id })
             assertArrayEquals(redBytes, requireNotNull(resolver.openInputStream(red)).use { it.readBytes() })
             assertArrayEquals(blueBytes, requireNotNull(resolver.openInputStream(blue)).use { it.readBytes() })
         } finally {
