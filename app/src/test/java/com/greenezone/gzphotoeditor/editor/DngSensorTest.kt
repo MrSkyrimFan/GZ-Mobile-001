@@ -243,6 +243,18 @@ class DngSensorTest {
         assertEquals((256f - 56.5f) / (1024f - 260.5f), single.linearSample(0, 0), 1e-7f)
     }
 
+    @Test fun activeSignedCorrectionsMayLowerAnAboveWhiteBaselineIntoRange() {
+        fun raisedBaseline(input: Fixture): ByteArray = input.edit {
+            val start = input.payload(50_714)
+            repeat(4) { putShort(start + it * 2, 2_000) }
+        }
+        assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(raisedBaseline(fixture())) }
+        val horizontal = fractions(50_715, 10, -1500, 1, -1500, 1, -1500, 1, -1500, 1, -1500, 1)
+        val corrected = DngSensor.decode(raisedBaseline(fixture(extraRaw = horizontal)))
+        assertEquals(500.0, corrected.metadata.maximumBlackLevel, 0.0)
+        assertEquals((256f - 500f) / (1024f - 500f), corrected.linearSample(0, 0), 1e-7f)
+    }
+
     @Test fun rejectsMalformedBlackAxesBeforeReturningAnyFrame() {
         val axis = fractions(50_715, 10, -9, 2, 31, 2, 15, 2, -1, 2, 3, 2)
         val source = fixture(extraRaw = axis)

@@ -227,10 +227,14 @@ internal object DngSensor {
                 val maxSample = (1L shl geometry.bitsPerSample) - 1
                 val white = raw.integer(50_717, shortOrLong, default = maxSample)
                 val maxReference = if (linearization == null) maxSample else 65_535L
-                valid(white in 1L..maxReference && black.all { it >= 0 && it < white },
+                valid(white in 1L..maxReference && black.all { it >= 0 },
                     "DNG black and white levels do not define a valid sensor range.")
                 val deltas = BlackDeltas.read(raw, geometry.active, blackRepeat[0].toInt(), blackRepeat[1].toInt(),
-                    black, white.toDouble(), checkActive)
+                    black, checkActive)
+                val maximumBlack = deltas?.maximum ?: black.max()
+                valid(maximumBlack.isFinite() && maximumBlack < white,
+                    if (deltas == null) "DNG black and white levels do not define a valid sensor range."
+                    else "DNG computed black level must remain below white.")
                 val samples = readSensorSamples(tiff, raw, geometry, checkActive)
                 val transforms = inspectCalibration(ifd0, raw, calibration.illuminant, version)
                 val metadata = Metadata(
@@ -239,7 +243,7 @@ internal object DngSensor {
                     geometry.active, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(), black,
                     calibration.neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
-                    transforms.forwardMatrix1, linearization?.size ?: 0, deltas?.maximum ?: black.max()
+                    transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack
                 )
                 checkActive()
                 return Frame(metadata, samples, linearization, deltas)
@@ -284,7 +288,7 @@ internal object DngSensor {
         companion object {
             fun read(
                 raw: Directory, area: ActiveArea, rows: Int, columns: Int,
-                base: DoubleArray, white: Double, checkActive: () -> Unit
+                base: DoubleArray, checkActive: () -> Unit
             ): BlackDeltas? {
                 if (!raw.has(BLACK_LEVEL_DELTA_H) && !raw.has(BLACK_LEVEL_DELTA_V)) return null
                 val horizontal = raw.signedRationalAxis(BLACK_LEVEL_DELTA_H, area.width, checkActive)
@@ -296,8 +300,6 @@ internal object DngSensor {
                 val maximum = base.indices.maxOf { phase ->
                     base[phase] + columnMaxima[phase % columns] + rowMaxima[phase / columns]
                 }
-                valid(maximum.isFinite() && maximum < white,
-                    "DNG computed black level must remain below white.")
                 return BlackDeltas(horizontal, vertical, maximum)
             }
 
