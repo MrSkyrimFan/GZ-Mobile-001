@@ -19,7 +19,10 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectKind
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -54,7 +57,10 @@ data class CollageChildPhotoState(
 
 internal object CollageChildRecoveryStore {
     private const val FILE = "gz_collage_editing_tile"
-    private const val MAX_BYTES = 8_000_000L
+    private const val MAX_CHILD_BYTES = 8_000_000L
+    private const val MAX_PARENT_BYTES = 12_000_000
+    private const val MAX_BYTES = MAX_CHILD_BYTES + MAX_PARENT_BYTES + 12
+    private const val MAGIC = 0x475a4331
     private const val HISTORY_LIMIT = 40
     private val sha256 = Regex("[0-9a-f]{64}")
 
@@ -66,7 +72,8 @@ internal object CollageChildRecoveryStore {
         val tileRevision: Long
     )
 
-    data class Draft(val anchor: Anchor, val child: CollageChildPhotoState)
+    data class Draft(val anchor: Anchor, val parent: CollageRootRecoveryStore.Draft, val child: CollageChildPhotoState)
+    data class VerifiedParent(val restored: CollageRootRecoveryStore.Snapshot, val writeFrom: String?)
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
 
@@ -74,18 +81,34 @@ internal object CollageChildRecoveryStore {
 
     @Synchronized fun read(context: Context): Snapshot = read(file(context))
 
-    fun verify(context: Context, draft: Draft, checkActive: () -> Unit): CollageRootRecoveryStore.Snapshot {
+    private fun superseded(anchor: Anchor, completed: CollageTileRecoveryStore.Snapshot): Boolean {
+        val later = completed.draft ?: return false
+        return completed.version != anchor.completedTileVersion && later.ownerId == anchor.parentId &&
+            later.selectedTileId == anchor.tileId
+    }
+
+    fun available(context: Context): Snapshot {
+        val current = read(context)
+        val saved = current.draft ?: return current
+        if (!superseded(saved.anchor, CollageTileRecoveryStore.read(context))) return current
+        // Done has already reached its durable receipt. Retire the applied
+        // child before any other tile can replace that last-completed receipt.
+        val retirement = runCatching { retire(context, saved.anchor, current.version) }.getOrNull()
+            ?: return current
+        return Snapshot(null, retirement.version)
+    }
+
+    fun verify(context: Context, draft: Draft, checkActive: () -> Unit): VerifiedParent {
         val anchor = draft.anchor
-        val parent = CollageRootRecoveryStore.read(context)
-        val root = checkNotNull(parent.draft) { "The parent collage is unavailable." }
-        check(parent.version == anchor.parentVersion && root.session.documentId == anchor.parentId &&
-            root.document.photos.any { it.id == anchor.tileId } &&
-            (root.session.tileRevisions[anchor.tileId] ?: 0L) == anchor.tileRevision) {
-            "The parent collage changed."
+        val root = draft.parent
+        val liveParent = CollageRootRecoveryStore.read(context)
+        val live = liveParent.draft
+        if (live?.session?.documentId == anchor.parentId) {
+            check(live != null && live.session.contentRevision == root.session.contentRevision &&
+                live.document == root.document) { "The parent collage has newer acknowledged work." }
         }
-        check(CollageTileRecoveryStore.read(context).version == anchor.completedTileVersion) {
-            "A later completed tile edit already exists."
-        }
+        val completed = CollageTileRecoveryStore.read(context)
+        check(!superseded(anchor, completed)) { "A later completed tile edit already exists." }
         root.verify(context, checkActive)
         val child = draft.child
         ProMaskSource.snapshot(context, Uri.parse(child.uri), child.source, checkActive).close()
@@ -94,9 +117,9 @@ internal object CollageChildRecoveryStore {
             check(saved != null && saved.project == ref && saved.content.image.toString() == child.uri &&
                 saved.content.document == child.clean) { "The saved child photo project changed." }
         }
-        check(CollageRootRecoveryStore.read(context).version == parent.version &&
-            CollageTileRecoveryStore.read(context).version == anchor.completedTileVersion)
-        return parent
+        check(CollageRootRecoveryStore.read(context).version == liveParent.version &&
+            CollageTileRecoveryStore.read(context).version == completed.version)
+        return VerifiedParent(CollageRootRecoveryStore.Snapshot(root, anchor.parentVersion), liveParent.version)
     }
 
     @Synchronized fun publish(context: Context, expectedVersion: String?, draft: Draft,
@@ -105,11 +128,16 @@ internal object CollageChildRecoveryStore {
         val current = read(path)
         if (current.version != expectedVersion) throw IOException("The saved tile draft changed.")
         val older = current.draft
-        if (older != null && older.anchor == draft.anchor && older.child.editorOwner == draft.child.editorOwner) {
-            check(older.child.revision <= draft.child.revision)
+        if (older != null) {
+            val sameOwner = older.child.editorOwner == draft.child.editorOwner &&
+                older.anchor.parentId == draft.anchor.parentId && older.anchor.tileId == draft.anchor.tileId
+            check(sameOwner || superseded(older.anchor, CollageTileRecoveryStore.read(context))) {
+                "Another saved tile draft is still available."
+            }
+            if (sameOwner) check(older.child.revision <= draft.child.revision)
         }
         if (older == draft) return current
-        val encoded = encode(draft)
+        val encoded = encode(draft, checkActive)
         checkActive()
         return Snapshot(draft, commit(path, encoded, checkActive))
     }
@@ -148,6 +176,8 @@ internal object CollageChildRecoveryStore {
         val a = draft.anchor
         require(sha256.matches(a.parentVersion) && validId(a.parentId) && a.tileRevision >= 0)
         require(a.tileId.length in 1..64 && (a.completedTileVersion == null || sha256.matches(a.completedTileVersion)))
+        require(draft.parent.session.documentId == a.parentId && draft.parent.document.photos.any { it.id == a.tileId } &&
+            (draft.parent.session.tileRevisions[a.tileId] ?: 0L) == a.tileRevision)
         val s = draft.child
         require(validId(s.editorOwner) && s.revision >= 0 && s.uri.startsWith("content://") && s.uri.length <= 4096)
         require(s.tool.length in 1..32 && s.activeLook.length <= 96)
@@ -162,7 +192,7 @@ internal object CollageChildRecoveryStore {
         }
     }
 
-    private fun encode(draft: Draft): ByteArray {
+    private fun encode(draft: Draft, checkActive: () -> Unit = {}): ByteArray {
         validate(draft)
         val a = draft.anchor
         val s = draft.child
@@ -189,24 +219,53 @@ internal object CollageChildRecoveryStore {
         val table = JSONArray()
         var length = 0L
         for (item in recipes.keys) {
+            checkActive()
             val canonical = EditDocumentCodec.encodeBounded(item)
             require(EditDocumentCodec.decode(canonical) == item)
             length += canonical.toByteArray(Charsets.UTF_8).size
-            require(length <= MAX_BYTES)
+            require(length <= MAX_CHILD_BYTES)
             table.put(canonical)
         }
         result.put("recipes", table)
-        val payload = result.toString().toByteArray(Charsets.UTF_8)
+        val child = result.toString().toByteArray(Charsets.UTF_8)
+        require(child.size.toLong() <= MAX_CHILD_BYTES)
+        val parent = CollageRootRecoveryStore.encodeNestedParent(draft.parent, checkActive)
+        require(parent.size <= MAX_PARENT_BYTES && NamedProjectIdentity.version(parent) == a.parentVersion)
+        val payload = ByteArrayOutputStream(12 + parent.size + child.size).also { out ->
+            DataOutputStream(out).use { stream ->
+                stream.writeInt(MAGIC)
+                stream.writeInt(parent.size)
+                stream.writeInt(child.size)
+                stream.write(parent)
+                stream.write(child)
+            }
+        }.toByteArray()
         require(payload.size.toLong() <= MAX_BYTES && decode(payload)?.draft == draft)
         return payload
     }
 
     private fun decode(payload: ByteArray): Snapshot? {
-        val obj = JSONObject(payload.toString(Charsets.UTF_8))
-        if (obj.getInt("version") != 1) return null
-        if (obj.has("retired")) {
-            return if (obj.length() == 2 && validId(obj.getString("retired"))) Snapshot(null, null) else null
+        if (payload.size <= 100 && payload.firstOrNull()?.toInt() == '{'.code) {
+            val marker = JSONObject(payload.toString(Charsets.UTF_8))
+            return if (marker.length() == 2 && marker.getInt("version") == 1 &&
+                validId(marker.getString("retired"))) Snapshot(null, null) else null
         }
+        return DataInputStream(ByteArrayInputStream(payload)).use {
+            if (it.readInt() != MAGIC) return null
+            val parentSize = it.readInt()
+            val childSize = it.readInt()
+            if (parentSize !in 1..MAX_PARENT_BYTES || childSize.toLong() !in 1L..MAX_CHILD_BYTES ||
+                parentSize.toLong() + childSize + 12 != payload.size.toLong()) return null
+            val parentBytes = ByteArray(parentSize).also(it::readFully)
+            val parent = CollageRootRecoveryStore.decodeNestedParent(parentBytes) ?: return null
+            val data = ByteArray(childSize).also(it::readFully)
+            decodeChild(data, parent, NamedProjectIdentity.version(parentBytes))
+        }
+    }
+
+    private fun decodeChild(payload: ByteArray, parent: CollageRootRecoveryStore.Draft, version: String): Snapshot? {
+        val obj = JSONObject(payload.toString(Charsets.UTF_8))
+        if (obj.getInt("version") != 1 || obj.getString("parent") != version) return null
         val raw = obj.getJSONArray("recipes")
         if (raw.length() !in 1..2 + 2 * HISTORY_LIMIT) return null
         val recipes = List(raw.length()) {
@@ -227,6 +286,7 @@ internal object CollageChildRecoveryStore {
         val draft = Draft(
             Anchor(obj.getString("parent"), obj.getString("completed").ifBlank { null },
                 obj.getString("parentId"), obj.getString("tile"), obj.getLong("tileRevision")),
+            parent,
             CollageChildPhotoState(
                 editorOwner = obj.getString("owner"), revision = obj.getLong("revision"), uri = obj.getString("uri"),
                 source = ProMaskSourceRef(obj.getString("sha256"), obj.getLong("bytes"),
@@ -289,7 +349,7 @@ internal fun KeepCollageChildCheckpoint(
                         val anchor = CollageChildRecoveryStore.Anchor(parentVersion, completedTile, parentId,
                             tileId, tileRevision)
                         CollageChildRecoveryStore.publish(context, expected.version,
-                            CollageChildRecoveryStore.Draft(anchor, current)) { task.ensureActive() }
+                            CollageChildRecoveryStore.Draft(anchor, parentState, current)) { task.ensureActive() }
                     }
                     report(expected)
                 } catch (canceled: CancellationException) { throw canceled }

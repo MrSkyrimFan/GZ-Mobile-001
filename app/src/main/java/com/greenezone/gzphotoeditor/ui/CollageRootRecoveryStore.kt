@@ -137,6 +137,14 @@ internal object CollageRootRecoveryStore {
         require(draft.recipes().all { recipe -> recipe.photos.all { it.sourceIdentity != null } })
     }
 
+    internal fun encodeNestedParent(draft: Draft, checkActive: () -> Unit): ByteArray =
+        encode(draft, checkActive)
+
+    internal fun decodeNestedParent(bytes: ByteArray): Draft? {
+        if (bytes.size.toLong() !in 1L..MAX_BYTES) return null
+        return DataInputStream(ByteArrayInputStream(bytes)).use { decode(it, bytes.size.toLong()) }?.draft
+    }
+
     private fun encode(draft: Draft, checkActive: () -> Unit): ByteArray {
         validate(draft)
         val s = draft.session

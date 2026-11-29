@@ -142,8 +142,23 @@ class AndroidCollageChildCheckpointTest {
                     " version=" + received.version)
             }
             assertEquals(named.content.photos[1].id, draft.anchor.tileId)
-            assertEquals(draft.anchor.parentVersion, CollageRootRecoveryStore.read(storage).version)
+            val embedded = CollageRootRecoveryStore.read(storage)
+            assertEquals(draft.anchor.parentVersion, embedded.version)
+            assertEquals(named.content, draft.parent.document)
             assertNull(CollageTileRecoveryStore.read(storage).draft)
+
+            val otherCollage = named.content.copy(photos = named.content.photos.map {
+                it.copy(id = UUID.randomUUID().toString())
+            })
+            val other = CollageRootRecoveryStore.publish(storage, embedded,
+                CollageRootRecoveryStore.Draft(otherCollage,
+                    CollageWorkspaceSession(entryDocument = otherCollage, contentRevision = 1))) {}
+            assertNotEquals(draft.anchor.parentVersion, other.version)
+            assertThrows(IllegalStateException::class.java) {
+                CollageChildRecoveryStore.publish(storage, received.version,
+                    draft.copy(child = draft.child.copy(editorOwner = UUID.randomUUID().toString()))) {}
+            }
+            assertEquals(received, CollageChildRecoveryStore.read(storage))
 
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(pixels(Color.RED)) }
             option("Resume tile editing…")
@@ -166,6 +181,17 @@ class AndroidCollageChildCheckpointTest {
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             awaitChild { it.child.editorOwner == draft.child.editorOwner && it.child.edits == draft.child.edits }
             rule.waitForIdle()
+            val lastDraft = CollageChildRecoveryStore.read(storage)
+            val blockedPublication = File(folder, "gz_collage_last_tile.new")
+            assertTrue(blockedPublication.mkdir())
+            try {
+                tap("Done")
+                waitText("Work preserved")
+                dialog("Keep editing")
+                assertEquals(lastDraft, CollageChildRecoveryStore.read(storage))
+                assertNull(CollageTileRecoveryStore.read(storage).draft)
+                assertEquals(named.content, work.value)
+            } finally { assertTrue(blockedPublication.delete()) }
             tap("Done")
             rule.waitUntil(30_000) { work.value.photos.getOrNull(1)?.edits == draft.child.edits }
             val applied = work.value
