@@ -24,16 +24,21 @@ data class ProPaintedEffectMask(
 internal fun ProLayer.effectMaskSource(): ProMaskSourceRef? =
     effectStack?.effects?.firstNotNullOfOrNull { it.paintedMask?.source }
 
+internal fun ProLayer.insetBevelSource(): ProMaskSourceRef? =
+    effectStack?.effects?.firstNotNullOfOrNull { it.insetBevel?.source }
+
 internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
     paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource() ?: liquify?.source
+        ?: insetBevelSource()
 
 internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     val stack = effectStack ?: return this
-    if (stack.effects.none { it.paintedMask != null }) return this
+    if (stack.effects.none { it.paintedMask != null || it.insetBevel != null }) return this
     val placement = requireNotNull(nativePlacementId)
     return copy(effectStack = ProEffectStack(stack.owner, stack.effects.map { effect ->
-        val mask = effect.paintedMask
-        if (mask == null) effect else effect.copy(paintedMask = mask.copy(placementId = placement))
+        val mask = effect.paintedMask?.copy(placementId = placement)
+        val bevel = effect.insetBevel?.copy(placementId = placement)
+        effect.copy(paintedMask = mask, insetBevel = bevel)
     }))
 }
 

@@ -93,6 +93,9 @@ internal object ProEffectActions {
         sourceProblem(layer)?.let { return ProActionCapture.Declined(it) }
         val stack = layer.effectStack?.takeIf { it.owner == owner && it.effects.isNotEmpty() }
             ?: return ProActionCapture.Declined("Add an effect to ${layer.name}'s ordered stack before saving an action.")
+        if (stack.effects.any { it.insetBevel != null }) {
+            return ProActionCapture.Declined("${layer.name} has an inset bevel tied to this source. Save a point-effect stack as an action.")
+        }
         if (stack.effects.any(::hasOwnedMask)) {
             return ProActionCapture.Declined("${layer.name} has an effect mask tied to this source. This action cannot capture it.")
         }
@@ -117,6 +120,9 @@ internal object ProEffectActions {
             }
             sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
             val stack = layer.effectStack
+            if (stack?.effects?.any { it.insetBevel != null } == true) {
+                return ProActionPreflight.Declined("${layer.name} has an inset bevel tied to this source. Its stack was kept.")
+            }
             if (stack != null && (stack.owner != owner || stack.effects.any(::hasOwnedMask))) {
                 return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
             }

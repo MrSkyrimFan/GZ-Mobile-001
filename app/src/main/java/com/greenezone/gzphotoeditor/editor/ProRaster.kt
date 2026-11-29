@@ -150,11 +150,15 @@ object ProRaster {
     ) {
         private val sampler = requireNotNull(stack.samplerFor(stack.owner))
         private val pixels = IntArray(ProEffectTile.MAX_PIXELS)
+        private val widestBevel = stack.effects.asSequence()
+            .filter { it.insetBevel != null && it.enabled && it.strength != 0 }.maxOfOrNull { it.amount }
+        private val inset = widestBevel?.let { ProInsetBevelHalo() }
 
         fun read(source: Bitmap, tile: ProEffectTile): IntArray {
             checkActive()
             source.getPixels(pixels, 0, tile.width, tile.left, tile.top, tile.width, tile.height)
-            check(sampler.fill(tile, pixels, pixels, masks, checkActive))
+            if (inset != null && widestBevel != null) inset.prepare(source, tile, widestBevel, checkActive)
+            check(sampler.fillImage(tile, pixels, pixels, masks, inset, checkActive))
             return pixels
         }
     }

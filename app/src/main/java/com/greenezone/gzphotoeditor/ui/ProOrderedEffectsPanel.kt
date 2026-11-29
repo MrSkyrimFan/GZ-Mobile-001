@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
+import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
@@ -74,7 +75,8 @@ internal fun ProOrderedEffectsPanel(
     onAmount: (ProOrderedEffectTarget, Float) -> Unit,
     onValueFinished: (ProOrderedEffectTarget, ProOrderedEffectSetting) -> Unit,
     onMoveBefore: (ProOrderedEffectTarget, String?) -> Unit,
-    onRemove: (ProOrderedEffectTarget) -> Unit
+    onRemove: (ProOrderedEffectTarget) -> Unit,
+    onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -118,6 +120,12 @@ internal fun ProOrderedEffectsPanel(
                     }
                 }
             }
+            if (onAddInsetBevel != null) {
+                EffectAction("Inset bevel", "add-inset-bevel", true) {
+                    choosing = false
+                    onAddInsetBevel(target)
+                }
+            }
         }
         if (records.isEmpty()) return@Column
 
@@ -138,7 +146,7 @@ internal fun ProOrderedEffectsPanel(
 
         val current = records[selection]
         val effect = ProOrderedEffectTarget(target, current.id)
-        Text(current.kind.label, color = EditorWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        Text(current.label, color = EditorWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag("pro-effects-selected"))
         val strength = ((current.strength * 100f / 255f).roundToInt()).toString() + "%"
         EffectSlider(
@@ -150,7 +158,12 @@ internal fun ProOrderedEffectsPanel(
             },
             onFinished = { onValueFinished(effect, ProOrderedEffectSetting.STRENGTH) }
         )
-        if (current.kind == ProPixelEffect.THRESHOLD || current.kind == ProPixelEffect.POSTERIZE) {
+        if (current.insetBevel != null) {
+            EffectSlider("Bevel width", bevelWidthLabel(current.amount), "amount",
+                current.amount, 0f..1f, steps = 0, enabled = available,
+                onChange = { if (it != current.amount) onAmount(effect, it) },
+                onFinished = { onValueFinished(effect, ProOrderedEffectSetting.AMOUNT) })
+        } else if (current.kind == ProPixelEffect.THRESHOLD || current.kind == ProPixelEffect.POSTERIZE) {
             val threshold = current.kind == ProPixelEffect.THRESHOLD
             val quantity = if (threshold) (current.amount * 255f).roundToInt().toString()
                 else (2 + current.amount * 6f).roundToInt().toString() + " levels"
@@ -197,7 +210,7 @@ private fun EffectOrderChoice(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            "$position. ${instance.kind.label}$closed", color = if (selected && enabled) EditorWhite else EditorMuted,
+            "$position. ${instance.label}$closed", color = if (selected && enabled) EditorWhite else EditorMuted,
             fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
         )
     }
@@ -236,4 +249,39 @@ private fun EffectSlider(
         },
         colors = SliderDefaults.colors(thumbColor = EditorMint, activeTrackColor = EditorMint)
     )
+}
+
+
+@Composable
+internal fun ProInsetBevelDraftPanel(
+    name: String, draft: ProEffectInstance?, ready: Boolean, working: Boolean, error: String?,
+    onWidth: (Float) -> Unit, onStrength: (Int) -> Unit,
+    onApply: () -> Unit, onCancel: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-inset-bevel-panel")) {
+        Text("Inset bevel · $name", color = EditorWhite, fontSize = 15.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            EffectAction("Cancel", "bevel-cancel", !working, Modifier.weight(1f), onCancel)
+            EffectAction("Apply bevel", "bevel-apply", ready && !working, Modifier.weight(1f), onApply)
+        }
+        Text(error ?: when {
+            draft == null || working -> "Verifying the original photo…"
+            !ready -> "Rendering bevel preview…"
+            else -> "Bevel preview ready."
+        }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-inset-bevel-status"))
+        if (draft != null) {
+            Text("Light and shadow follow the photo's transparency edges.", color = EditorMuted, fontSize = 12.sp)
+            EffectSlider("Bevel width", bevelWidthLabel(draft.amount), "bevel-width",
+                draft.amount, 0f..1f, steps = 0, enabled = !working,
+                onChange = onWidth, onFinished = {})
+            EffectSlider("Effect strength", ((draft.strength * 100f / 255).roundToInt()).toString() + "%",
+                "bevel-strength", draft.strength.toFloat(), 0f..255f, steps = 0, enabled = !working,
+                onChange = { onStrength(it.roundToInt()) }, onFinished = {})
+        }
+    }
+}
+
+private fun bevelWidthLabel(amount: Float): String {
+    val tenths = (ProInsetBevel.widthFraction(amount) * 1000).roundToInt()
+    return "${tenths / 10}.${tenths % 10}% of the shorter edge"
 }

@@ -52,11 +52,15 @@ object ProStore {
     private const val BRUSH_STYLUS_TILT_VERSION = 33
     private const val MATERIAL_RETEXTURE_VERSION = 34
     private const val COLOR_RANGE_SET_VERSION = 35
+    private const val INSET_BEVEL_VERSION = 36
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
     private const val FILTER_MASK = "filterMask"
     private const val EFFECT_RECORD_VERSION = 1
+    private const val BEVEL_EFFECT_RECORD_VERSION = 2
+    private const val INSET_BEVEL = "INSET_BEVEL"
+    private const val BEVEL_SOURCE = "bevelSource"
     private const val EFFECT_STACK = "effectStack"
     private const val SAVED_SELECTIONS = "savedSelections"
     private const val COMPOUND_MASK = "compoundMask"
@@ -230,13 +234,20 @@ object ProStore {
     }
 
     private fun ProEffectStack.toNativeJson(): JSONObject = JSONObject()
-        .put("version", EFFECT_RECORD_VERSION).put("owner", owner.id).put("scope", owner.scope.name)
+        .put("version", if (effects.any { it.insetBevel != null }) BEVEL_EFFECT_RECORD_VERSION else EFFECT_RECORD_VERSION)
+        .put("owner", owner.id).put("scope", owner.scope.name)
         .put("instances", JSONArray().also { encoded ->
             for (effect in effects) {
-                encoded.put(JSONObject().put("id", effect.id).put("kind", effect.kind.name)
+                encoded.put(JSONObject().put("id", effect.id)
+                    .put("kind", if (effect.insetBevel != null) INSET_BEVEL else effect.kind.name)
                     .put("amountBits", effect.amount.toBits()).put("strength", effect.strength)
                     .put("enabled", effect.enabled).apply {
                         effect.paintedMask?.let { put(FILTER_MASK, it.toNativeJson()) }
+                        effect.insetBevel?.let { bevel ->
+                            put(BEVEL_SOURCE, JSONObject().put("placement", bevel.placementId)
+                                .put("source", bevel.source.size.toJson().put("sha256", bevel.source.sha256)
+                                    .put("bytes", bevel.source.bytes)))
+                        }
                     })
             }
         })
@@ -254,14 +265,17 @@ object ProStore {
     private fun validateEffectBudget(layers: JSONArray, version: Int) {
         val ids = mutableSetOf<String>()
         val masks = mutableSetOf<String>()
+        var hasBevel = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
             require(version == EFFECT_STACK_VERSION || version >= AUTHORED_REFINEMENT_VERSION)
             val stack = layer.getJSONObject(EFFECT_STACK)
             require(stack.length() == 4)
-            val recordVersion = EFFECT_RECORD_VERSION.toLong()
-            exactInteger(stack.get("version"), recordVersion..recordVersion)
+            val recordVersion = exactInteger(stack.get("version"),
+                EFFECT_RECORD_VERSION.toLong()..BEVEL_EFFECT_RECORD_VERSION.toLong()).toInt()
+            require(recordVersion == EFFECT_RECORD_VERSION || version >= INSET_BEVEL_VERSION)
+            var hasBevelInStack = false
             val id = readHierarchyId(layer.get(LAYER_ID))
             val scope = requireNotNull(ProLayerKind.valueOf(layer.get("kind") as String).effectScope())
             require(stack.get("owner") == id && stack.get("scope") == scope.name)
@@ -273,9 +287,24 @@ object ProStore {
                 val record = instances.getJSONObject(instance)
                 val effectId = readHierarchyId(record.get("id"))
                 val hasMask = record.has(FILTER_MASK)
-                require(record.length() == if (hasMask) 6 else 5)
+                val kind = record.get("kind") as String
+                val isBevel = kind == INSET_BEVEL
+                require(record.length() == 5 + (if (hasMask) 1 else 0) + (if (isBevel) 1 else 0))
                 require(ids.add(effectId))
-                require(ProPixelEffect.valueOf(record.get("kind") as String) != ProPixelEffect.NONE)
+                if (isBevel) {
+                    require(recordVersion == BEVEL_EFFECT_RECORD_VERSION && scope == ProEffectScope.LAYER_CONTENT)
+                    val bevel = record.getJSONObject(BEVEL_SOURCE)
+                    require(bevel.keys().asSequence().toSet() == setOf("placement", "source"))
+                    require(bevel.get("placement") == layer.getJSONObject("sourcePlacement").get("id"))
+                    val encoded = bevel.getJSONObject("source")
+                    require(encoded.keys().asSequence().toSet() == setOf("width", "height", "sha256", "bytes"))
+                    val source = bevel.readPaintedSource()
+                    require(ProInsetBevel.supportsSize(source.size) &&
+                        source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
+                    require(layerSource == null || layerSource == source)
+                    layerSource = source
+                    hasBevelInStack = true
+                } else require(ProPixelEffect.valueOf(kind) != ProPixelEffect.NONE)
                 effectAmount(record)
                 exactInteger(record.get("strength"), 0L..255L)
                 require(record.get("enabled") is Boolean)
@@ -295,10 +324,13 @@ object ProStore {
                     layerSource = source
                 }
             }
+            require(hasBevelInStack == (recordVersion == BEVEL_EFFECT_RECORD_VERSION))
+            hasBevel = hasBevel || hasBevelInStack
         }
         require(ids.intersect(masks).isEmpty())
         if (version == EFFECT_STACK_VERSION) require(ids.isNotEmpty())
         if (version == FILTER_MASK_VERSION) require(masks.isNotEmpty())
+        if (version == INSET_BEVEL_VERSION) require(hasBevel)
     }
 
     /** Decodes the stable records after the whole document's effect preflight. */
@@ -387,9 +419,14 @@ object ProStore {
                     it.getString("placement"), it.readPaintedSource(),
                     ProMaskStrokeCodec.decode(it.getJSONArray("strokes"), strictFields = true))
             }
-            ProEffectInstance(item.get("id") as String, ProPixelEffect.valueOf(item.get("kind") as String),
+            val kind = item.get("kind") as String
+            val bevel = if (kind == INSET_BEVEL) item.getJSONObject(BEVEL_SOURCE).let {
+                ProInsetBevel(it.get("placement") as String, it.readPaintedSource())
+            } else null
+            ProEffectInstance(item.get("id") as String,
+                if (bevel != null) ProPixelEffect.NONE else ProPixelEffect.valueOf(kind),
                 effectAmount(item), exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
-                maskId = mask?.id, paintedMask = mask)
+                maskId = mask?.id, paintedMask = mask, insetBevel = bevel)
         })
     }
 
@@ -599,6 +636,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.insetBevelSource() != null } -> INSET_BEVEL_VERSION
                 document.layers.any { it.paintedMask?.colorRange?.usesSetOperations == true } -> COLOR_RANGE_SET_VERSION
                 document.layers.any { it.liquify?.material != null } -> MATERIAL_RETEXTURE_VERSION
                 document.layers.any { it.hasStylusTilt() } -> BRUSH_STYLUS_TILT_VERSION
@@ -724,7 +762,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..COLOR_RANGE_SET_VERSION) return null
+            if (version !in 1..INSET_BEVEL_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1256,7 +1294,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesEffectWire(): Boolean {
-        if (optInt("version", -1) in setOf(EFFECT_STACK_VERSION, FILTER_MASK_VERSION)) return true
+        if (optInt("version", -1) in setOf(EFFECT_STACK_VERSION, FILTER_MASK_VERSION, INSET_BEVEL_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }
     }

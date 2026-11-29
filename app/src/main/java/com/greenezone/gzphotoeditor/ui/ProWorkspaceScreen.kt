@@ -250,6 +250,11 @@ private data class ProGroupMaskStroke(
 
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
+private data class ProInsetBevelDraft(val owner: ProLayerEditOwner, val effectId: String)
+private data class ProInsetBevelApply(
+    val edit: ProInsetBevelDraft, val draft: ProLayerEditDraft, val source: ProMaskSourceRef
+)
+
 private data class ProMaskStrokeDraft(
     val owner: ProLayerEditOwner,
     val mask: ProPaintedMask,
@@ -502,6 +507,10 @@ internal fun ProWorkspaceScreenContent(
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
+    var insetBevelOpening by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var insetBevelDraft by remember { mutableStateOf<ProInsetBevelDraft?>(null) }
+    var insetBevelApply by remember { mutableStateOf<ProInsetBevelApply?>(null) }
+    var insetBevelError by remember { mutableStateOf<String?>(null) }
     var effectMaskEditor by remember { mutableStateOf<ProEffectMaskEditor?>(null) }
     var effectMaskRequest by remember { mutableStateOf<ProEffectMaskRequest?>(null) }
     var effectMaskStroke by remember { mutableStateOf<ProEffectMaskStroke?>(null) }
@@ -709,6 +718,15 @@ internal fun ProWorkspaceScreenContent(
         liquifyMessage = null
     }
 
+    fun closeInsetBevel() {
+        val owner = insetBevelDraft?.owner
+        if (owner != null && layerEditDraft?.owner === owner) layerEditDraft = null
+        insetBevelOpening = null
+        insetBevelDraft = null
+        insetBevelApply = null
+        insetBevelError = null
+    }
+
     fun closeEffectMask() {
         effectMaskEditor = null
         effectMaskRequest = null
@@ -760,6 +778,7 @@ internal fun ProWorkspaceScreenContent(
         subjectBackgroundLayerId = null
         subjectBackgroundRequest = null
         showOrderedEffects = false
+        closeInsetBevel()
         closeEffectMask()
         orderedEffectsEpoch++
         selectedOrderedEffect = null
@@ -1798,12 +1817,14 @@ internal fun ProWorkspaceScreenContent(
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
+            insetBevelOpening != null || insetBevelDraft != null ||
             liquifyStroke != null || liquifyApplying != null || retextureGesture != null ||
             layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         closeAdvancedTransform()
         pendingEffectSlider = null
+        closeInsetBevel()
         cubicGesture = null
         cloneGesture = null
         cloneCapture = null
@@ -2450,6 +2471,7 @@ internal fun ProWorkspaceScreenContent(
             rename != null -> rename = null
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
+            insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
             retextureEdit != null -> closeRetexture()
             showLiquify -> closeLiquify()
@@ -3060,6 +3082,7 @@ internal fun ProWorkspaceScreenContent(
                                     val heal = previous.authoredHeal
                                     val liquify = previous.liquify
                                     val hasFilterMask = previous.effectMaskSource() != null
+                                    val hasBevel = previous.insetBevelSource() != null
                                     val expected = previous.boundPhotoSource()
                                     val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
                                     else {
@@ -3070,6 +3093,7 @@ internal fun ProWorkspaceScreenContent(
                                             throw IllegalArgumentException(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
+                                                    hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
                                                     heal != null -> "These heal strokes belong to the original photo. Add a new image layer for a different photo."
                                                     liquify != null -> "These Liquify strokes belong to the original photo. Add a new layer for a different photo."
@@ -3081,7 +3105,8 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
-                                        placementId = if (hasFilterMask || liquify != null) requireNotNull(previous.nativePlacementId)
+                                        placementId = if (hasFilterMask || hasBevel || liquify != null)
+                                            requireNotNull(previous.nativePlacementId)
                                             else (clone ?: heal)?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
                                     val layer = if (mask == null) imported else imported.copy(
@@ -3594,6 +3619,101 @@ internal fun ProWorkspaceScreenContent(
             }
         }
     }
+    fun ownsInsetBevel(owner: ProLayerEditOwner): Boolean =
+        section == ProSection.PIXEL && showOrderedEffects && ownsLayerEdit(owner)
+
+    val bevelOwner = insetBevelOpening ?: insetBevelDraft?.owner
+    val visibleBevelOwner = bevelOwner?.takeIf(::ownsInsetBevel)
+    LaunchedEffect(bevelOwner, visibleBevelOwner) {
+        if (bevelOwner != null && visibleBevelOwner == null &&
+            (insetBevelOpening === bevelOwner || insetBevelDraft?.owner === bevelOwner)) closeInsetBevel()
+    }
+
+    fun openInsetBevel(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.PIXEL || !showOrderedEffects ||
+            !ProInsetBevel.supports(layer) || !layer.visible || layer.opacity == 0f ||
+            insetBevelOpening != null || insetBevelDraft != null ||
+            latestDocument.layers.sumOf { it.effectStack?.effects?.size ?: 0 } >= ProMath.MAX_EFFECT_INSTANCES ||
+            (layer.effectStack?.effects?.size ?: 0) >= ProEffectStack.MAX_EFFECTS) return
+        cancelDeckSlider()
+        val owner = layerEditOwner(layer) ?: return
+        insetBevelOpening = owner
+    }
+
+    LaunchedEffect(insetBevelOpening) {
+        val owner = insetBevelOpening ?: return@LaunchedEffect
+        val layer = owner.layer
+        try {
+            val source = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                readInsetBevelSource(context, layer, layer.boundPhotoSource()) { job.ensureActive() }
+            }
+            if (insetBevelOpening === owner && ownsInsetBevel(owner)) {
+                val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
+                val stack = identified.effectStack ?: ProEffectStack(requireNotNull(identified.effectOwner()))
+                val style = ProInsetBevel(requireNotNull(identified.nativePlacementId), source)
+                val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), ProPixelEffect.NONE,
+                    insetBevel = style)
+                val modeled = stack.append(effect) ?: return@LaunchedEffect
+                insetBevelDraft = ProInsetBevelDraft(owner, effect.id)
+                layerEditDraft = ProLayerEditDraft(owner, identified.copy(effectStack = modeled))
+                insetBevelOpening = null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (insetBevelOpening === owner) insetBevelError = "Could not verify the original photo."
+        }
+    }
+
+    fun tuneInsetBevel(edit: ProInsetBevelDraft, update: (ProEffectInstance) -> ProEffectInstance) {
+        if (!ownsDocumentDeck() || !ownsInsetBevel(edit.owner) || insetBevelDraft !== edit ||
+            insetBevelApply != null) return
+        val draft = layerEditDraft?.takeIf { it.owner === edit.owner } ?: return
+        val stack = draft.layer.effectStack ?: return
+        val effect = stack.effects.singleOrNull { it.id == edit.effectId } ?: return
+        val revised = stack.replace(update(effect)) ?: return
+        if (revised !== stack) {
+            insetBevelError = null
+            layerEditDraft = draft.copy(layer = draft.layer.copy(effectStack = revised))
+        }
+    }
+
+    fun applyInsetBevel(edit: ProInsetBevelDraft) {
+        if (!ownsDocumentDeck() || !ownsInsetBevel(edit.owner) || insetBevelDraft !== edit ||
+            insetBevelApply != null) return
+        val draft = layerEditDraft?.takeIf { it.owner === edit.owner && layerEditFrame?.draft === it } ?: return
+        val effect = draft.layer.effectStack?.effects?.singleOrNull { it.id == edit.effectId } ?: return
+        insetBevelApply = ProInsetBevelApply(edit, draft, requireNotNull(effect.insetBevel).source)
+    }
+
+    LaunchedEffect(insetBevelApply) {
+        val apply = insetBevelApply ?: return@LaunchedEffect
+        val edit = apply.edit
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                readInsetBevelSource(context, edit.owner.layer, apply.source) { job.ensureActive() }
+            }
+            if (insetBevelApply === apply && insetBevelDraft === edit && ownsInsetBevel(edit.owner) &&
+                layerEditDraft === apply.draft) {
+                val frame = layerEditFrame?.takeIf { it.draft === apply.draft }
+                if (commit(withEditedLayer(edit.owner, apply.draft.layer))) {
+                    frame?.let { preview = it.bitmap }
+                    closeInsetBevel()
+                    selectedOrderedEffect = edit.effectId
+                    notice = "Inset bevel applied."
+                } else insetBevelError = "The current layer cannot retain this bevel."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (insetBevelApply === apply) insetBevelError = "Could not verify the original photo. The bevel draft is still open."
+        } finally {
+            if (insetBevelApply === apply) insetBevelApply = null
+        }
+    }
+
     val visibleLayerEdit = layerEditDraft?.takeIf { ownsLayerEdit(it.owner) && it.layer != it.owner.layer }
     val panelLayer = visibleLayerEdit?.layer ?: active
     val ordinaryLayerEdit = visibleLayerEdit?.takeUnless { maskStroke?.owner === it.owner }
@@ -4589,7 +4709,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    val available = canEditDocument() && retextureApplying == null
+    val available = canEditDocument() && retextureApplying == null && insetBevelApply == null
     val hasUnsavedWork = linkedDraftDirty || workspaceSnapshot().isDirty(document)
     val hasWork = documentEstablished || resetDocument != null || document != ProDocument() ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
@@ -6204,12 +6324,27 @@ internal fun ProWorkspaceScreenContent(
                                         onAmount = { amount -> changeLayer({ it.copy(effectAmount = amount) }, true) },
                                         onAmountDone = ::finishSlider
                                     )
+                                } else if (visibleBevelOwner != null) {
+                                    val edit = insetBevelDraft?.takeIf { it.owner === visibleBevelOwner }
+                                    val draft = layerEditDraft?.takeIf { it.owner === edit?.owner }
+                                    val effect = draft?.layer?.effectStack?.effects?.singleOrNull { it.id == edit?.effectId }
+                                    ProInsetBevelDraftPanel(active.name, effect,
+                                        ready = draft != null && layerEditFrame?.draft === draft,
+                                        working = insetBevelApply != null, error = insetBevelError,
+                                        onWidth = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(amount = amount) } } },
+                                        onStrength = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(strength = amount) } } },
+                                        onApply = { edit?.let(::applyInsetBevel) },
+                                        onCancel = {
+                                            if (ownsDocumentDeck() && ownsInsetBevel(visibleBevelOwner) &&
+                                                (insetBevelOpening === visibleBevelOwner ||
+                                                    insetBevelDraft?.owner === visibleBevelOwner)) closeInsetBevel()
+                                        })
                                 } else {
                                     val maskEditor = effectMaskEditor?.takeIf { ownsEffectMaskEditor(it, active) }
                                     if (maskEditor != null) {
                                         val effect = requireNotNull(selectedEffectOn(active))
                                         ProEffectMaskPanel(
-                                            effectName = effect.kind.label, layerName = active.name,
+                                            effectName = effect.label, layerName = active.name,
                                             brush = effectMaskBrush,
                                             enabled = available && effectMaskStroke == null,
                                             onBrush = {
@@ -6306,6 +6441,9 @@ internal fun ProWorkspaceScreenContent(
                                                 ProMath.MAX_EFFECT_INSTANCES &&
                                                 (active.effectStack?.effects?.size ?: 0) < ProEffectStack.MAX_EFFECTS,
                                             unavailable = if (target == null) "This layer is unavailable for effects." else null,
+                                            onAddInsetBevel = if (ProInsetBevel.supports(active) && active.visible && active.opacity > 0f) {
+                                                { request -> if (ownsEffectLayer(request)) openInsetBevel(active) }
+                                            } else null,
                                             onAdd = { request, kind ->
                                                 if (ownsEffectLayer(request)) {
                                                     cancelDeckSlider()
