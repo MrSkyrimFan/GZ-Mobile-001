@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -50,13 +52,17 @@ internal data class ProObjectDrag(
 internal data class ProCanvasActions(
     val toggleControls: () -> Unit,
     val hold: (BrushPoint) -> Unit,
-    val dragStart: (BrushPoint) -> Unit,
-    val drag: (BrushPoint, BrushPoint) -> Unit,
+    val dragStart: (BrushPoint, Float) -> Unit,
+    val drag: (BrushPoint, BrushPoint, Float) -> Unit,
     val dragEnd: (cancel: Boolean) -> Unit,
     val changeView: (ProViewport) -> Unit,
     val beginObject: ((ProLayer) -> ProObjectDrag?)? = null,
-    val tapTool: ((BrushPoint) -> Boolean)? = null
+    val tapTool: ((BrushPoint, Float) -> Boolean)? = null
 )
+
+private fun PointerInputChange.brushPressure(): Float =
+    if ((type == PointerType.Stylus || type == PointerType.Eraser) && pressure.isFinite() && pressure > 0f)
+        pressure.coerceIn(0f, 1f) else 1f
 
 /** The bitmap, guides, hit targets and brush share the same document-to-screen transform. */
 @Composable
@@ -107,6 +113,8 @@ internal fun ProCanvasSurface(
             var viewport = currentView
             val initial = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
             val start = initial.point(down.position)
+            val initialPressure = down.brushPressure()
+            var lastPressure = initialPressure
             val startsInside = start.x in 0f..1f && start.y in 0f..1f
             val selected = currentLayer
             val beginObject = events.beginObject
@@ -158,12 +166,13 @@ internal fun ProCanvasSurface(
                         }
                     } else if (!navigating) {
                         val change = event.changes.first()
+                        if (change.pressed) lastPressure = change.brushPressure()
                         val moved = (change.position - down.position).getDistance()
                         if (!dragging && moved > viewConfiguration.touchSlop) {
                             dragging = true
                             if (startsInside && !objectContext) {
                                 toolDrag = true
-                                events.dragStart(start)
+                                events.dragStart(start, initialPressure)
                             }
                         }
                         if (dragging) {
@@ -173,7 +182,7 @@ internal fun ProCanvasSurface(
                             } else if (toolDrag) {
                                 val point = initial.point(change.position)
                                 events.drag(start, BrushPoint(point.x.coerceIn(0f, 1f),
-                                    point.y.coerceIn(0f, 1f)))
+                                    point.y.coerceIn(0f, 1f)), lastPressure)
                             }
                         } else if (!change.pressed) {
                             val handleClaimed = objectDrag != null &&
@@ -184,7 +193,7 @@ internal fun ProCanvasSurface(
                                     if (startsInside) events.hold(start)
                                 } else {
                                     val handled = startsInside && role == null && change.changedToUp() &&
-                                        tapTool?.invoke(start) == true
+                                        tapTool?.invoke(start, initialPressure) == true
                                     if (!handled) events.toggleControls()
                                 }
                             }
