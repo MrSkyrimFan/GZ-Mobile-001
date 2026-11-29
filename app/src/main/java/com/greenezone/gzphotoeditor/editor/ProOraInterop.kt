@@ -174,10 +174,13 @@ internal object ProOraInterop {
             val id = layer.layerId ?: synthetic("flat-layer-$index")
             val path = "data/layer-${(index + 1).toString().padStart(3, '0')}.png"
             originalLeaves[id]?.let { leaf ->
-                rejectUnless(leaf.source == frozenSources[layer.uri] && leaf.source == layer.boundPhotoSource() &&
-                    leaf.png.size == leaf.source.size && leaf.png.byteCount.toLong() == leaf.source.bytes &&
-                    NativeWorkFiles.digest(leaf.png.copyBytes()) == leaf.source.sha256,
-                    "The original layer raster does not match its verified source.", id)
+                val exactSource = leaf.source == frozenSources[layer.uri] && leaf.source == layer.boundPhotoSource()
+                val exactRaster = leaf.png.size == leaf.source.size &&
+                    leaf.png.byteCount.toLong() == leaf.source.bytes &&
+                    NativeWorkFiles.digest(leaf.png.copyBytes()) == leaf.source.sha256
+                if (!exactSource || !exactRaster) {
+                    throw ProOraRejected("The original layer raster does not match its verified source.", id)
+                }
                 addImage(path, leaf.png)
                 return ProOraNode.Layer(id, layer.name, path, leaf.x, leaf.y, layer.opacity, layer.visible,
                     layer.blend, locked, selected = layer.layerId == selectedLayerId)
