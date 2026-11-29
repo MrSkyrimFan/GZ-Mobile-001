@@ -5,12 +5,13 @@ internal data class RegularOutputProof(
     val markClipped: Boolean = false
 )
 
-/** Simulates the SDR output gamut on an sRGB preview surface. */
+/** Simulates target SDR clipping before conversion to the active display space. */
 internal class RegularProofRow(
     private val proof: RegularOutputProof,
     private val exposure: Double,
     width: Int,
-    private val hasAlpha: Boolean
+    private val hasAlpha: Boolean,
+    private val displaySpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
 ) {
     private val channels = if (hasAlpha) 4 else 3
     private val clipped = BooleanArray(width)
@@ -29,7 +30,7 @@ internal class RegularProofRow(
             }
             clipped[x] = proof.markClipped && outOfGamut && (!hasAlpha || row[offset + 3] > 0f)
         }
-        convertLinearWorkingRgbRow(row, channels, proof.target, PrecisionTiff16.ColorSpace.SRGB, checkActive)
+        convertLinearWorkingRgbRow(row, channels, proof.target, displaySpace, checkActive)
     }
 
     fun isMarked(x: Int): Boolean = clipped[x]

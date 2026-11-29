@@ -8,6 +8,7 @@ import org.json.JSONObject
 internal object ProAuthoredCloneCodec {
     const val FIELD = "authoredClone"
     private const val VERSION = 1
+    private const val OPERATION_KIND = "kind"
     private val recordFields = setOf("version", "layer", "placement", "source", "strokes")
     private val sourceFields = setOf("sha256", "bytes", "width", "height")
     private val strokeFields = setOf("id", "donor", "points", "radius", "hardness", "strength",
@@ -39,26 +40,29 @@ internal object ProAuthoredCloneCodec {
                     val raw = ByteBuffer.allocate(op.donor.ref.region.pixelCount * Int.SIZE_BYTES)
                     raw.asIntBuffer().put(op.donor.copyPixels())
                     put("argb", Base64.encodeToString(raw.array(), Base64.NO_WRAP))
+                    if (op.kind != ProCloneOperationKind.DONOR) put(OPERATION_KIND, op.kind.name)
                 })
             }
         })
     }
 
     private data class Pending(
-        val id: String, val stroke: ProCloneStroke, val ref: ProCloneDonorRef, val argb: String
+        val id: String, val stroke: ProCloneStroke, val ref: ProCloneDonorRef, val argb: String,
+        val kind: ProCloneOperationKind
     )
 
     internal class Prepared internal constructor(
         private val decodeBlock: () -> ProAuthoredClone,
         val donorPixels: Int,
         val operationIds: Set<String>,
-        val target: ProCloneTarget
+        val target: ProCloneTarget,
+        val hasHarmonicFill: Boolean
     ) {
         fun decode(): ProAuthoredClone = decodeBlock()
     }
 
     /** Reserve all metadata, points and aggregate donor bytes before decoding any patch. */
-    fun prepare(json: JSONObject): Prepared {
+    fun prepare(json: JSONObject, allowHarmonicFill: Boolean = false): Prepared {
         require(json.keys().asSequence().toSet() == recordFields)
         require(int(json.get("version"), VERSION..VERSION) == VERSION)
         val sourceObject = json.getJSONObject("source")
@@ -78,7 +82,15 @@ internal object ProAuthoredCloneCodec {
         val ids = mutableSetOf<String>()
         val pending = List(strokes.length()) { index ->
             val op = strokes.getJSONObject(index)
-            require(op.keys().asSequence().toSet() == strokeFields)
+            val keys = op.keys().asSequence().toSet()
+            val kind = if (op.has(OPERATION_KIND)) {
+                require(allowHarmonicFill && keys == strokeFields + OPERATION_KIND &&
+                    op.get(OPERATION_KIND) == ProCloneOperationKind.HARMONIC_FILL.name)
+                ProCloneOperationKind.HARMONIC_FILL
+            } else {
+                require(keys == strokeFields)
+                ProCloneOperationKind.DONOR
+            }
             val id = op.get("id") as String
             require(ProMath.validId(id) && ids.add(id))
             val points = op.getJSONArray("points")
@@ -94,6 +106,8 @@ internal object ProAuthoredCloneCodec {
             require(stroke.destination.radius in ProAuthoredClone.MIN_RADIUS..ProAuthoredClone.MAX_RADIUS)
             val footprint = requireNotNull(stroke.donorRegionFor(target))
             require(footprint.pixelCount <= ProAuthoredClone.MAX_PATCH_PIXELS)
+            require(kind != ProCloneOperationKind.HARMONIC_FILL ||
+                (stroke.offsetX == 0.0 && stroke.offsetY == 0.0 && ProHarmonicFill.supported(footprint)))
             pixels += footprint.pixelCount
             require(pixels <= ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS)
             val encoded = op.get("argb") as String
@@ -101,7 +115,7 @@ internal object ProAuthoredCloneCodec {
             require(encoded.length == ((bytes + 2) / 3) * 4)
             val ref = ProCloneDonorRef(target, long(op.get("revision"), 0..MAX_WIRE_REVISION),
                 footprint, op.get("sha256") as String)
-            Pending(id, stroke, ref, encoded)
+            Pending(id, stroke, ref, encoded, kind)
         }
         return Prepared(
             decodeBlock = {
@@ -112,9 +126,10 @@ internal object ProAuthoredCloneCodec {
                     val pixelsOut = IntArray(op.ref.region.pixelCount)
                     ByteBuffer.wrap(bytes).asIntBuffer().get(pixelsOut)
                     val patch = requireNotNull(ProCloneDonorPatch.restore(op.ref, pixelsOut))
-                    ProCloneOperation(op.id, op.stroke, patch)
+                    ProCloneOperation(op.id, op.stroke, patch, op.kind)
                 }))
-            }, donorPixels = pixels, operationIds = ids.toSet(), target = target
+            }, donorPixels = pixels, operationIds = ids.toSet(), target = target,
+            hasHarmonicFill = pending.any { it.kind == ProCloneOperationKind.HARMONIC_FILL }
         )
     }
 

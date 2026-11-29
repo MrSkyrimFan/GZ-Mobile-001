@@ -320,7 +320,7 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
-    private class MediaDocuments(
+    internal class MediaDocuments(
         private val fixture: Fixture,
         private var obstructReadAfterWrite: Boolean = false,
         private val loseSecondCreateResponse: Boolean = false
@@ -328,7 +328,7 @@ class AndroidRegularBatchRunnerTest {
         val created = linkedMapOf<UUID, Uri>()
         var createCalls = 0
             private set
-        var writeCalls = 0
+        @Volatile var writeCalls = 0
             private set
         var readCalls = 0
             private set
@@ -374,11 +374,11 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
-    private data class CatalogInputs(
+    internal data class CatalogInputs(
         val targets: List<RegularCatalogItemTarget>, val uris: List<Uri>, val sourceBytes: List<ByteArray>
     )
 
-    private class Fixture : Closeable {
+    internal class Fixture : Closeable {
         private val target = InstrumentationRegistry.getInstrumentation().targetContext
         private val root = Files.createTempDirectory(target.cacheDir.toPath(), "regular-batch-owner-").toFile()
         private val files = File(root, "files").apply { check(mkdir()) }
@@ -386,7 +386,9 @@ class AndroidRegularBatchRunnerTest {
         private val preferenceNames = Collections.synchronizedSet(mutableSetOf<String>())
         private val assets = mutableListOf<Uri>()
         val resolver = target.contentResolver
-        val storage = object : ContextWrapper(target) {
+        val storage = contextFor(target)
+
+        fun contextFor(base: Context): Context = object : ContextWrapper(base) {
             override fun getFilesDir(): File = files
             override fun getCacheDir(): File = cache
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {

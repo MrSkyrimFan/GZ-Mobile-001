@@ -41,11 +41,21 @@ internal class RegularCatalog private constructor(private val state: State) {
         val origin: ItemOrigin = ItemOrigin.Original
     )
 
+    data class SmartRule(
+        val minimumRating: Int = 0,
+        val flag: Flag? = null,
+        val requiredTags: Set<String> = emptySet()
+    ) {
+        internal fun matches(metadata: Metadata): Boolean = metadata.rating >= minimumRating &&
+            (flag == null || metadata.flag == flag) && metadata.tags.containsAll(requiredTags)
+    }
+
     data class Collection internal constructor(
         val id: UUID,
         val version: Long,
         val name: String,
-        val itemIds: Set<UUID> = emptySet()
+        val itemIds: Set<UUID> = emptySet(),
+        val rule: SmartRule? = null
     )
 
     internal data class Snapshot(
@@ -69,7 +79,7 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     enum class Rejection {
         INVALID_ID, ID_COLLISION, INVALID_SOURCE, SOURCE_CONFLICT, MISSING, STALE,
-        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT
+        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT, WRONG_COLLECTION_KIND
     }
 
     sealed interface Update {
@@ -91,12 +101,12 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     /** Matches all requested tags in catalog insertion order. */
     fun query(filter: Query = Query()): List<Item> {
-        if (filter.minimumRating !in 0..5) return emptyList()
-        val tags = normalizeTags(filter.requiredTags) ?: return emptyList()
-        val members = filter.collectionId?.let { state.collections[it]?.itemIds ?: return emptyList() }
+        val currentFilter = normalizedRule(SmartRule(filter.minimumRating, filter.flag, filter.requiredTags))
+            ?: return emptyList()
+        val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
         return state.items.values.filter { item ->
-            (members == null || item.id in members) && item.metadata.rating >= filter.minimumRating &&
-                (filter.flag == null || item.metadata.flag == filter.flag) && item.metadata.tags.containsAll(tags)
+            if (!currentFilter.matches(item.metadata)) return@filter false
+            selected?.rule?.matches(item.metadata) ?: (selected == null || item.id in selected.itemIds)
         }
     }
 
@@ -195,13 +205,38 @@ internal class RegularCatalog private constructor(private val state: State) {
         ))
     }
 
-    fun createCollection(id: UUID, name: String): Update {
+    fun createCollection(id: UUID, name: String): Update = createCollectionRecord(id, name, null)
+
+    fun createSmartCollection(id: UUID, name: String, rule: SmartRule): Update {
+        val normalized = normalizedRule(rule) ?: return reject(Rejection.INVALID_METADATA)
+        return createCollectionRecord(id, name, normalized)
+    }
+
+    private fun createCollectionRecord(id: UUID, name: String, rule: SmartRule?): Update {
         if (state.collections.size >= MAX_COLLECTIONS) return reject(Rejection.LIMIT)
         idFailure(listOf(id))?.let { return reject(it) }
         val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
         return accepted(state.copy(
-            collections = state.collections + (id to Collection(id, 1, label)), usedIds = state.usedIds + id
+            collections = state.collections + (id to Collection(id, 1, label, rule = rule)),
+            usedIds = state.usedIds + id
         ))
+    }
+
+    fun updateSmartCollection(id: UUID, expectedVersion: Long, name: String, rule: SmartRule): Update {
+        val collection = collection(id) ?: return reject(Rejection.MISSING)
+        if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        if (collection.rule == null) return reject(Rejection.WRONG_COLLECTION_KIND)
+        val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
+        val normalized = normalizedRule(rule) ?: return reject(Rejection.INVALID_METADATA)
+        if (label == collection.name && normalized == collection.rule) return acceptSame()
+        return replaceCollection(collection.copy(name = label, rule = normalized))
+    }
+
+    fun deleteSmartCollection(id: UUID, expectedVersion: Long): Update {
+        val collection = collection(id) ?: return reject(Rejection.MISSING)
+        if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        if (collection.rule == null) return reject(Rejection.WRONG_COLLECTION_KIND)
+        return accepted(state.copy(collections = state.collections - id))
     }
 
     fun renameCollection(id: UUID, expectedVersion: Long, name: String): Update {
@@ -215,6 +250,7 @@ internal class RegularCatalog private constructor(private val state: State) {
     fun setMembership(collectionId: UUID, expectedVersion: Long, itemId: UUID, present: Boolean): Update {
         val collection = collection(collectionId) ?: return reject(Rejection.MISSING)
         if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        if (collection.rule != null) return reject(Rejection.WRONG_COLLECTION_KIND)
         if (itemId !in state.items) return reject(Rejection.MISSING)
         if ((itemId in collection.itemIds) == present) return acceptSame()
         val count = state.membershipCount + if (present) 1 else -1
@@ -370,9 +406,16 @@ internal class RegularCatalog private constructor(private val state: State) {
                 require(normalizeLabel(collection.name, MAX_NAME_CHARS) == collection.name &&
                     collection.itemIds.size <= MAX_ITEMS && collection.version > collection.itemIds.size &&
                     collection.itemIds.all { it in items }) { "Catalog collection membership or version is invalid." }
+                val rule = collection.rule?.let {
+                    val normalized = normalizedRule(it)
+                    require(normalized != null && normalized == it && collection.itemIds.isEmpty()) {
+                        "Catalog smart collection rule or membership is invalid."
+                    }
+                    normalized
+                }
                 membershipCount += collection.itemIds.size
                 require(membershipCount <= MAX_MEMBERSHIPS) { "Catalog memberships exceed their aggregate bound." }
-                collections[collection.id] = collection.copy(itemIds = freeze(collection.itemIds))
+                collections[collection.id] = collection.copy(itemIds = freeze(collection.itemIds), rule = rule)
             }
             checkActive()
             return RegularCatalog(State(sources, items, collections, freeze(snapshot.allocatedIds), recipeBytes, membershipCount))
@@ -396,6 +439,12 @@ internal class RegularCatalog private constructor(private val state: State) {
             val name = normalizeLabel(metadata.name, MAX_NAME_CHARS) ?: return null
             val tags = normalizeTags(metadata.tags) ?: return null
             return metadata.copy(name = name, tags = tags)
+        }
+
+        private fun normalizedRule(rule: SmartRule): SmartRule? {
+            if (rule.minimumRating !in 0..5) return null
+            val tags = normalizeTags(rule.requiredTags) ?: return null
+            return rule.copy(requiredTags = tags)
         }
 
         internal fun normalizeTags(tags: Set<String>): Set<String>? {

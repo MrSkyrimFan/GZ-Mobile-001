@@ -47,6 +47,25 @@ internal object ProMaskSource {
             }
         }
 
+        /** Reads the same verified encoded snapshot without premultiplying its pixels. */
+        fun readEncoded(maxBytes: Int, checkActive: () -> Unit): ByteArray {
+            require(maxBytes > 0)
+            if (bytes > maxBytes) throw TooLarge()
+            val encoded = ByteArray(bytes.toInt())
+            stage.inputStream().use { input ->
+                var offset = 0
+                while (offset < encoded.size) {
+                    checkActive()
+                    val count = input.read(encoded, offset, minOf(64 * 1024, encoded.size - offset))
+                    if (count <= 0) throw Changed()
+                    offset += count
+                }
+                if (input.read() != -1) throw Changed()
+            }
+            checkActive()
+            return encoded
+        }
+
         override fun close() { stage.delete() }
     }
 

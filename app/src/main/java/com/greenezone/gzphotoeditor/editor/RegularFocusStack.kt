@@ -72,10 +72,27 @@ internal object RegularFocusStack {
         LOW_TEXTURE_REFERENCE,
         AMBIGUOUS_REFERENCE,
         COVERAGE_CONFLICT_REFERENCE,
-        CONTENT_CONFLICT_REFERENCE
+        CONTENT_CONFLICT_REFERENCE,
+        MANUAL
     }
 
-    class Lineage internal constructor(val grid: Grid, sources: List<Source>, val referenceIndex: Int) {
+    /** Half-open bounds in the common, aligned output pixel coordinates. */
+    data class Region(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        init {
+            require(left >= 0 && top >= 0 && right > left && bottom > top) { "Invalid focus region." }
+        }
+
+        fun contains(x: Int, y: Int): Boolean = x >= left && x < right && y >= top && y < bottom
+    }
+
+    data class ManualRegion(val sourceSha256: String, val region: Region)
+
+    class Lineage internal constructor(
+        val grid: Grid,
+        sources: List<Source>,
+        val referenceIndex: Int,
+        val manualRegion: ManualRegion?
+    ) {
         val sources: List<Source> = Collections.unmodifiableList(sources.toList())
     }
 
@@ -97,6 +114,10 @@ internal object RegularFocusStack {
             val (width, height) = lineage.grid
             val frames = images.map(::Frame)
             val reference = lineage.referenceIndex
+            val manual = lineage.manualRegion
+            val manualIndex = manual?.let { correction ->
+                lineage.sources.indexOfFirst { it.identity.sha256 == correction.sourceSha256 }
+            }
             val output = FloatArray(width * 4)
             val decisions = Array(width) { Decision.LOW_TEXTURE_REFERENCE }
             val indices = IntArray(width)
@@ -105,8 +126,16 @@ internal object RegularFocusStack {
                 for (frame in frames) frame.prepare(y, checkActive)
                 for (x in 0 until width) {
                     if (x % 128 == 0) checkActive()
-                    val decision = choose(frames, reference, x, y, indices)
                     val offset = x * 4
+                    val decision = if (manual != null && manualIndex != null && manual.region.contains(x, y)) {
+                        require(frames[manualIndex].pixels(y)[offset + 3] == 1f) {
+                            "The selected focus source has incomplete coverage in the manual region."
+                        }
+                        indices[x] = manualIndex
+                        Decision.MANUAL
+                    } else {
+                        choose(frames, reference, x, y, indices)
+                    }
                     frames[indices[x]].pixels(y).copyInto(output, offset, offset, offset + 4)
                     decisions[x] = decision
                     counts[decision.ordinal]++
@@ -119,7 +148,7 @@ internal object RegularFocusStack {
         }
     }
 
-    fun plan(images: List<Image>, referenceSha256: String): Plan {
+    fun plan(images: List<Image>, referenceSha256: String, manualRegion: ManualRegion? = null): Plan {
         require(images.size in 2..MAX_SOURCES) { "Use two to seven focus sources." }
         val grid = images.first().grid
         require(images.all { it.grid == grid }) { "Focus sources must share a grid and linear color space." }
@@ -127,7 +156,13 @@ internal object RegularFocusStack {
         val hashes = ordered.map { it.source.identity.sha256 }.toSet()
         require(hashes.size == images.size && referenceSha256 in hashes) { "Focus sources or reference are invalid." }
         val referenceIndex = ordered.indexOfFirst { it.source.identity.sha256 == referenceSha256 }
-        return Plan(Lineage(grid, ordered.map(Image::source), referenceIndex), ordered)
+        if (manualRegion != null) {
+            require(manualRegion.sourceSha256 in hashes &&
+                manualRegion.region.right <= grid.width && manualRegion.region.bottom <= grid.height) {
+                "The manual focus region or its source is outside the aligned work."
+            }
+        }
+        return Plan(Lineage(grid, ordered.map(Image::source), referenceIndex, manualRegion), ordered)
     }
 
     private fun choose(frames: List<Frame>, reference: Int, x: Int, y: Int, selected: IntArray): Decision {

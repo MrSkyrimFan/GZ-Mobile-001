@@ -64,8 +64,8 @@ internal fun RegularDevelopSource.developedProxy(
     ) { source, sourceWidth, sourceHeight ->
         val longer = maxOf(sourceWidth, sourceHeight)
         val channels = if (source.hasAlpha) 4 else 3
-        val width = displaySize(sourceWidth, longer, maxEdge)
-        val height = displaySize(sourceHeight, longer, maxEdge)
+        val width = precisionPreviewSide(sourceWidth, longer, maxEdge)
+        val height = precisionPreviewSide(sourceHeight, longer, maxEdge)
         val pixels = IntArray(width * height)
         val row = FloatArray(sourceWidth * channels)
         val factor = 2.0.pow(exposure.toDouble())
@@ -98,7 +98,7 @@ internal fun RegularDevelopSource.developedProxy(
     }
 }
 
-private fun <T> RegularDevelopSource.withDevelopedRows(
+internal fun <T> RegularDevelopSource.withDevelopedRows(
     colorSpace: PrecisionTiff16.ColorSpace,
     document: EditDocument,
     checkActive: () -> Unit,
@@ -135,8 +135,8 @@ private fun <T> RegularDevelopSource.withDevelopedRows(
     if (perspective.horizontal == 0f) return finish(optical, nativeWidth, nativeHeight)
     val longer = maxOf(nativeWidth, nativeHeight)
     val limit = previewEdge ?: longer
-    val width = displaySize(nativeWidth, longer, limit)
-    val height = displaySize(nativeHeight, longer, limit)
+    val width = precisionPreviewSide(nativeWidth, longer, limit)
+    val height = precisionPreviewSide(nativeHeight, longer, limit)
     val horizontalInput = if (width == nativeWidth && height == nativeHeight) optical else {
         val channels = if (optical.hasAlpha) 4 else 3
         val nativeRow = FloatArray(nativeWidth * channels)
@@ -157,5 +157,5 @@ private fun <T> RegularDevelopSource.withDevelopedRows(
         }
 }
 
-private fun displaySize(side: Int, longer: Int, limit: Int): Int = if (longer <= limit) side
+internal fun precisionPreviewSide(side: Int, longer: Int, limit: Int): Int = if (longer <= limit) side
     else ((side.toLong() * limit + longer / 2) / longer).toInt().coerceAtLeast(1)

@@ -7,6 +7,20 @@ internal object RegularFocusDevelop {
     data class Slice(val uri: String, val source: RegularPrecisionSource)
     data class Prepared(val recipe: RegularFocusSource.Recipe, val plan: RegularFocusStack.Plan)
 
+    data class ManualSelection(val sourceUri: String, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        init {
+            require(left in 0..99 && top in 0..99 && right in (left + 1)..100 && bottom in (top + 1)..100) {
+                "Use a focus region inside the image with nonzero width and height."
+            }
+        }
+
+        internal fun pixels(crop: RegularHdrAlignment.Crop): RegularFocusStack.Region =
+            RegularFocusStack.Region(left * crop.width / 100, top * crop.height / 100,
+                (right * crop.width + 99) / 100, (bottom * crop.height + 99) / 100)
+    }
+
+    data class VerifiedManualSelection(val selection: ManualSelection, val expected: RegularPrecisionSource.Identity)
+
     fun openSlice(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource =
         try {
             RegularHdrDevelop.openBracket(source, remainingBytes, checkActive)
@@ -17,8 +31,21 @@ internal object RegularFocusDevelop {
             throw invalid
         }
 
-    fun prepare(slices: List<Slice>, referenceIndex: Int, checkActive: () -> Unit = {}): Prepared {
+    fun prepare(slices: List<Slice>, referenceIndex: Int, checkActive: () -> Unit = {}): Prepared =
+        prepare(slices, referenceIndex, manualSelection = null, checkActive = checkActive)
+
+    fun prepare(
+        slices: List<Slice>, referenceIndex: Int, manualSelection: VerifiedManualSelection?, checkActive: () -> Unit = {}
+    ): Prepared {
         require(slices.size in 2..RegularFocusSource.MAX_INPUTS && referenceIndex in slices.indices)
+        val manualSlice = manualSelection?.let { selected ->
+            val found = slices.singleOrNull { it.uri == selected.selection.sourceUri }
+                ?: throw IllegalArgumentException("The source selected for the focus region is unavailable.")
+            require(found.source.identity == selected.expected) {
+                "The focus region source changed. Restore the original or set the region again."
+            }
+            found
+        }
         val reference = slices[referenceIndex].source
         val width = reference.identity.width
         val height = reference.identity.height
@@ -65,8 +92,11 @@ internal object RegularFocusDevelop {
             }
         }
         val referenceSha = reference.identity.sha256
-        return Prepared(RegularFocusSource.Recipe(crop, referenceSha, inputs),
-            RegularFocusStack.plan(images, referenceSha))
+        val manual = if (manualSelection != null && manualSlice != null) {
+            RegularFocusStack.ManualRegion(manualSlice.source.identity.sha256, manualSelection.selection.pixels(crop))
+        } else null
+        return Prepared(RegularFocusSource.Recipe(crop, referenceSha, inputs, manual),
+            RegularFocusStack.plan(images, referenceSha, manual))
     }
 
     /**

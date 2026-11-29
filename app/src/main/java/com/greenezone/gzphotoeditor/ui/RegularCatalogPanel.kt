@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import java.util.UUID
 
@@ -65,7 +66,13 @@ internal data class RegularCatalogPanelActions(
     val offerCurrentEditsCopy: (RegularCatalogItemTarget) -> ((String) -> Unit)? = { null },
     val onFindDuplicates: (() -> Unit)? = null,
     val onCancelDuplicates: (() -> Unit)? = null,
-    val onCloseDuplicates: (() -> Unit)? = null
+    val onCloseDuplicates: (() -> Unit)? = null,
+    val onSaveSmartCollection: ((RegularCatalogCollectionTarget?, String, RegularCatalog.SmartRule) -> Unit)? = null,
+    val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onSyncAdjustments: ((RegularCatalogAdjustments.Anchor, List<RegularCatalogAdjustments.Anchor>,
+        Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null,
+    val onBackup: (() -> Unit)? = null,
+    val onSidecar: ((RegularCatalogItemTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -87,6 +94,11 @@ internal object RegularCatalogPanelTags {
     const val CANCEL_NAME = "regular-catalog-cancel-name"
     const val FIND_DUPLICATES = "regular-catalog-find-duplicates"
     const val CLOSE_DUPLICATES = "regular-catalog-close-duplicates"
+    const val CREATE_SMART = "regular-catalog-smart-create"
+    const val EDIT_SMART = "regular-catalog-smart-edit"
+    const val SYNC = "regular-catalog-sync"
+    const val BACKUP = "regular-catalog-backup"
+    const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -111,11 +123,18 @@ internal fun RegularCatalogPanel(
 ) {
     var collectionChooser by remember { mutableStateOf(false) }
     var editFilters by remember { mutableStateOf(false) }
+    var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
+    var deleteSmart by remember { mutableStateOf<RegularCatalog.Collection?>(null) }
+    var syncDraft by remember { mutableStateOf<CatalogSyncDraft?>(null) }
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     LaunchedEffect(selectedTarget) {
         if (nameDraft?.target != selectedTarget) nameDraft = null
     }
+    val startSync = if (actions.onSyncAdjustments != null && catalog.itemCount > 1) ({
+        item: RegularCatalog.Item ->
+        syncDraft = CatalogSyncDraft(item, catalog.query().filter { it.id != item.id })
+    }) else null
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
     val visible = remember(catalog, selectedCollectionId, filters) {
@@ -184,7 +203,7 @@ internal fun RegularCatalogPanel(
                         }
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
-                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions) {
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync) {
                                     nameDraft = it
                                 }
                             }
@@ -200,6 +219,11 @@ internal fun RegularCatalogPanel(
                             CatalogAction("Add current photo", RegularCatalogPanelTags.ADD_CURRENT, !busy,
                                 add, Modifier.weight(1f))
                         }
+                    }
+                }
+                actions.onBackup?.let { backup ->
+                    item(key = RegularCatalogPanelTags.BACKUP) {
+                        CatalogAction("Catalog backup…", RegularCatalogPanelTags.BACKUP, !busy, backup)
                     }
                 }
                 actions.onFindDuplicates?.let { scan ->
@@ -230,7 +254,19 @@ internal fun RegularCatalogPanel(
                                 RegularCatalogPanelTags.collection(collection.id), {
                                     collectionChooser = false
                                     actions.onSelectCollection(collection.id)
-                                })
+                                }, if (collection.rule != null) "Smart collection" else null)
+                        }
+                    }
+                }
+                if (actions.onSaveSmartCollection != null) {
+                    item(key = RegularCatalogPanelTags.CREATE_SMART) {
+                        CatalogAction("New smart collection…", RegularCatalogPanelTags.CREATE_SMART, !busy,
+                            { smartDraft = SmartCollectionDraft() })
+                    }
+                    if (activeCollection?.rule != null) {
+                        item(key = RegularCatalogPanelTags.EDIT_SMART) {
+                            CatalogAction("Edit smart collection…", RegularCatalogPanelTags.EDIT_SMART, !busy,
+                                { smartDraft = SmartCollectionDraft(activeCollection) })
                         }
                     }
                 }
@@ -259,7 +295,7 @@ internal fun RegularCatalogPanel(
                 items(visible, key = { RegularCatalogPanelTags.item(it.id) }) { item ->
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
-                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions) {
+                    CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions, startSync) {
                         nameDraft = it
                     }
                 }
@@ -278,7 +314,44 @@ internal fun RegularCatalogPanel(
             }
         }
     }
+    syncDraft?.let { draft ->
+        RegularCatalogSyncDialog(draft.source, draft.candidates, !busy, { syncDraft = null }) { targets, scopes ->
+            syncDraft = null
+            actions.onSyncAdjustments?.invoke(RegularCatalogAdjustments.Anchor.of(draft.source), targets, scopes)
+        }
+    }
+    smartDraft?.let { draft ->
+        val initial = draft.initial
+        val requestDelete = if (initial != null && actions.onDeleteSmartCollection != null) ({
+            smartDraft = null
+            deleteSmart = initial
+        }) else null
+        RegularCatalogSmartCollectionForm(initial, !busy, { smartDraft = null }, requestDelete) { name, rule ->
+            smartDraft = null
+            val target = initial?.let { RegularCatalogCollectionTarget(it.id, it.version) }
+            actions.onSaveSmartCollection?.invoke(target, name, rule)
+        }
+    }
+    deleteSmart?.let { collection ->
+        AlertDialog(onDismissRequest = { if (!busy) deleteSmart = null },
+            title = { Text("Delete smart collection?") },
+            text = { Text("Remove “${collection.name}” from the catalog. Its photos and edits stay in the catalog.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    deleteSmart = null
+                    actions.onDeleteSmartCollection?.invoke(RegularCatalogCollectionTarget(collection.id, collection.version))
+                }, modifier = Modifier.testTag("regular-catalog-smart-confirm-delete")) { Text("Delete collection") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { deleteSmart = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
+
+private data class CatalogSyncDraft(val source: RegularCatalog.Item, val candidates: List<RegularCatalog.Item>)
+
+private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null)
 
 private enum class NameAction { RENAME, COPY, COPY_CURRENT }
 
@@ -341,7 +414,8 @@ private fun CatalogItem(
     sourceName: String?,
     busy: Boolean,
     actions: RegularCatalogPanelActions,
-    onName: (NameDraft) -> Unit
+    startSync: ((RegularCatalog.Item) -> Unit)?,
+    onNameRequested: (NameDraft) -> Unit
 ) {
     var editMetadata by remember(item.id, item.version, selected) { mutableStateOf(false) }
     val target = item.target()
@@ -372,23 +446,29 @@ private fun CatalogItem(
                 CatalogAction("Rename", RegularCatalogPanelTags.RENAME, !busy,
                     {
                         editMetadata = false
-                        onName(NameDraft(target, NameAction.RENAME, item.metadata.name))
+                        onNameRequested(NameDraft(target, NameAction.RENAME, item.metadata.name))
                     }, Modifier.weight(1f))
                 CatalogAction("Create virtual copy", RegularCatalogPanelTags.COPY, !busy, {
                     editMetadata = false
-                    onName(NameDraft(target, NameAction.COPY, copyName))
+                    onNameRequested(NameDraft(target, NameAction.COPY, copyName))
                 }, Modifier.weight(1f))
+            }
+            startSync?.let { sync ->
+                CatalogAction("Sync adjustments…", RegularCatalogPanelTags.SYNC, !busy, { sync(item) })
             }
             actions.offerCurrentEditsCopy(target)?.let { offer ->
                 CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {
                     editMetadata = false
-                    onName(NameDraft(target, NameAction.COPY_CURRENT, copyName, offer))
+                    onNameRequested(NameDraft(target, NameAction.COPY_CURRENT, copyName, offer))
                 })
             }
             if (collection != null && item.id in collection.itemIds) {
                 CatalogAction("Remove from collection", RegularCatalogPanelTags.REMOVE_MEMBERSHIP, !busy, {
                     actions.onRemoveFromCollection(target, RegularCatalogCollectionTarget(collection.id, collection.version))
                 })
+            }
+            actions.onSidecar?.let { sidecar ->
+                CatalogAction("XMP sidecar…", RegularCatalogPanelTags.XMP_SIDECAR, !busy, { sidecar(target) })
             }
             actions.onEditMetadata?.let { save ->
                 CatalogAction("Edit photo details", "regular-catalog-edit-details", !busy, {

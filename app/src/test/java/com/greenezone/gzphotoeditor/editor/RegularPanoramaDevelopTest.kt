@@ -14,6 +14,7 @@ class RegularPanoramaDevelopTest {
         val prepared = RegularPanoramaDevelop.prepare(
             listOf(first, second), RegularPanoramaSource.Direction.VERTICAL, 46
         )
+        assertEquals(16, prepared.recipe.feather)
         assertEquals(RegularPanoramaMerge.Bounds(-4, 0, 64, 111), prepared.recipe.bounds)
         assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(-4, 39)),
             prepared.recipe.inputs.map { it.position })
@@ -33,6 +34,41 @@ class RegularPanoramaDevelopTest {
         val falseReceipt = bytes.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
         assertThrows(IllegalArgumentException::class.java) { RegularPanoramaSource.open(falseReceipt.inputStream()) }
         assertThrows(EOFException::class.java) { RegularPanoramaSource.open(bytes.copyOf(bytes.size - 1).inputStream()) }
+    }
+
+    @Test
+    fun explicitFeatherChangesOverlapPixelsAndSurvivesNativeRoundTrip() {
+        val delta = .020f
+        val inputs = listOf(shot("top", 0, 0),
+            read("bottom", frame { x, y -> scene(x - 4, y + 39) + delta }))
+        val direction = RegularPanoramaSource.Direction.VERTICAL
+        fun result(feather: Int): RegularPanoramaSource {
+            val prepared = RegularPanoramaDevelop.prepare(inputs, direction, 46, feather)
+            val encoded = ByteArrayOutputStream()
+            RegularPanoramaSource.write(encoded, prepared.recipe, prepared.plan)
+            return RegularPanoramaSource.open(encoded.toByteArray().inputStream())
+        }
+        val equal = result(0)
+        val wide = result(48)
+        assertEquals(0, equal.recipe.feather)
+        assertEquals(48, wide.recipe.feather)
+        assertEquals(equal.recipe.inputs, wide.recipe.inputs)
+        assertEquals(RegularPanoramaMerge.Bounds(-4, 0, 64, 111), wide.recipe.bounds)
+        val equalRow = FloatArray(64 * 4)
+        val wideRow = FloatArray(64 * 4)
+        equal.copyRow(20, equalRow)
+        wide.copyRow(20, wideRow)
+        assertEquals(scene(20, 20), equalRow[24 * 4], .00015f)
+        assertEquals(equalRow[24 * 4], wideRow[24 * 4], 0f)
+        equal.copyRow(40, equalRow)
+        wide.copyRow(40, wideRow)
+        // At world (20.5, 40.5), source edges are 20.5 and 1.5 pixels away.
+        assertEquals(scene(20, 40) + delta / 2f, equalRow[24 * 4], .00015f)
+        assertEquals(scene(20, 40) + delta * (1.5f / 22f), wideRow[24 * 4], .00015f)
+        assertEquals(1f, wideRow[24 * 4 + 3], 0f)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.prepare(inputs, direction, 46, 49)
+        }
     }
 
     @Test

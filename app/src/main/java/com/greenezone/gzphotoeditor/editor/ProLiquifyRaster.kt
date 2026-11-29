@@ -13,30 +13,44 @@ internal object ProLiquifyRaster {
         val width = source.width
         val height = source.height
         require(width.toLong() * height <= ProLiquifyRecord.MAX_SOURCE_PIXELS)
-        val warp = ProLiquifyWarp.create(record, checkActive)
+        val warp = if (record.strokes.isEmpty()) null else ProLiquifyWarp.create(record, checkActive)
+        val material = record.material
+        val native = record.source.size
+        val coverageSampler = material?.coverage?.sampler(native.width, native.height, checkActive)
+        val weave = material?.let { ProMaterialWeave(it, native, width, height) }
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
         val bandRows = minOf(32, (TILE_PIXELS / width).coerceAtLeast(1), height)
         val band = IntArray(width * bandRows)
         val sample = DoubleArray(2)
+        val coverage = coverageSampler?.let { IntArray(band.size) }
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             setHasAlpha(source.hasAlpha())
         }
         try {
             for (top in 0 until height step bandRows) {
                 val rows = minOf(height - top, bandRows)
+                if (coverageSampler != null && coverage != null) {
+                    coverage.fill(0, toIndex = rows * width)
+                    coverageSampler.apply(ProMaskRegion(width, rows,
+                        .5 / width, .5 / height, 1.0 / width, 0.0, 0.0, 1.0 / height, rowOffset = top),
+                        coverage, checkActive)
+                }
                 for (row in 0 until rows) {
                     checkActive()
                     val y = (top + row + .5) / height
                     val start = row * width
                     for (column in 0 until width) {
                         val x = (column + .5) / width
-                        warp.map(x, y, sample)
-                        band[start + column] = if (sample[0] == x && sample[1] == y) {
+                        warp?.map(x, y, sample)
+                        val argb = if (warp == null || sample[0] == x && sample[1] == y) {
                             pixels[(top + row) * width + column]
                         } else {
                             interpolate(pixels, width, height, sample[0], sample[1])
                         }
+                        val index = start + column
+                        band[index] = if (weave == null || coverage == null) argb
+                            else weave.shade(argb, coverage[index], column, top + row)
                     }
                 }
                 output.setPixels(band, 0, width, 0, top, width, rows)

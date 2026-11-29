@@ -1,0 +1,264 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.File
+import java.io.OutputStream
+import java.nio.file.Files
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidProHarmonicFillTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val size = ProPixelSize(128, 128)
+    private val resolver get() = rule.activity.contentResolver
+
+    @Test
+    fun actualFillRemovesSmallMarkAndKeepsTheSourceMaskThroughUndoPngAndNamedReopen() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-edge-fill-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val name = "Edge fill proof"
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val owned = mutableListOf<Uri>()
+        var composed = false
+        try {
+            val source = media("source") { output ->
+                val picture = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                try {
+                    val colors = IntArray(size.pixelCount.toInt()) { index ->
+                        val x = index % size.width
+                        val y = index / size.width
+                        if (x in 62..65 && y in 62..65) Color.RED else field(x, y)
+                    }
+                    picture.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
+                    check(picture.compress(Bitmap.CompressFormat.PNG, 100, output))
+                } finally { picture.recycle() }
+            }.also(owned::add)
+            val destination = media("destination") { it.write(byteArrayOf(1, 12, 23, 34)) }.also(owned::add)
+            val sourceBytes = bytes(source)
+            val checked = ProMaskSource.open(context, source, size.edge, size.pixelCount)
+            checked.bitmap.recycle()
+            val initial = document(source.toString(), checked.source)
+            val before = render(context, initial)
+            assertEquals(Color.RED, before[64 * size.width + 64])
+            assertEquals(0, Color.alpha(before[19 * size.width + 19]))
+            val live = mutableStateOf(initial)
+            val session = mutableStateOf(ProWorkspaceSession())
+            val picker = exportTo(destination)
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            composed = true
+            rule.openProTool("Repair")
+            rule.onNodeWithTag("pro-fill-from-edges").performScrollTo().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.onNodeWithTag("pro-canvas").performTouchInput { click(center) }
+            waitText("Filled from nearby edges.")
+            val edited = rule.runOnIdle {
+                assertEquals(1, session.value.history.undo.size)
+                val result = live.value
+                val current = result.layers.single()
+                val original = initial.layers.single()
+                assertEquals(original, current.copy(authoredClone = null))
+                val retained = requireNotNull(current.authoredClone)
+                val op = retained.recipe.operations.single()
+                assertEquals(checked.source, retained.source)
+                assertEquals(original.layerId, op.donor.ref.target.layerId)
+                assertEquals(original.nativePlacementId, op.donor.ref.target.placementId)
+                assertEquals(ProCloneOperationKind.HARMONIC_FILL, op.kind)
+                assertEquals(op.stroke.destination.points.first(), op.stroke.donor)
+                assertTrue(ProHarmonicFill.supported(op.donor.ref.region))
+                result
+            }
+            val repaired = render(context, edited)
+            val center = repaired[64 * size.width + 64]
+            val expected = field(64, 64)
+            assertTrue("center color " + Integer.toHexString(center),
+                Color.red(center) in (Color.red(expected) - 2)..(Color.red(expected) + 2) &&
+                    Color.green(center) in (Color.green(expected) - 2)..(Color.green(expected) + 2) &&
+                    Color.blue(center) == Color.blue(expected) && Color.alpha(center) == 255)
+            for (i in before.indices) {
+                val x = i % size.width
+                val y = i / size.width
+                if (x !in 56..72 || y !in 56..72) assertEquals("outside $x,$y", before[i], repaired[i])
+            }
+
+            option("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            waitText("Exported 128 × 128.", substring = true)
+            rule.waitUntil(15_000) { PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null }
+            requireNotNull(resolver.openInputStream(destination)?.use(BitmapFactory::decodeStream)).let { image ->
+                try { assertArrayEquals(repaired, pixels(image)) }
+                finally { image.recycle() }
+            }
+            tapHistory("Undo")
+            rule.waitUntil(15_000) { live.value == initial }
+            rule.runOnIdle { assertTrue(session.value.history.undo.isEmpty()) }
+            tapHistory("Redo")
+            rule.waitUntil(15_000) { live.value == edited }
+
+            val wire = ProStore.encode(edited)
+            assertEquals(31, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            fun reject(mutate: (JSONObject, JSONObject) -> Unit) {
+                val root = JSONObject(wire)
+                val stroke = root.getJSONArray("layers").getJSONObject(0).getJSONObject("authoredClone")
+                    .getJSONArray("strokes").getJSONObject(0)
+                mutate(root, stroke)
+                assertNull(ProStore.decode(root.toString()))
+            }
+            reject { root, _ -> root.put("version", 30) }
+            reject { _, op -> op.remove("kind") }
+            reject { _, op -> op.put("kind", "DONOR") }
+            reject { _, op -> op.getJSONArray("donor").put(0, .25f.toBits()) }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == name }
+            val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(edited, saved.content.document)
+            rule.runOnIdle {
+                live.value = ProDocument()
+                session.value = ProWorkspaceSession()
+                generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == saved.project }
+            assertArrayEquals(repaired, render(context, live.value))
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ProStore.delete(context, name)
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun document(uri: String, source: ProMaskSourceRef): ProDocument {
+        val layer = "71500000-0000-4000-8000-000000000001"
+        val placement = "verified-edge-fill"
+        val mask = ProPaintedMask("71500000-0000-4000-8000-000000000002", layer, placement, source,
+            ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.15f, .15f)), .034f, 0))))
+        val photo = ProLayer(uri, name = "Original photo", sourceSize = size, layerId = layer,
+            sourcePlacement = ProSourcePlacement(placement, .5f, .5f, 1f), paintedMask = mask)
+        return ProDocument(listOf(photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+    }
+
+    private fun field(x: Int, y: Int): Int = Color.rgb(35 + x / 2, 46 + y / 2, 132)
+
+    private fun render(context: Context, document: ProDocument): IntArray {
+        val image = ProRaster.renderOutput(context, document, size, preview = false)
+        return try { pixels(image) } finally { image.recycle() }
+    }
+
+    private fun pixels(image: Bitmap): IntArray {
+        assertEquals(size.width, image.width)
+        assertEquals(size.height, image.height)
+        return IntArray(size.pixelCount.toInt()).also { image.getPixels(it, 0, size.width, 0, 0, size.width, size.height) }
+    }
+
+    private fun tapHistory(label: String) {
+        rule.onNodeWithContentDescription(label, substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+    }
+
+    private fun tapText(label: String, scroll: Boolean = false) {
+        val node = rule.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun option(label: String) {
+        tapText("Options")
+        tapText(label, scroll = true)
+    }
+
+    private fun waitText(label: String, substring: Boolean = false) = rule.waitUntil(15_000) {
+        rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-edge-fill-" + role + "-" + System.nanoTime() + ".png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        try {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    private fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun exportTo(uri: Uri) = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.StartActivityForResult)
+                val request = input as Intent
+                check(request.action == Intent.ACTION_CREATE_DOCUMENT && request.type == "image/png")
+                dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+            }
+        }
+    }
+}

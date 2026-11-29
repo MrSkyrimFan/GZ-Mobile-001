@@ -39,7 +39,12 @@ internal fun RegularDevelopDock(
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinish: () -> Unit,
-    inputProfile: RegularWorkingProfile? = null
+    inputProfile: RegularWorkingProfile? = null,
+    widePreviewRequested: Boolean = false,
+    widePreviewActive: Boolean = false,
+    widePreviewReady: Boolean = false,
+    widePreviewBefore: Boolean = false,
+    onWidePreviewChange: ((Boolean) -> Unit)? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
@@ -101,13 +106,29 @@ internal fun RegularDevelopDock(
                 }
             }
         }
-        if (proof != null) {
+        if (proof != null && !widePreviewBefore) {
             val target = if (proof.target == srgb) "sRGB" else "Display P3"
             Text(
                 if (proofReady) "Output proof · $target" else "Preparing output proof…",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-output-proof-state")
             )
+        }
+        if (onWidePreviewChange != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp)) {
+                DockChip("Display P3 preview", widePreviewRequested, enabled = enabled) {
+                    onWidePreviewChange(!widePreviewRequested)
+                }
+            }
+            if (widePreviewRequested) {
+                val state = when {
+                    !widePreviewActive -> "sRGB preview · Display P3 unavailable"
+                    widePreviewReady -> "Display P3 SDR preview"
+                    else -> "Preparing Display P3 preview…"
+                }
+                Text(state, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-display-preview-state"))
+            }
         }
         return
     }

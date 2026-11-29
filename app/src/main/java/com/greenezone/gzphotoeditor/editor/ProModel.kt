@@ -49,14 +49,18 @@ data class ProPaintedMask(
     val coverage: ProMaskCoverage = ProMaskCoverage(),
     val enabled: Boolean = true,
     val subject: ProSubjectMatte? = null,
-    val colorRange: ProColorRangeMask? = null
+    val colorRange: ProColorRangeMask? = null,
+    val importedPixelMask: ProImportedPixelMask? = null
 ) {
     init {
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
         require(colorRange == null || (subject == null && colorRange.size == source.size))
+        require(importedPixelMask == null ||
+            (subject == null && colorRange == null && importedPixelMask.size == source.size))
     }
 
-    internal val hasRasterCoverage: Boolean get() = subject != null || colorRange != null || coverage.strokes.isNotEmpty()
+    internal val hasRasterCoverage: Boolean get() =
+        subject != null || colorRange != null || importedPixelMask != null || coverage.strokes.isNotEmpty()
 }
 
 data class ProLayer(
@@ -88,7 +92,8 @@ data class ProLayer(
     val authoredHeal: ProAuthoredClone? = null,
     val liquify: ProLiquifyRecord? = null,
     val brushDynamics: List<ProBrushStrokeDynamics> = emptyList(),
-    val backdropGradient: ProBackdropGradient? = null
+    val backdropGradient: ProBackdropGradient? = null,
+    val localTone: ProLocalToneRecord? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -135,7 +140,8 @@ internal fun ProLayer.withNewLayerId(): ProLayer {
                     contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
             }, path.style)
     }
-    val identified = copy(layerId = id, effectStack = null, cubicPath = copiedPath)
+    val withoutEffects = copy(layerId = id, effectStack = null, cubicPath = copiedPath, localTone = null)
+    val identified = localTone?.let { withoutEffects.copy(localTone = it.rebound(withoutEffects)) } ?: withoutEffects
     val stack = effectStack ?: return identified
     val owner = requireNotNull(identified.effectOwner())
     val copied = stack.effects.map { effect ->
@@ -339,6 +345,8 @@ object ProMath {
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
         val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         if (sampledPixels > ProColorRangeMask.MAX_DOCUMENT_PIXELS) return false
+        val importedSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L }
+        if (importedSamples > ProImportedPixelMask.MAX_DOCUMENT_SAMPLES) return false
         val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }
         return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
@@ -356,6 +364,8 @@ object ProMath {
             val expected = layer.boundPhotoSource()
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                val bevel = effect.insetBevel
+                if (bevel != null && (!bevel.belongsTo(layer) || bevel.source != expected)) return false
                 val mask = effect.paintedMask
                 if (mask == null && effect.maskId != null) return false
                 if (mask != null && (!mask.belongsTo(layer, effect) || mask.source != expected || !masks.add(mask.id))) {
@@ -422,6 +432,7 @@ object ProMath {
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
             validCubicPaths(document) && ProAuthoredClone.valid(document) && ProLiquifyRecord.valid(document) &&
+            ProLocalToneRecord.valid(document) &&
             validBrushDynamics(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {

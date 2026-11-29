@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -149,6 +152,28 @@ class AndroidRegularCatalogPanelTest {
         }
     }
 
+    @Test fun copyConfirmationAndTypingStayReachableAtCompactWidthAndDoubleFontScale() {
+        val catalog = accept(RegularCatalog.empty().importOriginal(asset(1), id(2), id(3), "Original photo"))
+        val host = Host(catalog)
+        host.selectedItem = id(2)
+        withPanel(host, fontScale = 2f) {
+            click(Tags.COPY)
+            val input = compose.onNodeWithTag(Tags.NAME).assertIsDisplayed()
+            input.performTouchInput { click(center) }
+            input.performTextReplacement("Named copy")
+            val submit = compose.onNodeWithTag(Tags.SUBMIT_NAME).assertIsDisplayed().assertIsEnabled()
+            submit.performTouchInput { click(center) }
+            compose.onNodeWithTag(Tags.NAME).assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals(listOf(RegularCatalogItemTarget(id(2), 1, id(1), id(3))), host.copied)
+                val copy = requireNotNull(host.catalog.item(id(100)))
+                assertEquals("Named copy", copy.metadata.name)
+                assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(id(2)), copy.origin)
+                assertEquals("Original photo", host.catalog.item(id(2))?.metadata?.name)
+            }
+        }
+    }
+
     private class Host(initial: RegularCatalog) {
         var catalog by mutableStateOf(initial)
         var selectedItem by mutableStateOf<UUID?>(null)
@@ -205,17 +230,22 @@ class AndroidRegularCatalogPanelTest {
     }
 
     private fun click(tag: String) {
-        compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
+        val node = compose.onNodeWithTag(tag)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performClick()
     }
 
-    private fun withPanel(host: Host, test: () -> Unit) {
+    private fun withPanel(host: Host, fontScale: Float? = null, test: () -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {
-                    MaterialTheme(colorScheme = darkColorScheme()) {
-                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-                            RegularCatalogPanel(host.catalog, host.selectedItem, host.selectedCollection, host.actions,
-                                modifier = Modifier.width(320.dp), busy = host.busy)
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                                RegularCatalogPanel(host.catalog, host.selectedItem, host.selectedCollection, host.actions,
+                                    modifier = Modifier.width(320.dp), busy = host.busy)
+                            }
                         }
                     }
                 }

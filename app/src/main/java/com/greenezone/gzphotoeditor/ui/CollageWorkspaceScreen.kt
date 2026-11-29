@@ -82,6 +82,9 @@ import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportStages
+import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
+import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
 import com.greenezone.gzphotoeditor.editor.CollageHistory
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollageMath
@@ -101,10 +104,11 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
-import com.greenezone.gzphotoeditor.editor.writeStagedImage
+import com.greenezone.gzphotoeditor.editor.copyStagedImage
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -224,8 +228,13 @@ private sealed interface CollageDestination {
     data object Back : CollageDestination
     data class Switch(val mode: WorkspaceMode) : CollageDestination
     data class Open(val project: NamedProject<CollageDocument>) : CollageDestination
+    data class Linked(val document: CollageDocument?, val embedded: EmbeddedCollageFile.Staged? = null) : CollageDestination
     data class Recover(val snapshot: CollageTileRecoveryStore.Snapshot) : CollageDestination
 }
+private data class CollageLinkedTransfer(
+    val token: WorkspaceOperationToken,
+    val action: CollageFileAction
+)
 private data class CollageDeparture(
     val token: WorkspaceOperationToken,
     val original: CollageDocument,
@@ -345,7 +354,12 @@ internal fun CollageWorkspaceScreenContent(
     var deleteChoice by remember { mutableStateOf<NamedProjectRef?>(null) }
     var mediaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showExport by remember { mutableStateOf(false) }
+    var linkedTransfer by remember { mutableStateOf<CollageLinkedTransfer?>(null) }
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
+    val exportStages = remember(exportJournal) { CollageExportStages(context.filesDir, exportJournal) }
+    LaunchedEffect(exportStages) {
+        withContext(Dispatchers.IO) { exportJournal.reconcileCollageStages(exportStages::reconcile) }
+    }
     val recoveredExport = remember { exportJournal.read(ExportWorkspace.COLLAGE) }
     var exportSettings by remember {
         mutableStateOf(recoveredExport?.let(CollageExport::decode)?.settings ?: ExportSettings())
@@ -356,7 +370,7 @@ internal fun CollageWorkspaceScreenContent(
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
     fun busy() = exporting || loadingProject || preparingSources || writingProject || deletingWork ||
-        recoveringTileEdit || publishingTileEdit
+        recoveringTileEdit || publishingTileEdit || linkedTransfer != null
     fun hasCurrentWork() = latestDocument.photos.isNotEmpty() || savedProject != null ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
     fun baseline() = if (savedProject != null) savedDocument else entryDocument
@@ -471,17 +485,18 @@ internal fun CollageWorkspaceScreenContent(
             (departure.child == null || departure.child == editingTile)
 
     fun clearDeparture() {
+        (pendingDeparture?.destination as? CollageDestination.Linked)?.embedded?.close()
         pendingDeparture = null
         showDeparture = false
     }
 
     fun adoptProject(next: CollageDocument, reference: NamedProjectRef? = null,
-        recoveredTileId: String? = null, recoveryVersion: String? = null) {
+        recoveredTileId: String? = null, recoveryVersion: String? = null, linkedDraft: Boolean = false) {
         recordTileChanges(latestDocument, next)
         documentId = UUID.randomUUID().toString()
         contentRevision = 0
         tileRevisions = emptyMap()
-        entryDocument = if (recoveredTileId == null) next else CollageDocument()
+        entryDocument = if (recoveredTileId == null && !linkedDraft) next else CollageDocument()
         entryHistory = CollageHistory()
         recoveredTileVersion = recoveryVersion
         savedProject = reference
@@ -505,31 +520,59 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
-        resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false) {
+        resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false,
+        embeddedDocument: CollageDocument? = null, onCommitted: () -> Unit = {}) {
         val destination = departure.destination
-        if (destination is CollageDestination.Recover && !recoveryVerified) {
+        val sourceRecovery = destination is CollageDestination.Recover || destination is CollageDestination.Linked
+        if (sourceRecovery && !recoveryVerified) {
             if (recoveringTileEdit || pendingDeparture?.token != departure.token || !valid(departure)) return
             recoveringTileEdit = true
             scope.launch {
-                var verified = false
+                val acquired = mutableListOf<Uri>()
+                var published: EmbeddedCollageFile.Published? = null
+                var committed = false
                 try {
                     withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
-                        checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
-                        check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
+                        when (destination) {
+                            is CollageDestination.Recover -> {
+                                checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
+                                check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
+                            }
+                            is CollageDestination.Linked -> {
+                                val staged = destination.embedded
+                                if (staged == null) LinkedCollageFile.authorizeRestore(context,
+                                    checkNotNull(destination.document), acquired) { coroutine.ensureActive() }
+                                else published = staged.publish(context) { coroutine.ensureActive() }
+                            }
+                            else -> error("Invalid collage recovery destination.")
+                        }
                     }
-                    verified = true
+                    if (pendingDeparture?.token == departure.token && valid(departure)) {
+                        completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true,
+                            embeddedDocument = published?.document, onCommitted = { committed = true })
+                    }
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         clearDeparture()
-                        conflictNotice = "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
+                        conflictNotice = if (destination is CollageDestination.Linked) {
+                            if (destination.embedded == null) "An original photo changed. Your current collage is still open."
+                            else "Could not keep the package originals. Your current collage is still open."
+                        } else "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
                     }
                 } finally {
-                    recoveringTileEdit = false
+                    try {
+                        if (!committed && (acquired.isNotEmpty() || published != null)) {
+                            withContext(Dispatchers.IO + NonCancellable) {
+                                published?.discardUnadopted()
+                                LinkedCollageFile.releaseRestoreGrants(context, acquired)
+                            }
+                        }
+                    } finally {
+                        recoveringTileEdit = false
+                    }
                 }
-                if (verified && pendingDeparture?.token == departure.token && valid(departure))
-                    completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true)
             }
             return
         }
@@ -539,7 +582,7 @@ internal fun CollageWorkspaceScreenContent(
                 failureMessage = "The collage changed while this action was pending. Your current work is still open."
                 return@commitPrepared false
             }
-            if (discard || destination is CollageDestination.Open || destination is CollageDestination.Recover) {
+            if (discard || destination is CollageDestination.Open || sourceRecovery) {
                 try {
                     // Export retry owns its immutable recipe independently. Only
                     // suppress native restoration of this departing document.
@@ -561,6 +604,10 @@ internal fun CollageWorkspaceScreenContent(
             }
             clearDeparture()
             when (destination) {
+                is CollageDestination.Linked -> {
+                    adoptProject(checkNotNull(embeddedDocument ?: destination.document), linkedDraft = true)
+                    notice = if (destination.embedded == null) "Linked collage opened" else "Collage package opened"
+                }
                 is CollageDestination.Open -> {
                     adoptProject(destination.project.content, destination.project.project)
                     notice = "Saved collage opened"
@@ -594,7 +641,10 @@ internal fun CollageWorkspaceScreenContent(
             clearDeparture()
             conflictNotice = failureMessage ?:
                 "The workspace could not be opened. Your collage and unapplied tile edits are still open."
-        } else if (destination == CollageDestination.Back) onBack()
+        } else {
+            onCommitted()
+            if (destination == CollageDestination.Back) onBack()
+        }
     }
 
     fun requestDeparture(destination: CollageDestination, candidate: CollageDocument = latestDocument,
@@ -607,6 +657,12 @@ internal fun CollageWorkspaceScreenContent(
         menuExpanded = false
         if (dirty(candidate)) showDeparture = true
         else completeDeparture(departure, candidate, departure.candidateHistory)
+    }
+
+    fun startLinkedTransfer(action: CollageFileAction) {
+        if (busy() || pendingDeparture != null || saveAttempt != null || editingTile != null || cancelLayout()) return
+        savedList = false
+        linkedTransfer = CollageLinkedTransfer(WorkspaceOperationToken(documentId, contentRevision), action)
     }
 
     fun validDelete(request: CollageDeleteRequest): Boolean =
@@ -1056,39 +1112,65 @@ internal fun CollageWorkspaceScreenContent(
             exportRecoveryError = null
             notice = "Exporting collage…"
             try {
-                val size = withContext(Dispatchers.Default) {
-                    var image: Bitmap? = null
-                    var composed: Bitmap? = null
+                val sourceAlias = withContext(Dispatchers.IO) {
+                    exportStages.destinationMatchesSource(resolver, uri, request.collage.photos.map { Uri.parse(it.uri) })
+                }
+                if (sourceAlias) {
+                    retainExportForRetry(pending, "Export destination cannot overwrite a source photo.")
+                    return@launch
+                }
+                val retained = withContext(Dispatchers.IO) {
+                    exportStages.read(pending) { ensureActive() }
+                }
+                val stage = retained ?: withContext(Dispatchers.Default) {
+                    val (width, height) = CollageMath.outputSize(
+                        request.collage.layout,
+                        request.collage.layout.quality.maxEdge,
+                        budget
+                    )
+                    val frame = currentCoroutineContext()
+                    val rendered = CollageSourceSnapshots(context).use { sources ->
+                        sources.render(request.collage, width, height, preview = false) { frame.ensureActive() }
+                    }
                     try {
-                        val (width, height) = CollageMath.outputSize(
-                            request.collage.layout,
-                            request.collage.layout.quality.maxEdge,
-                            budget
-                        )
-                        val frame = currentCoroutineContext()
-                        val rendered = CollageSourceSnapshots(context).use { sources ->
-                            sources.render(request.collage, width, height, preview = false) { frame.ensureActive() }
-                        }
-                        image = rendered
                         val target = ExportSizing.layout(rendered, request.settings)
-                        composed = target
-                        withContext(Dispatchers.IO) {
-                            writeStagedImage(context.cacheDir,
-                                openDestination = {
-                                    exportJournal.copying(pending)
-                                    resolver.openOutputStream(uri, "wt")
-                                },
-                                checkActive = { ensureActive() }) { stream -> ImageExportWriter.write(target, request.settings, stream) }
+                        try {
+                            withContext(Dispatchers.IO) {
+                                exportStages.write(pending, target.width, target.height, { ensureActive() }) { stream ->
+                                    ImageExportWriter.write(target, request.settings, stream)
+                                }
+                            }
+                        } finally {
+                            if (target !== rendered) target.recycle()
                         }
-                        target.width.toString() + " × " + target.height
                     } finally {
-                        composed?.let { if (it !== image && !it.isRecycled) it.recycle() }
-                        image?.let { if (!it.isRecycled) it.recycle() }
+                        rendered.recycle()
                     }
                 }
-                exportJournal.discard(pending)
+                val readable = withContext(Dispatchers.IO) {
+                    val canRead = try {
+                        resolver.openInputStream(uri)?.use { true } == true
+                    } catch (_: SecurityException) {
+                        false
+                    } catch (_: java.io.FileNotFoundException) {
+                        false
+                    } catch (_: UnsupportedOperationException) {
+                        false
+                    }
+                    copyStagedImage(stage.file, openDestination = {
+                        exportJournal.copying(pending)
+                        resolver.openOutputStream(uri, "wt")
+                    }, checkActive = { ensureActive() })
+                    if (canRead) {
+                        exportStages.verifyDestination(stage, { resolver.openInputStream(uri) }) { ensureActive() }
+                    }
+                    check(exportJournal.discard(pending)) { "Collage export request changed before confirmation." }
+                    exportStages.delete(pending)
+                    canRead
+                }
                 pendingExport = null
-                notice = "Collage saved • " + size + " • No watermark"
+                val status = if (readable) "Collage saved" else "Collage written"
+                notice = status + " • " + stage.width + " × " + stage.height + " • No watermark"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1117,6 +1199,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 if (result.resultCode != Activity.RESULT_OK) {
                     if (exportJournal.cancelPicker(pending)) {
+                        exportStages.delete(pending)
                         pendingExport = null
                         showExportRecovery = false
                         notice = "Collage export canceled"
@@ -1316,6 +1399,14 @@ internal fun CollageWorkspaceScreenContent(
                             if (pendingExport != null) showExportRecovery = true else showExport = true
                         }
                     },
+                    WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Save linked collage file…",
+                        !busy() && canSave, if (!canSave) "Add at least one photo before saving." else null) {
+                        startLinkedTransfer(LinkedCollageAction.Save(latestDocument))
+                    },
+                    WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_COLLAGE, "Save collage with originals…",
+                        !busy() && canSave, if (!canSave) "Add at least one photo before saving." else null) {
+                        startLinkedTransfer(EmbeddedCollageAction.Save(latestDocument))
+                    },
                     WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", !busy() && canSave,
                         if (!canSave) "Add photos to reset edits." else null, ::resetAllEdits),
                     WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", !busy() && hasCurrentWork(),
@@ -1499,6 +1590,12 @@ internal fun CollageWorkspaceScreenContent(
                     savedNames.forEach { name ->
                         DockChip(name, savedChoice == name, !loadingProject) { savedChoice = name }
                     }
+                    TextButton(enabled = !loadingProject, onClick = { startLinkedTransfer(LinkedCollageAction.Open) }) {
+                        Text("Open linked collage file…")
+                    }
+                    TextButton(enabled = !loadingProject, onClick = { startLinkedTransfer(EmbeddedCollageAction.Open) }) {
+                        Text("Open collage with originals…")
+                    }
                 }
             },
             confirmButton = { TextButton(enabled = savedChoice != null && !loadingProject,
@@ -1508,6 +1605,45 @@ internal fun CollageWorkspaceScreenContent(
                     onClick = { savedChoice?.let(::requestDelete) }) { Text("Delete saved project", color = EditorMuted) }
                 TextButton(enabled = !loadingProject, onClick = { savedList = false }) { Text("Cancel", color = EditorMuted) }
             } })
+    }
+
+    val pendingPackage = (pendingDeparture?.destination as? CollageDestination.Linked)?.embedded
+    DisposableEffect(pendingPackage) {
+        onDispose { pendingPackage?.close() }
+    }
+
+    linkedTransfer?.let { transfer ->
+        key(transfer) {
+            fun owns(): Boolean = linkedTransfer === transfer && documentId == transfer.token.ownerId &&
+                contentRevision == transfer.token.contentRevision
+            val protectsDestination = { uri: Uri, originals: List<Uri> ->
+                exportStages.destinationMatchesSource(resolver, uri, originals)
+            }
+            val finish = { message: String? ->
+                if (linkedTransfer === transfer) {
+                    linkedTransfer = null
+                    if (message != null) notice = message
+                }
+            }
+            when (val action = transfer.action) {
+                is LinkedCollageAction -> LinkedCollageFileFlow(context, action, ::owns, protectsDestination,
+                    onOpened = { linked ->
+                        if (owns()) {
+                            linkedTransfer = null
+                            requestDeparture(CollageDestination.Linked(linked))
+                        }
+                    }, onFinished = finish)
+                is EmbeddedCollageAction -> EmbeddedCollageFileFlow(context, action, ::owns, protectsDestination,
+                    onOpened = { staged ->
+                        if (!owns()) false
+                        else {
+                            linkedTransfer = null
+                            requestDeparture(CollageDestination.Linked(null, staged))
+                            (pendingDeparture?.destination as? CollageDestination.Linked)?.embedded === staged
+                        }
+                    }, onFinished = finish)
+            }
+        }
     }
 
     deleteChoice?.let { target ->
@@ -1602,7 +1738,8 @@ internal fun CollageWorkspaceScreenContent(
             },
             onDiscard = {
                 try {
-                    exportJournal.discard(recovery)
+                    check(exportJournal.discard(recovery)) { "The collage export request changed." }
+                    exportStages.delete(recovery)
                     pendingExport = null
                     showExportRecovery = false
                 } catch (error: Exception) {

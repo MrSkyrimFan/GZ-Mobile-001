@@ -1,0 +1,78 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.util.concurrent.CancellationException
+import org.junit.Assert.*
+import org.junit.Test
+
+class RegularCatalogXmpTest {
+    @Test fun vendorPrefixesWrappedPacketAndDefaultTitleImportOnlyTheThreePresentFields() {
+        val input = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <m:xmpmeta xmlns:m="adobe:ns:meta/">
+            <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <r:Description r:about="" xmlns:c="http://purl.org/dc/elements/1.1/"
+                xmlns:x="http://ns.adobe.com/xap/1.0/" xmlns:raw="urn:catalog-fixture:raw" x:Rating="4.0">
+                <c:title><r:Alt>
+                    <r:li xml:lang="x-default">Café &amp; 山</r:li>
+                    <r:li xml:lang="es">Un título alternativo</r:li>
+                </r:Alt></c:title>
+                <c:subject><r:Bag><r:li>Night</r:li><r:li>東京</r:li></r:Bag></c:subject>
+                <raw:Crop><x:Rating>1</x:Rating></raw:Crop>
+            </r:Description></r:RDF></m:xmpmeta>
+            <?xpacket end="w"?>""".trimIndent()
+        val original = RegularCatalog.Metadata("old", 2, RegularCatalog.Flag.PICKED, setOf("old"))
+        val patch = read(input)
+        assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.PICKED, setOf("night", "東京")),
+            patch.applyTo(original))
+
+        val emptyBag = read(packet("<c:subject><r:Bag/></c:subject>"))
+        assertEquals(original.copy(tags = emptySet()), emptyBag.applyTo(original))
+        assertEquals(original.copy(rating = 0), read(packet("<x:Rating>0</x:Rating>")).applyTo(original))
+
+        val output = RegularCatalogXmp.write(original.copy(name = "Á & <β> 山", tags = setOf("niño", "東京")))
+        val xml = output.toString(Charsets.UTF_8)
+        assertTrue(xml.contains("Á &amp; &lt;β&gt; 山"))
+        assertFalse(xml.contains("PICKED"))
+        assertEquals(RegularCatalogXmp.Patch("Á & <β> 山", 2, setOf("niño", "東京")),
+            RegularCatalogXmp.read(output.inputStream()))
+    }
+
+    @Test fun malformedDuplicateOversizedAndDtdPacketsCannotReturnAPatch() {
+        val duplicate = packet("<x:Rating>5</x:Rating>", "x:Rating=\"3\"")
+        val properties = listOf(
+            "<x:Rating>-1</x:Rating>",
+            "<x:Rating>4.6</x:Rating>",
+            "<x:Rating>9</x:Rating>",
+            "<x:Rating r:resource=\"urn:untrusted\"/>",
+            "<c:title><r:Alt><r:li xml:lang=\"x-default\">One</r:li><r:li xml:lang=\"X-DEFAULT\">Two</r:li></r:Alt></c:title>",
+            "<c:subject><r:Seq><r:li>A</r:li></r:Seq></c:subject>",
+            "<c:subject><r:Bag>" + "<r:li>A</r:li>".repeat(33) + "</r:Bag></c:subject>",
+            "<x:Rating>&unknown;</x:Rating>",
+            "<x:Label>Only unsupported data</x:Label>",
+            "<x:Rating>5</x:Rating>" + "<x:Label>".repeat(25) + "</x:Label>".repeat(25),
+            "<x:Rating>5</x:Rating>" + "<x:Label/>".repeat(1_025)
+        ).map { packet(it) }
+        val dtd = "<!DOCTYPE r:RDF SYSTEM \"urn:gz:test:blocked\">" + packet("<x:Rating>5</x:Rating>")
+        for (xml in properties + listOf(duplicate, dtd)) {
+            assertThrows(RegularCatalogXmp.Malformed::class.java) { read(xml) }
+        }
+        val secondResource = packet("<x:Rating>4</x:Rating>").replace("</r:RDF>",
+            "<r:Description r:about=\"urn:other\"><x:Rating>5</x:Rating></r:Description></r:RDF>")
+        assertThrows(RegularCatalogXmp.Malformed::class.java) { read(secondResource) }
+        assertThrows(RegularCatalogXmp.Malformed::class.java) {
+            RegularCatalogXmp.read(ByteArray(RegularCatalogXmp.MAX_BYTES + 1).inputStream())
+        }
+        assertThrows(RegularCatalogXmp.Malformed::class.java) {
+            RegularCatalogXmp.read(byteArrayOf(0xC3.toByte(), 0x28).inputStream())
+        }
+        val canceled = CancellationException("The XMP import was canceled")
+        assertSame(canceled, assertThrows(CancellationException::class.java) {
+            RegularCatalogXmp.read(packet("<x:Rating>4</x:Rating>").byteInputStream()) { throw canceled }
+        })
+    }
+
+    private fun read(xml: String) = RegularCatalogXmp.read(xml.byteInputStream())
+    private fun packet(body: String, attributes: String = "") =
+        """<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            xmlns:c="http://purl.org/dc/elements/1.1/" xmlns:x="http://ns.adobe.com/xap/1.0/">
+            <r:Description r:about="" $attributes>$body</r:Description></r:RDF>""".trimIndent()
+}

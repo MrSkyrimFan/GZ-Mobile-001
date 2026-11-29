@@ -220,10 +220,10 @@ internal fun GifFramePreview(
                             checkCurrent()
                             val startedAt = System.nanoTime()
                             val cue = captionPlan?.let { timeline ->
-                                if (atTick == null) timeline.periodParts(index).first().caption
-                                else timeline.partAt(atTick)?.takeIf { it.sourceIndex == index }?.caption
+                                if (atTick == null) timeline.periodParts(index).first().appearance
+                                else timeline.partAt(atTick)?.takeIf { it.sourceIndex == index }?.appearance
                             }
-                            val key: Any = if (cue == null) index else index to cue.id
+                            val key: Any = if (cue == null) index else index to cue
                             val cached = if (warmDecoder) null else cache.get(key)
                             if (cached != null) {
                                 if (activeGeneration.get() != generation) {
@@ -255,8 +255,8 @@ internal fun GifFramePreview(
                             }
                             val result = if (neutral && cue == null && source.width == width && source.height == height) source
                                 else try {
-                                    GifEncoder.renderFrame(source, document, maxEdge = 480,
-                                        cancel = ::checkCurrent, timedCaption = cue)
+                                    GifEncoder.renderCaptionFrame(source, document, maxEdge = 480,
+                                        cancel = ::checkCurrent, appearance = cue)
                                 } finally {
                                     if (!reusable) source.recycle()
                                 }

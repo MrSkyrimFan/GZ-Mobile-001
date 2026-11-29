@@ -80,18 +80,29 @@ internal object ProBrushRaster {
         val destination = if (texture == null) null else RectF()
         val saved = canvas.saveLayer(rectangle, restore)
         try {
-            ProBrushStampPlan.visit(stroke, dynamics, width, height, checkActive) { x, y, radius, flow ->
+            ProBrushStampPlan.visitOriented(stroke, dynamics, width, height, checkActive) {
+                    x, y, radius, flow, angle, minorScale ->
                 if (gradient != null) {
                     matrix.setScale(radius, radius)
                     matrix.postTranslate(x, y)
                     gradient.setLocalMatrix(matrix)
                 }
                 paint.alpha = (flow * 255f).roundToInt()
-                if (texture == null || destination == null) {
-                    canvas.drawCircle(x, y, radius, paint)
-                } else {
-                    destination.set(x - radius, y - radius, x + radius, y + radius)
-                    canvas.drawBitmap(texture, null, destination, paint)
+                val stampFrame = if (minorScale < 1f) {
+                    canvas.save().also {
+                        canvas.rotate(angle, x, y)
+                        canvas.scale(1f, minorScale, x, y)
+                    }
+                } else null
+                try {
+                    if (texture == null || destination == null) {
+                        canvas.drawCircle(x, y, radius, paint)
+                    } else {
+                        destination.set(x - radius, y - radius, x + radius, y + radius)
+                        canvas.drawBitmap(texture, null, destination, paint)
+                    }
+                } finally {
+                    if (stampFrame != null) canvas.restoreToCount(stampFrame)
                 }
             }
         } finally {

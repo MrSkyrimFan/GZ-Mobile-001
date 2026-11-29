@@ -82,5 +82,8 @@ internal object RegularParagraphRaster {
         .setUseLineSpacingFromFallbacks(true)
         .setIncludePad(true)
         .setLineSpacing(0f, paragraph.lineSpacing)
+        .apply {
+            if (paragraph.justified) setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
+        }
         .build()
 }

@@ -22,6 +22,7 @@ object EditDocumentCodec {
     private const val FRAME_VERSION = "9"
     private const val PRECISION_PERSPECTIVE_VERSION = "10"
     private const val PRECISION_HORIZONTAL_VERSION = "11"
+    private const val JUSTIFIED_TEXT_VERSION = "12"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
     private const val STICKER_PREFIX = "creative.sticker."
@@ -84,6 +85,7 @@ object EditDocumentCodec {
         require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
         val styledText = document.creative.text.filter { it.arc != null || it.paragraph != null }
         val hasParagraph = styledText.any { it.paragraph != null }
+        val hasJustifiedText = styledText.any { it.paragraph?.justified == true }
         val photoFrame = document.creative.frame
         fields["version"] = when {
             photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
@@ -94,6 +96,7 @@ object EditDocumentCodec {
                         it.arc != null || it.paragraph != null
                     }) { "Invalid creative layer recipe." }
                 when {
+                    hasJustifiedText -> JUSTIFIED_TEXT_VERSION
                     photoFrame != null -> FRAME_VERSION
                     hasParagraph -> TEXT_PARAGRAPH_VERSION
                     stickers.isNotEmpty() -> STICKER_VERSION
@@ -372,8 +375,11 @@ object EditDocumentCodec {
         }.toSet()
         val frameVersion = version == FRAME_VERSION
         val paragraphVersion = version == TEXT_PARAGRAPH_VERSION
-        val extendedCreative = frameVersion || paragraphVersion
-        if ((paragraphVersion && paragraphKeys.isEmpty()) ||
+        val justificationVersion = version == JUSTIFIED_TEXT_VERSION
+        if (justificationVersion &&
+            content.lineSequence().count { it.substringBefore('=') == "version" } != 1) return null
+        val extendedCreative = frameVersion || paragraphVersion || justificationVersion
+        if (((paragraphVersion || justificationVersion) && paragraphKeys.isEmpty()) ||
             (!extendedCreative && paragraphKeys.isNotEmpty())) return null
         if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
             (version != TEXT_ARC_VERSION && version != STICKER_VERSION && !extendedCreative && arcKeys.isNotEmpty())) {
@@ -381,7 +387,7 @@ object EditDocumentCodec {
         }
         if (fields.keys.any { it.startsWith("$FRAME_KEY.") }) return null
         val frameWire = fields[FRAME_KEY]
-        if (frameVersion != (frameWire != null)) return null
+        if (!justificationVersion && frameVersion != (frameWire != null)) return null
         val photoFrame = if (frameWire == null) null else {
             if (content.lineSequence().count { it.substringBefore('=') == FRAME_KEY } != 1) return null
             RegularFrame.read(frameWire) ?: return null
@@ -430,7 +436,7 @@ object EditDocumentCodec {
         }
         val lens = when (version) {
             LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
-            TEXT_PARAGRAPH_VERSION, FRAME_VERSION -> {
+            TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -558,6 +564,7 @@ object EditDocumentCodec {
         val texts = ArrayList<TextOverlay>()
         var loadedArcs = 0
         var loadedParagraphs = 0
+        var loadedJustifiedText = false
         for (i in 0 until count("creative.text.count", CreativeRaster.MAX_TEXT)) {
             val pre = "creative.text." + i + "."
             val title = try {
@@ -565,13 +572,16 @@ object EditDocumentCodec {
                     StandardCharsets.UTF_8).take(500)
             } catch (_: IllegalArgumentException) { "" }
             val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
-            val paragraph = fields[pre + "paragraph"]?.let { TextParagraph.read(it) ?: return null }
+            val paragraph = fields[pre + "paragraph"]?.let {
+                TextParagraph.read(it, allowJustification = justificationVersion) ?: return null
+            }
             if (title.isBlank()) {
                 if (arc != null || paragraph != null) return null
                 continue
             }
             if (arc != null) loadedArcs++
             if (paragraph != null) loadedParagraphs++
+            if (paragraph?.justified == true) loadedJustifiedText = true
             texts.add(TextOverlay(
                 content = title,
                 font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] } ?: TextFont.SANS,
@@ -594,7 +604,8 @@ object EditDocumentCodec {
                 paragraph = paragraph
             ))
         }
-        if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size) return null
+        if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size ||
+            justificationVersion != loadedJustifiedText) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."

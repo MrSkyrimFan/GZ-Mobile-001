@@ -69,6 +69,10 @@ internal fun ProColorRangePanel(
                 enabled = canEdit && sampleCount > 0) {
                 onOperation(ProColorRangeOperation.SUBTRACT)
             }
+            DockChip("Intersect samples", operation == ProColorRangeOperation.INTERSECT,
+                enabled = canEdit && sampleCount > 0) {
+                onOperation(ProColorRangeOperation.INTERSECT)
+            }
             TextButton(onClick = onRemoveLast, enabled = canEdit && sampleCount > 0,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-remove-sample")) {
                 Text("Remove last sample")
@@ -95,8 +99,14 @@ internal fun ProColorRangePanel(
             .heightIn(min = 48.dp).testTag("pro-color-range-tolerance")
             .semantics { contentDescription = "Color range tolerance" })
         FlowRow(Modifier.fillMaxWidth()) {
+            DockChip("Invert visible selection", settings.inverted, enabled = canEdit && sampleCount > 0) {
+                onSettings(settings.copy(inverted = !settings.inverted))
+            }
             DockChip("Overlay", overlay, enabled = canEdit) { onOverlay(true) }
             DockChip("Result", !overlay, enabled = canEdit && selectedPixels != null) { onOverlay(false) }
+        }
+        if (settings.inverted) {
+            Text("Transparent pixels stay outside the selection.", color = EditorMuted, fontSize = 12.sp)
         }
     }
 }

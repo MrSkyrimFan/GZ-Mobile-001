@@ -2,17 +2,20 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -25,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +36,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -51,13 +58,16 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -78,6 +88,22 @@ internal class PreparedPanorama internal constructor(
 
 private data class ChosenPanoramaShot(val uri: Uri, val name: String)
 
+private data class PanoramaBlendRequest(
+    val selection: UUID,
+    val sources: List<Uri>,
+    val direction: RegularPanoramaSource.Direction,
+    val overlap: Int,
+    val feather: Int
+)
+
+private class PanoramaPreview(val request: PanoramaBlendRequest, val preparation: PanoramaPreparation)
+
+private class PanoramaPreparation(
+    val stage: PreparedPanorama,
+    val inputs: List<RegularPanoramaSource.Input>,
+    val preview: ImageBitmap?
+)
+
 private val panoramaWriter = Mutex()
 private const val PANORAMA_DIRECTORY = "regular-panorama-v1"
 private const val PANORAMA_FILE_LIMIT = 16
@@ -85,8 +111,13 @@ private const val PANORAMA_STORAGE_LIMIT = 128L * 1024 * 1024
 private const val PANORAMA_DISK_RESERVE = 64L * 1024 * 1024
 
 private suspend fun preparePanorama(
-    context: Context, selected: List<Uri>, direction: RegularPanoramaSource.Direction, overlap: Int
-): PreparedPanorama {
+    context: Context,
+    selected: List<Uri>,
+    direction: RegularPanoramaSource.Direction,
+    overlap: Int,
+    feather: Int,
+    showPreview: Boolean
+): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
     try {
@@ -116,11 +147,7 @@ private suspend fun preparePanorama(
                 val sources = selected.map { uri ->
                     ensureActive()
                     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
-                    try {
-                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (_: SecurityException) {
-                        // A session-only source may still be verified for this merge.
-                    }
+                    if (!showPreview) keepPanoramaReadGrant(context, uri)
                     val source = context.contentResolver.openInputStream(uri)?.use { input ->
                         RegularPanoramaDevelop.openShot(input, RegularPanoramaSource.MAX_INPUT_BYTES - total, ::ensureActive)
                     } ?: throw IOException("A selected panorama shot is unavailable.")
@@ -132,7 +159,7 @@ private suspend fun preparePanorama(
                     }
                     RegularPanoramaDevelop.Shot(uri.toString(), source)
                 }
-                val prepared = RegularPanoramaDevelop.prepare(sources, direction, overlap, ::ensureActive)
+                val prepared = RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -141,8 +168,13 @@ private suspend fun preparePanorama(
                         RegularPanoramaSource.write(stream, prepared.recipe, prepared.plan, ::ensureActive)
                         stream.fd.sync()
                     }
-                    val identity = stage.inputStream().buffered().use { RegularPanoramaSource.open(it, checkActive = ::ensureActive) }
-                        .identity
+                    val verified = stage.inputStream().buffered().use {
+                        RegularPanoramaSource.open(it, checkActive = ::ensureActive)
+                    }
+                    val preview = if (showPreview) {
+                        val display = verified.displayProxy(480, 0f, ::ensureActive)
+                        Bitmap.createBitmap(display.straightArgb, display.width, display.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+                    } else null
                     ensureActive()
                     NativeWorkFiles.syncDirectory(custody.filesDir)
                     Files.move(stage.toPath(), final.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -150,10 +182,10 @@ private suspend fun preparePanorama(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(custody, custody.packageName + ".panoramastitch", final)
-                    PreparedPanorama(uri, identity, final).also {
-                        unsubmitted = it
-                        ownsFinal = false
-                    }
+                    val result = PreparedPanorama(uri, verified.identity, final)
+                    unsubmitted = result
+                    ownsFinal = false
+                    PanoramaPreparation(result, verified.recipe.inputs, preview)
                 } finally {
                     stage.delete()
                     if (ownsFinal) final.delete()
@@ -168,6 +200,45 @@ private suspend fun preparePanorama(
     }
 }
 
+private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
+    try {
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (_: SecurityException) {
+        // The verified composite remains usable after a session-only grant expires.
+    }
+}
+
+private suspend fun recheckPanoramaPreview(context: Context, preview: PanoramaPreparation) {
+    val coroutine = currentCoroutineContext()
+    runInterruptible(Dispatchers.IO) {
+        val buffer = ByteArray(32 * 1024)
+        val digest = MessageDigest.getInstance("SHA-256")
+        for (input in preview.inputs) {
+            coroutine.ensureActive()
+            val identity = input.identity
+            val source = context.contentResolver.openInputStream(Uri.parse(input.uri))
+                ?: throw IOException("A previewed panorama shot is unavailable.")
+            source.use {
+                var remaining = identity.byteLength
+                while (remaining > 0L) {
+                    coroutine.ensureActive()
+                    val count = it.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                    if (count <= 0) throw IOException("The previewed panorama shot changed.")
+                    digest.update(buffer, 0, count)
+                    remaining -= count
+                }
+                if (it.read() != -1) throw IOException("The previewed panorama shot changed.")
+            }
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            if (sha256 != identity.sha256) throw IOException("The previewed panorama shot changed.")
+        }
+        for (input in preview.inputs) {
+            coroutine.ensureActive()
+            keepPanoramaReadGrant(context, Uri.parse(input.uri))
+        }
+    }
+}
+
 @Composable
 internal fun RegularPanoramaStitchPanel(
     modifier: Modifier = Modifier,
@@ -175,15 +246,28 @@ internal fun RegularPanoramaStitchPanel(
     onPrepared: (PreparedPanorama) -> Boolean
 ) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var selectedPhotos by remember { mutableStateOf(emptyList<ChosenPanoramaShot>()) }
     var direction by remember { mutableStateOf(RegularPanoramaSource.Direction.HORIZONTAL) }
     var overlapText by remember { mutableStateOf("35") }
+    var featherText by remember { mutableStateOf(RegularPanoramaDevelop.DEFAULT_FEATHER_PIXELS.toString()) }
+    var preview by remember { mutableStateOf<PanoramaPreview?>(null) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
     var work by remember { mutableStateOf<Job?>(null) }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+
+    fun clearPreview() {
+        preview?.preparation?.stage?.discard()
+        preview = null
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { preview?.preparation?.stage?.discard() }
+    }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (pickPending) {
             pickPending = false
@@ -191,6 +275,7 @@ internal fun RegularPanoramaStitchPanel(
                 if (uris.size !in 2..RegularPanoramaSource.MAX_INPUTS || uris.distinct().size != uris.size) {
                     status = "Select two to five distinct RGB 16-bit PNG photos."
                 } else {
+                    clearPreview()
                     val choice = UUID.randomUUID()
                     selection = choice
                     working = true
@@ -228,102 +313,178 @@ internal fun RegularPanoramaStitchPanel(
     fun cancel() {
         selection = null
         work?.cancel()
+        clearPreview()
         onCancel()
+    }
+
+    fun currentRequest(): PanoramaBlendRequest? {
+        val owner = selection ?: return null
+        val overlap = overlapText.toIntOrNull() ?: return null
+        val feather = featherText.toIntOrNull() ?: return null
+        if (overlap !in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP ||
+            feather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) return null
+        return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather)
+    }
+
+    fun stitch(previewOnly: Boolean) {
+        if (working || pickPending || selectedPhotos.size < 2) return
+        val request = currentRequest() ?: return
+        focus.clearFocus()
+        val existing = preview?.takeIf { !previewOnly && it.request == request }?.preparation
+        if (existing == null) clearPreview() else preview = null
+        working = true
+        status = if (existing != null) "Verifying the previewed shots…" else "Aligning and stitching…"
+        work = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var staged = existing?.stage
+            try {
+                val candidate = if (existing != null) {
+                    recheckPanoramaPreview(context, existing)
+                    existing
+                } else {
+                    preparePanorama(context, request.sources, request.direction, request.overlap, request.feather, previewOnly)
+                }
+                staged = candidate.stage
+                currentCoroutineContext().ensureActive()
+                if (currentRequest() == request) {
+                    if (previewOnly) {
+                        preview = PanoramaPreview(request, candidate)
+                        status = null
+                        staged = null
+                    } else if (onPrepared(candidate.stage)) {
+                        staged = null
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (currentRequest() == request) {
+                    status = if (existing != null) "A previewed shot changed or became unavailable. Build a new preview."
+                        else error.message ?: "The panorama could not be built."
+                }
+            } catch (_: OutOfMemoryError) {
+                if (currentRequest() == request) status = "There is not enough memory to build this panorama."
+            } finally {
+                staged?.discard()
+                if (selection == request.selection) {
+                    work = null
+                    working = false
+                }
+            }
+        }
     }
 
     BackHandler(onBack = ::cancel)
     Surface(modifier.fillMaxSize().testTag("regular-panorama-stitch-panel")) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Stitch panorama", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = ::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
             }
-            Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG shots with consistent exposure and white balance.")
-            Text("Order adjacent shots along one row or column. Use this planar stitch for scenes that match by translation.")
-            Text("The stitched image supports up to a 1,400-pixel edge and 1.2 megapixels.")
-            TextButton(enabled = !working && !pickPending, onClick = {
-                pickPending = true
-                pick.launch(arrayOf("image/png"))
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose panorama shots…") }
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG shots with consistent exposure and white balance.")
+                Text("Order adjacent shots along one row or column. Use this planar stitch for scenes that match by translation.")
+                Text("The stitched image supports up to a 1,400-pixel edge and 1.2 megapixels.")
+                TextButton(enabled = !working && !pickPending, onClick = {
+                    pickPending = true
+                    pick.launch(arrayOf("image/png"))
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose panorama shots…") }
 
-            RegularPanoramaSource.Direction.entries.forEach { choice ->
-                val horizontal = choice == RegularPanoramaSource.Direction.HORIZONTAL
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                    selected = direction == choice, enabled = !working, role = Role.RadioButton,
-                    onClick = { direction = choice }
-                ), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = direction == choice, onClick = null, enabled = !working)
-                    Text(if (horizontal) "Horizontal · left to right" else "Vertical · top to bottom")
-                }
-            }
-            OutlinedTextField(
-                value = overlapText,
-                onValueChange = { value -> if (value.length <= 2 && value.all { it in '0'..'9' }) overlapText = value },
-                enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                label = { Text("Approximate overlap (%)") },
-                supportingText = { Text("20–65% shared area between neighboring shots") }
-            )
-            fun moveShot(from: Int, to: Int) {
-                if (!working && to in selectedPhotos.indices) {
-                    selectedPhotos = selectedPhotos.toMutableList().also { entries -> entries.add(to, entries.removeAt(from)) }
-                }
-            }
-            selectedPhotos.forEachIndexed { index, photo ->
-                Column(Modifier.fillMaxWidth().testTag("regular-panorama-shot-" + index)) {
-                    Text((index + 1).toString() + ". " + photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = { moveShot(index, index - 1) },
-                            enabled = !working && index > 0,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-up-" + index)
-                        ) { Text("Move earlier") }
-                        TextButton(
-                            onClick = { moveShot(index, index + 1) },
-                            enabled = !working && index < selectedPhotos.lastIndex,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-down-" + index)
-                        ) { Text("Move later") }
+                RegularPanoramaSource.Direction.entries.forEach { choice ->
+                    val horizontal = choice == RegularPanoramaSource.Direction.HORIZONTAL
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                        selected = direction == choice, enabled = !working, role = Role.RadioButton,
+                        onClick = {
+                            if (!working && direction != choice) {
+                                clearPreview()
+                                direction = choice
+                            }
+                        }
+                    ), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = direction == choice, onClick = null, enabled = !working)
+                        Text(if (horizontal) "Horizontal · left to right" else "Vertical · top to bottom")
                     }
+                }
+                OutlinedTextField(
+                    value = overlapText,
+                    onValueChange = { value ->
+                        if (!working && value != overlapText && value.length <= 2 && value.all { it in '0'..'9' }) {
+                            clearPreview()
+                            overlapText = value
+                        }
+                    },
+                    enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Approximate overlap (%)") },
+                    supportingText = { Text("20–65% shared area between neighboring shots") }
+                )
+                OutlinedTextField(
+                    value = featherText,
+                    onValueChange = { value ->
+                        if (!working && value != featherText && value.length <= 2 && value.all { it in '0'..'9' }) {
+                            clearPreview()
+                            featherText = value
+                        }
+                    },
+                    enabled = !working, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-panorama-seam-feather"),
+                    label = { Text("Seam feather (pixels)") },
+                    supportingText = { Text("0–48 image pixels. 0 blends overlap with equal weights.") }
+                )
+                fun moveShot(from: Int, to: Int) {
+                    if (!working && to in selectedPhotos.indices) {
+                        clearPreview()
+                        selectedPhotos = selectedPhotos.toMutableList().also { entries -> entries.add(to, entries.removeAt(from)) }
+                    }
+                }
+                selectedPhotos.forEachIndexed { index, photo ->
+                    Column(Modifier.fillMaxWidth().testTag("regular-panorama-shot-" + index)) {
+                        Text((index + 1).toString() + ". " + photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = { moveShot(index, index - 1) },
+                                enabled = !working && index > 0,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-up-" + index)
+                            ) { Text("Move earlier") }
+                            TextButton(
+                                onClick = { moveShot(index, index + 1) },
+                                enabled = !working && index < selectedPhotos.lastIndex,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-move-down-" + index)
+                            ) { Text("Move later") }
+                        }
+                    }
+                }
+
+                preview?.preparation?.preview?.let { image ->
+                    Image(
+                        bitmap = image,
+                        contentDescription = "Panorama seam preview",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).testTag("regular-panorama-seam-preview")
+                    )
                 }
             }
 
             val overlap = overlapText.toIntOrNull()?.takeIf {
                 it in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP
             }
+            val feather = featherText.toIntOrNull()?.takeIf {
+                it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS
+            }
+            val ready = !working && !pickPending && selectedPhotos.size >= 2 && overlap != null && feather != null
+            TextButton(
+                enabled = ready && preview == null,
+                onClick = { stitch(previewOnly = true) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-preview-action")
+            ) { Text("Preview seam blend") }
             Button(
-                enabled = !working && !pickPending && selectedPhotos.size >= 2 && overlap != null,
-                onClick = {
-                    val owner = selection ?: return@Button
-                    val inputs = selectedPhotos.map { it.uri }
-                    val guide = overlap ?: return@Button
-                    val order = direction
-                    working = true
-                    status = "Aligning and stitching…"
-                    work = scope.launch {
-                        var staged: PreparedPanorama? = null
-                        try {
-                            val candidate = preparePanorama(context, inputs, order, guide)
-                            staged = candidate
-                            if (selection == owner && onPrepared(candidate)) staged = null
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            if (selection == owner) status = error.message ?: "The panorama could not be built."
-                        } catch (_: OutOfMemoryError) {
-                            if (selection == owner) status = "There is not enough memory to build this panorama."
-                        } finally {
-                            staged?.discard()
-                            if (selection == owner) {
-                                work = null
-                                working = false
-                            }
-                        }
-                    }
-                },
+                enabled = ready,
+                onClick = { stitch(previewOnly = false) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-stitch-submit")
-            ) { Text("Stitch and open") }
+            ) { Text(if (preview == null) "Stitch and open" else "Open previewed panorama") }
             status?.let {
-                Text(it, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+                Text(it, modifier = Modifier.fillMaxWidth().testTag("regular-panorama-status")
+                    .semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
     }
@@ -337,6 +498,7 @@ internal fun RegularPanoramaPlacementDialog(source: RegularPanoramaSource, onDis
         val horizontal = source.recipe.direction == RegularPanoramaSource.Direction.HORIZONTAL
         Text((if (horizontal) "Horizontal" else "Vertical") + " planar stitch · " +
             bounds.width + " × " + bounds.height + " px")
+        Text("Seam feather · " + source.recipe.feather + " px")
         Text("Shot offsets are measured from the first photo. Uncovered corners stay transparent.")
         source.recipe.inputs.forEachIndexed { index, input ->
             Text("Shot " + (index + 1) + " · " + input.identity.sha256.take(8) +

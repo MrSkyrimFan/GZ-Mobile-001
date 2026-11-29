@@ -98,6 +98,8 @@ internal class ProPsdPixels private constructor(
     }
 }
 
+internal data class ProPsdUserMask(val plane: ProImportedPixelMask, val enabled: Boolean)
+
 internal data class ProPsdLayer(
     val id: Int,
     val name: String,
@@ -108,13 +110,15 @@ internal data class ProPsdLayer(
     val visible: Boolean = true,
     val blend: ProBlend = ProBlend.NORMAL,
     val protection: Int = 0,
-    val nativeId: String? = null
+    val nativeId: String? = null,
+    val userMask: ProPsdUserMask? = null
 ) {
     init {
         require(id > 0 && opacity in 0..255 && protection in 0..7)
         require(ProPsdLimits.validName(name) && x in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET &&
             y in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET)
         require(nativeId == null || ProMath.validId(nativeId))
+        require(userMask == null || userMask.plane.size == pixels.size)
     }
 }
 
@@ -160,7 +164,9 @@ internal class ProPsdDocument(
         require(ids.size == layers.size && selectedIds.size == selectedIds.toSet().size && ids.containsAll(selectedIds))
         val nativeIds = layers.mapNotNull { it.nativeId }
         require(nativeIds.size == nativeIds.toSet().size)
-        require(layers.sumOf { it.pixels.byteCount } + composite.byteCount <= ProPsdLimits.MAX_DECODED_BYTES)
+        val masks = layers.sumOf { it.userMask?.plane?.size?.pixelCount ?: 0L }
+        require(masks <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
+        require(layers.sumOf { it.pixels.byteCount } + masks + composite.byteCount <= ProPsdLimits.MAX_DECODED_BYTES)
         require(resources.size <= ProPsdLimits.MAX_RESOURCES && resources.map { it.id }.distinct().size == resources.size &&
             resources.none { it.id == ProPsdLimits.SELECTION_RESOURCE } &&
             resources.sumOf { it.byteCount } + (if (selectedIds.isEmpty()) 0 else 2 + 4 * selectedIds.size) <=

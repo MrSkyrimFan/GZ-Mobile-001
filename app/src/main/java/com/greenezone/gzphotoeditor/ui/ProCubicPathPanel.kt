@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.ProCubicNodeTarget
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
 import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProVectorStroke
 import com.greenezone.gzphotoeditor.editor.cubicProjection
 
 internal enum class ProCubicPointPart(val label: String) {
@@ -57,6 +63,9 @@ internal fun ProCubicPathPanel(
     path: ProCubicPath,
     editing: ProCubicEditing?,
     enabled: Boolean,
+    strokeOwner: Any,
+    onBeginStroke: () -> Boolean,
+    onStroke: (ProVectorStroke?) -> Unit,
     onEditing: (ProCubicEditing?) -> Unit,
     onClosed: (String, Boolean) -> Unit,
     onFill: (Boolean) -> Unit,
@@ -64,6 +73,17 @@ internal fun ProCubicPathPanel(
     onSplit: (ProCubicEditing) -> Unit,
     onRemoveNode: (ProCubicEditing) -> Unit
 ) {
+    var editingStroke by remember(strokeOwner, path.id) { mutableStateOf(false) }
+    if (editingStroke) {
+        BackHandler { editingStroke = false }
+        ProCubicStrokePanel(path, enabled,
+            onApply = {
+                editingStroke = false
+                onStroke(it)
+            },
+            onCancel = { editingStroke = false })
+        return
+    }
     val current = editing?.takeIf { it.node(path) != null }
     val contour = path.contours.firstOrNull { it.id == current?.target?.contourId } ?: path.contours.first()
     val possibleFill = path.contours.any { it.closed }
@@ -139,6 +159,10 @@ internal fun ProCubicPathPanel(
                 Text(if (path.style.fillArgb == null) "Fill path" else "Remove fill")
             }
         }
+        TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
+            .testTag("pro-cubic-stroke-style"), onClick = {
+            if (onBeginStroke()) editingStroke = true
+        }) { Text("Stroke style…") }
     }
 }
 

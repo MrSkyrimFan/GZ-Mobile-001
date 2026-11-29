@@ -14,6 +14,8 @@ internal object RegularPanoramaDevelop {
     const val MIN_EDGE = 48
     const val MIN_OVERLAP = 20
     const val MAX_OVERLAP = 65
+    const val DEFAULT_FEATHER_PIXELS = 16
+    const val MAX_FEATHER_PIXELS = 48
     private const val CROSS_SEARCH = 10
 
     fun openShot(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource {
@@ -30,7 +32,13 @@ internal object RegularPanoramaDevelop {
     fun prepare(
         shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
         checkActive: () -> Unit = {}
+    ): Prepared = prepare(shots, direction, overlapPercent, DEFAULT_FEATHER_PIXELS, checkActive)
+
+    fun prepare(
+        shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
+        featherPixels: Int, checkActive: () -> Unit = {}
     ): Prepared {
+        require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
         require(shots.size in 2..RegularPanoramaSource.MAX_INPUTS && overlapPercent in MIN_OVERLAP..MAX_OVERLAP)
         val first = shots.first().source.identity
         require(first.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
@@ -62,8 +70,7 @@ internal object RegularPanoramaDevelop {
             RegularPanoramaSource.Input(shot.uri, shot.source.identity, position)
         }
         val bounds = RegularPanoramaSource.measure(inputs)
-        val feather = 16
-        val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, feather, inputs)
+        val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, featherPixels, inputs)
         val images = inputs.zip(rasters).map { (input, raster) ->
             val contribution = RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
                 RegularPanoramaMerge.Transform(1.0, 0.0, input.position.x.toDouble(),
@@ -74,7 +81,7 @@ internal object RegularPanoramaDevelop {
                 pixel[3] = 1f
             }
         }
-        return Prepared(recipe, RegularPanoramaMerge.plan(images, feather.toDouble()))
+        return Prepared(recipe, RegularPanoramaMerge.plan(images, featherPixels.toDouble()))
     }
 
     private fun unpack(source: RegularPrecisionSource, checkActive: () -> Unit): Raster {

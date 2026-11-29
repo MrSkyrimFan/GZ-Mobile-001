@@ -83,37 +83,89 @@ internal fun RegularCatalogFilterForm(
     onCancel: () -> Unit,
     onApply: (RegularCatalogFilters) -> Unit
 ) {
+    RegularCatalogRuleForm(initial, null, null, enabled, onCancel) { _, rule -> onApply(rule) }
+}
+
+@Composable
+internal fun RegularCatalogSmartCollectionForm(
+    initial: RegularCatalog.Collection?,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onDelete: (() -> Unit)?,
+    onSave: (String, RegularCatalog.SmartRule) -> Unit
+) {
+    val rule = initial?.rule ?: RegularCatalog.SmartRule()
+    RegularCatalogRuleForm(RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags),
+        initial?.name.orEmpty(), onDelete, enabled, onCancel) { name, saved ->
+        onSave(checkNotNull(name), RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags))
+    }
+}
+
+@Composable
+private fun RegularCatalogRuleForm(
+    initial: RegularCatalogFilters,
+    initialName: String?,
+    onDelete: (() -> Unit)?,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onApply: (String?, RegularCatalogFilters) -> Unit
+) {
     var minimum by remember(initial) { mutableStateOf(initial.minimumRating) }
     var flag by remember(initial) { mutableStateOf(initial.flag) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
+    var name by remember(initialName) { mutableStateOf(initialName.orEmpty()) }
     val parsed = checkedCatalogTags(tags)
+    val smart = initialName != null
+    val minimumTag = if (smart) "regular-catalog-smart-minimum" else "regular-catalog-minimum"
+    val flagTag = if (smart) "regular-catalog-smart-flag" else "regular-catalog-filter-flag"
+    val tagsTag = if (smart) "regular-catalog-smart-tags" else "regular-catalog-filter-tags"
+    val applyTag = if (smart) "regular-catalog-smart-save" else "regular-catalog-apply-filters"
+    val validName = !smart || (name.isNotBlank() && name.none(Char::isISOControl))
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
-        title = { Text("Filter photos") },
+        title = { Text(when {
+            !smart -> "Filter photos"
+            initialName.isNullOrEmpty() -> "New smart collection"
+            else -> "Edit smart collection"
+        }) },
         text = {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 330.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (smart) {
+                    OutlinedTextField(name, { if (it.length <= RegularCatalog.MAX_NAME_CHARS) name = it },
+                        modifier = Modifier.fillMaxWidth().testTag("regular-catalog-smart-name"),
+                        enabled = enabled, label = { Text("Collection name") }, singleLine = true)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CatalogChoice("Minimum", minimum, (0..5).toList(),
                         { if (it == 0) "Any rating" else ratingLabel(it) },
-                        enabled, "regular-catalog-minimum", { minimum = it }, Modifier.weight(1f))
+                        enabled, minimumTag, { minimum = it }, Modifier.weight(1f))
                     CatalogChoice("Flag", flag, listOf<RegularCatalog.Flag?>(null) + RegularCatalog.Flag.entries,
                         { it?.let(::flagLabel) ?: "Any flag" },
-                        enabled, "regular-catalog-filter-flag", { flag = it }, Modifier.weight(1f))
+                        enabled, flagTag, { flag = it }, Modifier.weight(1f))
                 }
-                CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-filter-tags") { tags = it }
-                TextButton(onClick = { onApply(RegularCatalogFilters()) }, enabled = enabled,
-                    modifier = Modifier.testTag("regular-catalog-reset-filters")) { Text("Clear filters") }
+                CatalogTagsInput(tags, enabled, parsed == null, tagsTag) { tags = it }
+                if (!smart) {
+                    TextButton(onClick = { onApply(null, RegularCatalogFilters()) }, enabled = enabled,
+                        modifier = Modifier.testTag("regular-catalog-reset-filters")) { Text("Clear filters") }
+                } else if (onDelete != null) {
+                    TextButton(onClick = onDelete, enabled = enabled,
+                        modifier = Modifier.testTag("regular-catalog-smart-delete")) {
+                        Text("Delete smart collection…")
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { parsed?.let { onApply(RegularCatalogFilters(minimum, flag, it)) } },
-                enabled = enabled && parsed != null,
-                modifier = Modifier.testTag("regular-catalog-apply-filters")
-            ) { Text("Apply filters") }
+                onClick = {
+                    parsed?.let { onApply(name.takeIf { smart }, RegularCatalogFilters(minimum, flag, it)) }
+                },
+                enabled = enabled && parsed != null && validName,
+                modifier = Modifier.testTag(applyTag)
+            ) { Text(if (smart) "Save collection" else "Apply filters") }
         },
         dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
     )
