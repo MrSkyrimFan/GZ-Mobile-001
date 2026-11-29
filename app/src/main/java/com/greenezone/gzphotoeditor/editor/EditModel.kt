@@ -166,7 +166,8 @@ data class EditDocument(
     val precisionDetail: RegularDetailEdits = RegularDetailEdits(),
     val precisionProfile: RegularProfileEdits = RegularProfileEdits(),
     val precisionPerspective: RegularPerspectiveEdits = RegularPerspectiveEdits(),
-    val precisionWhiteBalance: RegularWhiteBalanceEdits = RegularWhiteBalanceEdits()
+    val precisionWhiteBalance: RegularWhiteBalanceEdits = RegularWhiteBalanceEdits(),
+    val precisionTone: RegularPrecisionToneEdits = RegularPrecisionToneEdits()
 )
 
 data class Look(val name: String, val grade: Grade)

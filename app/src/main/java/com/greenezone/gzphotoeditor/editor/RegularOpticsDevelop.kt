@@ -17,7 +17,7 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     val exposure = document.grade.exposure
     if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral) {
+        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
     return withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { source, w, h ->
@@ -45,7 +45,7 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     val exposure = document.grade.exposure
     if (!sharpenOutput && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral) {
+        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
@@ -69,7 +69,7 @@ internal fun RegularDevelopSource.developedProxy(
     val exposure = document.grade.exposure
     if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral) {
+        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
@@ -150,7 +150,12 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
                     document.precisionDetail, working, format, rows.read)
                 RegularLinearRows(rows.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
             }
-            return output(developed.retarget(working, colorSpace, checkActive), width, height)
+            val tone = document.precisionTone
+            val adjusted = if (tone.isNeutral) developed else {
+                val toning = RegularPrecisionToneRows(width, height, tone, working, developed)
+                RegularLinearRows(developed.hasAlpha) { y, row -> toning.writeRow(y, row, checkActive) }
+            }
+            return output(adjusted.retarget(working, colorSpace, checkActive), width, height)
         }
         if (perspective.straighten == 0f) return deliver(upright)
         val directory = requireNotNull(scratchDirectory) { "Straighten needs private scratch storage." }

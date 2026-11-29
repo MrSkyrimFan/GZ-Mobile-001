@@ -25,6 +25,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.MAX_STRAIGHTEN_DEGREES
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
@@ -37,7 +38,7 @@ private enum class DevelopControl(val label: String, val manualLens: Boolean = f
     LIGHT("Vignette", manualLens = true),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
-    WARMTH("Warmth"), TINT("Tint")
+    WARMTH("Warmth"), TINT("Tint"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows")
 }
 
 @Composable
@@ -67,6 +68,7 @@ internal fun RegularDevelopDock(
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
     val whiteBalance = document.precisionWhiteBalance
+    val tone = document.precisionTone
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp)
             .testTag("regular-develop-tools"),
@@ -182,6 +184,8 @@ internal fun RegularDevelopDock(
         DevelopControl.STRAIGHTEN -> perspective.straighten
         DevelopControl.WARMTH -> whiteBalance.warmth
         DevelopControl.TINT -> whiteBalance.tint
+        DevelopControl.HIGHLIGHTS -> tone.highlightsEv
+        DevelopControl.SHADOWS -> tone.shadowsEv
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -199,17 +203,22 @@ internal fun RegularDevelopDock(
             DevelopControl.STRAIGHTEN -> document.copy(precisionPerspective = perspective.copy(straighten = amount))
             DevelopControl.WARMTH -> document.copy(precisionWhiteBalance = whiteBalance.copy(warmth = amount))
             DevelopControl.TINT -> document.copy(precisionWhiteBalance = whiteBalance.copy(tint = amount))
+            DevelopControl.HIGHLIGHTS -> document.copy(precisionTone = tone.copy(highlightsEv = amount))
+            DevelopControl.SHADOWS -> document.copy(precisionTone = tone.copy(shadowsEv = amount))
         }
     }
+    val adjustsToneBand = control == DevelopControl.HIGHLIGHTS || control == DevelopControl.SHADOWS
     val min = when (control) {
         DevelopControl.EXPOSURE -> -2f
         DevelopControl.STRAIGHTEN -> -MAX_STRAIGHTEN_DEGREES
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS -> -RegularPrecisionToneEdits.MAX_EV
         DevelopControl.LUMINANCE_NOISE, DevelopControl.COLOR_NOISE, DevelopControl.SHARPEN -> 0f
         else -> -1f
     }
     val max = when (control) {
         DevelopControl.EXPOSURE -> 2f
         DevelopControl.STRAIGHTEN -> MAX_STRAIGHTEN_DEGREES
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS -> RegularPrecisionToneEdits.MAX_EV
         else -> 1f
     }
     androidx.compose.runtime.key(control) {
@@ -234,7 +243,11 @@ internal fun RegularDevelopDock(
         }
         SingleAdjustment(label, value, min, max, enabled && !paused,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
-            valueSuffix = if (control == DevelopControl.STRAIGHTEN) "°" else "")
+            valueSuffix = when {
+                control == DevelopControl.STRAIGHTEN -> "°"
+                adjustsToneBand -> " EV"
+                else -> ""
+            })
     }
 }
 
