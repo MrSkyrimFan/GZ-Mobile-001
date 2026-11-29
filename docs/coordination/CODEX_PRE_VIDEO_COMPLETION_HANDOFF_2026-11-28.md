@@ -1,5 +1,7 @@
 # Codex handoff — complete the pre-Video professional app
 
+> The application and evidence snapshots below are the original dispatch baseline. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) for exact current application custody and the next live engineering step.
+
 November 28, 2026 (America/Denver). **Current engineering dispatch.** Read this entire handoff and its new blueprint/audit/research documents before editing. The owner relay supplies the exact commit containing this package; resolve all relative references at that commit, then compare live main and preserve any newer authorized work.
 
 The owner reports that the supplied v28 functions work, rejects Pro's tool-use UI, and directs a full completion program. Pro must use Regular's actual easy inline tool pattern with Pro tools. Complete the remaining required Pro, Regular, Collage, GIF and shared pre-Video scope before presenting one coherent final phone package. The owner does not want a relay after each small implementation or diagnostic.

@@ -2,9 +2,9 @@
 
 Updated November 28, 2026 (America/Denver).
 
-**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The latest owner directive credits v28 functionality and rejects the tool UI. Pro must use Regular's actual inline interaction; full P01–P16 remain required. PR #70 is the qualified app baseline; [current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion) continues through all required pre-Video work.
+**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The latest owner directive credits v28 functionality and rejects the tool UI. Pro must use Regular's actual inline interaction; full P01–P16 remain required. PR #78 is the current merged engineering qualification; [current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion) continues through all required pre-Video work.
 
-Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pro-02), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the current Codex dispatch](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
+Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the current Codex dispatch](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
 
 ## 1. Product result and evidence boundary
 

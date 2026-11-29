@@ -1,6 +1,6 @@
 # GZ Editor Pro — complete product roadmap
 
-> **Current direction — November 28, 2026.** PR #70 remains the qualified application at `a737086480f8` (326 cases per API). The owner credits the supplied PR #68 v28 functional phone checks and rejects Pro's tool-use presentation. Reuse Regular's inline UI pattern and continuously complete the remaining required pre-Video scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Current engineering — November 28, 2026.** PR #78 is the current merged qualification at `d5f64951875f8a858a8bdad78be7f020a0988890` with 457 ordinary tests on each Android API and three separate process recovery paths. Pro uses Regular’s inline interaction. Requirements and acceptance remain in the continuous pre-Video program. The supplied handset checks keep their PR #68 v28 scope. [Latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 <a id="current-sequence--exact-u1-qualification-then-remaining-r12"></a>
 
@@ -22,7 +22,7 @@ Read this roadmap with [product requirements](PRODUCT_SPEC.md), [work ledger](WO
 
 ## Current engineering state
 
-Qualified application **a737086480f8f5188afb51492c28a1144ad3a3fc** passed JVM/build/signing, 326/326 per Android API at candidate and merge, and all three independently captured process routes. PR #68 remains the exact v28 handset package. [Exact qualification](coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md).
+PR #78 is the current merged qualification at `d5f64951875f8a858a8bdad78be7f020a0988890` with 457 ordinary tests on each Android API and three separate process recovery paths. Pro uses Regular’s inline interaction. Requirements and acceptance remain in the continuous pre-Video program. The supplied handset checks keep their PR #68 v28 scope. [Current qualification](WORK_LEDGER.md#qualified-pr-76-and-current-pr-78-integration).
 
 Earlier unmentioned supplied phone checks retain their owner-reported scope. The latest November 28 statement credits the supplied v28 Pro functional script and earlier focused GIF observation; Pro's tool navigation remains explicitly unaccepted. B2 preparation and response misses, F03 quantitative matched-workload evidence, RV5 provider stage/retry ownership, broader device/process-loss evidence, formal workspace locks and release remain open. [Current owner evidence](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md).
 
