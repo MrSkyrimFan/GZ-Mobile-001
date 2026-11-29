@@ -1,0 +1,65 @@
+name: Verify high-bit RGB component curves and retained display curves
+on:
+  push:
+    branches: ['diag/p80-regular-component-curves-jvm']
+permissions:
+  contents: read
+jobs:
+  jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6'
+      - name: Run exact curve tests
+        run: |
+          set -euo pipefail
+          receipt=p80-regular-component-curves-jvm
+          mkdir -p "$receipt"
+          printf '%s\n' 'Verify high-bit RGB component curves and retained display curves' > "$receipt/proof-name.txt"
+          git rev-parse HEAD | tee "$receipt/checkout.txt"
+          git rev-parse 'HEAD^' | tee "$receipt/application-commit.txt"
+          git rev-parse 'HEAD^^{tree}' | tee "$receipt/application-tree.txt"
+          grep -Fx '984b868154ef3e4fff3af3a5c40cfd9c38cba693' "$receipt/application-commit.txt"
+          grep -Fx 'ac3bc91aeb0f0cf633d30ae199d4a9a84311b94c' "$receipt/application-tree.txt"
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest \
+            --tests '*RegularPrecisionChannelCurvesTest' --tests '*RegularPrecisionCurveTest' \
+            --tests '*RegularPrecisionCurveRecipeTest' --tests '*CurvesAndMasksTest'
+          cp app/build/test-results/testDebugUnitTest/TEST-*.xml "$receipt/"
+          python3 - "$receipt" <<'PY'
+          from pathlib import Path
+          from sys import argv
+          from xml.etree import ElementTree
+
+          directory = Path(argv[1])
+          expected = {
+              'CurvesAndMasksTest': 11,
+              'RegularPrecisionChannelCurvesTest': 5,
+              'RegularPrecisionCurveRecipeTest': 2,
+              'RegularPrecisionCurveTest': 6,
+          }
+          observed = {}
+          for report in directory.glob('TEST-*.xml'):
+              root = ElementTree.parse(report).getroot()
+              suite = root.attrib['name'].rsplit('.', 1)[-1]
+              assert suite not in observed, report
+              observed[suite] = int(root.attrib['tests'])
+              assert all(int(root.attrib[key]) == 0 for key in ('failures', 'errors', 'skipped')), report
+          assert observed == expected, observed
+          print(f'{sum(observed.values())} tests passed across {len(observed)} classes.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p80-regular-component-curves-jvm
+          path: p80-regular-component-curves-jvm/
+          if-no-files-found: error
