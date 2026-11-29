@@ -109,7 +109,8 @@ data class ProDocument(
     val sourceCanvasSetup: ProCanvasSetup? = null,
     val linkedFinishes: List<ProLinkedFinishRef> = emptyList(),
     val layerTree: ProLayerTree? = null,
-    val savedSelections: ProSavedSelections = ProSavedSelections()
+    val savedSelections: ProSavedSelections = ProSavedSelections(),
+    val savedColorRanges: ProSavedColorRanges = ProSavedColorRanges()
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
 }
@@ -395,7 +396,7 @@ object ProMath {
     internal fun sizedBlankCanvas(document: ProDocument): Boolean =
         document.layers.isEmpty() && document.canvasSize?.edge?.let { it <= MAX_EXPORT_EDGE } == true &&
             document.layerTree == null && document.linkedFinishes.isEmpty() &&
-            document.savedSelections.channels.isEmpty()
+            document.savedSelections.channels.isEmpty() && document.savedColorRanges.ranges.isEmpty()
 
     private fun validBrushDynamics(document: ProDocument): Boolean {
         var samples = 0

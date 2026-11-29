@@ -291,6 +291,15 @@ private data class ProPolygonAuthoring(
     val error: String? = null
 )
 
+private class ProColorRangeRecall(val range: ProSavedColorRange, val frame: ProColorRangeFrame)
+
+private data class ProColorRangeNameEdit(
+    val review: ProColorRangePreview,
+    val name: String = "",
+    val error: String? = null,
+    val pending: ProSavedColorRanges? = null
+)
+
 private data class ProSavedSelectionEdit(
     val document: ProDocument,
     val workId: Long,
@@ -659,6 +668,9 @@ internal fun ProWorkspaceScreenContent(
     var polygonSelection by remember { mutableStateOf<ProPolygonAuthoring?>(null) }
     var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
     var showSavedSelections by remember { mutableStateOf(false) }
+    var showSavedColorRanges by remember { mutableStateOf(false) }
+    var colorRangeNameEdit by remember { mutableStateOf<ProColorRangeNameEdit?>(null) }
+    var colorRangeRecall by remember { mutableStateOf<ProColorRangeRecall?>(null) }
     var colorRangeOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var colorRangeFrame by remember { mutableStateOf<ProColorRangeFrame?>(null) }
     var colorRangePreview by remember { mutableStateOf<ProColorRangePreview?>(null) }
@@ -761,15 +773,17 @@ internal fun ProWorkspaceScreenContent(
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
         ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
-        compoundSelection != null, polygonGestureOwner
+        compoundSelection != null, polygonGestureOwner, showSavedColorRanges
     ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
     val composedLayerProperties = showLayerProperties
     val composedAdd = showAdd
     val composedSavedSelections = showSavedSelections
+    val composedSavedColorRanges = showSavedColorRanges
     val sliderControl = remember(
-        document, contentRevision, selected, section, transform, showLayerProperties, showAdd, saveTarget.workId
+        document, contentRevision, selected, section, transform, showLayerProperties, showAdd,
+        showSavedColorRanges, saveTarget.workId
     ) { Any() }
     val latestSliderControl by rememberUpdatedState(sliderControl)
 
@@ -853,7 +867,15 @@ internal fun ProWorkspaceScreenContent(
         effectMaskStroke = null
     }
 
+    fun closeSavedColorRanges() {
+        colorRangeNameEdit = null
+        colorRangeRecall = null
+        showSavedColorRanges = false
+        colorRangeMessage = null
+    }
+
     fun closeColorRange() {
+        closeSavedColorRanges()
         colorRangeOwner = null
         colorRangeFrame = null
         colorRangePreview = null
@@ -1033,6 +1055,7 @@ internal fun ProWorkspaceScreenContent(
         if (!allowBusy && !canEditDocument()) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
+            next.savedColorRanges.ranges.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
@@ -1129,8 +1152,9 @@ internal fun ProWorkspaceScreenContent(
         val layer = document.layers.getOrNull(index) ?: return
         if (!canEditLayer(index)) return
         val remaining = document.layers.filterIndexed { layerIndex, _ -> layerIndex != index }
-        if (remaining.isEmpty() && document.savedSelections.channels.isNotEmpty()) {
-            notice = "Remove the saved selections before removing the last layer."
+        if (remaining.isEmpty() && (document.savedSelections.channels.isNotEmpty() ||
+                document.savedColorRanges.ranges.isNotEmpty())) {
+            notice = "Remove the saved selections and Color ranges before removing the last layer."
             return
         }
         val tree = document.layerTree
@@ -1451,7 +1475,7 @@ internal fun ProWorkspaceScreenContent(
         chrome && expanded && canEditDocument() && composedSection == section &&
             composedTransform == transform && composedLayerProperties == showLayerProperties &&
             composedAdd == showAdd && composedSavedSelections == showSavedSelections &&
-            composedContentRevision == contentRevision && sliderControl === latestSliderControl
+            composedSavedColorRanges == showSavedColorRanges && composedContentRevision == contentRevision && sliderControl === latestSliderControl
 
     fun ownsDocumentDeck(): Boolean = ownsActiveDeck() && latestDocument === document &&
         latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
@@ -1751,6 +1775,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun takeColorRangeSample(point: BrushPoint, width: Int, height: Int): Boolean {
         val owner = colorRangeOwner ?: return false
+        if (showSavedColorRanges) return true
         val frame = colorRangeFrame?.takeIf { it.owner === owner && ownsColorRange(it) } ?: return true
         if (colorRangePicks.size >= ProColorRangeMask.MAX_PICKS) {
             colorRangeMessage = "Remove a sample before adding another."
@@ -1775,17 +1800,19 @@ internal fun ProWorkspaceScreenContent(
         return true
     }
 
+    suspend fun verifyColorRangePhoto(frame: ProColorRangeFrame) = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
+        val opened = ProMaskSource.open(context, Uri.parse(frame.owner.layer.uri), 1, 1, frame.source) {
+            job.ensureActive()
+        }
+        opened.bitmap.recycle()
+    }
+
     LaunchedEffect(colorRangeApplying) {
         val target = colorRangeApplying ?: return@LaunchedEffect
         val frame = target.frame
         try {
-            withContext(Dispatchers.IO) {
-                val job = currentCoroutineContext()
-                val result = ProMaskSource.open(context, Uri.parse(frame.owner.layer.uri), 1, 1, frame.source) {
-                    job.ensureActive()
-                }
-                result.bitmap.recycle()
-            }
+            verifyColorRangePhoto(frame)
             if (colorRangeApplying !== target) return@LaunchedEffect
             colorRangeApplying = null
             if (!ownsColorRange(frame) || colorRangePreview !== target) return@LaunchedEffect
@@ -1803,6 +1830,90 @@ internal fun ProWorkspaceScreenContent(
             }
         } finally {
             if (colorRangeApplying === target) colorRangeApplying = null
+        }
+    }
+
+    fun canUseSavedColorRanges(): Boolean =
+        ownsDocumentDeck() && section == ProSection.SELECT && showSavedColorRanges && colorRangeApplying == null
+
+    fun reviewedColorRange(): ProColorRangePreview? = colorRangePreview?.takeIf {
+        ownsColorRange(it.frame) && it.coverage.settings == colorRangeSettings &&
+            it.coverage.picks == colorRangePicks && it.coverage.selectedPixels > 0
+    }
+
+    fun canRecallColorRange(range: ProSavedColorRange, frame: ProColorRangeFrame?): Boolean =
+        frame != null && ownsColorRange(frame) && range.belongsTo(frame.owner.layer, frame.source)
+
+    fun recallColorRange(range: ProSavedColorRange) {
+        val frame = colorRangeFrame ?: return
+        if (!canUseSavedColorRanges() || colorRangeNameEdit != null || colorRangeRecall != null ||
+            latestDocument.savedColorRanges.ranges.none { it === range } || !canRecallColorRange(range, frame)) return
+        colorRangeMessage = null
+        colorRangeRecall = ProColorRangeRecall(range, frame)
+    }
+
+    LaunchedEffect(colorRangeRecall) {
+        val request = colorRangeRecall ?: return@LaunchedEffect
+        val range = request.range
+        try {
+            verifyColorRangePhoto(request.frame)
+            if (colorRangeRecall !== request || !canUseSavedColorRanges() ||
+                latestDocument.savedColorRanges.ranges.none { it === range } ||
+                !canRecallColorRange(range, request.frame)) return@LaunchedEffect
+            colorRangeSettings = range.settings
+            colorRangePicks = range.picks
+            colorRangeOperation = ProColorRangeOperation.ADD
+            colorRangeMessage = null
+            closeSavedColorRanges()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (colorRangeRecall === request && canUseSavedColorRanges() && canRecallColorRange(range, request.frame)) {
+                colorRangeMessage = "The original photo could not be verified. The current range was kept."
+            }
+        } finally {
+            if (colorRangeRecall === request) colorRangeRecall = null
+        }
+    }
+
+    fun deleteSavedColorRange(range: ProSavedColorRange) {
+        if (!canUseSavedColorRanges() || colorRangeOwner != null || colorRangeNameEdit != null ||
+            latestDocument.savedColorRanges.ranges.none { it === range }) return
+        val next = latestDocument.savedColorRanges.remove(range.id) ?: return
+        if (commit(latestDocument.copy(savedColorRanges = next))) notice = "Saved Color range deleted."
+    }
+
+    fun requestColorRangeSave(edit: ProColorRangeNameEdit) {
+        if (colorRangeNameEdit !== edit || edit.pending != null || colorRangeRecall != null || !canUseSavedColorRanges() ||
+            reviewedColorRange() !== edit.review) return
+        val frame = edit.review.frame
+        val saved = latestDocument.savedColorRanges.add(java.util.UUID.randomUUID().toString(), edit.name,
+            frame.owner.layer, frame.source, edit.review.coverage)
+        colorRangeNameEdit = if (saved == null) edit.copy(error = "Choose a unique name or free a saved range slot.")
+            else edit.copy(pending = saved, error = null)
+    }
+
+    LaunchedEffect(colorRangeNameEdit?.takeIf { it.pending != null }) {
+        val edit = colorRangeNameEdit ?: return@LaunchedEffect
+        val saved = edit.pending ?: return@LaunchedEffect
+        val frame = edit.review.frame
+        try {
+            verifyColorRangePhoto(frame)
+            if (colorRangeNameEdit !== edit || !canUseSavedColorRanges() || reviewedColorRange() !== edit.review) {
+                if (colorRangeNameEdit === edit) colorRangeNameEdit = null
+                return@LaunchedEffect
+            }
+            if (commit(frame.owner.document.copy(savedColorRanges = saved))) {
+                closeColorRange()
+                notice = "Color range saved. Open Color range to recall it."
+            } else {
+                colorRangeNameEdit = edit.copy(pending = null, error = "This project cannot store another Color range.")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (colorRangeNameEdit === edit) colorRangeNameEdit = edit.copy(pending = null,
+                error = "The original photo could not be verified. No range was saved.")
         }
     }
 
@@ -3011,6 +3122,7 @@ internal fun ProWorkspaceScreenContent(
             rename != null -> rename = null
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
+            colorRangeNameEdit != null -> colorRangeNameEdit = null
             insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
             maskCorrectionReview != null -> closeMaskCorrectionReview()
@@ -3032,6 +3144,7 @@ internal fun ProWorkspaceScreenContent(
                 cancelSubjectTask()
                 subjectDefringe = null
             }
+            showSavedColorRanges -> closeSavedColorRanges()
             colorRangeOwner != null -> closeColorRange()
             showRefinement -> closeRefinement()
             polygonSelection != null -> polygonSelection = null
@@ -5815,7 +5928,8 @@ internal fun ProWorkspaceScreenContent(
                                 return@start
                             }
                             if (grouping != null || !canEditLayer(selected) ||
-                                section == ProSection.SELECT && (showRefinement || colorRangeOwner != null || polygonSelection != null)
+                                section == ProSection.SELECT &&
+                                    (showRefinement || showSavedColorRanges || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
                             dragStart = historyEntry(latestDocument)
                             if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
@@ -6041,7 +6155,7 @@ internal fun ProWorkspaceScreenContent(
         deck = {
             if (chrome) {
                 if (hasWork && expanded) {
-                    key(section, showLayerProperties, showAdd, showSavedSelections, showRefinement) {
+                    key(section, showLayerProperties, showAdd, showSavedSelections, showSavedColorRanges, showRefinement) {
                         ProActiveToolDeck(panelHeight) {
                             if (section == ProSection.LAYERS) ProToolDeckContent {
                                 if (showAdd) {
@@ -6786,7 +6900,23 @@ internal fun ProWorkspaceScreenContent(
                             }
                             ProSection.SELECT -> ProToolDeckContent {
                                 val rangeOwner = colorRangeOwner
-                                if (rangeOwner != null) {
+                                if (showSavedColorRanges) {
+                                    ProSavedColorRangesPanel(document.savedColorRanges,
+                                        canSave = reviewedColorRange() != null,
+                                        managing = rangeOwner == null,
+                                        enabled = available && colorRangeNameEdit == null,
+                                        checking = colorRangeRecall != null,
+                                        message = colorRangeMessage,
+                                        canRecall = { canRecallColorRange(it, shownColorRangeFrame) },
+                                        onBack = { if (canUseSavedColorRanges()) closeSavedColorRanges() },
+                                        onSave = {
+                                            if (canUseSavedColorRanges() && colorRangeNameEdit == null && colorRangeRecall == null) {
+                                                reviewedColorRange()?.let { colorRangeNameEdit = ProColorRangeNameEdit(it) }
+                                            }
+                                        },
+                                        onRecall = ::recallColorRange,
+                                        onDelete = ::deleteSavedColorRange)
+                                } else if (rangeOwner != null) {
                                     val frame = shownColorRangeFrame
                                     fun canUseRangePanel(): Boolean =
                                         ownsDocumentDeck() && colorRangeOwner === rangeOwner
@@ -6828,6 +6958,12 @@ internal fun ProWorkspaceScreenContent(
                                         onApply = {
                                             if (frame != null && canUseRangePanel() && ownsColorRange(frame)) {
                                                 colorRangeApplying = shownColorRange
+                                            }
+                                        },
+                                        onSavedRanges = {
+                                            if (canUseRangePanel()) {
+                                                colorRangeMessage = null
+                                                showSavedColorRanges = true
                                             }
                                         },
                                         onClose = { if (canUseRangePanel()) closeColorRange() }
@@ -6939,6 +7075,14 @@ internal fun ProWorkspaceScreenContent(
                                                 showSavedSelections = true
                                             }
                                         }, modifier = Modifier.testTag("pro-saved-selections")) { Text("Saved selections") }
+                                        if (document.savedColorRanges.ranges.isNotEmpty()) TextButton(
+                                            enabled = available, onClick = {
+                                                if (ownsDocumentDeck()) {
+                                                    cancelGesture()
+                                                    showSavedColorRanges = true
+                                                }
+                                            }, modifier = Modifier.testTag("pro-saved-color-ranges")
+                                        ) { Text("Saved Color ranges") }
                                         if (active.kind == ProLayerKind.IMAGE) {
                                             TextButton(enabled = available && active.visible && active.opacity > 0f,
                                                 onClick = { openColorRange(active) },
@@ -7833,6 +7977,18 @@ internal fun ProWorkspaceScreenContent(
         }
     )
 
+    colorRangeNameEdit?.let { target ->
+        SaveNameDialog("Save Color range", "Keep this sampled recipe in the editable project.", target.name,
+            onName = {
+                if (colorRangeNameEdit === target && target.pending == null) {
+                    colorRangeNameEdit = target.copy(name = it, error = null)
+                }
+            },
+            onSave = { requestColorRangeSave(target) },
+            onDismiss = { if (colorRangeNameEdit === target) colorRangeNameEdit = null },
+            error = if (target.pending != null) "Checking the original photo…" else target.error
+        )
+    }
     channelEdit?.let { target ->
         SaveNameDialog(
             if (target.channelId == null) "Save selection" else "Rename selection",
