@@ -27,6 +27,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
@@ -196,6 +199,153 @@ class AndroidRegularShapeActionsRouteTest {
             assertArrayEquals(original, fixture.read(uri))
         }
     }
+
+    @Test fun precisePlacementChangesOneSelectedShapeAndExportsTheRotatedPixelsAfterNamedOpen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource()
+        val sentinel = byteArrayOf(73, 9, 41, 6)
+        val projectName = "Precise shape fixture"
+        val red = ShapeOverlay(kind = ShapeKind.RECTANGLE, color = Red, filled = true)
+        val blue = ShapeOverlay(kind = ShapeKind.ELLIPSE, color = Blue, filled = true)
+        val placed = red.copy(x = .72f, y = .375f, width = .5f, height = .35f, rotation = -33f)
+        RegularDngWorkspace(context).use { workspace ->
+            val source = workspace.png("precise-shape-source", original)
+            val output = workspace.png("precise-shape-export", sentinel)
+            workspace.withEditor(compose) { editor ->
+                editor.openOrdinary(source)
+                val opened = editor.awaitRegular { it.uri == source }
+                selectShapes()
+                tap("+ Rectangle")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes.size == 1 }
+                color("Red")
+                fillShape()
+                tap("+ Ellipse")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes.size == 2 }
+                color("Blue")
+                fillShape()
+                val initial = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(red, blue)
+                }
+                selectShape("Rectangle 1")
+                openPreciseShape()
+                shapePlacementAction("apply").assertIsDisplayed().assertIsNotEnabled()
+                setShapePlacement("x", "72")
+                setShapePlacement("width", "101")
+                shapePlacementAction("apply").assertIsDisplayed().assertIsNotEnabled()
+                shapePlacementAction("cancel").assertIsDisplayed().performTouchInput { click(center) }
+                shapePlacementAction("apply").assertDoesNotExist()
+                assertEquals(initial, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                openPreciseShape()
+                setShapePlacement("x", "72")
+                setShapePlacement("y", "37,5")
+                setShapePlacement("width", "50")
+                setShapePlacement("height", "35")
+                setShapePlacement("rotation", "-33")
+                applyShapePlacement()
+                val moved = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(placed, blue)
+                }
+                assertEquals(initial.document.copy(creative = initial.document.creative.copy(shapes = listOf(placed, blue))),
+                    moved.document)
+                assertEquals(initial.history.undo + initial.document, moved.history.undo)
+                assertEquals(initial.uri, moved.uri)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == initial.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == moved.document }
+                editor.saveProject(projectName)
+                val named = requireNotNull(ProjectStore.loadNamed(workspace.storage, projectName))
+                assertEquals(moved.document, named.content.document)
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == moved.document }
+            }
+            workspace.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.savedRef?.name == projectName && it.document.creative.shapes == listOf(placed, blue) }
+                editor.openProject(projectName)
+                editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef && it.document == cold.document }
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, workspace.read(output)) }
+                editor.waitText("Saved 96 × 72", substring = true)
+                val exported = workspace.read(output)
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(exported, 0, exported.size))
+                try {
+                    assertEquals(96, bitmap.width)
+                    assertEquals(72, bitmap.height)
+                    // In the author frame this pixel is 21.9 px across and -1.9 px down from center.
+                    // It is beyond the previous half width and outside the unrotated height.
+                    assertEquals(Red, bitmap.getPixel(86, 13))
+                    // This pixel is 10.8 px down in that frame, beyond the previous half height.
+                    assertEquals(Red, bitmap.getPixel(80, 32))
+                    assertEquals(Base, bitmap.getPixel(82, 35))
+                    assertEquals(Red, bitmap.getPixel(69, 27))
+                    assertEquals(Blue, bitmap.getPixel(43, 36))
+                    assertEquals(Base, bitmap.getPixel(5, 5))
+                } finally { bitmap.recycle() }
+            }
+            assertArrayEquals(original, workspace.read(source))
+        }
+    }
+
+    @Test fun precisePlacementStaysWithTheSelectedCollageTileAcrossDoneAndNamedOpen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource()
+        val name = "Tile shape placement"
+        val shape = ShapeOverlay(kind = ShapeKind.RECTANGLE, color = Red, filled = true)
+        val placed = shape.copy(x = .71f, rotation = -25f)
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("tile-shape-placement-source", original)
+            val hash = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it.toInt() and 255) }
+            val source = ProMaskSourceRef(hash, original.size.toLong(), ProPixelSize(96, 72))
+            val edits = EditDocument(creative = CreativeDocument(shapes = listOf(shape)))
+            val first = CollagePhoto(uri.toString(), edits, sourceIdentity = source)
+            val second = CollagePhoto(uri.toString(), edits, sourceIdentity = source)
+            val before = CollageDocument(listOf(first, second))
+            val changed = second.copy(edits = edits.copy(creative = edits.creative.copy(shapes = listOf(placed))))
+            val after = before.copy(photos = listOf(first, changed))
+            assertTrue(CollageStore.save(fixture.storage, name, before))
+            mountCollage(fixture) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == before }
+                editSecondTile()
+                selectShapes()
+                selectShape("Rectangle 1")
+                openPreciseShape()
+                setShapePlacement("x", "71")
+                setShapePlacement("rotation", "-25")
+                applyShapePlacement()
+                assertEquals(before, observed.get())
+                tap("Done")
+                compose.waitUntil(15_000) { observed.get() == after }
+                assertEquals(first, observed.get().photos.first())
+                chooseCollageCommand("Save project")
+                dialogAction("Save")
+                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == after }
+            }
+            mountCollage(fixture) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == after }
+                assertEquals(first, observed.get().photos.first())
+                assertEquals(source, observed.get().photos[1].sourceIdentity)
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    private fun openPreciseShape() {
+        openShapeActions()
+        shapeAction("precise")
+        compose.onNodeWithText("Precise shape placement").assertIsDisplayed()
+    }
+
+    private fun shapePlacementAction(action: String) = compose.onNodeWithTag("regular-shape-placement-" + action)
+
+    private fun setShapePlacement(field: String, value: String) {
+        val input = shapePlacementAction(field).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        input.performTextReplacement(value)
+        if (field == "rotation") input.performImeAction()
+    }
+
+    private fun applyShapePlacement() = shapePlacementAction("apply").assertIsDisplayed().assertIsEnabled()
+        .performTouchInput { click(center) }
 
     private fun selectShapes() {
         compose.onNodeWithTag("photo-tools", useUnmergedTree = true)
