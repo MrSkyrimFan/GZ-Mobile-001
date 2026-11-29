@@ -517,7 +517,7 @@ internal fun GifMakerScreenContent(
     fun commit(next: GifDocument, nextName: String? = custody.savedName,
                identity: GifDocumentIdentity = custody.identity) {
         val before = snapshot()
-        if (identity.ownerId != before.identity.ownerId) lastSavedGif = null
+        if (identity.ownerId != before.identity?.ownerId) lastSavedGif = null
         val retainedPhoto = before.selectedPhotoId?.takeIf { id -> next.photoTrack?.frames?.any { it.id == id } == true }
         val updated = snapshot(next, nextName).let { it.copy(identity = identity,
             selectedPhotoId = retainedPhoto ?: it.selectedPhotoId) }
