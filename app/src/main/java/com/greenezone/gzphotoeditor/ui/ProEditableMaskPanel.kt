@@ -98,7 +98,8 @@ internal fun ProEditableMaskPanel(
     paintingUnavailable: String? = null,
     onSetLinked: ((Boolean) -> Unit)? = null,
     onResetPlacement: (() -> Unit)? = null,
-    onEditCorrections: (() -> Unit)? = null
+    onEditCorrections: (() -> Unit)? = null,
+    onRefineColorRange: (() -> Unit)? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -207,6 +208,15 @@ internal fun ProEditableMaskPanel(
             }
         }
 
+        if (onRefineColorRange != null) {
+            TextButton(enabled = enabled && reason == null, onClick = onRefineColorRange,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-refine-open")) {
+                Text("Refine Color range…")
+            }
+        } else if (mask.colorRange != null) {
+            Text("Color range refinement supports up to 262,144 original pixels.",
+                color = EditorMuted, fontSize = 12.sp)
+        }
         if (onEditCorrections != null) {
             TextButton(enabled = enabled && reason == null, onClick = onEditCorrections,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-corrections-open")) {

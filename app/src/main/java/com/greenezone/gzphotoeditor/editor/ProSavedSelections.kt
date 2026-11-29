@@ -12,7 +12,7 @@ data class ProSavedSelectionChannel(
 ) {
     init {
         require(isChannelId(id))
-        require(normalizedChannelName(name) == name)
+        require(normalizeSavedSelectionName(name) == name)
     }
 }
 
@@ -29,7 +29,7 @@ class ProSavedSelections(channels: List<ProSavedSelectionChannel> = emptyList())
         var operations = 0
         var points = 0
         for (channel in this.channels) {
-            require(ids.add(channel.id) && names.add(nameKey(channel.name)))
+            require(ids.add(channel.id) && names.add(savedSelectionNameKey(channel.name)))
             operations += channel.selection.operations.size
             require(operations <= MAX_TOTAL_OPERATIONS)
             for (operation in channel.selection.operations) {
@@ -46,12 +46,12 @@ class ProSavedSelections(channels: List<ProSavedSelectionChannel> = emptyList())
 
     fun save(id: String, name: String, selection: ProCompoundSelection): ProSavedSelections? {
         if (channels.size >= MAX_CHANNELS || !isChannelId(id)) return null
-        val visible = normalizedChannelName(name) ?: return null
+        val visible = normalizeSavedSelectionName(name) ?: return null
         return validated(channels + ProSavedSelectionChannel(id, visible, selection))
     }
 
     fun rename(id: String, name: String): ProSavedSelections? {
-        val visible = normalizedChannelName(name) ?: return null
+        val visible = normalizeSavedSelectionName(name) ?: return null
         return edit(id) { it.copy(name = visible) }
     }
 
@@ -91,10 +91,10 @@ private val channelIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 private fun isChannelId(id: String): Boolean =
     id != "00000000-0000-0000-0000-000000000000" && channelIdPattern.matches(id)
 
-private fun nameKey(name: String): String = Normalizer.normalize(name.lowercase(Locale.ROOT), Normalizer.Form.NFC)
+internal fun savedSelectionNameKey(name: String): String = Normalizer.normalize(name.lowercase(Locale.ROOT), Normalizer.Form.NFC)
 
 /** Stored names are trimmed NFC text. A supplementary character counts as one code point. */
-private fun normalizedChannelName(raw: String): String? {
+internal fun normalizeSavedSelectionName(raw: String): String? {
     if (raw.length > 2 * ProSavedSelections.MAX_NAME_CODE_POINTS || raw.any { it.isISOControl() }) return null
     val name = Normalizer.normalize(raw.trim(), Normalizer.Form.NFC)
     var offset = 0

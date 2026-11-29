@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -65,6 +66,7 @@ class AndroidProColorRangeGestureTest {
         val session = mutableStateOf(ProWorkspaceSession())
         var output: Uri? = null
         var pickedPhotos = 0
+        var pickedMultiplePhotos = 0
         var outputPickers = 0
     }
 
@@ -284,6 +286,261 @@ class AndroidProColorRangeGestureTest {
             assertArrayEquals(bytesBefore, bytes(work.photo))
         }
 
+    @Test fun namedConnectedColorRangeVerifiesItsOriginalBeforeRecallAndAppliesOnlyOnRequest() =
+        withWork(sourcePixel = { luminanceStripe(it % EDGE) }) { work, owned ->
+            val originalBytes = bytes(work.photo)
+            val digest = MessageDigest.getInstance("SHA-256").digest(originalBytes).joinToString("") { "%02x".format(it) }
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val before = snapshot(work)
+            rule.openProTool("Select")
+            tag("pro-color-range-open")
+            waitText("Tap the photo to sample an area.")
+            tapText("Luminance", scroll = true)
+            tapText("Connected", scroll = true)
+            tolerance(32f)
+            sample(.12f, .45f)
+            waitText("2048 pixels selected · 1/8 samples")
+            tag("pro-color-range-saved-ranges")
+            tag("pro-saved-color-ranges-save")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Connected low tones")
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.savedColorRanges.ranges.size == 1 }
+            val savedRecipeState = snapshot(work)
+            val range = savedRecipeState.document.savedColorRanges.ranges.single()
+            assertEquals("Connected low tones", range.name)
+            assertEquals(before.layer.layerId, range.layerId)
+            assertEquals(before.layer.nativePlacementId, range.placementId)
+            assertEquals(digest, range.source.sha256)
+            assertEquals(originalBytes.size.toLong(), range.source.bytes)
+            assertEquals(ProPixelSize(EDGE, EDGE), range.source.size)
+            assertEquals(ProSampledSelectionMetric.LUMINANCE, range.settings.metric)
+            assertEquals(ProSampledSelectionMode.CONTIGUOUS, range.settings.mode)
+            assertEquals(32, range.settings.tolerance)
+            assertEquals(before.document.layers, savedRecipeState.document.layers)
+            assertEquals(before.session.history.undo.size + 1, savedRecipeState.session.history.undo.size)
+            assertEquals(before.document, savedRecipeState.session.history.undo.last().document)
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(savedRecipeState.document, saved.content.document)
+            assertEquals(55, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            waitForEditableCanvas()
+            val cold = snapshot(work)
+            rule.openProTool("Select")
+            tag("pro-color-range-open")
+            waitText("Tap the photo to sample an area.")
+            sample(.63f, .45f)
+            waitText("1024 pixels selected · 1/8 samples")
+            tapText("Result", scroll = true)
+            rule.waitUntil(15_000) { canvasPixel(.63f, .45f) == luminanceStripe(40) &&
+                canvasPixel(.12f, .45f) != luminanceStripe(7) }
+            tag("pro-color-range-saved-ranges")
+            val recall = "pro-color-range-recall-${range.id}"
+            try {
+                requireNotNull(resolver.openOutputStream(work.photo, "wt")).use {
+                    it.write(originalBytes + byteArrayOf(0x38))
+                }
+                tag(recall)
+                waitText("The original photo could not be verified. The current range was kept.")
+                assertEquals(cold.document, snapshot(work).document)
+                assertEquals(cold.session.history, snapshot(work).session.history)
+            } finally {
+                requireNotNull(resolver.openOutputStream(work.photo, "wt")).use { it.write(originalBytes) }
+            }
+            tag("pro-saved-color-ranges-back")
+            waitText("1024 pixels selected · 1/8 samples")
+            tag("pro-color-range-saved-ranges")
+            tag(recall)
+            waitText("2048 pixels selected · 1/8 samples")
+            assertEquals(cold.document, snapshot(work).document)
+            assertEquals(cold.session.history, snapshot(work).session.history)
+            tag("pro-color-range-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.colorRange != null }
+            val applied = snapshot(work)
+            assertEquals(range.settings, applied.range.settings)
+            assertEquals(range.picks, applied.range.picks)
+            assertEquals(range.source, applied.mask.source)
+            assertEquals(cold.document, applied.session.history.undo.last().document)
+            assertEquals(cold.session.history.undo.size + 1, applied.session.history.undo.size)
+            val output = exportPng(work, owned, chooseFormat = true)
+            for (row in 0 until EDGE) for (column in 0 until EDGE) {
+                val expected = if (column < 32) luminanceStripe(column) else 0
+                assertEquals("PNG pixel ($column, $row)", expected, output[row * EDGE + column])
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == cold.document }
+
+            rule.openProTool("Layers")
+            tapText("+ Add layer", scroll = true)
+            tapText("Add Photo", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+            assertEquals(1, work.pickedPhotos)
+            assertEquals(1, work.pickedMultiplePhotos)
+            val duplicate = work.document.value.layers.last()
+            assertEquals(cold.layer.uri, duplicate.uri)
+            assertNotEquals(range.layerId, duplicate.layerId)
+            assertNotEquals(range.placementId, duplicate.nativePlacementId)
+            rule.openProTool("Layers")
+            tag("pro-layer-1")
+            rule.openProTool("Select")
+            tag("pro-color-range-open")
+            waitText("Tap the photo to sample an area.")
+            tag("pro-color-range-saved-ranges")
+            rule.onNodeWithTag(recall).performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            tag("pro-saved-color-ranges-back")
+            tag("pro-color-range-close")
+
+            val beforeDelete = snapshot(work)
+            tag("pro-saved-color-ranges")
+            tag("pro-color-range-delete-${range.id}")
+            rule.waitUntil(15_000) { work.document.value.savedColorRanges.ranges.isEmpty() }
+            val afterDelete = snapshot(work)
+            assertEquals(beforeDelete.document.layers, afterDelete.document.layers)
+            assertEquals(beforeDelete.document, afterDelete.session.history.undo.last().document)
+            assertEquals(beforeDelete.session.history.undo.size + 1, afterDelete.session.history.undo.size)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == beforeDelete.document }
+            assertEquals(saved.content.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+            assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+
+    @Test fun actualColorRangeFeatherPreviewsAndCancelsThenAppliesReopensAndClearsOneEdgeEdit() =
+        withWork(sourcePixel = { index ->
+            when (index % EDGE) {
+                in 0..30 -> Color.RED
+                31 -> Color.argb(128, 255, 0, 0)
+                33 -> 0
+                else -> Color.BLUE
+            }
+        }) { work, owned ->
+            val originalBytes = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            rule.openProTool("Select")
+            tag("pro-color-range-open")
+            waitText("Tap the photo to sample an area.")
+            tolerance(0f)
+            sample(.20f, .5f)
+            waitText("2048 pixels selected · 1/8 samples")
+            tag("pro-color-range-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.colorRange != null }
+            val initial = snapshot(work)
+            val rawBits = initial.range.copyCoverage()
+            fun openRefinement() {
+                rule.openProTool("Mask")
+                tag("pro-mask-target-mask")
+                tag("pro-color-range-refine-open")
+            }
+            fun applyRefinement() {
+                val button = rule.onNodeWithTag("pro-color-range-refine-apply").performScrollTo().assertIsDisplayed()
+                rule.waitUntil(15_000) { runCatching { button.assertIsEnabled() }.isSuccess }
+                button.performTouchInput { click(center) }
+            }
+            fun blueAtEdge() = Color.blue(canvasPixel(32.5f / 64, .5f))
+            openRefinement()
+            val beforeBlue = blueAtEdge()
+            tag("pro-color-range-refine-feather")
+            rule.waitUntil(15_000) { blueAtEdge() > beforeBlue + 30 }
+            assertEquals(initial.document, snapshot(work).document)
+            tag("pro-color-range-refine-before")
+            rule.waitUntil(15_000) { blueAtEdge() == beforeBlue }
+            rule.onNodeWithTag("pro-color-range-refine-apply").performScrollTo().assertIsNotEnabled()
+            tag("pro-color-range-refine-after")
+            rule.waitUntil(15_000) { blueAtEdge() > beforeBlue + 30 }
+            tag("pro-color-range-refine-cancel")
+            rule.waitUntil(15_000) { blueAtEdge() == beforeBlue }
+            assertEquals(initial.document, snapshot(work).document)
+            assertEquals(initial.session.history, snapshot(work).session.history)
+
+            openRefinement()
+            tag("pro-color-range-refine-feather")
+            rule.waitUntil(15_000) { blueAtEdge() > beforeBlue + 30 }
+            applyRefinement()
+            rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.colorRangeRefinement != null }
+            val applied = snapshot(work)
+            assertEquals("FEATHER", applied.mask.colorRangeRefinement?.operation?.name)
+            assertEquals(1, applied.mask.colorRangeRefinement?.radiusPx)
+            assertEquals(initial.mask.id, applied.mask.id)
+            assertEquals(initial.mask.source, applied.mask.source)
+            assertArrayEquals(rawBits, applied.range.copyCoverage())
+            assertEquals(initial.document, applied.session.history.undo.last().document)
+            assertEquals(initial.session.history.undo.size + 1, applied.session.history.undo.size)
+
+            val finalPixels = exportPng(work, owned, chooseFormat = true)
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                var sum = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (x + dx in 0..31 && y + dy in 0 until EDGE) {
+                        sum += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+                    }
+                }
+                val coverage = (255 * sum + 8) / 16
+                val base = when (x) { 31 -> 128; 33 -> 0; else -> 255 }
+                val expected = (base * coverage + 127) / 255
+                val actual = Color.alpha(finalPixels[y * EDGE + x])
+                assertTrue("Expected alpha $expected at ($x,$y), got $actual",
+                    kotlin.math.abs(expected - actual) <= if (expected in 1..254) 1 else 0)
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(applied.document, saved.content.document)
+            assertEquals(56, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            waitForEditableCanvas()
+            assertArrayEquals(finalPixels, exportPng(work, owned, chooseFormat = true))
+            val reopened = snapshot(work)
+            openRefinement()
+            tag("pro-color-range-refine-clear")
+            rule.waitUntil(15_000) { blueAtEdge() == beforeBlue }
+            applyRefinement()
+            rule.waitUntil(15_000) { work.document.value == initial.document }
+            val cleared = snapshot(work)
+            assertArrayEquals(rawBits, cleared.range.copyCoverage())
+            assertEquals(reopened.document, cleared.session.history.undo.last().document)
+            assertEquals(reopened.session.history.undo.size + 1, cleared.session.history.undo.size)
+            assertEquals(ProStore.encode(initial.document), ProStore.encode(cleared.document))
+            assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+
     private fun luminanceStripe(column: Int): Int = when (column) {
         in 0..15 -> Color.rgb(32, 32, 32)
         in 16..31, in 48..55 -> Color.rgb(102, 102, 102)
@@ -453,21 +710,26 @@ class AndroidProColorRangeGestureTest {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
-                val uri = when (contract) {
+                val result = when (contract) {
                     is ActivityResultContracts.PickVisualMedia -> {
                         check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
                         work.pickedPhotos++
-                        work.photo
+                        Intent().setData(work.photo)
+                    }
+                    is ActivityResultContracts.PickMultipleVisualMedia -> {
+                        check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        work.pickedMultiplePhotos++
+                        Intent().apply { clipData = ClipData.newRawUri("Photo", work.photo) }
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
                         check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png")
                         work.outputPickers++
-                        requireNotNull(work.output)
+                        Intent().setData(requireNotNull(work.output))
                     }
                     else -> error("Unexpected picker contract: $contract")
                 }
-                dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+                dispatchResult(requestCode, Activity.RESULT_OK, result)
             }
         }
     }

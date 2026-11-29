@@ -8,31 +8,43 @@ object CurveMath {
 
     fun isIdentity(points: CurvePoints): Boolean = points == identity
 
-    fun evaluate(points: CurvePoints, input: Float): Float {
-        val x = input.coerceIn(0f, 1f)
-        val segment = minOf(3, (x * 4f).toInt())
-        val t = (x * 4f - segment).coerceIn(0f, 1f)
-        val v = points.values
-        val slopes = FloatArray(4) { v[it + 1] - v[it] }
-        fun tangent(i: Int): Float {
-            if (i == 0) return slopes[0]
-            if (i == 4) return slopes[3]
-            val a = slopes[i - 1]
-            val b = slopes[i]
-            return if (a * b <= 0f) 0f else 2f * a * b / (a + b)
+    fun evaluate(points: CurvePoints, input: Float): Float = prepare(points).evaluate(input)
+
+    internal fun prepare(points: CurvePoints): PreparedCurve = PreparedCurve(points)
+
+    internal class PreparedCurve(points: CurvePoints) {
+        private val values = points.values.toFloatArray()
+        private val tangents = FloatArray(5).apply {
+            val slopes = FloatArray(4) { values[it + 1] - values[it] }
+            this[0] = slopes[0]
+            this[4] = slopes[3]
+            for (i in 1..3) {
+                val a = slopes[i - 1]
+                val b = slopes[i]
+                this[i] = if (a * b <= 0f) 0f else 2f * a * b / (a + b)
+            }
         }
-        val t2 = t * t
-        val t3 = t2 * t
-        val out = (2f * t3 - 3f * t2 + 1f) * v[segment] +
-            (t3 - 2f * t2 + t) * tangent(segment) +
-            (-2f * t3 + 3f * t2) * v[segment + 1] +
-            (t3 - t2) * tangent(segment + 1)
-        return out.coerceIn(0f, 1f)
+
+        val firstInnerTangent: Float get() = tangents[1]
+
+        fun evaluate(input: Float): Float {
+            val x = input.coerceIn(0f, 1f)
+            val segment = minOf(3, (x * 4f).toInt())
+            val t = (x * 4f - segment).coerceIn(0f, 1f)
+            val t2 = t * t
+            val t3 = t2 * t
+            val out = (2f * t3 - 3f * t2 + 1f) * values[segment] +
+                (t3 - 2f * t2 + t) * tangents[segment] +
+                (-2f * t3 + 3f * t2) * values[segment + 1] +
+                (t3 - t2) * tangents[segment + 1]
+            return out.coerceIn(0f, 1f)
+        }
     }
 
     fun table(points: CurvePoints): IntArray? {
         if (isIdentity(points)) return null
-        return IntArray(256) { i -> (evaluate(points, i / 255f) * 255f).roundToInt().coerceIn(0, 255) }
+        val curve = prepare(points)
+        return IntArray(256) { i -> (curve.evaluate(i / 255f) * 255f).roundToInt().coerceIn(0, 255) }
     }
 
     data class Tables(

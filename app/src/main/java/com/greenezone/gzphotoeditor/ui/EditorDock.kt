@@ -537,12 +537,13 @@ internal fun CurveDeck(
 }
 
 @Composable
-private fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
+internal fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
+    val curve = remember(points) { CurveMath.prepare(points) }
     Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF262E39))) {
         val path = Path()
         for (i in 0..64) {
             val x = i / 64f
-            val y = CurveMath.evaluate(points, x)
+            val y = curve.evaluate(x)
             if (i == 0) path.moveTo(x * size.width, (1f - y) * size.height)
             else path.lineTo(x * size.width, (1f - y) * size.height)
         }

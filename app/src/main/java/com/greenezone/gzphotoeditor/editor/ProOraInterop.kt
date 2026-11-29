@@ -231,6 +231,8 @@ internal object ProOraInterop {
         }
         if (project.savedSelections.channels.isNotEmpty()) notes += ProOraRecordNote(null, "Saved selections",
             "Saved selection recipes remain in the native project.")
+        if (project.savedColorRanges.ranges.isNotEmpty()) notes += ProOraRecordNote(null, "Saved Color ranges",
+            "Sampled Color range recipes remain in the native project.")
         val composite = render(project)
         val merged: ProOraPng
         val thumbnail: ProOraPng

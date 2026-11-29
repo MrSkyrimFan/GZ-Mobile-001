@@ -41,6 +41,7 @@ internal fun ProColorRangePanel(
     onOverlay: (Boolean) -> Unit,
     onRemoveLast: () -> Unit,
     onApply: () -> Unit,
+    onSavedRanges: () -> Unit,
     onClose: () -> Unit
 ) {
     val canEdit = sourceReady && !busy
@@ -53,6 +54,10 @@ internal fun ProColorRangePanel(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-apply")) {
                 Text("Apply color range mask")
             }
+        }
+        TextButton(onClick = onSavedRanges, enabled = canEdit,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-saved-ranges")) {
+            Text("Saved Color ranges")
         }
         Text(message ?: when {
             busy -> "Verifying the original photo…"

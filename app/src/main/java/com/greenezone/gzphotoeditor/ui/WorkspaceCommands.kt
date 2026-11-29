@@ -21,18 +21,20 @@ internal fun WorkspaceCommandId.optionsPosition(): Int = when (this) {
     WorkspaceCommandId.OPEN_PANORAMA,
     WorkspaceCommandId.ADD_PHOTOS -> 0
     WorkspaceCommandId.OPEN_PROJECT, WorkspaceCommandId.OPEN_OPENRASTER, WorkspaceCommandId.OPEN_PSD,
-    WorkspaceCommandId.OPEN_EMBEDDED_PRO, WorkspaceCommandId.OPEN_LINKED_PRO, WorkspaceCommandId.OPEN_CATALOG, WorkspaceCommandId.FOCUS_MAP,
+    WorkspaceCommandId.OPEN_CATALOG, WorkspaceCommandId.FOCUS_MAP,
     WorkspaceCommandId.PANORAMA_PLACEMENT, WorkspaceCommandId.REVIEW_FRAMING, WorkspaceCommandId.VERIFY_GIF_SOURCE,
     WorkspaceCommandId.RECOVER_COLLAGE, WorkspaceCommandId.RECOVER_COLLAGE_TILE, WorkspaceCommandId.RESUME_COLLAGE_CHILD,
     WorkspaceCommandId.RECOVER_GIF, WorkspaceCommandId.OPEN_EMBEDDED_GIF -> 1
     WorkspaceCommandId.SAVE -> 2
     WorkspaceCommandId.SAVE_AS -> 3
     WorkspaceCommandId.EXPORT, WorkspaceCommandId.EXPORT_ALTERNATE,
-    WorkspaceCommandId.EXPORT_OPENRASTER, WorkspaceCommandId.EXPORT_PSD, WorkspaceCommandId.EXPORT_EMBEDDED_PRO,
-    WorkspaceCommandId.EXPORT_LINKED_PRO, WorkspaceCommandId.EXPORT_EMBEDDED_COLLAGE, WorkspaceCommandId.EXPORT_EMBEDDED_GIF,
+    WorkspaceCommandId.EXPORT_OPENRASTER, WorkspaceCommandId.EXPORT_PSD,
+    WorkspaceCommandId.EXPORT_EMBEDDED_COLLAGE, WorkspaceCommandId.EXPORT_EMBEDDED_GIF,
     WorkspaceCommandId.REGULAR_PHOTO_PACKAGES, WorkspaceCommandId.PREVIEW_OUTPUT -> 4
     WorkspaceCommandId.RESET -> 5
     WorkspaceCommandId.DELETE -> 6
     WorkspaceCommandId.HELP -> 7
     WorkspaceCommandId.VIEW_DNG_PREVIEW -> 8
+    WorkspaceCommandId.OPEN_EMBEDDED_PRO, WorkspaceCommandId.OPEN_LINKED_PRO,
+    WorkspaceCommandId.EXPORT_EMBEDDED_PRO, WorkspaceCommandId.EXPORT_LINKED_PRO -> 9
 }
