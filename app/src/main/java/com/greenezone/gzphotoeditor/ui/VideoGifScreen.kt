@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -45,6 +46,8 @@ internal enum class VideoGifTab(val title: String) {
     TIMELINE("Timeline"), PLAYBACK("Playback"), ADJUST("Adjust"), LOOKS("Looks"),
     CAPTION("Caption"), CANVAS("Canvas"), OUTPUT("Output colors")
 }
+
+private data class GifVideoFileTransfer(val token: WorkspaceOperationToken, val action: LinkedGifVideoAction)
 
 private fun timeLabel(ms: Long): String = String.format(Locale.US, "%d:%02d.%02d",
     ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 10)
@@ -171,10 +174,11 @@ internal fun VideoGifScreenContent(
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
     var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
+    var linkedTransfer by remember { mutableStateOf<GifVideoFileTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
     val savedName = custody.savedName
     val editingAvailable = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
-        framingOffer == null && deletion.target == null && !deletion.working
+        framingOffer == null && linkedTransfer == null && deletion.target == null && !deletion.working
     val enabled = editingAvailable && !exporting
     val deleteUnavailable = when {
         clip == null && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
@@ -337,6 +341,50 @@ internal fun VideoGifScreenContent(
         finishSlide()
         pauseAt(position)
         departure.request(action)
+    }
+
+    fun startLinkedFile(action: LinkedGifVideoAction) {
+        if (!enabled) return
+        finishSlide()
+        pauseAt(position)
+        showSaved = false
+        linkedTransfer = GifVideoFileTransfer(custody.token(), action)
+    }
+
+    fun adoptLinkedFile(expected: WorkspaceOperationToken, document: GifDocument) {
+        if (!custody.matches(expected) || busy || exporting) return
+        departure.request {
+            busy = true
+            scope.launch {
+                val acquired = mutableListOf<Uri>()
+                var adopted = false
+                try {
+                    withContext(Dispatchers.IO) {
+                        LinkedGifVideoFile.authorize(context, document, acquired) { ensureActive() }
+                    }
+                    if (custody.matches(expected)) departure.complete(::discardWorking) {
+                        commit(document, 0, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
+                        adopted = true
+                        lastExport = null
+                        collapsed = false
+                        chromeVisible = true
+                        tab = VideoGifTab.TIMELINE
+                        persistVideoSession()
+                        notice = "Linked GIF project opened"
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (custody.matches(expected)) notice = "The original could not be verified. Your current edits are unchanged."
+                } finally {
+                    if (!adopted && acquired.isNotEmpty()) withContext(Dispatchers.IO + NonCancellable) {
+                        LinkedGifVideoFile.release(context, acquired)
+                    }
+                    busy = false
+                    departure.cancel()
+                }
+            }
+        }
     }
 
     fun openSource(uri: Uri) {
@@ -572,6 +620,7 @@ internal fun VideoGifScreenContent(
     fun requestBack() {
         if (showMenu) { showMenu = false; return }
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
+        if (linkedTransfer != null) return
         if (dragStart != null) {
             val before = requireNotNull(dragStart)
             applySnapshot(before, position)
@@ -627,6 +676,11 @@ internal fun VideoGifScreenContent(
                         enabled && (GifMath.valid(document) || gifExport.request != null),
                         if (!GifMath.valid(document) && gifExport.request == null)
                             "Open a supported source before exporting." else null) { startExport() },
+                    if (clip != null) WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE,
+                        "Save linked GIF project…", enabled && clip.fingerprint != null,
+                        if (clip.fingerprint == null) "Remember this source before saving a linked project." else null) {
+                            startLinkedFile(LinkedGifVideoAction.Save(custody.current))
+                        } else null,
                     lastExport?.let { uri ->
                         WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
                             pauseAt(position)
@@ -902,6 +956,23 @@ internal fun VideoGifScreenContent(
             }
         }
     }
+    linkedTransfer?.let { transfer ->
+        key(transfer.token.operationId) {
+            fun ownsFile() = linkedTransfer === transfer && custody.matches(transfer.token)
+            LinkedGifVideoFileFlow(context, transfer.action, ::ownsFile,
+                onOpen = { next ->
+                    if (ownsFile()) {
+                        linkedTransfer = null
+                        adoptLinkedFile(transfer.token, next)
+                    }
+                }, onFinish = { message ->
+                    if (linkedTransfer === transfer) {
+                        linkedTransfer = null
+                        if (message != null) notice = message
+                    }
+                })
+        }
+    }
     GifExportRecovery(gifExport)
     outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }
     deletion.target?.let { expected ->
@@ -987,7 +1058,8 @@ internal fun VideoGifScreenContent(
                 }
             }
         },
-        onDismiss = { showSaved = false; departure.cancel() }
+        onDismiss = { showSaved = false; departure.cancel() },
+        onOpenLinked = { startLinkedFile(LinkedGifVideoAction.Open) }
     )
 
 }
