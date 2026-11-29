@@ -12,10 +12,11 @@ import java.util.UUID
 
 /** The last completed, source-verified tile edit, separate from named projects and export retries. */
 internal object CollageTileRecoveryStore {
-    private const val MAGIC = "GZ-COLLAGE-TILE-1"
+    private const val LEGACY_MAGIC = "GZ-COLLAGE-TILE-1"
+    private const val MAGIC = "GZ-COLLAGE-TILE-2"
     private const val MAX_RECORD_BYTES = CollageStore.MAX_BYTES + 256L
     private const val PATH = "gz_collage_last_tile"
-    private val empty = "$MAGIC\n".toByteArray(UTF_8)
+    private val empty = "$LEGACY_MAGIC\n".toByteArray(UTF_8)
 
     data class Draft(val ownerId: String, val selectedTileId: String, val document: CollageDocument) {
         init {
@@ -73,6 +74,7 @@ internal object CollageTileRecoveryStore {
         return ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use { output ->
                 output.writeUTF(MAGIC)
+                output.writeUTF(UUID.randomUUID().toString())
                 output.writeUTF(draft.ownerId)
                 output.writeUTF(draft.selectedTileId)
                 output.writeInt(recipe.size)
@@ -90,7 +92,15 @@ internal object CollageTileRecoveryStore {
                 return@readPayload null
             }
             val stream = DataInputStream(input)
-            if (stream.readUTF() != MAGIC) return@readPayload null
+            when (stream.readUTF()) {
+                MAGIC -> {
+                    val id = stream.readUTF()
+                    val publication = UUID.fromString(id)
+                    if (publication == UUID(0L, 0L) || publication.toString() != id) return@readPayload null
+                }
+                LEGACY_MAGIC -> Unit
+                else -> return@readPayload null
+            }
             val owner = stream.readUTF()
             val tile = stream.readUTF()
             val recipeLength = stream.readInt()

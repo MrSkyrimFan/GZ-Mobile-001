@@ -357,7 +357,9 @@ fun PhotoEditorScreen(
     onDeleteCollageWork: (() -> Unit)? = null,
     beforeInlineWorkspaceSave: suspend (ProjectSaveIntent) -> Unit = {},
     recoverStandaloneRegular: Boolean = false,
-    beforeNativeOpenPublication: suspend () -> Unit = {}
+    beforeNativeOpenPublication: suspend () -> Unit = {},
+    restoredCollageChild: CollageChildPhotoState? = null,
+    onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -1805,6 +1807,25 @@ fun PhotoEditorScreen(
         ))
     }
 
+    if (onCollageChildCheckpoint != null) {
+        val opened = sourceUri
+        val verified = collageSourceIdentity
+        val entry = tileEntryBaseline
+        val eligible = entry != null && opened != null && verified != null && original != null &&
+            !busy && !exporting && !painting && !liveGesture && gestureStart == null && !showTextDialog
+        val child = if (eligible && (opened?.toString() != entry?.uri || document != entry?.edits ||
+                history.undo.isNotEmpty() || history.redo.isNotEmpty())) {
+            CollageChildPhotoState(
+                editorOwner = photoOwnerId, revision = contentRevision,
+                uri = checkNotNull(opened).toString(), source = checkNotNull(verified),
+                edits = document, clean = baselineDocument, history = history, saved = activePhotoProject,
+                tool = selectedTab.name, activeLook = activeLook, selectedPrivacy = selectedPrivacy,
+                creative = creativeTools, chromeVisible = chromeVisible, zoom = zoom, panX = panX, panY = panY
+            )
+        } else null
+        SideEffect { onCollageChildCheckpoint(child) }
+    }
+
     fun captureRegularWork(): NativeRegularState? {
         val uri = sourceUri ?: return null
         val prior = nativeActive?.state?.regular?.takeIf { it.ownerId == photoOwnerId && it.uri == uri }
@@ -2737,10 +2758,31 @@ fun PhotoEditorScreen(
         }
     }
 
-    LaunchedEffect(initialCollagePhoto?.uri) {
-        val photo = initialCollagePhoto
-        if (photo != null) loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true,
-            expectedCollageSource = photo.sourceIdentity)
+    LaunchedEffect(initialCollagePhoto?.uri, restoredCollageChild?.editorOwner) {
+        val photo = initialCollagePhoto ?: return@LaunchedEffect
+        val child = restoredCollageChild
+        if (child == null) {
+            loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true,
+                expectedCollageSource = photo.sourceIdentity)
+        } else {
+            loadPhoto(Uri.parse(child.uri), child.edits, establishBaseline = true,
+                projectRef = child.saved, restoredOwnerId = child.editorOwner,
+                expectedCollageSource = child.source, onLoaded = {
+                    contentRevision = child.revision
+                    photoEntryDocument = photo.edits
+                    baselineDocument = child.clean
+                    history = child.history
+                    selectedTab = EditTab.entries.firstOrNull { it.name == child.tool } ?: EditTab.LOOKS
+                    activeLook = child.activeLook
+                    selectedPrivacy = child.selectedPrivacy
+                    creativeTools = child.creative
+                    chromeVisible = child.chromeVisible
+                    zoom = child.zoom
+                    panX = child.panX
+                    panY = child.panY
+                    notice = "Tile draft resumed"
+                })
+        }
     }
 
     BackHandler(enabled = onDoneCollagePhoto != null) {
@@ -3658,14 +3700,14 @@ fun PhotoEditorScreen(
                 val inputProfile = precisionSource?.inputWorkingProfile()
                 val selected = inputProfile?.let(document.precisionProfile::working)
                     ?.takeIf { !document.precisionProfile.isNeutral }
-                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
+                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace, sharpenOutput ->
                     if (tiffExportToken == token) {
                         tiffExportToken = null
                         val precision = precisionSource
                         if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
                             precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
                             photoExport.requestPrecision(sourceUri, precision.identity, document,
-                                photoOwnerId, precision.format, colorSpace)
+                                photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput)
                         }
                     }
                 })

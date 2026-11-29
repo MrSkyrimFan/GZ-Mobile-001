@@ -404,15 +404,28 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverDestination(destination) }
     }
 
-    fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
+    fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) =
+        sendTiff(profile, destination, configure = {}, beforeDelivery = beforeDelivery)
+
+    fun sendTiff(
+        profile: String,
+        destination: Uri,
+        configure: () -> Unit,
+        beforeDelivery: () -> Unit
+    ) {
         compose.runOnIdle { pickers.expectTiffDestination = true }
         option("Export 16-bit TIFF…")
         val choice = hasText(profile, substring = false) and hasClickAction() and hasAnyAncestor(isDialog())
         compose.waitUntil(15_000) { compose.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
+        configure()
         compose.onNode(choice).assertIsDisplayed().assertIsEnabled().performClick()
-        compose.waitUntil(15_000) { pickers.destinationReady }
-        beforeDelivery()
-        compose.runOnIdle { pickers.deliverDestination(destination) }
+        deliverPngExport(destination, beforeDelivery)
+    }
+
+    fun retryTiff(destination: Uri, beforeDelivery: () -> Unit) {
+        compose.runOnIdle { pickers.expectTiffDestination = true }
+        tap("Retry export")
+        deliverPngExport(destination, beforeDelivery)
     }
 
     fun setExposure(exposure: Float, label: String) {
