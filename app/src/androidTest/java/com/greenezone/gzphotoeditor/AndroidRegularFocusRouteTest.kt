@@ -172,7 +172,12 @@ class AndroidRegularFocusRouteTest {
                 compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(PROJECT)
                 tap("Save")
                 waitText("Project saved on your phone")
-                assertNotNull(ProjectStore.loadNamed(storage, PROJECT)?.content?.linkedWork)
+                val named = requireNotNull(ProjectStore.loadNamed(storage, PROJECT))
+                assertNotNull(named.content.linkedWork)
+                awaitRegular(store) {
+                    it.ownerId == state.ownerId && it.savedRef == named.project &&
+                        it.document == edited && it.clean == edited
+                }
             }
             val firstOpen = requireNotNull(opened[0])
             withEditor(FocusPickers()) {
