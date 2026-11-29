@@ -416,7 +416,10 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         val clip = ClipData.newRawUri("Exposure bracket", photos.first())
         photos.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
         activityResultRegistry.dispatchResult(code, Activity.RESULT_OK,
-            Intent().setClipData(clip).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            Intent().apply {
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
     }
 
     fun deliverDestination(uri: Uri) {
