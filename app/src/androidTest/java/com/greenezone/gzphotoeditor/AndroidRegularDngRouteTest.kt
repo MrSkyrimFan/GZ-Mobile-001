@@ -58,10 +58,22 @@ class AndroidRegularDngRouteTest {
             intArrayOf(31_830, 31_830, 31_830)
         )
 
+    @Test fun actualDngAppliesSignedBlackAxesThroughPng16AndRejectsMalformedReplacement() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.blackDeltas(),
+            RegularDngTestBytes.blackDeltasIdentity,
+            // The brightest black phase is 110 + 15.5 + 4.5 = 130.
+            // Each Bayer site stores its own black plus a channel signal in the
+            // captured neutral ratios. D65 gray before the transfer is 386 / 894 / 2.
+            intArrayOf(32898, 32898, 32898),
+            malformedReplacement = RegularDngTestBytes.invalidBlackDeltas()
+        )
+
     private fun verifyCalibratedDngRoute(
         sourceBytes: ByteArray,
         identity: RegularPrecisionSource.Identity,
-        minusOneEv: IntArray = RegularDngTestBytes.standardMinusOneEv
+        minusOneEv: IntArray = RegularDngTestBytes.standardMinusOneEv,
+        malformedReplacement: ByteArray? = null
     ) {
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
@@ -120,6 +132,16 @@ class AndroidRegularDngRouteTest {
                 assertEquals(listOf(initial), savedState.history.undo)
                 val savedWorking = editor.awaitRegular { it.savedRef == saved.project && it.clean == reduced }
 
+                if (malformedReplacement != null) {
+                    val bad = fixture.sensor("malformed", malformedReplacement)
+                    editor.openDng(bad)
+                    editor.waitText("This DNG is unsupported or unreadable. Your current work is unchanged.")
+                    assertEquals(savedWorking, editor.awaitRegular { it.ownerId == savedWorking.ownerId })
+                    assertArrayEquals(malformedReplacement, fixture.read(bad))
+                    assertArrayEquals(sourceBytes, fixture.read(source))
+                    assertArrayEquals(nativePng, fixture.read(output))
+                }
+
                 editor.openOrdinary(ordinary)
                 compose.waitUntil(15_000) {
                     compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
@@ -143,7 +165,7 @@ class AndroidRegularDngRouteTest {
                 assertArrayEquals(sourceBytes, fixture.read(source))
                 assertArrayEquals(ordinaryBytes, fixture.read(ordinary))
                 assertArrayEquals(nativePng, fixture.read(output))
-                editor.assertLaunchCounts(dng = 1, ordinary = 1, destination = 1)
+                editor.assertLaunchCounts(dng = if (malformedReplacement == null) 1 else 2, ordinary = 1, destination = 1)
             }
         }
     }

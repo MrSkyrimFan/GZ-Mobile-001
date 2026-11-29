@@ -10,7 +10,8 @@ import java.util.TreeMap
 /**
  * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are 16-bit unsigned.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
- * Output is camera-linear sensor data in ActiveArea coordinates, including optional DNG lookup linearization.
+ * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
+ * and signed horizontal and vertical black-level corrections.
  *
  * This product includes DNG technology under license by Adobe.
  */
@@ -26,6 +27,8 @@ internal object DngSensor {
     private const val PROFILE_CALIBRATION_SIGNATURE = 50_932
     private const val LINEARIZATION_TABLE = 50_712
     private const val MAX_LINEARIZATION_ENTRIES = 65_536
+    private const val BLACK_LEVEL_DELTA_H = 50_715
+    private const val BLACK_LEVEL_DELTA_V = 50_716
     private const val FORWARD_MATRIX_1 = 50_964
     private const val MIN_FORWARD_MATRIX_VERSION = 0x01020000
     private const val MAX_CALIBRATION_SIGNATURE_BYTES = 1_024
@@ -91,7 +94,8 @@ internal object DngSensor {
         analogBalance: DoubleArray?,
         activeCameraCalibration: DoubleArray?,
         forwardMatrix1: DoubleArray?,
-        val linearizationEntries: Int
+        val linearizationEntries: Int,
+        val maximumBlackLevel: Double
     ) {
         val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
         val asShotNeutral: List<Double> = Collections.unmodifiableList(asShotNeutral.toList())
@@ -106,13 +110,14 @@ internal object DngSensor {
     class Frame private constructor(
         val metadata: Metadata,
         private val samples: SensorSamples,
-        private val linearization: ShortArray?
+        private val linearization: ShortArray?,
+        private val blackDeltas: BlackDeltas?
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
         private val active = metadata.activeArea
         private val black = metadata.blackLevels.toDoubleArray()
-        private val denominator = metadata.whiteLevel - black.max()
+        private val denominator = metadata.whiteLevel - metadata.maximumBlackLevel
         private val neutral = metadata.asShotNeutral
         private val gains = DoubleArray(3) { neutral[1] / neutral[it] }
 
@@ -154,7 +159,8 @@ internal object DngSensor {
             val stored = readSample(x, y)
             // Adobe DNG 1.7.1.0, Chapter 5: apply the lookup before subtracting black.
             val decoded = linearization?.let { it[minOf(stored, it.lastIndex)].toInt() and 65_535 } ?: stored
-            return ((decoded - black[blackIndex]) / denominator).coerceAtMost(1.0)
+            val pixelBlack = blackDeltas?.at(x, y, black[blackIndex]) ?: black[blackIndex]
+            return ((decoded - pixelBlack) / denominator).coerceAtMost(1.0)
         }
 
         private fun interpolate(x: Int, y: Int, channel: Int): Double {
@@ -203,6 +209,8 @@ internal object DngSensor {
 
                 valid(raw === ifd0 || !ifd0.has(LINEARIZATION_TABLE),
                     "DNG LinearizationTable belongs in the raw IFD.")
+                valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
+                    "DNG black-level deltas belong in the raw IFD.")
                 val geometry = readGeometry(raw, version)
                 val linearization = if (raw.has(LINEARIZATION_TABLE)) {
                     raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
@@ -221,6 +229,8 @@ internal object DngSensor {
                 val maxReference = if (linearization == null) maxSample else 65_535L
                 valid(white in 1L..maxReference && black.all { it >= 0 && it < white },
                     "DNG black and white levels do not define a valid sensor range.")
+                val deltas = BlackDeltas.read(raw, geometry.active, blackRepeat[0].toInt(), blackRepeat[1].toInt(),
+                    black, white.toDouble(), checkActive)
                 val samples = readSensorSamples(tiff, raw, geometry, checkActive)
                 val transforms = inspectCalibration(ifd0, raw, calibration.illuminant, version)
                 val metadata = Metadata(
@@ -229,10 +239,10 @@ internal object DngSensor {
                     geometry.active, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(), black,
                     calibration.neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
-                    transforms.forwardMatrix1, linearization?.size ?: 0
+                    transforms.forwardMatrix1, linearization?.size ?: 0, deltas?.maximum ?: black.max()
                 )
                 checkActive()
-                return Frame(metadata, samples, linearization)
+                return Frame(metadata, samples, linearization, deltas)
             }
         }
     }
@@ -263,6 +273,46 @@ internal object DngSensor {
     private val longOrIfd = intArrayOf(LONG, IFD)
     private val unsignedOrRational = intArrayOf(SHORT, LONG, RATIONAL)
 
+    private class BlackDeltas(
+        private val horizontal: DoubleArray?,
+        private val vertical: DoubleArray?,
+        val maximum: Double
+    ) {
+        fun at(x: Int, y: Int, base: Double): Double =
+            base + (horizontal?.get(x) ?: 0.0) + (vertical?.get(y) ?: 0.0)
+
+        companion object {
+            fun read(
+                raw: Directory, area: ActiveArea, rows: Int, columns: Int,
+                base: DoubleArray, white: Double, checkActive: () -> Unit
+            ): BlackDeltas? {
+                if (!raw.has(BLACK_LEVEL_DELTA_H) && !raw.has(BLACK_LEVEL_DELTA_V)) return null
+                val horizontal = raw.signedRationalAxis(BLACK_LEVEL_DELTA_H, area.width, checkActive)
+                val vertical = raw.signedRationalAxis(BLACK_LEVEL_DELTA_V, area.height, checkActive)
+                val columnMaxima = phaseMaxima(horizontal, columns)
+                val rowMaxima = phaseMaxima(vertical, rows)
+                // In an active rectangle every x/y combination of a given phase exists.
+                // The same phase must supply the base, horizontal and vertical maxima.
+                val maximum = base.indices.maxOf { phase ->
+                    base[phase] + columnMaxima[phase % columns] + rowMaxima[phase / columns]
+                }
+                valid(maximum.isFinite() && maximum < white,
+                    "DNG computed black level must remain below white.")
+                return BlackDeltas(horizontal, vertical, maximum)
+            }
+
+            private fun phaseMaxima(values: DoubleArray?, repeat: Int): DoubleArray {
+                if (values == null) return DoubleArray(repeat)
+                val maximum = DoubleArray(repeat) { Double.NEGATIVE_INFINITY }
+                for (index in values.indices) {
+                    val phase = index % repeat
+                    maximum[phase] = maxOf(maximum[phase], values[index])
+                }
+                return maximum
+            }
+        }
+    }
+
     private fun readGeometry(raw: Directory, version: Int): Geometry {
         supported(raw.integer(254, LONG, default = 0) == 0L &&
             raw.integer(262, SHORT) == CFA.toLong() &&
@@ -289,8 +339,8 @@ internal object DngSensor {
             raw.integer(50_975, shortOrLong, default = 1) == 1L &&
             raw.integer(52_547, shortOrLong, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(338, 50_715, 50_716, 50_974, 51_008, 51_009, 51_022, 51_125)
-        supported(deferred.none(raw::has), "DNG interleaving, black deltas and opcodes are unsupported.")
+        val deferred = intArrayOf(338, 50_974, 51_008, 51_009, 51_022, 51_125)
+        supported(deferred.none(raw::has), "DNG interleaving and opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
         supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
@@ -541,6 +591,15 @@ internal object DngSensor {
             return ShortArray(field.count.toInt()) { index ->
                 if (index % 256 == 0) checkActive()
                 tiff.u16(field.offset + index * 2).toShort()
+            }
+        }
+
+        fun signedRationalAxis(tag: Int, count: Int, checkActive: () -> Unit): DoubleArray? {
+            if (!has(tag)) return null
+            val field = checkedField(tag, count, intArrayOf(SRATIONAL))
+            return DoubleArray(count) { index ->
+                if (index % 128 == 0) checkActive()
+                tiff.rational(field, index)
             }
         }
 

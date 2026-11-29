@@ -62,6 +62,9 @@ internal object RegularDngTestBytes {
     val linearizationIdentity = RegularPrecisionSource.Identity(
         "d9194f9001b161ef81585e436eb9f7da086531b6702662ae260e2634778fafe6", 506L, 3, 4
     )
+    val blackDeltasIdentity = RegularPrecisionSource.Identity(
+        "47ac85eb2bafcddf6f99bfe5ef563c652ba8bb95659d039b45e601c39ca75616", 588L, 3, 4
+    )
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
     val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
@@ -74,6 +77,13 @@ internal object RegularDngTestBytes {
     fun forwardMatrix(): ByteArray = Base64.decode(FORWARD_MATRIX_FIXTURE, Base64.DEFAULT)
 
     fun linearizedSensor(): ByteArray = Base64.decode(LINEARIZATION_FIXTURE, Base64.DEFAULT)
+
+    fun blackDeltas(): ByteArray = Base64.decode(BLACK_DELTAS_FIXTURE, Base64.DEFAULT)
+
+    fun invalidBlackDeltas(): ByteArray = blackDeltas().apply {
+        // Zero denominator in the first signed horizontal delta. The rest of the TIFF is identical.
+        ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(366, 0)
+    }
 
     fun unsupportedOutputReferred(): ByteArray = supported().apply {
         val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
@@ -162,6 +172,20 @@ internal object RegularDngTestBytes {
         "AAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAEAAACIAAAA4AIAAIIBAADgAgAA" +
         "AQAAAAEAAAABAAAAAQAAAAUAAAAEAAAA////////////////AQACAAEA/////wIABAACAP////8BAAIAAQD/////AgD/AAIA" +
         "//8="
+
+    // Independently encoded 5 × 5 Bayer TIFF, ActiveArea 3 × 4 at (1,1).
+    // Base phases 64, 84, 90, 110; signed half-code offsets vary by active column and row.
+    // Largest actual black is 130, and residual R/G/B counts are 136/386/736.
+    private const val BLACK_DELTAS_FIXTURE =
+        "SUkqAAgAAAAaAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAGgIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAcAAAARgEAABnGAwACAAAAAgACABrG" +
+        "AwAEAAAAYgEAABvGCgADAAAAagEAABzGCgAEAAAAggEAAB3GBAABAAAAAAQAACDGBAACAAAAogEAACHGCgAJAAAAqgEAACjG" +
+        "BQADAAAA8gEAAFrGAwABAAAAFQAAAI3GBAAEAAAACgIAAAAAAABTaWduZWQgc2Vuc29yIGJsYWNrIGZpeHR1cmUAQABUAFoA" +
+        "bgD3////AgAAAB8AAAACAAAADwAAAAIAAADv////AgAAAAkAAAACAAAAGwAAAAIAAAD7////AgAAAAMAAAAEAAAAAQAAAAEA" +
+        "AAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAiAAAAIIB" +
+        "AAABAAAAAQAAAOACAACCAQAAAQAAAAEAAAAFAAAABAAAAP///////////////7sA3QHHAP/////cAWID6AH/////0QDzAd0A" +
+        "/////9UBWwPhAf//"
 
     // Same Bayer grid with independent AB = diag(2,1,1), non-diagonal CC and
     // matching camera/profile strings in different permitted TIFF field types.

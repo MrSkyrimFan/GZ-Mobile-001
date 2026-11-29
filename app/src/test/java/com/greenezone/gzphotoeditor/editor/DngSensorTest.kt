@@ -205,6 +205,58 @@ class DngSensorTest {
         assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(oversized) }
     }
 
+    @Test fun signedBlackDeltasFollowActiveAreaAndNormalizeAcrossActualRepeatPhases() {
+        val horizontal = fractions(50_715, 10, -9, 2, 31, 2, 15, 2, -1, 2, 3, 2)
+        val vertical = fractions(50_716, 10, -17, 2, 9, 2, 27, 2, -5, 2, 1, 2)
+        val lookup = shorts(50_712, 20, 50, 300, 500, 700, 1_400)
+        val stored = mapOf((0 to 0) to 1, (1 to 0) to 2, (0 to 1) to 3, (1 to 1) to 4,
+            (2 to 2) to 3, (3 to 3) to 4, (4 to 4) to 65_535)
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val input = fixture(order = order, overrides = stored, additionalRaw = listOf(horizontal, vertical, lookup))
+            val frame = DngSensor.decode(input.bytes)
+            assertEquals(DngSensor.ActiveArea(1, 1, 6, 6), frame.metadata.activeArea)
+            // At (1,1), the odd/odd black phase is 256 + 15.5 + 4.5 = 276.
+            // The highest vertical delta belongs to even rows and cannot raise this phase.
+            assertEquals(276.0, frame.metadata.maximumBlackLevel, 0.0)
+            for ((coordinate, code) in stored) assertEquals(code, frame.rawSample(coordinate.first, coordinate.second))
+            assertEquals((50f - 51f) / 748f, frame.linearSample(0, 0), 1e-7f)
+            assertEquals((300f - 135f) / 748f, frame.linearSample(1, 0), 1e-7f)
+            assertEquals((500f - 192f) / 748f, frame.linearSample(0, 1), 1e-7f)
+            assertEquals((700f - 276f) / 748f, frame.linearSample(1, 1), 1e-7f)
+            assertEquals((500f - 85f) / 748f, frame.linearSample(2, 2), 1e-7f)
+            assertEquals((700f - 253f) / 748f, frame.linearSample(3, 3), 1e-7f)
+            assertEquals(1f, frame.linearSample(4, 4), 0f)
+        }
+    }
+
+    @Test fun absentAxesAreZeroAndNegativeMaximumStaysNegativeInLosslessDng() {
+        val horizontal = fractions(50_715, 10, -300, 1, -400, 1, -300, 1, -400, 1, -300, 1)
+        val strips = JPEG_STRIPS_12.map { Base64.getDecoder().decode(it) }
+        val decoded = DngSensor.decode(fixture(extraRaw = horizontal, jpegStrips = strips, bitsPerSample = 12).bytes)
+        assertEquals(-108.0, decoded.metadata.maximumBlackLevel, 0.0)
+        assertEquals(256, decoded.rawSample(0, 0))
+        assertEquals((256 - (64 - 300)).toFloat() / (1_024 + 108), decoded.linearSample(0, 0), 1e-7f)
+
+        val vertical = fractions(50_716, 10, -15, 2, 9, 2, 27, 2, -5, 2, 1, 2)
+        val single = DngSensor.decode(fixture(extraRaw = vertical).bytes)
+        assertEquals(260.5, single.metadata.maximumBlackLevel, 0.0)
+        assertEquals((256f - 56.5f) / (1024f - 260.5f), single.linearSample(0, 0), 1e-7f)
+    }
+
+    @Test fun rejectsMalformedBlackAxesBeforeReturningAnyFrame() {
+        val axis = fractions(50_715, 10, -9, 2, 31, 2, 15, 2, -1, 2, 3, 2)
+        val source = fixture(extraRaw = axis)
+        val cases = listOf(
+            fixture(extraRaw = fractions(50_715, 5, 1, 1, 2, 1, 3, 1, 4, 1, 5, 1)).bytes,
+            fixture(extraRaw = fractions(50_716, 10, 1, 1, 2, 1, 3, 1, 4, 1, 5, 1, 6, 1, 7, 1)).bytes,
+            source.edit { putInt(source.payload(50_715) + 4, 0) },
+            source.edit { putInt(source.entry(50_715) + 8, source.rawIfd) },
+            fixture(preview = byteArrayOf(-1, 0, -1), extraCalibration = listOf(axis)).bytes,
+            fixture(extraRaw = fractions(50_715, 10, 0, 1, 768, 1, 0, 1, 0, 1, 0, 1)).bytes
+        )
+        for (bytes in cases) assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(bytes) }
+    }
+
     @Test fun cancellationCannotPublishAnIncompleteFrameOrRow() {
         val source = fixture()
         val cancel = CancellationException("The sensor request was superseded")
@@ -544,7 +596,8 @@ class DngSensorTest {
         extraCalibration: List<Entry> = emptyList(),
         jpegStrips: List<ByteArray>? = null,
         bitsPerSample: Int = 16,
-        whiteLevel: Int? = 1_024
+        whiteLevel: Int? = 1_024,
+        additionalRaw: List<Entry> = emptyList()
     ): Fixture {
         val rawRows = rowsPerStrip ?: 7
         val groups = (0 until 7).chunked(rawRows)
@@ -563,7 +616,7 @@ class DngSensorTest {
             }.toByteArray()),
             shorts(50_713, 2, 2), shorts(50_714, 64, 128, 192, 256),
             longs(50_720, 5, 5), longs(50_829, 1, 1, 6, 6)
-        ) + listOfNotNull(rowsPerStrip?.let { longs(278, it) }, whiteLevel?.let { longs(50_717, it) }, extraRaw)
+        ) + listOfNotNull(rowsPerStrip?.let { longs(278, it) }, whiteLevel?.let { longs(50_717, it) }, extraRaw) + additionalRaw
         val calibration = listOf(
             datum(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)),
             datum(50_708, 2, 18, "Independent Bayer\u0000".toByteArray(Charsets.US_ASCII)),
