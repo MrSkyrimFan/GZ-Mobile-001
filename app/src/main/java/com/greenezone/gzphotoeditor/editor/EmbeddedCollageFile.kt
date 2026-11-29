@@ -25,6 +25,7 @@ internal object EmbeddedCollageFile {
     private const val MAX_VAULT_BYTES = 512L * 1024 * 1024
     private const val STORAGE_RESERVE = 72L * 1024 * 1024
     private const val FOLDER = "collage-package-sources-v1"
+    private const val URI_ROOT = "collage-package-sources"
     private const val FOLDER_MAX_AGE_MS = 24L * 60 * 60 * 1000
     private val lock = Any()
     private val reservations = mutableMapOf<File, Long>()
@@ -62,6 +63,7 @@ internal object EmbeddedCollageFile {
                 val sources = names.mapValues { (_, filename) ->
                     val file = File(output, filename)
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+                    check(requireSource(context, uri))
                     resolver.openFileDescriptor(uri, "r")?.close()
                         ?: throw IOException("A copied original could not be opened.")
                     uri
@@ -81,6 +83,28 @@ internal object EmbeddedCollageFile {
 
     class Published internal constructor(val document: CollageDocument, private val folder: File) {
         fun discardUnadopted() = synchronized(lock) { removeBatch(folder) }
+    }
+
+    /** Recognize an atomically published original, never a pending archive entry or derived render. */
+    fun requireSource(context: Context, uri: Uri): Boolean {
+        val segments = uri.pathSegments
+        if (uri.authority != context.packageName + ".nativework" || segments.firstOrNull() != URI_ROOT) return false
+        if (uri.scheme != "content" || uri.query != null || uri.fragment != null || segments.size != 3) {
+            throw NativeWorkUnavailable()
+        }
+        val id = segments[1]
+        val filename = segments[2]
+        val digest = filename.removeSuffix(".img")
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id ||
+            filename != "$digest.img" || !NativeWorkFiles.validSha(digest) ||
+            uri.encodedPath != "/$URI_ROOT/$id/$filename") throw NativeWorkUnavailable()
+        val root = File(context.filesDir, FOLDER)
+        val folder = File(root, id)
+        val file = File(folder, filename)
+        if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            !Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            !NativeWorkFiles.regular(file) || file.length() !in 1L..ProMaskSource.MAX_BYTES) throw NativeWorkUnavailable()
+        return true
     }
 
     fun create(context: Context, document: CollageDocument, checkActive: () -> Unit): Export {

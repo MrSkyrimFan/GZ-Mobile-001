@@ -26,6 +26,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
@@ -35,6 +36,8 @@ import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.NativeWorkUnavailable
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import org.junit.Assert.*
 import org.junit.Rule
@@ -229,11 +232,19 @@ class AndroidLinkedCollageWorkflowTest {
                 photos = listOf(CollagePhoto(red.toString(), id = "package-a"),
                     CollagePhoto(red.toString(), EditDocument(flipVertical = true), id = "package-b"),
                     CollagePhoto(blue.toString(), id = "package-c")),
-                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = .03f)
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = .03f,
+                    cellMode = CollageCellMode.FIT)
             )
             val expectedPixels = pixels(original)
-            assertTrue(expectedPixels.contains(Color.YELLOW))
-            assertTrue(expectedPixels.contains(Color.CYAN))
+            assertTrue("The red source marker must be visible in the fitted collage",
+                expectedPixels.count { it == Color.YELLOW } > 20)
+            assertTrue("The blue source marker must be visible in the fitted collage",
+                expectedPixels.count { it == Color.CYAN } > 20)
+            val unchangedSecondTile = original.copy(photos = original.photos.mapIndexed { index, photo ->
+                if (index == 1) photo.copy(edits = EditDocument()) else photo
+            })
+            assertFalse("The distinct second tile edit must move the marker in the reference",
+                expectedPixels.contentEquals(pixels(unchangedSecondTile)))
             val picker = Picker()
             current = original
             rule.setContent { mount(original, picker) }
@@ -303,6 +314,12 @@ class AndroidLinkedCollageWorkflowTest {
             assertArrayEquals(blueBytes, read(Uri.parse(adopted.photos[2].uri)))
             assertArrayEquals(expectedPixels, pixels(adopted))
             assertEquals(1, (batches() - beforeBatches).size)
+            val originalUri = Uri.parse(adopted.photos.first().uri)
+            assertTrue(EmbeddedCollageFile.requireSource(context, originalUri))
+            assertNull(NativeWorkFiles(context).derivativeSha(originalUri))
+            assertThrows(NativeWorkUnavailable::class.java) {
+                EmbeddedCollageFile.requireSource(context, originalUri.buildUpon().appendQueryParameter("edit", "1").build())
+            }
 
             physicalOption("Save project")
             rule.onNode(hasSetTextAction()).performTextInput(name)
