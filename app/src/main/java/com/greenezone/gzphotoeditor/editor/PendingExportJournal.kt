@@ -7,7 +7,9 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-internal enum class ExportWorkspace { PHOTO, COLLAGE, PRO, GIF }
+internal enum class ExportWorkspace { PHOTO, COLLAGE, PRO, GIF;
+    val retainsStageAcrossPickerAttempts get() = this == COLLAGE || this == GIF
+}
 
 internal enum class PendingExportPhase {
     PICKING, PREPARING, COPYING, RETRY, DESTINATION_UNCERTAIN
@@ -43,7 +45,7 @@ internal class PendingExportJournal(
         ExportWorkspace.entries.mapNotNull { workspace ->
             val atomic = file(workspace)
             val base = atomic.baseFile
-            if (!recoverGifRetryPublication(workspace, base)) return@mapNotNull null
+            if (!recoverRetainedRetryPublication(workspace, base)) return@mapNotNull null
             val backup = File(base.path + ".bak")
             val authoritative = if (backup.isFile) backup else base
             if (!authoritative.isFile || authoritative.length() !in 1L..MAX_RECORD_BYTES) {
@@ -72,7 +74,7 @@ internal class PendingExportJournal(
 
     fun read(workspace: ExportWorkspace): PendingExport? = synchronized(lock) {
         val file = file(workspace)
-        if (!recoverGifRetryPublication(workspace, file.baseFile)) return@synchronized null
+        if (!recoverRetainedRetryPublication(workspace, file.baseFile)) return@synchronized null
         val source = try {
             file.openRead()
         } catch (_: IOException) { return@synchronized null }
@@ -88,7 +90,7 @@ internal class PendingExportJournal(
             val id = json.getString("id")
             if (!isCanonicalId(id)) return@synchronized null
             val stageId = if (json.has("stageId")) {
-                json.getString("stageId").takeIf { workspace == ExportWorkspace.GIF && isCanonicalId(it) }
+                json.getString("stageId").takeIf { workspace.retainsStageAcrossPickerAttempts && isCanonicalId(it) }
                     ?: return@synchronized null
             } else null
             PendingExport(
@@ -111,18 +113,20 @@ internal class PendingExportJournal(
 
     fun retry(prior: PendingExport): PendingExport = synchronized(lock) {
         val current = matching(prior) ?: throw IOException("Export request is no longer available")
-        val gif = current.workspace == ExportWorkspace.GIF
+        val retainsStage = current.workspace.retainsStageAcrossPickerAttempts
         val next = write(newRecord(current.workspace, current.mime, current.filename, current.recipe).copy(
             nativeOwnerId = current.nativeOwnerId ?: current.id,
             restoreNativeDraft = current.restoreNativeDraft,
-            stageId = current.stageKey.takeIf { gif }
-        ), verifiedGifRetry = gif)
+            stageId = current.stageKey.takeIf { retainsStage }
+        ), verifiedRetainedRetry = retainsStage)
         clearNativeResolution(current.workspace, current.id)
         next
     }
 
     /** An unreadable journal cannot authorize deleting any completed stage. */
     fun reconcileGifStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.GIF, cleanup)
+
+    fun reconcileCollageStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.COLLAGE, cleanup)
 
     fun reconcileLayeredProStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.PRO, cleanup)
 
@@ -135,18 +139,24 @@ internal class PendingExportJournal(
     }
 
     /** Serialize a completed stage publication with advancement of its picker attempt. */
-    fun publishGifStage(expected: PendingExport, publish: () -> Unit) = synchronized(lock) {
+    fun publishGifStage(expected: PendingExport, publish: () -> Unit) =
+        publishStage(expected, ExportWorkspace.GIF, publish)
+
+    fun publishCollageStage(expected: PendingExport, publish: () -> Unit) =
+        publishStage(expected, ExportWorkspace.COLLAGE, publish)
+
+    private fun publishStage(expected: PendingExport, workspace: ExportWorkspace, publish: () -> Unit) = synchronized(lock) {
         val current = matching(expected)
-        if (current == null || current.workspace != ExportWorkspace.GIF ||
-            current.stageKey != expected.stageKey ||
-            (current.phase != PendingExportPhase.PICKING && current.phase != PendingExportPhase.PREPARING)) {
-            throw IOException("The GIF export request changed while preparing its file.")
+        val mayPrepare = current?.phase == PendingExportPhase.PREPARING ||
+            workspace == ExportWorkspace.GIF && current?.phase == PendingExportPhase.PICKING
+        if (current == null || current.workspace != workspace || current.stageKey != expected.stageKey || !mayPrepare) {
+            throw IOException("The export request changed while preparing its file.")
         }
         publish()
     }
 
-    private fun recoverGifRetryPublication(workspace: ExportWorkspace, base: File): Boolean {
-        if (workspace != ExportWorkspace.GIF || !NamedProjectIdentity.hasPendingPublication(base)) return true
+    private fun recoverRetainedRetryPublication(workspace: ExportWorkspace, base: File): Boolean {
+        if (!workspace.retainsStageAcrossPickerAttempts || !NamedProjectIdentity.hasPendingPublication(base)) return true
         return try {
             NamedProjectIdentity.recoverPublication(base, MAX_RECORD_BYTES)
             true
@@ -275,7 +285,7 @@ internal class PendingExportJournal(
     private fun newRecord(workspace: ExportWorkspace, mime: String, filename: String, recipe: String) =
         PendingExport(workspace, UUID.randomUUID().toString(), PendingExportPhase.PICKING, mime, filename, recipe)
 
-    private fun write(record: PendingExport, verifiedGifRetry: Boolean = false): PendingExport {
+    private fun write(record: PendingExport, verifiedRetainedRetry: Boolean = false): PendingExport {
         val bytes = JSONObject().apply {
             put("version", 1)
             put("workspace", record.workspace.name)
@@ -291,7 +301,7 @@ internal class PendingExportJournal(
         }.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_RECORD_BYTES) throw IOException("Export recipe is too large to keep for recovery")
         val file = file(record.workspace)
-        if (verifiedGifRetry) {
+        if (verifiedRetainedRetry) {
             NamedProjectIdentity.publish(file.baseFile, bytes, MAX_RECORD_BYTES)
             return record
         }

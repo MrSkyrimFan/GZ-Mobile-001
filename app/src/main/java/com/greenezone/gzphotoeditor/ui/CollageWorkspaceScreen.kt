@@ -82,6 +82,7 @@ import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportStages
 import com.greenezone.gzphotoeditor.editor.CollageHistory
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollageMath
@@ -101,7 +102,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
-import com.greenezone.gzphotoeditor.editor.writeStagedImage
+import com.greenezone.gzphotoeditor.editor.copyStagedImage
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -346,6 +347,10 @@ internal fun CollageWorkspaceScreenContent(
     var mediaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showExport by remember { mutableStateOf(false) }
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
+    val exportStages = remember(exportJournal) { CollageExportStages(context.filesDir, exportJournal) }
+    LaunchedEffect(exportStages) {
+        withContext(Dispatchers.IO) { exportJournal.reconcileCollageStages(exportStages::reconcile) }
+    }
     val recoveredExport = remember { exportJournal.read(ExportWorkspace.COLLAGE) }
     var exportSettings by remember {
         mutableStateOf(recoveredExport?.let(CollageExport::decode)?.settings ?: ExportSettings())
@@ -1056,39 +1061,44 @@ internal fun CollageWorkspaceScreenContent(
             exportRecoveryError = null
             notice = "Exporting collage…"
             try {
-                val size = withContext(Dispatchers.Default) {
-                    var image: Bitmap? = null
-                    var composed: Bitmap? = null
+                val retained = withContext(Dispatchers.IO) {
+                    exportStages.read(pending) { ensureActive() }
+                }
+                val stage = retained ?: withContext(Dispatchers.Default) {
+                    val (width, height) = CollageMath.outputSize(
+                        request.collage.layout,
+                        request.collage.layout.quality.maxEdge,
+                        budget
+                    )
+                    val frame = currentCoroutineContext()
+                    val rendered = CollageSourceSnapshots(context).use { sources ->
+                        sources.render(request.collage, width, height, preview = false) { frame.ensureActive() }
+                    }
                     try {
-                        val (width, height) = CollageMath.outputSize(
-                            request.collage.layout,
-                            request.collage.layout.quality.maxEdge,
-                            budget
-                        )
-                        val frame = currentCoroutineContext()
-                        val rendered = CollageSourceSnapshots(context).use { sources ->
-                            sources.render(request.collage, width, height, preview = false) { frame.ensureActive() }
-                        }
-                        image = rendered
                         val target = ExportSizing.layout(rendered, request.settings)
-                        composed = target
-                        withContext(Dispatchers.IO) {
-                            writeStagedImage(context.cacheDir,
-                                openDestination = {
-                                    exportJournal.copying(pending)
-                                    resolver.openOutputStream(uri, "wt")
-                                },
-                                checkActive = { ensureActive() }) { stream -> ImageExportWriter.write(target, request.settings, stream) }
+                        try {
+                            withContext(Dispatchers.IO) {
+                                exportStages.write(pending, target.width, target.height, { ensureActive() }) { stream ->
+                                    ImageExportWriter.write(target, request.settings, stream)
+                                }
+                            }
+                        } finally {
+                            if (target !== rendered) target.recycle()
                         }
-                        target.width.toString() + " × " + target.height
                     } finally {
-                        composed?.let { if (it !== image && !it.isRecycled) it.recycle() }
-                        image?.let { if (!it.isRecycled) it.recycle() }
+                        rendered.recycle()
                     }
                 }
-                exportJournal.discard(pending)
+                withContext(Dispatchers.IO) {
+                    copyStagedImage(stage.file, openDestination = {
+                        exportJournal.copying(pending)
+                        resolver.openOutputStream(uri, "wt")
+                    }, checkActive = { ensureActive() })
+                    check(exportJournal.discard(pending)) { "Collage export request changed before confirmation." }
+                    exportStages.delete(pending)
+                }
                 pendingExport = null
-                notice = "Collage saved • " + size + " • No watermark"
+                notice = "Collage saved • " + stage.width + " × " + stage.height + " • No watermark"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1117,6 +1127,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 if (result.resultCode != Activity.RESULT_OK) {
                     if (exportJournal.cancelPicker(pending)) {
+                        exportStages.delete(pending)
                         pendingExport = null
                         showExportRecovery = false
                         notice = "Collage export canceled"
@@ -1602,7 +1613,8 @@ internal fun CollageWorkspaceScreenContent(
             },
             onDiscard = {
                 try {
-                    exportJournal.discard(recovery)
+                    check(exportJournal.discard(recovery)) { "The collage export request changed." }
+                    exportStages.delete(recovery)
                     pendingExport = null
                     showExportRecovery = false
                 } catch (error: Exception) {
