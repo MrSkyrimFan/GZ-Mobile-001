@@ -154,6 +154,20 @@ class AndroidCollageChildCheckpointTest {
                 CollageRootRecoveryStore.Draft(otherCollage,
                     CollageWorkspaceSession(entryDocument = otherCollage, contentRevision = 1))) {}
             assertNotEquals(draft.anchor.parentVersion, other.version)
+            val resumedSlot = CollageRootRecoveryStore.Slot.RESUMED_TILE
+            val third = CollageRootRecoveryStore.publish(storage, CollageRootRecoveryStore.read(storage, resumedSlot),
+                CollageRootRecoveryStore.Draft(otherCollage,
+                    CollageWorkspaceSession(entryDocument = otherCollage, contentRevision = 1)), resumedSlot) {}
+            assertNotEquals(other.draft?.session?.documentId, third.draft?.session?.documentId)
+            option("Resume tile editing…")
+            waitText("Both collage recovery copies are occupied.", substring = true)
+            dialog("Keep editing")
+            assertEquals(received, CollageChildRecoveryStore.read(storage))
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
+            assertEquals(third, CollageRootRecoveryStore.read(storage, resumedSlot))
+            assertNotNull(CollageRootRecoveryStore.discardOwned(storage,
+                checkNotNull(third.draft).session.documentId, third.version, resumedSlot))
+
             assertThrows(IllegalStateException::class.java) {
                 CollageChildRecoveryStore.publish(storage, received.version,
                     draft.copy(child = draft.child.copy(editorOwner = UUID.randomUUID().toString()))) {}
@@ -171,6 +185,7 @@ class AndroidCollageChildCheckpointTest {
             option("Resume tile editing…")
             waitText("Tile draft resumed")
             rule.runOnIdle { assertEquals(named.content, work.value) }
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
             assertNull(CollageTileRecoveryStore.read(storage).draft)
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             awaitChild {
@@ -178,6 +193,9 @@ class AndroidCollageChildCheckpointTest {
                     it.child.edits == named.content.photos[1].edits &&
                     it.child.history.redo.singleOrNull() == draft.child.edits
             }
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
+            assertEquals(draft.anchor.completedTileVersion,
+                CollageChildRecoveryStore.read(storage).draft?.anchor?.completedTileVersion)
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             awaitChild { it.child.editorOwner == draft.child.editorOwner && it.child.edits == draft.child.edits }
             rule.waitForIdle()
@@ -189,6 +207,7 @@ class AndroidCollageChildCheckpointTest {
                 waitText("Work preserved")
                 dialog("Keep editing")
                 assertEquals(lastDraft, CollageChildRecoveryStore.read(storage))
+                assertEquals(other, CollageRootRecoveryStore.read(storage))
                 assertNull(CollageTileRecoveryStore.read(storage).draft)
                 assertEquals(named.content, work.value)
             } finally { assertTrue(blockedPublication.delete()) }
@@ -198,11 +217,34 @@ class AndroidCollageChildCheckpointTest {
             assertEquals(named.content.photos[0], applied.photos[0])
             assertEquals(named.content.photos[1].copy(edits = draft.child.edits), applied.photos[1])
             assertEquals(applied, CollageTileRecoveryStore.read(storage).draft?.document)
+            rule.waitUntil(30_000) {
+                CollageRootRecoveryStore.read(storage, resumedSlot).draft?.document == applied
+            }
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
             assertNull(CollageChildRecoveryStore.read(storage).draft)
             assertEquals(named, CollageStore.loadNamed(storage, named.project.name))
             assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(named.content, work.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.waitUntil(30_000) {
+                val resumed = CollageRootRecoveryStore.read(storage, resumedSlot).draft
+                resumed?.document == applied && resumed.session.contentRevision > draft.parent.session.contentRevision + 1
+            }
+            val kept = CollageRootRecoveryStore.read(storage, resumedSlot)
+            rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
+            option("Recover collage…")
+            waitText("Recover a collage")
+            dialog("Recent collage")
+            waitText("Collage recovered")
+            rule.runOnIdle { assertEquals(otherCollage, work.value) }
+            assertEquals(kept, CollageRootRecoveryStore.read(storage, resumedSlot))
+            option("Recover collage…")
+            waitText("Recover a collage")
+            dialog("Collage from resumed tile · Child draft original")
+            waitText("Collage recovered")
+            rule.runOnIdle { assertEquals(applied, work.value) }
+            assertEquals(other, CollageRootRecoveryStore.read(storage))
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
@@ -241,7 +283,7 @@ class AndroidCollageChildCheckpointTest {
     private fun dialog(label: String) =
         rule.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog())).performClick()
 
-    private fun waitText(label: String) = rule.waitUntil(24_000) {
-        rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty()
+    private fun waitText(label: String, substring: Boolean = false) = rule.waitUntil(24_000) {
+        rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
     }
 }

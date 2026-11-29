@@ -18,14 +18,13 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.UUID
 
-/** One acknowledged Collage root, independently of named work, a tile draft, and an export. */
+/** Acknowledged Collage roots are independent of named work, tile drafts, and exports. */
 internal object CollageRootRecoveryStore {
     private const val MAGIC = "GZ-COLLAGE-ROOT-1"
     private const val MAX_BYTES = 12_000_000L
     private const val MAX_HISTORY = CollageHistory.LIMIT
     private const val MAX_RECIPES = 3 + 6 * MAX_HISTORY
     private const val MAX_TILE_REVISIONS = 4096
-    private const val PATH = "gz_collage_last_root"
     private val digest = Regex("[0-9a-f]{64}")
 
     data class Draft(val document: CollageDocument, val session: CollageWorkspaceSession) {
@@ -58,19 +57,28 @@ internal object CollageRootRecoveryStore {
     }
 
     data class Snapshot(val draft: Draft?, val version: String?)
-    data class Retirement(val previous: Snapshot, val version: String)
+    enum class Slot(val fileName: String) {
+        PRIMARY("gz_collage_last_root"),
+        RESUMED_TILE("gz_collage_resumed_tile_root")
+    }
 
-    private fun file(context: Context) = File(context.filesDir, PATH)
+    data class Retirement(val previous: Snapshot, val version: String, val slot: Slot)
 
-    @Synchronized fun read(context: Context): Snapshot = read(file(context))
+    private fun file(context: Context, slot: Slot) = File(context.filesDir, slot.fileName)
 
-    @Synchronized fun publish(context: Context, expected: Snapshot, draft: Draft,
-        checkActive: () -> Unit): Snapshot {
-        val path = file(context)
+    @Synchronized fun read(context: Context, slot: Slot = Slot.PRIMARY): Snapshot = read(file(context, slot))
+
+    @Synchronized fun publish(context: Context, expected: Snapshot, draft: Draft, slot: Slot = Slot.PRIMARY,
+        preserveOtherOwner: Boolean = false, checkActive: () -> Unit): Snapshot {
+        val path = file(context, slot)
         val previous = read(path)
         check(previous.version == expected.version) { "Collage recovery changed." }
         previous.draft?.let { old ->
-            if (old.session.documentId == draft.session.documentId) {
+            val sameOwner = old.session.documentId == draft.session.documentId
+            check(sameOwner || slot == Slot.PRIMARY && !preserveOtherOwner) {
+                "Another collage still occupies this recovery copy."
+            }
+            if (sameOwner) {
                 check(old.session.contentRevision <= draft.session.contentRevision) { "An older collage was queued." }
                 if (old.session.contentRevision == draft.session.contentRevision) {
                     check(old.document == draft.document && old.session.history == draft.session.history) {
@@ -85,8 +93,9 @@ internal object CollageRootRecoveryStore {
         return Snapshot(draft, commit(path, payload, checkActive))
     }
 
-    @Synchronized fun discardOwned(context: Context, ownerId: String, expectedVersion: String?): Retirement? {
-        val path = file(context)
+    @Synchronized fun discardOwned(context: Context, ownerId: String, expectedVersion: String?,
+        slot: Slot = Slot.PRIMARY): Retirement? {
+        val path = file(context, slot)
         val current = read(path)
         if (current.draft?.session?.documentId != ownerId) return null
         if (current.version != expectedVersion) throw IOException("A newer collage recovery copy already exists.")
@@ -97,11 +106,11 @@ internal object CollageRootRecoveryStore {
                 it.writeUTF(UUID.randomUUID().toString())
             }
         }
-        return Retirement(current, commit(path, empty.toByteArray()) {})
+        return Retirement(current, commit(path, empty.toByteArray()) {}, slot)
     }
 
     @Synchronized fun undoRetirement(context: Context, retired: Retirement) {
-        val path = file(context)
+        val path = file(context, retired.slot)
         val current = read(path)
         if (current.version != retired.version || current.draft != null) return
         val draft = checkNotNull(retired.previous.draft)

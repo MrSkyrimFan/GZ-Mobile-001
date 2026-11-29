@@ -73,9 +73,11 @@ internal object CollageChildRecoveryStore {
     )
 
     data class Draft(val anchor: Anchor, val parent: CollageRootRecoveryStore.Draft, val child: CollageChildPhotoState)
-    data class VerifiedParent(val restored: CollageRootRecoveryStore.Snapshot, val writeFrom: String?)
+    data class VerifiedParent(val restored: CollageRootRecoveryStore.Snapshot,
+        val slot: CollageRootRecoveryStore.Slot, val writeFrom: String?)
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
+    class RecoveryCopiesOccupied : IOException()
 
     private fun file(context: Context) = File(context.filesDir, FILE)
 
@@ -101,10 +103,22 @@ internal object CollageChildRecoveryStore {
     fun verify(context: Context, draft: Draft, checkActive: () -> Unit): VerifiedParent {
         val anchor = draft.anchor
         val root = draft.parent
-        val liveParent = CollageRootRecoveryStore.read(context)
-        val live = liveParent.draft
-        if (live?.session?.documentId == anchor.parentId) {
-            check(live != null && live.session.contentRevision == root.session.contentRevision &&
+        val primarySlot = CollageRootRecoveryStore.Slot.PRIMARY
+        val resumedSlot = CollageRootRecoveryStore.Slot.RESUMED_TILE
+        val primary = CollageRootRecoveryStore.read(context, primarySlot)
+        val resumed = CollageRootRecoveryStore.read(context, resumedSlot)
+        val primaryOwner = primary.draft?.session?.documentId
+        val resumedOwner = resumed.draft?.session?.documentId
+        val slot = when {
+            primaryOwner == anchor.parentId -> primarySlot
+            resumedOwner == anchor.parentId -> resumedSlot
+            primaryOwner == null -> primarySlot
+            resumedOwner == null -> resumedSlot
+            else -> throw RecoveryCopiesOccupied()
+        }
+        val liveParent = if (slot == primarySlot) primary else resumed
+        liveParent.draft?.let { live ->
+            check(live.session.contentRevision == root.session.contentRevision &&
                 live.document == root.document) { "The parent collage has newer acknowledged work." }
         }
         val completed = CollageTileRecoveryStore.read(context)
@@ -117,9 +131,10 @@ internal object CollageChildRecoveryStore {
             check(saved != null && saved.project == ref && saved.content.image.toString() == child.uri &&
                 saved.content.document == child.clean) { "The saved child photo project changed." }
         }
-        check(CollageRootRecoveryStore.read(context).version == liveParent.version &&
+        check(CollageRootRecoveryStore.read(context, primarySlot).version == primary.version &&
+            CollageRootRecoveryStore.read(context, resumedSlot).version == resumed.version &&
             CollageTileRecoveryStore.read(context).version == completed.version)
-        return VerifiedParent(CollageRootRecoveryStore.Snapshot(root, anchor.parentVersion), liveParent.version)
+        return VerifiedParent(CollageRootRecoveryStore.Snapshot(root, anchor.parentVersion), slot, liveParent.version)
     }
 
     @Synchronized fun publish(context: Context, expectedVersion: String?, draft: Draft,
@@ -134,7 +149,13 @@ internal object CollageChildRecoveryStore {
             check(sameOwner || superseded(older.anchor, CollageTileRecoveryStore.read(context))) {
                 "Another saved tile draft is still available."
             }
-            if (sameOwner) check(older.child.revision <= draft.child.revision)
+            if (sameOwner) {
+                check(older.child.revision <= draft.child.revision)
+                check(older.anchor.completedTileVersion == draft.anchor.completedTileVersion &&
+                    !superseded(older.anchor, CollageTileRecoveryStore.read(context))) {
+                    "The tile draft is older than a completed tile edit."
+                }
+            }
         }
         if (older == draft) return current
         val encoded = encode(draft, checkActive)
@@ -334,7 +355,9 @@ internal fun KeepCollageChildCheckpoint(
     val report by rememberUpdatedState(onAcknowledged)
     LaunchedEffect(context, parentId, tileId, tileRevision) {
         try {
-            val completedTile = withContext(Dispatchers.IO) { CollageTileRecoveryStore.read(context).version }
+            val completedTile = if (restored != null) {
+                checkNotNull(restored.draft).anchor.completedTileVersion
+            } else withContext(Dispatchers.IO) { CollageTileRecoveryStore.read(context).version }
             var expected = restored ?: withContext(Dispatchers.IO) { CollageChildRecoveryStore.read(context) }
             // A mounted child obtains one write authority. Never reread a competing owner
             // and then use its version as permission to overwrite a newer checkpoint.
