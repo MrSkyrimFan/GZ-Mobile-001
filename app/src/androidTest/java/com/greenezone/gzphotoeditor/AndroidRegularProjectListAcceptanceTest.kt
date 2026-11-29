@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -64,6 +65,51 @@ class AndroidRegularProjectListAcceptanceTest {
     )
 
     private val runtime = Runtime.getRuntime()
+    private val phaseProbeEnabled by lazy {
+        InstrumentationRegistry.getArguments().getString("gzR11PhaseProbe") == "true"
+    }
+
+    private class OpenPhaseProbe {
+        private val before = Debug.getRuntimeStats()
+        private var startWall = -1L
+        private var startCpu = -1L
+        private var decodeWall = -1L
+        private var decodeCpu = -1L
+        private var endWall = -1L
+        private var endCpu = -1L
+
+        fun started(wall: Long) {
+            startWall = wall
+            startCpu = Debug.threadCpuTimeNanos()
+        }
+
+        fun decoding() {
+            decodeWall = SystemClock.elapsedRealtimeNanos()
+            decodeCpu = Debug.threadCpuTimeNanos()
+        }
+
+        fun ended(wall: Long) {
+            endWall = wall
+            endCpu = Debug.threadCpuTimeNanos()
+        }
+
+        fun log(phase: String) {
+            fun delta(start: Long, end: Long): Long? = if (start >= 0 && end >= start) end - start else null
+            val after = Debug.getRuntimeStats()
+            fun art(key: String): Long? = delta(before[key]?.toLongOrNull() ?: -1, after[key]?.toLongOrNull() ?: -1)
+            Log.i(TAG, "phaseProbe=" + phase +
+                " preDecodeWallNs=" + delta(startWall, decodeWall) +
+                " decodeThroughReturnWallNs=" + delta(decodeWall, endWall) +
+                " preDecodeThreadCpuNs=" + delta(startCpu, decodeCpu) +
+                " decodeThroughReturnThreadCpuNs=" + delta(decodeCpu, endCpu) +
+                " processGcRuns=" + art("art.gc.gc-count") +
+                " processGcMs=" + art("art.gc.gc-time") +
+                " processBlockingGcRuns=" + art("art.gc.blocking-gc-count") +
+                " processBlockingGcMs=" + art("art.gc.blocking-gc-time") +
+                " processAllocatedBytes=" + art("art.gc.bytes-allocated") +
+                " processFreedBytes=" + art("art.gc.bytes-freed"))
+        }
+    }
 
     @Test fun twelveLegacyRecipesMigrateAndTheReadyIndexDoesNoListDecodes() =
         withRegularProjectFixture { fixture ->
@@ -138,9 +184,14 @@ class AndroidRegularProjectListAcceptanceTest {
 
     private fun measureOpen(context: Context, entry: Entry, phase: String): Sample<OpenEvidence> {
         var decodes = 0
-        val sample = measure(phase) {
-            ProjectStore.loadNamed(context, entry.project, onDecode = { decodes++ })
+        val probe = if (phaseProbeEnabled) OpenPhaseProbe() else null
+        val sample = measure(phase, probe) {
+            ProjectStore.loadNamed(context, entry.project, onDecode = {
+                decodes++
+                probe?.decoding()
+            })
         }
+        probe?.log(phase)
         val loaded = sample.data
         Log.i(TAG, "phase=" + phase + " name=" + entry.project.name + " decodes=" + decodes +
             " opened=" + (loaded != null))
@@ -252,7 +303,7 @@ class AndroidRegularProjectListAcceptanceTest {
         SystemClock.sleep(40)
     }
 
-    private fun <T> measure(phase: String, work: () -> T): Sample<T> {
+    private fun <T> measure(phase: String, probe: OpenPhaseProbe? = null, work: () -> T): Sample<T> {
         Log.i(TAG, "phase=" + phase + " measurement=start")
         val before = heapUsed()
         val peak = AtomicLong(before)
@@ -267,9 +318,12 @@ class AndroidRegularProjectListAcceptanceTest {
             }
         }
         val start = SystemClock.elapsedRealtimeNanos()
+        probe?.started(start)
         try {
             val result = work()
-            val elapsed = SystemClock.elapsedRealtimeNanos() - start
+            val end = SystemClock.elapsedRealtimeNanos()
+            val elapsed = end - start
+            probe?.ended(end)
             val after = heapUsed()
             val high = maxOf(peak.get(), after)
             val totalAllocated = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull()
