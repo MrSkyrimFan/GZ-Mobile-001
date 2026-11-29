@@ -38,7 +38,12 @@ internal data class RegularPhotoPackageTransfer(
     val token: WorkspaceOperationToken, val action: RegularPhotoPackageAction
 )
 
-private data class RegularPackageRelink(val archive: Uri, val expected: RegularPortablePhotoFile.LinkedOriginal)
+private sealed interface RegularPackageRelink {
+    val archive: Uri
+
+    data class Single(override val archive: Uri, val expected: RegularPortablePhotoFile.LinkedOriginal) : RegularPackageRelink
+    data class Managed(override val archive: Uri, val expected: RegularPortablePhotoFile.LinkedManagedOriginals) : RegularPackageRelink
+}
 
 @Composable
 internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPackageAction,
@@ -56,18 +61,22 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
     var relink by remember { mutableStateOf<RegularPackageRelink?>(null) }
     var relinkIssue by remember { mutableStateOf<String?>(null) }
 
-    fun readPackage(archive: Uri, selected: Uri? = null, target: RegularPackageRelink? = null) {
+    fun readPackage(archive: Uri, selection: List<Uri> = emptyList(), target: RegularPackageRelink? = null) {
         reading = true
         scope.launch {
             var ownership: RegularPortablePhotoFile.Imported? = null
             try {
                 withContext(Dispatchers.IO) {
-                    ownership = if (selected == null) {
-                        RegularPortablePhotoFile.open(context, archive) { ensureActive() }
-                    } else {
-                        RegularPortablePhotoFile.openLinked(context, archive, selected, checkNotNull(target).expected) {
-                            ensureActive()
-                        }
+                    ownership = when (target) {
+                        null -> RegularPortablePhotoFile.open(context, archive) { ensureActive() }
+                        is RegularPackageRelink.Single ->
+                            RegularPortablePhotoFile.openLinked(context, archive, selection.single(), target.expected) {
+                                ensureActive()
+                            }
+                        is RegularPackageRelink.Managed ->
+                            RegularPortablePhotoFile.openLinkedManaged(context, archive, selection, target.expected) {
+                                ensureActive()
+                            }
                     }
                 }
                 val prepared = checkNotNull(ownership)
@@ -75,15 +84,19 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (needed: RegularPortablePhotoFile.LinkedOriginalRequired) {
-                if (isCurrent()) relink = RegularPackageRelink(archive, needed.link)
+                if (isCurrent()) relink = RegularPackageRelink.Single(archive, needed.link)
+            } catch (needed: RegularPortablePhotoFile.LinkedManagedOriginalsRequired) {
+                if (isCurrent()) relink = RegularPackageRelink.Managed(archive, needed.link)
             } catch (_: RegularPortablePhotoFile.LinkedPackageChanged) {
                 if (isCurrent()) finish("The photo package changed. Open it again.")
             } catch (_: RegularPortablePhotoFile.LinkedOriginalMismatch) {
                 if (isCurrent()) relinkIssue = "That file does not match this photo package's original."
+            } catch (_: RegularPortablePhotoFile.LinkedManagedOriginalsMismatch) {
+                if (isCurrent()) relinkIssue = "The selected photos do not match all of the package's originals."
             } catch (_: Exception) {
                 if (isCurrent()) {
-                    if (selected == null) finish("This photo package could not be opened. Your current edits are unchanged.")
-                    else relinkIssue = "Could not verify and retain that original. Choose the exact photo or cancel."
+                    if (target == null) finish("This photo package could not be opened. Your current edits are unchanged.")
+                    else relinkIssue = "Could not verify and retain the originals. Choose the exact photos or cancel."
                 }
             } finally {
                 ownership?.let { pending -> withContext(Dispatchers.IO + NonCancellable) { pending.close() } }
@@ -98,10 +111,16 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
         if (uri == null) finish(null) else readPackage(uri)
     }
     val original = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = relink ?: return@rememberLauncherForActivityResult
+        val target = relink as? RegularPackageRelink.Single ?: return@rememberLauncherForActivityResult
         if (!isCurrent() || !pendingPicker || reading) return@rememberLauncherForActivityResult
         pendingPicker = false
-        if (uri != null) readPackage(target.archive, uri, target)
+        if (uri != null) readPackage(target.archive, listOf(uri), target)
+    }
+    val originals = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
+        val target = relink as? RegularPackageRelink.Managed ?: return@rememberLauncherForActivityResult
+        if (!isCurrent() || !pendingPicker || reading) return@rememberLauncherForActivityResult
+        pendingPicker = false
+        if (selected.isNotEmpty()) readPackage(target.archive, selected, target)
     }
     val output = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(RegularPortablePhotoFile.MIME)) { uri ->
         if (!isCurrent() || !pendingPicker || writing) return@rememberLauncherForActivityResult
@@ -177,22 +196,31 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
             if (!writing) TextButton(onClick = { if (isCurrent()) finish(null) }) { Text("Cancel") }
         })
     } else if (relink != null && !pendingPicker) {
+        val target = relink
+        val managed = target as? RegularPackageRelink.Managed
+        val message = if (managed == null) {
+            "Choose the exact original photo. A verified private copy will keep these edits usable after reopening."
+        } else {
+            "Select all ${managed.expected.originals.size} original photos. The package includes the merged photo, " +
+                "and verified private copies preserve the original inputs for later edits."
+        }
         AlertDialog(onDismissRequest = { if (isCurrent()) finish(null) },
-            title = { Text("Original photo needed") },
-            text = { Text(relinkIssue ?: "Choose the exact original photo. A verified private copy will keep these edits usable after reopening.") },
+            title = { Text(if (managed == null) "Original photo needed" else "Original photos needed") },
+            text = { Text(relinkIssue ?: message) },
             confirmButton = {
                 TextButton(onClick = {
                     if (isCurrent() && !pendingPicker) {
                         pendingPicker = true
                         relinkIssue = null
                         try {
-                            original.launch(arrayOf("image/*", "application/octet-stream"))
+                            val types = arrayOf("image/*", "application/octet-stream")
+                            if (managed == null) original.launch(types) else originals.launch(types)
                         } catch (_: Exception) {
                             pendingPicker = false
                             relinkIssue = "Could not open the original photo picker."
                         }
                     }
-                }) { Text("Choose original…") }
+                }) { Text(if (managed == null) "Choose original…" else "Choose originals…") }
             },
             dismissButton = { TextButton(onClick = { if (isCurrent()) finish(null) }) { Text("Cancel") } })
     }

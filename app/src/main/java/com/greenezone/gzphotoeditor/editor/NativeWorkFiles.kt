@@ -30,6 +30,18 @@ internal class NativeWorkFiles(private val context: Context) {
     fun derivativeUri(sha: String) =
         FileProvider.getUriForFile(context, context.packageName + ".nativework", derivative(sha))
 
+    fun ownsRegularManagedSource(
+        uri: Uri, identity: RegularPrecisionSource.Identity, format: RegularPrecisionFormat
+    ): Boolean {
+        val native = when (format) {
+            RegularPrecisionFormat.HDR_FLOAT -> ownsHdrSourceUri(uri)
+            RegularPrecisionFormat.FOCUS_FLOAT -> ownsFocusSourceUri(uri)
+            RegularPrecisionFormat.PANORAMA_FLOAT -> ownsPanoramaSourceUri(uri)
+            else -> return false
+        }
+        return native || RegularPortablePhotoFile.hasManagedSourceProof(context, uri, identity, format)
+    }
+
     fun ownsHdrSourceUri(uri: Uri): Boolean {
         if (uri.scheme != "content" || uri.authority != context.packageName + ".hdrmerge" ||
             uri.query != null || uri.fragment != null) return false

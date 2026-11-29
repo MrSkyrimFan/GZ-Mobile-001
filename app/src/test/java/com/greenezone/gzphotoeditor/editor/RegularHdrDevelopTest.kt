@@ -90,6 +90,57 @@ class RegularHdrDevelopTest {
     }
 
     @Test
+    fun verifiedHdrRebindChangesOnlyProviderLocationsAndPreservesEveryExactSample() {
+        val short = bracket(-1.0, 3, -2)
+        val reference = bracket(0.0, 0, 0)
+        val inputs = listOf(selected("short", -1.0, short), selected("reference", 0.0, reference))
+        for (policy in RegularHdrMerge.MotionProtection.entries) {
+            val original = encode(RegularHdrDevelop.prepare(inputs, reference = 1, motionProtection = policy))
+            val current = RegularHdrSource.open(original.inputStream())
+            val unchanged = ByteArrayOutputStream()
+            current.writeWithOriginalLocations(unchanged, current.recipe.inputs.map { it.uri })
+            assertTrue(original.contentEquals(unchanged.toByteArray()))
+
+            val locations = listOf("content://receiving-bracket/short", "content://receiving-bracket/reference")
+            val relocated = ByteArrayOutputStream()
+            current.writeWithOriginalLocations(relocated, locations)
+            val exact = relocated.toByteArray()
+            val reopened = RegularHdrSource.open(exact.inputStream())
+            assertNotEquals(current.identity.sha256, reopened.identity.sha256)
+            assertEquals(sha(exact), reopened.identity.sha256)
+            assertEquals(locations, reopened.recipe.inputs.map { it.uri })
+            assertEquals(current.recipe.inputs, reopened.recipe.inputs.zip(current.recipe.inputs).map { (next, old) ->
+                next.copy(uri = old.uri)
+            })
+            assertEquals(policy, reopened.recipe.motionProtection)
+            assertEquals(current.recipe.crop, reopened.recipe.crop)
+            assertEquals(current.recipe.referenceSha256, reopened.recipe.referenceSha256)
+            val left = FloatArray(current.identity.width * 3)
+            val right = FloatArray(left.size)
+            for (y in 0 until current.identity.height) {
+                current.readLinearRow(y, left)
+                reopened.readLinearRow(y, right)
+                assertTrue(left.map(Float::toRawBits) == right.map(Float::toRawBits))
+            }
+            for (decision in RegularHdrMerge.Decision.entries) {
+                assertEquals(current.count(decision), reopened.count(decision))
+            }
+            val invalid = ByteArrayOutputStream()
+            assertThrows(IllegalArgumentException::class.java) {
+                current.writeWithOriginalLocations(invalid, listOf(locations.first(), locations.first()))
+            }
+            assertEquals(0, invalid.size())
+            var checks = 0
+            assertThrows(CancellationException::class.java) {
+                current.writeWithOriginalLocations(ByteArrayOutputStream(), locations) {
+                    if (++checks == 6) throw CancellationException()
+                }
+            }
+            assertEquals(6, checks)
+        }
+    }
+
+    @Test
     fun hdrSpecificIntakeBoundsAndAmbiguousAlignmentFailBeforeAdoption() {
         val bytes = bracket(0.0, 0, 0)
         val admitted = RegularHdrDevelop.openBracket(bytes.inputStream(), bytes.size.toLong(), {})

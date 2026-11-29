@@ -65,6 +65,33 @@ internal class RegularFocusSource private constructor(
         rgb.copyInto(destination, 0, y * width, (y + 1) * width)
     }
 
+    /** Retain the exact winner map and float rows when the native bracket moves to new providers. */
+    fun writeWithOriginalLocations(destination: OutputStream, locations: List<String>, checkActive: () -> Unit = {}) {
+        checkActive()
+        require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
+        val rebound = Recipe(recipe.crop, recipe.referenceSha256,
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.manualRegion)
+        val reference = validate(rebound)
+        val manualSource = rebound.manualRegion?.let { correction ->
+            rebound.inputs.indexOfFirst { it.identity.sha256 == correction.sourceSha256 }
+        }
+        val out = DataOutputStream(destination)
+        writeHeader(out, rebound, reference, manualSource, checkActive)
+        val bits = ByteBuffer.allocate(identity.width * PIXEL_BYTES)
+        for (y in 0 until identity.height) {
+            checkActive()
+            bits.clear()
+            for (x in 0 until identity.width) {
+                val pixel = y * identity.width + x
+                repeat(3) { channel -> bits.putInt(rgb[pixel * 3 + channel].toRawBits()) }
+                bits.put(assignments[pixel])
+            }
+            out.write(bits.array())
+        }
+        checkActive()
+        out.flush()
+    }
+
     override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy {
         require(maxEdge >= 1 && exposureEv.isFinite() && exposureEv in -2f..2f)
         val scale = minOf(1.0, maxEdge.toDouble() / maxOf(identity.width, identity.height))
@@ -171,8 +198,36 @@ internal class RegularFocusSource private constructor(
                 recipe.inputs.indexOfFirst { it.identity.sha256 == correction.sourceSha256 }
             }
             val out = DataOutputStream(destination)
-            val corrected = recipe.inputs.any { it.exposureQuarterStops != 0 }
+            writeHeader(out, recipe, reference, manualSource, checkActive)
             val maxSamples = recipe.inputs.map { focusExposureGain(it.exposureQuarterStops) }
+            val row = ByteArray(crop.width * PIXEL_BYTES)
+            val bits = ByteBuffer.wrap(row)
+            plan.mergeRows(checkActive) { y, rgba, decisions, indices ->
+                bits.clear()
+                for (x in 0 until crop.width) {
+                    val at = x * 4
+                    val winner = indices[x]
+                    require(rgba[at + 3] == 1f && winner in recipe.inputs.indices)
+                    for (channel in 0..2) {
+                        val value = rgba[at + channel]
+                        require(value in 0f..maxSamples[winner]) { "Invalid native focus sample." }
+                        bits.putInt(value.toRawBits())
+                    }
+                    require(validAssignment(x, y, winner, decisions[x].ordinal, reference, manual?.region, manualSource))
+                    bits.put((decisions[x].ordinal * 8 + indices[x]).toByte())
+                }
+                out.write(row)
+            }
+            checkActive()
+            out.flush()
+        }
+
+        private fun writeHeader(
+            out: DataOutputStream, recipe: Recipe, reference: Int, manualSource: Int?, checkActive: () -> Unit
+        ) {
+            val crop = recipe.crop
+            val manual = recipe.manualRegion
+            val corrected = recipe.inputs.any { it.exposureQuarterStops != 0 }
             val version = when {
                 corrected -> EXPOSURE_CORRECTION_VERSION
                 manual != null -> MANUAL_REGION_VERSION
@@ -206,26 +261,6 @@ internal class RegularFocusSource private constructor(
                 out.writeShort(region.right)
                 out.writeShort(region.bottom)
             }
-            val row = ByteArray(crop.width * PIXEL_BYTES)
-            val bits = ByteBuffer.wrap(row)
-            plan.mergeRows(checkActive) { y, rgba, decisions, indices ->
-                bits.clear()
-                for (x in 0 until crop.width) {
-                    val at = x * 4
-                    val winner = indices[x]
-                    require(rgba[at + 3] == 1f && winner in recipe.inputs.indices)
-                    for (channel in 0..2) {
-                        val value = rgba[at + channel]
-                        require(value in 0f..maxSamples[winner]) { "Invalid native focus sample." }
-                        bits.putInt(value.toRawBits())
-                    }
-                    require(validAssignment(x, y, winner, decisions[x].ordinal, reference, manual?.region, manualSource))
-                    bits.put((decisions[x].ordinal * 8 + indices[x]).toByte())
-                }
-                out.write(row)
-            }
-            checkActive()
-            out.flush()
         }
 
         /** Exact encoded identity covers both immutable source provenance and every focus assignment. */

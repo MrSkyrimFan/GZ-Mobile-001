@@ -194,7 +194,7 @@ internal class NativeWorkCodec(
     private fun validatePrecisionRegular(state: NativeRegularState) {
         if (state.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) {
             val identity = requireNotNull(state.precision)
-            require(files.ownsHdrSourceUri(state.uri) &&
+            require(files.ownsRegularManagedSource(state.uri, identity, RegularPrecisionFormat.HDR_FLOAT) &&
                 identity.width in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
                 identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
                 identity.width.toLong() * identity.height <= RegularHdrSource.MAX_PIXELS) {
@@ -203,7 +203,7 @@ internal class NativeWorkCodec(
         }
         if (state.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT) {
             val identity = requireNotNull(state.precision)
-            require(files.ownsFocusSourceUri(state.uri) &&
+            require(files.ownsRegularManagedSource(state.uri, identity, RegularPrecisionFormat.FOCUS_FLOAT) &&
                 identity.width in RegularHdrAlignment.MIN_EDGE / 2..RegularFocusSource.MAX_EDGE &&
                 identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularFocusSource.MAX_EDGE &&
                 identity.width.toLong() * identity.height <= RegularFocusSource.MAX_PIXELS) {
@@ -212,7 +212,7 @@ internal class NativeWorkCodec(
         }
         if (state.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT) {
             val identity = requireNotNull(state.precision)
-            require(files.ownsPanoramaSourceUri(state.uri) &&
+            require(files.ownsRegularManagedSource(state.uri, identity, RegularPrecisionFormat.PANORAMA_FLOAT) &&
                 identity.width in RegularPanoramaDevelop.MIN_EDGE..RegularPanoramaSource.MAX_EDGE &&
                 identity.height in RegularPanoramaDevelop.MIN_EDGE..RegularPanoramaSource.MAX_EDGE &&
                 identity.width.toLong() * identity.height <= RegularPanoramaSource.MAX_PIXELS) {

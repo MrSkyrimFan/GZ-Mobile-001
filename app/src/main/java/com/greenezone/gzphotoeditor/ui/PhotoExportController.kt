@@ -600,12 +600,15 @@ internal class PhotoExportController(
                 else "Export destination cannot overwrite the original."
             val source = if (white != null) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
-                require(NativeWorkFiles(context).ownsHdrSourceUri(request.source)) {
-                    "The native HDR source is outside its private vault."
-                }
-                // The vault FileProvider can resolve multiple content URIs to one private file.
-                if (output.authority?.substringAfterLast('@').equals(nativeAuthority, ignoreCase = true)) {
-                    throw IOException("Choose a destination outside the native HDR source vault.")
+                val packageAuthority = context.packageName + ".nativework"
+                require(NativeWorkFiles(context).ownsRegularManagedSource(
+                    request.source, identity, RegularPrecisionFormat.HDR_FLOAT
+                )) { "The native HDR source is outside its private vault." }
+                // Both private providers can expose alternate URIs for the same owner file.
+                val outputAuthority = output.authority?.substringAfterLast('@')
+                if (outputAuthority.equals(nativeAuthority, ignoreCase = true) ||
+                    outputAuthority.equals(packageAuthority, ignoreCase = true)) {
+                    throw IOException(aliasMessage)
                 }
                 val descriptor = resolver.openFileDescriptor(request.source, "r")
                     ?: throw IOException("The native HDR source is unavailable.")

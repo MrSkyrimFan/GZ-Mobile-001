@@ -90,6 +90,121 @@ class AndroidRegularFocusRouteTest {
     @Test fun correctedDarkFocusPhotoRetainsBothFocalPlanesAndExactNamedSource() =
         verifyStack(useManualRegion = false, correctDarkExposure = true)
 
+    @Test fun portableFocusStackRetainsTheFocalPlanesAndExactExportWithoutTheProviders() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        var native: Uri? = null
+        var imported: Uri? = null
+        val firstBytes = source(true, 0, 0)
+        val secondBytes = source(false, 2, -1)
+        val originalBytes = mapOf(sha(firstBytes) to firstBytes, sha(secondBytes) to secondBytes)
+        try {
+            RegularDngWorkspace(target).use { sender ->
+                val first = sender.png("focus-package-near", firstBytes)
+                val second = sender.png("focus-package-far", secondBytes)
+                val archive = sender.photoPackage("complete-focus-stack")
+                val beforeExport = sender.png("focus-package-before", byteArrayOf(9, 31, 41))
+                lateinit var captured: NativeRegularState
+                lateinit var master: RegularFocusSource
+                sender.withEditor(compose) { editor ->
+                    editor.chooseFocusPhotos(listOf(first, second))
+                    val ready = hasTestTag("regular-focus-stack-submit") and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
+                    val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
+                    native = opened.uri
+                    master = sender.read(opened.uri).inputStream().use { RegularFocusSource.open(it, opened.precision) }
+                    editor.setExposure(-.5f, "-0.50")
+                    captured = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f }
+                    editor.sendExport(beforeExport) {}
+                    editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · 16-bit PNG",
+                            substring = true)
+                    editor.sendPhotoPackage(archive)
+                    editor.waitText("Photo package saved")
+                    assertArrayEquals(firstBytes, sender.read(first))
+                    assertArrayEquals(secondBytes, sender.read(second))
+                }
+                val bytes = sender.read(archive)
+                val magic = "GZREGULAR-PHOTO-5\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, bytes.copyOfRange(0, magic.size))
+                for (old in listOf(first, second, requireNotNull(native))) {
+                    org.junit.Assert.assertFalse(bytes.toString(Charsets.UTF_8).contains(old.toString()))
+                }
+                val expectedPng = sender.read(beforeExport)
+                sender.removeOwned(first)
+                sender.removeOwned(second)
+                RegularDngWorkspace(target).use { receiver ->
+                    val destination = receiver.png("focus-package-after", byteArrayOf(4, 49, 18))
+                    lateinit var mounted: NativeRegularState
+                    receiver.withEditor(compose) { editor ->
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Photo package opened")
+                        mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT &&
+                            it.document == captured.document }
+                        imported = mounted.uri
+                        assertNotEquals(captured.ownerId, mounted.ownerId)
+                        assertEquals(captured.reset, mounted.reset)
+                        assertEquals(captured.history, mounted.history)
+                        editor.undo()
+                        editor.exposureValue("+0.00")
+                        editor.redo()
+                        editor.exposureValue("-0.50")
+                        editor.saveProject("Portable native focus stack")
+                    }
+                    receiver.withEditor(compose) { editor ->
+                        editor.openProject("Portable native focus stack")
+                        val saved = editor.awaitRegular { it.ownerId != mounted.ownerId &&
+                            it.savedRef?.name == "Portable native focus stack" && it.document == captured.document }
+                        assertEquals(mounted.uri, saved.uri)
+                        assertEquals(mounted.precision, saved.precision)
+                        val restored = receiver.read(saved.uri).inputStream().use { RegularFocusSource.open(it, saved.precision) }
+                        assertEquals(master.recipe.crop, restored.recipe.crop)
+                        assertEquals(master.recipe.referenceSha256, restored.recipe.referenceSha256)
+                        assertEquals(master.recipe.manualRegion, restored.recipe.manualRegion)
+                        assertEquals(master.recipe.inputs, restored.recipe.inputs.zip(master.recipe.inputs).map { (after, before) ->
+                            after.copy(uri = before.uri)
+                        })
+                        for (input in restored.recipe.inputs) {
+                            assertArrayEquals(requireNotNull(originalBytes[input.identity.sha256]), receiver.read(Uri.parse(input.uri)))
+                        }
+                        val firstRow = FloatArray(restored.identity.width * 3)
+                        val secondRow = FloatArray(firstRow.size)
+                        for (y in 0 until restored.identity.height) {
+                            master.copyRow(y, firstRow)
+                            restored.copyRow(y, secondRow)
+                            assertArrayEquals(firstRow, secondRow, 0f)
+                            for (x in 0 until restored.identity.width) {
+                                assertEquals(master.contribution(x, y).decision, restored.contribution(x, y).decision)
+                                assertEquals(master.contribution(x, y).source.identity, restored.contribution(x, y).source.identity)
+                            }
+                        }
+                        editor.sendExport(destination) {}
+                        editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · 16-bit PNG",
+                            substring = true)
+                        assertArrayEquals(expectedPng, receiver.read(destination))
+                        assertArrayEquals(bytes, sender.read(archive))
+                    }
+                }
+            }
+        } finally {
+            native?.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-f-]{36}\\.gzfocus")) }?.let {
+                File(File(target.applicationContext.filesDir, "regular-focus-v1"), it).delete()
+            }
+            imported?.let { uri ->
+                val parts = uri.pathSegments
+                check(uri.authority == target.packageName + ".nativework" && parts.size == 3 &&
+                    parts.first() == "regular-package-sources" && parts.last() == "original.photo")
+                val id = UUID.fromString(parts[1]).toString()
+                check(id == parts[1])
+                val dir = File(target.applicationContext.filesDir, "regular-package-sources-v1/$id")
+                val expected = setOf("original.photo", "original.sha256", "managed.format") + originalBytes.keys.map { it + ".focus-input" }
+                val files = requireNotNull(dir.listFiles())
+                assertEquals(expected, files.map { it.name }.toSet())
+                files.forEach { assertTrue(it.delete()) }
+                assertTrue(dir.delete())
+            }
+        }
+    }
+
     private fun verifyStack(useManualRegion: Boolean, correctDarkExposure: Boolean = false) {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(target.cacheDir.toPath(), "r09-focus-").toFile()

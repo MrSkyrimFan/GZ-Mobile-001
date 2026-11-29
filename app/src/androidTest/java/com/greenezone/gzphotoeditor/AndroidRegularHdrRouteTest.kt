@@ -96,6 +96,253 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
+    @Test fun portableHdrRestoresTheVerifiedBracketAndFloatMasterWithoutTheProviders() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val originals = listOf(bracket(-1.0, 3, -2), bracket(0.0, 0, 0))
+        var nativeFile: Uri? = null
+        var packagedFile: Uri? = null
+        try {
+            RegularDngWorkspace(context).use { sending ->
+                val short = sending.png("package-short", originals[0])
+                val reference = sending.png("package-reference", originals[1])
+                val archive = sending.photoPackage("hdr-complete-bracket")
+                lateinit var captured: NativeRegularState
+                lateinit var exact: RegularHdrSource
+                sending.withEditor(compose) { editor ->
+                    editor.chooseHdrBracket(listOf(reference, short))
+                    editor.waitText("Exposure stops for photo 2")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 1"))
+                        .performScrollTo().performTextReplacement("0")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 2"))
+                        .performScrollTo().performTextReplacement("-1")
+                    compose.onNodeWithTag("regular-hdr-merge-submit").performScrollTo().assertIsEnabled().performClick()
+                    val initial = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    nativeFile = initial.uri
+                    exact = sending.read(initial.uri).inputStream().use { RegularHdrSource.open(it, initial.precision) }
+                    editor.setExposure(-1f, "-1.00")
+                    captured = editor.awaitRegular { it.document.grade.exposure == -1f }
+                    editor.sendPhotoPackage(short)
+                    editor.waitText("Photo package could not be saved")
+                    assertArrayEquals(originals[0], sending.read(short))
+                    assertArrayEquals(originals[1], sending.read(reference))
+                    editor.sendPhotoPackage(archive, retry = true)
+                    editor.waitText("Photo package saved")
+                    assertEquals(captured, editor.awaitRegular { it.ownerId == captured.ownerId })
+                }
+                val archiveBytes = sending.read(archive)
+                val magic = "GZREGULAR-PHOTO-4\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, archiveBytes.copyOfRange(0, magic.size))
+                for (local in listOf(short, reference, nativeFile)) {
+                    assertFalse(archiveBytes.toString(Charsets.UTF_8).contains(checkNotNull(local).toString()))
+                }
+                val corrupt = sending.photoPackage("hdr-corrupt-last-source", archiveBytes.copyOf().also {
+                    it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+                })
+                sending.removeOwned(short)
+                sending.removeOwned(reference)
+                RegularDngWorkspace(context).use { receiving ->
+                    com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.open(receiving.storage, archive) {}.use { staged ->
+                        val files = com.greenezone.gzphotoeditor.editor.NativeWorkFiles(receiving.storage)
+                        val identity = requireNotNull(staged.precision)
+                        assertTrue(files.ownsRegularManagedSource(staged.uri, identity, RegularPrecisionFormat.HDR_FLOAT))
+                        assertFalse(files.ownsRegularManagedSource(staged.uri, identity, RegularPrecisionFormat.FOCUS_FLOAT))
+                    }
+                    val prior = receiving.png("hdr-receiver-prior", RegularDngTestBytes.regularPng())
+                    lateinit var mounted: NativeRegularState
+                    receiving.withEditor(compose) { editor ->
+                        editor.openOrdinary(prior)
+                        val previous = editor.awaitRegular { it.uri == prior }
+                        editor.openPhotoPackage(corrupt)
+                        editor.waitText("This photo package could not be opened", substring = true)
+                        assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Photo package opened")
+                        mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT &&
+                            it.document == captured.document }
+                        packagedFile = mounted.uri
+                        assertNotEquals(captured.ownerId, mounted.ownerId)
+                        assertNotEquals(nativeFile, mounted.uri)
+                        assertEquals(captured.reset, mounted.reset)
+                        assertEquals(captured.history, mounted.history)
+                        assertNull(mounted.savedRef)
+                        assertPackagedHdr(receiving, mounted, exact, originals)
+                        editor.undo()
+                        editor.exposureValue("+0.00")
+                        editor.redo()
+                        editor.exposureValue("-1.00")
+                        editor.saveProject("Portable native HDR")
+                    }
+                    val destination = receiving.png("portable-hdr-sdr-output", byteArrayOf(9, 13, 30))
+                    receiving.withEditor(compose) { editor ->
+                        editor.openProject("Portable native HDR")
+                        val named = editor.awaitRegular { it.ownerId != mounted.ownerId &&
+                            it.savedRef?.name == "Portable native HDR" && it.document == captured.document }
+                        assertEquals(mounted.uri, named.uri)
+                        assertEquals(mounted.precision, named.precision)
+                        assertPackagedHdr(receiving, named, exact, originals)
+                        val before = receiving.read(named.uri)
+                        openToneDialog(editor)
+                        selectWhiteProof(editor, 2, intArrayOf(181, 168, 154))
+                        editor.expectHdrSdrPngDestination()
+                        compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed().assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        editor.deliverPngExport(destination) {
+                            assertArrayEquals(byteArrayOf(9, 13, 30), receiving.read(destination))
+                        }
+                        editor.waitText("Saved 61 × 62 · Tone-mapped SDR · 16-bit PNG", substring = true)
+                        val srgb16 = readOpaqueSrgbPixel(receiving.read(destination), 31, 26)
+                        val expected = intArrayOf(46_412, 43_137, 39_505)
+                        for (channel in 0..2) assertEquals(expected[channel].toDouble(), srgb16[channel].toDouble(), 4.0)
+                        assertArrayEquals(before, receiving.read(named.uri))
+                        assertPackagedHdr(receiving, named, exact, originals)
+                        assertArrayEquals(archiveBytes, sending.read(archive))
+                    }
+                }
+            }
+        } finally {
+            nativeFile?.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-f-]{36}\\.gzhdr")) }?.let {
+                File(File(context.applicationContext.filesDir, "regular-hdr-v1"), it).delete()
+            }
+            packagedFile?.let { uri ->
+                val segments = uri.pathSegments
+                check(uri.authority == context.packageName + ".nativework" && segments.size == 3 &&
+                    segments.first() == "regular-package-sources" && segments.last() == "original.photo")
+                val id = java.util.UUID.fromString(segments[1]).toString()
+                check(id == segments[1])
+                val directory = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
+                val allowed = setOf("original.photo", "original.sha256", "managed.format") + originals.map { sha(it) + ".hdr-input" }
+                val files = requireNotNull(directory.listFiles())
+                assertEquals(allowed, files.map { it.name }.toSet())
+                files.forEach { assertTrue(it.delete()) }
+                assertTrue(directory.delete())
+            }
+        }
+    }
+
+    @Test fun linkedHdrPackageMatchesAllOriginalsWithoutDependingOnPickerOrder() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val originals = listOf(bracket(-1.0, 3, -2), bracket(0.0, 0, 0))
+        var native: Uri? = null
+        var receivingNative: Uri? = null
+        try {
+            RegularDngWorkspace(context).use { sending ->
+                val short = sending.png("linked-hdr-short", originals[0])
+                val reference = sending.png("linked-hdr-reference", originals[1])
+                val packageUri = sending.photoPackage("linked-hdr-bracket")
+                lateinit var captured: NativeRegularState
+                lateinit var exact: RegularHdrSource
+                sending.withEditor(compose) { editor ->
+                    editor.chooseHdrBracket(listOf(reference, short))
+                    editor.waitText("Exposure stops for photo 2")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 1"))
+                        .performScrollTo().performTextReplacement("0")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 2"))
+                        .performScrollTo().performTextReplacement("-1")
+                    compose.onNodeWithTag("regular-hdr-merge-submit").performScrollTo().assertIsEnabled().performClick()
+                    val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    native = opened.uri
+                    exact = sending.read(opened.uri).inputStream().use { RegularHdrSource.open(it, opened.precision) }
+                    editor.setExposure(-1f, "-1.00")
+                    captured = editor.awaitRegular { it.document.grade.exposure == -1f }
+                    editor.sendPhotoPackage(packageUri, withOriginal = false)
+                    editor.waitText("Photo package saved")
+                    for ((uri, bytes) in listOf(short, reference).zip(originals)) assertArrayEquals(bytes, sending.read(uri))
+                }
+                val packageBytes = sending.read(packageUri)
+                val magic = "GZREGULAR-PHOTO-7\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, packageBytes.copyOfRange(0, magic.size))
+                for (original in originals) {
+                    assertFalse(packageBytes.toString(Charsets.ISO_8859_1).contains(original.toString(Charsets.ISO_8859_1)))
+                }
+                sending.removeOwned(short)
+                sending.removeOwned(reference)
+                RegularDngWorkspace(context).use { receiving ->
+                    val previous = receiving.png("linked-hdr-receiver", RegularDngTestBytes.regularPng())
+                    val correctShort = receiving.png("separately-named-bracket-short", originals[0])
+                    val correctReference = receiving.png("separately-named-bracket-reference", originals[1])
+                    val wrong = receiving.png("changed-bracket", originals[0].copyOf().also {
+                        it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+                    })
+                    lateinit var mounted: NativeRegularState
+                    receiving.withEditor(compose) { editor ->
+                        editor.openOrdinary(previous)
+                        val state = editor.awaitRegular { it.uri == previous }
+                        editor.openPhotoPackage(packageUri)
+                        editor.waitText("Original photos needed")
+                        editor.choosePackageOriginals(emptyList())
+                        editor.waitText("Original photos needed")
+                        assertEquals(state, editor.awaitRegular { it.ownerId == state.ownerId })
+                        editor.choosePackageOriginals(listOf(correctReference, wrong))
+                        editor.waitText("The selected photos do not match all of the package's originals.")
+                        assertEquals(state, editor.awaitRegular { it.ownerId == state.ownerId })
+                        editor.choosePackageOriginals(listOf(correctReference, correctShort))
+                        editor.waitText("Photo package opened")
+                        mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT &&
+                            it.document == captured.document }
+                        receivingNative = mounted.uri
+                        assertNotEquals(captured.ownerId, mounted.ownerId)
+                        assertEquals(captured.history, mounted.history)
+                        receiving.removeOwned(correctShort)
+                        receiving.removeOwned(correctReference)
+                        assertPackagedHdr(receiving, mounted, exact, originals)
+                        editor.saveProject("Portable linked HDR")
+                    }
+                    receiving.withEditor(compose) { editor ->
+                        editor.openProject("Portable linked HDR")
+                        val saved = editor.awaitRegular { it.ownerId != mounted.ownerId &&
+                            it.savedRef?.name == "Portable linked HDR" && it.document == captured.document }
+                        assertEquals(mounted.uri, saved.uri)
+                        assertEquals(mounted.precision, saved.precision)
+                        assertPackagedHdr(receiving, saved, exact, originals)
+                    }
+                }
+            }
+        } finally {
+            native?.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-f-]{36}\\.gzhdr")) }?.let {
+                File(File(context.applicationContext.filesDir, "regular-hdr-v1"), it).delete()
+            }
+            receivingNative?.let { uri ->
+                val segments = uri.pathSegments
+                check(uri.authority == context.packageName + ".nativework" && segments.size == 3 &&
+                    segments.first() == "regular-package-sources" && segments.last() == "original.photo")
+                val id = java.util.UUID.fromString(segments[1]).toString()
+                check(id == segments[1])
+                val folder = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
+                val names = setOf("original.photo", "original.sha256", "managed.format") + originals.map { sha(it) + ".hdr-input" }
+                val files = requireNotNull(folder.listFiles())
+                assertEquals(names, files.map { it.name }.toSet())
+                files.forEach { assertTrue(it.delete()) }
+                assertTrue(folder.delete())
+            }
+        }
+    }
+
+    private fun assertPackagedHdr(
+        workspace: RegularDngWorkspace, state: NativeRegularState, expected: RegularHdrSource,
+        originals: List<ByteArray>
+    ) {
+        val actual = workspace.read(state.uri).inputStream().use { RegularHdrSource.open(it, state.precision) }
+        assertEquals(expected.recipe.crop, actual.recipe.crop)
+        assertEquals(expected.recipe.referenceSha256, actual.recipe.referenceSha256)
+        assertEquals(expected.recipe.motionProtection, actual.recipe.motionProtection)
+        assertEquals(expected.recipe.inputs, actual.recipe.inputs.zip(expected.recipe.inputs).map { (next, prior) ->
+            next.copy(uri = prior.uri)
+        })
+        actual.recipe.inputs.forEachIndexed { i, input ->
+            assertArrayEquals(originals[i], workspace.read(Uri.parse(input.uri)))
+        }
+        for (decision in com.greenezone.gzphotoeditor.editor.RegularHdrMerge.Decision.entries) {
+            assertEquals(expected.count(decision), actual.count(decision))
+        }
+        val expectedRow = FloatArray(expected.identity.width * 3)
+        val actualRow = FloatArray(expectedRow.size)
+        for (y in 0 until expected.identity.height) {
+            expected.readLinearRow(y, expectedRow)
+            actual.readLinearRow(y, actualRow)
+            assertArrayEquals(expectedRow, actualRow, 0f)
+        }
+    }
+
     @Test fun explicitSdrWhitePointMatchesTheProofAndColdRetryWithoutReplacingHdr() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val projectName = "Native HDR SDR proof fixture"

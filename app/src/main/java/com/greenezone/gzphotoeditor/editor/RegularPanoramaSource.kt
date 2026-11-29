@@ -46,6 +46,29 @@ internal class RegularPanoramaSource private constructor(
         rgba.copyInto(destination, 0, y * samples, (y + 1) * samples)
     }
 
+    /** Move source locations while keeping exact alignment, overlap and transparent coverage. */
+    fun writeWithOriginalLocations(destination: OutputStream, locations: List<String>, checkActive: () -> Unit = {}) {
+        checkActive()
+        require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
+        val rebound = Recipe(recipe.direction, recipe.overlapGuide, recipe.bounds, recipe.feather,
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) })
+        validate(rebound)
+        val out = DataOutputStream(destination)
+        writeHeader(out, rebound, checkActive)
+        val bits = ByteBuffer.allocate(identity.width * PIXEL_BYTES)
+        for (y in 0 until identity.height) {
+            checkActive()
+            bits.clear()
+            val start = y * identity.width * 4
+            for (at in start until start + identity.width * 4) bits.putInt(rgba[at].toRawBits())
+            out.write(bits.array())
+        }
+        out.writeInt(uncoveredPixels)
+        out.writeInt(overlapPixels)
+        checkActive()
+        out.flush()
+    }
+
     override fun linearRows(colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit): RegularLinearRows =
         RegularLinearRows(true) { y, row ->
             copyRow(y, row, checkActive)
@@ -135,27 +158,8 @@ internal class RegularPanoramaSource private constructor(
                     RegularPanoramaMerge.Transform(1.0, 0.0, x.toDouble(), 0.0, 1.0, y.toDouble())))
             }
             val out = DataOutputStream(destination)
-            out.writeInt(MAGIC)
-            out.writeShort(VERSION)
-            out.writeByte(recipe.direction.code)
-            out.writeByte(recipe.overlapGuide)
-            out.writeByte(recipe.feather)
-            out.writeByte(recipe.inputs.size)
+            writeHeader(out, recipe, checkActive)
             val bounds = recipe.bounds
-            out.writeInt(bounds.left)
-            out.writeInt(bounds.top)
-            out.writeInt(bounds.width)
-            out.writeInt(bounds.height)
-            for (input in recipe.inputs) {
-                checkActive()
-                out.writeUTF(input.uri)
-                out.writeUTF(input.identity.sha256)
-                out.writeLong(input.identity.byteLength)
-                out.writeInt(input.identity.width)
-                out.writeInt(input.identity.height)
-                out.writeInt(input.position.x)
-                out.writeInt(input.position.y)
-            }
             val bytes = ByteArray(bounds.width * PIXEL_BYTES)
             val bits = ByteBuffer.wrap(bytes)
             val result = plan.compositeRows(checkActive) { _, row, _, count ->
@@ -177,6 +181,30 @@ internal class RegularPanoramaSource private constructor(
             out.writeInt(result.overlapPixels)
             checkActive()
             out.flush()
+        }
+
+        private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
+            out.writeInt(MAGIC)
+            out.writeShort(VERSION)
+            out.writeByte(recipe.direction.code)
+            out.writeByte(recipe.overlapGuide)
+            out.writeByte(recipe.feather)
+            out.writeByte(recipe.inputs.size)
+            val bounds = recipe.bounds
+            out.writeInt(bounds.left)
+            out.writeInt(bounds.top)
+            out.writeInt(bounds.width)
+            out.writeInt(bounds.height)
+            for (input in recipe.inputs) {
+                checkActive()
+                out.writeUTF(input.uri)
+                out.writeUTF(input.identity.sha256)
+                out.writeLong(input.identity.byteLength)
+                out.writeInt(input.identity.width)
+                out.writeInt(input.identity.height)
+                out.writeInt(input.position.x)
+                out.writeInt(input.position.y)
+            }
         }
 
         fun open(
