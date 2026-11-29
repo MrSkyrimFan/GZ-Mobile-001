@@ -44,13 +44,17 @@ internal object EmbeddedCollageFile {
         private val recipe: LinkedCollageFile.Opened,
         private val names: Map<String, String>
     ) : java.io.Closeable {
-        fun publish(context: Context, checkActive: () -> Unit): Published = synchronized(lock) {
-            checkActive()
-            val output = File(root, UUID.randomUUID().toString())
-            if (output.exists() || !Files.isDirectory(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                throw IOException("The checked collage originals are unavailable.")
+        fun publish(context: Context, checkActive: () -> Unit): Published {
+            val output = synchronized(lock) {
+                checkActive()
+                val destination = File(root, UUID.randomUUID().toString())
+                if (destination.exists() || !Files.isDirectory(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    throw IOException("The checked collage originals are unavailable.")
+                }
+                Files.move(pending.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                reservations.remove(pending)
+                destination
             }
-            Files.move(pending.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE)
             var returned = false
             try {
                 NativeWorkFiles.syncDirectory(root)
@@ -63,13 +67,16 @@ internal object EmbeddedCollageFile {
                     uri
                 }
                 val document = LinkedCollageFile.resolved(context, recipe, sources, checkActive)
-                Published(document, output).also { returned = true }
+                return Published(document, output).also { returned = true }
             } finally {
-                if (!returned) removeBatch(output)
+                if (!returned) synchronized(lock) { removeBatch(output) }
             }
         }
 
-        override fun close() { removeBatch(pending) }
+        override fun close() = synchronized(lock) {
+            reservations.remove(pending)
+            removeBatch(pending)
+        }
     }
 
     class Published internal constructor(val document: CollageDocument, private val folder: File) {
@@ -151,10 +158,11 @@ internal object EmbeddedCollageFile {
             checkActive()
             return Staged(root, batch, recipe, names)
         } catch (failure: Throwable) {
-            synchronized(lock) { removeBatch(batch) }
+            synchronized(lock) {
+                reservations.remove(batch)
+                removeBatch(batch)
+            }
             throw failure
-        } finally {
-            synchronized(lock) { reservations.remove(batch) }
         }
     }
 
@@ -179,6 +187,7 @@ internal object EmbeddedCollageFile {
         if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             throw IOException("The collage source folder is unavailable.")
         }
+        NativeWorkFiles.syncDirectory(checkNotNull(root.parentFile))
         val children = root.listFiles() ?: throw IOException("The collage source folder could not be read.")
         var used = reservations.values.sum()
         val cutoff = System.currentTimeMillis() - FOLDER_MAX_AGE_MS
