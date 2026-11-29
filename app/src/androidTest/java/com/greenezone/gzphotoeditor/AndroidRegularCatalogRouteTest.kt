@@ -59,6 +59,7 @@ import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -175,11 +176,35 @@ class AndroidRegularCatalogRouteTest {
                 openCatalog()
                 awaitText("Catalog edit copy")
                 select(copy.id)
+                if (routeTracing()) {
+                    routePhase("dirty-copy:original-target",
+                        "item=" + copy.id + " version=" + copy.version + " source=" + copy.sourceAssetId +
+                            " revision=" + copy.head.id + " priorOwner=" + openedCopy.ownerId +
+                            " priorRoot=" + fixture.nativeRef() + " expectedOwner=distinct expectedRecipe=neutral")
+                }
                 routePhase("dirty-copy:open-original")
                 panelAction(Tags.OPEN_ORIGINAL)
+                routePhase("dirty-copy:original-dispatched")
+                if (routeTracing()) {
+                    val messages = listOf(
+                        "Save this photo project, discard the unsaved changes, or cancel.",
+                        "Opening photo…",
+                        "Could not open the work",
+                        "This catalog item changed or could not be verified. Your photo is unchanged.",
+                        "The catalog source has changed.",
+                        "Open catalog photos from the standalone Regular workspace."
+                    )
+                    val visible = messages.filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+                    val catalogShown = compose.onAllNodesWithTag(Tags.PANEL).fetchSemanticsNodes().isNotEmpty()
+                    routePhase("dirty-copy:original-ui", "catalog=" + catalogShown + " messages=" + visible)
+                }
                 routePhase("dirty-copy:await-original-native")
                 val reopenedOriginal = awaitNative(fixture) {
                     it.ownerId != openedCopy.ownerId && it.document == EditDocument()
+                }
+                if (routeTracing()) {
+                    routePhase("dirty-copy:original-native-published",
+                        "owner=" + reopenedOriginal.ownerId + " root=" + fixture.nativeRef())
                 }
                 assertEquals(openedCopy.sourceId, reopenedOriginal.sourceId)
                 assertEquals(source, reopenedOriginal.uri)
@@ -423,11 +448,15 @@ class AndroidRegularCatalogRouteTest {
         assertNull(requireNotNull(PhotoExportRequest.decode(record.copy(recipe = legacyWire))).catalogIdentity)
     }
 
-    private fun routePhase(phase: String) {
-        if (InstrumentationRegistry.getArguments().getString("catalogRouteTrace") != "true") return
+    private fun routeTracing(): Boolean =
+        InstrumentationRegistry.getArguments().getString("catalogRouteTrace") == "true"
+
+    private fun routePhase(phase: String, detail: String? = null) {
+        if (!routeTracing()) return
         val status = Bundle().apply {
             putString("gz_catalog_phase", phase)
             putLong("gz_catalog_elapsed_ms", SystemClock.elapsedRealtime())
+            detail?.let { putString("gz_catalog_detail", it) }
         }
         InstrumentationRegistry.getInstrumentation().sendStatus(2, status)
     }
@@ -576,13 +605,17 @@ class AndroidRegularCatalogRouteTest {
 
         fun pendingExport(): PendingExport? = PendingExportJournal(storage.filesDir).read(ExportWorkspace.PHOTO)
 
-        fun catalog(): RegularCatalog = durableCall { catalogSnapshot().catalog }
+        fun catalog(): RegularCatalog = runBlocking {
+            durableStep("reading the Regular catalog") { catalogSnapshot().catalog }
+        }
 
-        fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = durableCall {
-            val current = catalogSnapshot()
-            val next = change(current.catalog) as RegularCatalog.Update.Accepted
-            val result = RegularCatalogStore(storage).commit(current.identity, next.catalog)
-            check(result is RegularCatalogStore.Result.Ok) { "Catalog CAS failed: " + result }
+        fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = runBlocking {
+            durableStep("committing the independent Regular catalog mutation") {
+                val current = catalogSnapshot()
+                val next = change(current.catalog) as RegularCatalog.Update.Accepted
+                val result = RegularCatalogStore(storage).commit(current.identity, next.catalog)
+                check(result is RegularCatalogStore.Result.Ok) { "Catalog CAS failed: " + result }
+            }
         }
 
         private suspend fun catalogSnapshot(): RegularCatalogStore.Snapshot {
@@ -590,17 +623,17 @@ class AndroidRegularCatalogRouteTest {
             return (result as? RegularCatalogStore.Result.Ok)?.value ?: error("Catalog read failed: " + result)
         }
 
-        fun nativeRef(): NativeWorkRef? = durableCall {
+        fun nativeRef(): NativeWorkRef? = runBlocking { nativeCatalog().active?.ref }
+
+        private suspend fun nativeCatalog() = durableStep("recovering the native work catalog") {
             val current = nativeStore.recover()
-            val catalog = (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
-            catalog.active?.ref
+            (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
         }
 
-        fun native(): NativeRegularState? = durableCall {
-            val current = nativeStore.recover()
-            val catalog = (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
-            val ref = catalog.active?.ref ?: return@durableCall null
-            when (val loaded = nativeStore.load(ref)) {
+        fun native(): NativeRegularState? = runBlocking {
+            val ref = nativeCatalog().active?.ref ?: return@runBlocking null
+            val manifest = durableStep("reading the active native work manifest " + ref) { nativeStore.load(ref) }
+            when (val loaded = manifest) {
                 is NativeWorkResult.Ok -> loaded.value.state.regular
                 is NativeWorkResult.Failed -> {
                     check(loaded.reason == NativeWorkFailure.STALE)
@@ -609,8 +642,10 @@ class AndroidRegularCatalogRouteTest {
             }
         }
 
-        private fun <T> durableCall(block: suspend () -> T): T = runBlocking {
+        private suspend fun <T> durableStep(label: String, block: suspend () -> T): T = try {
             withTimeout(15_000L) { block() }
+        } catch (timeout: TimeoutCancellationException) {
+            throw AssertionError("Timed out while " + label, timeout)
         }
 
         override fun close() {

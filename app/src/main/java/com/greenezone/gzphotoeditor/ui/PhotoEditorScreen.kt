@@ -134,6 +134,7 @@ import com.greenezone.gzphotoeditor.editor.ProWorkBaseline
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
+import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PendingProExportRecipe
@@ -1174,16 +1175,18 @@ fun PhotoEditorScreen(
         else standaloneRegularWriter.withLock { nativeStore.recover() }
     }
 
-    suspend fun suppressStandalonePhotoRestore(owner: String): Boolean = try {
-        val suppressed = withContext(Dispatchers.IO) {
-            startupJournal.suppressNativeRestores(listOf(ExportWorkspace.PHOTO to owner))
-        }
-        photoExport.adoptNativeDisposition(suppressed)
-        true
+    fun suppressPhotoRestoreRecords(owner: String): List<PendingExport>? = try {
+        startupJournal.suppressNativeRestores(listOf(ExportWorkspace.PHOTO to owner))
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        null
+    }
+
+    suspend fun suppressStandalonePhotoRestore(owner: String): Boolean {
+        val suppressed = withContext(Dispatchers.IO) { suppressPhotoRestoreRecords(owner) } ?: return false
+        photoExport.adoptNativeDisposition(suppressed)
+        return true
     }
 
     suspend fun commitStandaloneRoot(
@@ -1292,37 +1295,51 @@ fun PhotoEditorScreen(
                     beforeNativeOpenPublication()
                     fun stillOwned() = loadIsCurrent() && ownsDeparture() &&
                         workspaceNavigation.current == WorkspaceMode.PHOTO
-                    suspend fun commitOpen() {
-                        val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
-                            write = { catalog ->
+                    var catalogRejected = false
+                    val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
+                        write = { catalog ->
+                            if (catalogOpen == null) {
                                 if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
                                     NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
                                 else nativeStore.acknowledge(catalog.revision, staged)
-                            },
-                            onCommitted = { catalog ->
-                                nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
-                                install()
-                            })
-                        if (failed != null && stillOwned()) reportOpenFailure(nativeWorkMessage(failed))
-                    }
-                    if (catalogOpen == null) {
-                        commitOpen()
-                    } else {
-                        val changed = "This catalog item changed or could not be verified. Your photo is unchanged."
-                        // Acquire the catalog before the native writer. Keep this read authoritative
-                        // across the native CAS, including its suspending recovery/journal calls.
-                        val lease = regularCatalogStore.withVerifiedSnapshot { latest ->
-                            if (!stillOwned()) return@withVerifiedSnapshot
-                            catalogSnapshot = latest
-                            val target = catalogOpen.target
-                            if (!target.matches(latest.catalog.item(target.itemId)) ||
-                                latest.catalog.sourceAsset(catalogOpen.source.id) != catalogOpen.source) {
-                                reportOpenFailure(changed)
                             } else {
-                                commitOpen()
+                                var suppressed = emptyList<PendingExport>()
+                                var outcome: NativeWorkResult<NativeWorkCatalog>? = null
+                                // The standalone writer has already checked its root. Keep the catalog
+                                // verification authoritative through the native CAS on IO, then return
+                                // to Main with no catalog lock held for any Compose state update.
+                                val lease = regularCatalogStore.withVerifiedSnapshot { latest ->
+                                    val target = catalogOpen.target
+                                    if (!stillOwned() || !target.matches(latest.catalog.item(target.itemId)) ||
+                                        latest.catalog.sourceAsset(catalogOpen.source.id) != catalogOpen.source) {
+                                        return@withVerifiedSnapshot
+                                    }
+                                    val records = if (outgoing == null) emptyList()
+                                        else suppressPhotoRestoreRecords(pending.token.ownerId)
+                                    outcome = if (records == null) {
+                                        NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
+                                    } else {
+                                        suppressed = records
+                                        nativeStore.acknowledge(catalog.revision, staged)
+                                    }
+                                }
+                                if (lease is RegularCatalogStore.Result.Ok && stillOwned()) {
+                                    catalogSnapshot = lease.value
+                                }
+                                photoExport.adoptNativeDisposition(suppressed)
+                                outcome ?: NativeWorkResult.Failed(NativeWorkFailure.STALE).also {
+                                    catalogRejected = true
+                                }
                             }
-                        }
-                        if (lease is RegularCatalogStore.Result.Failed && stillOwned()) reportOpenFailure(changed)
+                        },
+                        onCommitted = { catalog ->
+                            nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
+                            install()
+                        })
+                    if (failed != null && stillOwned()) {
+                        reportOpenFailure(if (catalogRejected)
+                            "This catalog item changed or could not be verified. Your photo is unchanged."
+                        else nativeWorkMessage(failed))
                     }
                 } finally {
                     withContext(NonCancellable) { nativeStore.release(staged) }

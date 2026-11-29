@@ -11,7 +11,6 @@ import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -43,13 +42,10 @@ internal class RegularCatalogStore(context: Context) {
 
     /**
      * Verifies the published snapshot and excludes catalog writers until the caller's
-     * adoption returns. The callback runs on the caller's dispatcher. It must not
-     * re-enter a catalog store, and must acquire any secondary store after this lease.
+     * adoption returns. The callback runs on IO. Keep it to the durable write and
+     * avoid catalog re-entry, UI dispatch, or display state installation under the lease.
      */
-    suspend fun withVerifiedSnapshot(adopt: suspend (Snapshot) -> Unit): Result {
-        val caller = currentCoroutineContext().minusKey(Job)
-        return readWithLock { snapshot -> withContext(caller) { adopt(snapshot) } }
-    }
+    suspend fun withVerifiedSnapshot(adopt: suspend (Snapshot) -> Unit): Result = readWithLock(adopt)
 
     private suspend fun readWithLock(adopt: suspend (Snapshot) -> Unit): Result = locked {
         val context = currentCoroutineContext()
