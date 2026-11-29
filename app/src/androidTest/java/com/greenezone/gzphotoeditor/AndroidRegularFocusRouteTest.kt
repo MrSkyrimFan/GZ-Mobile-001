@@ -1,8 +1,10 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -17,6 +19,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
@@ -28,8 +34,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,16 +55,21 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusStack
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.InflaterInputStream
 import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,7 +79,12 @@ import org.junit.runner.RunWith
 class AndroidRegularFocusRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun realFocusStackSelectsBothFocalPlanesAndKeepsItsMapOnColdReopen() {
+    @Test fun realFocusStackSelectsBothFocalPlanesAndKeepsItsMapOnColdReopen() = verifyStack(useManualRegion = false)
+
+    @Test fun actualManualFocusRegionChangesNativePngAndRemainsBoundToItsSourceOnNamedOpen() =
+        verifyStack(useManualRegion = true)
+
+    private fun verifyStack(useManualRegion: Boolean) {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(target.cacheDir.toPath(), "r09-focus-").toFile()
         val files = File(root, "files").apply { check(mkdir()) }
@@ -117,6 +136,8 @@ class AndroidRegularFocusRouteTest {
             val secondBytes = source(false, 2, -1)
             val first = fixture("near", firstBytes)
             val second = fixture("far", secondBytes)
+            val sentinel = byteArrayOf(11, 23, 8, 9)
+            val output = if (useManualRegion) fixture("region-output", sentinel) else null
             val opened = arrayOfNulls<NativeRegularState>(1)
             val edited = EditDocument(grade = Grade(exposure = -.5f))
             val pickers = FocusPickers()
@@ -127,7 +148,29 @@ class AndroidRegularFocusRouteTest {
                 compose.runOnIdle { pickers.deliver(listOf(first, second)) }
                 val ready = hasTestTag("regular-focus-stack-submit") and isEnabled()
                 compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNode(ready).assertIsDisplayed().performClick()
+                if (useManualRegion) {
+                    configureManualRegion()
+                    waitText("Edit focus region…")
+                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+                    val nativeBefore = runBlocking { (store.recover() as? NativeWorkResult.Ok)?.value?.active?.ref }
+                    val nativeDirectory = File(target.filesDir, "regular-focus-v1")
+                    val stagesBefore = nativeDirectory.list().orEmpty().toSet()
+                    val substitute = source(false, 1, 0)
+                    assertNotEquals(sha(secondBytes), sha(substitute))
+                    requireNotNull(resolver.openOutputStream(second, "wt")).use { it.write(substitute) }
+                    assertArrayEquals(substitute, requireNotNull(resolver.openInputStream(second)).use { it.readBytes() })
+                    compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
+                    waitText("The focus region source changed. Restore the original or set the region again.")
+                    assertEquals(nativeBefore, runBlocking { (store.recover() as? NativeWorkResult.Ok)?.value?.active?.ref })
+                    assertEquals(stagesBefore, nativeDirectory.list().orEmpty().toSet())
+                    val untouched = requireNotNull(output)
+                    assertArrayEquals(sentinel, requireNotNull(resolver.openInputStream(untouched)).use { it.readBytes() })
+                    requireNotNull(resolver.openOutputStream(second, "wt")).use { it.write(secondBytes) }
+                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
+                } else {
+                    compose.onNode(ready).assertIsDisplayed().performClick()
+                }
                 val state = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
                 opened[0] = state
                 owned += state.uri
@@ -137,23 +180,37 @@ class AndroidRegularFocusRouteTest {
                 val identity = requireNotNull(state.precision)
                 assertEquals(62, identity.width)
                 assertEquals(63, identity.height)
-                val focus = requireNotNull(resolver.openInputStream(state.uri)).use { RegularFocusSource.open(it, identity) }
+                val native = requireNotNull(resolver.openInputStream(state.uri)).use { it.readBytes() }
+                assertEquals(if (useManualRegion) 2 else 1, native[5].toInt())
+                val focus = RegularFocusSource.open(native.inputStream(), identity)
                 assertEquals(first, Uri.parse(focus.recipe.inputs.single { it.identity.sha256 == sha(firstBytes) }.uri))
                 val left = focus.contribution(16, 21)
                 val right = focus.contribution(46, 21)
-                assertEquals(RegularFocusStack.Decision.SHARPEST, left.decision)
+                assertEquals(if (useManualRegion) RegularFocusStack.Decision.MANUAL
+                    else RegularFocusStack.Decision.SHARPEST, left.decision)
                 assertEquals(RegularFocusStack.Decision.SHARPEST, right.decision)
-                assertEquals(sha(firstBytes), left.source.identity.sha256)
+                assertEquals(sha(if (useManualRegion) secondBytes else firstBytes), left.source.identity.sha256)
                 assertEquals(sha(secondBytes), right.source.identity.sha256)
                 val row = FloatArray(62 * 3)
                 focus.copyRow(21, row)
-                assertEquals(scene(16, 22) + .07f, row[16 * 3], .0002f)
+                assertEquals(scene(16, 22) + if (useManualRegion) 0f else .07f, row[16 * 3], .0002f)
                 assertEquals(scene(46, 22) + .07f, row[46 * 3], .0002f)
                 assertEquals(EditDocument(), state.document)
+                if (useManualRegion) {
+                    val region = requireNotNull(focus.recipe.manualRegion)
+                    assertEquals(sha(secondBytes), region.sourceSha256)
+                    assertEquals(RegularFocusStack.Region(0, 0, 25, 63), region.region)
+                    assertEquals(25 * 63, focus.count(RegularFocusStack.Decision.MANUAL))
+                    assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(24, 21).decision)
+                    assertNotEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(25, 21).decision)
+                    assertEquals(sha(firstBytes), focus.contribution(26, 21).source.identity.sha256)
+                    assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
+                }
 
                 openInspection()
                 compose.onNodeWithContentDescription("Color-coded source selection for each stack pixel")
                     .assertIsDisplayed()
+                if (useManualRegion) assertManualMapVisible()
                 tap("Close")
                 compose.onNodeWithContentDescription("Adjust Exposure")
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(-.5f)) }
@@ -166,6 +223,25 @@ class AndroidRegularFocusRouteTest {
                 val preserved = awaitRegular(store) { it.ownerId == state.ownerId && it.document == edited }
                 assertEquals(identity, preserved.precision)
                 assertEquals(1, pickers.launches)
+
+                if (output != null) {
+                    option("Export image…")
+                    compose.waitUntil(15_000) { pickers.outputReady }
+                    assertArrayEquals(sentinel, requireNotNull(resolver.openInputStream(output)).use { it.readBytes() })
+                    compose.runOnIdle { pickers.deliverOutput(output) }
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 62 × 63 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val png = requireNotNull(resolver.openInputStream(output)).use { it.readBytes() }
+                    val samples = independentPng16Pixels(png, 62, 63, 21, listOf(16, 26, 46))
+                    val expected = listOf(scene(16, 22), scene(26, 22) + .07f, scene(46, 22) + .07f)
+                    for ((index, linear) in expected.withIndex()) {
+                        val toned = linear.toDouble() * 2.0.pow(-.5)
+                        val code = ((1.055 * toned.pow(1.0 / 2.4) - .055) * 65535).roundToInt()
+                        for (channel in samples[index]) assertEquals(code.toDouble(), channel.toDouble(), 2.0)
+                    }
+                }
 
                 option("Save project")
                 waitText("Save editable project")
@@ -186,9 +262,19 @@ class AndroidRegularFocusRouteTest {
                 assertEquals(firstOpen.uri, reopened.uri)
                 assertEquals(firstOpen.precision, reopened.precision)
                 assertEquals(RegularPrecisionFormat.FOCUS_FLOAT, reopened.precisionFormat)
+                if (useManualRegion) {
+                    option("Open project…")
+                    tap(PROJECT)
+                    tap("Open project")
+                    val named = awaitRegular(store) { it.ownerId != reopened.ownerId && it.precision == firstOpen.precision }
+                    assertEquals(reopened.savedRef, named.savedRef)
+                    assertEquals(firstOpen.uri, named.uri)
+                    assertEquals(edited, named.document)
+                }
                 openInspection()
                 compose.onNodeWithContentDescription("Color-coded source selection for each stack pixel")
                     .assertIsDisplayed()
+                if (useManualRegion) assertManualMapVisible()
                 tap("Close")
             }
             assertArrayEquals(firstBytes, requireNotNull(resolver.openInputStream(first)).use { it.readBytes() })
@@ -197,6 +283,79 @@ class AndroidRegularFocusRouteTest {
             owned.forEach { resolver.delete(it, null, null) }
             synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
             root.deleteRecursively()
+        }
+    }
+
+    private fun configureManualRegion() {
+        fun open() {
+            compose.onNodeWithTag("regular-focus-region").performScrollTo().assertIsDisplayed()
+                .performTouchInput { click(center) }
+        }
+        fun edge(index: Int, text: String) {
+            val field = compose.onNodeWithTag("regular-focus-region-edge-" + index).performScrollTo()
+            field.performTextReplacement(text)
+            field.assertTextContains(text)
+        }
+        open()
+        edge(2, "0")
+        compose.onNodeWithTag("regular-focus-region-apply").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithTag("regular-focus-region-cancel").assertIsDisplayed().performTouchInput { click(center) }
+        compose.onNodeWithTag("regular-focus-region-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("regular-focus-region").assertTextContains("Set focus region…")
+        open()
+        compose.onNodeWithTag("regular-focus-region-source-1").performScrollTo().assertIsDisplayed()
+            .performTouchInput { click(center) }
+        edge(0, "0")
+        edge(1, "0")
+        edge(2, "40")
+        edge(3, "100")
+        compose.onNodeWithTag("regular-focus-region-apply").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        compose.onNodeWithTag("regular-focus-region-dialog").assertDoesNotExist()
+    }
+
+    private fun assertManualMapVisible() {
+        compose.onNodeWithTag("regular-focus-manual-map").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Manual region · 0, 0 to 25, 63 px").assertIsDisplayed()
+    }
+
+    /** Independent RGB16 filter-zero export oracle, without the production PNG reader. */
+    private fun independentPng16Pixels(
+        bytes: ByteArray, width: Int, height: Int, y: Int, xs: List<Int>
+    ): List<IntArray> {
+        val compressed = ByteArrayOutputStream()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504E470D0A1A0AuL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                val type = png.readInt()
+                val data = ByteArray(size).also(png::readFully)
+                png.readInt()
+                when (type) {
+                    0x49484452 -> DataInputStream(data.inputStream()).use {
+                        assertEquals(width, it.readInt())
+                        assertEquals(height, it.readInt())
+                        assertEquals(16, it.readUnsignedByte())
+                        assertEquals(2, it.readUnsignedByte())
+                    }
+                    0x49444154 -> compressed.write(data)
+                    0x49454E44 -> break
+                }
+            }
+            assertEquals(-1, png.read())
+        }
+        val row = ByteArray(1 + width * 6)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            repeat(y + 1) {
+                rows.readFully(row)
+                assertEquals(0, row[0].toInt())
+            }
+        }
+        return xs.map { x ->
+            IntArray(3) { channel ->
+                val at = 1 + x * 6 + channel * 2
+                ((row[at].toInt() and 255) shl 8) or (row[at + 1].toInt() and 255)
+            }
         }
     }
 
@@ -242,7 +401,9 @@ class AndroidRegularFocusRouteTest {
 
     private class FocusPickers : ActivityResultRegistryOwner {
         @Volatile private var request: Int? = null
+        @Volatile private var output: Int? = null
         val ready get() = request != null
+        val outputReady get() = output != null
         var launches = 0
             private set
 
@@ -251,11 +412,22 @@ class AndroidRegularFocusRouteTest {
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
                 options: ActivityOptionsCompat?
             ) {
-                check(contract is ActivityResultContracts.OpenMultipleDocuments)
-                check((input as Array<*>).contentEquals(arrayOf("image/png")))
-                check(request == null)
-                request = requestCode
-                launches++
+                when (contract) {
+                    is ActivityResultContracts.OpenMultipleDocuments -> {
+                        check((input as Array<*>).contentEquals(arrayOf("image/png")))
+                        check(request == null)
+                        request = requestCode
+                        launches++
+                    }
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        val intent = input as Intent
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertEquals("image/png", intent.type)
+                        check(output == null)
+                        output = requestCode
+                    }
+                    else -> error("Unexpected focus picker: " + contract.javaClass.name)
+                }
             }
         }
 
@@ -263,6 +435,12 @@ class AndroidRegularFocusRouteTest {
             val active = requireNotNull(request)
             request = null
             activityResultRegistry.dispatchResult(active, uris)
+        }
+
+        fun deliverOutput(uri: Uri) {
+            val active = requireNotNull(output)
+            output = null
+            activityResultRegistry.dispatchResult(active, Activity.RESULT_OK, Intent().setData(uri))
         }
     }
 

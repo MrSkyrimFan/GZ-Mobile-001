@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -64,6 +65,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -82,7 +84,7 @@ internal class PreparedFocusStack internal constructor(
     }
 }
 
-private data class ChosenFocusPhoto(val uri: Uri, val name: String)
+internal data class ChosenFocusPhoto(val uri: Uri, val name: String)
 
 private val focusWriter = Mutex()
 private const val FOCUS_DIRECTORY = "regular-focus-v1"
@@ -91,7 +93,10 @@ private const val FOCUS_STORAGE_LIMIT = 128L * 1024 * 1024
 private const val FOCUS_DISK_RESERVE = 64L * 1024 * 1024
 
 private suspend fun prepareFocus(
-    context: Context, selected: List<Uri>, reference: Int
+    context: Context,
+    selected: List<Uri>,
+    reference: Int,
+    manualSelection: RegularFocusDevelop.VerifiedManualSelection?
 ): PreparedFocusStack {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
@@ -126,14 +131,12 @@ private suspend fun prepareFocus(
                     } catch (_: SecurityException) {
                         // A session-only source may still be verified for this merge.
                     }
-                    val source = context.contentResolver.openInputStream(uri)?.use { input ->
-                        RegularFocusDevelop.openSlice(input, RegularFocusSource.MAX_TOTAL_INPUT_BYTES - total, ::ensureActive)
-                    } ?: throw IOException("A selected focus photo is unavailable.")
+                    val source = readFocusPhoto(context, uri, RegularFocusSource.MAX_TOTAL_INPUT_BYTES - total, ::ensureActive)
                     total += source.identity.byteLength
                     require(total <= RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { "The focus stack exceeds its source-byte budget." }
                     RegularFocusDevelop.Slice(uri.toString(), source)
                 }
-                val prepared = RegularFocusDevelop.prepare(sources, reference, ::ensureActive)
+                val prepared = RegularFocusDevelop.prepare(sources, reference, manualSelection, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzfocus")
                 var ownsFinal = false
@@ -169,6 +172,16 @@ private suspend fun prepareFocus(
     }
 }
 
+private fun readFocusPhoto(
+    context: Context, uri: Uri, remainingBytes: Long, checkActive: () -> Unit
+): RegularPrecisionSource {
+    checkActive()
+    require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
+    return context.contentResolver.openInputStream(uri)?.use { input ->
+        RegularFocusDevelop.openSlice(input, remainingBytes, checkActive)
+    } ?: throw IOException("A selected focus photo is unavailable.")
+}
+
 @Composable
 internal fun RegularFocusStackPanel(
     modifier: Modifier = Modifier,
@@ -178,6 +191,8 @@ internal fun RegularFocusStackPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedPhotos by remember { mutableStateOf(emptyList<ChosenFocusPhoto>()) }
+    var manualSelection by remember { mutableStateOf<RegularFocusDevelop.VerifiedManualSelection?>(null) }
+    var showManualRegion by remember { mutableStateOf(false) }
     var reference by remember { mutableStateOf(0) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
@@ -211,6 +226,8 @@ internal fun RegularFocusStackPanel(
                             }
                             if (selection == choice) {
                                 selectedPhotos = chosen
+                                manualSelection = null
+                                showManualRegion = false
                                 reference = 0
                                 status = null
                             }
@@ -232,47 +249,105 @@ internal fun RegularFocusStackPanel(
         onCancel()
     }
 
+    fun verifyManualRegion(correction: RegularFocusDevelop.ManualSelection) {
+        val owner = selection ?: return
+        if (!showManualRegion || working || pickPending ||
+            selectedPhotos.none { it.uri.toString() == correction.sourceUri }) return
+        val source = Uri.parse(correction.sourceUri)
+        showManualRegion = false
+        working = true
+        status = "Verifying the selected focus photo…"
+        work = scope.launch {
+            try {
+                val coroutine = currentCoroutineContext()
+                val measured = runInterruptible(Dispatchers.IO) {
+                    readFocusPhoto(context, source, RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { coroutine.ensureActive() }
+                        .identity
+                }
+                coroutine.ensureActive()
+                if (selection == owner) {
+                    manualSelection = RegularFocusDevelop.VerifiedManualSelection(correction, measured)
+                    status = null
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: Exception) {
+                if (selection == owner) status = "The selected focus photo could not be verified."
+            } catch (_: OutOfMemoryError) {
+                if (selection == owner) status = "There is not enough memory to verify this focus photo."
+            } finally {
+                if (selection == owner) {
+                    work = null
+                    working = false
+                }
+            }
+        }
+    }
+
     BackHandler(onBack = ::cancel)
     Surface(modifier.fillMaxSize().testTag("regular-focus-stack-panel")) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Focus stack", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = ::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
             }
-            Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG photos with the same framing, exposure and white balance.")
-            Text("Choose the reference for areas where the focus result is uncertain.")
-            Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
-            TextButton(enabled = !working && !pickPending, onClick = {
-                pickPending = true
-                pick.launch(arrayOf("image/png"))
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose focus photos…") }
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG photos with the same framing, exposure and white balance.")
+                Text("Choose the reference for areas where the focus result is uncertain.")
+                Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
+                TextButton(enabled = !working && !pickPending, onClick = {
+                    pickPending = true
+                    pick.launch(arrayOf("image/png"))
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose focus photos…") }
 
-            selectedPhotos.forEachIndexed { index, photo ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                    selected = reference == index, enabled = !working, role = Role.RadioButton,
-                    onClick = { reference = index }
-                ), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = reference == index, onClick = null, enabled = !working)
-                    Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
+                selectedPhotos.forEachIndexed { index, photo ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                        selected = reference == index, enabled = !working, role = Role.RadioButton,
+                        onClick = { if (!working && !pickPending) reference = index }
+                    ), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = reference == index, onClick = null, enabled = !working)
+                        Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                if (selectedPhotos.size >= 2) {
+                    val correction = manualSelection
+                    TextButton(
+                        enabled = !working && !pickPending,
+                        onClick = { if (!working && !pickPending) showManualRegion = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-region")
+                    ) { Text(if (correction == null) "Set focus region…" else "Edit focus region…") }
+                    if (correction != null) {
+                        val name = selectedPhotos.firstOrNull { it.uri.toString() == correction.selection.sourceUri }?.name
+                        Text("Region source · " + (name ?: "Selected photo"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(enabled = !working && !pickPending, onClick = {
+                            if (!working && !pickPending) manualSelection = null
+                        }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Clear focus region") }
+                    }
                 }
             }
 
             Button(
                 enabled = !working && !pickPending && selectedPhotos.size >= 2,
                 onClick = {
+                    if (working || pickPending || showManualRegion) return@Button
                     val owner = selection ?: return@Button
                     val inputs = selectedPhotos.map { it.uri }
                     val anchor = reference
+                    val correction = manualSelection
                     working = true
                     status = "Aligning and stacking…"
                     work = scope.launch {
                         var staged: PreparedFocusStack? = null
                         try {
-                            val candidate = prepareFocus(context, inputs, anchor)
+                            val candidate = prepareFocus(context, inputs, anchor, correction)
                             staged = candidate
-                            if (selection == owner && onPrepared(candidate)) staged = null
+                            if (selection == owner && selectedPhotos.map { it.uri } == inputs &&
+                                reference == anchor && manualSelection == correction && onPrepared(candidate)) staged = null
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -295,6 +370,13 @@ internal fun RegularFocusStackPanel(
             }
         }
     }
+    if (showManualRegion && reference in selectedPhotos.indices) {
+        RegularFocusRegionDialog(
+            selectedPhotos, manualSelection?.selection, defaultSource = selectedPhotos[reference].uri.toString(),
+            onCancel = { showManualRegion = false },
+            onApply = ::verifyManualRegion
+        )
+    }
 }
 
 @Composable
@@ -307,6 +389,13 @@ internal fun RegularFocusMapDialog(source: RegularFocusSource, onDismiss: () -> 
         Image(bitmap = bitmap, contentDescription = "Color-coded source selection for each stack pixel",
             modifier = Modifier.fillMaxWidth().heightIn(max = 215.dp))
         Text("Each color identifies a focus photo. Dim areas use the reference because focus was uncertain.")
+        source.recipe.manualRegion?.let { manual ->
+            val index = source.recipe.inputs.indexOfFirst { it.identity.sha256 == manual.sourceSha256 }
+            val rect = manual.region
+            Text("Lightened area · Manual source: Focus photo " + (index + 1),
+                modifier = Modifier.testTag("regular-focus-manual-map"))
+            Text("Manual region · " + rect.left + ", " + rect.top + " to " + rect.right + ", " + rect.bottom + " px")
+        }
         source.recipe.inputs.forEachIndexed { index, input ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(12.dp).background(Color(source.focusColor(index))))
