@@ -31,6 +31,7 @@ object GifStore {
         require(GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.photoTrack?.frames?.any { it.sourceIdentity != null } == true -> 10
                 doc.encodingPalette != GifEncodingPalette.DEFAULT -> 9
                 doc.video?.pingPong == true -> 8
                 doc.timedCaptions != null -> 7
@@ -55,7 +56,14 @@ object GifStore {
                     put("speed", doc.photoSpeedPercent)
                     put("frames", JSONArray().also { frames ->
                         track.frames.forEach { frame ->
-                            frames.put(JSONObject().put("id", frame.id).put("uri", frame.uri).put("holdMs", frame.holdMs))
+                            frames.put(JSONObject().put("id", frame.id).put("uri", frame.uri)
+                                .put("holdMs", frame.holdMs).apply {
+                                    frame.sourceIdentity?.let { source ->
+                                        put("source", JSONObject().put("sha256", source.sha256)
+                                            .put("bytes", source.bytes).put("width", source.size.width)
+                                            .put("height", source.size.height))
+                                    }
+                                })
                         }
                     })
                 })
@@ -91,7 +99,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..9 || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..10 || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -134,8 +142,20 @@ object GifStore {
                 require(frames.length() in 2..GifMath.MAX_FRAMES)
                 GifPhotoTrack(List(frames.length()) { index ->
                     val frame = frames.getJSONObject(index)
-                    require(frame.length() == 3)
-                    GifPhotoFrame(frame.get("id") as String, frame.get("uri") as String, frame.get("holdMs") as Int)
+                    val source = if (frame.has("source")) {
+                        require(version >= 10 && frame.length() == 4)
+                        val value = frame.getJSONObject("source")
+                        require(value.length() == 4)
+                        val bytes = value.get("bytes")
+                        require(bytes is Int || bytes is Long)
+                        ProMaskSourceRef(value.get("sha256") as String, (bytes as Number).toLong(),
+                            ProPixelSize(value.get("width") as Int, value.get("height") as Int))
+                    } else {
+                        require(frame.length() == 3)
+                        null
+                    }
+                    GifPhotoFrame(frame.get("id") as String, frame.get("uri") as String,
+                        frame.get("holdMs") as Int, source)
                 })
             }
             val captions = if (version == 7 || (version >= 8 && obj.has("timedCaptions"))) {
@@ -154,7 +174,7 @@ object GifStore {
                         GifCaptionPlacement.valueOf(entry.get("placement") as String))
                 })
             } else null
-            val encodingPalette = if (version == 9) {
+            val encodingPalette = if (version == 9 || (version >= 10 && obj.has("encodingPalette"))) {
                 val values = obj.getJSONObject("encodingPalette")
                 require(values.length() == 2)
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
