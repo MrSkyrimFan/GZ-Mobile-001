@@ -185,6 +185,17 @@ internal fun RegularCatalogOverlay(
                         }
                     }
                 },
+                onSaveStack = { change ->
+                    val id = change.target?.id ?: UUID.randomUUID()
+                    mutateRegularCatalog("Photo stack saved.") { current ->
+                        if (change.members.any { !it.matches(current.item(it.itemId)) }) {
+                            RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                        } else current.saveStack(id, change.target?.version, change.name, change.members.map { it.itemId })
+                    }
+                },
+                onUnstack = { target ->
+                    mutateRegularCatalog("Photos unstacked.") { current -> current.unstack(target.id, target.version) }
+                },
                 onFilterChange = { onFilterChange(snapshot.catalog, it) }
             )
         )

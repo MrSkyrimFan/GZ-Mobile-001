@@ -65,6 +65,7 @@ import com.greenezone.gzphotoeditor.ui.CatalogXmpTags
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
+import com.greenezone.gzphotoeditor.ui.RegularCatalogStackTags as StackTags
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataOutputStream
@@ -1244,6 +1245,137 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(sentinel, fixture.read(occupied))
                 assertEquals(imported, fixture.catalog().item(targetId))
                 assertEquals(dirty, fixture.native())
+            }
+        }
+    }
+
+    @Test fun photoStacksReopenInOrderAndKeepCatalogAndActivePhotoOwnershipIndependent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originals = listOf(png(8, 29), png(8, 57), png(8, 83))
+            val photos = originals.map(fixture::createMedia)
+            val ids = List(3) { UUID.randomUUID() }
+            val names = listOf("Separate photo", "Bridge detail", "Bridge panorama")
+            val activeEdit = EditDocument(grade = Grade(exposure = .35f))
+            fixture.changeCatalog { empty ->
+                var current = empty
+                for (index in 0..2) {
+                    val data = originals[index]
+                    val identity = RegularCatalog.SourceAsset(UUID.randomUUID(), photos[index].toString(),
+                        sha256(data), data.size.toLong())
+                    val recipe = if (index == 1) activeEdit else EditDocument()
+                    val imported = current.importOriginal(identity, ids[index], UUID.randomUUID(), names[index], recipe)
+                    current = (imported as RegularCatalog.Update.Accepted).catalog
+                }
+                RegularCatalog.Update.Accepted(current)
+            }
+            val retained = fixture.catalog().dehydrate()
+            lateinit var dirty: NativeRegularState
+            lateinit var created: RegularCatalog.Stack
+
+            fun openStacks() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(StackTags.OPEN)
+                panelAction(StackTags.OPEN)
+            }
+            fun chooseCandidate(id: UUID) {
+                compose.onNodeWithTag(StackTags.CANDIDATES).performScrollToKey(id)
+                compose.onNodeWithTag(StackTags.candidate(id)).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click() }
+            }
+            fun clickSave() {
+                compose.onNodeWithTag(StackTags.SAVE).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click() }
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(ids[0])
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == photos[0] }
+                tap("Golden")
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                openStacks()
+                panelAction(StackTags.NEW)
+                compose.onNodeWithTag(StackTags.NAME).assertIsDisplayed().performTextReplacement("Bridge series")
+                assertEquals(0, fixture.catalog().stacks().size)
+                chooseCandidate(ids[1])
+                compose.onNodeWithTag(StackTags.SAVE).assertIsNotEnabled()
+                chooseCandidate(ids[2])
+                compose.onNodeWithTag(StackTags.CANDIDATES).performScrollToKey(ids[2])
+                panelAction(StackTags.top(ids[2]))
+                clickSave()
+                awaitText("Photo stack saved.")
+                created = fixture.catalog().stacks().single()
+                assertEquals("Bridge series", created.name)
+                assertEquals(listOf(ids[2], ids[1]), created.memberIds)
+                assertEquals(1L, created.version)
+                assertEquals(retained.items, fixture.catalog().dehydrate().items)
+                assertEquals(retained.sources, fixture.catalog().dehydrate().sources)
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                awaitText("Golden")
+                assertEquals(dirty, fixture.native())
+                openCatalog()
+                openStacks()
+                val stack = StackTags.stack(created.id)
+                compose.onNodeWithTag(stack).assertIsDisplayed()
+                    .assertTextContains("2 photos · Top photo: Bridge panorama")
+                panelAction(stack)
+                val high = compose.onNodeWithTag(StackTags.member(ids[2])).assertIsDisplayed()
+                val low = compose.onNodeWithTag(StackTags.member(ids[1])).assertIsDisplayed()
+                assertTrue(high.fetchSemanticsNode().boundsInRoot.top < low.fetchSemanticsNode().boundsInRoot.top)
+                assertEquals(dirty, fixture.native())
+
+                panelAction(StackTags.EDIT)
+                compose.onNodeWithTag(StackTags.NAME).performTextReplacement("Stale name")
+                fixture.changeCatalog { it.saveStack(created.id, created.version, "Verified bridge series", created.memberIds) }
+                clickSave()
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val independent = requireNotNull(fixture.catalog().stack(created.id))
+                assertEquals(created.copy(version = 2, name = "Verified bridge series"), independent)
+                assertEquals(dirty, fixture.native())
+
+                panelAction(StackTags.EDIT)
+                compose.onNodeWithTag(StackTags.CANDIDATES).performScrollToKey(ids[1])
+                panelAction(StackTags.top(ids[1]))
+                clickSave()
+                awaitText("Photo stack saved.")
+                val reordered = requireNotNull(fixture.catalog().stack(created.id))
+                assertEquals(independent.copy(version = 3, memberIds = listOf(ids[1], ids[2])), reordered)
+                assertEquals(dirty, fixture.native())
+
+                panelAction(StackTags.member(ids[1]))
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                tap("Cancel")
+                compose.onNodeWithTag(Tags.PANEL).assertIsDisplayed()
+                assertEquals(dirty, fixture.native())
+                assertEquals(reordered, fixture.catalog().stack(created.id))
+
+                openStacks()
+                panelAction(stack)
+                panelAction(StackTags.member(ids[1]))
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                tap("Discard")
+                val opened = awaitNative(fixture) { it.uri == photos[1] && it.ownerId != dirty.ownerId }
+                assertEquals(activeEdit, opened.document)
+                assertEquals(activeEdit, opened.clean)
+
+                openCatalog()
+                openStacks()
+                panelAction(stack)
+                panelAction(StackTags.REMOVE)
+                panelAction(StackTags.CONFIRM_REMOVE)
+                awaitText("Photos unstacked.")
+                val final = fixture.catalog().dehydrate()
+                assertEquals(retained.copy(allocatedIds = retained.allocatedIds + created.id), final)
+                assertEquals(opened, fixture.native())
+                photos.forEachIndexed { index, uri -> assertArrayEquals(originals[index], fixture.read(uri)) }
             }
         }
     }

@@ -22,6 +22,7 @@ internal object RegularCatalogCodec {
     private const val LEGACY_VERSION = 1
     private const val ITEM_ORIGIN_VERSION = 2
     private const val SMART_COLLECTION_VERSION = 3
+    private const val PHOTO_STACK_VERSION = 4
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -47,8 +48,11 @@ internal object RegularCatalogCodec {
         val hash = MessageDigest.getInstance("SHA-256")
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
-        val version = if (snapshot.collections.any { it.rule != null }) SMART_COLLECTION_VERSION
-            else ITEM_ORIGIN_VERSION
+        val version = when {
+            snapshot.stacks.isNotEmpty() -> PHOTO_STACK_VERSION
+            snapshot.collections.any { it.rule != null } -> SMART_COLLECTION_VERSION
+            else -> ITEM_ORIGIN_VERSION
+        }
         output.writeInt(MAGIC)
         output.writeShort(version)
 
@@ -101,13 +105,27 @@ internal object RegularCatalogCodec {
             output.writeLong(collection.version)
             output.text(collection.name)
             val rule = collection.rule
-            if (version == SMART_COLLECTION_VERSION) output.writeByte(if (rule == null) 0 else 1)
+            if (version >= SMART_COLLECTION_VERSION) output.writeByte(if (rule == null) 0 else 1)
             if (rule == null) {
                 output.sortedIds(collection.itemIds, checkActive)
             } else {
                 output.writeByte(rule.minimumRating)
                 output.writeByte(rule.flag?.let { flagCode(it) + 1 } ?: 0)
                 output.tags(rule.requiredTags)
+            }
+        }
+        if (version == PHOTO_STACK_VERSION) {
+            output.writeInt(snapshot.stacks.size)
+            for (stack in snapshot.stacks) {
+                checkActive()
+                output.uuid(stack.id)
+                output.writeLong(stack.version)
+                output.text(stack.name)
+                output.writeInt(stack.memberIds.size)
+                for (member in stack.memberIds) {
+                    checkActive()
+                    output.uuid(member)
+                }
             }
         }
         output.sortedIds(snapshot.allocatedIds, checkActive)
@@ -134,7 +152,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..SMART_COLLECTION_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..PHOTO_STACK_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -182,8 +200,13 @@ internal object RegularCatalogCodec {
             require(version != SMART_COLLECTION_VERSION || collections.any { it.rule != null }) {
                 "Catalog smart collection version has no saved rule."
             }
+            val stacks = if (version == PHOTO_STACK_VERSION) {
+                val stackCount = count(RegularCatalog.MAX_STACKS)
+                require(stackCount > 0) { "Catalog stack version has no saved stack." }
+                List(stackCount) { stack() }
+            } else emptyList()
             val allocated = sortedIds(count(RegularCatalog.MAX_ALLOCATED_IDS))
-            return RegularCatalog.Snapshot(sources, items, collections, allocated)
+            return RegularCatalog.Snapshot(sources, items, collections, allocated, stacks)
         }
 
         private fun item(): RegularCatalog.Item {
@@ -220,7 +243,7 @@ internal object RegularCatalogCodec {
             val recordVersion = input.readLong()
             require(recordVersion > 0) { "Invalid catalog collection version." }
             val name = text(RegularCatalog.MAX_NAME_CHARS)
-            val kind = if (version == SMART_COLLECTION_VERSION) input.readUnsignedByte() else 0
+            val kind = if (version >= SMART_COLLECTION_VERSION) input.readUnsignedByte() else 0
             return when (kind) {
                 0 -> {
                     val count = count(minOf(RegularCatalog.MAX_ITEMS, RegularCatalog.MAX_MEMBERSHIPS - membershipCount))
@@ -237,6 +260,21 @@ internal object RegularCatalogCodec {
                 }
                 else -> throw Malformed("Unknown catalog collection kind.")
             }
+        }
+
+        private fun stack(): RegularCatalog.Stack {
+            checkActive()
+            val id = input.uuid()
+            val version = input.readLong()
+            require(version > 0) { "Invalid catalog stack version." }
+            val name = text(RegularCatalog.MAX_NAME_CHARS)
+            val size = count(RegularCatalog.MAX_STACK_MEMBERS)
+            require(size >= 2) { "A photo stack requires at least two photos." }
+            val members = List(size) {
+                checkActive()
+                input.uuid()
+            }
+            return RegularCatalog.Stack(id, version, name, members)
         }
 
         private fun tags(): Set<String> {
