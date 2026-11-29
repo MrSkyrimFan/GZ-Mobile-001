@@ -263,12 +263,13 @@ internal object DngSensor {
                     else "DNG computed black level must remain below white.")
                 val samples = readSensorSamples(tiff, raw, geometry, checkActive)
                 val transforms = inspectCalibration(ifd0, raw, calibration.illuminant, version)
+                val neutral = calibration.neutral ?: resolveWhiteChromaticity(calibration, transforms)
                 val metadata = Metadata(
                     tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
                     geometry.width, geometry.height,
                     geometry.active, geometry.crop, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(),
                     black,
-                    calibration.neutral, calibration.matrix, calibration.illuminant,
+                    neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
                     transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack
                 )
@@ -284,7 +285,9 @@ internal object DngSensor {
         val width: Int, val height: Int, val active: ActiveArea, val crop: DefaultCrop,
         val compression: Long, val bitsPerSample: Int
     )
-    private data class Calibration(val neutral: DoubleArray, val matrix: DoubleArray, val illuminant: Int)
+    private data class Calibration(
+        val neutral: DoubleArray?, val whiteXy: DoubleArray?, val matrix: DoubleArray, val illuminant: Int
+    )
     private data class ProfileTransforms(
         val support: CalibrationSupport,
         val analogBalance: DoubleArray? = null,
@@ -413,12 +416,28 @@ internal object DngSensor {
     }
 
     private fun readCalibration(ifd0: Directory): Calibration {
-        supported(ifd0.has(50_728), "An AsShotNeutral measurement is required for camera white balance.")
-        val neutral = ifd0.numbers(50_728, 3, intArrayOf(SHORT, RATIONAL))
-        valid(neutral.all { it > 0 && it.isFinite() }, "Invalid DNG AsShotNeutral.")
+        val neutral = if (ifd0.has(50_728)) ifd0.numbers(50_728, 3, intArrayOf(SHORT, RATIONAL)) else null
+        valid(neutral == null || neutral.all { it > 0 && it.isFinite() }, "Invalid DNG AsShotNeutral.")
+        val xy = if (neutral == null) ifd0.optionalNumbers(50_729, 2, RATIONAL) else null
+        supported(neutral != null || xy != null, "A captured DNG white balance is required.")
         val matrix = ifd0.numbers(50_721, 9, intArrayOf(SRATIONAL))
         valid(isInvertible(matrix), "Invalid DNG ColorMatrix1.")
-        return Calibration(neutral, matrix, ifd0.integer(50_778, SHORT, default = 0).toInt())
+        return Calibration(neutral, xy, matrix, ifd0.integer(50_778, SHORT, default = 0).toInt())
+    }
+
+    private fun resolveWhiteChromaticity(calibration: Calibration, profile: ProfileTransforms): DoubleArray {
+        when (val support = profile.support) {
+            CalibrationSupport.Verified -> Unit
+            is CalibrationSupport.Unsupported -> throw Unsupported(support.reason)
+            is CalibrationSupport.Malformed -> throw Malformed(support.reason)
+        }
+        val xy = requireNotNull(calibration.whiteXy)
+        return try {
+            DngColorTransform.neutralFromWhiteXy(xy[0], xy[1], calibration.matrix.toList(),
+                profile.analogBalance?.toList(), profile.activeCameraCalibration?.toList())
+        } catch (error: IllegalArgumentException) {
+            throw Malformed(error.message ?: "Invalid DNG AsShotWhiteXY.").also { it.initCause(error) }
+        }
     }
 
     // Additional illuminant/calibration sets, Adobe DNG 1.7.1.0 Chapter 4.
@@ -455,7 +474,7 @@ internal object DngSensor {
         val exposure = ifd0.optionalNumbers(50_730, 1, SRATIONAL)?.single() ?: 0.0
         val exposureOffset = ifd0.optionalNumbers(51_109, 1, RATIONAL)?.single() ?: 0.0
 
-        if (ifd0.has(50_729)) {
+        if (ifd0.has(50_729) && ifd0.has(50_728)) {
             ifd0.numbers(50_729, 2, intArrayOf(RATIONAL))
             throw Malformed("DNG AsShotWhiteXY conflicts with AsShotNeutral.")
         }

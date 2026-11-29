@@ -151,11 +151,22 @@ internal class DngColorTransform private constructor(
 
         /** Adobe DNG 1.7.1.0 Ch. 6: XYZtoCamera = AnalogBalance × CameraCalibration × ColorMatrix. */
         private fun xyzToCamera(metadata: DngSensor.Metadata): List<Double> =
-            applyIndividualCalibration(metadata.colorMatrix1, metadata)
+            applyIndividualCalibration(metadata.colorMatrix1, metadata.analogBalance, metadata.activeCameraCalibration)
 
-        private fun applyIndividualCalibration(reference: List<Double>, metadata: DngSensor.Metadata): List<Double> {
-            val camera = metadata.activeCameraCalibration
-            val analog = metadata.analogBalance
+        internal fun neutralFromWhiteXy(
+            x: Double, y: Double, reference: List<Double>, analogBalance: List<Double>?, cameraCalibration: List<Double>?
+        ): DoubleArray {
+            require(x > 0.0 && y > 0.0 && x + y < 1.0) { "Invalid DNG AsShotWhiteXY chromaticity." }
+            val xyz = doubleArrayOf(x / y, 1.0, (1.0 - x - y) / y)
+            val camera = applyIndividualCalibration(reference, analogBalance, cameraCalibration)
+            val neutral = apply(camera.toDoubleArray(), xyz)
+            require(neutral.all { it > 0.0 && it.isFinite() }) { "The captured DNG white is outside this camera calibration." }
+            return neutral
+        }
+
+        private fun applyIndividualCalibration(
+            reference: List<Double>, analog: List<Double>?, camera: List<Double>?
+        ): List<Double> {
             if (camera == null && analog == null) return reference
             val matrix = reference.toDoubleArray()
             val individual = if (camera == null) matrix else product(camera.toDoubleArray(), matrix)
@@ -175,7 +186,8 @@ internal class DngColorTransform private constructor(
             require(sum.isFinite() && white.all { it.isFinite() && it > 0.0 }) { "Invalid inferred DNG white point." }
 
             // Adobe DNG 1.7.1.0 Ch. 6: FM × D × inverse(AB × CC), for the effective CC.
-            val toReference = inverse(applyIndividualCalibration(identity, metadata).toDoubleArray())
+            val toReference = inverse(applyIndividualCalibration(identity, metadata.analogBalance,
+                metadata.activeCameraCalibration).toDoubleArray())
             val referenceNeutral = apply(toReference, neutral)
             require(referenceNeutral.all { it.isFinite() && it > 0.0 }) { "Invalid DNG reference camera white." }
             val referenceBalance = diagonal(DoubleArray(3) { 1.0 / referenceNeutral[it] })

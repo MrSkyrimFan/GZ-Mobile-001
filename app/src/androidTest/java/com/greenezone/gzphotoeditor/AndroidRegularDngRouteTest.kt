@@ -91,6 +91,26 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = RegularDngTestBytes.invalidPackedTile()
         )
 
+    @Test fun actualDngWithCapturedWhiteChromaticityRetainsCalibratedPngAndNamedIdentity() {
+        val source = whiteChromaticityDng(1, 3, 1, 3)
+        val identity = RegularPrecisionSource.Identity(
+            "e2e3511b7b41ccaabc59b6eb56dc0062644106c3f970219d5bddf2c33f1d4518", 498L, 3, 4
+        )
+        // CIE x=y=1/3 gives unit XYZ. The existing camera matrix's diagonal maps
+        // that to neutral (1/2, 1, 3/4), so the independent reference RGB16 stays exact.
+        verifyCalibratedDngRoute(source, identity, malformedReplacement = whiteChromaticityDng(9, 10, 1, 2))
+    }
+
+    private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
+        RegularDngTestBytes.supported().apply {
+            val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(50_728, tiff.getShort(250).toInt() and 65_535)
+            assertEquals(408, tiff.getInt(258))
+            tiff.putShort(250, 50_729.toShort()).putInt(254, 2)
+            tiff.position(408)
+            tiff.putInt(xn).putInt(xd).putInt(yn).putInt(yd)
+        }
+
     @Test fun actualDngGainMapSurvivesNamedReopenAndKeepsMalformedReplacementOut() {
         val input = dngWithActiveGain(.5f)
         val identity = RegularPrecisionSource.Identity(
