@@ -126,6 +126,8 @@ class AndroidRegularArtworkPackageProcessTest {
                     val item = recovered.document.creative.stickers.single()
                     assertEquals(state.getString("stickerId"), item.id.toString())
                     assertEquals(state.getString("artworkSha"), item.artworkSha256)
+                    // The durable owner exists before the mounted recovery effect promotes its artwork.
+                    compose.waitUntil(15_000) { accepted.isFile && !ready.exists() }
                     assertTrue(accepted.isFile)
                     assertFalse(ready.exists())
                     val store = RegularCustomStickerStore(fixture.storage)
