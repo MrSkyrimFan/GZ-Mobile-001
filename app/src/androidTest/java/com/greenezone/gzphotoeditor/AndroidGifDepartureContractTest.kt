@@ -226,6 +226,9 @@ class AndroidGifDepartureContractTest {
         assertEquals(listOf(0L to splitTime, splitTime to clip.durationMs),
             split.map { it.startMs to it.endMs })
         assertEquals(2, split.map { it.id }.toSet().size)
+        rule.onNodeWithText("Play", substring = false).performClick()
+        rule.onNodeWithText("Duplicate segment", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Pause", substring = false).performClick()
         rule.onNodeWithText("Segment 2", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Duplicate segment", substring = false).performScrollTo().performClick()
         rule.waitUntil(15_000) { current.video?.segments?.items?.size == 3 }
