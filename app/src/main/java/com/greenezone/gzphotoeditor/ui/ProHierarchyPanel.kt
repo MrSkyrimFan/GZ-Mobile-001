@@ -41,7 +41,10 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerParentDirection
+import com.greenezone.gzphotoeditor.editor.ProLayerParentMove
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.layerParentMoves
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -88,6 +91,7 @@ internal fun ProHierarchyPanel(
     onUngroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupCompositing: (ProHierarchyTarget.Group, ProGroupCompositing) -> Unit,
     onGroupMove: (ProHierarchyTarget.Group, Int) -> Unit,
+    onLayerParentMove: (ProLayerParentMove) -> Unit,
     onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
     groupOpacityDraft: Float? = null,
     thumbnail: (@Composable (ProLayer) -> Unit)? = null,
@@ -167,6 +171,41 @@ internal fun ProHierarchyPanel(
         if (tree == null) flatList()
         else ProHierarchyRows(document, rows, selected, groupingSelection, enabled,
             onSelect, onToggleGrouping, onVisibility, thumbnail)
+        if (groupingSelection == null && selected is ProHierarchyTarget.Leaf) {
+            ProLayerParentActions(document, selected, enabled, onLayerParentMove)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProLayerParentActions(
+    document: ProDocument,
+    layer: ProHierarchyTarget.Leaf,
+    enabled: Boolean,
+    onMove: (ProLayerParentMove) -> Unit
+) {
+    val moves = remember(document, layer) { document.layerParentMoves(layer.id) }
+    if (moves.isEmpty()) return
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        for (move in moves) {
+            val group = document.layerTree?.node(move.groupId) as? ProLayerNode.Group ?: continue
+            val label = when (move.direction) {
+                ProLayerParentDirection.INTO_BELOW -> "Move into ${group.name} below"
+                ProLayerParentDirection.INTO_ABOVE -> "Move into ${group.name} above"
+                ProLayerParentDirection.OUT_BELOW -> "Move out of ${group.name} below"
+                ProLayerParentDirection.OUT_ABOVE -> "Move out of ${group.name} above"
+            }
+            TextButton(
+                onClick = { onMove(move) },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("pro-layer-parent-${move.direction.name.lowercase()}-${group.id}")
+            ) { Text(label) }
+        }
     }
 }
 
