@@ -14,6 +14,8 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
@@ -260,6 +262,72 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(all.job.snapshot, resumed.run(start.job.jobId) {}.job.snapshot)
             assertEquals(3, docs.createCalls)
             assertEquals(3, docs.writeCalls)
+        }
+    }
+
+    @Test fun restoredSizeReceiptIsCheckedBeforeProviderCreateAndReadbackAcknowledgement() = runBlocking {
+        Fixture().use { fixture ->
+            val sources = fixture.catalog(1)
+            val documents = MediaDocuments(fixture, obstructReadAfterWrite = true)
+            var canCreate = false
+            val held = object : RegularBatchDocuments by documents {
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    if (!canCreate) throw IOException("The fixture held before destination creation.")
+                    return documents.create(plan, beforeCreate)
+                }
+            }
+            val starting = RegularBatchRunner(fixture.storage, held)
+            val plan = starting.start(fixture.catalogStore, sources.targets, tree, ImageExportFormat.PNG).job
+            val journalPath = File(fixture.storage.filesDir,
+                "${RegularBatchExportStore.DIRECTORY_NAME}/${plan.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+            val paused = starting.run(plan.jobId) {}.job
+            val outputId = paused.items.single().outputs.single().plan.id
+            val priorStage = requireNotNull(paused.output(outputId)?.stage)
+            assertEquals(RegularBatchExport.StagePixelSize(3, 2), priorStage.pixelSize)
+            val legitimateStage = journalPath.readBytes()
+
+            fun installIncorrectReceipt(job: RegularBatchExport) {
+                val item = job.items.single()
+                val output = item.outputs.single()
+                val incorrect = priorStage.copy(pixelSize = RegularBatchExport.StagePixelSize(4, 2))
+                val changed = item.copy(outputs = listOf(output.copy(stage = incorrect)))
+                val resealed = RegularBatchExport.adopt(job.snapshot.copy(items = listOf(changed)))
+                journalPath.outputStream().use { RegularBatchExportCodec.write(resealed, it) }
+            }
+
+            installIncorrectReceipt(paused)
+            canCreate = true
+            val resumed = RegularBatchRunner(fixture.storage, held)
+            val blocked = resumed.run(plan.jobId) {}
+            assertTrue(blocked.warning.orEmpty().contains("dimensions do not match"))
+            assertEquals(Phase.STAGED, blocked.job.output(outputId)?.phase)
+            assertEquals(0, documents.createCalls)
+            assertEquals(0, documents.writeCalls)
+            assertTrue(fixture.stage(plan.jobId, priorStage).exists())
+
+            journalPath.writeBytes(legitimateStage)
+            val uncertain = resumed.run(plan.jobId) {}.job
+            val written = requireNotNull(uncertain.output(outputId))
+            assertEquals(Phase.UNCERTAIN, written.phase)
+            val destination = requireNotNull(documents.created[outputId])
+            val publishedBytes = fixture.read(destination)
+            val legitimateUncertain = journalPath.readBytes()
+            installIncorrectReceipt(uncertain)
+            val rejected = runCatching { resumed.reconcile(plan.jobId, outputId) }.exceptionOrNull()
+            assertTrue(rejected is IOException && rejected.message.orEmpty().contains("dimensions do not match"))
+            assertEquals(Phase.UNCERTAIN, resumed.active()?.job?.output(outputId)?.phase)
+            assertArrayEquals(publishedBytes, fixture.read(destination))
+
+            journalPath.writeBytes(legitimateUncertain)
+            val recovered = resumed.reconcile(plan.jobId, outputId)
+            assertEquals(Phase.VERIFIED, recovered.job.output(outputId)?.phase)
+            assertEquals(priorStage, recovered.job.output(outputId)?.stage)
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+            assertArrayEquals(expectedPixels(20), decode(publishedBytes))
+            assertArrayEquals(sources.sourceBytes.single(), fixture.read(sources.uris.single()))
         }
     }
 

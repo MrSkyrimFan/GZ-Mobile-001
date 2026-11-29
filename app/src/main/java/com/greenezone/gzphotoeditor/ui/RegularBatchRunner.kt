@@ -198,12 +198,21 @@ internal class RegularBatchRunner(
         val output = requireNotNull(current.output(outputId))
         val attempt = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN }
             ?: throw IOException("This output has no uncertain write to verify.")
-        val expected = requireNotNull(output.stage).bytes
+        val stage = requireNotNull(output.stage)
         val job = currentCoroutineContext()
-        val measured = documents.read(attempt.destination).use { digest(it, expected.length) { job.ensureActive() } }
-        if (measured != expected) throw IOException("The destination could not be verified. It was left untouched.")
+        val measured = documents.read(attempt.destination).use { input ->
+            if (stage.pixelSize == null) digest(input, stage.bytes.length) { job.ensureActive() }
+            else {
+                val checked = input.buffered(RegularBatchImageHeader.MAX_HEADER_BYTES)
+                checked.mark(RegularBatchImageHeader.MAX_HEADER_BYTES)
+                stage.verifyDimensions(checked, output.plan.settings.format)
+                checked.reset()
+                digest(checked, stage.bytes.length) { job.ensureActive() }
+            }
+        }
+        if (measured != stage.bytes) throw IOException("The destination could not be verified. It was left untouched.")
         val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
-        stages(jobId).removeStage(requireNotNull(output.stage))
+        stages(jobId).removeStage(stage)
         state(verified)
     }
 
@@ -321,7 +330,7 @@ internal class RegularBatchRunner(
         val stage = requireNotNull(output.stage)
         val attemptId = UUID.randomUUID()
         val active = currentCoroutineContext()
-        files.openVerified(stage) { active.ensureActive() }.use { input ->
+        files.openVerified(stage, plan.settings.format) { active.ensureActive() }.use { input ->
             active.ensureActive()
             withContext(NonCancellable) {
                 val current = requireNotNull(read(store).job)
@@ -455,6 +464,21 @@ private fun Throwable.isStorageExhausted(): Boolean =
 
 private class BatchStageUnavailable(cause: IOException) :
     IOException("The local staged batch bytes could not be verified.", cause)
+
+private class BatchStageDimensionsMismatch(cause: Throwable? = null) :
+    IOException("The batch stage dimensions do not match its saved receipt. No output was changed.", cause)
+
+private fun Stage.verifyDimensions(input: InputStream, format: ImageExportFormat) {
+    val expected = pixelSize ?: return
+    val observed = try {
+        RegularBatchImageHeader.read(input, bytes.length, format)
+    } catch (error: IOException) {
+        throw BatchStageDimensionsMismatch(error)
+    } catch (error: IllegalArgumentException) {
+        throw BatchStageDimensionsMismatch(error)
+    }
+    if (observed != expected) throw BatchStageDimensionsMismatch()
+}
 
 private class StageFiles(context: Context, jobId: UUID, private val availableBytes: (File) -> Long) {
     private val files = context.filesDir
@@ -601,7 +625,7 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         }
     }
 
-    fun openVerified(stage: Stage, check: () -> Unit): java.io.FileInputStream {
+    fun openVerified(stage: Stage, format: ImageExportFormat, check: () -> Unit): java.io.FileInputStream {
         val path = encoded(stage.id).toPath()
         val input = try {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("The batch stage is missing.")
@@ -612,10 +636,17 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         try {
             if (digest(input, stage.bytes.length, check) != stage.bytes) throw IOException("Batch stage digest mismatch.")
             input.channel.position(0)
+            if (stage.pixelSize != null) {
+                check()
+                stage.verifyDimensions(input, format)
+                input.channel.position(0)
+            }
             return input
         } catch (failure: Throwable) {
             try { input.close() } catch (close: IOException) { failure.addSuppressed(close) }
-            if (failure is IOException) throw BatchStageUnavailable(failure)
+            if (failure is IOException && failure !is BatchStageDimensionsMismatch) {
+                throw BatchStageUnavailable(failure)
+            }
             throw failure
         }
     }

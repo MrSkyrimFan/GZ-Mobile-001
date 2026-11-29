@@ -9,7 +9,7 @@ import java.util.zip.CRC32
 
 /** Reads only the encoded PNG IHDR or JPEG frame header of a private completed stage. */
 internal object RegularBatchImageHeader {
-    private const val MAX_HEADER_BYTES = 128 * 1024
+    const val MAX_HEADER_BYTES = 128 * 1024
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val ihdr = byteArrayOf(73, 72, 68, 82)
 
