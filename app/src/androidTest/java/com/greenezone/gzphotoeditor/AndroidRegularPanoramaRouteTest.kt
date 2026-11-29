@@ -319,12 +319,12 @@ class AndroidRegularPanoramaRouteTest {
                         assertNotEquals(state.ownerId, mounted.ownerId)
                         assertEquals(state.history, mounted.history)
                         assertEquals(state.reset, mounted.reset)
-                        editor.saveProject("Portable panorama with exact shots")
+                        editor.saveProject("Portable panorama shots")
                     }
                     receiver.withEditor(compose) { editor ->
-                        editor.openProject("Portable panorama with exact shots")
+                        editor.openProject("Portable panorama shots")
                         val restored = editor.awaitRegular { it.ownerId != mounted.ownerId &&
-                            it.savedRef?.name == "Portable panorama with exact shots" && it.document == state.document }
+                            it.savedRef?.name == "Portable panorama shots" && it.document == state.document }
                         assertEquals(mounted.uri, restored.uri)
                         assertEquals(mounted.precision, restored.precision)
                         val actual = receiver.read(restored.uri).inputStream().use {
