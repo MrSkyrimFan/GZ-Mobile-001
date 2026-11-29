@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.ProCubicNodeTarget
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
 import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProVectorFillRule
 import com.greenezone.gzphotoeditor.editor.ProVectorStroke
 import com.greenezone.gzphotoeditor.editor.cubicProjection
 
@@ -60,6 +63,7 @@ internal val FIRST_CUBIC_STROKE = 0xff056d71.toInt()
 
 private enum class ProCubicStyleTool { STROKE, GRADIENT }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProCubicPathPanel(
     layer: ProLayer,
@@ -75,7 +79,9 @@ internal fun ProCubicPathPanel(
     onFill: (Boolean) -> Unit,
     onClearHandle: (ProCubicEditing) -> Unit,
     onSplit: (ProCubicEditing) -> Unit,
-    onRemoveNode: (ProCubicEditing) -> Unit
+    onRemoveNode: (ProCubicEditing) -> Unit,
+    onReverseContour: (ProCubicEditing) -> Unit,
+    onFillRule: (ProVectorFillRule) -> Unit
 ) {
     var styleTool by remember(styleOwner, path.id) { mutableStateOf<ProCubicStyleTool?>(null) }
     if (styleTool != null) {
@@ -189,6 +195,25 @@ internal fun ProCubicPathPanel(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-solid-fill")) {
                 Text("Use start color as solid")
             }
+        }
+        if (current != null && current.part == ProCubicPointPart.ANCHOR && contour.closed) {
+            TextButton(enabled = enabled, onClick = { onReverseContour(current) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-contour-reverse")) {
+                Text("Reverse contour direction")
+            }
+        }
+        if (path.style.hasFill && path.contours.count { it.closed } > 1) {
+            Text("Fill rule", color = EditorWhite, fontSize = 13.sp)
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CubicChoice("Even–odd", "fill-rule-even-odd", path.style.fillRule == ProVectorFillRule.EVEN_ODD,
+                    enabled) { onFillRule(ProVectorFillRule.EVEN_ODD) }
+                CubicChoice("Nonzero", "fill-rule-nonzero", path.style.fillRule == ProVectorFillRule.NONZERO,
+                    enabled) { onFillRule(ProVectorFillRule.NONZERO) }
+            }
+            Text("Nonzero uses contour direction. Even–odd alternates the fill at each boundary.",
+                color = EditorMuted, fontSize = 12.sp)
         }
     }
 }

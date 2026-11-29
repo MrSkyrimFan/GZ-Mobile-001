@@ -406,6 +406,121 @@ class AndroidProCubicPathGestureTest {
         assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
     }
 
+    @Test fun reversingTheChosenContourAndChangingItsFillRuleSurviveNamedOpen() = withWork { work, owned ->
+        fun id(n: Int) = "33f19200-0000-4000-8000-" + n.toString().padStart(12, '0')
+        fun rectangle(n: Int, name: String, x: Float, y: Float, edge: Float, color: Int) =
+            ProLayer("", name = name, x = x, y = y, kind = ProLayerKind.SHAPE, layerId = id(n),
+                edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(kind = ShapeKind.RECTANGLE, color = color, width = edge, height = edge, filled = true)
+                ))))
+        val bystander = rectangle(1, "Blue corner", .125f, .125f, .125f, Color.BLUE)
+        val lower = rectangle(2, "Red outer", .5f, .5f, .5f, Color.RED)
+        val upper = rectangle(3, "Green center", .5f, .5f, .25f, Color.GREEN)
+        val original = ProDocument(listOf(bystander, lower, upper), background = ProBackground.TRANSPARENT,
+            canvasSize = ProPixelSize(EDGE, EDGE))
+        val sourceName = "Contour seed"
+        assertTrue(ProStore.save(work.context, sourceName, original))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == original && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Layers")
+        tag("pro-group-select")
+        tag("pro-layer-1")
+        tag("pro-layer-2")
+        tag("pro-rectangle-boolean-open")
+        waitText("Bottom · Red outer")
+        waitText("Top · Green center")
+        tag("pro-rectangle-boolean-subtract")
+        tag("pro-rectangle-boolean-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.lastOrNull()?.cubicPath?.contours?.size == 2 }
+        val cut = snapshot(work)
+        val path = requireNotNull(cut.document.layers.last().cubicPath)
+        assertEquals(ProVectorFillRule.EVEN_ODD, path.style.fillRule)
+        fun signedArea(contour: ProCubicContour): Double =
+            contour.nodes.indices.sumOf { index ->
+                val p = contour.nodes[index].anchor
+                val q = contour.nodes[(index + 1) % contour.nodes.size].anchor
+                p.x * q.y - q.x * p.y
+            } / 2
+        val inner = path.contours.minBy { kotlin.math.abs(signedArea(it)) }
+        val outer = path.contours.single { it.id != inner.id }
+        assertTrue(signedArea(inner) * signedArea(outer) < 0.0)
+        val before = export(work, owned, chooseFormat = true)
+        assertEquals(0, before[64 * EDGE + 64])
+
+        rule.openProTool("Shapes")
+        tag("pro-cubic-edit-nodes")
+        tag("pro-cubic-contour-${inner.id}")
+        tag("pro-cubic-contour-reverse")
+        rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath != path }
+        val reversed = snapshot(work)
+        assertCheckpoint(cut, reversed)
+        val affected = requireNotNull(reversed.document.layers.last().cubicPath)
+        val afterInner = affected.contours.single { it.id == inner.id }
+        assertEquals(path.id, affected.id)
+        assertEquals(path.layerId, affected.layerId)
+        assertEquals(path.style, affected.style)
+        assertEquals(outer, affected.contours.single { it.id == outer.id })
+        assertEquals(-signedArea(inner), signedArea(afterInner), 1e-12)
+        assertEquals(listOf(inner.nodes.first().id) + inner.nodes.drop(1).asReversed().map { it.id },
+            afterInner.nodes.map { it.id })
+        assertArrayEquals(before, export(work, owned, chooseFormat = false))
+
+        tag("pro-cubic-fill-rule-nonzero")
+        rule.waitUntil(15_000) {
+            work.document.value.layers.last().cubicPath?.style?.fillRule == ProVectorFillRule.NONZERO
+        }
+        val filled = snapshot(work)
+        assertCheckpoint(reversed, filled)
+        val result = requireNotNull(filled.document.layers.last().cubicPath)
+        assertEquals(affected.contours, result.contours)
+        assertEquals(affected.style.copy(fillRule = ProVectorFillRule.NONZERO), result.style)
+        assertEquals(bystander, filled.document.layers.first())
+        val png = export(work, owned, chooseFormat = false)
+        assertEquals(Color.RED, png[64 * EDGE + 64])
+        assertEquals(Color.RED, png[64 * EDGE + 36])
+        assertEquals(Color.BLUE, png[16 * EDGE + 16])
+        assertEquals(0, png[64 * EDGE + 100])
+        val changed = png.indices.filter { png[it] != before[it] }
+        assertTrue(changed.isNotEmpty())
+        assertTrue(changed.all { it % EDGE in 48 until 80 && it / EDGE in 48 until 80 })
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == reversed.document }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == cut.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == reversed.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == filled.document }
+
+        option("Save project as…")
+        val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        name.performTextReplacement(work.name)
+        name.assertTextContains(work.name, substring = false)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(filled.document, saved.content.document)
+        val native = ProStore.encode(saved.content.document)
+        assertEquals(18, JSONObject(native).getInt("version"))
+        assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+        assertEquals(original, ProStore.loadNamed(work.context, sourceName)?.content?.document)
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == filled.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+    }
+
     @Test fun authoredVectorPerspectiveMatchesIndependentPixelsAndInverseEditingAfterOpen() =
         withWork { work, owned ->
             fun id(n: Int) = "892db6f2-4d61-44b9-a689-" + n.toString().padStart(12, '0')

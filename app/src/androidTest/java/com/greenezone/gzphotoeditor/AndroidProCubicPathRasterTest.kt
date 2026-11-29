@@ -78,6 +78,32 @@ class AndroidProCubicPathRasterTest {
     }
 
     @Test
+    fun contourDirectionChangesOnlyNonzeroOverlapAndPreservesUnfilledSolidStrokePixels() {
+        val outer = rectangle(3, 16, 112)
+        val inner = rectangle(4, 48, 80)
+        val sameWinding = path(listOf(outer, inner), ProVectorStyle(fillArgb = Color.RED))
+        val opposite = checkNotNull(sameWinding.reverseClosedContour(inner.id))
+        val parity = checkNotNull(sameWinding.withStyle(sameWinding.style.copy(fillRule = ProVectorFillRule.EVEN_ODD)))
+        val reversedParity = checkNotNull(parity.reverseClosedContour(inner.id))
+        val solid = path(listOf(outer), ProVectorStyle(stroke = ProVectorStroke(0x800000ff.toInt(), 8.0)))
+        val reversedSolid = checkNotNull(solid.reverseClosedContour(outer.id))
+        fun image(vector: ProCubicPath): IntArray {
+            val bitmap = render(vector)
+            return try { pixels(bitmap) } finally { bitmap.recycle() }
+        }
+        val filled = image(sameWinding)
+        val cut = image(opposite)
+        assertEquals(Color.RED, filled[64 * 128 + 64])
+        assertEquals(0, cut[64 * 128 + 64])
+        assertEquals(Color.RED, cut[64 * 128 + 24])
+        assertEquals(0, cut[64 * 128 + 4])
+        assertArrayEquals(cut, image(parity))
+        assertArrayEquals(cut, image(reversedParity))
+        assertEquals(0x800000ff.toInt(), image(solid)[64 * 128 + 14])
+        assertArrayEquals(image(solid), image(reversedSolid))
+    }
+
+    @Test
     fun localGradientHasKnownPremultipliedPixelsAndLeavesOpenContoursUnfilled() {
         val closed = rectangle(3, 24, 104)
         val open = ProCubicContour(id(4), false, listOf(node(42, 2, 8), node(43, 22, 8), node(44, 12, 22)))

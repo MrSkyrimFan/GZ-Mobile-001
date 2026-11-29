@@ -6355,7 +6355,20 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onSplit = { editCubicTopology(vector, it, split = true) },
-                                        onRemoveNode = { editCubicTopology(vector, it, split = false) })
+                                        onRemoveNode = { editCubicTopology(vector, it, split = false) },
+                                        onReverseContour = { target ->
+                                            if (cubicEditing === target && cubicGesture == null &&
+                                                target.part == ProCubicPointPart.ANCHOR && target.node(vector) != null) {
+                                                updateCubicStyle(vector) { it.reverseClosedContour(target.target.contourId) }
+                                            }
+                                        },
+                                        onFillRule = { rule ->
+                                            if (cubicGesture == null) updateCubicStyle(vector) {
+                                                if (it.style.hasFill && it.contours.count { contour -> contour.closed } > 1) {
+                                                    it.withStyle(it.style.copy(fillRule = rule))
+                                                } else it
+                                            }
+                                        })
                                 } else if (backdropGradient != null) {
                                     key(document, ownerId, saveTarget.workId, composedContentRevision,
                                         session.contentRevision, active.layerId) {
