@@ -466,7 +466,7 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(Tags.COPY_CURRENT_EDITS).assertDoesNotExist()
                 select(parentId)
                 panelAction(Tags.COPY_CURRENT_EDITS)
-                val rejectedName = compose.onNodeWithTag(Tags.NAME).performScrollTo()
+                val rejectedName = compose.onNodeWithTag(Tags.NAME).assertIsDisplayed()
                 rejectedName.performTextReplacement("Rejected substitution")
                 rejectedName.assertTextContains("Rejected substitution")
                 fixture.replace(source, otherBytes)
@@ -475,8 +475,8 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(sha256(bytes), asset.sha256)
                 routePhase("current-copy:replacement-visible",
                     "original=${asset.sha256},replacement=${sha256(substituted)},bytes=${substituted.size}")
-                val submit = compose.onNodeWithTag(Tags.SUBMIT_NAME).performScrollTo()
-                submit.assertIsDisplayed().assertIsEnabled().performClick()
+                val submit = compose.onNodeWithTag(Tags.SUBMIT_NAME).assertIsDisplayed().assertIsEnabled()
+                submit.performTouchInput { click(center) }
                 routePhase("current-copy:submitted")
                 val outcome = awaitCurrentCopyOutcome(fixture)
                 assertEquals(listOf(parent, unrelated), fixture.catalog().query())
@@ -488,8 +488,9 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(bytes, fixture.read(source))
                 select(parentId)
                 panelAction(Tags.COPY_CURRENT_EDITS)
-                compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Current edit copy")
-                panelAction(Tags.SUBMIT_NAME)
+                compose.onNodeWithTag(Tags.NAME).assertIsDisplayed().performTextReplacement("Current edit copy")
+                compose.onNodeWithTag(Tags.SUBMIT_NAME).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
                 awaitText("Virtual copy created from your current edits.")
                 val stored = fixture.catalog()
                 newCopy = stored.query().single { it.id != parentId && it.id != otherId }
