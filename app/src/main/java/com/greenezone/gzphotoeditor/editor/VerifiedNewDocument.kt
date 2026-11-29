@@ -13,7 +13,7 @@ import java.security.MessageDigest
 internal object VerifiedNewDocument {
     fun write(
         context: Context, uri: Uri, label: String, bytes: Long, sha256: String,
-        source: () -> InputStream, checkActive: () -> Unit
+        source: () -> InputStream, checkActive: () -> Unit, protectedOriginals: List<Uri> = emptyList()
     ) {
         require(uri.scheme == "content" && bytes in 1L..(160L * 1024 * 1024) && NativeWorkFiles.validSha(sha256))
         val resolver = context.contentResolver
@@ -41,6 +41,26 @@ internal object VerifiedNewDocument {
         checkActive()
         val before = resolver.openFileDescriptor(uri, "r")?.use(::checkedEmpty)
             ?: throw IOException("The new $label destination could not be checked.")
+        fun canonical(value: Uri): Uri =
+            runCatching { resolver.canonicalize(value) }.getOrNull() ?: value
+
+        val canonicalDestination = canonical(uri)
+        for (original in protectedOriginals.distinct()) {
+            checkActive()
+            require(original.scheme == "content")
+            val originalFile = try {
+                resolver.openFileDescriptor(original, "r")?.use { descriptor ->
+                    val stat = Os.fstat(descriptor.fileDescriptor)
+                    if (OsConstants.S_ISREG(stat.st_mode)) stat.st_dev to stat.st_ino else null
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (uri == original || canonicalDestination == canonical(original) || originalFile == before) {
+                throw IOException("The destination matches an original source file.")
+            }
+        }
+
         checkActive()
         val target = resolver.openFileDescriptor(uri, "rw")
             ?: throw IOException("The new $label destination could not be opened.")

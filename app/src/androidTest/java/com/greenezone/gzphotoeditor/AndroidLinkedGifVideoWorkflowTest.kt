@@ -103,6 +103,18 @@ class AndroidLinkedGifVideoWorkflowTest {
             await("Choose a new, empty document for the linked GIF project.")
             assertArrayEquals(occupiedBytes, bytes(occupied))
             assertEquals(authored, current)
+            val sourceAlias = original.buildUpon().appendQueryParameter("fixture-alias", "1").build()
+            assertArrayEquals(originalBytes, bytes(sourceAlias))
+            val prepared = LinkedGifVideoFile.create(context, authored) {}
+            requireNotNull(resolver.openOutputStream(original, "wt")).use { }
+            try {
+                assertEquals(0, bytes(sourceAlias).size)
+                val refusal = assertThrows(IOException::class.java) { prepared.copyTo(context, sourceAlias) {} }
+                assertEquals("The destination matches an original source file.", refusal.message)
+                assertEquals(0, bytes(original).size)
+            } finally {
+                requireNotNull(resolver.openOutputStream(original, "wt")).use { it.write(originalBytes) }
+            }
             saveLinked(archive, 2)
             await("Linked GIF project saved")
             val archived = bytes(archive)
@@ -115,27 +127,56 @@ class AndroidLinkedGifVideoWorkflowTest {
                 LinkedGifVideoFile.open(archived.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }.inputStream()) {}
             }
 
+            val unrelated = if (isGif) {
+                val independent = publish(sourceCollection, "independent-$asset", kind, originalBytes)
+                VideoGifSource.document(context, independent)
+            } else GifDocument()
             val restore = Picker()
-            current = GifDocument()
+            current = unrelated
             rule.activityRule.scenario.recreate()
-            rule.activityRule.scenario.onActivity { it.setContent { mount(GifDocument(), restore) } }
-            option("Open project…")
-            tap("Open linked GIF project…")
-            rule.waitUntil(15_000) { restore.imports == 1 }
-            rule.runOnIdle { restore.deliver(archive) }
-            await("Relink original media")
+            rule.activityRule.scenario.onActivity { it.setContent { mount(unrelated, restore) } }
+            if (isGif) {
+                tap("Reverse")
+                rule.waitUntil(10_000) { current.video?.reverse == true }
+            }
+            val beforeOpen = current
+
+            fun openArchive(expectedCount: Int) {
+                option("Open project…")
+                tap("Open linked GIF project…")
+                rule.waitUntil(15_000) { restore.imports == expectedCount }
+                rule.runOnIdle { restore.deliver(archive) }
+                await("Relink original media")
+            }
+
+            fun choose(uri: Uri, expectedCount: Int) {
+                tap("Choose original…")
+                rule.waitUntil(15_000) { restore.sources == expectedCount }
+                rule.runOnIdle { restore.deliver(uri) }
+            }
+
+            openArchive(1)
             rule.onNodeWithText("Open linked GIF project", substring = false).assertIsNotEnabled()
-            tap("Choose original…")
-            rule.waitUntil(15_000) { restore.sources == 1 }
-            rule.runOnIdle { restore.deliver(substituted) }
+            choose(substituted, 1)
             await("Choose the file with the matching original bytes and timing.")
-            assertEquals(GifDocument(), current)
+            assertEquals(beforeOpen, current)
             rule.onNodeWithText("Open linked GIF project", substring = false).assertIsNotEnabled()
-            tap("Choose original…")
-            rule.waitUntil(15_000) { restore.sources == 2 }
-            rule.runOnIdle { restore.deliver(matched) }
+            choose(matched, 2)
             await("Change original…")
             tap("Open linked GIF project")
+            if (isGif) {
+                await("Save the current GIF project before leaving these edits?")
+                assertEquals(beforeOpen, current)
+                tap("Cancel")
+                assertEquals("The dirty edit stays on the same source", beforeOpen, current)
+                openArchive(2)
+                choose(matched, 3)
+                await("Change original…")
+                tap("Open linked GIF project")
+                await("Save the current GIF project before leaving these edits?")
+                assertEquals(beforeOpen, current)
+                tap("Discard")
+            }
             await("Linked GIF project opened")
             val adopted = authored.copy(video = requireNotNull(authored.video).copy(uri = matched.toString()))
             assertEquals(adopted, current)

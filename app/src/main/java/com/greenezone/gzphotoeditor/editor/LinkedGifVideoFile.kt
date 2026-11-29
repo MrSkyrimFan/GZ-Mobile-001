@@ -18,13 +18,13 @@ internal object LinkedGifVideoFile {
     private const val MAX_RECIPE_BYTES = 2_400_000
     const val MIME = "application/octet-stream"
 
-    class Prepared internal constructor(private val bytes: ByteArray) {
+    class Prepared internal constructor(private val bytes: ByteArray, private val original: Uri) {
         fun copyTo(context: Context, uri: Uri, checkActive: () -> Unit) {
             require(uri.scheme == "content")
             if (uri.authority == context.packageName + ".nativework")
                 throw IOException("Choose a document outside the app's original-media storage.")
             VerifiedNewDocument.write(context, uri, "linked GIF project", bytes.size.toLong(),
-                NativeWorkFiles.digest(bytes), { bytes.inputStream() }, checkActive)
+                NativeWorkFiles.digest(bytes), { bytes.inputStream() }, checkActive, protectedOriginals = listOf(original))
         }
     }
 
@@ -34,7 +34,7 @@ internal object LinkedGifVideoFile {
         verify(context, document, uri, checkActive)
         val recipe = GifStore.encode(document.copy(video = clip.copy(uri = PLACEHOLDER))).toByteArray(Charsets.UTF_8)
         if (recipe.size !in 1..MAX_RECIPE_BYTES) throw IOException("This GIF recipe is too large to package.")
-        return Prepared(header + digest(recipe) + recipe)
+        return Prepared(header + digest(recipe) + recipe, uri)
     }
 
     fun open(input: InputStream, checkActive: () -> Unit): GifDocument {
