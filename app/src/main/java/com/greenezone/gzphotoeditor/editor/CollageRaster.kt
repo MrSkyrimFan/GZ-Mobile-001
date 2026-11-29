@@ -1,13 +1,11 @@
 package com.greenezone.gzphotoeditor.editor
 
-import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.net.Uri
 import kotlin.math.roundToInt
 
 /** Builds one raster from individually editable sources. No cloud, AI, or source writes. */
@@ -17,19 +15,6 @@ object CollageRaster {
 
     private fun rect(r: CollageRect, w: Int, h: Int): RectF =
         RectF(r.left * w, r.top * h, r.right * w, r.bottom * h)
-
-    fun render(
-        resolver: ContentResolver,
-        collage: CollageDocument,
-        width: Int,
-        height: Int,
-        preview: Boolean,
-        cancelCheck: (() -> Unit)? = null
-    ): Bitmap = renderWithLoader(collage, width, height, preview, cancelCheck) { item, maxEdge, maxPixels ->
-        val uri = Uri.parse(item.uri)
-        require(uri.scheme == "content") { "Collage entries require a local Android photo URI" }
-        ImagePipeline.decode(resolver, uri, maxEdge, maxPixels)
-    }
 
     /** Loader seam allows real bitmap output tests on an Android emulator. */
     fun renderWithLoader(

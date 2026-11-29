@@ -166,7 +166,7 @@ class AndroidRegularPrecisionExportTest {
                 withContext(Dispatchers.Main) {
                     owner.controller.requestPrecision(source, identity, exposure.copy(mirrored = true))
                 }
-                assertTrue(owner.await("Could not prepare export:").contains("only Exposure"))
+                assertTrue(owner.await("Could not prepare export:").contains("contains unsupported edits"))
                 assertNull(fixture.journal.read(ExportWorkspace.PHOTO))
                 withContext(Dispatchers.Main) {
                     owner.controller.requestPrecision(source, identity, exposure)

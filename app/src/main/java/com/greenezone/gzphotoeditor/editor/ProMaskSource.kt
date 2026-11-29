@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -23,12 +24,42 @@ internal object ProMaskSource {
     class TooLarge : IOException("The photo exceeds the editable mask source budget.")
     class Opened(val bitmap: Bitmap, val source: ProMaskSourceRef)
 
-    /** Compose and export decode the same bytes that were checked, even if the URI is mutable. */
+    internal class Snapshot(
+        private val stage: File,
+        private val sha: String,
+        private val bytes: Long,
+        private val expected: ProMaskSourceRef?
+    ) : Closeable {
+        fun decode(maxEdge: Int, maxPixels: Long, checkActive: () -> Unit): Opened {
+            require(maxEdge > 0 && maxPixels > 0)
+            lateinit var size: ProPixelSize
+            checkActive()
+            val bitmap = ImagePipeline.decodeSource(ImageDecoder.createSource(stage), maxEdge, maxPixels) { w, h ->
+                size = ProPixelSize(w, h)
+                if (expected != null && size != expected.size) throw Changed()
+            }
+            try {
+                checkActive()
+                return Opened(bitmap, ProMaskSourceRef(sha, bytes, size))
+            } catch (problem: Throwable) {
+                bitmap.recycle()
+                throw problem
+            }
+        }
+
+        override fun close() { stage.delete() }
+    }
+
+    /** Decode the exact checked bytes, even if the provider's document can change. */
     fun open(
         context: Context, uri: Uri, maxEdge: Int, maxPixels: Long,
         expected: ProMaskSourceRef? = null, checkActive: () -> Unit = {}
-    ): Opened {
-        require(uri.scheme == "content" && maxEdge > 0 && maxPixels > 0)
+    ): Opened = snapshot(context, uri, expected, checkActive).use {
+        it.decode(maxEdge, maxPixels, checkActive)
+    }
+
+    fun snapshot(context: Context, uri: Uri, expected: ProMaskSourceRef?, checkActive: () -> Unit): Snapshot {
+        require(uri.scheme == "content")
         checkActive()
         val stage = File.createTempFile("pro-mask-source-", ".img", context.cacheDir)
         try {
@@ -58,21 +89,11 @@ internal object ProMaskSource {
                 "0123456789abcdef"[byte ushr 4].toString() + "0123456789abcdef"[byte and 15]
             }
             if (expected != null && (count != expected.bytes || sha != expected.sha256)) throw Changed()
-            lateinit var size: ProPixelSize
             checkActive()
-            val bitmap = ImagePipeline.decodeSource(ImageDecoder.createSource(stage), maxEdge, maxPixels) { w, h ->
-                size = ProPixelSize(w, h)
-                if (expected != null && size != expected.size) throw Changed()
-            }
-            try {
-                checkActive()
-                return Opened(bitmap, ProMaskSourceRef(sha, count, size))
-            } catch (problem: Throwable) {
-                bitmap.recycle()
-                throw problem
-            }
-        } finally {
+            return Snapshot(stage, sha, count, expected)
+        } catch (problem: Throwable) {
             stage.delete()
+            throw problem
         }
     }
 }

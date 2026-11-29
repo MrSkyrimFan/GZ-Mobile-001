@@ -7,9 +7,11 @@ import java.util.Collections
 import java.util.TreeMap
 
 /**
- * Classic TIFF/DNG 1.x RGB Bayer strips. Uncompressed samples are 16-bit unsigned.
- * Supported lossless JPEG strips are single-component with unsigned TIFF sample depth 8–16.
+ * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are 16-bit unsigned.
+ * Lossless JPEG data is single-component with unsigned TIFF sample depth 8–16.
  * Output is camera-linear sensor data in ActiveArea coordinates.
+ *
+ * This product includes DNG technology under license by Adobe.
  */
 internal object DngSensor {
     const val MAX_EDGE = 1_400
@@ -32,7 +34,7 @@ internal object DngSensor {
     class Malformed(message: String) : IOException(message)
     class Unsupported(message: String) : IOException(message)
 
-    /** Independent of whether the sensor strips can be inspected. */
+    /** Independent of whether the sensor samples can be inspected. */
     sealed interface CalibrationSupport {
         data object Verified : CalibrationSupport
         data class Unsupported(val reason: String) : CalibrationSupport
@@ -85,7 +87,7 @@ internal object DngSensor {
 
     class Frame private constructor(
         val metadata: Metadata,
-        private val strips: Strips
+        private val samples: SensorSamples
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
@@ -125,13 +127,7 @@ internal object DngSensor {
             row.copyInto(destination)
         }
 
-        private fun readSample(x: Int, y: Int): Int {
-            val storedY = y + active.top
-            val storedX = x + active.left
-            val strip = storedY / strips.rowsPerStrip
-            val sample = (storedY % strips.rowsPerStrip) * metadata.storedWidth + storedX
-            return strips.samples.read(strip, sample)
-        }
+        private fun readSample(x: Int, y: Int): Int = samples.read(x + active.left, y + active.top)
 
         private fun linearAt(x: Int, y: Int): Double {
             val blackIndex = (y % metadata.blackRepeatRows) * metadata.blackRepeatColumns +
@@ -197,7 +193,7 @@ internal object DngSensor {
                 val white = raw.integer(50_717, shortOrLong, default = maxSample)
                 valid(white in 1L..maxSample && black.all { it >= 0 && it < white },
                     "DNG black and white levels do not define a valid sensor range.")
-                val strips = readStrips(tiff, raw, geometry, checkActive)
+                val samples = readSensorSamples(tiff, raw, geometry, checkActive)
                 val metadata = Metadata(
                     tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
                     geometry.width, geometry.height,
@@ -206,7 +202,7 @@ internal object DngSensor {
                     inspectCalibrationSupport(ifd0, raw, calibration.illuminant)
                 )
                 checkActive()
-                return Frame(metadata, strips)
+                return Frame(metadata, samples)
             }
         }
     }
@@ -217,13 +213,16 @@ internal object DngSensor {
         val width: Int, val height: Int, val active: ActiveArea, val compression: Long, val bitsPerSample: Int
     )
     private data class Calibration(val neutral: DoubleArray, val matrix: DoubleArray, val illuminant: Int)
-    private data class Strips(val rowsPerStrip: Int, val samples: StripSamples)
+    private fun interface SensorSamples {
+        fun read(storedX: Int, storedY: Int): Int
+    }
 
-    private fun interface StripSamples {
-        fun read(strip: Int, index: Int): Int
+    private fun interface BlockSamples {
+        fun read(block: Int, index: Int): Int
     }
 
     private val shortType = intArrayOf(SHORT)
+    private val longType = intArrayOf(LONG)
     private val shortOrLong = intArrayOf(SHORT, LONG)
     private val longOrIfd = intArrayOf(LONG, IFD)
     private val unsignedOrRational = intArrayOf(SHORT, LONG, RATIONAL)
@@ -234,12 +233,12 @@ internal object DngSensor {
             raw.integer(277, SHORT, default = 1) == 1L &&
             raw.integer(284, SHORT, default = 1) == 1L &&
             raw.integer(339, SHORT, default = 1) == 1L,
-            "Only full-resolution unsigned CFA strips are supported.")
+            "Only full-resolution unsigned CFA data is supported.")
         val compression = raw.integer(259, SHORT, default = UNCOMPRESSED)
         val bitsPerSample = raw.integer(258, SHORT)
         when (compression) {
             UNCOMPRESSED -> supported(bitsPerSample == 16L,
-                "Uncompressed DNG strips require unsigned 16-bit samples.")
+                "Uncompressed DNG requires unsigned 16-bit samples.")
             LOSSLESS_JPEG -> {
                 supported(version >= MIN_STANDARD_JPEG_DNG_VERSION,
                     "DNG versions before 1.1 require a different lossless JPEG decoder.")
@@ -254,9 +253,8 @@ internal object DngSensor {
             raw.integer(50_975, shortOrLong, default = 1) == 1L &&
             raw.integer(52_547, shortOrLong, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(322, 323, 324, 325, 338, 50_712, 50_715, 50_716, 50_974,
-            51_008, 51_009, 51_022, 51_125)
-        supported(deferred.none(raw::has), "DNG tiles, interleaving, linearization and opcodes are unsupported.")
+        val deferred = intArrayOf(338, 50_712, 50_715, 50_716, 50_974, 51_008, 51_009, 51_022, 51_125)
+        supported(deferred.none(raw::has), "DNG interleaving, linearization and opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
         supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
@@ -368,31 +366,80 @@ internal object DngSensor {
             ?: throw Unsupported("The CFA pattern is not RGB Bayer.")
     }
 
-    private fun readStrips(tiff: Tiff, raw: Directory, geometry: Geometry, checkActive: () -> Unit): Strips {
+    private fun readSensorSamples(
+        tiff: Tiff,
+        raw: Directory,
+        geometry: Geometry,
+        checkActive: () -> Unit
+    ): SensorSamples {
+        val tiled = raw.has(322) || raw.has(323) || raw.has(324) || raw.has(325)
+        return if (tiled) {
+            valid(!raw.has(273) && !raw.has(278) && !raw.has(279), "DNG mixes tile and strip tags.")
+            readTiles(tiff, raw, geometry, checkActive)
+        } else {
+            readStrips(tiff, raw, geometry, checkActive)
+        }
+    }
+
+    private fun readStrips(tiff: Tiff, raw: Directory, geometry: Geometry, checkActive: () -> Unit): SensorSamples {
         val declared = raw.integer(278, shortOrLong, default = 0xffff_ffffL)
         valid(declared > 0, "DNG RowsPerStrip must be positive.")
         val rows = minOf(declared, geometry.height.toLong()).toInt()
         val count = (geometry.height + rows - 1) / rows
         val offsets = raw.integers(273, count, shortOrLong)
         val lengths = raw.integers(279, count, shortOrLong)
-        val ranges = IntArray(count) { index ->
+        val heights = IntArray(count) { minOf(rows, geometry.height - it * rows) }
+        val samples = readBlocks(tiff, geometry, offsets, lengths, geometry.width, heights, "strip", checkActive)
+        return SensorSamples { x, y -> samples.read(y / rows, (y % rows) * geometry.width + x) }
+    }
+
+    private fun readTiles(tiff: Tiff, raw: Directory, geometry: Geometry, checkActive: () -> Unit): SensorSamples {
+        val tileWidth = raw.integer(322, shortOrLong)
+        val tileHeight = raw.integer(323, shortOrLong)
+        valid(tileWidth > 0 && tileHeight > 0 && tileWidth % 16 == 0L && tileHeight % 16 == 0L,
+            "DNG tile dimensions must be positive multiples of 16.")
+        supported(tileWidth <= MAX_EDGE && tileHeight <= MAX_EDGE, "DNG tile dimensions exceed the supported range.")
+        val width = tileWidth.toInt()
+        val height = tileHeight.toInt()
+        val across = (geometry.width + width - 1) / width
+        val down = (geometry.height + height - 1) / height
+        val count = across * down
+        supported(tileWidth * tileHeight * count <= MAX_PIXELS, "DNG padded sensor tiles exceed the sample limit.")
+        val offsets = raw.integers(324, count, longType)
+        val lengths = raw.integers(325, count, shortOrLong)
+        val samples = readBlocks(tiff, geometry, offsets, lengths, width, IntArray(count) { height }, "tile", checkActive)
+        return SensorSamples { x, y ->
+            val tile = (y / height) * across + x / width
+            samples.read(tile, (y % height) * width + x % width)
+        }
+    }
+
+    private fun readBlocks(
+        tiff: Tiff,
+        geometry: Geometry,
+        offsets: LongArray,
+        lengths: LongArray,
+        width: Int,
+        heights: IntArray,
+        kind: String,
+        checkActive: () -> Unit
+    ): BlockSamples {
+        val ranges = IntArray(offsets.size) { index ->
             checkActive()
             if (geometry.compression == UNCOMPRESSED) {
-                val actualRows = minOf(rows, geometry.height - index * rows)
-                valid(lengths[index] == actualRows.toLong() * geometry.width * 2, "DNG strip byte count is incorrect.")
+                valid(lengths[index] == heights[index].toLong() * width * 2, "DNG $kind byte count is incorrect.")
             }
-            tiff.reserve(offsets[index], lengths[index], "raw strip")
+            tiff.reserve(offsets[index], lengths[index], "raw $kind")
         }
         if (geometry.compression == UNCOMPRESSED) {
-            return Strips(rows) { strip, index -> tiff.u16(ranges[strip] + index * 2) }
+            return BlockSamples { block, index -> tiff.u16(ranges[block] + index * 2) }
         }
-        val decoded = Array(count) { index ->
-            val actualRows = minOf(rows, geometry.height - index * rows)
-            tiff.decodeLosslessStrip(
-                ranges[index], lengths[index].toInt(), geometry.width, actualRows, geometry.bitsPerSample, checkActive
+        val decoded = Array(offsets.size) { index ->
+            tiff.decodeLosslessBlock(
+                ranges[index], lengths[index].toInt(), width, heights[index], geometry.bitsPerSample, checkActive
             )
         }
-        return Strips(rows) { strip, index -> decoded[strip][index].toInt() and 65_535 }
+        return BlockSamples { block, index -> decoded[block][index].toInt() and 65_535 }
     }
 
     private fun reservePreview(tiff: Tiff, preview: Directory, checkActive: () -> Unit) {
@@ -475,7 +522,7 @@ internal object DngSensor {
         fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
         fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL
 
-        fun decodeLosslessStrip(
+        fun decodeLosslessBlock(
             offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, checkActive: () -> Unit
         ): ShortArray = DngLosslessJpeg.decodeStrip(bytes, offset, length, width, rows, bitsPerSample, checkActive)
 

@@ -72,6 +72,8 @@ import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
+import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.GifUndoStack
@@ -104,7 +106,8 @@ internal data class GifProjectSnapshot(
     val document: GifDocument,
     val savedName: String?,
     val route: GifWorkspaceRoute,
-    val identity: GifDocumentIdentity? = null
+    val identity: GifDocumentIdentity? = null,
+    val selectedPhotoId: String? = null
 )
 
 internal fun GifUndoStack<GifProjectSnapshot>.withoutSavedProject(name: String): GifUndoStack<GifProjectSnapshot> {
@@ -188,7 +191,11 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
 }
 
 internal fun GifDocument.resetGifEdits(): GifDocument? {
-    val clip = video ?: return GifDocument(frames = frames)
+    val clip = video ?: return GifDocument(frames = frames).let { reset ->
+        photoTrack?.let { track ->
+            reset.withPhotoTrack(GifPhotoTrack(track.frames.map { it.copy(holdMs = reset.delayMs) }))
+        } ?: reset
+    }
     val sourceClip = clip.copy(startMs = 0, endMs = clip.durationMs, fps = 0,
         speedPercent = 100, reverse = false)
     if (!GifVideoMath.valid(sourceClip)) return null
@@ -420,11 +427,12 @@ internal fun GifMakerScreenContent(
         ))
     }
     var playing by remember { mutableStateOf(false) }
+    var trimStartId by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var notice by remember { mutableStateOf("") }
     val gifExport = rememberGifExport(video = false, onNotice = { notice = it },
         onSaved = { _, doc ->
-            notice = "GIF exported · " + (doc.video?.let { GifVideoMath.frameCount(it) } ?: doc.frames.size) + " frames · no watermark"
+            notice = "GIF exported · " + GifMath.outputFrameCount(doc) + " frames · no watermark"
         })
     LaunchedEffect(gifExport.uiAcknowledgement) {
         if (gifExport.uiAcknowledgement > 0) {
@@ -470,7 +478,8 @@ internal fun GifMakerScreenContent(
         current: GifDocument = custody.current,
         name: String? = custody.savedName
     ) = GifProjectSnapshot(current, name,
-        if (current.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO, custody.identity)
+        if (current.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO, custody.identity,
+        selectedPhotoId = current.photoTrack?.frames?.getOrNull(index)?.id)
 
     fun persistPhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) {
         onSession(custody.retain(session.copy(
@@ -489,7 +498,10 @@ internal fun GifMakerScreenContent(
         timingLatest = null
         custody.restore(next)
         onDocument(next.document)
-        index = index.coerceAtMost(next.document.frames.lastIndex).coerceAtLeast(0)
+        val frames = next.document.photoTrack?.frames
+        val selected = next.selectedPhotoId?.let { id -> frames?.indexOfFirst { it.id == id } } ?: -1
+        index = selected.takeIf { it >= 0 } ?: index.coerceAtMost(next.document.frames.lastIndex).coerceAtLeast(0)
+        trimStartId = trimStartId?.takeIf { id -> frames?.any { it.id == id } == true }
         if (next.route == GifWorkspaceRoute.VIDEO) {
             playing = false
             persistPhotoSession(GifWorkspaceRoute.VIDEO)
@@ -499,8 +511,11 @@ internal fun GifMakerScreenContent(
 
     fun commit(next: GifDocument, nextName: String? = custody.savedName,
                identity: GifDocumentIdentity = custody.identity) {
-        val updated = snapshot(next, nextName).copy(identity = identity)
-        history = history.checkpoint(snapshot(), updated)
+        val before = snapshot()
+        val retainedPhoto = before.selectedPhotoId?.takeIf { id -> next.photoTrack?.frames?.any { it.id == id } == true }
+        val updated = snapshot(next, nextName).let { it.copy(identity = identity,
+            selectedPhotoId = retainedPhoto ?: it.selectedPhotoId) }
+        history = history.checkpoint(before, updated)
         applySnapshot(updated)
     }
 
@@ -522,7 +537,19 @@ internal fun GifMakerScreenContent(
             uri.toString()
         }
         if (accepted.isNotEmpty()) {
-            commit(document.copy(frames = document.frames + accepted))
+            var next = document.copy(frames = document.frames + accepted)
+            val track = document.photoTrack
+            if (track != null) {
+                val composed = accepted.fold<String, GifPhotoTrack?>(track) { before, uri ->
+                    before?.append(java.util.UUID.randomUUID().toString(), uri, document.delayMs)
+                }
+                if (composed == null) {
+                    notice = "The selected photos could not be added to this sequence."
+                    return
+                }
+                next = document.withPhotoTrack(composed)
+            }
+            commit(next)
             notice = if (uris.size > remaining) "Only the first 20 photos were added." else
                 "Added " + accepted.size + " photos"
         }
@@ -534,6 +561,28 @@ internal fun GifMakerScreenContent(
         }
         timingStart = null
         timingLatest = null
+    }
+
+    fun adoptPhotoTrack() {
+        if (!enabled || document.photoTrack != null || document.frames.size < 2 || custody.current !== document) return
+        val track = try {
+            GifPhotoTrack.fromLegacy(document.frames, document.delayMs) { java.util.UUID.randomUUID().toString() }
+        } catch (_: IllegalArgumentException) {
+            notice = "This sequence has a source that cannot be used for individual timing."
+            return
+        }
+        playing = false
+        commit(document.withPhotoTrack(track))
+    }
+
+    fun editCurrentPhoto(transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
+        if (!enabled || custody.current !== document) return
+        val track = document.photoTrack ?: return
+        val selected = track.frames.getOrNull(index) ?: return
+        val next = transform(track, index, selected.id) ?: return
+        if (next == track) return
+        playing = false
+        commit(document.withPhotoTrack(next))
     }
 
     fun discardWorking(): Boolean {
@@ -679,16 +728,35 @@ internal fun GifMakerScreenContent(
             notice = "Photo " + (index + 1) + " unavailable. Remove or replace it."
         }
     }
-    LaunchedEffect(playing, document.frames, document.delayMs, document.forever) {
+    LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
+        document.photoTrack, document.photoDirection, document.photoSpeedPercent, document.repeatCount) {
         if (!playing || document.frames.size < 2) return@LaunchedEffect
-        while (playing) {
-            delay(document.delayMs.toLong())
-            if (index >= document.frames.lastIndex) {
-                if (document.forever) index = 0 else {
-                    playing = false
-                    break
+        val plan = document.photoPlayback()
+        if (plan == null) {
+            while (playing) {
+                delay(document.delayMs.toLong())
+                if (index >= document.frames.lastIndex) {
+                    if (document.forever) index = 0 else playing = false
+                } else index++
+            }
+        } else {
+            val track = requireNotNull(document.photoTrack)
+            val positions = track.frames.mapIndexed { position, frame -> frame.id to position }.toMap()
+            val start = track.frames.getOrNull(index)?.id
+            var occurrence = plan.indexOfFirst { it.frame.id == start }.coerceAtLeast(0)
+            var remainingLoops = document.repeatCount ?: 0
+            while (playing) {
+                val frame = plan[occurrence]
+                index = positions.getValue(frame.frame.id)
+                delay(frame.delayCentiseconds * 10L)
+                occurrence++
+                if (occurrence == plan.size) {
+                    if (document.forever || remainingLoops > 0) {
+                        occurrence = 0
+                        if (!document.forever) remainingLoops--
+                    } else playing = false
                 }
-            } else index++
+            }
         }
     }
     LaunchedEffect(notice) {
@@ -794,31 +862,76 @@ internal fun GifMakerScreenContent(
                                 .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 TextButton(enabled = index > 0 && enabled, onClick = {
                                     playing = false
-                                    commit(document.copy(frames = GifMath.move(document.frames, index, index - 1)))
-                                    index--
+                                    if (document.photoTrack != null) editCurrentPhoto { track, position, id ->
+                                        track.moveTo(id, position - 1)
+                                    } else {
+                                        commit(document.copy(frames = GifMath.move(document.frames, index, index - 1)))
+                                        index--
+                                    }
                                 }) { Text("← Earlier", color = EditorWhite) }
                                 TextButton(enabled = index < document.frames.lastIndex && enabled,
                                     onClick = {
                                         playing = false
-                                        commit(document.copy(frames = GifMath.move(document.frames, index, index + 1)))
-                                        index++
+                                        if (document.photoTrack != null) editCurrentPhoto { track, position, id ->
+                                            track.moveTo(id, position + 1)
+                                        } else {
+                                            commit(document.copy(frames = GifMath.move(document.frames, index, index + 1)))
+                                            index++
+                                        }
                                     }) { Text("Later →", color = EditorWhite) }
                                 TextButton(enabled = enabled, onClick = {
                                     playing = false
-                                    commit(document.copy(frames = document.frames.filterIndexed { i, _ -> i != index }))
+                                    if (document.photoTrack != null) editCurrentPhoto { track, _, id -> track.remove(id) }
+                                    else commit(document.copy(frames = document.frames.filterIndexed { i, _ -> i != index }))
                                 }) { Text("Remove photo", color = Color(0xFFFFA2A2)) }
+                            }
+                            val selectedFrame = document.photoTrack?.frames?.getOrNull(index)
+                            if (selectedFrame != null) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    val canInsert = enabled && document.frames.size < GifMath.MAX_FRAMES
+                                    TextButton(enabled = canInsert, onClick = {
+                                        editCurrentPhoto { track, _, id ->
+                                            track.duplicate(id, java.util.UUID.randomUUID().toString())
+                                        }
+                                    }) { Text("Duplicate photo") }
+                                    TextButton(enabled = canInsert && selectedFrame.holdMs >= 200, onClick = {
+                                        editCurrentPhoto { track, position, id ->
+                                            track.splitHold(id, track.frames[position].holdMs / 2, java.util.UUID.randomUUID().toString())
+                                        }
+                                    }) { Text("Split hold") }
+                                    TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
+                                        Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                    }
+                                    TextButton(enabled = enabled && trimStartId != null, onClick = {
+                                        val beginning = trimStartId
+                                        if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
+                                        trimStartId = null
+                                    }) { Text("Keep through this photo") }
+                                }
                             }
                         }
                         GifTool.TIMING -> {
-                            Text("Frame duration: " + document.delayMs + " ms", color = EditorWhite,
+                            val track = document.photoTrack
+                            val selectedFrame = track?.frames?.getOrNull(index)
+                            if (track == null) TextButton(enabled = enabled && document.frames.size >= 2,
+                                onClick = ::adoptPhotoTrack) { Text("Set individual holds") }
+                            val hold = selectedFrame?.holdMs ?: document.delayMs
+                            val label = if (selectedFrame == null) "Frame duration" else "Photo ${index + 1} hold"
+                            Text("$label: $hold ms", color = EditorWhite,
                                 modifier = Modifier.padding(start = 16.dp), fontSize = 13.sp)
-                            Slider(value = document.delayMs.toFloat(), valueRange = 100f..1500f,
+                            Slider(value = hold.toFloat(), valueRange = 100f..1500f,
                                 enabled = enabled,
                                 onValueChange = { next ->
                                     if (timingStart == null) timingStart = snapshot()
-                                    val changed = document.copy(
-                                        delayMs = (next.toInt() / 10) * 10
-                                    )
+                                    val current = custody.current
+                                    val duration = (next.toInt() / 10) * 10
+                                    val changed = if (selectedFrame == null) current.copy(delayMs = duration)
+                                    else {
+                                        val editedTrack = current.photoTrack?.withHold(selectedFrame.id, duration)
+                                            ?: return@Slider
+                                        current.withPhotoTrack(editedTrack)
+                                    }
                                     timingLatest = changed
                                     custody.record(changed)
                                     onDocument(changed)
@@ -829,6 +942,36 @@ internal fun GifMakerScreenContent(
                                     .semantics {
                                         contentDescription = "Photo GIF frame duration"
                                     })
+                            if (track != null) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    GifPhotoDirection.entries.forEach { direction ->
+                                        val directionLabel = when (direction) {
+                                            GifPhotoDirection.FORWARD -> "Forward"
+                                            GifPhotoDirection.REVERSE -> "Reverse"
+                                            GifPhotoDirection.PING_PONG -> "Ping-pong"
+                                            GifPhotoDirection.REVERSE_PING_PONG -> "Reverse ping-pong"
+                                        }
+                                        DockChip(directionLabel, direction == document.photoDirection, enabled) {
+                                            if (custody.current === document) {
+                                                playing = false
+                                                commit(document.copy(photoDirection = direction))
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    GifVideoMath.SPEEDS.forEach { speed ->
+                                        DockChip("$speed%", speed == document.photoSpeedPercent, enabled) {
+                                            if (custody.current === document) {
+                                                playing = false
+                                                commit(document.copy(photoSpeedPercent = speed))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Row(Modifier.padding(start = 10.dp)) {
                                 DockChip("Loop forever", document.forever, enabled = enabled) {
                                     commit(document.copy(forever = true))

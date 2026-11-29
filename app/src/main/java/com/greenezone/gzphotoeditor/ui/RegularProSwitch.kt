@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import com.greenezone.gzphotoeditor.editor.*
@@ -14,7 +15,9 @@ internal class PreparedRegularPhoto(
     val bitmap: Bitmap,
     val dimensions: Pair<Int, Int>,
     val preview: Bitmap,
-    val precision: RegularDevelopSource? = null
+    val precision: RegularDevelopSource? = null,
+    val catalogIdentity: CatalogMediaIdentity? = null,
+    val sourceIdentity: ProMaskSourceRef? = null
 ) {
     fun discard() {
         if (preview !== bitmap) preview.recycle()
@@ -26,13 +29,31 @@ internal class PreparedRegularPhoto(
 internal suspend fun prepareRegularPhoto(
     resolver: ContentResolver,
     uri: Uri,
-    edits: EditDocument?
+    edits: EditDocument?,
+    verifiedContext: Context? = null,
+    expectedSource: ProMaskSourceRef? = null
 ): PreparedRegularPhoto {
     var decoded: Bitmap? = null
     var rendered: Bitmap? = null
     var transferred = false
     try {
+        var sourceIdentity: ProMaskSourceRef? = null
         val (bitmap, dimensions) = withContext(Dispatchers.IO) {
+            if (verifiedContext != null) {
+                val job = currentCoroutineContext()
+                val checked = try {
+                    ProMaskSource.open(verifiedContext, uri, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L,
+                        expectedSource) { job.ensureActive() }
+                } catch (tooLarge: ProMaskSource.TooLarge) {
+                    if (expectedSource != null) throw tooLarge
+                    null
+                }
+                if (checked != null) {
+                    decoded = checked.bitmap
+                    sourceIdentity = checked.source
+                    return@withContext checked.bitmap to (checked.source.size.width to checked.source.size.height)
+                }
+            }
             var header: Pair<Int, Int>? = null
             val input = ImagePipeline.decode(resolver, uri, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L) { w, h ->
                 header = w to h
@@ -47,7 +68,7 @@ internal suspend fun prepareRegularPhoto(
             }
         } else bitmap
         currentCoroutineContext().ensureActive()
-        val prepared = PreparedRegularPhoto(bitmap, dimensions, preview)
+        val prepared = PreparedRegularPhoto(bitmap, dimensions, preview, sourceIdentity = sourceIdentity)
         transferred = true
         return prepared
     } finally {
@@ -74,12 +95,13 @@ internal suspend fun preparePrecisionPhoto(
             val stream = resolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
             stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
         }
-        val exposure = edits?.grade?.exposure ?: 0f
-        require(edits == null || edits == EditDocument(grade = Grade(exposure = exposure)))
+        val recipe = edits ?: EditDocument()
+        require(recipe.supportsPrecisionRecipe())
         withContext(Dispatchers.Default) {
             val job = currentCoroutineContext()
             original = precisionDisplay(source, 0f) { job.ensureActive() }
-            preview = if (exposure == 0f) original else precisionDisplay(source, exposure) { job.ensureActive() }
+            preview = if (recipe == EditDocument()) original
+                else precisionDisplay(source, recipe) { job.ensureActive() }
         }
         currentCoroutineContext().ensureActive()
         val prepared = PreparedRegularPhoto(checkNotNull(original),
@@ -97,7 +119,13 @@ internal suspend fun preparePrecisionPhoto(
 internal fun precisionDisplay(
     source: RegularDevelopSource, exposure: Float, checkActive: () -> Unit
 ): Bitmap {
-    val proxy = source.displayProxy(ImagePipeline.PREVIEW_MAX_EDGE, exposure, checkActive)
+    return precisionDisplay(source, EditDocument(grade = Grade(exposure = exposure)), checkActive)
+}
+
+internal fun precisionDisplay(
+    source: RegularDevelopSource, document: EditDocument, checkActive: () -> Unit
+): Bitmap {
+    val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, checkActive)
     return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
 }
 

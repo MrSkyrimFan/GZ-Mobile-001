@@ -1,0 +1,179 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import kotlin.math.roundToInt
+
+/** Inline group-mask controls. The workspace deck owns vertical scrolling and all writes. */
+@Composable
+internal fun ProGroupMaskPanel(
+    groupId: String,
+    groupName: String,
+    mask: ProGroupMask?,
+    savedSelections: ProSavedSelections,
+    enabled: Boolean,
+    onCreateRevealed: () -> Unit,
+    onApplySelection: (String) -> Unit,
+    onSetEnabled: (Boolean) -> Unit,
+    onInvert: () -> Unit,
+    onDensityChange: (Int) -> Unit,
+    onDensityFinished: () -> Unit,
+    onRemove: () -> Unit,
+    densityDraft: Int?,
+    painting: Boolean,
+    canPaint: Boolean,
+    brush: ProEditableMaskBrush,
+    onTogglePainting: () -> Unit,
+    onBrushChange: (ProEditableMaskBrush) -> Unit
+) {
+    val current = mask?.takeIf { it.groupId == groupId }
+    val available = enabled && (mask == null || current != null)
+    var pickingSelection by remember(groupId) { mutableStateOf(false) }
+    val channels = savedSelections.channels
+
+    Column(
+        Modifier.fillMaxWidth().testTag("pro-group-mask-panel").padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            "$groupName · Group mask", color = EditorWhite, fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        if (current != null) {
+            TextButton(
+                onClick = onTogglePainting,
+                enabled = available && canPaint && current.enabled && current.density > 0,
+                modifier = maskAction("paint").semantics {
+                    stateDescription = if (painting) "Painting" else "Off"
+                }
+            ) {
+                Text(if (painting) "Done painting mask" else "Paint group mask")
+            }
+            if (painting && current.enabled) {
+                Text("Brush on the canvas to edit this group’s mask.", color = EditorMuted, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ProEditableMaskBrushMode.entries.forEach { mode ->
+                        TextButton(onClick = { onBrushChange(brush.copy(mode = mode)) },
+                            enabled = available && canPaint,
+                            modifier = maskAction("paint-${mode.name.lowercase()}").semantics {
+                                if (brush.mode == mode) stateDescription = "Selected"
+                            }) {
+                            Text(mode.label, color = if (brush.mode == mode && available) EditorMint else Color.Unspecified)
+                        }
+                    }
+                }
+                SingleAdjustment("Brush size", brush.radius * 100, .5f, 25f, available && canPaint,
+                    onReset = { onBrushChange(brush.copy(radius = .05f)) },
+                    onChange = { onBrushChange(brush.copy(radius = it / 100)) },
+                    onFinished = {}, valueSuffix = "%")
+                if (brush.mode == ProEditableMaskBrushMode.PARTIAL) {
+                    SingleAdjustment("Brush coverage", brush.partialCoverage * 100f / 255f, 1f, 99f, available && canPaint,
+                        onReset = { onBrushChange(brush.copy(partialCoverage = 128)) },
+                        onChange = { onBrushChange(brush.copy(partialCoverage = (it * 255 / 100).roundToInt())) },
+                        onFinished = {}, valueSuffix = "%")
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (current == null) {
+                TextButton(onClick = onCreateRevealed, enabled = available, modifier = maskAction("create")) {
+                    Text("Create group mask")
+                }
+            } else {
+                TextButton(onClick = { onSetEnabled(!current.enabled) }, enabled = available,
+                    modifier = maskAction("enabled")) {
+                    Text(if (current.enabled) "Disable group mask" else "Enable group mask")
+                }
+                TextButton(onClick = onInvert, enabled = available,
+                    modifier = maskAction("invert").semantics {
+                        stateDescription = if (current.inverted) "Inverted" else "Normal"
+                    }) {
+                    Text("Invert group mask", color = if (current.inverted && available) EditorMint else Color.Unspecified)
+                }
+            }
+            if (channels.isNotEmpty()) {
+                TextButton(onClick = { pickingSelection = !pickingSelection }, enabled = available,
+                    modifier = maskAction("channels").semantics {
+                        stateDescription = if (pickingSelection) "Expanded" else "Collapsed"
+                    }) {
+                    Text(if (pickingSelection) "Hide saved selections" else "Use saved selection")
+                }
+            }
+        }
+
+        if (pickingSelection && channels.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().testTag("pro-group-mask-channel-list")) {
+                for (channel in channels) key(channel.id) {
+                    TextButton(
+                        onClick = {
+                            onApplySelection(channel.id)
+                            pickingSelection = false
+                        },
+                        enabled = available,
+                        modifier = Modifier.fillMaxWidth().then(maskAction("channel-${channel.id}"))
+                    ) {
+                        Text(channel.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+
+        if (current != null) {
+            val density = (densityDraft ?: current.density).coerceIn(0, 255)
+            val value = "${(density * 100f / 255).roundToInt()}%"
+            Text("Mask density · $value", color = EditorWhite, fontSize = 13.sp)
+            Slider(
+                value = density.toFloat(),
+                onValueChange = { onDensityChange(it.roundToInt()) },
+                onValueChangeFinished = onDensityFinished,
+                valueRange = 0f..255f,
+                enabled = available,
+                modifier = Modifier.fillMaxWidth().then(maskAction("density")).semantics {
+                    contentDescription = "Mask density"
+                    stateDescription = value
+                },
+                colors = SliderDefaults.colors(thumbColor = EditorMint, activeTrackColor = EditorMint)
+            )
+            TextButton(onClick = onRemove, enabled = available, modifier = maskAction("remove")) {
+                Text("Remove group mask")
+            }
+        }
+    }
+}
+
+private fun maskAction(tag: String) =
+    Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag("pro-group-mask-$tag")

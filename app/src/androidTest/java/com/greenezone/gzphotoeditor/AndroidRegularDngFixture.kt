@@ -210,19 +210,23 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     }
 }
 
+internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF }
+
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
     private val pickers: RegularDngPickers,
     private val store: NativeWorkStore
 ) {
-    fun openDng(uri: Uri?) = openInput("Open DNG…", uri, dng = true)
+    fun openDng(uri: Uri?) = openInput("Open DNG…", uri, RegularFixtureInput.DNG)
 
-    fun openOrdinary(uri: Uri) = openInput("New Photo", uri, dng = false)
+    fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
-    private fun openInput(command: String, uri: Uri?, dng: Boolean) {
+    fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
+
+    private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
         option(command)
         compose.waitUntil(15_000) { pickers.inputReady }
-        compose.runOnIdle { pickers.deliverInput(uri, dng) }
+        compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }
 
     fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
@@ -295,9 +299,10 @@ internal class RegularDngEditor(
         return requireNotNull(matched)
     }
 
-    fun assertLaunchCounts(dng: Int, ordinary: Int, destination: Int) {
+    fun assertLaunchCounts(dng: Int, ordinary: Int, destination: Int, tiff: Int = 0) {
         compose.runOnIdle {
             assertEquals(dng, pickers.dngLaunches)
+            assertEquals(tiff, pickers.tiffLaunches)
             assertEquals(ordinary, pickers.ordinaryLaunches)
             assertEquals(destination, pickers.destinationLaunches)
         }
@@ -321,7 +326,7 @@ internal class RegularDngEditor(
 }
 
 internal class RegularDngPickers : ActivityResultRegistryOwner {
-    private data class PendingInput(val code: Int, val dng: Boolean)
+    private data class PendingInput(val code: Int, val kind: RegularFixtureInput)
 
     @Volatile private var input: PendingInput? = null
     @Volatile private var destinationCode: Int? = null
@@ -330,6 +335,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     var expectTiffDestination = false
 
     var dngLaunches = 0
+        private set
+    var tiffLaunches = 0
         private set
     var ordinaryLaunches = 0
         private set
@@ -345,14 +352,20 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                 is ActivityResultContracts.OpenDocument -> {
                     check(this@RegularDngPickers.input == null)
                     val mimeTypes = input as Array<*>
-                    assertTrue(mimeTypes.any { it in setOf("image/x-adobe-dng", "image/dng", "image/*", "*/*") })
-                    dngLaunches++
-                    this@RegularDngPickers.input = PendingInput(requestCode, dng = true)
+                    val kind = if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
+                        dngLaunches++
+                        RegularFixtureInput.DNG
+                    } else {
+                        assertTrue("image/tiff" in mimeTypes)
+                        tiffLaunches++
+                        RegularFixtureInput.TIFF
+                    }
+                    this@RegularDngPickers.input = PendingInput(requestCode, kind)
                 }
                 is ActivityResultContracts.PickVisualMedia -> {
                     check(this@RegularDngPickers.input == null)
                     ordinaryLaunches++
-                    this@RegularDngPickers.input = PendingInput(requestCode, dng = false)
+                    this@RegularDngPickers.input = PendingInput(requestCode, RegularFixtureInput.ORDINARY)
                 }
                 is ActivityResultContracts.StartActivityForResult -> {
                     val intent = input as Intent
@@ -372,9 +385,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         }
     }
 
-    fun deliverInput(uri: Uri?, dng: Boolean) {
+    fun deliverInput(uri: Uri?, kind: RegularFixtureInput) {
         val launch = requireNotNull(input)
-        assertEquals(dng, launch.dng)
+        assertEquals(kind, launch.kind)
         input = null
         val result = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
         val data = uri?.let { Intent().setData(it).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }

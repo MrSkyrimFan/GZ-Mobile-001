@@ -8,6 +8,7 @@ internal fun SemanticsNodeInteractionsProvider.openProTool(tool: String) {
         "Layers", "Blend" -> "layers"
         "Select", "Select & mask" -> "select"
         "Mask" -> "mask"
+        "Subject" -> "subject"
         "Transform" -> "move"
         "Paint" -> "paint"
         "Repair", "Clone & repair" -> "retouch"

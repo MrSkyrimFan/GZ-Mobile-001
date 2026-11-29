@@ -30,6 +30,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.greenezone.gzphotoeditor.editor.*
 
+internal data class ProVisibleSubjectGuide(
+    val kind: ProSubjectHintKind,
+    val points: List<ProMaskPoint>,
+    val radius: Float
+)
+
 internal data class ProViewport(val zoom: Float = 1f, val x: Float = .5f, val y: Float = .5f)
 
 internal val ProViewportSemanticsKey =
@@ -69,7 +75,8 @@ internal fun ProCanvasSurface(
     modifier: Modifier = Modifier,
     draftLayer: ProLayer? = null,
     toolGestureOwner: Any? = null,
-    compoundCoverage: Bitmap? = null
+    compoundCoverage: Bitmap? = null,
+    subjectGuides: List<ProVisibleSubjectGuide> = emptyList()
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -205,6 +212,9 @@ internal fun ProCanvasSurface(
             compoundCoverage?.let { coverage ->
                 canvas.drawBitmap(coverage, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), bitmapPaint)
             }
+            if (section == ProSection.SUBJECT && layer?.sourceSize != null && subjectGuides.isNotEmpty()) {
+                drawSubjectGuides(canvas, layer, width, height, subjectGuides)
+            }
             val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2.dp.toPx() / frame.scale
@@ -241,6 +251,37 @@ internal fun ProCanvasSurface(
             }
         }
     }
+}
+
+private fun drawSubjectGuides(
+    canvas: Canvas, layer: ProLayer, width: Int, height: Int, guides: List<ProVisibleSubjectGuide>
+) {
+    val size = requireNotNull(layer.sourceSize)
+    val projection = ProPaintedMaskProjection(layer, width, height)
+    val saved = projection.enterSourceSpace(canvas)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    try {
+        for (guide in guides) {
+            val start = guide.points.firstOrNull() ?: continue
+            val radius = guide.radius * minOf(size.width, size.height)
+            paint.color = if (guide.kind == ProSubjectHintKind.KEEP) 0xCF39E6A1.toInt() else 0xCFFF668B.toInt()
+            if (guide.points.size == 1) {
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(start.x * size.width, start.y * size.height, radius, paint)
+            } else {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = radius * 2f
+                val line = Path().apply {
+                    moveTo(start.x * size.width, start.y * size.height)
+                    for (point in guide.points.drop(1)) lineTo(point.x * size.width, point.y * size.height)
+                }
+                canvas.drawPath(line, paint)
+            }
+        }
+    } finally { canvas.restoreToCount(saved) }
 }
 
 private fun hasObjectControls(section: ProSection, layer: ProLayer?): Boolean =

@@ -36,6 +36,25 @@ internal class GifStageTiming {
     }
 }
 
+/**
+ * One encoder input. Borrowed pixels are reader-owned opaque sRGB, valid only until
+ * the next frame load. The encoder consumes them synchronously and retains no plane.
+ */
+internal sealed interface GifFramePixels {
+    data class OwnedBitmap(val bitmap: Bitmap) : GifFramePixels
+
+    data class BorrowedArgb(val width: Int, val height: Int, val pixels: IntArray) : GifFramePixels {
+        init {
+            require(width > 0 && height > 0 && width.toLong() * height <= MAX_STREAMING_GIF_PIXELS)
+            require(pixels.size == width * height)
+        }
+    }
+
+    fun release() {
+        if (this is OwnedBitmap) bitmap.recycle()
+    }
+}
+
 /** Streaming GIF89a writer with per-frame source-adaptive palettes. */
 object GifEncoder {
     private const val MAX_DELAY_TICKS = 65535
@@ -156,7 +175,16 @@ object GifEncoder {
         loader: (position: Int) -> Bitmap
     ) {
         require(doc.video == null && GifMath.valid(doc))
-        writeFrames(output, doc, doc.frames.size, doc.delayMs, cancel, loader = loader)
+        val plan = doc.photoPlayback()
+        if (plan == null) {
+            writeFrames(output, doc, doc.frames.size, doc.delayMs, cancel, loader = loader)
+        } else {
+            val positions = requireNotNull(doc.photoTrack).frames.mapIndexed { index, frame -> frame.id to index }.toMap()
+            writeFrames(output, doc, plan.size, doc.delayMs, cancel,
+                delayAt = { plan[it].delayCentiseconds * 10 }) { index ->
+                loader(positions.getValue(plan[index].frame.id))
+            }
+        }
     }
 
     /** Stream frames from either a photo sequence or a timestamped native video decoder. */
@@ -169,6 +197,20 @@ object GifEncoder {
         delayAt: (Int) -> Int = { frameDelayMs },
         loader: (position: Int) -> Bitmap
     ) {
+        writeSourceFrames(output, doc, frameCount, frameDelayMs, cancel, delayAt) { index ->
+            GifFramePixels.OwnedBitmap(loader(index))
+        }
+    }
+
+    internal fun writeSourceFrames(
+        output: OutputStream,
+        doc: GifDocument,
+        frameCount: Int,
+        frameDelayMs: Int,
+        cancel: (() -> Unit)? = null,
+        delayAt: (Int) -> Int = { frameDelayMs },
+        loader: (position: Int) -> GifFramePixels
+    ): Int {
         require(frameCount in 1..GifVideoMath.MAX_OUTPUT_FRAMES)
         val (w, h) = GifMath.dimensions(doc)
         require(w.toLong() * h <= 16_777_216L) { "Choose a smaller export size for this canvas" }
@@ -178,6 +220,8 @@ object GifEncoder {
         val paletteTiming = GifStageTiming()
         val encodeTiming = GifStageTiming()
         val sinkTiming = GifStageTiming()
+        var borrowedArgbFrames = 0
+        val borrowAllowed = supportsBorrowedGifArgb(doc)
         val colors = totalTiming.measure {
             val colors = ImagePipeline.GifColors.forGrade(doc.edits.grade)
             // Separate the encoder's work from calls into its buffered/staged sink.
@@ -209,16 +253,26 @@ object GifEncoder {
                 cancel?.invoke()
                 val source = loaderTiming.measure { loader(i) }
                 var target: Bitmap? = null
+                val sourceBitmap = (source as? GifFramePixels.OwnedBitmap)?.bitmap
                 try {
-                    // Photo sequences composite transparent input onto the same black canvas as preview.
-                    val needsPhotoBackground = doc.video == null && source.hasAlpha()
-                    val image = renderTiming.measure {
-                        if (source.width == w && source.height == h && doc.edits == neutral && !needsPhotoBackground)
-                            source else renderFrame(source, doc, maxEdge = null, cancel = cancel, colors = colors)
+                    if (sourceBitmap != null) {
+                        // Photo sequences composite transparent input onto the same black canvas as preview.
+                        val needsPhotoBackground = doc.video == null && sourceBitmap.hasAlpha()
+                        target = renderTiming.measure {
+                            if (sourceBitmap.width == w && sourceBitmap.height == h && doc.edits == neutral &&
+                                !needsPhotoBackground) sourceBitmap
+                            else renderFrame(sourceBitmap, doc, maxEdge = null, cancel = cancel, colors = colors)
+                        }
                     }
-                    target = image
                     paletteTiming.measure {
-                        palette.index(image, pixels)
+                        when (source) {
+                            is GifFramePixels.OwnedBitmap -> palette.index(requireNotNull(target), pixels)
+                            is GifFramePixels.BorrowedArgb -> {
+                                require(source.width == w && source.height == h && borrowAllowed)
+                                palette.index(source, pixels)
+                                borrowedArgbFrames++
+                            }
+                        }
                         palette.colors.forEachIndexed { idx, color ->
                             table[idx * 3] = (color ushr 16).toByte()
                             table[idx * 3 + 1] = (color ushr 8).toByte()
@@ -242,8 +296,8 @@ object GifEncoder {
                         }
                     }
                 } finally {
-                    if (target != null && target !== source) target.recycle()
-                    source.recycle()
+                    if (target != null && target !== sourceBitmap) target.recycle()
+                    source.release()
                 }
             }
             encodeTiming.measure {
@@ -262,6 +316,7 @@ object GifEncoder {
                 "lzwExclusiveCpuMs=${if (encodeTiming.cpuNs < 0 || sinkTiming.cpuNs < 0) -1 else
                     (encodeTiming.cpuNs - sinkTiming.cpuNs).coerceAtLeast(0) / 1_000_000} " +
                 "colorCacheHits=${colors?.hits ?: 0} colorCacheMisses=${colors?.misses ?: 0} " +
-                "totalMs=${totalTiming.wallMs} totalCpuMs=${totalTiming.cpuMs}")
+                "totalMs=${totalTiming.wallMs} totalCpuMs=${totalTiming.cpuMs} borrowedArgbFrames=$borrowedArgbFrames")
+        return borrowedArgbFrames
     }
 }

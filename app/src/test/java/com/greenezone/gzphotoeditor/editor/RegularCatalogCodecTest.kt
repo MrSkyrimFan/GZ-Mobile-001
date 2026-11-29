@@ -1,0 +1,334 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.CancellationException
+import org.junit.Assert.*
+import org.junit.Test
+
+class RegularCatalogCodecTest {
+    @Test fun emptyCatalogMatchesTheIndependentlySpecifiedVersionOneWire() {
+        val expectedLegacy = Base64.getDecoder().decode("R1pSQwABAAAAAAAAAAAAAAAAAAAAAGrH+phqQCbntbi+8gM9zNsycY/PdRJNv7xjlrcTPWQu")
+        val oldIdentity = RegularCatalogCodec.Identity("6ac7fa986a4026e7b5b8bef2033dccdb32718fcf75124dbfbc6396b7133d642e", 54L)
+        val source = BorrowedInput(expectedLegacy)
+        val result = RegularCatalogCodec.read(source, expected = oldIdentity)
+        assertEquals(oldIdentity, result.identity)
+        assertEquals(0, result.catalog.itemCount)
+        assertEquals(0, result.catalog.sourceCount)
+        assertEquals(expectedLegacy.size, source.position)
+        assertFalse(source.closed)
+
+        val expectedCurrent = Base64.getDecoder().decode("R1pSQwACAAAAAAAAAAAAAAAAAAAAAIbqouEYUWv6W6exOgqg1VOgiL6uSn+fyhNL5XMN9dA0")
+        val output = BorrowedOutput()
+        val identity = RegularCatalogCodec.write(result.catalog, output)
+        assertEquals(RegularCatalogCodec.Identity("86eaa2e118516bfa5ba7b13a0aa0d553a088beae4a7f9fca134be5730df5d034", 54L), identity)
+        assertArrayEquals(expectedCurrent, output.toByteArray())
+        assertFalse(output.closed)
+        assertFalse(output.flushed)
+    }
+
+    @Test fun immutableHundredItemCatalogRoundTripsOwnershipBothHistorySidesAndRetiredIds() {
+        var model = RegularCatalog.empty()
+        for (i in 99 downTo 0) {
+            val asset = id(1_000 + i * 3L)
+            model = accept(model.importOriginal(RegularCatalog.SourceAsset(
+                asset, "content://fixture/photos/./" + i + "?keep=A%2FB",
+                (i + 1).toString(16).padStart(64, '0'), 30_000L + i
+            ), id(1_001 + i * 3L), id(1_002 + i * 3L), "Picture " + i))
+        }
+        val original = id(1_001)
+        model = accept(model.updateItem(original, 1, RegularCatalog.Metadata("Édit", 5,
+            RegularCatalog.Flag.PICKED, linkedSetOf("zeta", "city"))))
+        model = accept(model.edit(original, 2, id(50), exposure(.25f)))
+        model = accept(model.edit(original, 3, id(51), exposure(.5f)))
+        model = accept(model.undo(original, 4))
+        val copyId = id(60)
+        model = accept(model.virtualCopy(original, 5, copyId, id(61), "Alias"))
+        model = accept(model.edit(copyId, 1, id(62), exposure(-.25f)))
+        model = accept(model.undo(copyId, 2))
+        model = accept(model.edit(copyId, 3, id(63), exposure(-.5f)))
+        val collection = id(70)
+        model = accept(model.createCollection(collection, "Editorial"))
+        model = accept(model.setMembership(collection, 1, copyId, true))
+        model = accept(model.setMembership(collection, 2, original, true))
+
+        val output = BorrowedOutput()
+        val identity = RegularCatalogCodec.write(model, output)
+        val data = output.toByteArray()
+        assertEquals(data.size.toLong(), identity.byteLength)
+        assertEquals(sha(data.copyOf(data.size - 32)).hex(), identity.payloadSha256)
+        val input = BorrowedInput(data)
+        val decoded = RegularCatalogCodec.read(input, expected = identity)
+        val restored = decoded.catalog
+        assertEquals(identity, decoded.identity)
+        assertEquals(101, restored.itemCount)
+        assertEquals(100, restored.sourceCount)
+        assertEquals(model.query(), restored.query())
+        assertEquals(model.collections(), restored.collections())
+        assertEquals(model.sourceAsset(id(1_000)), restored.sourceAsset(id(1_000)))
+        assertEquals("content://fixture/photos/./0?keep=A%2FB", restored.sourceAsset(id(1_000))?.uri)
+        assertEquals(id(50), restored.item(original)?.head?.id)
+        assertEquals(listOf(id(51)), restored.item(original)?.redo?.map { it.id })
+        assertEquals(id(63), restored.item(copyId)?.head?.id)
+        assertEquals(RegularCatalog.ItemOrigin.Original, restored.item(original)?.origin)
+        assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(original), restored.item(copyId)?.origin)
+        assertEquals(restored.item(original)?.sourceAssetId, restored.item(copyId)?.sourceAssetId)
+        val matching = RegularCatalog.Query(collection, setOf(" CITY "), 5, RegularCatalog.Flag.PICKED)
+        assertEquals(listOf(original, copyId), restored.query(matching).map { it.id })
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE),
+            restored.renameItem(original, 4, "Stale name"))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.ID_COLLISION),
+            restored.edit(copyId, 4, id(62), exposure(-.75f)))
+        val next = accept(restored.redo(original, 5))
+        assertEquals(id(51), next.item(original)?.head?.id)
+        assertEquals(id(63), next.item(copyId)?.head?.id)
+        val repeated = ByteArrayOutputStream()
+        assertEquals(identity, RegularCatalogCodec.write(restored, repeated))
+        assertArrayEquals(data, repeated.toByteArray())
+        assertEquals(data.size, input.position)
+        assertFalse(input.closed)
+    }
+
+    @Test fun handEncodedCatalogAcceptsExactProviderUrisAndRejectsAValidStaleIdentity() {
+        val wire = handWire()
+        val first = RegularCatalogCodec.read(wire.sealed().inputStream())
+        val item = requireNotNull(first.catalog.item(id(20)))
+        assertEquals("Fixture", item.metadata.name)
+        assertEquals(setOf("blue", "city"), item.metadata.tags)
+        assertEquals(id(30), item.head.id)
+        assertEquals(EditDocument(), item.head.document())
+        assertEquals("content://fixture/path/./photo%2Fraw?ref=A", first.catalog.sourceAsset(id(10))?.uri)
+        val reencoding = ByteArrayOutputStream()
+        assertEquals(first.identity, RegularCatalogCodec.write(first.catalog, reencoding))
+        assertArrayEquals(wire.sealed(), reencoding.toByteArray())
+
+        val alternate = handWire(name = "Changed")
+        assertEquals(wire.sealed().size, alternate.sealed().size)
+        assertThrows(RegularCatalogCodec.Stale::class.java) {
+            RegularCatalogCodec.read(alternate.sealed().inputStream(), first.identity)
+        }
+    }
+
+    @Test fun versionOneItemsRetainExactIdentityAndUnrecordedOriginThroughMigration() {
+        val old = handWire(version = 1).sealed()
+        val decoded = RegularCatalogCodec.read(old.inputStream())
+        assertEquals(sha(old.copyOf(old.size - 32)).hex(), decoded.identity.payloadSha256)
+        assertEquals(RegularCatalog.ItemOrigin.Unrecorded, decoded.catalog.item(id(20))?.origin)
+        val output = ByteArrayOutputStream()
+        val updated = RegularCatalogCodec.write(decoded.catalog, output)
+        assertNotEquals(decoded.identity, updated)
+        val reread = RegularCatalogCodec.read(output.toByteArray().inputStream(), updated)
+        assertEquals(decoded.catalog.query(), reread.catalog.query())
+        assertEquals(RegularCatalog.ItemOrigin.Unrecorded, reread.catalog.item(id(20))?.origin)
+        assertEquals(RegularCatalog.ItemOrigin.Original,
+            RegularCatalogCodec.read(handWire().sealed().inputStream()).catalog.item(id(20))?.origin)
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(handWire(copyParent = 20).sealed().inputStream())
+        }
+    }
+
+    @Test fun hashAndExactEofRejectCorruptionTruncationAndExtraBodies() {
+        val wire = handWire()
+        val good = wire.sealed()
+        val wrongBody = good.copyOf().apply { this[wire.at("itemNameData")] = 'A'.code.toByte() }
+        val wrongFooter = good.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
+        val failed = listOf(
+            wrongBody, wrongFooter, good.copyOf(5), good.copyOf(wire.at("itemNameData") + 2),
+            good.copyOf(good.size - 1), good + byteArrayOf(0), good + good
+        )
+        for (bytes in failed) assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(bytes.inputStream())
+        }
+    }
+
+    @Test fun rechecksChecksummedRecordsForBoundsCanonicalWireAndOwnership() {
+        val wire = handWire()
+        val mutations = listOf<Pair<String, ByteBuffer.() -> Unit>>(
+            "version" to { putShort(4, 3) },
+            "unknown item origin" to { put(wire.at("origin"), 5) },
+            "source count" to { putInt(6, RegularCatalog.MAX_SOURCES + 1) },
+            "source unknown allocation" to { putLong(wire.at("allocatedFirst") + 8, 5L) },
+            "source URI length before allocation" to { putInt(wire.at("uriLength"), Int.MAX_VALUE) },
+            "source URI scheme canonical" to { put(wire.at("uriData"), 'C'.code.toByte()) },
+            "unknown item source" to { putLong(wire.at("itemSource") + 8, 99L) },
+            "source reused as an item id" to { putLong(wire.at("itemId") + 8, 10L) },
+            "item version" to { putLong(wire.at("itemVersion"), 0L) },
+            "non-UTF8 label" to { put(wire.at("itemNameData"), 0x80.toByte()) },
+            "out of range rating" to { put(wire.at("rating"), 6) },
+            "unknown flag" to { put(wire.at("flag"), 3) },
+            "noncanonical tags" to { "blue".toByteArray().forEachIndexed { i, n -> put(wire.at("secondTag") + i, n) } },
+            "history count" to { putInt(wire.at("history"), RegularCatalog.MAX_REVISIONS_PER_ITEM) },
+            "revision reused as item id" to { putLong(wire.at("revisionId") + 8, 20L) },
+            "recipe length before allocation" to { putInt(wire.at("recipeLength"), RegularCatalog.MAX_RECIPE_CHARS + 1) },
+            "non-ASCII recipe" to { put(wire.at("recipeData"), 0x80.toByte()) },
+            "unknown collection member" to { putLong(wire.at("memberId") + 8, 99L) },
+            "stale collection version" to { putLong(wire.at("collectionVersion"), 1L) },
+            "duplicate allocated IDs" to { putLong(wire.at("allocatedFirst") + 24, 10L) }
+        )
+        for ((name, edit) in mutations) {
+            val bytes = wire.sealed(edit)
+            assertThrows(name, RegularCatalogCodec.Malformed::class.java) { RegularCatalogCodec.read(bytes.inputStream()) }
+        }
+        val recipe = EditDocumentCodec.encode(EditDocument()) + "\n"
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(handWire(recipe = recipe).sealed().inputStream())
+        }
+    }
+
+    @Test fun cancellationAndOversizedDeclarationsLeaveBorrowedStreamsAndOldStateIntact() {
+        val wire = handWire()
+        val original = RegularCatalogCodec.read(wire.sealed().inputStream()).catalog
+        val output = BorrowedOutput().apply { write(77) }
+        val cancel = CancellationException("Cancelled catalog operation")
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            RegularCatalogCodec.write(original, output) { throw cancel }
+        })
+        assertArrayEquals(byteArrayOf(77), output.toByteArray())
+        assertFalse(output.closed)
+        val source = BorrowedInput(wire.sealed())
+        var checks = 0
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            RegularCatalogCodec.read(source) { if (++checks == 4) throw cancel }
+        })
+        assertFalse(source.closed)
+
+        val oversized = wire.sealed { putInt(wire.at("recipeLength"), Int.MAX_VALUE) }
+        val limited = BorrowedInput(oversized)
+        assertThrows(RegularCatalogCodec.Malformed::class.java) { RegularCatalogCodec.read(limited) }
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_METADATA),
+            original.renameItem(id(20), 1, "Broken \uD800"))
+        assertEquals("Fixture", original.item(id(20))?.metadata?.name)
+        assertEquals(id(30), original.item(id(20))?.head?.id)
+    }
+
+    private data class HandWire(val payload: ByteArray, val positions: Map<String, Int>) {
+        fun at(name: String): Int = positions.getValue(name)
+
+        fun sealed(edit: ByteBuffer.() -> Unit = {}): ByteArray {
+            val bytes = payload.copyOf().also { ByteBuffer.wrap(it).apply(edit) }
+            return bytes + MessageDigest.getInstance("SHA-256").digest(bytes)
+        }
+    }
+
+    /** Independent minimal nonempty fixture, without using the production catalog encoder. */
+    private fun handWire(
+        name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
+        version: Int = 2, copyParent: Long? = null
+    ): HandWire {
+        val buffer = ByteArrayOutputStream()
+        val data = DataOutputStream(buffer)
+        val positions = mutableMapOf<String, Int>()
+        fun mark(label: String) { positions[label] = buffer.size() }
+        fun uuid(value: Long) {
+            data.writeLong(0)
+            data.writeLong(value)
+        }
+        fun string(value: String) {
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            data.writeInt(bytes.size)
+            data.write(bytes)
+        }
+
+        data.write(byteArrayOf(0x47, 0x5a, 0x52, 0x43))
+        data.writeShort(version)
+        data.writeInt(1)
+        uuid(10)
+        mark("uriLength")
+        val uri = "content://fixture/path/./photo%2Fraw?ref=A".toByteArray(Charsets.US_ASCII)
+        data.writeInt(uri.size)
+        mark("uriData")
+        data.write(uri)
+        data.writeLong(789)
+        data.write(ByteArray(32) { 0xbb.toByte() })
+
+        data.writeInt(1)
+        mark("itemId")
+        uuid(20)
+        mark("itemSource")
+        uuid(10)
+        mark("itemVersion")
+        data.writeLong(1)
+        mark("origin")
+        if (version == 2) {
+            data.writeByte(if (copyParent == null) 0 else 1)
+            if (copyParent != null) uuid(copyParent)
+        }
+        val nameBytes = name.toByteArray(Charsets.UTF_8)
+        data.writeInt(nameBytes.size)
+        mark("itemNameData")
+        data.write(nameBytes)
+        mark("rating")
+        data.writeByte(4)
+        mark("flag")
+        data.writeByte(1)
+        data.writeInt(2)
+        string("blue")
+        data.writeInt(4)
+        mark("secondTag")
+        data.write("city".toByteArray(Charsets.US_ASCII))
+        mark("history")
+        data.writeInt(0)
+        data.writeInt(0)
+        mark("revisionId")
+        uuid(30)
+        mark("recipeLength")
+        data.writeInt(recipe.length)
+        mark("recipeData")
+        data.write(recipe.toByteArray(Charsets.US_ASCII))
+
+        data.writeInt(1)
+        uuid(40)
+        mark("collectionVersion")
+        data.writeLong(2)
+        string("Collection")
+        data.writeInt(1)
+        mark("memberId")
+        uuid(20)
+
+        data.writeInt(5)
+        mark("allocatedFirst")
+        for (number in listOf(10L, 20L, 30L, 40L, 50L)) uuid(number)
+        return HandWire(buffer.toByteArray(), positions)
+    }
+
+    private class BorrowedOutput : ByteArrayOutputStream() {
+        var closed = false
+        var flushed = false
+        override fun close() { closed = true }
+        override fun flush() { flushed = true }
+    }
+
+    private class BorrowedInput(private val data: ByteArray) : InputStream() {
+        var position = 0
+            private set
+        var closed = false
+            private set
+
+        override fun read(): Int = if (position == data.size) -1 else data[position++].toInt() and 255
+
+        override fun read(destination: ByteArray, offset: Int, length: Int): Int {
+            if (position == data.size) return -1
+            val count = minOf(length, data.size - position, 37)
+            data.copyInto(destination, offset, position, position + count)
+            position += count
+            return count
+        }
+
+        override fun close() { closed = true }
+    }
+
+    private fun accept(result: RegularCatalog.Update): RegularCatalog = (result as RegularCatalog.Update.Accepted).catalog
+
+    private fun id(value: Long): UUID = UUID(0, value)
+
+    private fun exposure(value: Float) = EditDocument(grade = Grade(exposure = value))
+
+    private fun sha(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)
+
+    private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it.toInt() and 255) }
+}

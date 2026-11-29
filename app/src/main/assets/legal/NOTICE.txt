@@ -1,0 +1,4 @@
+This product includes DNG technology under license by Adobe.
+
+Adobe Digital Negative (DNG) specification and patent license
+https://helpx.adobe.com/camera-raw/desktop/dng-and-file-formats/digital-negative.html#dng-license

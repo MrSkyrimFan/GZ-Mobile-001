@@ -1,0 +1,111 @@
+package com.greenezone.gzphotoeditor.editor
+
+/**
+ * An editable mask on a group contribution. Its reference artboard defines the brush metric.
+ * Coordinates stay normalized to that artboard and follow the canvas extent, as groups do not
+ * have an independent transform.
+ */
+data class ProGroupMask(
+    val id: String,
+    val groupId: String,
+    val artboard: ProPixelSize,
+    val selection: ProCompoundSelection? = null,
+    val coverage: ProMaskCoverage = ProMaskCoverage(),
+    val enabled: Boolean = true,
+    val density: Int = 255,
+    val inverted: Boolean = false,
+    val version: Int = VERSION
+) {
+    init {
+        require(version == VERSION && id != groupId && validGroupMaskId(id) && validGroupMaskId(groupId))
+        require(ProMath.validSourceAspect(artboard.aspect) && density in 0..255)
+    }
+
+    fun append(stroke: ProMaskStroke): ProGroupMask? = try {
+        copy(coverage = ProMaskCoverage(coverage.strokes + stroke))
+    } catch (_: IllegalArgumentException) { null }
+
+    internal fun samplerFor(
+        ownerGroupId: String, outputSize: ProPixelSize, checkActive: () -> Unit = {}
+    ): ProGroupMaskSampler? {
+        if (ownerGroupId != groupId || !ProMath.validSourceAspect(outputSize.aspect) ||
+            outputSize.edge.toDouble() > ProSelectionProjection.MAX_AFFINE_MAGNITUDE) return null
+        checkActive()
+        return ProGroupMaskSampler(this, outputSize, checkActive)
+    }
+
+    companion object {
+        const val VERSION = 1
+    }
+}
+
+private val groupMaskIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+private fun validGroupMaskId(id: String): Boolean =
+    id != "00000000-0000-0000-0000-000000000000" && groupMaskIdPattern.matches(id)
+
+/** One render worker uses a shared, normalized artboard projection for all tiles. */
+internal class ProGroupMaskSampler(
+    private val mask: ProGroupMask,
+    private val outputSize: ProPixelSize,
+    checkActive: () -> Unit
+) {
+    private val active = mask.enabled && mask.density != 0
+    private val vector = if (active) mask.selection?.coverageSampler(
+        ProSelectionProjection.canvas(outputSize.width, outputSize.height)) else null
+    private val paint = if (active && mask.coverage.strokes.isNotEmpty())
+        mask.coverage.sampler(mask.artboard.width, mask.artboard.height, checkActive) else null
+    private var bytes = ByteArray(0)
+    private var base = IntArray(0)
+
+    /** Accepts artboard pixel coordinates, including its border, and rejects points outside. */
+    fun pointAt(x: Double, y: Double): ProMaskPoint? {
+        if (x !in 0.0..outputSize.width.toDouble() || y !in 0.0..outputSize.height.toDouble()) return null
+        return ProMaskPoint((x / outputSize.width).toFloat(), (y / outputSize.height).toFloat())
+    }
+
+    /**
+     * Samples the vector base or neutral 255, applies the ordered paint, then applies inversion
+     * and density. Density 0 and a disabled mask reveal the contribution. Outside the artboard
+     * is zero. The tile is only copied to [output] after completion.
+     */
+    fun fill(tile: ProSelectionTile, output: ByteArray, checkActive: () -> Unit = {}) {
+        require(output.size >= tile.size)
+        checkActive()
+        if (bytes.size < tile.size) bytes = ByteArray(tile.size)
+        if (active) {
+            if (base.size < tile.size) base = IntArray(tile.size)
+            if (vector == null) base.fill(255, toIndex = tile.size)
+            else {
+                vector(tile, bytes, checkActive)
+                for (index in 0 until tile.size) base[index] = bytes[index].toInt() and 255
+            }
+            if (paint != null) {
+                val width = outputSize.width.toDouble()
+                val height = outputSize.height.toDouble()
+                paint.apply(ProMaskRegion(
+                    width = tile.width, height = tile.height, firstX = .5 / width, firstY = .5 / height,
+                    columnX = 1 / width, columnY = 0.0, rowX = 0.0, rowY = 1 / height,
+                    columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
+                ), base, checkActive)
+            }
+        }
+        for (row in 0 until tile.height) {
+            checkActive()
+            val rowInside = tile.rowOffset + row in 0 until outputSize.height
+            val offset = row * tile.width
+            for (column in 0 until tile.width) {
+                val index = offset + column
+                bytes[index] = when {
+                    !rowInside || tile.columnOffset + column !in 0 until outputSize.width -> 0.toByte()
+                    !active -> (-1).toByte()
+                    else -> {
+                        val gray = if (mask.inverted) 255 - base[index] else base[index]
+                        (255 - ((255 - gray) * mask.density + 127) / 255).toByte()
+                    }
+                }
+            }
+        }
+        checkActive()
+        bytes.copyInto(output, endIndex = tile.size)
+    }
+}
