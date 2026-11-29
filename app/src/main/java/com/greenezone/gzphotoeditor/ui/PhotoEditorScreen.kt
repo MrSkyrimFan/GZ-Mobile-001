@@ -3685,29 +3685,42 @@ fun PhotoEditorScreen(
         },
         dock = {
             if (original != null && photoToolsExpanded && precisionSource != null) {
-                RegularDevelopDock(
-                    document = document, enabled = !busy && !exporting,
-                    proof = outputProof,
-                    proofReady = original?.let {
-                        previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
-                    } == true,
-                    onProofChange = { outputProof = it },
-                    onCancel = { cancelDraft() },
-                    onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
-                    inputProfile = precisionSource?.inputWorkingProfile(),
-                    widePreviewRequested = widePreviewRequested,
-                    widePreviewActive = widePreviewActive,
-                    widePreviewReady = widePreviewReady,
-                    widePreviewBefore = wideBefore,
-                    onWidePreviewChange = { widePreviewRequested = it },
-                    lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
-                        RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
-                            currentLensCalibrationTarget() == target && commit(document.copy(
-                                precisionLens = document.precisionLens.copy(calibrationProfile = profile)
-                            ))
+                val developOwner = photoOwnerId
+                val developSource = precisionSource
+                val developRevision = contentRevision
+                val developEpoch = gestureEpoch
+                fun ownsDevelopInput(): Boolean =
+                    photoOwnerId == developOwner && precisionSource === developSource &&
+                        contentRevision == developRevision && gestureEpoch == developEpoch &&
+                        photoToolsExpanded && !busy && !exporting && pendingDeparture == null &&
+                        !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
+                key(developOwner) {
+                    RegularDevelopDock(
+                        document = document, enabled = !busy && !exporting,
+                        proof = outputProof,
+                        proofReady = original?.let {
+                            previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
+                        } == true,
+                        onProofChange = { if (ownsDevelopInput()) outputProof = it },
+                        onCancel = { if (ownsDevelopInput()) cancelDraft() },
+                        onCommit = { if (ownsDevelopInput()) commit(it) },
+                        onSlide = { if (ownsDevelopInput()) slide(it) },
+                        onFinish = { if (ownsDevelopInput()) finishSlide() },
+                        inputProfile = precisionSource?.inputWorkingProfile(),
+                        widePreviewRequested = widePreviewRequested,
+                        widePreviewActive = widePreviewActive,
+                        widePreviewReady = widePreviewReady,
+                        widePreviewBefore = wideBefore,
+                        onWidePreviewChange = { if (ownsDevelopInput()) widePreviewRequested = it },
+                        lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
+                            RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
+                                ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
+                                    precisionLens = document.precisionLens.copy(calibrationProfile = profile)
+                                ))
+                            }
                         }
-                    }
-                )
+                    )
+                }
             } else if (original != null && photoToolsExpanded) {
                 RegularPhotoDock(
                     state = RegularDockState(

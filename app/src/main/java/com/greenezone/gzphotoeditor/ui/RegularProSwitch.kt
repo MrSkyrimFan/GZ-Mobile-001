@@ -41,7 +41,7 @@ internal suspend fun prepareRegularPhoto(
         "Lens calibration requires a matching high-bit source."
     }
     require(edits == null || (edits.precisionPerspective.straighten == 0f &&
-        edits.precisionWhiteBalance.isNeutral && edits.precisionTone.isNeutral)) {
+        edits.precisionWhiteBalance.isNeutral && edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral)) {
         "High-bit adjustments require a verified precision source."
     }
     var decoded: Bitmap? = null
