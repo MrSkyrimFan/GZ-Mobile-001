@@ -20,8 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -36,6 +43,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,6 +65,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.RegularStickerRef
+import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -64,6 +73,8 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -306,6 +317,189 @@ class AndroidRegularStickerRouteTest {
             assertArrayEquals(original, fixture.read(source))
         }
     }
+
+    @Test fun actualStickerHandlesRotateAndResizeOneOwnerThroughExportAndNamedReopen() {
+        Fixture(target).use { fixture ->
+            val original = originalPng()
+            val source = fixture.media("canvas-transform-photo", original)
+            val artwork = transparentCustomPng()
+            val imported = fixture.media("canvas-transform-sticker", artwork)
+            val sentinel = byteArrayOf(22, 9, 7)
+            val output = fixture.media("canvas-transform-export", sentinel)
+            lateinit var unrotated: EditDocument
+            lateinit var finished: EditDocument
+            val project = "Sticker canvas transform"
+            withActivity(fixture, Pickers(source, imported)) {
+                option("New Photo")
+                val start = awaitRegular(fixture) { it.uri == source }
+                selectStickers()
+                tap("+ Add sticker")
+                tap("Import PNG or WebP…")
+                val placed = awaitRegular(fixture) { it.ownerId == start.ownerId &&
+                    it.document.creative.stickers.size == 1 }
+                val layer = placed.document.creative.stickers.single()
+                unrotated = placed.document
+                awaitStickerPreview(rotated = false)
+                val canvas = stickerCanvas()
+                val (origin, handle) = rotationHandle(canvas, layer)
+                canvas.performTouchInput { click(handle) }
+                assertEquals(placed, awaitRegular(fixture) { it.ownerId == placed.ownerId })
+                canvas.performTouchInput {
+                    down(0, handle)
+                    moveTo(0, origin + Offset((origin.y - handle.y) * .75f, -(origin.y - handle.y) * .66f))
+                    down(1, origin + Offset(-30f, 0f))
+                    up(1)
+                    up(0)
+                }
+                awaitStickerPreview(rotated = false)
+                assertEquals(placed, awaitRegular(fixture) { it.ownerId == placed.ownerId })
+
+                rotateStickerQuarterTurn(layer)
+                val rotated = awaitRegular(fixture) { it.ownerId == placed.ownerId &&
+                    abs(it.document.creative.stickers.single().rotation - 90f) < .2f }
+                val turned = rotated.document.creative.stickers.single()
+                assertEquals(layer.copy(rotation = turned.rotation), turned)
+                assertEquals(placed.history.undo + placed.document, rotated.history.undo)
+                awaitStickerPreview(rotated = true)
+
+                val frame = stickerCanvas().fetchSemanticsNode().size
+                val side = minOf(frame.width, frame.height).toFloat()
+                val corner = Offset(-turned.height * side / 2f, turned.width * side / 2f)
+                val stickerCenter = Offset(frame.width / 2f, frame.height / 2f)
+                stickerCanvas().performTouchInput {
+                    down(stickerCenter + corner)
+                    moveTo(stickerCenter + corner * 1.28f)
+                    up()
+                }
+                val sized = awaitRegular(fixture) { it.ownerId == placed.ownerId &&
+                    it.document.creative.stickers.single().width > layer.width * 1.2f }
+                val enlarged = sized.document.creative.stickers.single()
+                assertEquals(layer.width * 1.28f, enlarged.width, .008f)
+                assertEquals(layer.height * 1.28f, enlarged.height, .004f)
+                assertEquals(turned, enlarged.copy(width = turned.width, height = turned.height))
+                assertEquals(rotated.history.undo + rotated.document, sized.history.undo)
+                pressHistory("Undo")
+                awaitRegular(fixture) { it.document == rotated.document }
+                pressHistory("Redo")
+                awaitRegular(fixture) { it.document == sized.document }
+                finished = sized.document
+                assertEquals(placed.document.copy(creative = sized.document.creative), sized.document)
+
+                option("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(project)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(finished, named.content.document)
+                awaitRegular(fixture) { it.ownerId == placed.ownerId && it.savedRef == named.project }
+            }
+
+            val pickers = Pickers(source)
+            withActivity(fixture, pickers) {
+                val recovered = awaitRegular(fixture) { it.uri == source && it.document == finished && it.savedRef != null }
+                option("Open project…")
+                tap(project)
+                tap("Open project")
+                awaitRegular(fixture) { it.uri == source && it.document == finished && it.ownerId != recovered.ownerId }
+                option("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                compose.waitUntil(15_000) { pickers.output != null }
+                assertArrayEquals(sentinel, fixture.read(output))
+                compose.runOnIdle { pickers.destination(output) }
+                waitText("Saved 320 × 320", substring = true)
+                val data = fixture.read(output)
+                val pixels = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size))
+                try {
+                    assertEquals(320, pixels.width)
+                    assertEquals(320, pixels.height)
+                    assertTrue(isRedArtwork(pixels.getPixel(160, 187)))
+                    assertEquals(BASE, pixels.getPixel(184, 160))
+                    assertEquals(BASE, pixels.getPixel(48, 48))
+                } finally { pixels.recycle() }
+            }
+
+            val tile = CollagePhoto(source.toString(), edits = unrotated)
+            val sibling = CollagePhoto(source.toString())
+            val applied = AtomicReference<CollagePhoto?>()
+            withActivity(fixture, Pickers(source), tile, { applied.set(it) }) {
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
+                selectStickers()
+                awaitStickerPreview(rotated = false)
+                rotateStickerQuarterTurn(unrotated.creative.stickers.single())
+                awaitStickerPreview(rotated = true)
+                tap("Done")
+                compose.waitUntil(15_000) { applied.get() != null }
+            }
+            val updated = requireNotNull(applied.get())
+            val priorSticker = unrotated.creative.stickers.single()
+            val newSticker = updated.edits.creative.stickers.single()
+            assertEquals(tile.id, updated.id)
+            assertEquals(tile.uri, updated.uri)
+            assertEquals(priorSticker.copy(rotation = newSticker.rotation), newSticker)
+            assertEquals(90f, newSticker.rotation, .2f)
+            assertEquals(tile.edits.copy(creative = updated.edits.creative), updated.edits)
+            val collage = CollageDocument(listOf(updated, sibling), CollageLayout(
+                template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f, cornerRadius = 0f))
+            assertTrue(CollageStore.save(fixture.storage, "Sticker gesture tile", collage))
+            val reopened = requireNotNull(CollageStore.loadNamed(fixture.storage, "Sticker gesture tile")).content
+            assertEquals(collage, reopened)
+            assertEquals(sibling, reopened.photos[1])
+            val parentPixels = CollageSourceSnapshots(fixture.storage).use { snapshots ->
+                runBlocking { snapshots.render(reopened, 640, 320, preview = false) {} }
+            }
+            try {
+                assertTrue(isRedArtwork(parentPixels.getPixel(160, 182)))
+                assertEquals(BASE, parentPixels.getPixel(182, 160))
+                assertEquals(BASE, parentPixels.getPixel(480, 182))
+            } finally { parentPixels.recycle() }
+            assertArrayEquals(original, fixture.read(source))
+            assertArrayEquals(artwork, fixture.read(imported))
+        }
+    }
+
+    private fun stickerCanvas(): SemanticsNodeInteraction {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("regular-sticker-transform").fetchSemanticsNodes().isNotEmpty()
+        }
+        return compose.onNodeWithTag("regular-sticker-transform").assertIsDisplayed()
+    }
+
+    private fun rotationHandle(node: SemanticsNodeInteraction, sticker: StickerOverlay): Pair<Offset, Offset> {
+        val viewport = node.fetchSemanticsNode().size
+        val side = minOf(viewport.width, viewport.height).toFloat()
+        val center = Offset(viewport.width / 2f, viewport.height / 2f)
+        val radius = 24f * target.resources.displayMetrics.density
+        return center to (center - Offset(0f, sticker.height * side / 2f + radius * 1.5f))
+    }
+
+    private fun rotateStickerQuarterTurn(sticker: StickerOverlay) {
+        val canvas = stickerCanvas()
+        val (center, start) = rotationHandle(canvas, sticker)
+        canvas.performTouchInput {
+            down(start)
+            moveTo(center + Offset(center.y - start.y, 0f))
+            up()
+        }
+    }
+
+    private fun awaitStickerPreview(rotated: Boolean) {
+        compose.waitUntil(15_000) {
+            val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+            val preview = canvas.captureToImage()
+            val pixels = preview.toPixelMap()
+            val delta = (22f * minOf(preview.width, preview.height) / 320f).roundToInt()
+            val x = preview.width / 2
+            val y = preview.height / 2
+            val horizontal = isRedArtwork(pixels[x + delta, y].toArgb())
+            val vertical = isRedArtwork(pixels[x, y + delta].toArgb())
+            horizontal == !rotated && vertical == rotated
+        }
+    }
+
+    private fun isRedArtwork(color: Int): Boolean = Color.red(color) > Color.blue(color) + 80
 
     private fun chooseCategory(label: String) {
         compose.onNodeWithTag("regular-sticker-categories").performScrollToNode(hasText(label))

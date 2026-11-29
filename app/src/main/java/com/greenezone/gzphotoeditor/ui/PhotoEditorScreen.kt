@@ -1166,19 +1166,44 @@ fun PhotoEditorScreen(
         stickerPickerToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
     }
 
-    fun moveSticker(id: UUID, x: Float, y: Float, w: Float, h: Float) {
-        if (selectedTab != EditTab.STICKERS || creativeTools.selectedSticker(document)?.id != id) return
-        val layers = document.creative.stickers
-        val index = layers.indexOfFirst { it.id == id }
-        if (index < 0) return
-        val moved = layers[index].copy(
-            x = if (x == 0f) 0f else x.coerceIn(0f, 1f),
-            y = if (y == 0f) 0f else y.coerceIn(0f, 1f),
-            width = w.coerceIn(StickerOverlay.MIN_SIZE, 1f),
-            height = h.coerceIn(StickerOverlay.MIN_SIZE, 1f)
+    fun beginStickerCanvasEdit(id: UUID): StickerCanvasEdit? {
+        if (selectedTab != EditTab.STICKERS || creativeTools.selectedSticker(document)?.id != id ||
+            gestureStart != null || busy || exporting || pendingDeparture != null ||
+            workspaceNavigation.current != WorkspaceMode.PHOTO) return null
+        val originalDocument = document
+        val index = originalDocument.creative.stickers.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        val capturedOwner = photoOwnerId
+        val capturedRevision = contentRevision
+        val capturedEpoch = gestureEpoch
+        var ownedDraft: EditDocument? = null
+
+        fun stillOwnsEdit(): Boolean {
+            val draft = ownedDraft
+            return photoOwnerId == capturedOwner && contentRevision == capturedRevision &&
+                gestureEpoch == capturedEpoch && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                selectedTab == EditTab.STICKERS && creativeTools.selectedSticker(document)?.id == id &&
+                (if (draft == null) gestureStart == null && document === originalDocument
+                else gestureStart === originalDocument && document === draft)
+        }
+
+        return StickerCanvasEdit(
+            update = { transformed ->
+                if (transformed.id == id && stillOwnsEdit() && !busy && !exporting && pendingDeparture == null) {
+                    val layers = document.creative.stickers
+                    if (transformed != layers[index]) {
+                        val updated = layers.toMutableList().apply { this[index] = transformed }
+                        slide(document.copy(creative = document.creative.copy(stickers = updated)))
+                        ownedDraft = document
+                    }
+                }
+            },
+            finish = { canceled ->
+                if (ownedDraft != null && stillOwnsEdit()) {
+                    if (canceled || busy || exporting || pendingDeparture != null) cancelDraft() else finishSlide()
+                }
+            }
         )
-        val updated = layers.toMutableList().apply { this[index] = moved }
-        slide(document.copy(creative = document.creative.copy(stickers = updated)))
     }
 
     fun moveCrop(frame: CropFrame) {
@@ -3185,14 +3210,13 @@ fun PhotoEditorScreen(
                         )
                     }
                     activeSticker?.let { layer ->
-                        EditableObjectOverlay(
-                            imageWidth = stableCoordinates.width, imageHeight = stableCoordinates.height,
-                            centerX = layer.x, centerY = layer.y, width = layer.width, height = layer.height,
-                            showGuides = true,
-                            onChanged = { x, y, w, h -> moveSticker(layer.id, x, y, w, h) },
-                            onFinished = ::finishSlide, onCanceled = { cancelDraft() },
-                            onTap = { chromeVisible = !chromeVisible },
-                            targetKey = listOf(photoOwnerId, layer.id, gestureEpoch)
+                        RegularStickerTransformOverlay(
+                            imageWidth = stableCoordinates.width,
+                            imageHeight = stableCoordinates.height,
+                            item = layer,
+                            targetKey = listOf(photoOwnerId, layer.id, gestureEpoch),
+                            onBegin = ::beginStickerCanvasEdit,
+                            onTap = { chromeVisible = !chromeVisible }
                         )
                     }
                     if (shapeEditing) {

@@ -27,7 +27,7 @@ import com.greenezone.gzphotoeditor.editor.InkStroke
 import kotlin.math.abs
 import kotlin.math.min
 
-private data class ImageSpace(val left: Float, val top: Float, val w: Float, val h: Float) {
+internal data class ImageSpace(val left: Float, val top: Float, val w: Float, val h: Float) {
     fun point(p: Offset): BrushPoint? {
         if (w <= 0f || h <= 0f) return null
         val x = (p.x - left) / w
@@ -39,7 +39,7 @@ private data class ImageSpace(val left: Float, val top: Float, val w: Float, val
             ((p.y - top) / h).coerceIn(0f, 1f))
 }
 
-private fun imageSpace(
+internal fun imageSpace(
     outerWidth: Float, outerHeight: Float, imageW: Int, imageH: Int, inset: Float = 0f
 ): ImageSpace {
     val width = (outerWidth - inset * 2).coerceAtLeast(0f)
