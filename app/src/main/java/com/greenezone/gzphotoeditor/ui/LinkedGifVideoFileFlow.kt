@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.LinkedGifPhotosFile
 import com.greenezone.gzphotoeditor.editor.LinkedGifVideoFile
-import com.greenezone.gzphotoeditor.editor.WorkspaceOperationToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
