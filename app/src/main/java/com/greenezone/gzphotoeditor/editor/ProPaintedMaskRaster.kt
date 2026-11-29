@@ -40,8 +40,9 @@ internal object ProPaintedMaskRaster {
         val tileWidth = minOf(TILE_EDGE, bounds.width())
         val tileHeight = minOf(TILE_EDGE, bounds.height())
         val values = IntArray(tileWidth * tileHeight)
-        val subject = mask.subject?.mask
-        val subjectOpacity = mask.subject?.opacity?.lookup()
+        val matte = mask.subject
+        val subject = matte?.let { it.refinement?.apply(it.mask, checkActive) ?: it.mask }
+        val subjectOpacity = matte?.opacity?.lookup()
         val sampled = mask.colorRange
         val imported = mask.importedPixelMask
         val subjectScratch = subject?.let { IntArray(values.size) }
