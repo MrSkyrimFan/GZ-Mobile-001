@@ -1,8 +1,10 @@
 package com.greenezone.gzphotoeditor.editor
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SelectedRecipeRangesTest {
@@ -26,6 +28,38 @@ class SelectedRecipeRangesTest {
             strokes[0].points.map { it.x.toRawBits() to it.y.toRawBits() }
         )
         assertEquals(listOf(BrushPoint(.125f, .875f)), strokes[1].points)
+    }
+
+    @Test fun selectedOffsetKeepsExactCanonicalPrecisionVersions() {
+        val recordHeader = "Y29udGVudDovL2V4YW1wbGUvcGhvdG8\n"
+        val variants = listOf(
+            Triple(
+                EditDocument(precisionProfile = RegularProfileEdits(assignedSource = RegularWorkingProfile.DISPLAY_P3)),
+                5, "precision.profile=displayP3,-"
+            ),
+            Triple(
+                EditDocument(precisionPerspective = RegularPerspectiveEdits(vertical = .25f)),
+                10, "precision.perspective=1048576000"
+            ),
+            Triple(
+                EditDocument(precisionPerspective = RegularPerspectiveEdits(vertical = -.3f, horizontal = .6f)),
+                11, "precision.perspective=-1097229926,1058642330"
+            )
+        )
+        for ((expected, version, stockField) in variants) {
+            val recipe = EditDocumentCodec.encode(expected)
+            assertTrue(recipe.lineSequence().contains("version=$version"))
+            assertTrue(recipe.lineSequence().contains(stockField))
+            assertEquals(expected, EditDocumentCodec.decode(recipe))
+            assertEquals(expected, EditDocumentCodec.decodeSelectedRecipe(recordHeader + recipe, recordHeader.length))
+            assertNull(EditDocumentCodec.decodeSelectedRecipe(recordHeader + recipe + "\nunknown=trailer", recordHeader.length))
+
+            val noncanonical = recipe.replace("cropX=0.5", "cropX=.50")
+            assertEquals(recipe.length, noncanonical.length)
+            assertFalse(recipe == noncanonical)
+            assertNull(EditDocumentCodec.decode(noncanonical))
+            assertNull(EditDocumentCodec.decodeSelectedRecipe(recordHeader + noncanonical, recordHeader.length))
+        }
     }
 
     @Test fun physicalLineBoundaryAndExtendedDuplicateChecksAreUnchanged() {

@@ -728,6 +728,11 @@ object EditDocumentCodec {
             precisionPerspective = perspective
         ).takeIf {
             (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral) || it.supportsPrecisionRecipe()
-        }?.takeIf { (version != PRECISION_PROFILE_VERSION && !perspectiveVersion) || encode(it) == content }
+        }?.takeIf {
+            if (version != PRECISION_PROFILE_VERSION && !perspectiveVersion) true else {
+                val canonical = encode(it)
+                canonical.length == content.length - recipeStart && content.startsWith(canonical, recipeStart)
+            }
+        }
     }
 }
