@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -34,7 +35,7 @@ private fun requiresAndroidColorConversion(standard: Int?, transfer: Int?): Bool
 internal class EditedVideoPreviewReader private constructor(
     private val clip: GifVideoClip,
     private val extractor: MediaExtractor,
-    private val decoder: MediaCodec,
+    private var decoder: MediaCodec,
     private val trackFormat: MediaFormat,
     private val rotation: Int,
     private val prefetchReverseFrames: Boolean,
@@ -65,6 +66,8 @@ internal class EditedVideoPreviewReader private constructor(
     private var inputEnded = false
     private var lastIndex = -1
     private var started = false
+    private var alternateTried = false
+    internal val decoderName: String get() = decoder.canonicalName
     internal val sampleRowStorageBytes: Int get() = sampleAxes?.rowStorageBytes ?: 0
 
     override fun frame(atMs: Long, edge: Int): Bitmap = readFrame(atMs, edge,
@@ -119,10 +122,7 @@ internal class EditedVideoPreviewReader private constructor(
         if (!started || lastIndex < 0 || first <= lastIndex || clip.reverse ||
             times[first] - times[lastIndex] > 1_000L) {
             if (started) decoder.flush()
-            extractor.seekTo(times[first] * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            started = true
-            inputEnded = false
-            lastIndex = -1
+            seekTo(first)
         }
         var lastOutput = SystemClock.uptimeMillis()
         while (true) {
@@ -131,7 +131,9 @@ internal class EditedVideoPreviewReader private constructor(
             val output = decoder.dequeueOutputBuffer(info, 3_000)
             if (output < 0) {
                 if (SystemClock.uptimeMillis() - lastOutput > 2_500L) {
-                    throw IOException("Edited video decoder stopped producing frames")
+                    if (!trySoftwareAvc()) throw IOException("Edited video decoder stopped producing frames")
+                    seekTo(first)
+                    lastOutput = SystemClock.uptimeMillis()
                 }
                 continue
             }
@@ -188,6 +190,65 @@ internal class EditedVideoPreviewReader private constructor(
         if (existing != null && existing.width == width && existing.height == height) return existing
         existing?.close()
         return ReverseStorage(width, height).also { reverseStorage = it }
+    }
+
+    private fun seekTo(index: Int) {
+        extractor.seekTo(times[index] * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        started = true
+        inputEnded = false
+        lastIndex = -1
+    }
+
+    /** Try one verified Android software route when the selected direct AVC codec stalls. */
+    internal fun trySoftwareAvc(): Boolean {
+        if (alternateTried || trackFormat.getString(MediaFormat.KEY_MIME) != MediaFormat.MIMETYPE_VIDEO_AVC ||
+            decoderName == SOFTWARE_AVC) return false
+        alternateTried = true
+        checkActive()
+        val available = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
+            !it.isAlias && !it.isEncoder && it.isSoftwareOnly && it.canonicalName == SOFTWARE_AVC &&
+                runCatching { it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).isFormatSupported(trackFormat) }
+                    .getOrDefault(false)
+        }
+        if (!available) return false
+
+        val replacement = try {
+            MediaCodec.createByCodecName(SOFTWARE_AVC).also { codec ->
+                try {
+                    codec.configure(trackFormat, null, null, 0)
+                    codec.start()
+                    checkActive()
+                } catch (failure: Throwable) {
+                    try { codec.release() } catch (release: Exception) { failure.addSuppressed(release) }
+                    throw failure
+                }
+            }
+        } catch (unavailable: IOException) {
+            Log.w("GzGifReaderStage", "Compatible software AVC decoder could not open", unavailable)
+            return false
+        } catch (unavailable: MediaCodec.CodecException) {
+            Log.w("GzGifReaderStage", "Compatible software AVC decoder could not start", unavailable)
+            return false
+        } catch (unavailable: IllegalArgumentException) {
+            Log.w("GzGifReaderStage", "Compatible software AVC decoder refused the format", unavailable)
+            return false
+        }
+
+        val preferred = decoder
+        val previousName = preferred.canonicalName
+        decoder = replacement
+        started = false
+        inputEnded = false
+        lastIndex = -1
+        localWindow.clear()
+        reversePreviewWindow?.clear()
+        try {
+            preferred.release()
+        } catch (release: Exception) {
+            Log.w("GzGifReaderStage", "Could not close the stalled AVC decoder", release)
+        }
+        Log.i("GzGifReaderStage", "directAvcRecovery=$previousName -> $SOFTWARE_AVC")
+        return true
     }
 
     private fun feedAvailableInput() {
@@ -678,6 +739,7 @@ internal class EditedVideoPreviewReader private constructor(
     companion object {
         private const val MAX_REVERSE_PICTURES = 96
         private const val REVERSE_CACHE_BYTES = 16 * 1024 * 1024
+        private const val SOFTWARE_AVC = "c2.android.avc.decoder"
 
         private inline fun previewBitmap(
             width: Int,
