@@ -66,6 +66,7 @@ internal class EditedVideoPreviewReader private constructor(
     private var lastIndex = -1
     private var started = false
     internal val sampleRowStorageBytes: Int get() = sampleAxes?.rowStorageBytes ?: 0
+    internal val sampleExpansionRowBytes: Int get() = sampleAxes?.expansionRowBytes ?: 0
 
     override fun frame(atMs: Long, edge: Int): Bitmap = readFrame(atMs, edge,
         fromBitmap = { it }, fromPicture = { picture ->
@@ -265,8 +266,11 @@ internal class EditedVideoPreviewReader private constructor(
         val lumaRows = if (filtered || bulkSampleRows) FilterRows() else null
         val uRows = if (filtered || bulkSampleRows) FilterRows() else null
         val vRows = if (filtered || bulkSampleRows) FilterRows() else null
+        private val expansionRow = if (upright && bulkSampleRows && !filtered &&
+            sourceColumns > crop.width() && sourceRows == crop.height()) IntArray(crop.width()) else null
+        val expansionRowBytes: Int get() = (expansionRow?.size ?: 0) * Int.SIZE_BYTES
         val rowStorageBytes: Int get() = listOfNotNull(lumaRows, uRows, vRows)
-            .sumOf { it.upper.size + it.lower.size }
+            .sumOf { it.upper.size + it.lower.size } + expansionRowBytes
         private val xWeights = if (filtered) filterCoordinates(sourceColumns, crop.left, crop.width(),
             rotation == 180 || rotation == 270) else emptyArray()
         private val yWeights = if (filtered) filterCoordinates(sourceRows, crop.top, crop.height(),
@@ -282,12 +286,14 @@ internal class EditedVideoPreviewReader private constructor(
                     ((coordinate - low) * 256).roundToInt())
             }
 
-        fun copyOriginalUprightArgb(
+        fun copyUprightArgb(
             y: Plane, u: Plane, v: Plane, pixels: IntArray, color: PreviewColor,
             cache: YuvColorCache, checkActive: () -> Unit
         ): Boolean {
-            if (!upright || !equalSize || !bulkSampleRows || y.pixelStride != 1) return false
+            val expanded = expansionRow
+            if (!upright || (!equalSize && expanded == null) || !bulkSampleRows || y.pixelStride != 1) return false
             var previousChromaRow = -1
+            val sourceWidth = crop.width()
             for (row in 0 until height) {
                 if (row % 32 == 0) checkActive()
                 val sourceRow = crop.top + row
@@ -298,10 +304,16 @@ internal class EditedVideoPreviewReader private constructor(
                     v.cacheRow(sourceRow, crop, 1)
                     previousChromaRow = chromaRow
                 }
+                val offset = row * width
                 cache.copyOriginalRow(
                     y.cachedBytes(), u.cachedBytes(), v.cachedBytes(), u.pixelStride, v.pixelStride,
-                    width, crop.left % 2 != 0, pixels, row * width, color
+                    sourceWidth, crop.left % 2 != 0, expanded ?: pixels, if (expanded == null) offset else 0, color
                 )
+                if (expanded != null) {
+                    // An upright display-width expansion reuses source samples.
+                    // Map the converted row using the same nearest coordinates as the scalar path.
+                    for (column in 0 until width) pixels[offset + column] = expanded[sourceXs[column] - crop.left]
+                }
             }
             return true
         }
@@ -375,6 +387,8 @@ internal class EditedVideoPreviewReader private constructor(
         }
 
         fun copyArgbTo(pixels: IntArray, checkActive: () -> Unit, cache: YuvColorCache?) {
+            if (cache != null && axes.expansionRowBytes > 0 &&
+                axes.copyUprightArgb(y, u, v, pixels, color, cache, checkActive)) return
             axes.forEachSample(y, u, v, checkActive) { index, sample ->
                 pixels[index] = cache?.pixel(sample, color)
                     ?: color.pixel(sample and 255, (sample shr 8) and 255, sample shr 16)
@@ -382,7 +396,7 @@ internal class EditedVideoPreviewReader private constructor(
         }
 
         fun copyBorrowedArgbTo(pixels: IntArray, checkActive: () -> Unit, cache: YuvColorCache?): Boolean {
-            if (cache != null && axes.copyOriginalUprightArgb(y, u, v, pixels, color, cache, checkActive)) return true
+            if (cache != null && axes.copyUprightArgb(y, u, v, pixels, color, cache, checkActive)) return true
             copyArgbTo(pixels, checkActive, cache)
             return false
         }
@@ -667,7 +681,7 @@ internal class EditedVideoPreviewReader private constructor(
                     " colorCacheHits=" + (colorCache?.hits ?: 0L) +
                     " colorCacheMisses=" + (colorCache?.misses ?: 0L) +
                     " colorCacheBytes=" + (colorCache?.storageBytes ?: 0) +
-                    " sampleRowBytes=" + sampleRowStorageBytes +
+                    " sampleRowBytes=" + sampleRowStorageBytes + " expansionRowBytes=" + sampleExpansionRowBytes +
                     " borrowedArgbFrames=" + borrowedArgbFrames + " borrowedArgbConvertMs=" + borrowedArgbTiming.wallMs +
                     " borrowedArgbConvertCpuMs=" + borrowedArgbTiming.cpuMs +
                     " borrowedGroupedArgbFrames=" + borrowedGroupedArgbFrames)
