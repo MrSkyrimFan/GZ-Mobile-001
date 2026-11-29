@@ -39,6 +39,57 @@ class DngSensorTilesTest {
         }
     }
 
+    @Test fun packedStripsAndFullEdgeTilesPreserveEveryActiveSampleInBothByteOrders() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (depth in listOf(12, 14)) {
+                val tiles = fixture(order, packedDepth = depth)
+                val strips = fixture(order, tiled = false, packedDepth = depth)
+                assertEquals(listOf(32 * depth, 32 * depth, 32 * depth, 32 * depth), byteCounts(tiles, 325, 4))
+                val expectedStripRow = if (depth == 12) 29 else 34
+                assertEquals(listOf(8 * expectedStripRow, 8 * expectedStripRow, 5 * expectedStripRow),
+                    byteCounts(strips, 279, 3))
+                val tiled = DngSensor.decode(tiles.bytes)
+                val stripped = DngSensor.decode(strips.bytes)
+                val white = (1 shl depth) - 1
+                assertEquals(white, tiled.metadata.whiteLevel)
+                assertEquals(white, stripped.metadata.whiteLevel)
+                assertEquals(DngSensor.ActiveArea(1, 1, 20, 18), tiled.metadata.activeArea)
+                assertEquals(tiled.metadata.activeArea, stripped.metadata.activeArea)
+                for (y in 0 until tiled.height) for (x in 0 until tiled.width) {
+                    val native = raw(x + 1, y + 1)
+                    assertEquals(native, tiled.rawSample(x, y))
+                    assertEquals(native, stripped.rawSample(x, y))
+                    assertEquals(native.toFloat() / white, tiled.linearSample(x, y), 0.0000001f)
+                }
+            }
+        }
+    }
+
+    @Test fun packedBlocksRejectWrongLengthsOverlapsAndFillOrder() {
+        val tiles = fixture(ByteOrder.BIG_ENDIAN, packedDepth = 14)
+        val strips = fixture(ByteOrder.LITTLE_ENDIAN, tiled = false, packedDepth = 12)
+        val sixteen = fixture(ByteOrder.LITTLE_ENDIAN)
+        val malformed = listOf(
+            tiles.edit { putInt(tiles.data.getValue(325), 447) },
+            tiles.edit { putInt(tiles.data.getValue(325), 449) },
+            tiles.edit { putInt(tiles.data.getValue(324) + 4, tiles.sampleOffsets[0]) },
+            strips.edit { putInt(strips.data.getValue(279) + 8, 144) },
+            strips.bytes.copyOf(strips.bytes.size - 1),
+            sixteen.edit { putShort(sixteen.data.getValue(258), 12) }
+        )
+        malformed.forEach { bytes ->
+            assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(bytes) }
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(tiles.edit { putShort(tiles.data.getValue(266), 2) })
+        }
+    }
+
+    private fun byteCounts(wire: Wire, tag: Int, count: Int): List<Int> {
+        val data = ByteBuffer.wrap(wire.bytes).order(wire.order)
+        return List(count) { data.getInt(wire.data.getValue(tag) + it * 4) }
+    }
+
     @Test fun eachLosslessTileHasItsOwnPaddedSampleViewAndCanReshapeItsJpegFrame() {
         for (components in listOf(1, 2)) {
             val input = fixture(ByteOrder.LITTLE_ENDIAN, compressed = true, jpegComponents = components)
@@ -96,7 +147,8 @@ class DngSensorTilesTest {
         tiled: Boolean = true,
         compressed: Boolean = false,
         extraStripTag: Boolean = false,
-        jpegComponents: Int = 1
+        jpegComponents: Int = 1,
+        packedDepth: Int? = null
     ): Wire {
         fun values(tag: Int, type: Int, vararg elements: Int): Field {
             val size = if (type == 3) 2 else 4
@@ -106,22 +158,30 @@ class DngSensorTilesTest {
             return Field(tag, type, count, buffer.array())
         }
         fun shorts(tag: Int, vararg elements: Int) = values(tag, 3, *elements)
+        val rowsPerStrip = if (packedDepth != null) 8 else 21
         val blocks = if (tiled) {
             List(4) { tile -> IntArray(256) { i -> raw((tile % 2) * 16 + i % 16, (tile / 2) * 16 + i / 16) } }
         } else {
-            listOf(IntArray(19 * 21) { raw(it % 19, it / 19) })
+            List((21 + rowsPerStrip - 1) / rowsPerStrip) { strip ->
+                val start = strip * rowsPerStrip
+                IntArray(19 * minOf(rowsPerStrip, 21 - start)) { raw(it % 19, start + it / 19) }
+            }
         }
         val encoded = blocks.map { samples ->
-            if (compressed) losslessJpeg(samples, jpegComponents)
-            else ByteBuffer.allocate(samples.size * 2).order(order).apply {
-                samples.forEach { putShort(it.toShort()) }
-            }.array()
+            when {
+                compressed -> losslessJpeg(samples, jpegComponents)
+                packedDepth != null -> packRows(samples, if (tiled) 16 else 19, packedDepth)
+                else -> ByteBuffer.allocate(samples.size * 2).order(order).apply {
+                    samples.forEach { putShort(it.toShort()) }
+                }.array()
+            }
         }
         val offsetTag = if (tiled) 324 else 273
         val countTag = if (tiled) 325 else 279
         val model = "Tile fixture\u0000".toByteArray(Charsets.US_ASCII)
-        val fields = (listOf(
-            shorts(256, 19), shorts(257, 21), shorts(258, 16),
+        val fields = (listOfNotNull(
+            shorts(256, 19), shorts(257, 21), shorts(258, packedDepth ?: 16),
+            shorts(266, 1).takeIf { packedDepth != null },
             shorts(259, if (compressed) 7 else 1), shorts(262, 32_803), shorts(274, 1),
             shorts(33_421, 2, 2), Field(33_422, 1, 4, byteArrayOf(0, 1, 1, 2)),
             Field(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)), Field(50_708, 2, model.size, model),
@@ -131,7 +191,7 @@ class DngSensorTilesTest {
             values(offsetTag, 4, *IntArray(encoded.size)),
             values(countTag, 4, *encoded.map { it.size }.toIntArray())
         ) + if (tiled) listOfNotNull(shorts(322, 16), values(323, 4, 16), shorts(278, 21).takeIf { extraStripTag })
-            else listOf(shorts(278, 21))).sortedBy { it.tag }
+            else listOf(shorts(278, rowsPerStrip))).sortedBy { it.tag }
 
         val out = ByteBuffer.allocate(8_192).order(order)
         val little = order == ByteOrder.LITTLE_ENDIAN
@@ -164,6 +224,21 @@ class DngSensorTilesTest {
         for (i in encoded.indices.reversed()) offsets[i] = append(encoded[i])
         offsets.forEachIndexed { i, offset -> out.putInt(data.getValue(offsetTag) + 4 * i, offset) }
         return Wire(out.array().copyOf(end), order, offsets.toList(), entries, data)
+    }
+
+    // Encode each row independently as a textual bit string. Set padding bits
+    // to one so accidental carry into the next row alters the expected samples.
+    private fun packRows(samples: IntArray, width: Int, depth: Int): ByteArray {
+        val encoded = ByteArrayOutputStream()
+        val mask = (1 shl depth) - 1
+        for (first in samples.indices step width) {
+            val bits = (first until first + width).joinToString("") {
+                (samples[it] and mask).toString(2).padStart(depth, '0')
+            }
+            val padded = bits.padEnd((bits.length + 7) / 8 * 8, '1')
+            for (bit in padded.indices step 8) encoded.write(padded.substring(bit, bit + 8).toInt(2))
+        }
+        return encoded.toByteArray()
     }
 
     // Predictor 1 with five-bit category codes. The stored frame dimensions

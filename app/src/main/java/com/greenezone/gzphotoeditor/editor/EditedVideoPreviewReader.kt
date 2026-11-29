@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -34,7 +35,7 @@ private fun requiresAndroidColorConversion(standard: Int?, transfer: Int?): Bool
 internal class EditedVideoPreviewReader private constructor(
     private val clip: GifVideoClip,
     private val extractor: MediaExtractor,
-    private val decoder: MediaCodec,
+    private var decoder: MediaCodec,
     private val trackFormat: MediaFormat,
     private val rotation: Int,
     private val prefetchReverseFrames: Boolean,
@@ -65,7 +66,10 @@ internal class EditedVideoPreviewReader private constructor(
     private var inputEnded = false
     private var lastIndex = -1
     private var started = false
+    private var alternateTried = false
+    internal val decoderName: String get() = decoder.canonicalName
     internal val sampleRowStorageBytes: Int get() = sampleAxes?.rowStorageBytes ?: 0
+    internal val sampleExpansionRowBytes: Int get() = sampleAxes?.expansionRowBytes ?: 0
 
     override fun frame(atMs: Long, edge: Int): Bitmap = readFrame(atMs, edge,
         fromBitmap = { it }, fromPicture = { picture ->
@@ -119,10 +123,7 @@ internal class EditedVideoPreviewReader private constructor(
         if (!started || lastIndex < 0 || first <= lastIndex || clip.reverse ||
             times[first] - times[lastIndex] > 1_000L) {
             if (started) decoder.flush()
-            extractor.seekTo(times[first] * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            started = true
-            inputEnded = false
-            lastIndex = -1
+            seekTo(first)
         }
         var lastOutput = SystemClock.uptimeMillis()
         while (true) {
@@ -131,7 +132,9 @@ internal class EditedVideoPreviewReader private constructor(
             val output = decoder.dequeueOutputBuffer(info, 3_000)
             if (output < 0) {
                 if (SystemClock.uptimeMillis() - lastOutput > 2_500L) {
-                    throw IOException("Edited video decoder stopped producing frames")
+                    if (!trySoftwareAvc()) throw IOException("Edited video decoder stopped producing frames")
+                    seekTo(first)
+                    lastOutput = SystemClock.uptimeMillis()
                 }
                 continue
             }
@@ -190,6 +193,65 @@ internal class EditedVideoPreviewReader private constructor(
         return ReverseStorage(width, height).also { reverseStorage = it }
     }
 
+    private fun seekTo(index: Int) {
+        extractor.seekTo(times[index] * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        started = true
+        inputEnded = false
+        lastIndex = -1
+    }
+
+    /** Try one verified Android software route when the selected direct AVC codec stalls. */
+    internal fun trySoftwareAvc(): Boolean {
+        if (alternateTried || trackFormat.getString(MediaFormat.KEY_MIME) != MediaFormat.MIMETYPE_VIDEO_AVC ||
+            decoderName == SOFTWARE_AVC) return false
+        alternateTried = true
+        checkActive()
+        val available = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
+            !it.isAlias && !it.isEncoder && it.isSoftwareOnly && it.canonicalName == SOFTWARE_AVC &&
+                runCatching { it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).isFormatSupported(trackFormat) }
+                    .getOrDefault(false)
+        }
+        if (!available) return false
+
+        val replacement = try {
+            MediaCodec.createByCodecName(SOFTWARE_AVC).also { codec ->
+                try {
+                    codec.configure(trackFormat, null, null, 0)
+                    codec.start()
+                    checkActive()
+                } catch (failure: Throwable) {
+                    try { codec.release() } catch (release: Exception) { failure.addSuppressed(release) }
+                    throw failure
+                }
+            }
+        } catch (unavailable: IOException) {
+            Log.w("GzGifReaderStage", "Compatible software AVC decoder could not open", unavailable)
+            return false
+        } catch (unavailable: MediaCodec.CodecException) {
+            Log.w("GzGifReaderStage", "Compatible software AVC decoder could not start", unavailable)
+            return false
+        } catch (unavailable: IllegalArgumentException) {
+            Log.w("GzGifReaderStage", "Compatible software AVC decoder refused the format", unavailable)
+            return false
+        }
+
+        val preferred = decoder
+        val previousName = preferred.canonicalName
+        decoder = replacement
+        started = false
+        inputEnded = false
+        lastIndex = -1
+        localWindow.clear()
+        reversePreviewWindow?.clear()
+        try {
+            preferred.release()
+        } catch (release: Exception) {
+            Log.w("GzGifReaderStage", "Could not close the stalled AVC decoder", release)
+        }
+        Log.i("GzGifReaderStage", "directAvcRecovery=$previousName -> $SOFTWARE_AVC")
+        return true
+    }
+
     private fun feedAvailableInput() {
         if (inputEnded) return
         // B-frame reordering needs packets ahead of the output frame. Refill the
@@ -233,7 +295,8 @@ internal class EditedVideoPreviewReader private constructor(
             (standard == null || standard == MediaFormat.COLOR_STANDARD_BT709 ||
                 standard == MediaFormat.COLOR_STANDARD_BT601_NTSC || standard == MediaFormat.COLOR_STANDARD_BT601_PAL)
         return SamplePicture(Plane(planes[0], axes.lumaRows), Plane(planes[1], axes.uRows),
-            Plane(planes[2], axes.vRows), axes, PreviewColor(hd, fullRange), borrowedSdr && axes.equalSize &&
+            Plane(planes[2], axes.vRows), axes, PreviewColor(hd, fullRange),
+            borrowedSdr && (axes.equalSize || axes.expansionRowBytes > 0) &&
                 width.toLong() * height <= MAX_STREAMING_GIF_PIXELS)
     }
 
@@ -265,8 +328,11 @@ internal class EditedVideoPreviewReader private constructor(
         val lumaRows = if (filtered || bulkSampleRows) FilterRows() else null
         val uRows = if (filtered || bulkSampleRows) FilterRows() else null
         val vRows = if (filtered || bulkSampleRows) FilterRows() else null
+        private val expansionRow = if (upright && bulkSampleRows && !filtered &&
+            sourceColumns > crop.width() && sourceRows == crop.height()) IntArray(crop.width()) else null
+        val expansionRowBytes: Int get() = (expansionRow?.size ?: 0) * Int.SIZE_BYTES
         val rowStorageBytes: Int get() = listOfNotNull(lumaRows, uRows, vRows)
-            .sumOf { it.upper.size + it.lower.size }
+            .sumOf { it.upper.size + it.lower.size } + expansionRowBytes
         private val xWeights = if (filtered) filterCoordinates(sourceColumns, crop.left, crop.width(),
             rotation == 180 || rotation == 270) else emptyArray()
         private val yWeights = if (filtered) filterCoordinates(sourceRows, crop.top, crop.height(),
@@ -282,12 +348,14 @@ internal class EditedVideoPreviewReader private constructor(
                     ((coordinate - low) * 256).roundToInt())
             }
 
-        fun copyOriginalUprightArgb(
+        fun copyUprightArgb(
             y: Plane, u: Plane, v: Plane, pixels: IntArray, color: PreviewColor,
             cache: YuvColorCache, checkActive: () -> Unit
         ): Boolean {
-            if (!upright || !equalSize || !bulkSampleRows || y.pixelStride != 1) return false
+            val expanded = expansionRow
+            if (!upright || (!equalSize && expanded == null) || !bulkSampleRows || y.pixelStride != 1) return false
             var previousChromaRow = -1
+            val sourceWidth = crop.width()
             for (row in 0 until height) {
                 if (row % 32 == 0) checkActive()
                 val sourceRow = crop.top + row
@@ -298,10 +366,16 @@ internal class EditedVideoPreviewReader private constructor(
                     v.cacheRow(sourceRow, crop, 1)
                     previousChromaRow = chromaRow
                 }
+                val offset = row * width
                 cache.copyOriginalRow(
                     y.cachedBytes(), u.cachedBytes(), v.cachedBytes(), u.pixelStride, v.pixelStride,
-                    width, crop.left % 2 != 0, pixels, row * width, color
+                    sourceWidth, crop.left % 2 != 0, expanded ?: pixels, if (expanded == null) offset else 0, color
                 )
+                if (expanded != null) {
+                    // An upright display-width expansion reuses source samples.
+                    // Map the converted row using the same nearest coordinates as the scalar path.
+                    for (column in 0 until width) pixels[offset + column] = expanded[sourceXs[column] - crop.left]
+                }
             }
             return true
         }
@@ -375,6 +449,8 @@ internal class EditedVideoPreviewReader private constructor(
         }
 
         fun copyArgbTo(pixels: IntArray, checkActive: () -> Unit, cache: YuvColorCache?) {
+            if (cache != null && axes.expansionRowBytes > 0 &&
+                axes.copyUprightArgb(y, u, v, pixels, color, cache, checkActive)) return
             axes.forEachSample(y, u, v, checkActive) { index, sample ->
                 pixels[index] = cache?.pixel(sample, color)
                     ?: color.pixel(sample and 255, (sample shr 8) and 255, sample shr 16)
@@ -382,7 +458,7 @@ internal class EditedVideoPreviewReader private constructor(
         }
 
         fun copyBorrowedArgbTo(pixels: IntArray, checkActive: () -> Unit, cache: YuvColorCache?): Boolean {
-            if (cache != null && axes.copyOriginalUprightArgb(y, u, v, pixels, color, cache, checkActive)) return true
+            if (cache != null && axes.copyUprightArgb(y, u, v, pixels, color, cache, checkActive)) return true
             copyArgbTo(pixels, checkActive, cache)
             return false
         }
@@ -667,7 +743,7 @@ internal class EditedVideoPreviewReader private constructor(
                     " colorCacheHits=" + (colorCache?.hits ?: 0L) +
                     " colorCacheMisses=" + (colorCache?.misses ?: 0L) +
                     " colorCacheBytes=" + (colorCache?.storageBytes ?: 0) +
-                    " sampleRowBytes=" + sampleRowStorageBytes +
+                    " sampleRowBytes=" + sampleRowStorageBytes + " expansionRowBytes=" + sampleExpansionRowBytes +
                     " borrowedArgbFrames=" + borrowedArgbFrames + " borrowedArgbConvertMs=" + borrowedArgbTiming.wallMs +
                     " borrowedArgbConvertCpuMs=" + borrowedArgbTiming.cpuMs +
                     " borrowedGroupedArgbFrames=" + borrowedGroupedArgbFrames)
@@ -678,6 +754,7 @@ internal class EditedVideoPreviewReader private constructor(
     companion object {
         private const val MAX_REVERSE_PICTURES = 96
         private const val REVERSE_CACHE_BYTES = 16 * 1024 * 1024
+        private const val SOFTWARE_AVC = "c2.android.avc.decoder"
 
         private inline fun previewBitmap(
             width: Int,

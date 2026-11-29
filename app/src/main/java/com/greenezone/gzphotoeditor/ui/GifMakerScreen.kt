@@ -70,6 +70,7 @@ import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifMath
+import com.greenezone.gzphotoeditor.editor.adoptLinkedGifSources
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifStore
@@ -469,6 +470,7 @@ internal fun GifMakerScreenContent(
     var toolsExpanded by remember { mutableStateOf(session.photoToolsExpanded) }
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
+    var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
     var timingStart by remember { mutableStateOf<GifProjectSnapshot?>(null) }
     var timingLatest by remember { mutableStateOf<GifDocument?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
@@ -477,7 +479,7 @@ internal fun GifMakerScreenContent(
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     val editingAvailable = !openingProject && saveCapture == null && !departure.pending &&
-        mediaPick == null && deletion.target == null && !deletion.working
+        mediaPick == null && linkedTransfer == null && deletion.target == null && !deletion.working
     val enabled = !exporting && editingAvailable
     val deleteUnavailable = when {
         document.frames.isEmpty() && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
@@ -677,6 +679,40 @@ internal fun GifMakerScreenContent(
         finishPhotoTiming()
         departure.request(action)
     }
+    fun startLinkedFile(action: LinkedGifVideoAction) {
+        if (!enabled) return
+        playing = false
+        finishPhotoTiming()
+        projectsOpen = false
+        linkedTransfer = LinkedGifFileTransfer(custody.token(), action)
+    }
+
+    fun adoptLinkedFile(expected: WorkspaceOperationToken, next: GifDocument) {
+        if (!custody.matches(expected) || openingProject || exporting) return
+        departure.request {
+            openingProject = true
+            scope.launch {
+                try {
+                    adoptLinkedGifSources(context, next) {
+                        custody.matches(expected) && departure.complete(::discardWorking) {
+                            index = 0
+                            commit(next, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
+                            if (next.video == null) persistPhotoSession()
+                            notice = "Linked GIF project opened"
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (custody.matches(expected)) notice = "The original media could not be verified. Your current edits are unchanged."
+                } finally {
+                    openingProject = false
+                    departure.cancel()
+                }
+            }
+        }
+    }
+
     fun leave(action: () -> Unit) {
         departure.complete(::discardWorking) {
             playing = false
@@ -687,6 +723,7 @@ internal fun GifMakerScreenContent(
     fun requestPhotoBack() {
         if (menuExpanded) { menuExpanded = false; return }
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
+        if (linkedTransfer != null) return
         if (timingStart != null) { applySnapshot(requireNotNull(timingStart)); return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
         photoSourceJob?.let {
@@ -798,10 +835,11 @@ internal fun GifMakerScreenContent(
         }
     }
     val displayedCue = timed?.let {
-        if (captionTick != null) it.partAt(requireNotNull(captionTick))?.caption
+        val inspected = captionTick
+        if (inspected != null) it.partAt(inspected)?.appearance
         else {
             val firstOccurrence = playbackPositions.indexOf(index)
-            if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().caption
+            if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().appearance
         }
     }
     LaunchedEffect(document.frames, document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity,
@@ -813,7 +851,7 @@ internal fun GifMakerScreenContent(
                 val source = GifPhotoSource.decode(context, document, index,
                     document.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
                 try {
-                    GifEncoder.renderFrame(source, document, timedCaption = displayedCue)
+                    GifEncoder.renderCaptionFrame(source, document, appearance = displayedCue)
                 } finally {
                     if (!source.isRecycled) source.recycle()
                 }
@@ -935,6 +973,11 @@ internal fun GifMakerScreenContent(
                         enabled && (GifMath.valid(document) || gifExport.request != null),
                         if (!GifMath.valid(document) && gifExport.request == null)
                             "Choose at least two photos before exporting." else null) { startExport() },
+                    WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE,
+                        "Save linked GIF project…", enabled && GifMath.valid(document),
+                        if (!GifMath.valid(document)) "Choose at least two photos before saving." else null) {
+                            startLinkedFile(LinkedGifVideoAction.Save(custody.current))
+                        },
                     lastSavedGif?.let { uri ->
                         WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
                             playing = false
@@ -1129,8 +1172,12 @@ internal fun GifMakerScreenContent(
                                         if (custody.current === document) commit(document.copy(timedCaptions = it))
                                     }
                                 },
-                                onInspect = { cue ->
-                                    timed?.firstPartFor(cue.id)?.let { part ->
+                                canInspectKey = { caption, key -> timed?.partForKey(caption, key) != null },
+                                onInspect = { cue, key ->
+                                    val selection = timed?.let {
+                                        if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
+                                    }
+                                    selection?.let { part ->
                                         playing = false
                                         captionTick = part.start
                                         index = playbackPositions[part.sourceIndex]
@@ -1218,6 +1265,23 @@ internal fun GifMakerScreenContent(
             }
         }
     }
+    linkedTransfer?.let { transfer ->
+        key(transfer.token.operationId) {
+            fun ownsFile() = linkedTransfer === transfer && custody.matches(transfer.token)
+            LinkedGifVideoFileFlow(context, transfer.action, ::ownsFile,
+                onOpen = { next ->
+                    if (ownsFile()) {
+                        linkedTransfer = null
+                        adoptLinkedFile(transfer.token, next)
+                    }
+                }, onFinish = { message ->
+                    if (linkedTransfer === transfer) {
+                        linkedTransfer = null
+                        if (message != null) notice = message
+                    }
+                })
+        }
+    }
     GifExportRecovery(gifExport)
     outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }
     deletion.target?.let { expected ->
@@ -1285,7 +1349,8 @@ internal fun GifMakerScreenContent(
                 }
             }
         },
-        onDismiss = { projectsOpen = false; departure.cancel() }
+        onDismiss = { projectsOpen = false; departure.cancel() },
+        onOpenLinked = { startLinkedFile(LinkedGifVideoAction.Open) }
     )
 
 }

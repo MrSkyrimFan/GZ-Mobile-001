@@ -150,11 +150,15 @@ object ProRaster {
     ) {
         private val sampler = requireNotNull(stack.samplerFor(stack.owner))
         private val pixels = IntArray(ProEffectTile.MAX_PIXELS)
+        private val widestBevel = stack.effects.asSequence()
+            .filter { it.insetBevel != null && it.enabled && it.strength != 0 }.maxOfOrNull { it.amount }
+        private val inset = widestBevel?.let { ProInsetBevelHalo() }
 
         fun read(source: Bitmap, tile: ProEffectTile): IntArray {
             checkActive()
             source.getPixels(pixels, 0, tile.width, tile.left, tile.top, tile.width, tile.height)
-            check(sampler.fill(tile, pixels, pixels, masks, checkActive))
+            if (inset != null && widestBevel != null) inset.prepare(source, tile, widestBevel, checkActive)
+            check(sampler.fillImage(tile, pixels, pixels, masks, inset, checkActive))
             return pixels
         }
     }
@@ -308,6 +312,10 @@ object ProRaster {
 
     internal data class MaskInspection(val layerId: String, val overlay: Boolean)
 
+    private data class InspectPaintedMask(
+        val projection: ProPaintedMaskProjection, val mask: ProPaintedMask, val bounds: Rect? = null
+    )
+
     internal fun renderBoundSources(
         context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
         inspection: MaskInspection? = null, cancel: (() -> Unit)? = null
@@ -428,7 +436,7 @@ object ProRaster {
         output.setHasAlpha(!onlyMask && document.background == ProBackground.TRANSPARENT)
         val canvas = Canvas(output)
         canvas.drawColor(if (onlyMask) Color.BLACK else document.background.argb)
-        var inspectProjection: Pair<ProPaintedMaskProjection, ProPaintedMask>? = null
+        var inspectProjection: InspectPaintedMask? = null
         fun renderLayer(index: Int, committed: ProLayer, target: Bitmap, canvas: Canvas, isolate: Boolean = false) {
             cancel?.invoke()
             val inspectThis = inspection != null && inspection.layerId == committed.layerId &&
@@ -507,9 +515,18 @@ object ProRaster {
             var retained = prepared != null
             try {
                 if (!retained) retained = images?.keep(index, image) == true
+                val mask = layer.paintedMask
+                val attachment = mask?.attachment
+                val maskPose = attachment?.resolve(layer)
+                val contentGeometry = if (attachment != null) {
+                    ProPaintedMaskProjection(layer, width, height, image.decodedSize)
+                } else null
                 val projection = if (inspectThis) {
-                    ProPaintedMaskProjection(layer, width, height, image.decodedSize).also {
-                        inspectProjection = it to requireNotNull(layer.paintedMask)
+                    ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose).also {
+                        val inspectionBounds = if (contentGeometry == null) null
+                            else if (onlyMask) Rect(0, 0, width, height)
+                            else contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
+                        inspectProjection = InspectPaintedMask(it, requireNotNull(mask), inspectionBounds)
                     }
                 } else null
                 if (onlyMask || !drawable) return
@@ -528,10 +545,10 @@ object ProRaster {
                     } finally { canvas.restoreToCount(saved) }
                     return
                 }
-                val painted = layer.paintedMask?.takeIf { it.enabled && it.hasRasterCoverage }
+                val painted = mask?.takeIf { it.enabled && it.hasRasterCoverage }
                 if (painted != null) {
-                    val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize)
-                    val bounds = geometry.canvasBounds()
+                    val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose)
+                    val bounds = (contentGeometry ?: geometry).canvasBounds()
                     if (!bounds.isEmpty) {
                         val isolated = canvas.saveLayer(RectF(bounds), paint)
                         try {
@@ -652,8 +669,9 @@ object ProRaster {
                 }
                 renderGroups(tree.roots, output)
             }
-            inspectProjection?.let { (projection, mask) ->
-                ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel)
+            inspectProjection?.let { (projection, mask, bounds) ->
+                ProPaintedMaskRaster.inspect(canvas, projection, mask, overlay = !onlyMask, cancel = cancel,
+                    inspectionBounds = bounds)
             }
             return output
         } catch (problem: Throwable) {
@@ -727,11 +745,14 @@ object ProRaster {
         } finally { canvas.restoreToCount(transform) }
     }
 
-    internal fun maskPreviewProjection(layer: ProLayer, width: Int, height: Int): ProPaintedMaskProjection {
+    internal fun maskPreviewProjection(
+        layer: ProLayer, width: Int, height: Int, usePhotoMaskPlacement: Boolean = false
+    ): ProPaintedMaskProjection {
         val source = requireNotNull(layer.sourceSize)
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview = true)
         val (w, h) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
-        return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h))
+        val pose = if (usePhotoMaskPlacement) layer.paintedMask?.attachment?.resolve(layer) else null
+        return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h), pose)
     }
 
     private fun imageDecodeBudget(layer: ProLayer, width: Int, height: Int, preview: Boolean): Pair<Int, Long> {
@@ -809,6 +830,7 @@ object ProRaster {
         var edited: Bitmap? = null
         var prepared: Bitmap? = null
         var cloned: Bitmap? = null
+        var localAdjusted: Bitmap? = null
         var result: Bitmap? = null
         try {
             val liquify = layer.liquify
@@ -834,27 +856,32 @@ object ProRaster {
                 renderClonedImage(cooked, it, canReuse = cooked !== source, checkActive = cancel ?: {})
             } ?: cooked
             cloned = retouched
+            val toned = layer.localTone?.let {
+                check(it.belongsTo(layer))
+                ProLocalToneRaster.render(retouched, it, cancel ?: {})
+            } ?: retouched
+            localAdjusted = toned
             val filtered = layer.effectStack.active()?.let { stack ->
                 val checkActive = cancel ?: {}
                 val masks = if (stack.effects.any { it.paintedMask != null }) {
                     ProEffectImageMaskTiles(stack, layer, ProPixelSize(source.width, source.height),
-                        retouched.width, retouched.height, checkActive)
+                        toned.width, toned.height, checkActive)
                 } else null
-                renderOrderedImage(retouched, stack, canReuse = retouched !== source, checkActive = checkActive, masks = masks)
-            } ?: retouched
+                renderOrderedImage(toned, stack, canReuse = toned !== source, checkActive = checkActive, masks = masks)
+            } ?: toned
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))
         } finally {
             if (source !== sourceEdit && source !== edgeCleaned && source !== edited &&
-                source !== prepared && source !== cloned && source !== result) source.recycle()
+                source !== prepared && source !== cloned && source !== localAdjusted && source !== result) source.recycle()
             if (sourceEdit !== edgeCleaned && sourceEdit !== edited && sourceEdit !== prepared &&
-                sourceEdit !== cloned && sourceEdit !== result) sourceEdit?.recycle()
-            if (edgeCleaned !== edited && edgeCleaned !== prepared && edgeCleaned !== cloned && edgeCleaned !== result) {
-                edgeCleaned?.recycle()
-            }
-            if (edited !== prepared && edited !== cloned && edited !== result) edited?.recycle()
-            if (prepared !== cloned && prepared !== result) prepared?.recycle()
-            if (cloned !== result) cloned?.recycle()
+                sourceEdit !== cloned && sourceEdit !== localAdjusted && sourceEdit !== result) sourceEdit?.recycle()
+            if (edgeCleaned !== edited && edgeCleaned !== prepared && edgeCleaned !== cloned &&
+                edgeCleaned !== localAdjusted && edgeCleaned !== result) edgeCleaned?.recycle()
+            if (edited !== prepared && edited !== cloned && edited !== localAdjusted && edited !== result) edited?.recycle()
+            if (prepared !== cloned && prepared !== localAdjusted && prepared !== result) prepared?.recycle()
+            if (cloned !== localAdjusted && cloned !== result) cloned?.recycle()
+            if (localAdjusted !== result) localAdjusted?.recycle()
         }
     }
 }

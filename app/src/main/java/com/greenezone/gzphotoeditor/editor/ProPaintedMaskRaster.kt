@@ -17,8 +17,12 @@ internal object ProPaintedMaskRaster {
 
     fun inspect(
         canvas: Canvas, projection: ProPaintedMaskProjection, mask: ProPaintedMask,
-        overlay: Boolean, cancel: (() -> Unit)?
+        overlay: Boolean, cancel: (() -> Unit)?, inspectionBounds: Rect? = null
     ) {
+        if (inspectionBounds != null) {
+            draw(canvas, inspectionBounds, projection, mask, inspection = overlay, cancel = cancel)
+            return
+        }
         val save = canvas.save()
         try {
             projection.clipToImage(canvas)
@@ -37,7 +41,9 @@ internal object ProPaintedMaskRaster {
         val tileHeight = minOf(TILE_EDGE, bounds.height())
         val values = IntArray(tileWidth * tileHeight)
         val subject = mask.subject?.mask
+        val subjectOpacity = mask.subject?.opacity?.lookup()
         val sampled = mask.colorRange
+        val imported = mask.importedPixelMask
         val subjectScratch = subject?.let { IntArray(values.size) }
         val tile = Bitmap.createBitmap(tileWidth, tileHeight, Bitmap.Config.ARGB_8888)
         val clip = Rect()
@@ -50,16 +56,21 @@ internal object ProPaintedMaskRaster {
                     val width = minOf(tileWidth, bounds.right - left)
                     val region = projection.region(left, top, width, height)
                     when {
+                        imported != null -> {
+                            imported.write(region, values, checkActive)
+                            sampler.apply(region, values, checkActive)
+                        }
                         sampled != null -> {
                             sampled.write(region, values, checkActive)
                             sampler.apply(region, values, checkActive)
                         }
                         subject != null -> {
-                            subject.write(region, values, checkActive, requireNotNull(subjectScratch))
+                            subject.write(region, values, checkActive, requireNotNull(subjectScratch), subjectOpacity)
                             sampler.apply(region, values, checkActive)
                         }
                         else -> sampler.write(region, values, checkActive)
                     }
+                    if (mask.attachment != null) fillOutside(region, values, mask.detachedOutsideAlpha(), checkActive)
                     var neutral = true
                     for (i in 0 until region.size) {
                         val alpha = values[i]
@@ -82,5 +93,18 @@ internal object ProPaintedMaskRaster {
                 }
             }
         } finally { tile.recycle() }
+    }
+
+    private fun fillOutside(region: ProMaskRegion, values: IntArray, outside: Int, checkActive: () -> Unit) {
+        for (row in 0 until region.height) {
+            checkActive()
+            val r = region.rowOffset + row
+            for (column in 0 until region.width) {
+                val c = region.columnOffset + column
+                val u = region.firstX + (c * region.columnX + r * region.rowX)
+                val v = region.firstY + (c * region.columnY + r * region.rowY)
+                if (u !in 0.0..1.0 || v !in 0.0..1.0) values[row * region.width + column] = outside
+            }
+        }
     }
 }

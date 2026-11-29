@@ -67,7 +67,8 @@ jobs:
   android-emulator:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    # Keep room for external process recovery after the full Android 15 suite.
+    timeout-minutes: 85
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
     permissions:

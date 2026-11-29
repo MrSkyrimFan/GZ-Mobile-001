@@ -56,11 +56,13 @@ class ProLiquifyRecord internal constructor(
     val layerId: String,
     val placementId: String,
     val source: ProMaskSourceRef,
-    strokes: List<ProLiquifyStroke>
+    strokes: List<ProLiquifyStroke>,
+    internal val material: ProMaterialRetexture? = null
 ) {
     init {
         require(ProMath.validId(layerId) && placementId.isNotBlank() && placementId.length <= 80)
-        require(supportsSize(source.size) && strokes.size in 1..MAX_STROKES)
+        require(supportsSize(source.size) && strokes.size <= MAX_STROKES && (strokes.isNotEmpty() || material != null))
+        require(material == null || material.coverage.strokes.firstOrNull()?.target == 255)
         require(strokes.map { it.id }.toSet().size == strokes.size)
         require(strokes.sumOf { it.points.size } <= MAX_POINTS && strokes.sumOf { it.stepCount(source.size) } <= MAX_STEPS)
     }
@@ -74,14 +76,17 @@ class ProLiquifyRecord internal constructor(
 
     internal fun reowned(layer: ProLayer): ProLiquifyRecord = ProLiquifyRecord(
         requireNotNull(layer.layerId), requireNotNull(layer.nativePlacementId), source,
-        strokes.map { ProLiquifyStroke(java.util.UUID.randomUUID().toString(), it.radius, it.strength, it.points, it.mode) }
+        strokes.map { ProLiquifyStroke(java.util.UUID.randomUUID().toString(), it.radius, it.strength, it.points, it.mode) },
+        material
     )
 
     override fun equals(other: Any?): Boolean = other is ProLiquifyRecord && source == other.source &&
-        layerId == other.layerId && placementId == other.placementId && strokes == other.strokes
+        layerId == other.layerId && placementId == other.placementId && strokes == other.strokes &&
+        material == other.material
 
     override fun hashCode(): Int =
-        31 * (31 * (31 * source.hashCode() + layerId.hashCode()) + placementId.hashCode()) + strokes.hashCode()
+        31 * (31 * (31 * (31 * source.hashCode() + layerId.hashCode()) + placementId.hashCode()) +
+            strokes.hashCode()) + (material?.hashCode() ?: 0)
 
     companion object {
         internal const val MAX_STROKES = 8
@@ -100,7 +105,7 @@ class ProLiquifyRecord internal constructor(
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect || !supportsSize(size) ||
                 layer.mask != null || layer.paintedMask != null || layer.compoundMask != null ||
                 layer.retouches.isNotEmpty() || layer.authoredClone != null || layer.authoredHeal != null ||
-                layer.effectMaskSource() != null) return false
+                layer.effectMaskSource() != null || layer.localTone != null) return false
             val geometry = PhotoGeometry.from(layer.edits)
             return geometry.quarterTurns == 0 && !geometry.mirrored && !geometry.flipVertical &&
                 geometry.straightenDegrees == 0f && geometry.crop == CropRatio.ORIGINAL && geometry.cropFrame == null
@@ -109,8 +114,12 @@ class ProLiquifyRecord internal constructor(
         internal fun pointCount(document: ProDocument): Int =
             document.layers.sumOf { layer -> layer.liquify?.strokes.orEmpty().sumOf { it.points.size } }
 
+        internal fun materialPointCount(document: ProDocument): Int =
+            document.layers.sumOf { it.liquify?.material?.pointCount ?: 0 }
+
         internal fun valid(document: ProDocument): Boolean {
-            if (pointCount(document) > MAX_DOCUMENT_POINTS) return false
+            if (pointCount(document) > MAX_DOCUMENT_POINTS ||
+                materialPointCount(document) > ProMaterialRetexture.MAX_DOCUMENT_POINTS) return false
             val ids = mutableSetOf<String>()
             return document.layers.all { layer ->
                 layer.liquify?.let { record ->

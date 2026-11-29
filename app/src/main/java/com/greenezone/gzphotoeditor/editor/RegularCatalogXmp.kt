@@ -1,0 +1,319 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import javax.xml.parsers.ParserConfigurationException
+import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.SAXParseException
+import org.xml.sax.helpers.DefaultHandler
+
+/** Metadata-only UTF-8 RDF/XML subset: xmp:Rating, dc:title x-default and dc:subject Bag. */
+internal object RegularCatalogXmp {
+    const val MAX_BYTES = 64 * 1024
+    const val MIME = "application/rdf+xml"
+    private const val MAX_ELEMENTS = 1_024
+    private const val MAX_DEPTH = 24
+    private const val MAX_ATTRIBUTES = 256
+    private const val RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    private const val DC = "http://purl.org/dc/elements/1.1/"
+    private const val XMP = "http://ns.adobe.com/xap/1.0/"
+    private const val XMP_RIGHTS = "http://ns.adobe.com/xap/1.0/rights/"
+    private const val PHOTOSHOP = "http://ns.adobe.com/photoshop/1.0/"
+    private const val META = "adobe:ns:meta/"
+    private const val XML = "http://www.w3.org/XML/1998/namespace"
+
+    private data class Name(val namespace: String, val local: String)
+    private val rdfRoot = Name(RDF, "RDF")
+    private val description = Name(RDF, "Description")
+    private val about = Name(RDF, "about")
+    private val item = Name(RDF, "li")
+    private val rating = Name(XMP, "Rating")
+    private val title = Name(DC, "title")
+    private val keywords = Name(DC, "subject")
+    private val credit = Name(PHOTOSHOP, "Credit")
+    private val usageTerms = Name(XMP_RIGHTS, "UsageTerms")
+    private val language = Name(XML, "lang")
+    private val integralDecimal = Regex("[+]?[0-9]{1,12}(?:\\.0{1,12})?")
+
+    data class Patch(val name: String?, val rating: Int?, val tags: Set<String>?) {
+        fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
+            metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating, tags = tags ?: metadata.tags)
+    }
+
+    class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+    fun read(source: InputStream, checkActive: () -> Unit = {}): Patch =
+        packet(readRoot(source, checkActive), checkActive)
+
+    private fun readRoot(source: InputStream, checkActive: () -> Unit): Element {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            checkActive()
+            val count = source.read(buffer, 0, minOf(buffer.size, MAX_BYTES - bytes.size() + 1))
+            if (count < 0) break
+            if (count == 0 || bytes.size() + count > MAX_BYTES) throw Malformed("XMP exceeds the supported file size.")
+            bytes.write(buffer, 0, count)
+        }
+        val xml = try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString().removePrefix("\uFEFF")
+        } catch (error: CharacterCodingException) {
+            throw Malformed("The sidecar must be UTF-8 XMP.", error)
+        }
+        // XML's declaration opener is case-sensitive. Strict UTF-8 decoding leaves no
+        // alternate byte encoding for it, and SAX's external resolver denies any URI.
+        if ("<!DOCTYPE" in xml) throw Malformed("XMP document type declarations are unsupported.")
+        val parsed = try {
+            val node = PacketReader(checkActive)
+            val reader = SAXParserFactory.newInstance().apply {
+                isNamespaceAware = true
+                isValidating = false
+            }.newSAXParser().xmlReader
+            reader.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            reader.entityResolver = org.xml.sax.EntityResolver { _, _ -> throw SAXException("External XMP entities are disabled.") }
+            reader.contentHandler = node
+            reader.errorHandler = node
+            reader.parse(InputSource(StringReader(xml)))
+            node.root ?: throw Malformed("The file does not contain an XMP RDF packet.")
+        } catch (error: SAXException) {
+            throw Malformed("The XMP sidecar is invalid or uses unsupported metadata.", error)
+        } catch (error: ParserConfigurationException) {
+            throw Malformed("The XMP parser is unavailable.", error)
+        }
+        checkActive()
+        return parsed
+    }
+
+    fun write(metadata: RegularCatalog.Metadata): ByteArray {
+        require(metadata.rating in 0..5)
+        val label = safeName(metadata.name)
+        val tags = requireNotNull(RegularCatalog.normalizeTags(metadata.tags)).sorted()
+        val xml = buildString {
+            appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+            appendLine("<x:xmpmeta xmlns:x=\"$META\">")
+            appendLine("  <rdf:RDF xmlns:rdf=\"$RDF\">")
+            appendLine("    <rdf:Description rdf:about=\"\" xmlns:dc=\"$DC\" xmlns:xmp=\"$XMP\">")
+            appendLine("      <xmp:Rating>${metadata.rating}</xmp:Rating>")
+            appendLine("      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">${xmlText(label)}</rdf:li></rdf:Alt></dc:title>")
+            appendLine("      <dc:subject><rdf:Bag>")
+            for (tag in tags) appendLine("        <rdf:li>${xmlText(tag)}</rdf:li>")
+            appendLine("      </rdf:Bag></dc:subject>")
+            appendLine("    </rdf:Description>")
+            appendLine("  </rdf:RDF>")
+            appendLine("</x:xmpmeta>")
+        }.toByteArray(Charsets.UTF_8)
+        require(xml.size <= MAX_BYTES)
+        return xml
+    }
+
+    /** Interprets only the IPTC Core credit and x-default usage terms in an embedded packet. */
+    fun readJpegRights(source: InputStream, checkActive: () -> Unit = {}): RegularJpegRights? {
+        val rdf = findRdf(readRoot(source, checkActive))
+        var capturedCredit: String? = null
+        var capturedUsage: Element? = null
+        var resource: String? = null
+        for (entry in rdf.children.filter { it.name == description }) {
+            checkActive()
+            val nodes = entry.children.filter { it.name == credit || it.name == usageTerms }
+            val compactCredit = entry.attributes[credit]
+            if (usageTerms in entry.attributes) throw Malformed("Rights usage terms require language alternatives.")
+            if (compactCredit == null && nodes.isEmpty()) continue
+            if (Name(RDF, "nodeID") in entry.attributes || Name(RDF, "ID") in entry.attributes)
+                throw Malformed("XMP metadata for RDF nodes is unsupported.")
+            val subject = entry.attributes[about].orEmpty()
+            if (resource != null && resource != subject)
+                throw Malformed("XMP includes metadata for more than one resource.")
+            resource = subject
+            if (compactCredit != null) {
+                if (capturedCredit != null) throw Malformed("The XMP credit line occurs more than once.")
+                capturedCredit = compactCredit
+            }
+            for (node in nodes) {
+                if (node.name == credit) {
+                    if (capturedCredit != null) throw Malformed("The XMP credit line occurs more than once.")
+                    capturedCredit = node.plainText()
+                } else {
+                    if (capturedUsage != null) throw Malformed("XMP rights usage terms occur more than once.")
+                    capturedUsage = node
+                }
+            }
+        }
+        val line = capturedCredit?.trim()?.also {
+            if (!RegularJpegRights.validCredit(it)) throw Malformed("Invalid XMP credit line.")
+        }
+        val terms = capturedUsage?.let { node ->
+            readDefaultAlternative(node, "rights usage terms") { raw ->
+                raw.trim().also {
+                    if (!RegularJpegRights.validTerms(it)) throw Malformed("Invalid XMP rights usage terms.")
+                }
+            }
+        }
+        checkActive()
+        return if (line == null && terms == null) null else RegularJpegRights(line, terms)
+    }
+
+    fun writeJpegRights(rights: RegularJpegRights): ByteArray = buildString {
+        appendLine("<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>")
+        appendLine("<x:xmpmeta xmlns:x=\"$META\">")
+        appendLine("  <rdf:RDF xmlns:rdf=\"$RDF\">")
+        appendLine("    <rdf:Description rdf:about=\"\" xmlns:photoshop=\"$PHOTOSHOP\" xmlns:xmpRights=\"$XMP_RIGHTS\">")
+        rights.creditLine?.let {
+            appendLine("      <photoshop:Credit>${xmlText(it)}</photoshop:Credit>")
+        }
+        rights.usageTerms?.let {
+            appendLine("      <xmpRights:UsageTerms><rdf:Alt><rdf:li xml:lang=\"x-default\">" +
+                xmlText(it, allowNewline = true) + "</rdf:li></rdf:Alt></xmpRights:UsageTerms>")
+        }
+        appendLine("    </rdf:Description>")
+        appendLine("  </rdf:RDF>")
+        appendLine("</x:xmpmeta>")
+        append("<?xpacket end=\"w\"?>")
+    }.toByteArray(Charsets.UTF_8).also { require(it.size <= RegularJpegXmp.MAX_WRITTEN_PACKET_BYTES) }
+
+    private fun findRdf(root: Element): Element = if (root.name == rdfRoot) root else {
+        if (root.name !in setOf(Name(META, "xmpmeta"), Name(META, "xapmeta")))
+            throw Malformed("The file does not contain an XMP RDF packet.")
+        root.children.singleOrNull()?.takeIf { it.name == rdfRoot }
+            ?: throw Malformed("The file does not contain exactly one XMP RDF packet.")
+    }
+
+    private fun packet(root: Element, checkActive: () -> Unit): Patch {
+        val rdf = findRdf(root)
+        val fields = linkedMapOf<Name, Element>()
+        var resource: String? = null
+        var ratingAttribute: String? = null
+        val known = setOf(rating, title, keywords)
+        for (entry in rdf.children.filter { it.name == description }) {
+            checkActive()
+            val nodes = entry.children.filter { it.name in known }
+            val rawRating = entry.attributes[rating]
+            if (rawRating == null && nodes.isEmpty()) continue
+            if (Name(RDF, "nodeID") in entry.attributes || Name(RDF, "ID") in entry.attributes)
+                throw Malformed("XMP metadata for RDF nodes is unsupported.")
+            val subject = entry.attributes[about].orEmpty()
+            if (resource != null && resource != subject)
+                throw Malformed("XMP includes metadata for more than one resource.")
+            resource = subject
+            if (rawRating != null) {
+                if (ratingAttribute != null) throw Malformed("The XMP rating occurs more than once.")
+                ratingAttribute = rawRating
+            }
+            for (node in nodes) {
+                if (fields.put(node.name, node) != null) throw Malformed("An XMP field occurs more than once.")
+            }
+        }
+        if (ratingAttribute != null && rating in fields) throw Malformed("The XMP rating occurs more than once.")
+        val stars = (ratingAttribute ?: fields[rating]?.plainText())?.trim()?.let {
+            val number = if (integralDecimal.matches(it)) it.substringBefore('.').toIntOrNull() else null
+            if (number == null || number !in 0..5) throw Malformed("This XMP subset accepts whole-number ratings from 0 to 5.")
+            number
+        }
+        val name = fields[title]?.let { readDefaultAlternative(it, "title", ::safeName) }
+        val tags = fields[keywords]?.let(::readKeywords)
+        if (name == null && stars == null && tags == null) throw Malformed("No supported photo metadata was found.")
+        return Patch(name, stars, tags)
+    }
+
+    private fun readDefaultAlternative(node: Element, property: String, validate: (String) -> String): String? {
+        val alt = node.container(Name(RDF, "Alt"))
+        val seen = HashSet<String>()
+        var value: String? = null
+        for (child in alt.children) {
+            val locale = child.attributes[language]?.lowercase()
+            if (child.name != item || locale.isNullOrBlank() || !seen.add(locale) ||
+                child.attributes.keys != setOf(language) || child.children.isNotEmpty())
+                throw Malformed("Invalid XMP $property language alternatives.")
+            if (locale == "x-default") value = validate(child.text.toString())
+        }
+        return value
+    }
+
+    private fun readKeywords(node: Element): Set<String> {
+        val bag = node.container(Name(RDF, "Bag"))
+        if (bag.children.size > RegularCatalog.MAX_TAGS_PER_ITEM)
+            throw Malformed("The XMP keyword list exceeds the catalog limit.")
+        val tags = bag.children.map { candidate ->
+            if (candidate.name != item) throw Malformed("Invalid XMP keyword entry.")
+            candidate.plainText()
+        }.toSet()
+        return RegularCatalog.normalizeTags(tags) ?: throw Malformed("Invalid XMP keyword text.")
+    }
+
+    private fun safeName(value: String): String {
+        val cleaned = value.trim()
+        if (cleaned.length !in 1..RegularCatalog.MAX_NAME_CHARS || cleaned.any(Char::isISOControl))
+            throw Malformed("Invalid XMP title text.")
+        return cleaned
+    }
+
+    private fun xmlText(value: String, allowNewline: Boolean = false): String = buildString {
+        var offset = 0
+        while (offset < value.length) {
+            val point = Character.codePointAt(value, offset)
+            if (!(allowNewline && point == 0xA) &&
+                point !in 0x20..0xD7FF && point !in 0xE000..0xFFFD && point !in 0x10000..0x10FFFF)
+                throw Malformed("Metadata contains a character outside XML 1.0.")
+            when (point) {
+                0x26 -> append("&amp;")
+                0x3C -> append("&lt;")
+                0x3E -> append("&gt;")
+                else -> appendCodePoint(point)
+            }
+            offset += Character.charCount(point)
+        }
+    }
+
+    private class Element(val name: Name, val attributes: Map<Name, String>) {
+        val text = StringBuilder()
+        val children = mutableListOf<Element>()
+
+        fun plainText(): String {
+            if (children.isNotEmpty() || attributes.isNotEmpty()) throw Malformed("Invalid simple XMP property.")
+            return text.toString()
+        }
+
+        fun container(name: Name): Element {
+            val body = children.singleOrNull()
+            if (body == null || body.name != name || attributes.isNotEmpty() || text.isNotBlank() ||
+                body.attributes.isNotEmpty() || body.text.isNotBlank()) throw Malformed("Invalid XMP array property.")
+            return body
+        }
+    }
+
+    private class PacketReader(private val checkActive: () -> Unit) : DefaultHandler() {
+        private val stack = mutableListOf<Element>()
+        private var count = 0
+        var root: Element? = null
+            private set
+
+        override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
+            checkActive()
+            if (++count > MAX_ELEMENTS || stack.size >= MAX_DEPTH || attributes.length > MAX_ATTRIBUTES)
+                throw SAXException("XMP XML structure exceeds the supported limits.")
+            val element = Element(Name(uri, localName), buildMap {
+                for (index in 0 until attributes.length)
+                    put(Name(attributes.getURI(index), attributes.getLocalName(index)), attributes.getValue(index))
+            })
+            if (stack.isEmpty()) root = element else stack.last().children += element
+            stack += element
+        }
+
+        override fun characters(source: CharArray, start: Int, length: Int) {
+            checkActive()
+            stack.lastOrNull()?.text?.append(source, start, length)
+        }
+
+        override fun endElement(uri: String, localName: String, qName: String) { stack.removeAt(stack.lastIndex) }
+
+        override fun error(e: SAXParseException) { throw e }
+        override fun fatalError(e: SAXParseException) { throw e }
+    }
+}

@@ -5,7 +5,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
+import android.util.Log
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -18,7 +20,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
@@ -34,28 +43,47 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaMerge
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.CRC32
+import java.util.zip.InflaterInputStream
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -134,7 +162,7 @@ class AndroidRegularPanoramaRouteTest {
                     compose.onAllNodesWithTag("regular-panorama-move-up-1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithTag("regular-panorama-move-up-1").performScrollTo().performClick()
-                compose.onNodeWithTag("regular-panorama-stitch-submit").performScrollTo().performClick()
+                compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().performClick()
                 val state = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
                 opened[0] = state
                 owned += state.uri
@@ -226,6 +254,591 @@ class AndroidRegularPanoramaRouteTest {
             owned.forEach { resolver.delete(it, null, null) }
             synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
             root.deleteRecursively()
+        }
+    }
+
+    @Test fun panoramaSeamPreviewFencesChangedInputsAndReopensItsExactNativeResult() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(target.cacheDir.toPath(), "r09-panorama-seam-").toFile()
+        val files = File(root, "files").apply { check(mkdir()) }
+        val cache = File(root, "cache").apply { check(mkdir()) }
+        val prefs = mutableSetOf<String>()
+        fun isolated(base: Context) = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                val scoped = root.name + "-" + name
+                synchronized(prefs) { prefs += scoped }
+                return super.getSharedPreferences(scoped, mode)
+            }
+        }
+        val storage = isolated(target)
+        val store = NativeWorkStore(storage)
+        val resolver = target.contentResolver
+        val media = mutableListOf<Uri>()
+        val nativeFiles = mutableSetOf<Uri>()
+        val directory = File(target.filesDir, "regular-panorama-v1")
+        fun stages(): Set<File> = directory.listFiles().orEmpty().filter { it.name.endsWith(".gzpano") }.toSet()
+        val otherStages = stages()
+
+        fun replace(uri: Uri, bytes: ByteArray) {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+        fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        fun sourceFile(bytes: ByteArray): Uri {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-panorama-seam-" + UUID.randomUUID() + ".png")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            return requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)).also {
+                media += it
+                replace(it, bytes)
+            }
+        }
+        lateinit var mountedActivity: MainActivity
+        fun withEditor(pickers: PanoramaPickers, action: () -> Unit) {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    mountedActivity = activity
+                    activity.setContent {
+                        CompositionLocalProvider(
+                            LocalContext provides isolated(activity),
+                            LocalActivityResultRegistryOwner provides pickers
+                        ) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                PhotoEditorScreen(recoverStandaloneRegular = true)
+                            }
+                        }
+                    }
+                }
+                action()
+            }
+        }
+        fun touch(tag: String) {
+            compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+        fun feather(value: String) {
+            val field = compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo()
+            field.performTextReplacement(value)
+            field.assertTextContains(value)
+        }
+        fun preview() {
+            val button = compose.onNodeWithTag("regular-panorama-seam-preview-action")
+            val field = compose.onNodeWithTag("regular-panorama-seam-feather")
+            fun previewExists() =
+                compose.onAllNodesWithTag("regular-panorama-seam-preview").fetchSemanticsNodes().isNotEmpty()
+            fun status(): String? = compose.onAllNodesWithTag("regular-panorama-status").fetchSemanticsNodes()
+                .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+            fun viewState(): String {
+                val owner = field.fetchSemanticsNode()
+                val bounds = button.fetchSemanticsNode().boundsInWindow
+                val window = compose.runOnIdle {
+                    val view = mountedActivity.window.decorView
+                    val visible = Rect().also(view::getWindowVisibleDisplayFrame)
+                    val insets = ViewCompat.getRootWindowInsets(view)
+                    val ime = WindowInsetsCompat.Type.ime()
+                    "windowPx=${view.width}x${view.height}, visible=${visible.toShortString()}, " +
+                        "IME=${insets?.isVisible(ime)}/${insets?.getInsets(ime)?.bottom}"
+                }
+                return "feather=${owner.config.getOrNull(SemanticsProperties.EditableText)?.text}, " +
+                    "fieldFocused=${owner.config.getOrNull(SemanticsProperties.Focused)}, buttonBounds=$bounds, $window"
+            }
+            val priorFiles = stages()
+            val before = viewState()
+            Log.i("PanoramaPreviewTouch", "before physical Preview: " + before)
+            touch("regular-panorama-seam-preview-action")
+            try {
+                compose.waitUntil(15_000) { previewExists() }
+            } catch (failure: ComposeTimeoutException) {
+                val after = viewState()
+                val feedback = status()
+                val filesUnchanged = stages() == priorFiles
+                val accessibility = if (feedback == null && filesUnchanged && !previewExists()) {
+                    runCatching {
+                        // Diagnose delivery through the existing accessibility entry point.
+                        // The failed physical action remains a failed test.
+                        button.assertIsDisplayed().assertIsEnabled().performClick()
+                        compose.waitUntil(5_000) {
+                            val phase = status()
+                            previewExists() || (phase != null && phase != "Aligning and stitching…")
+                        }
+                        "preview=${previewExists()}, status=${status()}, newFiles=${(stages() - priorFiles).size}"
+                    }.getOrElse { "no settled result: " + it.message }
+                } else "unused after a working/error transition"
+                throw AssertionError(
+                    "Physical Panorama Preview did not settle. Before: $before. After: $after. " +
+                        "status=$feedback, filesUnchanged=$filesUnchanged, accessibility=$accessibility", failure
+                )
+            }
+            compose.onNodeWithTag("regular-panorama-seam-preview").performScrollTo().assertIsDisplayed()
+        }
+        try {
+            val redOffset = .045f
+            val firstBytes = source(0, 0)
+            val secondBytes = source(42, -3, redOffset)
+            val first = sourceFile(firstBytes)
+            val second = sourceFile(secondBytes)
+            val sentinel = byteArrayOf(31, 11, 99, 3)
+            val destination = sourceFile(sentinel)
+            val pickers = PanoramaPickers()
+            fun choose() {
+                option("Stitch panorama…")
+                tap("Choose panorama shots…")
+                compose.waitUntil(15_000) { pickers.ready }
+                compose.runOnIdle { pickers.deliver(listOf(first, second)) }
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("regular-panorama-move-up-1").fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            var result: NativeRegularState? = null
+            withEditor(pickers) {
+                choose()
+                touch("regular-panorama-stitch-submit")
+                val prior = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                nativeFiles += prior.uri
+                val retained = stages()
+                assertEquals(1, (retained - otherStages).size)
+                waitText("Panorama · Planar stitch")
+                choose()
+                feather("49")
+                compose.onNodeWithTag("regular-panorama-seam-preview-action").assertIsDisplayed().assertIsNotEnabled()
+                compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().assertIsNotEnabled()
+                assertEquals(retained, stages())
+                feather("0")
+                preview()
+                val equalFile = (stages() - retained).single()
+                val equal = equalFile.inputStream().use { RegularPanoramaSource.open(it) }
+                assertEquals(0, equal.recipe.feather)
+                val row = FloatArray(114 * 4)
+                equal.copyRow(23, row)
+                assertEquals(scene(43, 20) + redOffset / 2f, row[43 * 4], .00015f)
+
+                replace(second, source(42, -3, .035f))
+                touch("regular-panorama-stitch-submit")
+                val changedShot = "A previewed shot changed or became unavailable. Build a new preview."
+                waitText(changedShot)
+                compose.onNodeWithText(changedShot).assertIsDisplayed()
+                assertEquals(retained, stages())
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                replace(second, secondBytes)
+
+                preview()
+                assertEquals(1, (stages() - retained).size)
+                compose.onNodeWithText("Cancel").assertIsDisplayed().performTouchInput { click(center) }
+                waitText("Panorama · Planar stitch")
+                assertEquals(retained, stages())
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+
+                choose()
+                feather("0")
+                preview()
+                feather("48")
+                compose.onNodeWithTag("regular-panorama-seam-preview").assertDoesNotExist()
+                assertEquals(retained, stages())
+                preview()
+                val wideFile = (stages() - retained).single()
+                val previewSha = sha(wideFile.readBytes())
+                touch("regular-panorama-stitch-submit")
+                val opened = awaitRegular(store) { it.ownerId != prior.ownerId &&
+                    it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                nativeFiles += opened.uri
+                result = opened
+                val identity = requireNotNull(opened.precision)
+                assertEquals(previewSha, identity.sha256)
+                val wide = bytes(opened.uri).inputStream().use { RegularPanoramaSource.open(it, identity) }
+                assertEquals(48, wide.recipe.feather)
+                assertEquals(equal.recipe.inputs, wide.recipe.inputs)
+                assertEquals(equal.recipe.bounds, wide.recipe.bounds)
+                waitText("Panorama · Planar stitch")
+                openInspection()
+                compose.onNodeWithText("Seam feather · 48 px").assertIsDisplayed()
+                tap("Close")
+
+                option("Export image…")
+                compose.waitUntil(15_000) { pickers.outputReady }
+                assertArrayEquals(sentinel, bytes(destination))
+                compose.runOnIdle { pickers.deliverOutput(destination) }
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText("Saved 114 × 63 · 16-bit PNG", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                val decoded = independentRgba16(bytes(destination), 114, 63)
+                fun sample(x: Int, y: Int, channel: Int): Int {
+                    val index = y * (1 + 114 * 8) + 1 + x * 8 + channel * 2
+                    return ((decoded[index].toInt() and 255) shl 8) or (decoded[index + 1].toInt() and 255)
+                }
+                fun srgb16(linear: Float): Int =
+                    ((1.055 * linear.toDouble().pow(1.0 / 2.4) - .055) * 65535).roundToInt()
+                fun assertRed(expected: Float, x: Int, y: Int) {
+                    assertEquals(srgb16(expected).toDouble(), sample(x, y, 0).toDouble(), 2.0)
+                }
+                // World (43.5,20.5) samples an edge distance of 20.5 px in shot 1 and 1.5 px in shot 2.
+                assertRed(scene(43, 20) + redOffset * (1.5f / 22f), 43, 23)
+                assertRed(scene(20, 20), 20, 23)
+                assertRed(scene(98, 20) + redOffset, 98, 23)
+                assertEquals(65535, sample(43, 23, 3))
+                assertEquals(0, sample(0, 0, 3))
+
+                option("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Panorama seam fixture")
+                tap("Save")
+                waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(storage, "Panorama seam fixture"))
+                awaitRegular(store) { it.ownerId == opened.ownerId && it.savedRef == named.project }
+            }
+            val priorOpen = requireNotNull(result)
+            withEditor(PanoramaPickers()) {
+                waitText("Panorama · Planar stitch")
+                val reopened = awaitRegular(store) { it.savedRef != null && it.precision == priorOpen.precision }
+                assertEquals(priorOpen.uri, reopened.uri)
+                openInspection()
+                compose.onNodeWithText("Seam feather · 48 px").assertIsDisplayed()
+                tap("Close")
+            }
+            assertArrayEquals(firstBytes, bytes(first))
+            assertArrayEquals(secondBytes, bytes(second))
+        } finally {
+            (media + nativeFiles).forEach { resolver.delete(it, null, null) }
+            synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun retainedPanoramaReblendPublishesACopyAndRestoresTheExactPreviousWorkingDraft() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(target.cacheDir.toPath(), "r09-panorama-reblend-").toFile()
+        val files = File(root, "files").apply { check(mkdir()) }
+        val cache = File(root, "cache").apply { check(mkdir()) }
+        val prefs = mutableSetOf<String>()
+        fun isolated(base: Context) = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                val scoped = root.name + "-" + name
+                synchronized(prefs) { prefs += scoped }
+                return super.getSharedPreferences(scoped, mode)
+            }
+        }
+        val storage = isolated(target)
+        val store = NativeWorkStore(storage)
+        val resolver = target.contentResolver
+        val media = mutableListOf<Uri>()
+        val directory = File(target.filesDir, "regular-panorama-v1")
+        fun artifacts(): Set<File> = directory.listFiles().orEmpty()
+            .filter { it.name.endsWith(".gzpano") }.toSet()
+        val suiteArtifacts = artifacts()
+        fun replace(uri: Uri, bytes: ByteArray) {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+        fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        fun fixture(payload: ByteArray): Uri = requireNotNull(resolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-panorama-reblend-" + UUID.randomUUID() + ".png")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        )).also { uri -> media += uri; replace(uri, payload) }
+
+        var beforePublish: (suspend () -> Unit)? = null
+        fun withEditor(pickers: PanoramaPickers, action: () -> Unit) {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        CompositionLocalProvider(
+                            LocalContext provides isolated(activity),
+                            LocalActivityResultRegistryOwner provides pickers
+                        ) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                PhotoEditorScreen(recoverStandaloneRegular = true, beforeNativeOpenPublication = {
+                                    val pending = beforePublish
+                                    beforePublish = null
+                                    pending?.invoke()
+                                    Unit
+                                })
+                            }
+                        }
+                    }
+                }
+                action()
+            }
+        }
+        fun touch(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        fun prepareReblend(): File {
+            val priorFiles = artifacts()
+            openInspection()
+            compose.onNodeWithTag("regular-panorama-reblend-open").performScrollTo().assertIsDisplayed()
+                .performTouchInput { click(center) }
+            compose.onNodeWithTag("regular-panorama-reblend-feather").performScrollTo()
+                .performTextReplacement("0")
+            touch("regular-panorama-reblend-render")
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("regular-panorama-reblend-preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("regular-panorama-reblend-preview").performScrollTo().assertIsDisplayed()
+            return (artifacts() - priorFiles).single()
+        }
+        fun save(name: String) {
+            option("Save project")
+            waitText("Save editable project")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+            tap("Save")
+            waitText("Project saved on your phone")
+        }
+        fun catalog() = runBlocking { (store.recover() as NativeWorkResult.Ok).value }
+        try {
+            val firstBytes = source(0, 0)
+            val offset = .045f
+            val secondBytes = source(42, -3, offset)
+            val alteredBytes = changePngIntent(secondBytes)
+            assertEquals(secondBytes.size, alteredBytes.size)
+            assertTrue(sha(secondBytes) != sha(alteredBytes))
+            val first = fixture(firstBytes)
+            val second = fixture(secondBytes)
+            val sentinel = byteArrayOf(23, 12, 9)
+            val output = fixture(sentinel)
+            val originalName = "Previous panorama working copy"
+            val revisedName = "Reblended panorama checkpoint"
+            val exposure = -.5f
+            val edits = EditDocument(grade = Grade(exposure = exposure))
+            val pickers = PanoramaPickers()
+            lateinit var prior: NativeRegularState
+            lateinit var revised: NativeRegularState
+            withEditor(pickers) {
+                option("Stitch panorama…")
+                tap("Choose panorama shots…")
+                compose.waitUntil(15_000) { pickers.ready }
+                compose.runOnIdle { pickers.deliver(listOf(first, second)) }
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("regular-panorama-move-up-1").fetchSemanticsNodes().isNotEmpty()
+                }
+                touch("regular-panorama-stitch-submit")
+                val original = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                waitText("Panorama · Planar stitch")
+                save(originalName)
+                val named = requireNotNull(ProjectStore.loadNamed(storage, originalName))
+                awaitRegular(store) { it.savedRef == named.project }
+                compose.onNodeWithContentDescription("Adjust Exposure")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(exposure)) }
+                prior = awaitRegular(store) { it.ownerId == original.ownerId && it.document == edits }
+                assertEquals(named.project, prior.savedRef)
+                assertEquals(EditDocument(), prior.clean)
+                assertEquals(listOf(EditDocument()), prior.history.undo)
+                assertArrayEquals(sentinel, bytes(output))
+
+                val oldFiles = artifacts()
+                prepareReblend()
+                compose.onNodeWithText("Cancel").assertIsDisplayed().performTouchInput { click(center) }
+                compose.waitUntil(15_000) { artifacts() == oldFiles }
+                tap("Close")
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                assertTrue(catalog().drafts.isEmpty())
+
+                prepareReblend()
+                compose.runOnIdle {
+                    beforePublish = { withContext(Dispatchers.IO) { replace(second, alteredBytes) } }
+                }
+                touch("regular-panorama-reblend-adopt")
+                waitText("A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
+                tap("OK")
+                compose.waitUntil(15_000) { artifacts() == oldFiles }
+                assertArrayEquals(alteredBytes, bytes(second))
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                assertTrue(catalog().drafts.isEmpty())
+                assertArrayEquals(sentinel, bytes(output))
+                replace(second, secondBytes)
+
+                prepareReblend()
+                val journal = PendingExportJournal(files)
+                lateinit var pendingExport: PendingExport
+                compose.runOnIdle {
+                    beforePublish = {
+                        withContext(Dispatchers.IO) {
+                            val request = PhotoExportRequest(
+                                prior.uri, ExportSettings(format = ImageExportFormat.PNG,
+                                    background = ExportBackground.TRANSPARENT),
+                                prior.document, prior.precision, prior.precisionFormat
+                            )
+                            val chooser = journal.begin(ExportWorkspace.PHOTO, request.mime,
+                                "original-panorama.png", request.encode(), prior.ownerId)
+                            val preparing = requireNotNull(journal.claim(chooser, output))
+                            pendingExport = requireNotNull(journal.failed(preparing))
+                        }
+                    }
+                }
+                touch("regular-panorama-reblend-adopt")
+                waitText("Finish or dismiss the previous export before reblending. Your panorama is unchanged.")
+                tap("OK")
+                compose.waitUntil(15_000) { artifacts() == oldFiles }
+                assertTrue(pendingExport.restoreNativeDraft)
+                assertEquals(pendingExport, journal.read(ExportWorkspace.PHOTO))
+                assertArrayEquals(sentinel, bytes(output))
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                assertTrue(catalog().drafts.isEmpty())
+                assertTrue(journal.discard(pendingExport))
+
+                prepareReblend()
+                val preRace = catalog()
+                compose.runOnIdle {
+                    beforePublish = {
+                        val existing = (store.load(requireNotNull(preRace.active).ref) as NativeWorkResult.Ok).value
+                        val newer = (store.prepare(existing.state) as NativeWorkResult.Ok).value
+                        try {
+                            val raced = (store.acknowledge(preRace.revision, newer) as NativeWorkResult.Ok).value
+                            assertEquals(preRace.active?.ref?.id, raced.active?.ref?.id)
+                            assertTrue(preRace.active?.ref != raced.active?.ref)
+                        } finally {
+                            store.release(newer)
+                        }
+                    }
+                }
+                touch("regular-panorama-reblend-adopt")
+                waitText("Could not open the work")
+                tap("OK")
+                compose.waitUntil(15_000) { artifacts() == oldFiles }
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                assertTrue(catalog().drafts.isEmpty())
+                assertEquals(named.project, ProjectStore.loadNamed(storage, originalName)?.project)
+            }
+
+            val nextPickers = PanoramaPickers()
+            withEditor(nextPickers) {
+                waitText("Panorama · Planar stitch")
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                val previewBytes = prepareReblend().readBytes()
+                val oldBytes = bytes(prior.uri)
+                touch("regular-panorama-reblend-adopt")
+                revised = awaitRegular(store) { it.ownerId != prior.ownerId && it.document == edits }
+                waitText("Revised panorama opened. Previous panorama kept in working drafts.")
+                assertEquals(null, revised.savedRef)
+                assertEquals(sha(previewBytes), revised.precision?.sha256)
+                assertArrayEquals(previewBytes, bytes(revised.uri))
+                assertArrayEquals(oldBytes, bytes(prior.uri))
+                val previousSource = RegularPanoramaSource.open(oldBytes.inputStream(), prior.precision)
+                val nextSource = RegularPanoramaSource.open(previewBytes.inputStream(), revised.precision)
+                assertEquals(previousSource.recipe.direction, nextSource.recipe.direction)
+                assertEquals(previousSource.recipe.overlapGuide, nextSource.recipe.overlapGuide)
+                assertEquals(previousSource.recipe.bounds, nextSource.recipe.bounds)
+                assertEquals(previousSource.recipe.inputs, nextSource.recipe.inputs)
+                assertEquals(16, previousSource.recipe.feather)
+                assertEquals(0, nextSource.recipe.feather)
+                val parked = catalog().drafts.single().ref
+                assertEquals(prior, runBlocking { (store.load(parked) as NativeWorkResult.Ok).value.state.regular })
+                assertEquals(prior.savedRef, ProjectStore.loadNamed(storage, originalName)?.project)
+
+                option("Export image…")
+                compose.waitUntil(15_000) { nextPickers.outputReady }
+                assertArrayEquals(sentinel, bytes(output))
+                compose.runOnIdle { nextPickers.deliverOutput(output) }
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText("Saved 114 × 63 · 16-bit PNG", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                val decoded = independentRgba16(bytes(output), 114, 63)
+                fun sample(x: Int, y: Int, c: Int): Int {
+                    val index = y * (1 + 114 * 8) + 1 + x * 8 + c * 2
+                    return ((decoded[index].toInt() and 255) shl 8) or (decoded[index + 1].toInt() and 255)
+                }
+                fun assertRed(sceneRed: Float, x: Int) {
+                    val exposed = sceneRed.toDouble() / sqrt(2.0)
+                    val expected = ((1.055 * exposed.pow(1.0 / 2.4) - .055) * 65535).roundToInt()
+                    assertEquals(expected.toDouble(), sample(x, 23, 0).toDouble(), 2.0)
+                }
+                assertRed(scene(43, 20) + offset / 2f, 43)
+                assertRed(scene(20, 20), 20)
+                assertRed(scene(98, 20) + offset, 98)
+                assertEquals(65535, sample(43, 23, 3))
+                assertEquals(0, sample(0, 0, 3))
+
+                save(revisedName)
+                val named = requireNotNull(ProjectStore.loadNamed(storage, revisedName))
+                revised = awaitRegular(store) { it.ownerId == revised.ownerId && it.savedRef == named.project }
+            }
+
+            withEditor(PanoramaPickers()) {
+                waitText("Panorama · Planar stitch")
+                assertEquals(revised, awaitRegular(store) { it.ownerId == revised.ownerId })
+                openInspection()
+                compose.onNodeWithText("Seam feather · 0 px").assertIsDisplayed()
+                tap("Close")
+                option("Open project…")
+                tap("Photo working draft")
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                openInspection()
+                compose.onNodeWithText("Seam feather · 16 px").assertIsDisplayed()
+                tap("Close")
+                assertEquals(prior.savedRef, ProjectStore.loadNamed(storage, originalName)?.project)
+                assertEquals(revised.savedRef, ProjectStore.loadNamed(storage, revisedName)?.project)
+            }
+            assertArrayEquals(firstBytes, bytes(first))
+            assertArrayEquals(secondBytes, bytes(second))
+        } finally {
+            media.forEach { resolver.delete(it, null, null) }
+            (artifacts() - suiteArtifacts).forEach { it.delete() }
+            synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
+            root.deleteRecursively()
+        }
+    }
+
+    private fun changePngIntent(original: ByteArray): ByteArray {
+        val changed = original.copyOf()
+        val input = ByteBuffer.wrap(changed)
+        input.position(8)
+        while (input.remaining() >= 12) {
+            val length = input.int
+            val typeOffset = input.position()
+            val type = input.int
+            if (type == 0x73524742) {
+                require(length == 1)
+                val value = input.get().toInt() and 255
+                changed[typeOffset + 4] = ((value + 1) % 4).toByte()
+                val crc = CRC32().apply { update(changed, typeOffset, 5) }
+                input.putInt(crc.value.toInt())
+                return changed
+            }
+            input.position(input.position() + length + 4)
+        }
+        error("Fixture has no sRGB intent chunk")
+    }
+
+    /** Test-only reader for the unfiltered RGBA16 rows written by the export route. */
+    private fun independentRgba16(bytes: ByteArray, width: Int, height: Int): ByteArray {
+        val input = DataInputStream(bytes.inputStream())
+        assertEquals(0x89504E470D0A1A0AUL.toLong(), input.readLong())
+        val compressed = ByteArrayOutputStream()
+        var sawHeader = false
+        while (true) {
+            val size = input.readInt()
+            val type = input.readInt()
+            val data = ByteArray(size)
+            input.readFully(data)
+            input.readInt() // checksum
+            when (type) {
+                0x49484452 -> {
+                    DataInputStream(data.inputStream()).use { header ->
+                        assertEquals(width, header.readInt())
+                        assertEquals(height, header.readInt())
+                        assertEquals(16, header.readUnsignedByte())
+                        assertEquals(6, header.readUnsignedByte())
+                    }
+                    sawHeader = true
+                }
+                0x49444154 -> compressed.write(data)
+                0x49454E44 -> break
+            }
+        }
+        assertTrue(sawHeader)
+        assertEquals(-1, input.read())
+        val stride = 1 + width * 8
+        return ByteArray(stride * height).also { rows ->
+            DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { inflater ->
+                inflater.readFully(rows)
+                assertEquals(-1, inflater.read())
+            }
+            for (y in 0 until height) assertEquals(0, rows[y * stride].toInt())
         }
     }
 
@@ -322,12 +935,12 @@ class AndroidRegularPanoramaRouteTest {
             return .12f + (hash and 127) * .0055f
         }
 
-        fun source(originX: Int, originY: Int): ByteArray {
+        fun source(originX: Int, originY: Int, redOffset: Float = 0f): ByteArray {
             val bytes = ByteArrayOutputStream()
             PrecisionPng16.writeLinearSrgb(72, 60, bytes) { y, row ->
                 for (x in 0 until 72) {
                     val value = scene(x + originX, y + originY)
-                    row[x * 3] = value
+                    row[x * 3] = value + redOffset
                     row[x * 3 + 1] = value * .8f
                     row[x * 3 + 2] = value * .65f
                 }

@@ -59,13 +59,20 @@ internal sealed interface ProActionCapture {
     data class Declined(val message: String) : ProActionCapture
 }
 
+internal enum class ProEffectActionMode { REPLACE, APPEND }
+
 internal data class ProActionTarget(
-    val id: String, val name: String, val existingCount: Int, val changes: Boolean
+    val id: String,
+    val name: String,
+    val existingCount: Int,
+    val resultingCount: Int,
+    val changes: Boolean
 )
 
 internal class ProEffectActionPlan internal constructor(
     internal val sourceDocument: ProDocument,
     val action: ProEffectAction,
+    val mode: ProEffectActionMode,
     targets: List<ProActionTarget>
 ) {
     val targets: List<ProActionTarget> = Collections.unmodifiableList(ArrayList(targets))
@@ -93,13 +100,21 @@ internal object ProEffectActions {
         sourceProblem(layer)?.let { return ProActionCapture.Declined(it) }
         val stack = layer.effectStack?.takeIf { it.owner == owner && it.effects.isNotEmpty() }
             ?: return ProActionCapture.Declined("Add an effect to ${layer.name}'s ordered stack before saving an action.")
+        if (stack.effects.any { it.insetBevel != null }) {
+            return ProActionCapture.Declined("${layer.name} has an inset bevel tied to this source. Save a point-effect stack as an action.")
+        }
         if (stack.effects.any(::hasOwnedMask)) {
             return ProActionCapture.Declined("${layer.name} has an effect mask tied to this source. This action cannot capture it.")
         }
         return ProActionCapture.Ready(ProEffectActionPattern(owner.scope, stack.effects.map(ProPortableEffect::from)))
     }
 
-    fun preflight(document: ProDocument, selectedIds: Set<String>, action: ProEffectAction): ProActionPreflight {
+    fun preflight(
+        document: ProDocument,
+        selectedIds: Set<String>,
+        action: ProEffectAction,
+        mode: ProEffectActionMode = ProEffectActionMode.REPLACE
+    ): ProActionPreflight {
         if (selectedIds.isEmpty() || selectedIds.size > ProMath.MAX_LAYERS || selectedIds.any { !ProMath.validId(it) } ||
             !ProMath.valid(document)) {
             return ProActionPreflight.Declined("Select compatible native layers before reviewing this action.")
@@ -117,18 +132,30 @@ internal object ProEffectActions {
             }
             sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
             val stack = layer.effectStack
-            if (stack != null && (stack.owner != owner || stack.effects.any(::hasOwnedMask))) {
+            if (stack != null && stack.owner != owner) {
+                return ProActionPreflight.Declined("${layer.name}'s ordered effects belong to another layer.")
+            }
+            val effects = stack?.effects.orEmpty()
+            val append = mode == ProEffectActionMode.APPEND
+            if (!append && effects.any { it.insetBevel != null }) {
+                return ProActionPreflight.Declined("${layer.name} has an inset bevel tied to this source. Its stack was kept.")
+            }
+            if (!append && effects.any(::hasOwnedMask)) {
                 return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
             }
-            val settings = stack?.effects.orEmpty()
-            ProActionTarget(id, layer.name, settings.size, settings.map(ProPortableEffect::from) != action.pattern.effects)
+            val resultingCount = action.pattern.effects.size + if (append) effects.size else 0
+            if (resultingCount > ProEffectStack.MAX_EFFECTS) {
+                return ProActionPreflight.Declined("${layer.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one layer.")
+            }
+            ProActionTarget(id, layer.name, effects.size, resultingCount,
+                append || effects.map(ProPortableEffect::from) != action.pattern.effects)
         }
         val existingTotal = document.layers.sumOf { it.effectStack?.effects?.size ?: 0 }
-        val proposedTotal = existingTotal + targets.filter { it.changes }.sumOf { action.pattern.effects.size - it.existingCount }
+        val proposedTotal = existingTotal + targets.filter { it.changes }.sumOf { it.resultingCount - it.existingCount }
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
             return ProActionPreflight.Declined("These layers would exceed the project's ordered effects limit.")
         }
-        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, targets))
+        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
     }
 
     fun apply(
@@ -145,13 +172,16 @@ internal object ProEffectActions {
         val changed = current.layers.map { layer ->
             if (layer.layerId?.let(changing::contains) != true) layer else {
                 val owner = requireNotNull(layer.effectOwner())
-                val effects = plan.action.pattern.effects.map { step ->
+                val newEffects = plan.action.pattern.effects.map { step ->
                     val id = newEffectId()
                     if (!ProMath.validId(id) || !occupied.add(id)) {
                         return ProActionApplication.Declined("Could not assign unique effect instances for this action.")
                     }
                     step.instantiate(id)
                 }
+                val effects = if (plan.mode == ProEffectActionMode.APPEND) {
+                    layer.effectStack?.effects.orEmpty() + newEffects
+                } else newEffects
                 layer.copy(effectStack = ProEffectStack(owner, effects))
             }
         }

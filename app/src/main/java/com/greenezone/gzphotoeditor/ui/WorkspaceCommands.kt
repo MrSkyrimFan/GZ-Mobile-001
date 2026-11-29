@@ -2,7 +2,7 @@ package com.greenezone.gzphotoeditor.ui
 
 /** Presentation only: each native workspace owns the action and its availability. */
 enum class WorkspaceCommandId {
-    NEW, OPEN_MEDIA, OPEN_SECONDARY_MEDIA, OPEN_TERTIARY_MEDIA, OPEN_PROJECT, OPEN_OPENRASTER, OPEN_PSD, SAVE, SAVE_AS, EXPORT, EXPORT_ALTERNATE, EXPORT_OPENRASTER, EXPORT_PSD, PREVIEW_OUTPUT, RESET, DELETE, HELP, ADD_PHOTOS, OPEN_CATALOG, OPEN_HDR, OPEN_FOCUS, FOCUS_MAP, OPEN_PANORAMA, PANORAMA_PLACEMENT, REVIEW_FRAMING, VERIFY_GIF_SOURCE, RECOVER_COLLAGE_TILE
+    NEW, OPEN_MEDIA, OPEN_SECONDARY_MEDIA, OPEN_TERTIARY_MEDIA, OPEN_PROJECT, OPEN_OPENRASTER, OPEN_PSD, SAVE, SAVE_AS, EXPORT, EXPORT_ALTERNATE, EXPORT_OPENRASTER, EXPORT_PSD, PREVIEW_OUTPUT, RESET, DELETE, HELP, ADD_PHOTOS, OPEN_CATALOG, OPEN_HDR, OPEN_FOCUS, FOCUS_MAP, OPEN_PANORAMA, PANORAMA_PLACEMENT, REVIEW_FRAMING, VERIFY_GIF_SOURCE, RECOVER_COLLAGE, RECOVER_COLLAGE_TILE, EXPORT_EMBEDDED_COLLAGE
 }
 
 data class WorkspaceCommand(
@@ -21,11 +21,11 @@ internal fun WorkspaceCommandId.optionsPosition(): Int = when (this) {
     WorkspaceCommandId.ADD_PHOTOS -> 0
     WorkspaceCommandId.OPEN_PROJECT, WorkspaceCommandId.OPEN_OPENRASTER, WorkspaceCommandId.OPEN_PSD, WorkspaceCommandId.OPEN_CATALOG, WorkspaceCommandId.FOCUS_MAP,
     WorkspaceCommandId.PANORAMA_PLACEMENT, WorkspaceCommandId.REVIEW_FRAMING, WorkspaceCommandId.VERIFY_GIF_SOURCE,
-    WorkspaceCommandId.RECOVER_COLLAGE_TILE -> 1
+    WorkspaceCommandId.RECOVER_COLLAGE, WorkspaceCommandId.RECOVER_COLLAGE_TILE -> 1
     WorkspaceCommandId.SAVE -> 2
     WorkspaceCommandId.SAVE_AS -> 3
     WorkspaceCommandId.EXPORT, WorkspaceCommandId.EXPORT_ALTERNATE,
-    WorkspaceCommandId.EXPORT_OPENRASTER, WorkspaceCommandId.EXPORT_PSD, WorkspaceCommandId.PREVIEW_OUTPUT -> 4
+    WorkspaceCommandId.EXPORT_OPENRASTER, WorkspaceCommandId.EXPORT_PSD, WorkspaceCommandId.EXPORT_EMBEDDED_COLLAGE, WorkspaceCommandId.PREVIEW_OUTPUT -> 4
     WorkspaceCommandId.RESET -> 5
     WorkspaceCommandId.DELETE -> 6
     WorkspaceCommandId.HELP -> 7

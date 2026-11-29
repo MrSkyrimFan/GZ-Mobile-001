@@ -18,7 +18,10 @@ import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
 import kotlin.math.roundToInt
 
 internal enum class ProAuthoredRepairKind(val title: String, val stroke: String) {
-    CLONE("Continuous clone", "clone"), HEAL("Sampled heal", "heal"), PATCH("Match patch", "repair")
+    CLONE("Continuous clone", "clone"), HEAL("Sampled heal", "heal"),
+    PATCH("Match patch", "repair"), FILL("Fill from edges", "fill");
+
+    val needsDonor: Boolean get() = this == CLONE || this == HEAL
 }
 
 internal data class ProCloneBrush(
@@ -37,6 +40,7 @@ internal fun ProAuthoredClonePanel(
     enabled: Boolean,
     capturing: Boolean,
     kind: ProAuthoredRepairKind = ProAuthoredRepairKind.CLONE,
+    maximumRadius: Float = ProAuthoredClone.MAX_RADIUS,
     onBrush: (ProCloneBrush) -> Unit,
     onClearDonor: () -> Unit,
     onBack: () -> Unit
@@ -51,8 +55,10 @@ internal fun ProAuthoredClonePanel(
         }
         val status = when {
             capturing && kind == ProAuthoredRepairKind.PATCH -> "Finding a matching patch in the original photo…"
+            capturing && kind == ProAuthoredRepairKind.FILL -> "Blending the edges of the marked area…"
             capturing -> "Capturing the donor from the original photo…"
             kind == ProAuthoredRepairKind.PATCH -> "Tap or paint a small object. Nearby texture fills the mark."
+            kind == ProAuthoredRepairKind.FILL -> "Tap or paint a small mark on an opaque part of the original photo. Nearby colors fill the mark."
             checkingDonor -> "Checking the original photo…"
             donorChosen -> if (kind == ProAuthoredRepairKind.CLONE) {
                 "Drag on the photo to clone. Each stroke uses this donor."
@@ -71,7 +77,7 @@ internal fun ProAuthoredClonePanel(
                 .testTag("pro-clone-reset-donor")) { Text("Reset donor") }
         }
         CloneBrushSlider("Brush radius", "${(brush.radius * 1000).roundToInt() / 10f}%",
-            brush.radius, ProAuthoredClone.MIN_RADIUS..ProAuthoredClone.MAX_RADIUS, enabled) {
+            brush.radius, ProAuthoredClone.MIN_RADIUS..maximumRadius, enabled) {
             onBrush(brush.copy(radius = it))
         }
         CloneBrushSlider("Hardness", "${(brush.hardness * 100).roundToInt()}%", brush.hardness, 0f..1f, enabled) {

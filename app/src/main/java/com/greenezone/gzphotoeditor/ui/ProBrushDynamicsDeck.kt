@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,8 @@ internal fun ProBrushDynamicsDeck(
     eraser: Boolean,
     canvas: ProPixelSize,
     editable: Boolean,
+    stylusTilt: Boolean,
+    onStylusTilt: (Boolean) -> Unit,
     onSettings: (ProBrushSettings) -> Unit
 ) {
     val defaults = ProBrushSettings()
@@ -42,6 +46,13 @@ internal fun ProBrushDynamicsDeck(
     DockChip("Stylus pressure", settings.pressure) { onSettings(settings.copy(pressure = !settings.pressure)) }
     if (settings.pressure) {
         Text("Finger input uses full pressure.", color = EditorMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 13.dp))
+    }
+    FilterChip(selected = stylusTilt, enabled = editable, onClick = { onStylusTilt(!stylusTilt) },
+        label = { Text("Stylus tilt") },
+        modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("pro-brush-stylus-tilt"))
+    if (stylusTilt) {
+        Text("A supported pen shapes the dab. Finger strokes stay round.", color = EditorMuted, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 13.dp))
     }
     SingleAdjustment("Flow", settings.flow * 100, 5f, 100f, true,
@@ -58,6 +69,7 @@ internal fun ProBrushDynamicsDeck(
         onChange = { onSettings(settings.copy(stabilization = it / 100f)) }, onFinished = {}, valueSuffix = "%")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProBrushTipControls(
     settings: ProBrushSettings,
@@ -69,11 +81,11 @@ private fun ProBrushTipControls(
     editable: Boolean,
     onTip: (ProBrushTip) -> Unit
 ) {
-    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ProBrushTip.entries.forEach { tip ->
             FilterChip(selected = settings.tip == tip, enabled = editable, onClick = { onTip(tip) },
                 label = { Text(tip.label) }, modifier = Modifier.heightIn(min = 48.dp)
-                    .testTag(if (tip == ProBrushTip.GRAIN) "pro-brush-tip-grain" else "pro-brush-tip-smooth"))
+                    .testTag("pro-brush-tip-" + tip.name.lowercase(Locale.ROOT)))
         }
     }
     val tint = if (eraser) -1 else color

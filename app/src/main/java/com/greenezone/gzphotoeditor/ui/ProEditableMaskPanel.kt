@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
+import com.greenezone.gzphotoeditor.editor.isLinkedToPhoto
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -93,7 +94,9 @@ internal fun ProEditableMaskPanel(
     onBrush: (ProEditableMaskBrush) -> Unit,
     onCreate: () -> Unit,
     onSetMaskEnabled: (Boolean) -> Unit,
-    paintingUnavailable: String? = null
+    paintingUnavailable: String? = null,
+    onSetLinked: ((Boolean) -> Unit)? = null,
+    onResetPlacement: (() -> Unit)? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -109,6 +112,9 @@ internal fun ProEditableMaskPanel(
         }
         Text(layer.name + " · " + layer.kind.label, color = EditorWhite, fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("pro-mask-layer-name"))
+        if (mask?.importedPixelMask != null) {
+            Text("Imported PSD pixel mask", color = EditorMuted, fontSize = 13.sp)
+        }
         MaskChoiceRow {
             ProEditableMaskTarget.entries.forEach { item ->
                 MaskChoice(
@@ -151,46 +157,64 @@ internal fun ProEditableMaskPanel(
             else -> paintingUnavailable
         }
         if (reason != null) Text(reason, color = EditorMuted, fontSize = 13.sp)
-        if (target != ProEditableMaskTarget.MASK || !mask.enabled) return@Column
-        val canPaint = reason == null
+        if (target != ProEditableMaskTarget.MASK) return@Column
+        if (mask.enabled) {
+            val canPaint = reason == null
 
-        MaskChoiceRow {
-            ProEditableMaskBrushMode.entries.forEach { mode ->
-                MaskChoice(mode.label, "pro-mask-brush-mode-" + mode.name.lowercase(),
-                    selected = mode == brush.mode, enabled = canPaint, onClick = { onBrush(brush.copy(mode = mode)) })
-            }
-        }
-        val hasPartial = brush.mode == ProEditableMaskBrushMode.PARTIAL
-        val activeAdjustment = if (!hasPartial && adjustment == ProMaskBrushAdjustment.COVERAGE) {
-            ProMaskBrushAdjustment.SIZE
-        } else adjustment
-        MaskChoiceRow {
-            ProMaskBrushAdjustment.entries
-                .filter { hasPartial || it != ProMaskBrushAdjustment.COVERAGE }
-                .forEach { item ->
-                    MaskChoice(item.label, "pro-mask-adjust-" + item.name.lowercase(),
-                        selected = item == activeAdjustment, enabled = canPaint, onClick = { adjustment = item })
-                }
-        }
-
-        val percent = remember { NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 } }
-        when (activeAdjustment) {
-            ProMaskBrushAdjustment.SIZE -> {
-                val diameter = brush.radius * 2f
-                val display = percent.format(diameter)
-                MaskAdjustment("Brush diameter", "$display of the short edge", "pro-mask-brush-radius",
-                    brush.radius, MIN_MASK_BRUSH_RADIUS..1f, canPaint) {
-                    onBrush(brush.copy(radius = it))
+            MaskChoiceRow {
+                ProEditableMaskBrushMode.entries.forEach { mode ->
+                    MaskChoice(mode.label, "pro-mask-brush-mode-" + mode.name.lowercase(),
+                        selected = mode == brush.mode, enabled = canPaint, onClick = { onBrush(brush.copy(mode = mode)) })
                 }
             }
-            ProMaskBrushAdjustment.SOFTNESS -> MaskAdjustment(
-                "Brush softness", percent.format(brush.softness), "pro-mask-brush-softness",
-                brush.softness, 0f..1f, canPaint
-            ) { onBrush(brush.copy(softness = it)) }
-            ProMaskBrushAdjustment.COVERAGE -> MaskAdjustment(
-                "Mask coverage", percent.format(brush.partialCoverage / 255f), "pro-mask-brush-coverage",
-                brush.partialCoverage.toFloat(), 1f..254f, canPaint
-            ) { onBrush(brush.copy(partialCoverage = it.roundToInt().coerceIn(1, 254))) }
+            val hasPartial = brush.mode == ProEditableMaskBrushMode.PARTIAL
+            val activeAdjustment = if (!hasPartial && adjustment == ProMaskBrushAdjustment.COVERAGE) {
+                ProMaskBrushAdjustment.SIZE
+            } else adjustment
+            MaskChoiceRow {
+                ProMaskBrushAdjustment.entries
+                    .filter { hasPartial || it != ProMaskBrushAdjustment.COVERAGE }
+                    .forEach { item ->
+                        MaskChoice(item.label, "pro-mask-adjust-" + item.name.lowercase(),
+                            selected = item == activeAdjustment, enabled = canPaint, onClick = { adjustment = item })
+                    }
+            }
+
+            val percent = remember { NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 } }
+            when (activeAdjustment) {
+                ProMaskBrushAdjustment.SIZE -> {
+                    val diameter = brush.radius * 2f
+                    val display = percent.format(diameter)
+                    MaskAdjustment("Brush diameter", "$display of the short edge", "pro-mask-brush-radius",
+                        brush.radius, MIN_MASK_BRUSH_RADIUS..1f, canPaint) {
+                        onBrush(brush.copy(radius = it))
+                    }
+                }
+                ProMaskBrushAdjustment.SOFTNESS -> MaskAdjustment(
+                    "Brush softness", percent.format(brush.softness), "pro-mask-brush-softness",
+                    brush.softness, 0f..1f, canPaint
+                ) { onBrush(brush.copy(softness = it)) }
+                ProMaskBrushAdjustment.COVERAGE -> MaskAdjustment(
+                    "Mask coverage", percent.format(brush.partialCoverage / 255f), "pro-mask-brush-coverage",
+                    brush.partialCoverage.toFloat(), 1f..254f, canPaint
+                ) { onBrush(brush.copy(partialCoverage = it.roundToInt().coerceIn(1, 254))) }
+            }
+        }
+
+        if (onSetLinked != null) {
+            val linked = mask.isLinkedToPhoto
+            Text(if (linked) "Mask follows photo" else "Mask fixed on canvas",
+                color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-mask-placement-status"))
+            TextButton(onClick = { onSetLinked(!linked) }, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-link-toggle")) {
+                Text(if (linked) "Unlink mask" else "Link mask")
+            }
+            if (onResetPlacement != null) {
+                TextButton(onClick = onResetPlacement, enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-reset-placement")) {
+                    Text("Reset mask placement")
+                }
+            }
         }
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,6 +39,10 @@ import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
+import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
@@ -259,6 +264,18 @@ class AndroidGifDepartureContractTest {
         assertEquals(edited, GifStore.decode(wire))
         assertNull(GifStore.decode(wire.replaceFirst("\"version\":12", "\"version\":11")))
         assertNull(GifStore.decode(wire.replaceFirst(duplicate.id, split[0].id)))
+        val withKey = edited.copy(timedCaptions = GifTimedCaptions(listOf(
+            GifTimedCaption(java.util.UUID.randomUUID().toString(), "Segments and color", 3, 50,
+                appearanceKeys = GifCaptionAppearanceKeys(listOf(
+                    GifCaptionAppearanceKey(10, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+                )))
+        )))
+        val bothWire = GifStore.encode(withKey)
+        assertTrue(bothWire.startsWith("{\"version\":13,"))
+        assertEquals(withKey, GifStore.decode(bothWire))
+        assertNull(GifStore.decode(bothWire.replaceFirst("\"version\":13", "\"version\":12")))
+        assertTrue(GifStore.save(context, "Segments and color", withKey))
+        assertEquals(withKey, GifStore.loadNamed(context, "Segments and color")?.content)
         val beforeOwner = requireNotNull(retained.identity).ownerId
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput("Video segments")
@@ -656,6 +673,112 @@ class AndroidGifDepartureContractTest {
         assertEquals(edited, current)
         assertEquals(edited, GifStore.loadNamed(context, "Timed photo caption")?.content)
         originals.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun captionAppearanceKeyMovesAndColorsTheSameSourceFrameThroughNamedOpenAndExport() = isolated { context ->
+        val suffix = java.util.UUID.randomUUID().toString()
+        val green = photo("gz-caption-key-green-$suffix.png", Color.rgb(18, 100, 50))
+        val blue = photo("gz-caption-key-blue-$suffix.png", Color.BLUE)
+        val originalGreen = bytes(green)
+        val originalBlue = bytes(blue)
+        val sentinel = byteArrayOf(17, 65, 23)
+        val target = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-caption-key-$suffix.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        val initial = GifDocument(frames = listOf(green.toString(), blue.toString()), size = GifSize.SMALL)
+        val legacy = GifStore.encode(initial)
+        mount(context.filesDir, initial, picker)
+        rule.onNodeWithText("Captions", substring = false).performScrollTo().performClick()
+        rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().performClick()
+        rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("KEY")
+        rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+        rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
+        rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().performClick()
+        rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.10")
+        rule.onNode(hasText("Top") and hasAnyAncestor(hasTestTag("gif-key-0-TOP")))
+            .performScrollTo().performClick()
+        val goldChoice = rule.onNodeWithTag("gif-key-tone-0-GOLD")
+        goldChoice.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+        goldChoice.assertIsSelected()
+        rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.timedCaptions != null }
+        val edited = current
+        val caption = requireNotNull(edited.timedCaptions).items.single()
+        assertEquals(GifCaptionPlacement.BOTTOM, caption.placement)
+        assertEquals(listOf(GifCaptionAppearanceKey(10L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)),
+            caption.appearanceKeys?.items)
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":13,"))
+        assertEquals(edited, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":13", "\"version\":12")))
+        assertNull(GifStore.decode(wire.replaceFirst("\"offset\":10", "\"offset\":39")))
+        assertEquals(legacy, GifStore.encode(initial))
+        val preview = rule.onNodeWithContentDescription("Animated GIF frame preview")
+        fun previewGoldPixels(): Int {
+            val image = preview.captureToImage().toPixelMap()
+            var result = 0
+            for (y in 0 until image.height / 2) for (x in 0 until image.width) {
+                val pixel = image[x, y]
+                if (pixel.red > .75f && pixel.green > .57f && pixel.blue < .63f &&
+                    pixel.red - pixel.green > .059f) result++
+            }
+            return result
+        }
+        rule.onNodeWithText("Preview", substring = false).performScrollTo().performClick()
+        assertEquals(0, previewGoldPixels())
+        rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().performClick()
+        rule.waitUntil(15_000) { previewGoldPixels() > 20 }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Caption appearance keys")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Caption appearance keys")?.content == edited &&
+                retained.identity?.project?.name == "Caption appearance keys"
+        }
+        val owner = requireNotNull(retained.identity).ownerId
+        option("Open project…")
+        rule.onNodeWithText("Caption appearance keys", substring = false).performClick()
+        rule.waitUntil(15_000) { retained.identity?.ownerId != owner && current == edited }
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(target))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), target) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) { bytes(target).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
+        val gif = bytes(target)
+        assertEquals(listOf(10, 10, 15, 15, 20), readGifDelays(gif))
+        val movie = requireNotNull(Movie.decodeByteArray(gif, 0, gif.size))
+        fun count(time: Int, from: Float, through: Float, selected: (Int) -> Boolean): Int {
+            val raster = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                movie.setTime(time)
+                movie.draw(Canvas(raster), 0f, 0f)
+                val start = (raster.height * from).toInt()
+                val height = (raster.height * through).toInt() - start
+                val sample = IntArray(raster.width * height)
+                raster.getPixels(sample, 0, raster.width, 0, start, raster.width, height)
+                return sample.count(selected)
+            } finally {
+                raster.recycle()
+            }
+        }
+        val white: (Int) -> Boolean = { Color.red(it) >= 224 && Color.green(it) >= 224 && Color.blue(it) >= 224 }
+        val gold: (Int) -> Boolean = {
+            Color.red(it) > 190 && Color.green(it) > 145 && Color.blue(it) < 160 && Color.red(it) - Color.green(it) > 15
+        }
+        assertEquals(0, count(60, 0f, 1f, white))
+        assertTrue(count(150, .67f, 1f, white) > 20)
+        assertEquals(0, count(150, 0f, .33f, gold))
+        assertTrue(count(250, 0f, .33f, gold) > 20)
+        assertEquals(0, count(250, .67f, 1f, white))
+        assertTrue(count(440, 0f, .33f, gold) > 20)
+        assertEquals(0, count(560, 0f, 1f, gold))
+        assertEquals(edited, current)
+        assertArrayEquals(originalGreen, bytes(green))
+        assertArrayEquals(originalBlue, bytes(blue))
     }
 
     @Suppress("DEPRECATION")

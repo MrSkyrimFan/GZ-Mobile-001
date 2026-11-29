@@ -59,7 +59,7 @@ internal object RegularCatalogDuplicates {
                 checkActive()
                 val matched = try {
                     open(candidate.source.uri)?.use {
-                        matches(it, identity, buffer, checkActive)
+                        RegularCatalogSourceBytes.matches(it, identity.sha256, identity.byteLength, buffer, checkActive)
                     } == true
                 } catch (_: IOException) {
                     false
@@ -76,14 +76,20 @@ internal object RegularCatalogDuplicates {
         return Report(groups, unavailable)
     }
 
-    private fun matches(
+}
+
+/** Checks the exact encoded stream through EOF without retaining photo bytes. */
+internal object RegularCatalogSourceBytes {
+    fun matches(
         input: InputStream,
-        expected: Fingerprint,
+        sha256: String,
+        byteLength: Long,
         buffer: ByteArray,
         checkActive: () -> Unit
     ): Boolean {
+        require(byteLength > 0 && buffer.isNotEmpty())
         val digest = MessageDigest.getInstance("SHA-256")
-        var remaining = expected.byteLength
+        var remaining = byteLength
         while (remaining > 0L) {
             checkActive()
             val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
@@ -101,6 +107,6 @@ internal object RegularCatalogDuplicates {
                 append(hex[unsigned and 15])
             }
         }
-        return actual == expected.sha256
+        return actual == sha256
     }
 }

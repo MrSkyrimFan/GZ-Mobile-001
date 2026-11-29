@@ -59,6 +59,18 @@ internal object RegularDngTestBytes {
     val forwardMatrixIdentity = RegularPrecisionSource.Identity(
         "b3a20e63d9681f88efad80be2a179befdc4242c4d82a887b26b625c58c37db51", 1_314L, 3, 4
     )
+    val linearizationIdentity = RegularPrecisionSource.Identity(
+        "d9194f9001b161ef81585e436eb9f7da086531b6702662ae260e2634778fafe6", 506L, 3, 4
+    )
+    val blackDeltasIdentity = RegularPrecisionSource.Identity(
+        "47ac85eb2bafcddf6f99bfe5ef563c652ba8bb95659d039b45e601c39ca75616", 588L, 3, 4
+    )
+    val packedTwelveIdentity = RegularPrecisionSource.Identity(
+        "d354f95e238ab844c15e808e866f9e191424e4fe4eb66e7674402c37505d5306", 498, 3, 4
+    )
+    val packedFourteenIdentity = RegularPrecisionSource.Identity(
+        "2dc66eaa7c8822ac2f24eb2f925c1e5d08910bb5aa5daf90bd18bda20ac6be8e", 894, 3, 4
+    )
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
     val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
@@ -69,6 +81,25 @@ internal object RegularDngTestBytes {
     fun individualCalibration(): ByteArray = Base64.decode(INDIVIDUAL_CALIBRATION_FIXTURE, Base64.DEFAULT)
 
     fun forwardMatrix(): ByteArray = Base64.decode(FORWARD_MATRIX_FIXTURE, Base64.DEFAULT)
+
+    fun linearizedSensor(): ByteArray = Base64.decode(LINEARIZATION_FIXTURE, Base64.DEFAULT)
+
+    fun packedTwelve(): ByteArray = Base64.decode(PACKED_TWELVE_FIXTURE, Base64.DEFAULT)
+
+    fun packedFourteen(): ByteArray = Base64.decode(PACKED_FOURTEEN_FIXTURE, Base64.DEFAULT)
+
+    fun invalidPackedTile(): ByteArray = packedFourteen().apply {
+        // This full 16 × 16 tile occupies 448 bytes at 14 bits. Leave the bytes
+        // and all source metadata in place, but declare one byte too few.
+        ByteBuffer.wrap(this).order(ByteOrder.BIG_ENDIAN).putInt(162, 447)
+    }
+
+    fun blackDeltas(): ByteArray = Base64.decode(BLACK_DELTAS_FIXTURE, Base64.DEFAULT)
+
+    fun invalidBlackDeltas(): ByteArray = blackDeltas().apply {
+        // Zero denominator in the first signed horizontal delta. The rest of the TIFF is identical.
+        ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(366, 0)
+    }
 
     fun unsupportedOutputReferred(): ByteArray = supported().apply {
         val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
@@ -144,6 +175,60 @@ internal object RegularDngTestBytes {
         "AABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAA" +
         "AAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAA" +
         "AQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEAAgAB/////wACAAMAAv//"
+
+    // Classic II TIFF with 5 × 5 stored pixels, 3 × 4 ActiveArea, and
+    // three packed strips of two/two/one rows. Unused low row bits are one.
+    private const val PACKED_TWELVE_FIXTURE =
+        "SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAADAAAAAMBAwABAAAAAQAAAAYBAwAB" +
+        "AAAAI4AAAAoBAwABAAAAAQAAABEBBAADAAAAIgEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAgAAABcBBAADAAAA" +
+        "LgEAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAYAAAAOgEAABrGAwABAAAAQAAA" +
+        "ACDGBAACAAAAUgEAACHGCgAJAAAAWgEAACjGBQADAAAAogEAAFrGAwABAAAAFQAAAI3GBAAEAAAAugEAAAAAAADKAQAA2gEAAOoB" +
+        "AAAQAAAAEAAAAAgAAABQYWNrZWQgMTIgYml0IHN0cmlwIERORwADAAAABAAAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAAB" +
+        "AAAAAQAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAEAAAACAAAAAQAAAAEAAAADAAAAAgAAAAEAAAABAAAA" +
+        "BQAAAAQAAAD//9b634T1v/YCsVIisfy//QUieTUi8s/zErFSIrH5z/oVInk1Iu/f"
+
+    // Classic MM TIFF of the same active size in a single full 16 × 16 tile.
+    // Values outside the stored 5 × 5 sensor rectangle are arbitrary padding.
+    private const val PACKED_FOURTEEN_FIXTURE =
+        "TU0AKgAAAAgAGAD+AAQAAAABAAAAAAEAAAQAAAABAAAABQEBAAQAAAABAAAABQECAAMAAAABAA4AAAEDAAMAAAABAAEAAAEGAAMA" +
+        "AAABgCMAAAEKAAMAAAABAAEAAAESAAMAAAABAAEAAAEVAAMAAAABAAEAAAFCAAQAAAABAAAAEAFDAAQAAAABAAAAEAFEAAQAAAAB" +
+        "AAABvgFFAAQAAAABAAABwIKNAAMAAAACAAIAAoKOAAEAAAAEAAEBAsYSAAEAAAAEAQcBAMYTAAEAAAAEAQAAAMYUAAIAAAAXAAAB" +
+        "LsYaAAMAAAABAIAAAMYgAAQAAAACAAABRsYhAAoAAAAJAAABTsYoAAUAAAADAAABlsZaAAMAAAABABUAAMaNAAQAAAAEAAABrgAA" +
+        "AABQYWNrZWQgMTQgYml0IHRpbGUgRE5HAAAAAAADAAAABAAAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAEA" +
+        "AAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAEAAAACAAAAAQAAAAEAAAADAAAAAgAAAAEAAAABAAAABQAAAAT///1v" +
+        "63+E/W/zL8J/7/8b+d/dP0v8i++f9/+2/YBlww4GXP8v+i/ef1D8n+/v+T+7/kv2n9A/F/9Aw4SFDDj8s/A/+n/A/l/279F/HPvP" +
+        "/Z/sP4f8xGXDDgZc/nP3P9K/Ifvj/e/tf4z9j/OvxH/3/oTDhIUMOPv3/j/uv5H9o/P/xb/8/0/6r+B/WPwL/o/v/5b9t/RPxv7y" +
+        "/2P6/+G/XfzT8L/8f8j9y/SfyD73/3f7T+L/Yvzn8Q/9v83+k/e/1L8p/4v7n+Q/Z/z78V/+/9L+p/gP1f8u/Bf+v/C/mf0P8a+8" +
+        "f9f+u/hf1z8z/Cv/D/H/nv3X9M/I/vr+z/iv2H84/D//X/M/o/3r9R/KPv//l/vP5P9q/FP/r/R/qP3/9W/LfwT/q/wf5j9v/Rvx" +
+        "370/2v4T9b/Mvwn/v/xv5390/S/yL75/3/7b+N/ZPzv/0/y/6L95/UPyf7+/5P7v+S/af0D8X//f9T+r/Vfyz8D/6f8D+X/bv0X8" +
+        "c+8/9n+w/h/1781/DP8X+c/c/0r8h++P97+1/jP2P86/Ef/f/O/pf3z8m+/f+P+6/kf2j8//Fv/z/T/qv4H9Y/L/wb/s"
+
+    // Independently encoded 5×5 Bayer TIFF, ActiveArea 3×4. Stored R/G/B
+    // codes 1/2/4 or 255 select 200/450/800; B exercises the final-entry clamp.
+    // Black 64 and WhiteLevel 1024 give native samples proportional to AsShotNeutral.
+    private const val LINEARIZATION_FIXTURE =
+        "SUkqAAgAAAAYAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAyAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAZAAAALgEAABjGAwAEAAAASAEAABrG" +
+        "AwABAAAAQAAAAB3GBAABAAAAAAQAACDGBAACAAAAUAEAACHGCgAJAAAAWAEAACjGBQADAAAAoAEAAFrGAwABAAAAFQAAAI3G" +
+        "BAAEAAAAuAEAAAAAAABMaW5lYXJpemVkIEJheWVyIGZpeHR1cmUAAAQAyADCASADAwAAAAQAAAABAAAAAQAAAAAAAAABAAAA" +
+        "AAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAEAAACIAAAA4AIAAIIBAADgAgAA" +
+        "AQAAAAEAAAABAAAAAQAAAAUAAAAEAAAA////////////////AQACAAEA/////wIABAACAP////8BAAIAAQD/////AgD/AAIA" +
+        "//8="
+
+    // Independently encoded 5 × 5 Bayer TIFF, ActiveArea 3 × 4 at (1,1).
+    // Base phases 64, 84, 90, 110; signed half-code offsets vary by active column and row.
+    // Largest actual black is 130, and residual R/G/B counts are 136/386/736.
+    private const val BLACK_DELTAS_FIXTURE =
+        "SUkqAAgAAAAaAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAAYB" +
+        "AwABAAAAI4AAABEBBAABAAAAGgIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAAMgAAAI2C" +
+        "AwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAcAAAARgEAABnGAwACAAAAAgACABrG" +
+        "AwAEAAAAYgEAABvGCgADAAAAagEAABzGCgAEAAAAggEAAB3GBAABAAAAAAQAACDGBAACAAAAogEAACHGCgAJAAAAqgEAACjG" +
+        "BQADAAAA8gEAAFrGAwABAAAAFQAAAI3GBAAEAAAACgIAAAAAAABTaWduZWQgc2Vuc29yIGJsYWNrIGZpeHR1cmUAQABUAFoA" +
+        "bgD3////AgAAAB8AAAACAAAADwAAAAIAAADv////AgAAAAkAAAACAAAAGwAAAAIAAAD7////AgAAAAMAAAAEAAAAAQAAAAEA" +
+        "AAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAiAAAAIIB" +
+        "AAABAAAAAQAAAOACAACCAQAAAQAAAAEAAAAFAAAABAAAAP///////////////7sA3QHHAP/////cAWID6AH/////0QDzAd0A" +
+        "/////9UBWwPhAf//"
 
     // Same Bayer grid with independent AB = diag(2,1,1), non-diagonal CC and
     // matching camera/profile strings in different permitted TIFF field types.
@@ -279,6 +364,8 @@ internal class RegularDngEditor(
 
     fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
 
+    fun openPrecisionPng(uri: Uri) = openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY)
+
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
         compose.onNodeWithText("Choose bracket photos…", substring = false)
@@ -295,6 +382,17 @@ internal class RegularDngEditor(
 
     fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
         option("Export image…")
+        compose.waitUntil(15_000) { pickers.destinationReady }
+        beforeDelivery()
+        compose.runOnIdle { pickers.deliverDestination(destination) }
+    }
+
+    fun sendOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) {
+        option("Export image…")
+        tap("JPEG · JPG  ▾")
+        tap("PNG · Lossless")
+        compose.runOnIdle { pickers.expectOrdinaryDestination = true }
+        tap("Save PNG")
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
@@ -401,6 +499,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
+    var expectOrdinaryDestination = false
 
     var dngLaunches = 0
         private set
@@ -447,8 +546,10 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
                     val extension = if (expectTiffDestination) "tif" else "png"
                     assertEquals(expectedMime, intent.type)
-                    assertEquals("GZEditorPro_16bit.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    val stem = if (expectOrdinaryDestination) "GZEditorPro_Edit" else "GZEditorPro_16bit"
+                    assertEquals("$stem.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
                     expectTiffDestination = false
+                    expectOrdinaryDestination = false
                     check(destinationCode == null)
                     destinationLaunches++
                     destinationCode = requestCode

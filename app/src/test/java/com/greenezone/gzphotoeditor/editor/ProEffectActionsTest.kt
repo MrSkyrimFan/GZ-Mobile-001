@@ -104,6 +104,73 @@ class ProEffectActionsTest {
         assertEquals(1, plan.plan.changedCount)
     }
 
+    @Test
+    fun appendPreservesExistingOwnedEffectsAndAppliesNewIndependentIdsAfterThem() {
+        val first = photo(5, "Masked", "content://fixture/masked")
+        val second = photo(6, "Plain", "content://fixture/plain")
+        val original = ProEffectInstance(id(17), ProPixelEffect.INVERT)
+        val mask = ProPaintedEffectMask(id(18), original.id, id(5), requireNotNull(first.nativePlacementId),
+            ProMaskSourceRef("a".repeat(64), 32L, size))
+        val native = original.copy(maskId = mask.id, paintedMask = mask)
+        val masked = withEffects(first, listOf(native))
+        val action = ProEffectAction(id(99), "Threshold point", ProEffectActionPattern(
+            ProEffectScope.LAYER_CONTENT, listOf(ProPortableEffect(ProPixelEffect.THRESHOLD, .75f, 255, true))
+        ))
+        val before = document(masked, second)
+        val selected = setOf(id(6), id(5))
+        rejected(before, selected, action, "effect mask")
+        val plan = (ProEffectActions.preflight(before, selected, action, ProEffectActionMode.APPEND) as
+            ProActionPreflight.Ready).plan
+        assertEquals(ProEffectActionMode.APPEND, plan.mode)
+        assertEquals(listOf(id(5), id(6)), plan.targets.map { it.id })
+        assertEquals(listOf(1 to 2, 0 to 1), plan.targets.map { it.existingCount to it.resultingCount })
+        assertEquals(2, plan.changedCount)
+        assertTrue(ProEffectActions.apply(plan, before.copy()) is ProActionApplication.Declined)
+        var requests = 0
+        val collision = ProEffectActions.apply(plan, before) {
+            if (requests++ == 0) id(31) else mask.id
+        } as ProActionApplication.Declined
+        assertTrue(collision.message.contains("unique"))
+        assertSame(native, before.layers.first().effectStack?.effects?.single())
+        assertNull(before.layers.last().effectStack)
+
+        requests = 0
+        val result = (ProEffectActions.apply(plan, before) { id(31 + requests++) } as ProActionApplication.Applied).document
+        val effects = result.layers.map { requireNotNull(it.effectStack).effects }
+        assertSame(native, effects.first().first())
+        assertSame(mask, effects.first().first().paintedMask)
+        assertEquals(listOf(listOf(id(17), id(31)), listOf(id(32))), effects.map { row -> row.map { it.id } })
+        assertEquals(listOf(ProPixelEffect.INVERT, ProPixelEffect.THRESHOLD), effects.first().map { it.kind })
+        assertEquals(action.pattern.effects.single(), ProPortableEffect.from(effects.last().single()))
+        assertEquals(before.layers, result.layers.mapIndexed { index, layer ->
+            layer.copy(effectStack = before.layers[index].effectStack)
+        })
+    }
+
+    @Test
+    fun appendRefusesWholeSelectionWhenOneLayerOrTheDocumentCannotFitEveryStep() {
+        val action = ProEffectAction(id(99), "Adjustment invert", ProEffectActionPattern(
+            ProEffectScope.ADJUSTMENT_LAYER, listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true))
+        ))
+        fun adjustment(index: Int) = ProLayer("", name = "Grade $index", kind = ProLayerKind.ADJUSTMENT, layerId = id(index))
+        val filled = (1..4).map { index ->
+            withEffects(adjustment(index), List(ProEffectStack.MAX_EFFECTS) { effect ->
+                ProEffectInstance(id(100 + index * 16 + effect), ProPixelEffect.GRAYSCALE, enabled = false)
+            })
+        }
+        val available = adjustment(5)
+        val before = document(*(filled + available).toTypedArray())
+        val layerFull = ProEffectActions.preflight(before, setOf(id(5), id(2)), action,
+            ProEffectActionMode.APPEND) as ProActionPreflight.Declined
+        assertTrue(layerFull.message.contains("Grade 2"))
+        val documentFull = ProEffectActions.preflight(before, setOf(id(5)), action,
+            ProEffectActionMode.APPEND) as ProActionPreflight.Declined
+        assertTrue(documentFull.message.contains("project's ordered effects limit"))
+        assertEquals(filled, before.layers.take(4))
+        assertSame(available, before.layers.last())
+        assertNull(available.effectStack)
+    }
+
     private fun rejected(document: ProDocument, ids: Set<String>, action: ProEffectAction, reason: String) {
         val result = ProEffectActions.preflight(document, ids, action)
         assertTrue(result is ProActionPreflight.Declined)

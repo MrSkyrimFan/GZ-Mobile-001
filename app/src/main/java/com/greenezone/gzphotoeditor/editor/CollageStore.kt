@@ -17,8 +17,12 @@ object CollageStore {
     internal const val MAX_BYTES = 3_000_000
     private const val DIR = "gz_collages"
 
-    fun encode(document: CollageDocument): String {
-        require(CollageMath.validCount(document.photos.size))
+    fun encode(document: CollageDocument): String = encode(document, allowEmpty = false)
+
+    internal fun encodeRecovery(document: CollageDocument): String = encode(document, allowEmpty = true)
+
+    private fun encode(document: CollageDocument, allowEmpty: Boolean): String {
+        require(CollageMath.validCount(document.photos.size) || (allowEmpty && document.photos.isEmpty()))
         val layout = document.layout
         val obj = JSONObject().apply {
             put("version", if (document.photos.any { it.sourceIdentity != null }) VERIFIED_SOURCE_VERSION else VERSION)
@@ -62,14 +66,18 @@ object CollageStore {
     private inline fun <reified T: Enum<T>> enumValue(value: String?, fallback: T): T =
         enumValues<T>().firstOrNull { it.name == value } ?: fallback
 
-    fun decode(data: String): CollageDocument? {
+    fun decode(data: String): CollageDocument? = decode(data, allowEmpty = false)
+
+    internal fun decodeRecovery(data: String): CollageDocument? = decode(data, allowEmpty = true)
+
+    private fun decode(data: String, allowEmpty: Boolean): CollageDocument? {
         if (data.length > MAX_BYTES) return null
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", -1)
             if (version !in VERSION..VERIFIED_SOURCE_VERSION) return null
             val images = obj.optJSONArray("photos") ?: return null
-            if (!CollageMath.validCount(images.length())) return null
+            if (!CollageMath.validCount(images.length()) && !(allowEmpty && images.length() == 0)) return null
             val tileIds = mutableSetOf<String>()
             val photos = (0 until images.length()).map { i ->
                 val image = images.optJSONObject(i) ?: return null
@@ -116,7 +124,7 @@ object CollageStore {
                 creationTemplate = enumValue(obj.optString("creationTemplate"), layout.template),
                 creationAspect = enumValue(obj.optString("creationAspect"), layout.aspect)
             )
-            if (version == VERIFIED_SOURCE_VERSION && encode(document) != data) return null
+            if (version == VERIFIED_SOURCE_VERSION && encode(document, allowEmpty) != data) return null
             document
         } catch (_: Exception) {
             null

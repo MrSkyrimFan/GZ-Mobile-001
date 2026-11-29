@@ -31,6 +31,7 @@ object GifStore {
         require(GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.timedCaptions?.items?.any { it.appearanceKeys != null } == true -> 13
                 doc.video?.segments != null -> 12
                 doc.video?.fingerprint != null -> 11
                 doc.photoTrack?.frames?.any { it.sourceIdentity != null } == true -> 10
@@ -74,7 +75,17 @@ object GifStore {
                 put("timedCaptions", JSONArray().also { captions ->
                     for (caption in track.items) {
                         captions.put(JSONObject().put("id", caption.id).put("text", caption.text)
-                            .put("start", caption.start).put("end", caption.end).put("placement", caption.placement.name))
+                            .put("start", caption.start).put("end", caption.end).put("placement", caption.placement.name)
+                            .apply {
+                                caption.appearanceKeys?.let { keys ->
+                                    put("appearanceKeys", JSONArray().also { values ->
+                                        keys.items.forEach { key ->
+                                            values.put(JSONObject().put("offset", key.offset)
+                                                .put("placement", key.placement.name).put("tone", key.tone.name))
+                                        }
+                                    })
+                                }
+                            })
                     }
                 })
             }
@@ -112,7 +123,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..12 || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..13 || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -131,7 +142,7 @@ object GifStore {
                 null
             }
             val segments = if (v?.has("segments") == true) {
-                if (version != 12) return null
+                if (version < 12) return null
                 val items = v.getJSONArray("segments")
                 require(items.length() in 1..GifVideoSegments.LIMIT)
                 GifVideoSegments(List(items.length()) { index ->
@@ -212,10 +223,24 @@ object GifStore {
                 }
                 GifTimedCaptions(List(entries.length()) { index ->
                     val entry = entries.getJSONObject(index)
-                    require(entry.length() == 5)
+                    val keys = if (entry.has("appearanceKeys")) {
+                        require(version >= 13 && entry.length() == 6)
+                        val values = entry.getJSONArray("appearanceKeys")
+                        require(values.length() in 1..GifCaptionAppearanceKeys.LIMIT)
+                        GifCaptionAppearanceKeys(List(values.length()) { position ->
+                            val value = values.getJSONObject(position)
+                            require(value.length() == 3)
+                            GifCaptionAppearanceKey(tick(value.get("offset")),
+                                GifCaptionPlacement.valueOf(value.get("placement") as String),
+                                GifCaptionTone.valueOf(value.get("tone") as String))
+                        })
+                    } else {
+                        require(entry.length() == 5)
+                        null
+                    }
                     GifTimedCaption(entry.get("id") as String, entry.get("text") as String,
                         tick(entry.get("start")), tick(entry.get("end")),
-                        GifCaptionPlacement.valueOf(entry.get("placement") as String))
+                        GifCaptionPlacement.valueOf(entry.get("placement") as String), keys)
                 })
             } else null
             val encodingPalette = if (version == 9 || (version >= 10 && obj.has("encodingPalette"))) {

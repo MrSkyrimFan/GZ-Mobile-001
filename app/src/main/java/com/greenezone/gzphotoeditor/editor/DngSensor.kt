@@ -8,9 +8,11 @@ import java.util.Collections
 import java.util.TreeMap
 
 /**
- * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are 16-bit unsigned.
+ * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are
+ * packed unsigned 12- or 14-bit values or word-aligned 16-bit values.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
- * Output is camera-linear sensor data in ActiveArea coordinates.
+ * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
+ * and signed horizontal and vertical black-level corrections.
  *
  * This product includes DNG technology under license by Adobe.
  */
@@ -24,6 +26,12 @@ internal object DngSensor {
     private const val ASCII = 2
     private const val CAMERA_CALIBRATION_SIGNATURE = 50_931
     private const val PROFILE_CALIBRATION_SIGNATURE = 50_932
+    private const val LINEARIZATION_TABLE = 50_712
+    private const val MAX_LINEARIZATION_ENTRIES = 65_536
+    private const val BLACK_LEVEL_DELTA_H = 50_715
+    private const val BLACK_LEVEL_DELTA_V = 50_716
+    private const val DEFAULT_CROP_ORIGIN = 50_719
+    private const val DEFAULT_CROP_SIZE = 50_720
     private const val FORWARD_MATRIX_1 = 50_964
     private const val MIN_FORWARD_MATRIX_VERSION = 0x01020000
     private const val MAX_CALIBRATION_SIGNATURE_BYTES = 1_024
@@ -69,6 +77,9 @@ internal object DngSensor {
         val height: Int get() = bottom - top
     }
 
+    /** Integer output crop in ActiveArea-relative sensor coordinates. */
+    data class DefaultCrop(val left: Int, val top: Int, val width: Int, val height: Int)
+
     class Metadata internal constructor(
         val byteOrder: ByteOrder,
         val version: String,
@@ -77,6 +88,7 @@ internal object DngSensor {
         val storedWidth: Int,
         val storedHeight: Int,
         val activeArea: ActiveArea,
+        val defaultCrop: DefaultCrop,
         val bayer: BayerPattern,
         val whiteLevel: Int,
         val blackRepeatRows: Int,
@@ -88,7 +100,9 @@ internal object DngSensor {
         val calibrationSupport: CalibrationSupport,
         analogBalance: DoubleArray?,
         activeCameraCalibration: DoubleArray?,
-        forwardMatrix1: DoubleArray?
+        forwardMatrix1: DoubleArray?,
+        val linearizationEntries: Int,
+        val maximumBlackLevel: Double
     ) {
         val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
         val asShotNeutral: List<Double> = Collections.unmodifiableList(asShotNeutral.toList())
@@ -102,13 +116,15 @@ internal object DngSensor {
 
     class Frame private constructor(
         val metadata: Metadata,
-        private val samples: SensorSamples
+        private val samples: SensorSamples,
+        private val linearization: ShortArray?,
+        private val blackDeltas: BlackDeltas?
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
         private val active = metadata.activeArea
         private val black = metadata.blackLevels.toDoubleArray()
-        private val denominator = metadata.whiteLevel - black.max()
+        private val denominator = metadata.whiteLevel - metadata.maximumBlackLevel
         private val neutral = metadata.asShotNeutral
         private val gains = DoubleArray(3) { neutral[1] / neutral[it] }
 
@@ -126,16 +142,24 @@ internal object DngSensor {
          * Writes one full interleaved RGB row. The captured neutral balances the
          * three camera channels relative to green. Highlights may exceed 1 here.
          */
-        fun writeCameraRgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
-            require(y in 0 until height && destination.size >= width * 3)
+        fun writeCameraRgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) =
+            writeCameraRgbSpan(y, 0, width, destination, checkActive)
+
+        // The output span does not move CFA phases or limit the neighbors used by demosaic.
+        internal fun writeCameraRgbSpan(
+            y: Int, left: Int, count: Int, destination: FloatArray, checkActive: () -> Unit = {}
+        ) {
+            require(y in 0 until height && count in 1..width && left in 0..width - count &&
+                destination.size >= count * 3)
             checkActive()
-            val row = FloatArray(width * 3)
-            for (x in 0 until width) {
-                if (x % 64 == 0) checkActive()
+            val row = FloatArray(count * 3)
+            for (column in 0 until count) {
+                if (column % 64 == 0) checkActive()
+                val x = left + column
                 val native = metadata.bayer.channelAt(x, y)
                 for (channel in 0..2) {
                     val sample = if (channel == native) linearAt(x, y) else interpolate(x, y, channel)
-                    row[x * 3 + channel] = (sample * gains[channel]).toFloat()
+                    row[column * 3 + channel] = (sample * gains[channel]).toFloat()
                 }
             }
             checkActive()
@@ -147,7 +171,11 @@ internal object DngSensor {
         private fun linearAt(x: Int, y: Int): Double {
             val blackIndex = (y % metadata.blackRepeatRows) * metadata.blackRepeatColumns +
                 x % metadata.blackRepeatColumns
-            return ((readSample(x, y) - black[blackIndex]) / denominator).coerceAtMost(1.0)
+            val stored = readSample(x, y)
+            // Adobe DNG 1.7.1.0, Chapter 5: apply the lookup before subtracting black.
+            val decoded = linearization?.let { it[minOf(stored, it.lastIndex)].toInt() and 65_535 } ?: stored
+            val pixelBlack = blackDeltas?.at(x, y, black[blackIndex]) ?: black[blackIndex]
+            return ((decoded - pixelBlack) / denominator).coerceAtMost(1.0)
         }
 
         private fun interpolate(x: Int, y: Int, channel: Int): Double {
@@ -194,7 +222,14 @@ internal object DngSensor {
                     child
                 }
 
+                valid(raw === ifd0 || !ifd0.has(LINEARIZATION_TABLE),
+                    "DNG LinearizationTable belongs in the raw IFD.")
+                valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
+                    "DNG black-level deltas belong in the raw IFD.")
                 val geometry = readGeometry(raw, version)
+                val linearization = if (raw.has(LINEARIZATION_TABLE)) {
+                    raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
+                } else null
                 val calibration = readCalibration(ifd0)
                 val bayer = readBayer(raw)
                 val blackRepeat = if (raw.has(50_713)) raw.integers(50_713, 2, shortType)
@@ -206,20 +241,28 @@ internal object DngSensor {
                     else DoubleArray(blackCount)
                 val maxSample = (1L shl geometry.bitsPerSample) - 1
                 val white = raw.integer(50_717, shortOrLong, default = maxSample)
-                valid(white in 1L..maxSample && black.all { it >= 0 && it < white },
+                val maxReference = if (linearization == null) maxSample else 65_535L
+                valid(white in 1L..maxReference && black.all { it >= 0 },
                     "DNG black and white levels do not define a valid sensor range.")
+                val deltas = BlackDeltas.read(raw, geometry.active, blackRepeat[0].toInt(), blackRepeat[1].toInt(),
+                    black, checkActive)
+                val maximumBlack = deltas?.maximum ?: black.max()
+                valid(maximumBlack.isFinite() && maximumBlack < white,
+                    if (deltas == null) "DNG black and white levels do not define a valid sensor range."
+                    else "DNG computed black level must remain below white.")
                 val samples = readSensorSamples(tiff, raw, geometry, checkActive)
                 val transforms = inspectCalibration(ifd0, raw, calibration.illuminant, version)
                 val metadata = Metadata(
                     tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
                     geometry.width, geometry.height,
-                    geometry.active, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(), black,
+                    geometry.active, geometry.crop, bayer, white.toInt(), blackRepeat[0].toInt(), blackRepeat[1].toInt(),
+                    black,
                     calibration.neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
-                    transforms.forwardMatrix1
+                    transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack
                 )
                 checkActive()
-                return Frame(metadata, samples)
+                return Frame(metadata, samples, linearization, deltas)
             }
         }
     }
@@ -227,7 +270,8 @@ internal object DngSensor {
     fun decode(source: ByteArray, checkActive: () -> Unit = {}): Frame = Frame.decode(source, checkActive)
 
     private data class Geometry(
-        val width: Int, val height: Int, val active: ActiveArea, val compression: Long, val bitsPerSample: Int
+        val width: Int, val height: Int, val active: ActiveArea, val crop: DefaultCrop,
+        val compression: Long, val bitsPerSample: Int
     )
     private data class Calibration(val neutral: DoubleArray, val matrix: DoubleArray, val illuminant: Int)
     private data class ProfileTransforms(
@@ -250,6 +294,44 @@ internal object DngSensor {
     private val longOrIfd = intArrayOf(LONG, IFD)
     private val unsignedOrRational = intArrayOf(SHORT, LONG, RATIONAL)
 
+    private class BlackDeltas(
+        private val horizontal: DoubleArray?,
+        private val vertical: DoubleArray?,
+        val maximum: Double
+    ) {
+        fun at(x: Int, y: Int, base: Double): Double =
+            base + (horizontal?.get(x) ?: 0.0) + (vertical?.get(y) ?: 0.0)
+
+        companion object {
+            fun read(
+                raw: Directory, area: ActiveArea, rows: Int, columns: Int,
+                base: DoubleArray, checkActive: () -> Unit
+            ): BlackDeltas? {
+                if (!raw.has(BLACK_LEVEL_DELTA_H) && !raw.has(BLACK_LEVEL_DELTA_V)) return null
+                val horizontal = raw.signedRationalAxis(BLACK_LEVEL_DELTA_H, area.width, checkActive)
+                val vertical = raw.signedRationalAxis(BLACK_LEVEL_DELTA_V, area.height, checkActive)
+                val columnMaxima = phaseMaxima(horizontal, columns)
+                val rowMaxima = phaseMaxima(vertical, rows)
+                // In an active rectangle every x/y combination of a given phase exists.
+                // The same phase must supply the base, horizontal and vertical maxima.
+                val maximum = base.indices.maxOf { phase ->
+                    base[phase] + columnMaxima[phase % columns] + rowMaxima[phase / columns]
+                }
+                return BlackDeltas(horizontal, vertical, maximum)
+            }
+
+            private fun phaseMaxima(values: DoubleArray?, repeat: Int): DoubleArray {
+                if (values == null) return DoubleArray(repeat)
+                val maximum = DoubleArray(repeat) { Double.NEGATIVE_INFINITY }
+                for (index in values.indices) {
+                    val phase = index % repeat
+                    maximum[phase] = maxOf(maximum[phase], values[index])
+                }
+                return maximum
+            }
+        }
+    }
+
     private fun readGeometry(raw: Directory, version: Int): Geometry {
         supported(raw.integer(254, LONG, default = 0) == 0L &&
             raw.integer(262, SHORT) == CFA.toLong() &&
@@ -260,8 +342,8 @@ internal object DngSensor {
         val compression = raw.integer(259, SHORT, default = UNCOMPRESSED)
         val bitsPerSample = raw.integer(258, SHORT)
         when (compression) {
-            UNCOMPRESSED -> supported(bitsPerSample == 16L,
-                "Uncompressed DNG requires unsigned 16-bit samples.")
+            UNCOMPRESSED -> supported(bitsPerSample == 12L || bitsPerSample == 14L || bitsPerSample == 16L,
+                "Uncompressed DNG requires unsigned 12-, 14-, or 16-bit samples.")
             LOSSLESS_JPEG -> {
                 supported(version >= MIN_STANDARD_JPEG_DNG_VERSION,
                     "DNG versions before 1.1 require a different lossless JPEG decoder.")
@@ -276,8 +358,8 @@ internal object DngSensor {
             raw.integer(50_975, shortOrLong, default = 1) == 1L &&
             raw.integer(52_547, shortOrLong, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(338, 50_712, 50_715, 50_716, 50_974, 51_008, 51_009, 51_022, 51_125)
-        supported(deferred.none(raw::has), "DNG interleaving, linearization and opcodes are unsupported.")
+        val deferred = intArrayOf(338, 50_974, 51_008, 51_009, 51_022, 51_125)
+        supported(deferred.none(raw::has), "DNG interleaving and opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
         supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
@@ -291,14 +373,32 @@ internal object DngSensor {
         val active = ActiveArea(bounds[0].toInt(), bounds[1].toInt(), bounds[2].toInt(), bounds[3].toInt())
         supported(!raw.has(50_718) || raw.numbers(50_718, 2, intArrayOf(RATIONAL)).all { it == 1.0 },
             "Non-square DNG default scaling is unsupported.")
-        supported(!raw.has(50_719) || raw.numbers(50_719, 2, unsignedOrRational).all { it == 0.0 },
-            "A custom DNG default crop origin is unsupported.")
-        if (raw.has(50_720)) {
-            val crop = raw.numbers(50_720, 2, unsignedOrRational)
-            supported(crop[0] == active.width.toDouble() && crop[1] == active.height.toDouble(),
-                "A custom DNG default crop size is unsupported.")
+        val crop = readDefaultCrop(raw, active)
+        return Geometry(width.toInt(), height.toInt(), active, crop, compression, bitsPerSample.toInt())
+    }
+
+    private fun readDefaultCrop(raw: Directory, active: ActiveArea): DefaultCrop {
+        // DNG §4 records H then V before scaling. ActiveArea offsets are
+        // intentionally separate from the crop origin.
+        val origin = if (raw.has(DEFAULT_CROP_ORIGIN)) raw.numbers(DEFAULT_CROP_ORIGIN, 2, unsignedOrRational)
+            else doubleArrayOf(0.0, 0.0)
+        supported(origin.all { it == kotlin.math.floor(it) }, "Fractional DNG default crop origins are unsupported.")
+        if (!raw.has(DEFAULT_CROP_SIZE)) {
+            // Preserve the supported no-crop ActiveArea output. An inset origin
+            // needs an explicit size; the DNG size default is the stored image size.
+            supported(origin.all { it == 0.0 }, "An inset DNG default crop requires an explicit size.")
+            return DefaultCrop(0, 0, active.width, active.height)
         }
-        return Geometry(width.toInt(), height.toInt(), active, compression, bitsPerSample.toInt())
+
+        val size = raw.numbers(DEFAULT_CROP_SIZE, 2, unsignedOrRational)
+        supported(size.all { it == kotlin.math.floor(it) }, "Fractional DNG default crop sizes are unsupported.")
+        val (left, top) = origin
+        val (width, height) = size
+        valid(left >= 0.0 && top >= 0.0 && width > 0.0 && height > 0.0 &&
+            left + width <= active.width && top + height <= active.height,
+            "The DNG default crop is outside the supported active image.")
+        supported(width >= 2.0 && height >= 2.0, "DNG default crops narrower than two pixels are unsupported.")
+        return DefaultCrop(left.toInt(), top.toInt(), width.toInt(), height.toInt())
     }
 
     private fun readCalibration(ifd0: Directory): Calibration {
@@ -463,15 +563,21 @@ internal object DngSensor {
         kind: String,
         checkActive: () -> Unit
     ): BlockSamples {
+        val bits = geometry.bitsPerSample
+        val rowBytes = (width * bits + 7) / 8
         val ranges = IntArray(offsets.size) { index ->
             checkActive()
             if (geometry.compression == UNCOMPRESSED) {
-                valid(lengths[index] == heights[index].toLong() * width * 2, "DNG $kind byte count is incorrect.")
+                valid(lengths[index] == heights[index].toLong() * rowBytes, "DNG $kind byte count is incorrect.")
             }
             tiff.reserve(offsets[index], lengths[index], "raw $kind")
         }
         if (geometry.compression == UNCOMPRESSED) {
-            return BlockSamples { block, index -> tiff.u16(ranges[block] + index * 2) }
+            if (bits == 16) return BlockSamples { block, index -> tiff.u16(ranges[block] + index * 2) }
+            return BlockSamples { block, index ->
+                val row = ranges[block] + index / width * rowBytes
+                tiff.packedSample(row, index % width, bits)
+            }
         }
         val decoded = Array(offsets.size) { index ->
             tiff.decodeLosslessBlock(
@@ -521,6 +627,25 @@ internal object DngSensor {
         fun integer(tag: Int, types: IntArray, default: Long? = null): Long =
             if (!has(tag) && default != null) default else integers(tag, 1, types).single()
 
+        fun unsignedShortTable(tag: Int, maxCount: Int, checkActive: () -> Unit): ShortArray {
+            val field = field(tag)
+            valid(field.type == SHORT, "DNG LinearizationTable must contain unsigned SHORT values.")
+            supported(field.count in 1L..maxCount.toLong(), "DNG LinearizationTable exceeds the supported range.")
+            return ShortArray(field.count.toInt()) { index ->
+                if (index % 256 == 0) checkActive()
+                tiff.u16(field.offset + index * 2).toShort()
+            }
+        }
+
+        fun signedRationalAxis(tag: Int, count: Int, checkActive: () -> Unit): DoubleArray? {
+            if (!has(tag)) return null
+            val field = checkedField(tag, count, intArrayOf(SRATIONAL))
+            return DoubleArray(count) { index ->
+                if (index % 128 == 0) checkActive()
+                tiff.rational(field, index)
+            }
+        }
+
         fun integers(tag: Int, count: Int, types: IntArray): LongArray {
             val field = checkedField(tag, count, types)
             return LongArray(count) { tiff.unsigned(field, it) }
@@ -568,6 +693,20 @@ internal object DngSensor {
 
         fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
         fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL
+
+        // DNG 1.7.1.0, BitsPerSample: packed depths use MSB-first FillOrder 1
+        // independently of TIFF field endianness. TIFF starts each scanline on a byte.
+        fun packedSample(rowOffset: Int, x: Int, bits: Int): Int {
+            val firstBit = x * bits
+            val from = rowOffset + firstBit / 8
+            val usedBits = firstBit % 8 + bits
+            val bytesNeeded = (usedBits + 7) / 8
+            var word = 0
+            for (index in 0 until bytesNeeded) {
+                word = (word shl 8) or (bytes[from + index].toInt() and 255)
+            }
+            return (word ushr (bytesNeeded * 8 - usedBits)) and ((1 shl bits) - 1)
+        }
 
         fun decodeLosslessBlock(
             offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, checkActive: () -> Unit

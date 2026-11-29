@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.content.Context
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.OsConstants
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -45,7 +47,8 @@ import kotlinx.coroutines.withContext
 /** Sequential foreground processing. Durable journal state survives host or process loss. */
 internal class RegularBatchRunner(
     private val context: Context,
-    private val documents: RegularBatchDocuments = SafRegularBatchDocuments(context.contentResolver)
+    private val documents: RegularBatchDocuments = SafRegularBatchDocuments(context.contentResolver),
+    private val availableStageBytes: (File) -> Long = { it.usableSpace }
 ) {
     data class State(
         val job: RegularBatchExport,
@@ -128,8 +131,10 @@ internal class RegularBatchRunner(
                 throw IOException("The interrupted write could not be reconciled with the batch journal.")
             }
         }
-        val files = StageFiles(context, jobId)
-        files.cleanupUnreferenced(requireNotNull(read(store).job))
+        val files = stages(jobId)
+        val settled = requireNotNull(read(store).job)
+        files.cleanupUnreferenced(settled)
+        if (settled.awaitingStorage) return@serialized state(settled)
         var warning: String? = null
         for (item in head.items) for (planned in item.outputs) {
             currentCoroutineContext().ensureActive()
@@ -149,7 +154,9 @@ internal class RegularBatchRunner(
                     warning = error.message ?: "A batch output could not be published."
                 }
             }
-            onUpdate(state(requireNotNull(read(store).job)).copy(warning = warning))
+            val finishedOutput = requireNotNull(read(store).job)
+            if (finishedOutput.awaitingStorage) return@serialized state(finishedOutput)
+            onUpdate(state(finishedOutput).copy(warning = warning))
         }
         state(requireNotNull(read(store).job)).copy(warning = warning)
     }
@@ -160,6 +167,10 @@ internal class RegularBatchRunner(
 
     suspend fun resumeCanceled(jobId: UUID): State = serialized {
         state(change(store(jobId)) { it.resumeCanceled(it.revision) })
+    }
+
+    suspend fun retryStorage(jobId: UUID): State = serialized {
+        state(change(store(jobId)) { it.retryStorage(it.revision) })
     }
 
     suspend fun retryPreparation(jobId: UUID, outputId: UUID): State = serialized {
@@ -178,7 +189,7 @@ internal class RegularBatchRunner(
         val measured = documents.read(attempt.destination).use { digest(it, expected.length) { job.ensureActive() } }
         if (measured != expected) throw IOException("The destination could not be verified. It was left untouched.")
         val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
-        StageFiles(context, jobId).removeStage(requireNotNull(output.stage))
+        stages(jobId).removeStage(requireNotNull(output.stage))
         state(verified)
     }
 
@@ -190,7 +201,7 @@ internal class RegularBatchRunner(
             ?: throw IOException("The selected uncertain output changed.")
         if (uncertain.destination.scopeUri == tree.toString()) throw IOException("Choose a different folder for this retry.")
         documents.persistScope(tree)
-        val files = StageFiles(context, jobId)
+        val files = stages(jobId)
         if (output.attempts.size >= RegularBatchExport.MAX_ATTEMPTS_PER_OUTPUT) {
             throw IOException("This output has reached its recorded attempt limit.")
         }
@@ -205,13 +216,17 @@ internal class RegularBatchRunner(
         val coroutine = currentCoroutineContext()
         val expected = item.source
         val media = try {
+            files.requireStageSpace()
             readCatalogMedia(context, Uri.parse(expected.uri), CatalogMediaIdentity(expected.sha256, expected.byteLength),
                 ImagePipeline.EXPORT_MAX_EDGE, 12_000_000L)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            val failure = if (error.message == "The catalog source has changed.") Failure.SOURCE_CHANGED
-                else Failure.SOURCE_UNAVAILABLE
+            val failure = when {
+                error is StageStorageLimit || error.isStorageExhausted() -> Failure.LOW_STORAGE
+                error.message == "The catalog source has changed." -> Failure.SOURCE_CHANGED
+                else -> Failure.SOURCE_UNAVAILABLE
+            }
             change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, failure) }
             return
         } catch (_: OutOfMemoryError) {
@@ -238,8 +253,9 @@ internal class RegularBatchRunner(
         } catch (_: StageStorageLimit) {
             change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.LOW_STORAGE) }
             return
-        } catch (_: Exception) {
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
+        } catch (error: Exception) {
+            val failure = if (error.isStorageExhausted()) Failure.LOW_STORAGE else Failure.ENCODE_FAILED
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, failure) }
             return
         } catch (_: OutOfMemoryError) {
             change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
@@ -370,13 +386,17 @@ internal class RegularBatchRunner(
         }
 
     private fun state(job: RegularBatchExport): State {
-        val files = StageFiles(context, job.jobId)
+        val files = stages(job.jobId)
         val unresolved = job.items.flatMap { it.outputs }.filter {
             (it.phase == Phase.PLANNED || it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN) &&
                 files.unconfirmedReservation(it)
         }.mapTo(linkedSetOf()) { it.plan.id }
-        return State(job, unresolved)
+        val warning = if (job.awaitingStorage)
+            "Batch paused for storage. Free space or resolve pending writes to continue." else null
+        return State(job, unresolved, warning)
     }
+
+    private fun stages(id: UUID) = StageFiles(context, id, availableStageBytes)
 
     private fun store(id: UUID) = RegularBatchExportStore(context, id)
 
@@ -410,10 +430,17 @@ internal class RegularBatchRunner(
 }
 
 private class StageStorageLimit : IOException("Not enough private storage to safely stage another batch output.")
+private class StageOutputLimit : IOException("The batch output exceeds the supported single-file size.")
+
+private fun Throwable.isStorageExhausted(): Boolean =
+    generateSequence(this) { it.cause }.any {
+        it is ErrnoException && (it.errno == OsConstants.ENOSPC || it.errno == OsConstants.EDQUOT)
+    }
+
 private class BatchStageUnavailable(cause: IOException) :
     IOException("The local staged batch bytes could not be verified.", cause)
 
-private class StageFiles(context: Context, jobId: UUID) {
+private class StageFiles(context: Context, jobId: UUID, private val availableBytes: (File) -> Long) {
     private val files = context.filesDir
     private val base = File(files, "regular-batch-stages")
     private val directory = File(base, jobId.toString())
@@ -474,15 +501,23 @@ private class StageFiles(context: Context, jobId: UUID) {
         }
     }
 
-    fun createStage(check: () -> Unit, write: (OutputStream) -> Boolean): Stage {
-        prepareDirectory()
+    private fun remainingStageBytes(): Long {
         val stagedBytes = directory.listFiles().orEmpty().sumOf { file ->
             if (file.name.endsWith(".image") && Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS))
                 file.length() else 0L
         }
-        val budget = minOf(RegularBatchExport.MAX_STAGE_BYTES, MAX_JOB_STAGE_BYTES - stagedBytes,
-            directory.usableSpace - FREE_SPACE_RESERVE)
-        if (budget <= 0L) throw StageStorageLimit()
+        val storage = availableBytes(directory.takeIf { it.isDirectory } ?: files) - FREE_SPACE_RESERVE
+        return minOf(MAX_JOB_STAGE_BYTES - stagedBytes, storage)
+    }
+
+    fun requireStageSpace() {
+        if (remainingStageBytes() <= 0L) throw StageStorageLimit()
+    }
+
+    fun createStage(check: () -> Unit, write: (OutputStream) -> Boolean): Stage {
+        prepareDirectory()
+        val available = remainingStageBytes()
+        if (available <= 0L) throw StageStorageLimit()
         val id = UUID.randomUUID()
         val part = File(directory, id.toString() + ".part")
         val target = encoded(id)
@@ -490,23 +525,41 @@ private class StageFiles(context: Context, jobId: UUID) {
         try {
             Files.createFile(part.toPath())
             val bytes = FileOutputStream(part).use { output ->
+                var exceeded: IOException? = null
                 val bounded = object : OutputStream() {
                     var size = 0L
                     private fun reserve(length: Int) {
                         check()
-                        if (size > budget - length) throw StageStorageLimit()
+                        exceeded?.let { throw it }
+                        exceeded = when {
+                            size > RegularBatchExport.MAX_STAGE_BYTES - length -> StageOutputLimit()
+                            size > available - length -> StageStorageLimit()
+                            else -> null
+                        }
+                        exceeded?.let { throw it }
                         size += length
                     }
-                    override fun write(value: Int) { reserve(1); output.write(value) }
-                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                    private fun writeToStage(length: Int, action: () -> Unit) {
                         reserve(length)
-                        output.write(buffer, offset, length)
+                        try {
+                            action()
+                        } catch (failure: IOException) {
+                            // Some platform encoders turn a stream failure into a false return.
+                            exceeded = failure
+                            throw failure
+                        }
                     }
-                    override fun flush() = output.flush()
+
+                    override fun write(value: Int) = writeToStage(1) { output.write(value) }
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) =
+                        writeToStage(length) { output.write(buffer, offset, length) }
+                    override fun flush() = writeToStage(0) { output.flush() }
                 }
-                if (!write(bounded)) throw IOException("The batch encoder did not finish.")
+                val complete = write(bounded)
+                exceeded?.let { throw it }
+                if (!complete) throw IOException("The batch encoder did not finish.")
                 output.fd.sync()
-                part.inputStream().use { digest(it, budget, check) }
+                part.inputStream().use { digest(it, minOf(available, RegularBatchExport.MAX_STAGE_BYTES), check) }
             }
             check()
             Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)

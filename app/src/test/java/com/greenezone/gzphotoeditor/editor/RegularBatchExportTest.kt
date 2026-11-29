@@ -183,6 +183,37 @@ class RegularBatchExportTest {
         assertEquals(publication(fresh), roundTrip(job).output(id(201))?.publication)
     }
 
+    @Test fun storagePauseRetriesLegacyStoppedRowsInOneExactRevision() {
+        var job = job(4)
+        for (output in listOf(201, 202)) {
+            job = accepted(job.failPreparation(job.revision, id(output), Failure.LOW_STORAGE))
+        }
+        val proven = attempt(1010, "already-proven")
+        val unknown = attempt(1011, "unknown-write")
+        job = accepted(job.stage(job.revision, id(203), stage(301)))
+        job = accepted(job.beginCopy(job.revision, id(203), proven))
+        job = accepted(job.verify(job.revision, id(203), publication(proven)))
+        job = accepted(job.stage(job.revision, id(204), stage(302)))
+        job = accepted(job.beginCopy(job.revision, id(204), unknown))
+        job = accepted(job.markUncertain(job.revision, id(204), unknown.id))
+        job = roundTrip(job)
+
+        assertTrue(job.awaitingStorage)
+        assertEquals(Failure.LOW_STORAGE, job.output(id(202))?.failure)
+        reject(Rejection.STALE, job.retryStorage(job.revision - 1))
+        val retried = accepted(job.retryStorage(job.revision))
+        assertEquals(job.revision + 1, retried.revision)
+        assertFalse(retried.awaitingStorage)
+        for (output in listOf(201, 202)) {
+            val before = requireNotNull(job.output(id(output)))
+            assertEquals(before.copy(phase = Phase.PLANNED, failure = null), retried.output(id(output)))
+        }
+        assertEquals(job.output(id(203)), retried.output(id(203)))
+        assertEquals(job.output(id(204)), retried.output(id(204)))
+        reject(Rejection.WRONG_PHASE, retried.retryStorage(retried.revision))
+        assertEquals(retried.snapshot, roundTrip(retried).snapshot)
+    }
+
     @Test fun cancelSettlesAForegroundWriteAndResumeOnlyRestoresSafeWork() {
         var job = job(4)
         val active = attempt(1010, "active")

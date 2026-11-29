@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -125,6 +126,8 @@ class CollageExportUiTest {
         }
         val collage = CollageDocument(photos, CollageLayout(quality = CollageQuality.STANDARD))
         val destination = document("gz-collage-export.${format.extension}", format.mime)
+        val readableBefore = runCatching { resolver.openInputStream(destination)?.use { true } == true }
+            .getOrDefault(false)
         val chooser = chooseDestination(destination, format)
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides chooser) {
@@ -141,10 +144,14 @@ class CollageExportUiTest {
         rule.waitUntil(30_000) {
             rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+        assertNull(journal.read(ExportWorkspace.COLLAGE))
+        val actualBytes = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+        val digest = MessageDigest.getInstance("SHA-256").digest(actualBytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        Log.i("GzCollageDestinationProof", "format=${format.extension} tiles=${colors.size} " +
+            "readableBefore=$readableBefore verifiedBytes=${actualBytes.size} sha256=$digest")
         val info = BitmapFactory.Options()
-        val output = requireNotNull(resolver.openInputStream(destination)).use {
-            requireNotNull(BitmapFactory.decodeStream(it, null, info))
-        }
+        val output = requireNotNull(BitmapFactory.decodeByteArray(actualBytes, 0, actualBytes.size, info))
         try {
             assertEquals(format.mime, info.outMimeType)
             assertEquals(output.width, output.height)

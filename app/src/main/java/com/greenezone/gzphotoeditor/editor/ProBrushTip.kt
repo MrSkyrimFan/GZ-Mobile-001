@@ -4,7 +4,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 enum class ProBrushTip(val label: String) {
-    SMOOTH("Smooth"), GRAIN("Grain")
+    SMOOTH("Smooth"), GRAIN("Grain"), BRISTLES("Bristles")
 }
 
 /** Original procedural coverage. Coordinates are local to the normalized tip, not the viewport. */
@@ -28,8 +28,24 @@ internal object ProBrushTipCoverage {
                 val mixed = (3 * fine + clustered) / 4
                 ((mixed - 16) * 255 / 207).coerceIn(0, 255)
             }
+            ProBrushTip.BRISTLES -> bristleCoverage(x, y)
         }
         return (density * softness * edge).roundToInt()
+    }
+
+    /** Fine parallel deposits with fixed gaps; each texture cell belongs to the same full-size dab. */
+    private fun bristleCoverage(x: Int, y: Int): Int {
+        val filament = y / 4
+        val crossSection = when (y % 4) {
+            0 -> 28
+            1 -> 196
+            2 -> 255
+            else -> 80
+        }
+        val filamentOpacity = 176 + (noise(filament, 0, 0x753623d) * 79 + 127) / 255
+        val deposit = if (noise(x / 12, filament, 0x1cb53ad) < 40) 110 else 255
+        val coverage = (crossSection * filamentOpacity + 127) / 255
+        return (coverage * deposit + 127) / 255
     }
 
     private fun noise(x: Int, y: Int, seed: Int): Int {

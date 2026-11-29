@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +66,10 @@ private sealed interface BatchFolderRequest {
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
 
+internal val LocalRegularBatchRunnerFactory = staticCompositionLocalOf<(Context) -> RegularBatchRunner> {
+    { context -> RegularBatchRunner(context) }
+}
+
 @Composable
 internal fun RegularBatchCatalogPanel(
     catalog: RegularCatalog,
@@ -75,7 +81,8 @@ internal fun RegularBatchCatalogPanel(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val runner = remember(context) { RegularBatchRunner(context) }
+    val createRunner = LocalRegularBatchRunnerFactory.current
+    val runner = remember(context, createRunner) { createRunner(context) }
     val scope = rememberCoroutineScope()
     val visible = remember(catalog, selectedCollectionId, filters) {
         catalog.query(filters.query(selectedCollectionId))
@@ -128,6 +135,25 @@ internal fun RegularBatchCatalogPanel(
         }
     }
 
+    fun cancelBatch(jobId: UUID) {
+        if (canceling) return
+        canceling = true
+        scope.launch {
+            try {
+                report(runner.cancel(jobId))
+                work?.cancel()
+                work?.join()
+                runner.active()?.let(::report)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                status = error.message ?: "The batch cancel could not be recorded."
+            } finally {
+                canceling = false
+            }
+        }
+    }
+
     val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val request = folder
         folder = null
@@ -147,7 +173,7 @@ internal fun RegularBatchCatalogPanel(
 
     LaunchedEffect(runner) {
         try {
-            current = runner.active()
+            runner.active()?.let(::report)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -235,34 +261,32 @@ internal fun RegularBatchCatalogPanel(
                 }
                 BatchStatus(verified.toString() + " of " + outputs.size + " verified")
                 status?.let { BatchStatus(it) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    when {
-                        running || canceling -> TextButton(onClick = {
-                            if (!canceling) {
-                                canceling = true
-                                scope.launch {
-                                    try {
-                                        report(runner.cancel(job.jobId))
-                                        work?.cancel()
-                                        work?.join()
-                                        runner.active()?.let(::report)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (error: Exception) {
-                                        status = error.message ?: "The batch cancel could not be recorded."
-                                    } finally {
-                                        canceling = false
-                                    }
-                                }
-                            }
-                        }, enabled = !canceling) { Text(if (canceling) "Canceling…" else "Cancel batch") }
-                        complete -> TextButton(onClick = { newPlan = true }) { Text("New batch") }
-                        canResume -> TextButton(onClick = {
+                if (job.awaitingStorage && !running && !canceling) {
+                    Column(Modifier.fillMaxWidth()) {
+                        TextButton(onClick = {
                             launchWork {
-                                if (job.status == JobStatus.CANCELED) report(runner.resumeCanceled(job.jobId))
+                                report(runner.retryStorage(job.jobId))
                                 runner.run(job.jobId, ::reportProgress)
                             }
-                        }, enabled = !busy) { Text("Resume batch") }
+                        }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("Retry storage and resume")
+                        }
+                        TextButton(onClick = { cancelBatch(job.jobId) }, enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel batch") }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        when {
+                            running || canceling -> TextButton(onClick = { cancelBatch(job.jobId) },
+                                enabled = !canceling) { Text(if (canceling) "Canceling…" else "Cancel batch") }
+                            complete -> TextButton(onClick = { newPlan = true }) { Text("New batch") }
+                            canResume -> TextButton(onClick = {
+                                launchWork {
+                                    if (job.status == JobStatus.CANCELED) report(runner.resumeCanceled(job.jobId))
+                                    runner.run(job.jobId, ::reportProgress)
+                                }
+                            }, enabled = !busy) { Text("Resume batch") }
+                        }
                     }
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -272,7 +296,8 @@ internal fun RegularBatchCatalogPanel(
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
-                            if (!busy && output.phase == Phase.FAILED && job.status == JobStatus.ACTIVE) {
+                            if (!busy && !job.awaitingStorage && output.phase == Phase.FAILED &&
+                                job.status == JobStatus.ACTIVE) {
                                 TextButton(onClick = {
                                     launchWork {
                                         report(runner.retryPreparation(job.jobId, output.plan.id))

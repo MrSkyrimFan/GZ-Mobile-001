@@ -50,6 +50,11 @@ internal class ProOraImportPlan internal constructor(
     }
 }
 
+/** A preverified independent leaf for a layered format that can keep its native mask separately. */
+internal data class ProOraSourceLeaf(
+    val x: Int, val y: Int, val png: ProOraPng, val source: ProMaskSourceRef
+)
+
 internal object ProOraInterop {
     private const val LOSS_REPORT = "metadata/gz-loss-report.txt"
 
@@ -60,6 +65,11 @@ internal object ProOraInterop {
     fun prepareExport(
         context: Context, project: ProDocument, name: String, selectedLayerId: String? = null,
         checkActive: () -> Unit = {}
+    ): ProOraPackage = prepareExport(context, project, name, selectedLayerId, emptyMap(), checkActive)
+
+    fun prepareExport(
+        context: Context, project: ProDocument, name: String, selectedLayerId: String?,
+        originalLeaves: Map<String, ProOraSourceLeaf>, checkActive: () -> Unit
     ): ProOraPackage {
         checkActive()
         val size = ProMath.intendedCanvasSize(project)
@@ -99,6 +109,8 @@ internal object ProOraInterop {
 
         project.layerTree?.let { checkNative(it.roots) }
         layers.mapNotNullTo(occupiedIds) { it.layerId }
+        rejectUnless(originalLeaves.keys.all { project.indexOfLayerId(it) >= 0 },
+            "An independent original raster has no matching project layer.")
         for (layer in layers) {
             if (layer.kind == ProLayerKind.ADJUSTMENT) {
                 throw ProOraRejected("Adjustment layers depend on their backdrop and cannot be kept as independent OpenRaster pixels.", layer.layerId)
@@ -161,6 +173,18 @@ internal object ProOraInterop {
             val layer = layers[index]
             val id = layer.layerId ?: synthetic("flat-layer-$index")
             val path = "data/layer-${(index + 1).toString().padStart(3, '0')}.png"
+            originalLeaves[id]?.let { leaf ->
+                val exactSource = leaf.source == frozenSources[layer.uri] && leaf.source == layer.boundPhotoSource()
+                val exactRaster = leaf.png.size == leaf.source.size &&
+                    leaf.png.byteCount.toLong() == leaf.source.bytes &&
+                    NativeWorkFiles.digest(leaf.png.copyBytes()) == leaf.source.sha256
+                if (!exactSource || !exactRaster) {
+                    throw ProOraRejected("The original layer raster does not match its verified source.", id)
+                }
+                addImage(path, leaf.png)
+                return ProOraNode.Layer(id, layer.name, path, leaf.x, leaf.y, layer.opacity, layer.visible,
+                    layer.blend, locked, selected = layer.layerId == selectedLayerId)
+            }
             val probe = ProDocument(listOf(layer.copy(visible = true, opacity = 1f, blend = ProBlend.NORMAL)),
                 background = ProBackground.TRANSPARENT, canvasSize = size)
             val pixels = render(probe, id)
@@ -176,7 +200,7 @@ internal object ProOraInterop {
             } else "The editable ${layer.kind.label.lowercase()} geometry is represented as a separate raster layer."
             notes += ProOraRecordNote(id, layer.name, detail)
             if (layer.edits != EditDocument() && layer.kind == ProLayerKind.IMAGE || layer.retouches.isNotEmpty() ||
-                layer.authoredClone != null || layer.authoredHeal != null || layer.liquify != null ||
+                layer.authoredClone != null || layer.authoredHeal != null || layer.liquify != null || layer.localTone != null ||
                 layer.effectStack != null || layer.mask != null || layer.paintedMask != null || layer.compoundMask != null) {
                 notes += ProOraRecordNote(id, layer.name, "The native edits, effects or masks are rendered into this layer's pixels.")
             }
