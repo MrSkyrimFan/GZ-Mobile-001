@@ -245,7 +245,7 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertEquals(Color.RED, peek.getPixel(4, 4))
                         assertEquals(Color.TRANSPARENT, peek.getPixel(20, 20))
                         staged.prepareAdoption()
-                        val folder = File(receiver.storage.filesDir,
+                        val folder = File(receiver.storage.applicationContext.filesDir,
                             "regular-package-sources-v1/${staged.uri.pathSegments[1]}")
                         assertTrue(File(folder, "artwork.ready").isFile)
                         assertFalse(File(folder, "artwork.accepted").exists())
@@ -263,7 +263,7 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertArrayEquals(original, receiver.read(imported.uri))
                         assertTrue(store.list().isEmpty())
                         assertEquals(Color.RED, store.bitmap(choice.ref, choice.sha256, false) {}.getPixel(4, 4))
-                        val folder = File(receiver.storage.filesDir,
+                        val folder = File(receiver.storage.applicationContext.filesDir,
                             "regular-package-sources-v1/${imported.uri.pathSegments[1]}")
                         val marker = File(folder, "artwork.accepted")
                         assertTrue(marker.isFile)
@@ -280,7 +280,7 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertArrayEquals(archiveBytes, receiver.read(repackaged))
                         editor.saveProject("Retained artwork")
                     }
-                    val folder = File(receiver.storage.filesDir,
+                    val folder = File(receiver.storage.applicationContext.filesDir,
                         "regular-package-sources-v1/${retained.single().pathSegments[1]}")
                     val accepted = File(folder, "artwork.accepted")
                     val ready = File(folder, "artwork.ready")
