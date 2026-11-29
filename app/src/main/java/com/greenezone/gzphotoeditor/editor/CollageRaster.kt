@@ -24,6 +24,11 @@ object CollageRaster {
         preview: Boolean,
         cancelCheck: (() -> Unit)? = null,
         loader: (CollagePhoto, Int, Long) -> Bitmap
+    ): Bitmap = renderWithLoader(collage, width, height, preview, cancelCheck, null, loader)
+
+    internal fun renderWithLoader(
+        collage: CollageDocument, width: Int, height: Int, preview: Boolean, cancelCheck: (() -> Unit)?,
+        stickers: RegularStickerBitmaps?, loader: (CollagePhoto, Int, Long) -> Bitmap
     ): Bitmap {
         require(CollageMath.validCount(collage.photos.size))
         require(width > 0 && height > 0 && width.toLong() * height <= 24_000_000L)
@@ -65,7 +70,7 @@ object CollageRaster {
                         throw MissingPhoto(index, failure)
                     }
                     source = decoded
-                    val result = ImagePipeline.render(decoded, photo.edits, cancelCheck)
+                    val result = ImagePipeline.renderWithStickers(decoded, photo.edits, stickers, cancelCheck)
                     edited = result
                     val scale = if (collage.layout.cellMode == CollageCellMode.FILL) {
                         maxOf(cell.width() / result.width, cell.height() / result.height)

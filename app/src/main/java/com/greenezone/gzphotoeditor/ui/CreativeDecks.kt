@@ -29,6 +29,7 @@ import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
+import java.util.UUID
 
 data class CreativeToolState(
     val textIndex: Int = 0,
@@ -36,7 +37,8 @@ data class CreativeToolState(
     val inkColor: Int = -1,
     val inkThickness: Float = .012f,
     val inkOpacity: Float = 1f,
-    val erase: Boolean = false
+    val erase: Boolean = false,
+    val stickerId: UUID? = null
 )
 
 internal val EditingColors = listOf(

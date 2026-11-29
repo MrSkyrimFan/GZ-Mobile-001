@@ -17,6 +17,9 @@ object EditDocumentCodec {
     private const val PRECISION_PROFILE_VERSION = "5"
     private const val PRECISION_PROFILE_KEY = "precision.profile"
     private const val TEXT_ARC_VERSION = "6"
+    private const val STICKER_VERSION = "7"
+    private const val STICKER_PREFIX = "creative.sticker."
+    private const val STICKER_COUNT = "creative.sticker.count"
     private const val TEXT_PREFIX = "creative.text."
     private const val TEXT_ARC_SUFFIX = ".arc"
     private const val MAX_STROKES = 40
@@ -70,15 +73,17 @@ object EditDocumentCodec {
         if (document.creative.strokes.size > CreativeRaster.MAX_INK) throw RecipeTooLarge()
         val fields = RecipeFields(maxChars)
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
+        val stickers = document.creative.stickers
+        require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
         val arcText = document.creative.text.filter { it.arc != null }
         fields["version"] = when {
-            arcText.isNotEmpty() -> {
+            stickers.isNotEmpty() || arcText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
                     document.precisionLens.isNeutral && arcText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none { it.arc != null }) {
-                    "Invalid arc text recipe."
+                    "Invalid creative layer recipe."
                 }
-                TEXT_ARC_VERSION
+                if (stickers.isEmpty()) TEXT_ARC_VERSION else STICKER_VERSION
             }
             !document.precisionProfile.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
@@ -192,6 +197,10 @@ object EditDocumentCodec {
             fields[pre + "shadow"] = layer.shadow.toString()
             fields[pre + "spacing"] = layer.letterSpacing.toString()
             layer.arc?.let { fields[pre + "arc"] = it.wire() }
+        }
+        if (stickers.isNotEmpty()) {
+            fields[STICKER_COUNT] = stickers.size.toString()
+            stickers.forEachIndexed { index, sticker -> fields[STICKER_PREFIX + index] = sticker.wire() }
         }
         fields["creative.shape.count"] = creative.shapes.take(CreativeRaster.MAX_SHAPES).size.toString()
         creative.shapes.take(CreativeRaster.MAX_SHAPES).forEachIndexed { i, shape ->
@@ -332,9 +341,22 @@ object EditDocumentCodec {
         }.toMap()
         val version = fields["version"]
         val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
-        if ((version == TEXT_ARC_VERSION) != arcKeys.isNotEmpty()) return null
+        if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
+            (version != TEXT_ARC_VERSION && version != STICKER_VERSION && arcKeys.isNotEmpty())) return null
         if (arcKeys.isNotEmpty() && content.lineSequence().count { it.substringBefore('=') in arcKeys } != arcKeys.size) {
             return null
+        }
+        val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
+        val stickers = if (version == STICKER_VERSION) {
+            val size = fields[STICKER_COUNT]?.toIntOrNull() ?: return null
+            if (size !in 1..StickerOverlay.LIMIT || fields[STICKER_COUNT] != size.toString() ||
+                stickerFields.size != size + 1 ||
+                content.lineSequence().count { it.substringBefore('=') in stickerFields } != stickerFields.size) return null
+            List(size) { index -> StickerOverlay.read(fields[STICKER_PREFIX + index] ?: return null) ?: return null }
+                .takeIf { layers -> layers.map(StickerOverlay::id).distinct().size == layers.size } ?: return null
+        } else {
+            if (stickerFields.isNotEmpty()) return null
+            emptyList()
         }
         if (version != PRECISION_PROFILE_VERSION && fields.containsKey(PRECISION_PROFILE_KEY)) return null
         val profile = if (version == PRECISION_PROFILE_VERSION) {
@@ -350,7 +372,7 @@ object EditDocumentCodec {
             }
         }
         val lens = when (version) {
-            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION -> {
+            LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -454,8 +476,8 @@ object EditDocumentCodec {
                 if (points.isNotEmpty()) strokes.add(BrushStroke(points))
             }
             val hasAnchorFields = fields.keys.any { it.startsWith(prefix + "geometry.") }
-            val authoringGeometry = if ((version == ANCHORED_PRIVACY_VERSION || version == TEXT_ARC_VERSION) &&
-                hasAnchorFields)
+            val authoringGeometry = if ((version == ANCHORED_PRIVACY_VERSION ||
+                version == TEXT_ARC_VERSION || version == STICKER_VERSION) && hasAnchorFields)
                 privacyGeometry(prefix) ?: return null
             else null
             privacy.add(PrivacyEdit(
@@ -556,7 +578,7 @@ object EditDocumentCodec {
             masks = masks,
             privacy = privacy,
             cropFrame = frame,
-            creative = CreativeDocument(texts, ink, shapes),
+            creative = CreativeDocument(texts, ink, shapes, stickers),
             cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
             precisionLens = lens,
             precisionDetail = detail,

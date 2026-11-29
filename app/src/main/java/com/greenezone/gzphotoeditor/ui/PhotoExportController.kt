@@ -51,6 +51,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -534,7 +535,9 @@ internal class PhotoExportController(
                     else -> ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
                 }
                 decoded = source
-                val full = ImagePipeline.render(source, request.edits) { ensureActive() }
+                val full = ImagePipeline.renderWithStickers(source, request.edits, regularStickerBitmaps(context)) {
+                    ensureActive()
+                }
                 rendered = full
                 val photo = ExportSizing.layout(full, request.settings)
                 sized = photo

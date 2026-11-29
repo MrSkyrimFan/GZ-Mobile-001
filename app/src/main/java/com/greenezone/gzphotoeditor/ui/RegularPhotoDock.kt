@@ -44,7 +44,8 @@ internal class RegularDockActions(
     val onNewText: () -> Unit,
     val onEditText: () -> Unit,
     val onHistogram: () -> Unit,
-    val onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit
+    val onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit,
+    val onAddSticker: () -> Unit = {}
 )
 
 @Composable
@@ -85,6 +86,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         cropImageWidth = cropWidth,
         cropImageHeight = cropHeight,
         onHistogram = histogram,
-        onCommitAndSelect = actions.onCommitAndSelect
+        onCommitAndSelect = actions.onCommitAndSelect,
+        onAddSticker = actions.onAddSticker
     )
 }

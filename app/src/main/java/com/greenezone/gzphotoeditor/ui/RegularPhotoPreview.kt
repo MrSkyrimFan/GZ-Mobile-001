@@ -5,7 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.developedProxy
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -53,6 +56,8 @@ internal fun RenderRegularPhotoPreview(
     currentDocument: () -> EditDocument,
     onError: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val stickers = remember(context) { regularStickerBitmaps(context) }
     val documentState = rememberUpdatedState(currentDocument)
     val errorHandler by rememberUpdatedState(onError)
     LaunchedEffect(original) {
@@ -75,7 +80,7 @@ internal fun RenderRegularPhotoPreview(
             snapshotFlow { documentState.value() }.conflate().collect { edits ->
                 state.processed = withContext(Dispatchers.Default) {
                     val running = currentCoroutineContext()
-                    ImagePipeline.render(fast, edits) { running.ensureActive() }
+                    ImagePipeline.renderWithStickers(fast, edits, stickers) { running.ensureActive() }
                 }
                 state.processedStamp = original?.let { PreviewStamp(it, edits) }
             }
@@ -96,7 +101,7 @@ internal fun RenderRegularPhotoPreview(
             if (fast != null && fast !== input && (!cropTab || liveGesture)) {
                 val preview = withContext(Dispatchers.Default) {
                     val running = currentCoroutineContext()
-                    ImagePipeline.render(fast, previewEdits) { running.ensureActive() }
+                    ImagePipeline.renderWithStickers(fast, previewEdits, stickers) { running.ensureActive() }
                 }
                 state.processed = preview
                 state.processedStamp = PreviewStamp(input, previewEdits)
@@ -105,7 +110,7 @@ internal fun RenderRegularPhotoPreview(
                 if (fast != null && fast !== input && !cropTab) delay(140L)
                 val quality = withContext(Dispatchers.Default) {
                     val running = currentCoroutineContext()
-                    ImagePipeline.render(input, previewEdits) { running.ensureActive() }
+                    ImagePipeline.renderWithStickers(input, previewEdits, stickers) { running.ensureActive() }
                 }
                 state.processed = quality
                 state.processedStamp = PreviewStamp(input, previewEdits)

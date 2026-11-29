@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
@@ -21,21 +22,33 @@ object CreativeRaster {
     const val MAX_INK = 160
 
     fun isEmpty(creative: CreativeDocument): Boolean =
-        creative.text.isEmpty() && creative.strokes.isEmpty() && creative.shapes.isEmpty()
+        creative.text.isEmpty() && creative.strokes.isEmpty() && creative.shapes.isEmpty() && creative.stickers.isEmpty()
 
     /** Mutates ONLY a bitmap owned by the caller. Never call on the imported source. */
-    fun drawInto(target: Bitmap, creative: CreativeDocument, cancel: (() -> Unit)? = null) {
+    fun drawInto(target: Bitmap, creative: CreativeDocument, cancel: (() -> Unit)? = null) =
+        drawInto(target, creative, null, cancel)
+
+    internal fun drawInto(
+        target: Bitmap, creative: CreativeDocument, stickers: RegularStickerBitmaps?, cancel: (() -> Unit)?
+    ) {
         if (isEmpty(creative)) return
         require(target.isMutable) { "Compositing requires a caller-owned mutable bitmap" }
-        drawIntoCanvas(Canvas(target), creative, target.width, target.height, cancel)
+        drawIntoCanvas(Canvas(target), creative, target.width, target.height, stickers, cancel)
     }
 
     /** Draws genuine vector layers into a caller-owned canvas; no temporary full-frame bitmap. */
     fun drawIntoCanvas(
         canvas: Canvas, creative: CreativeDocument, width: Int, height: Int,
         cancel: (() -> Unit)? = null
+    ) = drawIntoCanvas(canvas, creative, width, height, null, cancel)
+
+    internal fun drawIntoCanvas(
+        canvas: Canvas, creative: CreativeDocument, width: Int, height: Int, stickers: RegularStickerBitmaps?,
+        cancel: (() -> Unit)?
     ) {
         if (isEmpty(creative)) return
+        require(creative.stickers.size <= StickerOverlay.LIMIT)
+        require(stickers != null || creative.stickers.isEmpty()) { "This render cannot resolve the exact sticker artwork." }
         val shorter = min(width, height).toFloat().coerceAtLeast(1f)
         for (item in creative.shapes.take(MAX_SHAPES)) {
             cancel?.invoke()
@@ -48,6 +61,30 @@ object CreativeRaster {
         for (item in creative.text.take(MAX_TEXT)) {
             cancel?.invoke()
             drawText(canvas, item, width, height, shorter, cancel)
+        }
+        if (stickers != null) {
+            for (layer in creative.stickers) {
+                cancel?.invoke()
+                val bitmap = stickers.verifyAndRead(layer) { cancel?.invoke() }
+                if (layer.opacity > 0f) drawSticker(canvas, layer, bitmap, width, height)
+            }
+        }
+    }
+
+    private fun drawSticker(canvas: Canvas, layer: StickerOverlay, bitmap: Bitmap, width: Int, height: Int) {
+        val halfW = layer.width * width / 2f
+        val halfH = layer.height * height / 2f
+        val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = (layer.opacity * 255f).roundToInt()
+        }
+        val saved = canvas.save()
+        try {
+            canvas.translate(layer.x * width, layer.y * height)
+            canvas.rotate(layer.rotation)
+            canvas.scale(if (layer.flipHorizontal) -1f else 1f, if (layer.flipVertical) -1f else 1f)
+            canvas.drawBitmap(bitmap, null, RectF(-halfW, -halfH, halfW, halfH), brush)
+        } finally {
+            canvas.restoreToCount(saved)
         }
     }
 

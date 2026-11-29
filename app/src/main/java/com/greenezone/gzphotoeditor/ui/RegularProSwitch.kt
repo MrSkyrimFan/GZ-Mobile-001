@@ -31,7 +31,8 @@ internal suspend fun prepareRegularPhoto(
     uri: Uri,
     edits: EditDocument?,
     verifiedContext: Context? = null,
-    expectedSource: ProMaskSourceRef? = null
+    expectedSource: ProMaskSourceRef? = null,
+    stickers: RegularStickerBitmaps? = null
 ): PreparedRegularPhoto {
     var decoded: Bitmap? = null
     var rendered: Bitmap? = null
@@ -61,10 +62,10 @@ internal suspend fun prepareRegularPhoto(
             decoded = input
             input to checkNotNull(header)
         }
-        val preview = if (edits != null && edits.privacy.isNotEmpty()) {
+        val preview = if (edits != null && (edits.privacy.isNotEmpty() || edits.creative.stickers.isNotEmpty())) {
             withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                ImagePipeline.render(bitmap, edits) { job.ensureActive() }.also { rendered = it }
+                ImagePipeline.renderWithStickers(bitmap, edits, stickers) { job.ensureActive() }.also { rendered = it }
             }
         } else bitmap
         currentCoroutineContext().ensureActive()

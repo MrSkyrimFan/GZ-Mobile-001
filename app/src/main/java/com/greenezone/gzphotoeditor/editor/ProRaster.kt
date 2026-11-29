@@ -238,7 +238,8 @@ object ProRaster {
 
         fun render(stroke: InkStroke, cancel: () -> Unit): Bitmap =
             renderComposition(document, width, height, preview = true, cancel = cancel,
-                images = images, draftLayer = selectedLayer, draftStroke = stroke) { layer, edge, pixels ->
+                images = images, draftLayer = selectedLayer, draftStroke = stroke,
+                regularStickers = context?.let(::regularStickerBitmaps)) { layer, edge, pixels ->
                 decodeSource(resolver, layer, edge, pixels, context, cancel)
             }
 
@@ -257,7 +258,8 @@ object ProRaster {
 
         fun render(layer: ProLayer, inspection: MaskInspection?, cancel: () -> Unit): Bitmap =
             renderComposition(document, width, height, preview = true, cancel = cancel,
-                images = images, draftLayer = selectedLayer, draftImage = layer, inspection = inspection) { item, edge, pixels ->
+                images = images, draftLayer = selectedLayer, draftImage = layer, inspection = inspection,
+                regularStickers = regularStickerBitmaps(context)) { item, edge, pixels ->
                 decodeSource(context.contentResolver, item, edge, pixels, context, cancel)
             }
 
@@ -307,7 +309,8 @@ object ProRaster {
     internal fun renderBoundSources(
         context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
         inspection: MaskInspection? = null, cancel: (() -> Unit)? = null
-    ): Bitmap = renderComposition(document, width, height, preview, cancel, inspection = inspection) { layer, edge, pixels ->
+    ): Bitmap = renderComposition(document, width, height, preview, cancel, inspection = inspection,
+        regularStickers = regularStickerBitmaps(context)) { layer, edge, pixels ->
         decodeSource(context.contentResolver, layer, edge, pixels, context, cancel)
     }
 
@@ -336,7 +339,7 @@ object ProRaster {
                 val prior = ProPixelSize(bitmap.width, bitmap.height)
                 val recipe = codec.finishRecipe(reference)
                 val size = finishGeometry(prior, reference, recipe)
-                val revised = ImagePipeline.render(bitmap, recipe, cancel)
+                val revised = ImagePipeline.renderWithStickers(bitmap, recipe, regularStickerBitmaps(context), cancel)
                 if (revised !== bitmap) bitmap.recycle()
                 bitmap = revised
                 check(bitmap.width == size.width && bitmap.height == size.height)
@@ -398,6 +401,7 @@ object ProRaster {
         width: Int, height: Int, preview: Boolean,
         cancel: (() -> Unit)?,
         images: PreparedImages? = null,
+        regularStickers: RegularStickerBitmaps? = null,
         draftLayer: Int = -1,
         draftStroke: InkStroke? = null,
         draftImage: ProLayer? = null,
@@ -478,7 +482,7 @@ object ProRaster {
             }
             val prepared = images?.get(index)
             val image = prepared ?: prepareImage(index, layer, width, height, preview,
-                images?.pixelsPerSource, cancel, loader)
+                images?.pixelsPerSource, regularStickers, cancel, loader)
             val outputImage = image.bitmap
             var retained = prepared != null
             try {
@@ -765,7 +769,7 @@ object ProRaster {
 
     private fun prepareImage(
         index: Int, layer: ProLayer, width: Int, height: Int, preview: Boolean,
-        previewSourceLimit: Long?, cancel: (() -> Unit)?,
+        previewSourceLimit: Long?, regularStickers: RegularStickerBitmaps?, cancel: (() -> Unit)?,
         loader: (ProLayer, Int, Long) -> Bitmap
     ): PreparedImage {
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview)
@@ -791,7 +795,7 @@ object ProRaster {
                 renderClonedImage(source, it, canReuse = false, checkActive = cancel ?: {})
             } ?: source
             sourceEdit = sourceWithEdits
-            val corrected = ImagePipeline.render(sourceWithEdits, layer.edits, cancel)
+            val corrected = ImagePipeline.renderWithStickers(sourceWithEdits, layer.edits, regularStickers, cancel)
             edited = corrected
             val cooked = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)

@@ -7,6 +7,7 @@ import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Attempt
@@ -204,7 +205,9 @@ internal class RegularBatchRunner(
             if (media.dimensions != (media.bitmap.width to media.bitmap.height)) {
                 throw IOException("This photo exceeds the supported original-size batch bounds.")
             }
-            val image = ImagePipeline.render(media.bitmap, item.document()) { coroutine.ensureActive() }
+            val image = ImagePipeline.renderWithStickers(media.bitmap, item.document(), regularStickerBitmaps(context)) {
+                coroutine.ensureActive()
+            }
             rendered = image
             val laidOut = ExportSizing.layout(image, output.plan.settings)
             sized = laidOut
