@@ -16,7 +16,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Bounded 16-bit sRGB PNG development. The source is fully validated before any destination
+ * Bounded 16-bit PNG development. The source is fully validated before any destination
  * write. Streams remain caller-owned. Publish only a fully written destination from staging.
  */
 internal object PrecisionPng16 {
@@ -30,15 +30,21 @@ internal object PrecisionPng16 {
     private const val RGBA = 6
     private const val IHDR = 0x49484452
     private const val SRGB = 0x73524742
+    private const val ICCP = 0x69434350
+    private const val MAX_ICCP_BYTES = PrecisionTiff16.MAX_PROFILE_BYTES + 1024
     private const val GAMA = 0x67414D41
     private const val CHRM = 0x6348524D
     private const val IDAT = 0x49444154
     private const val IEND = 0x49454E44
     private const val SRGB_GAMMA = 45_455
     private val signature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
-    private val chromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
+    private val srgbChromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
+    private val displayP3Chromaticities = intArrayOf(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
 
-    data class Info(val width: Int, val height: Int, val hasAlpha: Boolean, val renderingIntent: Int)
+    data class Info(
+        val width: Int, val height: Int, val hasAlpha: Boolean, val renderingIntent: Int,
+        val colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+    )
 
     private data class Raster(val info: Info, val samples: ShortArray)
 
@@ -50,7 +56,12 @@ internal object PrecisionPng16 {
         val info: Info get() = raster.info
 
         /** Supplies a full native row in linear sRGB, with straight alpha represented as coverage. */
-        fun writeLinearSrgbRow(y: Int, destination: FloatArray, cancelCheck: () -> Unit = {}) {
+        fun writeLinearSrgbRow(y: Int, destination: FloatArray, cancelCheck: () -> Unit = {}) =
+            writeLinearRow(y, destination, PrecisionTiff16.ColorSpace.SRGB, cancelCheck)
+
+        internal fun writeLinearRow(
+            y: Int, destination: FloatArray, target: PrecisionTiff16.ColorSpace, cancelCheck: () -> Unit
+        ) {
             val channels = if (info.hasAlpha) 4 else 3
             val size = info.width * channels
             require(y in 0 until info.height && destination.size >= size) { "Invalid precision PNG frame row." }
@@ -69,6 +80,7 @@ internal object PrecisionPng16 {
                 if (info.hasAlpha) row[offset + 3] = sampleAt(raster.samples, source++, null) / MAX_SAMPLE.toFloat()
             }
             cancelCheck()
+            convertLinearWorkingRgbRow(row, channels, info.colorSpace, target, cancelCheck)
             row.copyInto(destination)
         }
 
@@ -77,6 +89,11 @@ internal object PrecisionPng16 {
             exposureEv: Float,
             cancelCheck: () -> Unit = {}
         ): Info {
+            if (info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+                return writeLinearSrgb(info.width, info.height, destination, info.hasAlpha, exposureEv, cancelCheck) { y, row ->
+                    writeLinearSrgbRow(y, row, cancelCheck)
+                }
+            }
             requireExposure(exposureEv)
             val exposure = exposureTable(exposureEv, cancelCheck)
             cancelCheck()
@@ -104,7 +121,8 @@ internal object PrecisionPng16 {
             require(maxEdge in 1..MAX_EDGE) { "Display proxy edge exceeds the supported limit." }
             requireExposure(exposureEv)
             cancelCheck()
-            val exposure = exposureTable(exposureEv, cancelCheck)
+            val isP3 = info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+            val exposure = if (isP3) null else exposureTable(exposureEv, cancelCheck)
             val longer = maxOf(info.width, info.height)
             fun fit(side: Int) = if (longer <= maxEdge) side
                 else ((side * maxEdge + longer / 2) / longer).coerceAtLeast(1)
@@ -112,15 +130,26 @@ internal object PrecisionPng16 {
             val height = fit(info.height)
             val pixels = IntArray(width * height)
             val channels = if (info.hasAlpha) 4 else 3
+            val managedRow = if (isP3) FloatArray(info.width * channels) else null
+            val factor = if (isP3) 2.0.pow(exposureEv.toDouble()) else 1.0
             for (y in 0 until height) {
                 cancelCheck()
                 val sourceY = (2 * y + 1) * info.height / (2 * height)
+                if (managedRow != null) writeLinearSrgbRow(sourceY, managedRow, cancelCheck)
                 for (x in 0 until width) {
                     val sourceX = (2 * x + 1) * info.width / (2 * width)
                     val start = (sourceY * info.width + sourceX) * channels
-                    val red = displaySample(sampleAt(raster.samples, start, exposure))
-                    val green = displaySample(sampleAt(raster.samples, start + 1, exposure))
-                    val blue = displaySample(sampleAt(raster.samples, start + 2, exposure))
+                    val offset = sourceX * channels
+                    fun channel(index: Int): Int = if (managedRow == null)
+                        displaySample(sampleAt(raster.samples, start + index, exposure))
+                    else {
+                        val linear = (managedRow[offset + index] * factor).coerceIn(0.0, 1.0)
+                        val encoded = if (linear <= .0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - .055
+                        (encoded * 255).roundToInt()
+                    }
+                    val red = channel(0)
+                    val green = channel(1)
+                    val blue = channel(2)
                     val alpha = if (info.hasAlpha) displaySample(sampleAt(raster.samples, start + 3, null))
                         else 255
                     pixels[y * width + x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
@@ -131,8 +160,8 @@ internal object PrecisionPng16 {
         }
 
         companion object {
-            internal fun read(source: InputStream, cancelCheck: () -> Unit): Frame = try {
-                val raster = decode(source, cancelCheck)
+            internal fun read(source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean): Frame = try {
+                val raster = decode(source, cancelCheck, allowWorkingIcc)
                 cancelCheck()
                 Frame(raster)
             } catch (truncated: EOFException) {
@@ -142,7 +171,12 @@ internal object PrecisionPng16 {
     }
 
     /** Reads the complete source without taking ownership of the stream. */
-    fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame = Frame.read(source, cancelCheck)
+    fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame =
+        Frame.read(source, cancelCheck, allowWorkingIcc = false)
+
+    /** Additional narrow profile admission for the native Regular photo picker and exact reopen. */
+    internal fun readManaged(source: InputStream, cancelCheck: () -> Unit): Frame =
+        Frame.read(source, cancelCheck, allowWorkingIcc = true)
 
     /**
      * Applies exposure to linear Float32 RGB, clips once when writing SDR samples, and copies
@@ -215,7 +249,7 @@ internal object PrecisionPng16 {
 
     private fun displaySample(sample: Int): Int = (sample * 255 + MAX_SAMPLE / 2) / MAX_SAMPLE
 
-    private fun decode(source: InputStream, cancelCheck: () -> Unit): Raster {
+    private fun decode(source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean): Raster {
         cancelCheck()
         val input = PngInput(DataInputStream(source))
         input.readSignature()
@@ -234,8 +268,9 @@ internal object PrecisionPng16 {
             "Only standard noninterlaced PNG compression and filtering are supported.")
 
         var intent: Int? = null
-        var gammaSeen = false
-        var chromaticitiesSeen = false
+        var gamma: Int? = null
+        var colorants: IntArray? = null
+        var profile: EmbeddedProfile? = null
         var image: ImageData? = null
         val scratch = ByteArray(BUFFER_BYTES)
         try {
@@ -244,28 +279,50 @@ internal object PrecisionPng16 {
                 val chunk = input.nextChunk()
                 when (chunk.type) {
                     SRGB -> {
-                        checked(intent == null && image == null, "Duplicate or misplaced sRGB chunk.")
+                        checked(intent == null && image == null && profile == null, "Duplicate or misplaced sRGB chunk.")
                         intent = input.readSmall(chunk, 1)[0].toInt()
                         checked(intent in 0..3, "Invalid sRGB rendering intent.")
                     }
+                    ICCP -> {
+                        checked(allowWorkingIcc, "Unsupported PNG chunk: iCCP.")
+                        checked(profile == null && image == null && intent == null,
+                            "Duplicate, conflicting or misplaced PNG ICC profile.")
+                        checked(chunk.length in 4..MAX_ICCP_BYTES, "PNG ICC profile exceeds the supported size.")
+                        profile = readEmbeddedProfile(input.readSmall(chunk, chunk.length), cancelCheck)
+                    }
                     GAMA -> {
-                        checked(!gammaSeen && image == null, "Duplicate or misplaced gAMA chunk.")
-                        val gamma = ByteBuffer.wrap(input.readSmall(chunk, 4)).getInt()
-                        checked(gamma == SRGB_GAMMA, "PNG gamma is incompatible with sRGB.")
-                        gammaSeen = true
+                        checked(gamma == null && image == null, "Duplicate or misplaced gAMA chunk.")
+                        gamma = ByteBuffer.wrap(input.readSmall(chunk, 4)).getInt()
+                        if (!allowWorkingIcc) checked(gamma == SRGB_GAMMA, "PNG gamma is incompatible with sRGB.")
                     }
                     CHRM -> {
-                        checked(!chromaticitiesSeen && image == null, "Duplicate or misplaced cHRM chunk.")
+                        checked(colorants == null && image == null, "Duplicate or misplaced cHRM chunk.")
                         val values = ByteBuffer.wrap(input.readSmall(chunk, 32))
-                        checked(chromaticities.all { it == values.getInt() },
+                        colorants = IntArray(8) { values.getInt() }
+                        if (!allowWorkingIcc) checked(colorants.contentEquals(srgbChromaticities),
                             "PNG chromaticities are incompatible with sRGB.")
-                        chromaticitiesSeen = true
                     }
                     IDAT -> {
-                        val renderingIntent = intent ?: throw IOException("An explicit sRGB chunk is required.")
-                        val data = image ?: ImageData(
-                            Info(width, height, colorType == RGBA, renderingIntent), cancelCheck
-                        ).also { image = it }
+                        val data = image ?: run {
+                            val renderingIntent = intent ?: profile?.intent
+                                ?: throw IOException(if (allowWorkingIcc)
+                                    "An explicit sRGB or supported embedded ICC profile is required."
+                                else "An explicit sRGB chunk is required.")
+                            val space = profile?.space ?: PrecisionTiff16.ColorSpace.SRGB
+                            val expectedColors = if (space == PrecisionTiff16.ColorSpace.SRGB) srgbChromaticities
+                                else displayP3Chromaticities
+                            // ICC defines the samples. Permit small rounded legacy fallback hints only for that case.
+                            val gammaTolerance = if (profile == null) 0 else 5
+                            val colorTolerance = if (profile == null) 0 else 2
+                            checked(gamma == null || abs(checkNotNull(gamma).toLong() - SRGB_GAMMA) <= gammaTolerance,
+                                "PNG gamma conflicts with the declared RGB profile.")
+                            val hints = colorants
+                            checked(hints == null || hints.indices.all { i ->
+                                abs(hints[i].toLong() - expectedColors[i]) <= colorTolerance
+                            }, "PNG chromaticities conflict with the declared RGB profile.")
+                            ImageData(Info(width, height, colorType == RGBA, renderingIntent, space), cancelCheck)
+                                .also { image = it }
+                        }
                         input.readData(chunk, scratch, data::consume)
                     }
                     IEND -> {
@@ -280,6 +337,46 @@ internal object PrecisionPng16 {
         } finally {
             image?.close()
         }
+    }
+
+    private data class EmbeddedProfile(val space: PrecisionTiff16.ColorSpace, val intent: Int)
+
+    private fun readEmbeddedProfile(payload: ByteArray, cancelCheck: () -> Unit): EmbeddedProfile {
+        val nameEnd = payload.indexOf(0)
+        checked(nameEnd in 1..79 && nameEnd + 2 < payload.size && payload[nameEnd + 1] == 0.toByte(),
+            "Invalid embedded PNG ICC profile header.")
+        checked(payload[0] != 32.toByte() && payload[nameEnd - 1] != 32.toByte() &&
+            (0 until nameEnd).all { index ->
+                val char = payload[index].toInt() and 255
+                (char in 32..126 || char in 161..255) &&
+                    (char != 32 || index == 0 || payload[index - 1] != 32.toByte())
+            }, "Invalid PNG ICC profile name.")
+
+        val inflater = Inflater()
+        val expanded = ByteArray(PrecisionTiff16.MAX_PROFILE_BYTES + 1)
+        var bytes = 0
+        try {
+            inflater.setInput(payload, nameEnd + 2, payload.size - nameEnd - 2)
+            while (!inflater.finished()) {
+                cancelCheck()
+                val count = inflater.inflate(expanded, bytes, expanded.size - bytes)
+                bytes += count
+                checked(bytes <= PrecisionTiff16.MAX_PROFILE_BYTES && (count > 0 || inflater.finished()),
+                    "Truncated, invalid or oversized embedded PNG ICC profile.")
+            }
+            checked(inflater.remaining == 0 && bytes >= 132, "Invalid PNG ICC profile framing.")
+        } catch (error: DataFormatException) {
+            throw IOException("Invalid compressed PNG ICC profile.", error)
+        } finally {
+            inflater.end()
+        }
+        val profile = expanded.copyOf(bytes)
+        val color = try {
+            PrecisionTiff16.workingProfileColorSpace(profile)
+        } catch (error: IllegalArgumentException) {
+            throw IOException("Only supported sRGB or Display P3 matrix ICC profiles can be opened.", error)
+        }
+        return EmbeddedProfile(color, ByteBuffer.wrap(profile).getInt(64))
     }
 
     private data class Chunk(val type: Int, val length: Int)

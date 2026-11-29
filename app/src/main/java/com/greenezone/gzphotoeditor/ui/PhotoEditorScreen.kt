@@ -178,7 +178,8 @@ private data class PhotoReplacement(
     val catalogOpen: CatalogPhotoOpen? = null,
     val hdrMerge: PreparedHdrMerge? = null,
     val focusStack: PreparedFocusStack? = null,
-    val panorama: PreparedPanorama? = null
+    val panorama: PreparedPanorama? = null,
+    val reblendPrior: NativeWorkState? = null
 )
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -504,10 +505,12 @@ fun PhotoEditorScreen(
     var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var panoramaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var panoramaPlacementToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var dngPreviewToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -813,6 +816,8 @@ fun PhotoEditorScreen(
         focusMapToken = null
         panoramaToken = null
         panoramaPlacementToken = null
+        dngPreviewToken = null
+        hdrSdrExportToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1245,6 +1250,8 @@ fun PhotoEditorScreen(
         focusMapToken = null
         panoramaToken = null
         panoramaPlacementToken = null
+        dngPreviewToken = null
+        hdrSdrExportToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1342,17 +1349,28 @@ fun PhotoEditorScreen(
         }
         fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending)
         val catalogOpen = candidate.catalogOpen
+        val reblendPrior = candidate.reblendPrior
         fun finishOpen() {
             pendingDeparture = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
+            if (reblendPrior != null) notice = "Revised panorama opened. Previous panorama kept in working drafts."
         }
         fun reportOpenFailure(message: String) {
             if (catalogOpen != null) catalogStatus = message else nativeOpenError = message
         }
 
         val outgoing = standaloneRegularRoot()
+        if (reblendPrior != null && (outgoing?.ref?.id != reblendPrior.id ||
+            reblendPrior.regular?.ownerId != pending.token.ownerId ||
+            reblendPrior.regular?.contentRevision != pending.token.contentRevision ||
+            reblendPrior.regular?.document != candidate.edits || panorama?.reblendInputs == null)) {
+            discardUnsubmittedComposite()
+            cancelDeparture()
+            reportOpenFailure("This panorama changed. Reopen placement before reblending.")
+            return
+        }
         val legacyExportOwner = sourceUri != null && photoExport.initialRecoveryId != null &&
             photoOwnerId == photoExport.recoveredOwnerId
         val knownVacant = nativeActive == null &&
@@ -1415,21 +1433,60 @@ fun PhotoEditorScreen(
                         return@publication
                     }
                 }
+                var parked: NativeWorkPrepared? = null
                 try {
+                    if (reblendPrior != null) {
+                        when (val result = nativeStore.prepare(reblendPrior)) {
+                            is NativeWorkResult.Ok -> parked = result.value
+                            is NativeWorkResult.Failed -> {
+                                if (loadIsCurrent() && ownsDeparture()) reportOpenFailure(nativeWorkMessage(result.reason))
+                                return@publication
+                            }
+                        }
+                    }
                     beforeNativeOpenPublication()
                     fun stillOwned() = loadIsCurrent() && ownsDeparture() &&
                         workspaceNavigation.current == WorkspaceMode.PHOTO
+                    if (parked != null) {
+                        if (!stillOwned()) return@publication
+                        try {
+                            verifyPanoramaReblend(context, requireNotNull(panorama))
+                        } catch (canceled: CancellationException) {
+                            throw canceled
+                        } catch (_: Exception) {
+                            if (stillOwned()) reportOpenFailure("A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
+                            return@publication
+                        }
+                    }
                     var catalogRejected = false
+                    var reblendExportHeld = false
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
                         write = { catalog ->
                             if (catalogOpen == null) {
-                                if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
-                                    NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
-                                else {
-                                    if (hdrMerge != null || focusStack != null || panorama != null) {
-                                        compositePublicationSubmitted = true
+                                when {
+                                    parked != null && catalog.active?.ref != outgoing?.ref ->
+                                        NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                                    parked != null && withContext(Dispatchers.IO) {
+                                        startupJournal.read(ExportWorkspace.PHOTO)?.let { record ->
+                                            (record.nativeOwnerId ?: record.id) == pending.token.ownerId &&
+                                                record.restoreNativeDraft
+                                        } == true
+                                    } -> {
+                                        reblendExportHeld = true
+                                        NativeWorkResult.Failed(NativeWorkFailure.STALE)
                                     }
-                                    nativeStore.acknowledge(catalog.revision, staged)
+                                    parked == null && outgoing != null &&
+                                        !suppressStandalonePhotoRestore(pending.token.ownerId) ->
+                                        NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
+                                    else -> {
+                                        if (hdrMerge != null || focusStack != null || panorama != null) {
+                                            compositePublicationSubmitted = true
+                                        }
+                                        val result = nativeStore.acknowledge(catalog.revision, staged, displaced = parked)
+                                        if (parked != null && result is NativeWorkResult.Failed &&
+                                            result.reason == NativeWorkFailure.STALE) compositePublicationSubmitted = false
+                                        result
+                                    }
                                 }
                             } else {
                                 var suppressed = emptyList<PendingExport>()
@@ -1466,12 +1523,17 @@ fun PhotoEditorScreen(
                             install()
                         })
                     if (failed != null && stillOwned()) {
-                        reportOpenFailure(if (catalogRejected)
-                            "This catalog item changed or could not be verified. Your photo is unchanged."
-                        else nativeWorkMessage(failed))
+                        reportOpenFailure(when {
+                            reblendExportHeld -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
+                            else -> nativeWorkMessage(failed)
+                        })
                     }
                 } finally {
-                    withContext(NonCancellable) { nativeStore.release(staged) }
+                    withContext(NonCancellable) {
+                        nativeStore.release(staged)
+                        parked?.let { nativeStore.release(it) }
+                    }
                 }
             })
     }
@@ -3280,6 +3342,11 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
                             requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.VIEW_DNG_PREVIEW, "View DNG embedded preview…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
+                                dngPreviewToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                         })
@@ -3332,6 +3399,13 @@ fun PhotoEditorScreen(
                                 sourceUri, precision.identity, document, photoOwnerId, precision.format
                             )
                         }))
+                    if (hasPhoto && !child && isHdrMerge) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export tone-mapped SDR…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
+                                hdrSdrExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
                     if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                             if (!busy && !exporting && !cancelDraft()) {
@@ -3528,12 +3602,58 @@ fun PhotoEditorScreen(
                 }
             }
 
-            if (panoramaPlacementToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
-                (precisionSource as? RegularPanoramaSource)?.let { source ->
-                    RegularPanoramaPlacementDialog(source) { panoramaPlacementToken = null }
+            dngPreviewToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                key(token.operationId) {
+                    RegularDngPreviewDialog { if (dngPreviewToken == token) dngPreviewToken = null }
                 }
             }
 
+            panoramaPlacementToken?.takeIf { it.ownerId == photoOwnerId && it.contentRevision == contentRevision }?.let { token ->
+                (precisionSource as? RegularPanoramaSource)?.let { source ->
+                    val onReblend: ((PreparedPanorama) -> Boolean)? = if (standaloneRegularRoot() == null) null
+                    else adopt@{ stage ->
+                        if (panoramaPlacementToken != token || photoOwnerId != token.ownerId ||
+                            contentRevision != token.contentRevision || precisionSource !== source || busy || exporting ||
+                            pendingDeparture != null || switchRequest != null || gestureStart != null ||
+                            workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                        val root = standaloneRegularRoot() ?: return@adopt false
+                        val prior = captureNativeWork(NativeWorkMode.REGULAR)
+                        val old = prior.regular ?: return@adopt false
+                        if (prior.id != root.ref.id || old.precision != source.identity ||
+                            stage.reblendInputs != source.recipe.inputs) return@adopt false
+                        val candidate = PhotoReplacement(stage.uri, edits = old.document,
+                            precisionFormat = RegularPrecisionFormat.PANORAMA_FLOAT, panorama = stage, reblendPrior = prior)
+                        panoramaPlacementToken = null
+                        pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
+                        openPreparedPhoto(candidate)
+                        true
+                    }
+                    RegularPanoramaPlacementDialog(source, onReblended = onReblend) { panoramaPlacementToken = null }
+                }
+            }
+
+            hdrSdrExportToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                (precisionSource as? RegularHdrSource)?.let { source ->
+                    val captured = document
+                    key(token.operationId) {
+                        RegularHdrSdrExportDialog(source, captured, onDismiss = {
+                            if (hdrSdrExportToken == token) hdrSdrExportToken = null
+                        }) { whitePoint ->
+                            if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
+                                token.contentRevision == contentRevision && document == captured &&
+                                precisionSource === source && !busy && !exporting && pendingDeparture == null &&
+                                switchRequest == null && gestureStart == null) {
+                                hdrSdrExportToken = null
+                                photoExport.requestHdrSdrPng(sourceUri, source.identity, captured, token.ownerId, whitePoint)
+                            }
+                        }
+                    }
+                }
+            }
             tiffExportToken?.let { token ->
                 val inputProfile = precisionSource?.inputWorkingProfile()
                 val selected = inputProfile?.let(document.precisionProfile::working)

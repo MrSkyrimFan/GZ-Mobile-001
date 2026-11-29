@@ -28,7 +28,7 @@ internal sealed interface RegularDevelopSource {
             expected: RegularPrecisionSource.Identity?,
             cancelCheck: () -> Unit
         ): RegularDevelopSource = when (format) {
-            RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.openManaged(source, expected, cancelCheck)
             RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
@@ -44,13 +44,12 @@ internal class RegularPrecisionSource private constructor(
     val frame: PrecisionPng16.Frame
 ) : RegularDevelopSource {
     override val format = RegularPrecisionFormat.PNG16
+    val colorSpace: PrecisionTiff16.ColorSpace get() = frame.info.colorSpace
 
     override fun linearRows(
         colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
     ): RegularLinearRows = RegularLinearRows(frame.info.hasAlpha) { y, row ->
-        frame.writeLinearSrgbRow(y, row, checkActive)
-        convertLinearWorkingRgbRow(row, if (frame.info.hasAlpha) 4 else 3,
-            PrecisionTiff16.ColorSpace.SRGB, colorSpace, checkActive)
+        frame.writeLinearRow(y, row, colorSpace, checkActive)
     }
 
     override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy =
@@ -68,9 +67,7 @@ internal class RegularPrecisionSource private constructor(
         frame.info.width, frame.info.height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
         hasAlpha = frame.info.hasAlpha, exposureEv = exposureEv, cancelCheck = cancelCheck
     ) { y, row ->
-        frame.writeLinearSrgbRow(y, row, cancelCheck)
-        convertLinearWorkingRgbRow(row, if (frame.info.hasAlpha) 4 else 3,
-            PrecisionTiff16.ColorSpace.SRGB, colorSpace, cancelCheck)
+        frame.writeLinearRow(y, row, colorSpace, cancelCheck)
     }
 
     data class Identity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
@@ -99,9 +96,18 @@ internal class RegularPrecisionSource private constructor(
             source: InputStream,
             expected: Identity? = null,
             cancelCheck: () -> Unit = {}
+        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::read)
+
+        internal fun openManaged(
+            source: InputStream, expected: Identity?, cancelCheck: () -> Unit
+        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readManaged)
+
+        private fun openDecoded(
+            source: InputStream, expected: Identity?, cancelCheck: () -> Unit,
+            decode: (InputStream, () -> Unit) -> PrecisionPng16.Frame
         ): RegularPrecisionSource {
             val input = HashedSource(source)
-            val frame = PrecisionPng16.read(input, cancelCheck)
+            val frame = decode(input, cancelCheck)
             val actual = input.identity(frame.info)
             cancelCheck()
             if (expected != null && actual != expected) throw SourceChanged()

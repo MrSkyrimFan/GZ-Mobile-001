@@ -364,6 +364,8 @@ internal class RegularDngEditor(
 
     fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
 
+    fun openPrecisionPng(uri: Uri) = openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY)
+
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
         compose.onNodeWithText("Choose bracket photos…", substring = false)
@@ -380,6 +382,10 @@ internal class RegularDngEditor(
 
     fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
         option("Export image…")
+        deliverPngExport(destination, beforeDelivery)
+    }
+
+    fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) {
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
