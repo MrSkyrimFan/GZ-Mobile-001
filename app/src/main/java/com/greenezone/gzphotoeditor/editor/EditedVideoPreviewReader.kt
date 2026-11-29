@@ -234,7 +234,8 @@ internal class EditedVideoPreviewReader private constructor(
             (standard == null || standard == MediaFormat.COLOR_STANDARD_BT709 ||
                 standard == MediaFormat.COLOR_STANDARD_BT601_NTSC || standard == MediaFormat.COLOR_STANDARD_BT601_PAL)
         return SamplePicture(Plane(planes[0], axes.lumaRows), Plane(planes[1], axes.uRows),
-            Plane(planes[2], axes.vRows), axes, PreviewColor(hd, fullRange), borrowedSdr && axes.equalSize &&
+            Plane(planes[2], axes.vRows), axes, PreviewColor(hd, fullRange),
+            borrowedSdr && (axes.equalSize || axes.expansionRowBytes > 0) &&
                 width.toLong() * height <= MAX_STREAMING_GIF_PIXELS)
     }
 
