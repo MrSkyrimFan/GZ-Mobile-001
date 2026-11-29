@@ -22,8 +22,12 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 
-private enum class DevelopControl(val label: String) {
-    EXPOSURE("Exposure"), DISTORTION("Distortion"), RED("Red fringe"), BLUE("Blue fringe"), LIGHT("Vignette"),
+private enum class DevelopControl(val label: String, val manualLens: Boolean = false) {
+    EXPOSURE("Exposure"),
+    DISTORTION("Distortion", manualLens = true),
+    RED("Red fringe", manualLens = true),
+    BLUE("Blue fringe", manualLens = true),
+    LIGHT("Vignette", manualLens = true),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
 }
@@ -44,11 +48,13 @@ internal fun RegularDevelopDock(
     widePreviewActive: Boolean = false,
     widePreviewReady: Boolean = false,
     widePreviewBefore: Boolean = false,
-    onWidePreviewChange: ((Boolean) -> Unit)? = null
+    onWidePreviewChange: ((Boolean) -> Unit)? = null,
+    lensCalibrationAccess: RegularLensProfileAccess? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
     var profileOpen by remember(inputProfile) { mutableStateOf(false) }
+    var lensCalibrationOpen by remember(lensCalibrationAccess != null) { mutableStateOf(false) }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
@@ -58,12 +64,14 @@ internal fun RegularDevelopDock(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DevelopControl.entries.forEach { item ->
-            DockChip(item.label, item == control && !proofOpen && !profileOpen, enabled = enabled) {
-                if (item != control || proofOpen || profileOpen) {
+            DockChip(item.label, item == control && !proofOpen && !profileOpen && !lensCalibrationOpen,
+                enabled = enabled) {
+                if (item != control || proofOpen || profileOpen || lensCalibrationOpen) {
                     onCancel()
                     control = item
                     proofOpen = false
                     profileOpen = false
+                    lensCalibrationOpen = false
                 }
             }
         }
@@ -71,14 +79,28 @@ internal fun RegularDevelopDock(
             onCancel()
             proofOpen = !proofOpen
             profileOpen = false
+            lensCalibrationOpen = false
         }
         if (inputProfile != null) {
             DockChip("Color profile", profileOpen, enabled = enabled) {
                 onCancel()
                 profileOpen = !profileOpen
                 proofOpen = false
+                lensCalibrationOpen = false
             }
         }
+        if (lensCalibrationAccess != null) {
+            DockChip("Lens calibration", lensCalibrationOpen, enabled = enabled) {
+                onCancel()
+                lensCalibrationOpen = !lensCalibrationOpen
+                profileOpen = false
+                proofOpen = false
+            }
+        }
+    }
+    if (lensCalibrationOpen && lensCalibrationAccess != null) {
+        RegularLensProfilePanel(lensCalibrationAccess, enabled)
+        return
     }
     if (profileOpen && inputProfile != null) {
         RegularWorkingProfileControls(inputProfile, document.precisionProfile, enabled) { edits ->
@@ -175,7 +197,12 @@ internal fun RegularDevelopDock(
             Text("Uncovered edges stay transparent.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
-        SingleAdjustment(label, value, min, max, enabled,
+        val paused = control.manualLens && lens.calibrationProfile != null
+        if (paused) {
+            Text("Remove the calibration to adjust the manual lens settings.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        SingleAdjustment(label, value, min, max, enabled && !paused,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
     }
 }

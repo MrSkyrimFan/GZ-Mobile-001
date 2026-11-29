@@ -107,13 +107,16 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     output: (RegularLinearRows, Int, Int) -> T
 ): T {
     require(document.supportsPrecisionRecipe())
+    document.precisionLens.calibrationProfile?.let {
+        require(it.matchesSource(format, identity)) { "The lens calibration does not match this source." }
+    }
     val profile = document.precisionProfile
     val working = if (profile.isNeutral) colorSpace else
         profile.working(requireNotNull(inputWorkingProfile()) { "This source cannot use a working-profile edit." }).space
     val source = if (profile.isNeutral) linearRows(colorSpace, checkActive) else profiledRows(profile, checkActive)
     val optical = if (document.precisionLens.isNeutral) source else {
         val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
-            document.precisionLens.calibration(), source.read)
+            document.precisionLens.calibration(identity.width, identity.height), source.read)
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
     val perspective = document.precisionPerspective

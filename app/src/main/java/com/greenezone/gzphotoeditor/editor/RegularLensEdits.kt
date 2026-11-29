@@ -1,11 +1,12 @@
 package com.greenezone.gzphotoeditor.editor
 
-/** Manual optical corrections for a typed high-bit source. Neutral values keep its exact old path. */
+/** Optical corrections for a typed high-bit source. */
 data class RegularLensEdits(
     val distortion: Float = 0f,
     val redShift: Float = 0f,
     val blueShift: Float = 0f,
-    val edgeLight: Float = 0f
+    val edgeLight: Float = 0f,
+    val calibrationProfile: RegularLensProfile? = null
 ) {
     init {
         require(listOf(distortion, redShift, blueShift, edgeLight).all {
@@ -14,9 +15,15 @@ data class RegularLensEdits(
     }
 
     val isNeutral: Boolean
+        get() = isManualNeutral && calibrationProfile == null
+
+    internal val isManualNeutral: Boolean
         get() = distortion == 0f && redShift == 0f && blueShift == 0f && edgeLight == 0f
 
-    internal fun calibration() = RegularLensCalibration(
+    internal fun calibration(width: Int, height: Int): RegularLensCalibration =
+        calibrationProfile?.calibration(width, height) ?: manualCalibration()
+
+    private fun manualCalibration() = RegularLensCalibration(
         radial1 = distortion.toDouble() * .08, redRadial = redShift.toDouble() * .012,
         blueRadial = blueShift.toDouble() * .012, shading1 = edgeLight.toDouble() * .25
     )

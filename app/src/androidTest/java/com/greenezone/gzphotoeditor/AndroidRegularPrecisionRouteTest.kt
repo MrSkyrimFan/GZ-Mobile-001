@@ -30,6 +30,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -519,6 +520,173 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
+    @Test fun calibratedLensUsesTheVerifiedPhotoLatticeAndSurvivesNamedReopenAndExport() {
+        WorkspaceFixture(target).use { fixture ->
+            val photo = perspectiveGridPng(false)
+            val source = fixture.createMedia("calibrated-lens-source", photo)
+            val photoIdentity = RegularPrecisionSource.Identity(sha256(photo), photo.size.toLong(), 5, 5)
+            val profileBytes = pinholeCalibration()
+            val profile = fixture.createCalibration(profileBytes)
+            val wrongSize = fixture.createCalibration(pinholeCalibration(width = 6))
+            val fisheye = fixture.createCalibration(pinholeCalibration(fisheye = 1))
+            val destination = fixture.createMedia("calibrated-lens-output", SENTINEL)
+            val project = "Calibrated lens fixture"
+            lateinit var corrected: EditDocument
+
+            withPerspectiveEditor(fixture) { pickers ->
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                exposureValue("+0.00")
+                val opened = awaitRegular(fixture.store) { it.uri == source && it.precision == photoIdentity }
+                developChoice("Vignette")
+                compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.5f)) }
+                val manual = awaitRegular(fixture.store) { it.document.precisionLens.edgeLight == .5f }
+
+                developChoice("Lens calibration")
+                chooseCalibration(pickers, null)
+                assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
+                chooseCalibration(pickers, wrongSize)
+                waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                compose.onNodeWithText("Apply calibration", substring = false).assertDoesNotExist()
+                assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
+                chooseCalibration(pickers, fisheye)
+                waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
+
+                chooseCalibration(pickers, profile)
+                waitText("Apply lens calibration?")
+                compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+                    .performTouchInput { click() }
+                compose.onNodeWithText("Apply lens calibration?", substring = false).assertDoesNotExist()
+                assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
+
+                chooseCalibration(pickers, profile)
+                waitText("Apply lens calibration?")
+                compose.onNodeWithText("Apply calibration", substring = false).assertIsDisplayed()
+                    .performTouchInput { click() }
+                waitText("Calibration active · 5 × 5")
+                val edited = awaitRegular(fixture.store) { it.document.precisionLens.calibrationProfile != null }
+                val applied = requireNotNull(edited.document.precisionLens.calibrationProfile)
+                assertEquals(sha256(profileBytes), applied.sha256)
+                assertEquals(5, applied.width)
+                assertEquals(5, applied.height)
+                assertEquals(6.0, applied.focalX, 0.0)
+                assertEquals(1.5, applied.centerY, 0.0)
+                corrected = edited.document
+                assertEquals(opened.ownerId, edited.ownerId)
+                assertEquals(photoIdentity, edited.precision)
+                assertEquals(manual.document, corrected.copy(
+                    precisionLens = corrected.precisionLens.copy(calibrationProfile = null)))
+                assertEquals(manual.history.undo + manual.document, edited.history.undo)
+                assertThrows(IllegalArgumentException::class.java) { edited.copy(precision = null) }
+                assertThrows(IllegalArgumentException::class.java) {
+                    manual.copy(precision = null, history = manual.history.copy(redo = listOf(corrected)))
+                }
+
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.document == manual.document }
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                waitText("Calibration active · 5 × 5")
+                awaitRegular(fixture.store) { it.document == corrected }
+
+                tap("Options")
+                tap("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(project)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(source, named.content.image)
+                assertEquals(corrected, named.content.document)
+                val manifest = requireNotNull(named.content.linkedWork)
+                val savedState = runBlocking {
+                    when (val loaded = fixture.store.loadNamed(manifest, named.project)) {
+                        is NativeWorkResult.Ok -> requireNotNull(loaded.value.regular)
+                        is NativeWorkResult.Failed -> error("Calibrated lens recipe did not reopen: " + loaded.reason)
+                    }
+                }
+                assertEquals(photoIdentity, savedState.precision)
+                assertEquals(edited.history.undo, savedState.history.undo)
+                awaitRegular(fixture.store) { it.savedRef == named.project && it.document == corrected }
+            }
+
+            withPerspectiveEditor(fixture) { pickers ->
+                exposureValue("+0.00")
+                val recovered = awaitRegular(fixture.store) { it.document == corrected && it.savedRef != null }
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(project, substring = false).performScrollTo().assertIsDisplayed().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture.store) { it.ownerId != recovered.ownerId && it.document == corrected }
+                assertEquals(photoIdentity, reopened.precision)
+                assertEquals(recovered.savedRef, reopened.savedRef)
+
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                val request = requireNotNull(PhotoExportRequest.decode(pending))
+                assertEquals(corrected, request.edits)
+                assertEquals(photoIdentity, request.precision)
+                val wire = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                val offSize = JSONObject(wire.payload).apply { getJSONObject("precisionSource").put("width", 6) }
+                val corruptSize = wire.copy(payload = offSize.toString()).encode()
+                assertNull(PhotoExportRequest.decode(pending.copy(recipe = corruptSize)))
+                val offFormat = JSONObject(wire.payload).put("precisionSchema", "focus-stack-to-srgb-png16-v1")
+                val corruptFormat = wire.copy(payload = offFormat.toString()).encode()
+                assertNull(PhotoExportRequest.decode(pending.copy(recipe = corruptFormat)))
+                val ordinaryWire = JSONObject().put("source", source.toString()).put("edits",
+                    EditDocumentCodec.encode(corrected))
+                assertNull(PhotoExportRequest.decode(pending.copy(recipe = wire.copy(payload = ordinaryWire.toString()).encode())))
+                assertArrayEquals(SENTINEL, fixture.read(destination))
+                compose.runOnIdle { pickers.deliverDestination(destination) }
+                waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
+                // Independent integer pixel-center Brown–Conrady inverse map with
+                // the fixture's own linear-light bilinear taps and sRGB transfer.
+                assertPrecisionOutput(fixture.read(destination), intArrayOf(
+                    65535, 0, 32769, 65535, 65114, 8266, 32769, 65535, 1829, 65473, 32769, 65535, 0, 10725, 32769, 65535, 0, 0, 32769, 65535,
+                    65535, 0, 32769, 65535, 65423, 3230, 32769, 65535, 203, 65528, 32769, 65535, 0, 5810, 32769, 65535, 0, 0, 32769, 65535,
+                    65535, 0, 32769, 65535, 65516, 569, 32769, 65535, 203, 65528, 32769, 65535, 0, 4094, 32769, 65535, 0, 0, 32769, 65535,
+                    65535, 0, 32769, 65535, 65392, 3977, 32769, 65535, 1829, 65473, 32769, 65535, 0, 7820, 32769, 65535, 0, 0, 32769, 65535,
+                    65535, 0, 32769, 65535, 65066, 8802, 32769, 65535, 4598, 65362, 32769, 65535, 0, 12915, 32769, 65535, 0, 0, 32769, 65535
+                ), intent = 0, width = 5, height = 5)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                developChoice("Lens calibration")
+                waitText("Calibration active · 5 × 5")
+                tap("Remove calibration")
+                awaitRegular(fixture.store) { it.ownerId == reopened.ownerId &&
+                    it.document.precisionLens.calibrationProfile == null && it.document.precisionLens.edgeLight == .5f }
+            }
+            assertArrayEquals(photo, fixture.read(source))
+            assertArrayEquals(profileBytes, fixture.read(profile))
+        }
+    }
+
+    private fun developChoice(label: String) =
+        compose.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed().performClick()
+
+    private fun chooseCalibration(pickers: EditorPickers, result: Uri?) {
+        waitText("Open calibration…")
+        compose.onNodeWithText("Open calibration…", substring = false).assertIsDisplayed()
+            .assertIsEnabled().performTouchInput { click() }
+        compose.waitUntil(15_000) { pickers.calibrationReady }
+        compose.runOnIdle { pickers.deliverCalibration(result) }
+    }
+
+    private fun pinholeCalibration(width: Int = 5, fisheye: Int = 0) = """
+        {
+          "image_width": $width,
+          "image_height": 5,
+          "fisheye_model": $fisheye,
+          "camera_matrix": {"type_id": "opencv-matrix", "rows": 3, "cols": 3, "dt": "d",
+              "data": [6, 0, 2, 0, 5, 1.5, 0, 0, 1]},
+          "distortion_coefficients": {"rows": 1, "cols": 5, "dt": "d",
+              "data": [-0.12, 0.015, 0.008, -0.004, -0.001]}
+        }
+    """.trimIndent().toByteArray(Charsets.UTF_8)
+
     private data class PrecisionCheckpoint(val catalog: NativeWorkCatalog, val work: NativeWorkLoaded) {
         val regular: NativeRegularState get() = requireNotNull(work.state.regular)
     }
@@ -821,6 +989,8 @@ class AndroidRegularPrecisionRouteTest {
     private class EditorPickers : ActivityResultRegistryOwner {
         @Volatile private var photoCode: Int? = null
         @Volatile private var destinationCode: Int? = null
+        @Volatile private var calibrationCode: Int? = null
+        val calibrationReady: Boolean get() = calibrationCode != null
         val photoReady: Boolean get() = photoCode != null
         val destinationReady: Boolean get() = destinationCode != null
         var photoLaunches = 0
@@ -838,6 +1008,12 @@ class AndroidRegularPrecisionRouteTest {
                         check(photoCode == null)
                         photoLaunches++
                         photoCode = requestCode
+                    }
+                    is ActivityResultContracts.OpenDocument -> {
+                        val types = input as Array<*>
+                        assertTrue("application/json" in types)
+                        check(calibrationCode == null)
+                        calibrationCode = requestCode
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
@@ -857,6 +1033,13 @@ class AndroidRegularPrecisionRouteTest {
         fun deliverPhoto(uri: Uri?) {
             val code = requireNotNull(photoCode)
             photoCode = null
+            val status = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
+            activityResultRegistry.dispatchResult(code, status, uri?.let { Intent().setData(it) })
+        }
+
+        fun deliverCalibration(uri: Uri?) {
+            val code = requireNotNull(calibrationCode)
+            calibrationCode = null
             val status = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
             activityResultRegistry.dispatchResult(code, status, uri?.let { Intent().setData(it) })
         }
@@ -895,6 +1078,18 @@ class AndroidRegularPrecisionRouteTest {
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+            ownedMedia += uri
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+            return uri
+        }
+
+        fun createCalibration(bytes: ByteArray): Uri {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "gz-lens-" + UUID.randomUUID() + ".json")
+                put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
             ownedMedia += uri
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             return uri

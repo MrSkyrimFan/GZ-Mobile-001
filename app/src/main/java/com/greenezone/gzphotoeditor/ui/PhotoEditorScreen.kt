@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.Looks
@@ -1166,19 +1167,51 @@ fun PhotoEditorScreen(
         stickerPickerToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
     }
 
-    fun moveSticker(id: UUID, x: Float, y: Float, w: Float, h: Float) {
-        if (selectedTab != EditTab.STICKERS || creativeTools.selectedSticker(document)?.id != id) return
-        val layers = document.creative.stickers
-        val index = layers.indexOfFirst { it.id == id }
-        if (index < 0) return
-        val moved = layers[index].copy(
-            x = if (x == 0f) 0f else x.coerceIn(0f, 1f),
-            y = if (y == 0f) 0f else y.coerceIn(0f, 1f),
-            width = w.coerceIn(StickerOverlay.MIN_SIZE, 1f),
-            height = h.coerceIn(StickerOverlay.MIN_SIZE, 1f)
+    fun currentLensCalibrationTarget(): RegularLensProfileTarget? {
+        val source = precisionSource ?: return null
+        if (!source.format.supportsLensCalibration() || pendingDeparture != null || busy || exporting ||
+            gestureStart != null || showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO) return null
+        return RegularLensProfileTarget(photoOwnerId, contentRevision, gestureEpoch, source.identity, document)
+    }
+
+    fun beginStickerCanvasEdit(id: UUID): StickerCanvasEdit? {
+        if (selectedTab != EditTab.STICKERS || creativeTools.selectedSticker(document)?.id != id ||
+            gestureStart != null || busy || exporting || pendingDeparture != null ||
+            workspaceNavigation.current != WorkspaceMode.PHOTO) return null
+        val originalDocument = document
+        val index = originalDocument.creative.stickers.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        val capturedOwner = photoOwnerId
+        val capturedRevision = contentRevision
+        val capturedEpoch = gestureEpoch
+        var ownedDraft: EditDocument? = null
+
+        fun stillOwnsEdit(): Boolean {
+            val draft = ownedDraft
+            return photoOwnerId == capturedOwner && contentRevision == capturedRevision &&
+                gestureEpoch == capturedEpoch && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                selectedTab == EditTab.STICKERS && creativeTools.selectedSticker(document)?.id == id &&
+                (if (draft == null) gestureStart == null && document === originalDocument
+                else gestureStart === originalDocument && document === draft)
+        }
+
+        return StickerCanvasEdit(
+            update = { transformed ->
+                if (transformed.id == id && stillOwnsEdit() && !busy && !exporting && pendingDeparture == null) {
+                    val layers = document.creative.stickers
+                    if (transformed != layers[index]) {
+                        val updated = layers.toMutableList().apply { this[index] = transformed }
+                        slide(document.copy(creative = document.creative.copy(stickers = updated)))
+                        ownedDraft = document
+                    }
+                }
+            },
+            finish = { canceled ->
+                if (ownedDraft != null && stillOwnsEdit()) {
+                    if (canceled || busy || exporting || pendingDeparture != null) cancelDraft() else finishSlide()
+                }
+            }
         )
-        val updated = layers.toMutableList().apply { this[index] = moved }
-        slide(document.copy(creative = document.creative.copy(stickers = updated)))
     }
 
     fun moveCrop(frame: CropFrame) {
@@ -3042,8 +3075,8 @@ fun PhotoEditorScreen(
         zoom <= 1.001f && document.creative.text.getOrNull(creativeTools.textIndex) != null
     val shapeEditing = selectedTab == EditTab.SHAPES && !compare && !busy && !exporting &&
         zoom <= 1.001f && document.creative.shapes.getOrNull(creativeTools.shapeIndex) != null
-    val activeSticker = if (selectedTab == EditTab.STICKERS && !compare && !busy && !exporting &&
-        zoom <= 1.001f) creativeTools.selectedSticker(document) else null
+    val stickerTarget = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document) else null
+    val activeSticker = stickerTarget?.takeIf { !compare && !busy && !exporting && zoom <= 1.001f }
     val drawingActive = selectedTab == EditTab.DRAW && !compare && !busy && !exporting &&
         zoom <= 1.001f
     val activePrivacy = document.privacy.getOrNull(selectedPrivacy)
@@ -3052,7 +3085,9 @@ fun PhotoEditorScreen(
     val privacyRegionSelected = !compare && !busy && !exporting &&
         selectedTab == EditTab.PRIVACY && activePrivacy != null &&
         !activePrivacy.kind.usesBrush && zoom <= 1.001f
-    val controlsInsetCanvas = cropTab || selectedTab == EditTab.PRIVACY
+    // Keep Sticker placement and its handles clear of the expanded dock.
+    // The selection still reserves this space when Before or a busy state hides the handles.
+    val controlsInsetCanvas = cropTab || selectedTab == EditTab.PRIVACY || stickerTarget != null
 
     RegularPhotoWorkspaceFrame(
         showEmptyPhotoFooter = original == null,
@@ -3071,8 +3106,8 @@ fun PhotoEditorScreen(
                     }
                     else -> Modifier.statusBarsPadding().navigationBarsPadding()
                 }
-                // Keep the crop and privacy previews and their hit targets in the same
-                // exposed area below the header and above the expanded dock.
+                // Put the image and its editing overlays in the same exposed area
+                // below the header and above the expanded dock.
                 Box(Modifier.fillMaxSize().then(viewportInsets)) {
                     val stableCoordinates = previewState.beforeImage ?: selectedImage
                     Image(
@@ -3185,14 +3220,13 @@ fun PhotoEditorScreen(
                         )
                     }
                     activeSticker?.let { layer ->
-                        EditableObjectOverlay(
-                            imageWidth = stableCoordinates.width, imageHeight = stableCoordinates.height,
-                            centerX = layer.x, centerY = layer.y, width = layer.width, height = layer.height,
-                            showGuides = true,
-                            onChanged = { x, y, w, h -> moveSticker(layer.id, x, y, w, h) },
-                            onFinished = ::finishSlide, onCanceled = { cancelDraft() },
-                            onTap = { chromeVisible = !chromeVisible },
-                            targetKey = listOf(photoOwnerId, layer.id, gestureEpoch)
+                        RegularStickerTransformOverlay(
+                            imageWidth = stableCoordinates.width,
+                            imageHeight = stableCoordinates.height,
+                            item = layer,
+                            targetKey = listOf(photoOwnerId, layer.id, gestureEpoch),
+                            onBegin = ::beginStickerCanvasEdit,
+                            onTap = { chromeVisible = !chromeVisible }
                         )
                     }
                     if (shapeEditing) {
@@ -3360,7 +3394,14 @@ fun PhotoEditorScreen(
                     widePreviewActive = widePreviewActive,
                     widePreviewReady = widePreviewReady,
                     widePreviewBefore = wideBefore,
-                    onWidePreviewChange = { widePreviewRequested = it }
+                    onWidePreviewChange = { widePreviewRequested = it },
+                    lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
+                        RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
+                            currentLensCalibrationTarget() == target && commit(document.copy(
+                                precisionLens = document.precisionLens.copy(calibrationProfile = profile)
+                            ))
+                        }
+                    }
                 )
             } else if (original != null && photoToolsExpanded) {
                 RegularPhotoDock(

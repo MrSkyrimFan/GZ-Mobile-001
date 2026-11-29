@@ -72,7 +72,9 @@ internal data class RegularCatalogPanelActions(
     val onSyncAdjustments: ((RegularCatalogAdjustments.Anchor, List<RegularCatalogAdjustments.Anchor>,
         Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null,
     val onBackup: (() -> Unit)? = null,
-    val onSidecar: ((RegularCatalogItemTarget) -> Unit)? = null
+    val onSidecar: ((RegularCatalogItemTarget) -> Unit)? = null,
+    val onSaveStack: ((RegularCatalogStackEdit) -> Unit)? = null,
+    val onUnstack: ((RegularCatalogStackTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -121,6 +123,7 @@ internal fun RegularCatalogPanel(
     filters: RegularCatalogFilters = RegularCatalogFilters(),
     duplicateReport: RegularCatalogDuplicates.Report? = null
 ) {
+    var showStacks by remember { mutableStateOf(false) }
     var collectionChooser by remember { mutableStateOf(false) }
     var editFilters by remember { mutableStateOf(false) }
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
@@ -270,6 +273,11 @@ internal fun RegularCatalogPanel(
                         }
                     }
                 }
+                if (actions.onSaveStack != null && actions.onUnstack != null && catalog.itemCount >= 2) {
+                    item(key = RegularCatalogStackTags.OPEN) {
+                        CatalogAction("Photo stacks…", RegularCatalogStackTags.OPEN, !busy, { showStacks = true })
+                    }
+                }
                 actions.onFilterChange?.let { update ->
                     item(key = "metadata-filters") {
                         CatalogAction(if (filters.active) "Filters active" else "Filter photos…",
@@ -300,6 +308,13 @@ internal fun RegularCatalogPanel(
                     }
                 }
             }
+        }
+    }
+    if (showStacks && actions.onSaveStack != null && actions.onUnstack != null) {
+        RegularCatalogStacksDialog(catalog, busy, status, onClose = { showStacks = false },
+            onSave = actions.onSaveStack, onUnstack = actions.onUnstack) { target ->
+            showStacks = false
+            actions.onOpenItem(target)
         }
     }
     nameDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
@@ -362,7 +377,7 @@ private data class NameDraft(
     val currentCopy: ((String) -> Unit)? = null
 )
 
-private fun RegularCatalog.Item.target() = RegularCatalogItemTarget(id, version, sourceAssetId, head.id)
+internal fun RegularCatalog.Item.target() = RegularCatalogItemTarget(id, version, sourceAssetId, head.id)
 
 @Composable
 private fun CatalogNameDialog(

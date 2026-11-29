@@ -58,16 +58,21 @@ internal class RegularCatalog private constructor(private val state: State) {
         val rule: SmartRule? = null
     )
 
+    data class Stack internal constructor(
+        val id: UUID, val version: Long, val name: String, val memberIds: List<UUID>
+    )
+
     internal data class Snapshot(
         val sources: List<SourceAsset>,
         val items: List<Item>,
         val collections: List<Collection>,
-        val allocatedIds: Set<UUID>
+        val allocatedIds: Set<UUID>,
+        val stacks: List<Stack> = emptyList()
     )
 
     internal fun dehydrate(): Snapshot = Snapshot(
         state.sources.values.toList(), state.items.values.toList(),
-        state.collections.values.toList(), freeze(state.usedIds)
+        state.collections.values.toList(), freeze(state.usedIds), state.stacks.values.toList()
     )
 
     data class Query(
@@ -79,7 +84,7 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     enum class Rejection {
         INVALID_ID, ID_COLLISION, INVALID_SOURCE, SOURCE_CONFLICT, MISSING, STALE,
-        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT, WRONG_COLLECTION_KIND
+        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT, WRONG_COLLECTION_KIND, STACK_MEMBERSHIP
     }
 
     sealed interface Update {
@@ -98,6 +103,10 @@ internal class RegularCatalog private constructor(private val state: State) {
     fun collection(id: UUID): Collection? = state.collections[id]
 
     fun collections(): List<Collection> = state.collections.values.toList()
+
+    fun stacks(): List<Stack> = state.stacks.values.toList()
+
+    fun stack(id: UUID): Stack? = state.stacks[id]
 
     /** Matches all requested tags in catalog insertion order. */
     fun query(filter: Query = Query()): List<Item> {
@@ -259,6 +268,38 @@ internal class RegularCatalog private constructor(private val state: State) {
         return replaceCollection(collection.copy(itemIds = freeze(members)), count)
     }
 
+    /** Member order is retained. The first member represents the stack in the browser. */
+    fun saveStack(id: UUID, expectedVersion: Long?, name: String, memberIds: List<UUID>): Update {
+        val previous = if (expectedVersion == null) {
+            if (state.stacks.size >= MAX_STACKS) return reject(Rejection.LIMIT)
+            idFailure(listOf(id))?.let { return reject(it) }
+            null
+        } else {
+            val existing = stack(id) ?: return reject(Rejection.MISSING)
+            if (existing.version != expectedVersion) return reject(Rejection.STALE)
+            existing
+        }
+        val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
+        if (memberIds.size !in 2..MAX_STACK_MEMBERS) return reject(Rejection.STACK_MEMBERSHIP)
+        val members = memberIds.toHashSet()
+        if (members.size != memberIds.size) return reject(Rejection.STACK_MEMBERSHIP)
+        if (members.any { it !in state.items }) return reject(Rejection.MISSING)
+        if (state.stacks.values.any { it.id != id && it.memberIds.any(members::contains) }) {
+            return reject(Rejection.STACK_MEMBERSHIP)
+        }
+        if (previous != null && previous.name == label && previous.memberIds == memberIds) return acceptSame()
+        val version = previous?.version ?: 0L
+        if (version == Long.MAX_VALUE) return reject(Rejection.LIMIT)
+        val updated = Stack(id, version + 1, label, freeze(memberIds))
+        return accepted(state.copy(stacks = state.stacks + (id to updated), usedIds = state.usedIds + id))
+    }
+
+    fun unstack(id: UUID, expectedVersion: Long): Update {
+        val previous = stack(id) ?: return reject(Rejection.MISSING)
+        if (previous.version != expectedVersion) return reject(Rejection.STALE)
+        return accepted(state.copy(stacks = state.stacks - id))
+    }
+
     private fun addItem(item: Item, ids: List<UUID>, sources: Map<UUID, SourceAsset>): Update {
         val retained = state.recipeBytes + item.head.recipe.length
         if (retained > MAX_RECIPE_BYTES) return reject(Rejection.LIMIT)
@@ -314,13 +355,16 @@ internal class RegularCatalog private constructor(private val state: State) {
         val collections: Map<UUID, Collection> = emptyMap(),
         val usedIds: Set<UUID> = emptySet(),
         val recipeBytes: Long = 0,
-        val membershipCount: Int = 0
+        val membershipCount: Int = 0,
+        val stacks: Map<UUID, Stack> = emptyMap()
     )
 
     companion object {
         const val MAX_SOURCES = 512
         const val MAX_ITEMS = 512
         const val MAX_COLLECTIONS = 128
+        const val MAX_STACKS = MAX_ITEMS / 2
+        const val MAX_STACK_MEMBERS = 32
         const val MAX_MEMBERSHIPS = 16_384
         const val MAX_TAGS_PER_ITEM = 32
         const val MAX_REVISIONS_PER_ITEM = 41
@@ -338,7 +382,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         /** Restores only a complete, canonical snapshot within the live operation bounds. */
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularCatalog {
             require(snapshot.sources.size <= MAX_SOURCES && snapshot.items.size <= MAX_ITEMS &&
-                snapshot.collections.size <= MAX_COLLECTIONS && snapshot.allocatedIds.size <= MAX_ALLOCATED_IDS) {
+                snapshot.collections.size <= MAX_COLLECTIONS && snapshot.stacks.size <= MAX_STACKS &&
+                snapshot.allocatedIds.size <= MAX_ALLOCATED_IDS) {
                 "Catalog snapshot exceeds its record bounds."
             }
             require(nil !in snapshot.allocatedIds) { "A catalog identity cannot be nil." }
@@ -417,8 +462,21 @@ internal class RegularCatalog private constructor(private val state: State) {
                 require(membershipCount <= MAX_MEMBERSHIPS) { "Catalog memberships exceed their aggregate bound." }
                 collections[collection.id] = collection.copy(itemIds = freeze(collection.itemIds), rule = rule)
             }
+            val stacks = LinkedHashMap<UUID, Stack>()
+            val stackedItems = HashSet<UUID>()
+            for (stack in snapshot.stacks) {
+                checkActive()
+                claim(stack.id)
+                require(stack.version > 0 && normalizeLabel(stack.name, MAX_NAME_CHARS) == stack.name &&
+                    stack.memberIds.size in 2..MAX_STACK_MEMBERS &&
+                    stack.memberIds.all { it in items && stackedItems.add(it) }) {
+                    "Catalog stack membership or version is invalid."
+                }
+                stacks[stack.id] = stack.copy(memberIds = freeze(stack.memberIds))
+            }
             checkActive()
-            return RegularCatalog(State(sources, items, collections, freeze(snapshot.allocatedIds), recipeBytes, membershipCount))
+            return RegularCatalog(State(sources, items, collections, freeze(snapshot.allocatedIds),
+                recipeBytes, membershipCount, stacks))
         }
 
         private fun normalizeUri(raw: String): String? {
