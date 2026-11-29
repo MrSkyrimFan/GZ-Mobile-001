@@ -311,9 +311,19 @@ object ProRaster {
     internal fun renderBoundSources(
         context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
         inspection: MaskInspection? = null, cancel: (() -> Unit)? = null
+    ): Bitmap = renderBoundSources(context, document, width, height, preview, inspection, null, cancel)
+
+    internal fun renderBoundSources(
+        context: Context, document: ProDocument, width: Int, height: Int, preview: Boolean,
+        inspection: MaskInspection?, defringeComparisonLayerId: String?, cancel: (() -> Unit)?
     ): Bitmap = renderComposition(document, width, height, preview, cancel, inspection = inspection,
         regularStickers = regularStickerBitmaps(context)) { layer, edge, pixels ->
-        decodeSource(context.contentResolver, layer, edge, pixels, context, cancel)
+        // Before and after use exactly the same oriented source lattice.
+        val sourceSize = layer.paintedMask?.subject?.takeIf {
+            defringeComparisonLayerId != null && defringeComparisonLayerId == layer.layerId && it.atNativeResolution
+        }?.mask?.sampleSize
+        decodeSource(context.contentResolver, layer, sourceSize?.edge ?: edge, sourceSize?.pixelCount ?: pixels,
+            context, cancel)
     }
 
     fun render(
@@ -778,15 +788,20 @@ object ProRaster {
         previewSourceLimit: Long?, regularStickers: RegularStickerBitmaps?, cancel: (() -> Unit)?,
         loader: (ProLayer, Int, Long) -> Bitmap
     ): PreparedImage {
+        val painted = layer.paintedMask?.takeIf { it.enabled }
+        val subject = painted?.subject?.takeIf { it.defringe != null }
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview)
         val source = try {
-            loader(layer, edge, minOf(pixels, previewSourceLimit ?: pixels))
+            val nativeSize = subject?.mask?.sampleSize
+            if (nativeSize == null) loader(layer, edge, minOf(pixels, previewSourceLimit ?: pixels))
+            else loader(layer, nativeSize.edge, nativeSize.pixelCount)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             throw MissingLayer(index, error)
         }
         var sourceEdit: Bitmap? = null
+        var edgeCleaned: Bitmap? = null
         var edited: Bitmap? = null
         var prepared: Bitmap? = null
         var cloned: Bitmap? = null
@@ -801,7 +816,11 @@ object ProRaster {
                 renderClonedImage(source, it, canReuse = false, checkActive = cancel ?: {})
             } ?: source
             sourceEdit = sourceWithEdits
-            val corrected = ImagePipeline.renderWithStickers(sourceWithEdits, layer.edits, regularStickers, cancel)
+            val cleaned = if (subject != null) {
+                ProSubjectDefringeRaster.render(sourceWithEdits, requireNotNull(painted), subject, cancel ?: {})
+            } else sourceWithEdits
+            edgeCleaned = cleaned
+            val corrected = ImagePipeline.renderWithStickers(cleaned, layer.edits, regularStickers, cancel)
             edited = corrected
             val cooked = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)
@@ -822,10 +841,13 @@ object ProRaster {
             result = filtered
             return PreparedImage(filtered, ProPixelSize(source.width, source.height))
         } finally {
-            if (source !== sourceEdit && source !== edited && source !== prepared && source !== cloned && source !== result) {
-                source.recycle()
+            if (source !== sourceEdit && source !== edgeCleaned && source !== edited &&
+                source !== prepared && source !== cloned && source !== result) source.recycle()
+            if (sourceEdit !== edgeCleaned && sourceEdit !== edited && sourceEdit !== prepared &&
+                sourceEdit !== cloned && sourceEdit !== result) sourceEdit?.recycle()
+            if (edgeCleaned !== edited && edgeCleaned !== prepared && edgeCleaned !== cloned && edgeCleaned !== result) {
+                edgeCleaned?.recycle()
             }
-            if (sourceEdit !== edited && sourceEdit !== prepared && sourceEdit !== cloned && sourceEdit !== result) sourceEdit?.recycle()
             if (edited !== prepared && edited !== cloned && edited !== result) edited?.recycle()
             if (prepared !== cloned && prepared !== result) prepared?.recycle()
             if (cloned !== result) cloned?.recycle()

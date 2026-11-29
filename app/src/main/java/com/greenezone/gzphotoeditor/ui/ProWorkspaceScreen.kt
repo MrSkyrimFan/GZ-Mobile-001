@@ -93,6 +93,13 @@ private class ProLayerEditOwner(
     val revision: Long
 )
 
+private data class ProSubjectDefringeEdit(
+    val owner: ProLayerEditOwner,
+    val settings: ProSubjectDefringe?,
+    val after: Boolean = true,
+    val token: Any = Any()
+)
+
 private data class ProCloneDonorPosition(
     val workId: Long, val sourceRevision: Long, val target: ProCloneTarget,
     val point: ProMaskPoint, val marker: BrushPoint
@@ -266,6 +273,12 @@ private data class ProSubjectOutlineRequest(
     val owner: ProLayerEditOwner,
     val guideId: String? = null,
     val hideGuide: Boolean = true
+)
+
+private data class ProSubjectBackgroundRequest(
+    val owner: ProLayerEditOwner,
+    val subjectId: String,
+    val token: WorkspaceOperationToken
 )
 
 private data class ProSaveRequest(
@@ -446,6 +459,7 @@ internal fun ProWorkspaceScreenContent(
     var groupMaskPainting by remember { mutableStateOf(false) }
     var groupMaskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var subjectFrame by remember { mutableStateOf<ProSubjectFrame?>(null) }
+    var subjectDefringe by remember { mutableStateOf<ProSubjectDefringeEdit?>(null) }
     var subjectOutline by remember { mutableStateOf<ProSubjectOutlineRequest?>(null) }
     var subjectOutlineResult by remember {
         mutableStateOf<Pair<ProSubjectOutlineRequest, ProSubjectOutlineResult>?>(null)
@@ -596,6 +610,8 @@ internal fun ProWorkspaceScreenContent(
     var openError by remember { mutableStateOf<String?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
+    var subjectBackgroundLayerId by remember { mutableStateOf<String?>(null) }
+    var subjectBackgroundRequest by remember { mutableStateOf<ProSubjectBackgroundRequest?>(null) }
 
     val activeGroup = activeGroupId?.let { document.layerTree?.node(it) as? ProLayerNode.Group }
     val active = document.layers.getOrNull(selected).takeIf { activeGroup == null }
@@ -641,6 +657,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun clearSubjectDraft() {
         cancelSubjectTask()
+        subjectDefringe = null
         subjectFrame = null
         subjectGuidance = null
         subjectStroke = null
@@ -714,6 +731,8 @@ internal fun ProWorkspaceScreenContent(
         canvasSizeEdit = null
         closeLiquify()
         clearSubjectDraft()
+        subjectBackgroundLayerId = null
+        subjectBackgroundRequest = null
         showOrderedEffects = false
         closeEffectMask()
         orderedEffectsEpoch++
@@ -753,7 +772,8 @@ internal fun ProWorkspaceScreenContent(
     }
     fun selectTool(tool: ProSection) {
         if (busy || exporting || pendingDeparture != null || cloneCapture != null ||
-            colorRangeApplying != null || liquifyApplying != null || arrangementRequest != null) return
+            colorRangeApplying != null || liquifyApplying != null || arrangementRequest != null ||
+            subjectBackgroundRequest != null) return
         if (tool != section) {
             if (section == ProSection.SUBJECT && hasUnappliedSubjectGuides()) {
                 notice = "Apply the cutout or clear its guides before switching tools."
@@ -761,6 +781,7 @@ internal fun ProWorkspaceScreenContent(
             }
             closeLiquify()
             clearSubjectDraft()
+            subjectBackgroundLayerId = null
             closeRefinement()
             closeColorRange()
             clearCloneTool()
@@ -818,7 +839,7 @@ internal fun ProWorkspaceScreenContent(
     fun historyEntry(current: ProDocument = document) =
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
-    fun canEditDocument() = !busy && !exporting && pendingDeparture == null &&
+    fun canEditDocument() = !busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
         layeredExportReview == null && layeredImportReview == null && effectActionState == null && subjectOutline == null &&
         cloneCapture == null && colorRangeApplying == null && liquifyApplying == null && arrangementRequest == null
 
@@ -826,7 +847,8 @@ internal fun ProWorkspaceScreenContent(
         next: ProDocument,
         nextReset: ProDocument? = resetDocument,
         nextTarget: ProSaveTarget = saveTarget,
-        allowBusy: Boolean = false
+        allowBusy: Boolean = false,
+        nextSelection: Int = selected
     ): Boolean {
         if (!allowBusy && !canEditDocument()) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
@@ -837,7 +859,7 @@ internal fun ProWorkspaceScreenContent(
                     it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null ||
                     it.brushDynamics.isNotEmpty() }) &&
             !ProMath.valid(next)) return false
-        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
+        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, nextSelection, nextTarget))
         resetDocument = nextReset
         saveTarget = nextTarget
         layerEditDraft = null
@@ -2148,6 +2170,11 @@ internal fun ProWorkspaceScreenContent(
             notice = "Wait for the selected items to finish arranging."
             return true
         }
+        val defringe = subjectDefringe
+        if (defringe != null && defringe.settings != defringe.owner.layer.paintedMask?.subject?.defringe) {
+            notice = "Apply or cancel the current defringe draft first."
+            return true
+        }
         val colorRange = colorRangeOwner
         val original = colorRange?.layer?.paintedMask?.colorRange
         if (colorRange != null && colorRangePicks.isNotEmpty() &&
@@ -2376,6 +2403,12 @@ internal fun ProWorkspaceScreenContent(
             channelEdit != null -> channelEdit = null
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
             showLiquify -> closeLiquify()
+            subjectBackgroundRequest != null -> subjectBackgroundRequest = null
+            subjectBackgroundLayerId != null -> subjectBackgroundLayerId = null
+            subjectDefringe != null -> {
+                cancelSubjectTask()
+                subjectDefringe = null
+            }
             colorRangeOwner != null -> closeColorRange()
             showRefinement -> closeRefinement()
             showSavedSelections -> showSavedSelections = false
@@ -2848,7 +2881,8 @@ internal fun ProWorkspaceScreenContent(
         }
     } }
     fun openImagePicker() {
-        if (!busy && !exporting && pendingDeparture == null && document.layers.size < ProMath.MAX_LAYERS) {
+        if (!busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
+            document.layers.size < ProMath.MAX_LAYERS) {
             if (cancelGesture() || hasUnresolvedToolDraft()) return
             addPickerOwner = operationToken() to document
         } else notice = "Maximum of 12 layers reached."
@@ -2863,10 +2897,75 @@ internal fun ProWorkspaceScreenContent(
             }
         }
     }
+    fun ownsSubjectBackgroundRequest(request: ProSubjectBackgroundRequest): Boolean {
+        val target = request.owner
+        return subjectBackgroundRequest === request && subjectBackgroundLayerId == request.subjectId &&
+            section == ProSection.SUBJECT && !exporting && pendingDeparture == null && owns(request.token) &&
+            target.document === latestDocument && target.history === history && target.index == selected &&
+            latestDocument.layers.getOrNull(selected) === target.layer && canEditLayer(selected) &&
+            latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
+    }
+
+    fun commitSubjectBackground(
+        next: ProDocument?, subjectId: String, message: String, allowBusy: Boolean = false
+    ) {
+        if (next == null) {
+            notice = "The current background could not be changed."
+            return
+        }
+        if (next == latestDocument) return
+        val index = next.indexOfLayerId(subjectId)
+        if (index >= 0 && commit(next, allowBusy = allowBusy, nextSelection = index)) {
+            selected = index
+            notice = message
+        }
+    }
+
+    fun receiveSubjectBackground(request: ProSubjectBackgroundRequest, uri: Uri?) {
+        if (!ownsSubjectBackgroundRequest(request)) {
+            if (subjectBackgroundRequest === request) subjectBackgroundRequest = null
+            return
+        }
+        if (uri == null) {
+            subjectBackgroundRequest = null
+            notice = "Background photo selection canceled."
+            return
+        }
+        busy = true
+        scope.launch {
+            try {
+                val next = withContext(Dispatchers.IO) {
+                    require(uri.scheme == "content")
+                    try {
+                        resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: SecurityException) {}
+                    val size = ProImageGeometry.sourceSize(resolver, uri)
+                    ProSubjectBackground.photo(request.owner.document, request.subjectId, uri.toString(), size)
+                }
+                if (ownsSubjectBackgroundRequest(request)) {
+                    commitSubjectBackground(next, request.subjectId, "Background photo set.", allowBusy = true)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: OutOfMemoryError) {
+                if (ownsSubjectBackgroundRequest(request)) notice = "There is not enough memory to open this background photo."
+            } catch (_: Exception) {
+                if (ownsSubjectBackgroundRequest(request)) notice = "The background photo could not be opened."
+            } finally {
+                if (subjectBackgroundRequest === request) subjectBackgroundRequest = null
+                busy = false
+            }
+        }
+    }
+
     val launchedDeparture = pendingDeparture
-    val departurePhotoPicker = key(launchedDeparture?.token?.operationId) { rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
+    val launchedBackground = subjectBackgroundRequest
+    val departurePhotoPicker = key(launchedDeparture?.token?.operationId, launchedBackground?.token?.operationId) {
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) photoResult@{ uri ->
+        if (launchedBackground != null) {
+            receiveSubjectBackground(launchedBackground, uri)
+            return@photoResult
+        }
         val request = launchedDeparture
         if (request != null && pendingDeparture?.token?.operationId == request.token.operationId &&
             departureStage == ProDepartureStage.PICKER) {
@@ -2966,6 +3065,20 @@ internal fun ProWorkspaceScreenContent(
             }
         }
     } }
+
+    LaunchedEffect(launchedBackground?.token?.operationId) {
+        val request = launchedBackground ?: return@LaunchedEffect
+        if (!ownsSubjectBackgroundRequest(request)) {
+            if (subjectBackgroundRequest === request) subjectBackgroundRequest = null
+            return@LaunchedEffect
+        }
+        try {
+            departurePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) {
+            subjectBackgroundRequest = null
+            notice = "Could not open the background photo picker."
+        }
+    }
 
     val layeredDeparture = launchedDeparture?.takeIf { it.destination is ProDestination.ImportLayered }
     val layeredPicker = key("pro-layered-file", layeredDeparture?.token?.operationId) {
@@ -3464,7 +3577,8 @@ internal fun ProWorkspaceScreenContent(
                 subjectFrame = prepared
                 subjectGuidance = prior?.guidance ?: ProSubjectGuidance(prepared.basis)
                 subjectResult = prior
-                subjectView = if (prior == null) ProSubjectPreview.BEFORE else ProSubjectPreview.AFTER
+                subjectView = if (prior != null && layer.paintedMask?.enabled == true) ProSubjectPreview.AFTER
+                    else ProSubjectPreview.BEFORE
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -3479,7 +3593,12 @@ internal fun ProWorkspaceScreenContent(
         }
     }
     val visibleSubjectFrame = subjectFrame?.takeIf { section == ProSection.SUBJECT && ownsLayerEdit(it.owner) }
-    val shownMatte = subjectResult?.takeIf {
+    val visibleSubjectDefringe = subjectDefringe?.takeIf { it.owner === visibleSubjectFrame?.owner && !showLiquify }
+    val shownMatte = if (visibleSubjectDefringe != null) {
+        visibleSubjectDefringe.owner.layer.paintedMask?.subject?.copy(
+            defringe = visibleSubjectDefringe.settings.takeIf { visibleSubjectDefringe.after }
+        )
+    } else subjectResult?.takeIf {
         subjectView == ProSubjectPreview.AFTER && it.guidance == subjectGuidance
     }
     fun subjectLayer(frame: ProSubjectFrame, matte: ProSubjectMatte?): ProLayer {
@@ -3493,11 +3612,118 @@ internal fun ProWorkspaceScreenContent(
         visibleSubjectFrame?.let { subjectLayer(it, shownMatte) }
     }
     val subjectPreviewReady = subjectRenderLayer != null && subjectDisplayed === subjectRenderLayer
+    fun openSubjectDefringe(frame: ProSubjectFrame) {
+        if (frame !== visibleSubjectFrame || !ownsLayerEdit(frame.owner) || !subjectPreviewReady ||
+            subjectTask != null || subjectStroke != null || showLiquify || subjectOutline != null) return
+        if (hasUnappliedSubjectGuides()) {
+            notice = "Apply or clear the current subject guides before cleaning the edge."
+            return
+        }
+        val painted = frame.owner.layer.paintedMask ?: return
+        val subject = painted.subject?.takeIf { painted.enabled && it.atNativeResolution } ?: return
+        subjectDefringe = ProSubjectDefringeEdit(frame.owner, subject.defringe ?: ProSubjectDefringe())
+    }
+
+    fun onSubjectDefringeEvent(edit: ProSubjectDefringeEdit, event: ProSubjectDefringeEvent) {
+        val current = subjectDefringe?.takeIf { it.token === edit.token } ?: return
+        if (event == ProSubjectDefringeEvent.Cancel) {
+            cancelSubjectTask()
+            subjectDefringe = null
+            return
+        }
+        if (subjectTask != null || visibleSubjectDefringe?.owner !== current.owner ||
+            !ownsDocumentDeck() || !ownsLayerEdit(current.owner)) return
+        val settings = current.settings ?: ProSubjectDefringe()
+        when (event) {
+            is ProSubjectDefringeEvent.Preview -> subjectDefringe = current.copy(after = event.after)
+            is ProSubjectDefringeEvent.Radius ->
+                subjectDefringe = current.copy(settings = settings.copy(radiusPx = event.pixels), after = true)
+            is ProSubjectDefringeEvent.Strength ->
+                subjectDefringe = current.copy(settings = settings.copy(strength = event.percent), after = true)
+            ProSubjectDefringeEvent.Remove -> subjectDefringe = current.copy(settings = null, after = true)
+            ProSubjectDefringeEvent.Apply -> {
+                if (current !== edit || !edit.after || !subjectPreviewReady) return
+                val layer = edit.owner.layer
+                val painted = layer.paintedMask ?: return
+                val subject = painted.subject ?: return
+                if (edit.settings == subject.defringe) return
+                val token = Any()
+                subjectTask = token
+                subjectJob = scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val job = currentCoroutineContext()
+                            ProMaskSource.snapshot(context, Uri.parse(layer.uri), painted.source) {
+                                job.ensureActive()
+                            }.use { job.ensureActive() }
+                        }
+                        if (subjectTask !== token || subjectDefringe !== edit || section != ProSection.SUBJECT ||
+                            !ownsLayerEdit(edit.owner)) return@launch
+                        val updated = layer.copy(paintedMask = painted.copy(subject = subject.copy(defringe = edit.settings)))
+                        if (commit(withEditedLayer(edit.owner, updated))) {
+                            subjectDefringe = null
+                            notice = if (edit.settings == null) "Edge cleanup removed." else "Subject edge cleaned."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (subjectTask === token && subjectDefringe === edit && ownsLayerEdit(edit.owner)) {
+                            notice = "The original photo could not be verified. The current layer is unchanged."
+                        }
+                    } finally {
+                        if (subjectTask === token) {
+                            subjectTask = null
+                            subjectJob = null
+                        }
+                    }
+                }
+            }
+            ProSubjectDefringeEvent.Cancel -> Unit
+        }
+    }
+
     fun ownsSubjectControls(layerId: String): Boolean =
         section == ProSection.SUBJECT && ownsDocumentDeck() && visibleSubjectFrame?.basis?.layerId == layerId &&
-            visibleSubjectFrame === subjectFrame
+            visibleSubjectFrame === subjectFrame && subjectDefringe == null && subjectBackgroundLayerId == null
 
     fun mayEditSubject(layerId: String): Boolean = ownsSubjectControls(layerId) && subjectPreviewReady
+
+    fun openSubjectBackground(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.SUBJECT || subjectTask != null ||
+            subjectStroke != null || showLiquify || subjectDefringe != null || addPickerOwner != null) return
+        if (hasUnappliedSubjectGuides()) {
+            notice = "Apply or clear the current subject guides before changing its background."
+            return
+        }
+        val mask = ProSubjectBackground.mask(layer) ?: return
+        layerEditOwner(layer) ?: return
+        subjectBackgroundLayerId = mask.layerId
+        subjectView = if (mask.enabled) ProSubjectPreview.AFTER else ProSubjectPreview.BEFORE
+    }
+
+    fun onSubjectBackgroundAction(layer: ProLayer, action: ProSubjectBackgroundAction) {
+        val mask = ProSubjectBackground.mask(layer) ?: return
+        val id = mask.layerId
+        if (section != ProSection.SUBJECT || subjectBackgroundLayerId != id || !ownsDocumentDeck() ||
+            addPickerOwner != null) return
+        val owner = layerEditOwner(layer) ?: return
+        when (action) {
+            ProSubjectBackgroundAction.Close -> subjectBackgroundLayerId = null
+            ProSubjectBackgroundAction.Photo -> {
+                if (ProSubjectBackground.target(owner.document, id)?.canSet == true) {
+                    subjectBackgroundRequest = ProSubjectBackgroundRequest(owner, id, operationToken())
+                }
+            }
+            is ProSubjectBackgroundAction.Solid ->
+                commitSubjectBackground(ProSubjectBackground.solid(owner.document, id, action.color), id, "Background color set.")
+            ProSubjectBackgroundAction.Remove ->
+                commitSubjectBackground(ProSubjectBackground.remove(owner.document, id), id, "Background layer removed.")
+            is ProSubjectBackgroundAction.Cutout -> commitSubjectBackground(
+                ProSubjectBackground.cutout(owner.document, id, action.enabled), id,
+                if (action.enabled) "Subject cutout restored." else "Original photo shown."
+            )
+        }
+    }
 
     fun ownsSubjectOutline(request: ProSubjectOutlineRequest): Boolean {
         val target = request.owner
@@ -3855,7 +4081,8 @@ internal fun ProWorkspaceScreenContent(
                 if (!ownsSubjectTask(frame, token) || subjectResult !== matte || subjectGuidance != matte.guidance) {
                     return@launch
                 }
-                val next = withEditedLayer(frame.owner, subjectLayer(frame, matte))
+                val previousCleanup = frame.owner.layer.paintedMask?.subject?.defringe
+                val next = withEditedLayer(frame.owner, subjectLayer(frame, matte.copy(defringe = previousCleanup)))
                 if (next == frame.owner.document || commit(next)) {
                     subjectTask = null
                     subjectJob = null
@@ -3987,8 +4214,9 @@ internal fun ProWorkspaceScreenContent(
             "This photo source changed. The editable mask has been kept."
         } else "Source for image layer " + (missing.position + 1) + " is unavailable."
     }
+    val defringeComparisonLayerId = visibleSubjectDefringe?.owner?.layer?.layerId
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
-        ordinaryLayerEdit, maskInspection) {
+        ordinaryLayerEdit, maskInspection, defringeComparisonLayerId) {
         val draft = ordinaryLayerEdit
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
@@ -4006,7 +4234,8 @@ internal fun ProWorkspaceScreenContent(
                     ProRaster.renderOutput(context, document, ProPixelSize(w, h), preview = true) { job.ensureActive() }
                 } else {
                     ProRaster.renderBoundSources(context, renderDocument, w, h,
-                        preview = true, inspection = maskInspection) { job.ensureActive() }
+                        preview = true, inspection = maskInspection,
+                        defringeComparisonLayerId = defringeComparisonLayerId) { job.ensureActive() }
                 }
                 try { job.ensureActive(); rendered }
                 catch (cancelled: CancellationException) {
@@ -5451,7 +5680,21 @@ internal fun ProWorkspaceScreenContent(
                                         onFinish = { if (ownsActiveDeck()) finishSlider() }
                                     )
                                     ProSection.SUBJECT -> ProToolDeckContent {
-                                        if (showLiquify) {
+                                        val cutout = ProSubjectBackground.mask(active)
+                                        val backdrop = cutout?.takeIf { it.layerId == subjectBackgroundLayerId }
+                                            ?.let { ProSubjectBackground.target(document, it.layerId) }
+                                        val edgeEdit = visibleSubjectDefringe
+                                        if (backdrop != null && cutout != null) {
+                                            ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, available) {
+                                                onSubjectBackgroundAction(active, it)
+                                            }
+                                        } else if (edgeEdit != null) {
+                                            ProSubjectDefringePanel(active.name, edgeEdit.settings, edgeEdit.after,
+                                                ready = edgeEdit.after && subjectPreviewReady,
+                                                changed = edgeEdit.settings != edgeEdit.owner.layer.paintedMask?.subject?.defringe,
+                                                enabled = available && subjectTask == null,
+                                                onEvent = { onSubjectDefringeEvent(edgeEdit, it) })
+                                        } else if (showLiquify) {
                                             ProLiquifyPanel(
                                                 layerName = active.name,
                                                 brush = liquifyBrush,
@@ -5477,6 +5720,11 @@ internal fun ProWorkspaceScreenContent(
                                                 onClose = { if (ownsDocumentDeck()) closeLiquify() }
                                             )
                                         } else {
+                                            if (cutout != null) {
+                                                ProOpenSubjectBackground(available && subjectTask == null && subjectStroke == null) {
+                                                    openSubjectBackground(active)
+                                                }
+                                            }
                                             if (active.kind == ProLayerKind.IMAGE) {
                                                 TextButton(enabled = available && active.visible && active.opacity > 0f,
                                                     onClick = { openLiquify(active) },
@@ -5491,6 +5739,11 @@ internal fun ProWorkspaceScreenContent(
                                                 ) { Text("Use outline path…") }
                                             }
                                             val frame = visibleSubjectFrame
+                                            if (frame != null && active.paintedMask?.enabled == true &&
+                                                active.paintedMask.subject?.atNativeResolution == true) {
+                                                ProOpenSubjectDefringe(available && subjectPreviewReady && subjectTask == null &&
+                                                    subjectStroke == null) { openSubjectDefringe(frame) }
+                                            }
                                             val guides = subjectGuidance
                                             val result = subjectResult
                                             val progress = when {
