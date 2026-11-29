@@ -100,6 +100,81 @@ class AndroidRegularAutoWhiteBalanceRouteTest {
         }
     }
 
+    @Test fun autoToneCommitsAOneStepRecipeAndExportsIndependentNativeSamples() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = grayscaleTonePng(flat = false)
+        val flat = grayscaleTonePng(flat = true)
+        val project = "Native auto tone"
+        val sentinel = byteArrayOf(29, 8, 43)
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("auto-tone-source", original)
+            val flatSource = fixture.png("auto-tone-flat", flat)
+            val destination = fixture.png("auto-tone-output", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(source)
+                val baseline = editor.awaitRegular { it.uri == source && it.precision != null }
+                editor.setExposure(-.25f, "-0.25")
+                val manual = editor.awaitRegular { it.ownerId == baseline.ownerId && it.document.grade.exposure == -.25f }
+                pressAutoTone()
+                editor.waitText("Auto tone applied")
+                val adjusted = editor.awaitRegular {
+                    it.ownerId == baseline.ownerId && !it.document.precisionTone.isNeutral
+                }
+                val chosen = adjusted.document.precisionTone
+                assertEquals(.45f, adjusted.document.grade.exposure, .000001f)
+                assertEquals(-.51009876f, chosen.highlightsEv, .0001f)
+                assertEquals(.12f, chosen.shadowsEv, 0f)
+                assertEquals(manual.document.copy(grade = manual.document.grade.copy(exposure = .45f),
+                    precisionTone = chosen), adjusted.document)
+                assertEquals(manual.history.undo + manual.document, adjusted.history.undo)
+                assertEquals(manual.precision, adjusted.precision)
+                assertEquals(manual.reset, adjusted.reset)
+
+                pressAutoTone()
+                editor.waitText("Auto tone is already applied.")
+                assertEquals(adjusted, editor.awaitRegular { it.ownerId == baseline.ownerId })
+                editor.undo()
+                editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == manual.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == adjusted.document }
+                editor.saveProject(project)
+                saved = editor.awaitRegular { it.savedRef?.name == project && it.clean == adjusted.document }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(project)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.document == saved.document
+                }
+                assertEquals(saved.precision, reopened.precision)
+                assertEquals(saved.reset, reopened.reset)
+                assertEquals(saved.history, reopened.history)
+                editor.sendExport(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 40 × 24 · 16-bit PNG", substring = true)
+                val result = fixture.read(destination)
+                assertEquals(0, exactExportSample(result, x = 0, y = 10)[3])
+                for ((x, expected) in listOf(1 to 0, 5 to 8360, 15 to 29282, 36 to 63775)) {
+                    val sample = exactExportSample(result, x = x, y = 10)
+                    assertEquals(65535, sample[3])
+                    assertTrue("Native RGB16 at x=$x: " + sample.contentToString() + ", expected gray $expected",
+                        sample.take(3).all { abs(it - expected) <= 3 })
+                }
+                editor.openPrecisionPng(flatSource)
+                val flatOwner = editor.awaitRegular { it.ownerId != reopened.ownerId && it.uri == flatSource }
+                pressAutoTone()
+                editor.waitText("This photo has too little tone variation for auto tone.")
+                assertEquals(flatOwner, editor.awaitRegular { it.ownerId == flatOwner.ownerId })
+            }
+            assertArrayEquals(original, fixture.read(source))
+            assertArrayEquals(flat, fixture.read(flatSource))
+        }
+    }
+
+    private fun pressAutoTone() {
+        compose.onNodeWithTag("regular-develop-auto-tone").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+    }
+
     private fun showAutoWhiteBalance() {
         compose.onNodeWithText("Warmth", substring = false).performScrollTo()
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
@@ -110,7 +185,25 @@ class AndroidRegularAutoWhiteBalanceRouteTest {
             .performTouchInput { click(center) }
     }
 
-    private fun fixturePng(hasReliableNeutrals: Boolean): ByteArray {
+    private fun fixturePng(hasReliableNeutrals: Boolean): ByteArray = fixtureRgb16 { x, y ->
+        val green = .12 + y * .017
+        if (hasReliableNeutrals && x < WIDTH - 6)
+            doubleArrayOf(1.0359919302706249 * green, green, .8688203470907645 * green)
+        else doubleArrayOf(.58, .07, .08)
+    }
+
+    private fun grayscaleTonePng(flat: Boolean): ByteArray = fixtureRgb16 { x, _ ->
+        val gray = when {
+            flat -> .12
+            x <= 1 -> 0.0
+            x < 12 -> .01
+            x < 32 -> .12
+            else -> .98
+        }
+        doubleArrayOf(gray, gray, gray)
+    }
+
+    private fun fixtureRgb16(sample: (x: Int, y: Int) -> DoubleArray): ByteArray {
         fun encode(value: Double): Int {
             val encoded = if (value <= .0031308) value * 12.92 else 1.055 * value.pow(1.0 / 2.4) - .055
             return (65535 * encoded).roundToInt()
@@ -119,12 +212,8 @@ class AndroidRegularAutoWhiteBalanceRouteTest {
         DataOutputStream(DeflaterOutputStream(compressed)).use { pixels ->
             for (y in 0 until HEIGHT) {
                 pixels.writeByte(0)
-                val g = .12 + y * .017
                 for (x in 0 until WIDTH) {
-                    val trusted = hasReliableNeutrals && x < WIDTH - 6
-                    pixels.writeShort(encode(if (trusted) 1.0359919302706249 * g else .58))
-                    pixels.writeShort(encode(if (trusted) g else .07))
-                    pixels.writeShort(encode(if (trusted) .8688203470907645 * g else .08))
+                    for (value in sample(x, y)) pixels.writeShort(encode(value))
                     pixels.writeShort(if (x == 0) 0 else 65535)
                 }
             }
