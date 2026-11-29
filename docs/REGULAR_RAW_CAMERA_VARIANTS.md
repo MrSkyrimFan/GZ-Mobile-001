@@ -1,0 +1,60 @@
+# Regular camera RAW variants
+
+Regular exposes **Open Nikon D1H NEF…** in the photo workspace Options. Pick a file created in the Nikon D1H uncompressed 12-bit RAW mode. Regular keeps the original file and develops the verified sensor rows using the existing high-precision photo controls. The admitted variant is `NIKON_D1H_UNCOMPRESSED_12`. [Nikon D1H technical specifications](https://www.nikonusa.com/p/d1h/25203/overview)
+
+| Scope | Admitted variant |
+| --- | --- |
+| Camera identity | `NIKON CORPORATION` and `NIKON D1H` TIFF make/model fields |
+| RAW layout | Big-endian classic TIFF, one full-resolution uncompressed BGGR CFA SubIFD, one unsigned packed 12-bit sample per stored pixel, bounded sequential strips |
+| Geometry | 2012 × 1324 stored samples, normal orientation, 2000 × 1312 output after a six-pixel inset on each side |
+| Scene data | Black level 0, white level 4095, bilinear demosaic in the full sensor neighborhood, recorded Nikon type-1 maker-note white-balance ratios |
+| Color | Single Nikon D1H reference XYZ-to-camera matrix, parsed as-shot white adapted to D65 with Bradford, then linear sRGB or Display P3 |
+| Native custody | Original content URI plus SHA-256, byte count and output dimensions. Native format `NIKON_D1H_NEF`, manifest version 8. The 16-bit sRGB PNG request uses `nikon-d1h-nef-to-srgb-png16-v1`. |
+| Admitted size | At most 8 MiB before decode, with checked ranges and bounded directory entries. |
+| Explicit limits | Other Nikon models, Nikon compressed RAW, arbitrary orientations, non-BGGR sensors, alternate maker-note white-balance encodings, and multi-image directory chains require additional support. DNG has its own mode and decoder. |
+
+The color coefficients are the nine scalar values from Dave Coffin’s Nikon D1H record in dcraw 9.28, copyright 1997–2018 by Dave Coffin. The original notice permits all uses of the unrestricted material. The app uses that one numeric record. The TIFF parser and Bayer implementation are original Kotlin. Nikon’s embedded thumbnail and tone-processing settings are outside this sensor pipeline. [Original dcraw notice](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L17) · [Original D1H coefficients](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L7606) · [Nikon maker-note tag reference](https://exiftool.org/TagNames/Nikon.html)
+
+## Physical sample and numerical witness
+
+The automated Android proof uses one unchanged, camera-produced file in the test APK. The original sample repository record 5364 offers the fixture under CC0 1.0. The sample is 4,082,468 bytes with SHA-256 `d110b80a8b10a3a67b5cd1c15ef33f1a6397557b73d5d3f4e565739f0c072571` and Git blob `f34ebd1f2d599600b9645081e353c8fd4ef17100`. Its exact source archive records include the CCD RAW strips, a separate 160 × 120 RGB thumbnail, and four white-balance ratios 550/256, 319/256, 256/256, and 256/256. [Raw PIXLS sample index](https://raw.pixls.us/json/getrepository.php) · [Sample 5364](https://raw.pixls.us/getfile.php/5364/nice/Nikon%20-%20D1H%20-%2012bit%2012bit%20uncompressed%20%283%3A2%29.NEF) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+An independent reader decoded each sensor code directly from its bit position. Independent interpolation, matrix inversion, white adaptation and 16-bit sRGB output calculations established the following +0.50 EV witnesses, among the seven used in the Android test.
+
+| Cropped x, y | 16-bit sRGB |
+| --- | --- |
+| 0, 0 | 11991, 12375, 10186 |
+| 55, 14 | 17822, 18779, 14167 |
+| 1000, 654 | 56889, 44457, 35693 |
+| 1999, 1311 | 57329, 56733, 54311 |
+
+The APK runtime evidence has a separate gate. The Android test covers the actual picker, rejected compression marker, cancellation, exposure history, named reopen, rejection of a readable same-file destination alias, source preservation and final PNG samples. The targeted JVM tests cover strict packed values, bounds and cancellation.
+
+## Nikon D2H uncompressed 12-bit NEF
+
+Regular also exposes **Open Nikon D2H NEF…** in the photo workspace Options. This path supports only the registered D2H 12-bit uncompressed sensor variant. [Nikon D2H User's Manual](https://www.nikonusa.com/pdf/manuals/dslr/D2H_en.pdf)
+
+| Scope | Admitted variant |
+| --- | --- |
+| Camera identity | `NIKON CORPORATION` and `NIKON D2H` TIFF make/model fields |
+| RAW layout | Big-endian classic TIFF, one uncompressed GBRG CFA SubIFD, one unsigned packed 12-bit sample per pixel, bounded nonoverlapping strips. |
+| Geometry | 2496 × 1648 stored samples, normal orientation. Regular centers the 2464 × 1632 Nikon nominal output frame at sensor x=16, y=8, keeping the Bayer phase and full-sensor interpolation neighbors. |
+| Scene data | Full unsigned 12-bit code normalization at 4095 and bilinear demosaic. This code bound is not a measurement of the sensor's saturation point. |
+| White balance | Big-endian Nikon type-2 maker note, ColorBalance revision 0102, bounded 264-byte field. Four unencrypted RGGB ratios; identical positive green values are required by this route. |
+| Color | Nikon D2H reference XYZ-to-camera matrix, shot white adapted to D65 with Bradford, then linear sRGB or Display P3. |
+| Native custody | Original content URI plus SHA-256, byte count and exact dimensions. Native format `NIKON_D2H_NEF`, manifest version 9. The 16-bit sRGB PNG request uses `nikon-d2h-nef-to-srgb-png16-v1`. |
+| Limits | 8 MiB input, exact format geometry, bounded directories and read ranges. D2Hs, other camera models, compressed D2H, unsupported MakerNote revisions and alternate sensor layouts require their own evidence. |
+
+The nine D2H calibration values are from the corresponding Dave Coffin dcraw 9.28 reference record under the same original unrestricted notice as the D1H record. The byte-order and channel mapping for the maker note also match the ExifTool primary implementation. The centered output crop is specific to this app. [D2H matrix in dcraw](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L7614) · [Nikon maker-note implementation](https://raw.githubusercontent.com/exiftool/exiftool/master/lib/Image/ExifTool/Nikon.pm#L2645)
+
+The camera-produced D2H fixture is Raw PIXLS record 5632, offered under CC0 1.0. It is 6,351,288 bytes, with SHA-256 `27927b15a7145ceae6236b30472b533875d42e7bb2d8bf6f38e3a1babd80cd5b` and Git-blob identity `c2e8be070d99ebfcaa019d3422dd1f218b1371c4` for the complete original bytes. The physical TIFF has 97 strips of up to 17 rows, 63,648 bytes in a full strip, and 59,904 bytes in the final strip. ColorBalance values are RGGB `466,256,256,463`. The fixture is test evidence. It does not ship with the app's runtime assets. [Raw PIXLS sample index](https://raw.pixls.us/json/getrepository.php) · [Sample 5632](https://raw.pixls.us/getfile.php/5632/nice/Nikon%20-%20D2H%20-%2012bit%2012bit%20uncompressed%20%283%3A2%29.NEF) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+An independent reader measured physical sensor codes and computed high-bit +0.50 EV values for the declared sRGB export, including low signed channels clipped only at SDR encoding, native crop boundaries, and pixels with all three color channels.
+
+| Cropped x, y | 16-bit sRGB |
+| --- | --- |
+| 0, 0 | 19516, 21628, 0 |
+| 1349, 201 | 65535, 64279, 26360 |
+| 2343, 536 | 17461, 25004, 25479 |
+| 2414, 804 | 31156, 30986, 25765 |
+| 2463, 1631 | 16658, 17306, 0 |

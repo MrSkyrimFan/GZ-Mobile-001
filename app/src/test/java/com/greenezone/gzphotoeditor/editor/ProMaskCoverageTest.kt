@@ -52,6 +52,23 @@ class ProMaskCoverageTest {
         assertArrayEquals(intArrayOf(128, 191, 160, -1), coverage)
     }
 
+    @Test fun strokeOpacityMixesCurrentCoverageTowardTheTargetOnceAfterSoftness() {
+        val prior = ProMaskStroke(listOf(center), .25f, 80)
+        val revealOnce = ProMaskStroke(listOf(center), .25f, 255, .5f, opacityPercent = 50)
+        val repeatedEvents = ProMaskStroke(List(8) { center }, .25f, 255, .5f, opacityPercent = 50)
+        val partial = ProMaskStroke(listOf(center), .25f, 128)
+        assertEquals(168, sample(prior, revealOnce, x = .5))
+        assertEquals(168, sample(prior, repeatedEvents, x = .5))
+        assertEquals(212, sample(prior, revealOnce, revealOnce, x = .5))
+        assertEquals(128, sample(prior, partial, x = .5))
+        // 80 + (255 - 80) * 1/2 hardness falloff * 1/2 opacity, rounded once.
+        assertEquals(124, sample(prior, revealOnce, x = .6875))
+        assertEquals(255, sample(prior, revealOnce, x = .8125))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProMaskStroke(listOf(center), .25f, 255, opacityPercent = 0)
+        }
+    }
+
     @Test fun collinearSubpointsAndRepeatedEventsDoNotIntensifyTheStroke() {
         val start = ProMaskPoint(.125f, .625f)
         val end = ProMaskPoint(.875f, .625f)

@@ -18,25 +18,28 @@ class ProMaskStroke(
     points: List<ProMaskPoint>,
     val radius: Float,
     val target: Int,
-    val hardness: Float = 1f
+    val hardness: Float = 1f,
+    val opacityPercent: Int = 100
 ) {
     init {
         require(points.size in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
         require(radius > 0f && radius <= 1f)
-        require(target in 0..255 && hardness in 0f..1f)
+        require(target in 0..255 && hardness in 0f..1f && opacityPercent in 1..100)
     }
 
     val points: List<ProMaskPoint> = Collections.unmodifiableList(ArrayList(points))
 
     override fun equals(other: Any?): Boolean =
         other is ProMaskStroke && points == other.points && target == other.target &&
-            radius.toBits() == other.radius.toBits() && hardness.toBits() == other.hardness.toBits()
+            radius.toBits() == other.radius.toBits() && hardness.toBits() == other.hardness.toBits() &&
+            opacityPercent == other.opacityPercent
 
     override fun hashCode(): Int {
         var result = points.hashCode()
         result = 31 * result + radius.hashCode()
         result = 31 * result + target
-        return 31 * result + hardness.hashCode()
+        result = 31 * result + hardness.hashCode()
+        return if (opacityPercent == 100) result else 31 * result + opacityPercent
     }
 }
 
@@ -248,6 +251,7 @@ private class PreparedStroke(stroke: ProMaskStroke, scaleX: Double, scaleY: Doub
     val innerSquared = inner * inner
     val radiusSquared = radius * radius
     val target = stroke.target
+    private val opacity = stroke.opacityPercent / 100.0
 
     val bounds = MaskBounds(
         stroke.points.minOf { it.x } * scaleX - radius,
@@ -263,9 +267,9 @@ private class PreparedStroke(stroke: ProMaskStroke, scaleX: Double, scaleY: Doub
     }
 
     fun influence(distanceSquared: Double): Double = when {
-        distanceSquared <= innerSquared -> 1.0
+        distanceSquared <= innerSquared -> opacity
         distanceSquared >= radiusSquared -> 0.0
-        else -> (radius - sqrt(distanceSquared)) / (radius - inner)
+        else -> opacity * (radius - sqrt(distanceSquared)) / (radius - inner)
     }
 }
 

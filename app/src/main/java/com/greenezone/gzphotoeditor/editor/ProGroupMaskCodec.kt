@@ -3,26 +3,42 @@ package com.greenezone.gzphotoeditor.editor
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Numeric stroke wire shared with painted-mask v9. The older reader accepts extra fields. */
+/** Numeric stroke wire shared by photo, group and filter masks. */
 internal object ProMaskStrokeCodec {
-    fun encode(coverage: ProMaskCoverage): JSONArray = JSONArray().also { strokes ->
+    private const val OPACITY = "strokeOpacity"
+
+    fun hasOpacity(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
+        strokes.optJSONObject(index)?.has(OPACITY) == true
+    }
+
+    fun encode(coverage: ProMaskCoverage, allowOpacity: Boolean = false): JSONArray = JSONArray().also { strokes ->
         coverage.strokes.forEach { stroke ->
             strokes.put(JSONObject().put("radius", stroke.radius.toDouble()).put("target", stroke.target)
                 .put("hardness", stroke.hardness.toDouble()).put("points", JSONArray().also { points ->
                     stroke.points.forEach { point ->
                         points.put(JSONArray().put(point.x.toDouble()).put(point.y.toDouble()))
                     }
-                }))
+                }).apply {
+                    if (stroke.opacityPercent != 100) {
+                        require(allowOpacity)
+                        put(OPACITY, stroke.opacityPercent)
+                    }
+                })
         }
     }
 
     /** Counts validated raw stroke lists before allocating any typed strokes or points. */
-    fun validateBudget(strokes: JSONArray, strictFields: Boolean = false): Int {
+    fun validateBudget(strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false): Int {
         require(strokes.length() <= ProMaskCoverage.MAX_STROKES)
         var total = 0
         for (index in 0 until strokes.length()) {
             val stroke = strokes.item<JSONObject>(index)
-            if (strictFields) require(stroke.length() == 4)
+            val hasOpacity = stroke.has(OPACITY)
+            if (hasOpacity) {
+                require(allowOpacity)
+                exactInteger(stroke.field(OPACITY), 1L..99L)
+            }
+            if (strictFields || hasOpacity) require(stroke.length() == if (hasOpacity) 5 else 4)
             val count = stroke.field<JSONArray>("points").length()
             require(count in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
             total += count
@@ -31,8 +47,8 @@ internal object ProMaskStrokeCodec {
         return total
     }
 
-    fun decode(strokes: JSONArray, strictFields: Boolean = false): ProMaskCoverage {
-        validateBudget(strokes, strictFields)
+    fun decode(strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false): ProMaskCoverage {
+        validateBudget(strokes, strictFields, allowOpacity)
         return ProMaskCoverage(List(strokes.length()) { index ->
             val stroke = strokes.item<JSONObject>(index)
             val encodedPoints = stroke.field<JSONArray>("points")
@@ -42,7 +58,8 @@ internal object ProMaskStrokeCodec {
                 ProMaskPoint(unitFraction(point.item(0)), unitFraction(point.item(1)))
             }
             ProMaskStroke(points, unitFraction(stroke.field("radius")),
-                exactInteger(stroke.field("target"), 0L..255L).toInt(), unitFraction(stroke.field("hardness")))
+                exactInteger(stroke.field("target"), 0L..255L).toInt(), unitFraction(stroke.field("hardness")),
+                if (stroke.has(OPACITY)) exactInteger(stroke.field(OPACITY), 1L..99L).toInt() else 100)
         })
     }
 

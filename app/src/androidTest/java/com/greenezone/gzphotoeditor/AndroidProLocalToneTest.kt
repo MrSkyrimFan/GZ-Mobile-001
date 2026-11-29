@@ -233,6 +233,211 @@ class AndroidProLocalToneTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+    @Test fun nativeLocalSharpenKeepsTheOriginalLatticeAndAnEditableOrderedStroke() =
+        withWork(sourceBitmap = ::sharpenBitmap) { work, owned ->
+            val originalBytes = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val initial = snapshot(work)
+            fun open() {
+                rule.openProTool("Repair")
+                if (rule.onAllNodesWithTag("pro-local-tone-panel").fetchSemanticsNodes().isEmpty()) {
+                    tag("pro-local-tone-open")
+                }
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-local-tone-mode-sharpen") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            fun set(tag: String, value: Float) {
+                rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            }
+            fun paint() {
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    val offset = (.5f / EDGE) * edge
+                    click(center + Offset(offset, offset))
+                }
+                waitText("Tonal preview ready.")
+            }
+
+            open()
+            set("pro-local-tone-strength", 100f)
+            paint()
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().localTone?.strokes?.size == 1 }
+            val first = snapshot(work)
+            val dodge = requireNotNull(first.layer.localTone).strokes.single()
+            assertEquals(ProLocalToneKind.DODGE, dodge.kind)
+            assertEquals(100, dodge.strength)
+            val oldWire = ProStore.encode(first.document)
+            assertEquals(38, JSONObject(oldWire).getInt("version"))
+            assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+
+            tag("pro-local-tone-mode-sharpen")
+            paint()
+            tag("pro-local-tone-compare")
+            waitText("Showing the layer before this edit.")
+            rule.onNodeWithTag("pro-local-tone-apply").assertIsNotEnabled()
+            tag("pro-local-tone-compare")
+            waitText("Tonal preview ready.")
+            tag("pro-local-tone-cancel")
+            val canceled = snapshot(work)
+            assertEquals(first.document, canceled.document)
+            assertEquals(first.session.history, canceled.session.history)
+            assertEquals(first.session.contentRevision, canceled.session.contentRevision)
+            paint()
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().localTone?.strokes?.size == 2 }
+            val installed = snapshot(work)
+            val recipe = requireNotNull(installed.layer.localTone)
+            val sharpen = recipe.strokes.last()
+            assertEquals(dodge, recipe.strokes.first())
+            assertEquals(ProLocalToneKind.SHARPEN, sharpen.kind)
+            assertEquals(100, sharpen.strength)
+            assertEquals(initial.layer.layerId, recipe.layerId)
+            assertEquals(initial.layer.nativePlacementId, recipe.placementId)
+            assertEquals(first.session.history.undo.size + 1, installed.session.history.undo.size)
+            assertEquals(first.document, installed.session.history.undo.last().document)
+            assertEquals(first.session.sourceRevision, installed.session.sourceRevision)
+
+            fun gray(value: Int) = Color.rgb(value, value, value)
+            fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            // Root row 32 crosses the native tone tile seam, reading the 180 spike in row 31.
+            // The 150 center becomes 212 from Dodge and gains 28 from the pre-tone high pass.
+            assertEquals(gray(240), at(pixels, 32, 32))
+            assertEquals(gray(255), at(pixels, 32, 31))
+            assertEquals(gray(155), at(pixels, 32, 33))
+            assertEquals(gray(100), at(pixels, 3, 3))
+            assertEquals(128, Color.alpha(at(pixels, 8, 8)))
+            assertArrayEquals(originalBytes, bytes(work.photo))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == first.document }
+            assertEquals(oldWire, ProStore.encode(work.document.value))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == installed.document }
+            option("Save project")
+            val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            name.performTextReplacement(work.name)
+            name.assertTextContains(work.name, substring = false)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(installed.document, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            fun nested(json: JSONObject) = json.getJSONArray("layers").getJSONObject(0).getJSONObject("localTone")
+            assertEquals(46, JSONObject(native).getInt("version"))
+            assertEquals(2, nested(JSONObject(native)).getInt("version"))
+            assertEquals(1, nested(JSONObject(oldWire)).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 45).toString()))
+            assertNull(ProStore.decode(JSONObject(oldWire).put("version", 46).toString()))
+            val wrongNested = JSONObject(native)
+            nested(wrongNested).put("version", 1)
+            assertNull(ProStore.decode(wrongNested.toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == installed.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            open()
+            tag("pro-local-tone-stroke-${sharpen.id}")
+            set("pro-local-tone-stroke-strength", 50f)
+            waitText("Tonal preview ready.")
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().localTone?.strokes?.last()?.strength == 50
+            }
+            val revised = requireNotNull(snapshot(work).layer.localTone)
+            assertEquals(listOf(dodge, sharpen.copy(strength = 50)), revised.strokes)
+            assertEquals(gray(226), at(exportPng(work, owned, chooseFormat = false), 32, 32))
+
+            open()
+            tag("pro-local-tone-stroke-${sharpen.id}")
+            tag("pro-local-tone-remove")
+            waitText("Tonal preview ready.")
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) { work.document.value == first.document }
+            assertEquals(oldWire, ProStore.encode(work.document.value))
+            assertEquals(installed.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+            assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+
+    @Test fun sharpenRequestsNativeDecodeEvenWhenPreviewBudgetWouldDownsample() {
+        val size = ProPixelSize(257, 65)
+        val pixels = size.pixelCount
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/native-sharpen", name = "Native grid").withNewLayerId(), size)
+        val source = ProMaskSourceRef("e".repeat(64), 515L, size)
+        val owner = requireNotNull(layer.layerId)
+        val placement = requireNotNull(layer.nativePlacementId)
+        val stroke = ProLocalToneStroke(UUID.randomUUID().toString(), ProLocalToneKind.SHARPEN, 100,
+            ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .1f, 255))
+        val sourceLayer = layer.copy(localTone = ProLocalToneRecord(owner, placement, source, listOf(stroke)))
+        val doc = ProDocument(listOf(sourceLayer), background = ProBackground.TRANSPARENT, canvasSize = size)
+        var asked = 0
+        fun originalBitmap() =
+            Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.CYAN) }
+        val image = ProRaster.renderWithLoader(doc, 32, 8, preview = true) { actual, edge, budget ->
+            assertEquals(sourceLayer, actual)
+            assertEquals(size.edge, edge)
+            assertEquals(pixels, budget)
+            asked++
+            originalBitmap()
+        }
+        try {
+            assertEquals(1, asked)
+            assertEquals(Color.CYAN, image.getPixel(16, 4))
+        } finally { image.recycle() }
+
+        for ((before, after) in listOf(layer to sourceLayer, sourceLayer to layer)) {
+            val comparison = requireNotNull(ProLocalSharpenComparison.capture(before, after))
+            val beforeAndAfter = listOf(before, after).map { frame ->
+                val rendered = ProRaster.renderWithLoader(
+                    doc.copy(layers = listOf(frame)), 32, 8, preview = true, sharpenComparison = comparison
+                ) { actual, edge, budget ->
+                    assertEquals(frame, actual)
+                    assertEquals(size.edge, edge)
+                    assertEquals(pixels, budget)
+                    asked++
+                    originalBitmap()
+                }
+                try { rendered.getPixel(16, 4) } finally { rendered.recycle() }
+            }
+            assertEquals(listOf(Color.CYAN, Color.CYAN), beforeAndAfter)
+        }
+        assertEquals(5, asked)
+        val capture = requireNotNull(ProLocalSharpenComparison.capture(layer, sourceLayer))
+        assertNull(capture.sourceFor(layer.copy(uri = "content://fixture/replaced")))
+        assertNull(capture.sourceFor(layer.copy(sourceSize = ProPixelSize(257, 64))))
+        assertNull(ProLocalSharpenComparison.capture(layer, sourceLayer.copy(layerId = UUID.randomUUID().toString())))
+    }
+
+    private fun sharpenBitmap(): Bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).apply {
+        val pixels = IntArray(EDGE * EDGE) { i ->
+            val gray = when (i) {
+                31 * EDGE + 32 -> 180
+                32 * EDGE + 32 -> 150
+                else -> 100
+            }
+            Color.argb(if (i == 8 * EDGE + 8) 128 else 255, gray, gray, gray)
+        }
+        setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
+    }
+
     @Test fun tonalReplayUsesOneCoverageBeforeEffectsAndKeepsNativeMatteItsOwnRecipe() {
         val size = ProPixelSize(EDGE, EDGE)
         val layer = ProImageGeometry.recordImport(
@@ -362,7 +567,7 @@ class AndroidProLocalToneTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(sourceBitmap: () -> Bitmap = { tonalBitmap() }, test: (Work, MutableList<Uri>) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-local-tone-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -374,7 +579,7 @@ class AndroidProLocalToneTest {
         var fixture: Work? = null
         try {
             val photo = media("source") { out ->
-                val bitmap = tonalBitmap()
+                val bitmap = sourceBitmap()
                 try { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) }
                 finally { bitmap.recycle() }
             }.also { owned += it }

@@ -3,12 +3,16 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -22,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -53,7 +58,10 @@ internal fun ProGroupMaskPanel(
     canPaint: Boolean,
     brush: ProEditableMaskBrush,
     onTogglePainting: () -> Unit,
-    onBrushChange: (ProEditableMaskBrush) -> Unit
+    onBrushChange: (ProEditableMaskBrush) -> Unit,
+    view: ProEditableMaskView,
+    canInspect: Boolean,
+    onView: (ProEditableMaskView) -> Unit
 ) {
     val current = mask?.takeIf { it.groupId == groupId }
     val available = enabled && (mask == null || current != null)
@@ -134,6 +142,8 @@ internal fun ProGroupMaskPanel(
             }
         }
 
+        if (current?.enabled == true) GroupMaskViews(view, canInspect, onView)
+
         if (pickingSelection && channels.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().testTag("pro-group-mask-channel-list")) {
                 for (channel in channels) key(channel.id) {
@@ -171,6 +181,21 @@ internal fun ProGroupMaskPanel(
             TextButton(onClick = onRemove, enabled = available, modifier = maskAction("remove")) {
                 Text("Remove group mask")
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupMaskViews(
+    selected: ProEditableMaskView, enabled: Boolean, onView: (ProEditableMaskView) -> Unit
+) {
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (view in ProEditableMaskView.entries) {
+            Text(view.label, color = if (view == selected && enabled) EditorMint else EditorMuted,
+                fontSize = 13.sp, modifier = maskAction("view-" + view.name.lowercase())
+                    .selectable(view == selected, enabled, role = Role.RadioButton) { onView(view) }
+                    .padding(horizontal = 10.dp, vertical = 12.dp))
         }
     }
 }

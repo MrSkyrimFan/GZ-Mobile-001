@@ -324,6 +324,9 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     fun sensor(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "dng", "image/x-adobe-dng", bytes)
 
+    fun nef(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "nef", "image/x-nikon-nef", bytes)
+
     fun png(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
 
@@ -351,7 +354,7 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF }
+internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -359,6 +362,15 @@ internal class RegularDngEditor(
     private val store: NativeWorkStore
 ) {
     fun openDng(uri: Uri?) = openInput("Open DNG…", uri, RegularFixtureInput.DNG)
+
+    fun openNef(uri: Uri?, d2h: Boolean = false) {
+        tap("Options")
+        val command = if (d2h) "Open Nikon D2H NEF…" else "Open Nikon D1H NEF…"
+        waitText(command)
+        compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.NEF) }
+    }
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
@@ -382,6 +394,12 @@ internal class RegularDngEditor(
 
     fun sendExport(destination: Uri, beforeDelivery: () -> Unit) {
         option("Export image…")
+        deliverPngExport(destination, beforeDelivery)
+    }
+
+    fun expectHdrSdrPngDestination() = compose.runOnIdle { pickers.expectHdrSdrDestination = true }
+
+    fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) {
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
@@ -398,15 +416,28 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverDestination(destination) }
     }
 
-    fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
+    fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) =
+        sendTiff(profile, destination, configure = {}, beforeDelivery = beforeDelivery)
+
+    fun sendTiff(
+        profile: String,
+        destination: Uri,
+        configure: () -> Unit,
+        beforeDelivery: () -> Unit
+    ) {
         compose.runOnIdle { pickers.expectTiffDestination = true }
         option("Export 16-bit TIFF…")
         val choice = hasText(profile, substring = false) and hasClickAction() and hasAnyAncestor(isDialog())
         compose.waitUntil(15_000) { compose.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
+        configure()
         compose.onNode(choice).assertIsDisplayed().assertIsEnabled().performClick()
-        compose.waitUntil(15_000) { pickers.destinationReady }
-        beforeDelivery()
-        compose.runOnIdle { pickers.deliverDestination(destination) }
+        deliverPngExport(destination, beforeDelivery)
+    }
+
+    fun retryTiff(destination: Uri, beforeDelivery: () -> Unit) {
+        compose.runOnIdle { pickers.expectTiffDestination = true }
+        tap("Retry export")
+        deliverPngExport(destination, beforeDelivery)
     }
 
     fun setExposure(exposure: Float, label: String) {
@@ -500,6 +531,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
     var expectOrdinaryDestination = false
+    var expectHdrSdrDestination = false
 
     var dngLaunches = 0
         private set
@@ -522,6 +554,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val kind = if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
                         dngLaunches++
                         RegularFixtureInput.DNG
+                    } else if ("image/x-nikon-nef" in mimeTypes) {
+                        assertEquals(listOf("image/x-nikon-nef", "image/nef", "application/octet-stream"), mimeTypes.toList())
+                        RegularFixtureInput.NEF
                     } else {
                         assertTrue("image/tiff" in mimeTypes)
                         tiffLaunches++
@@ -546,10 +581,15 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
                     val extension = if (expectTiffDestination) "tif" else "png"
                     assertEquals(expectedMime, intent.type)
-                    val stem = if (expectOrdinaryDestination) "GZEditorPro_Edit" else "GZEditorPro_16bit"
+                    val stem = when {
+                        expectHdrSdrDestination -> "GZEditorPro_HDR_to_SDR"
+                        expectOrdinaryDestination -> "GZEditorPro_Edit"
+                        else -> "GZEditorPro_16bit"
+                    }
                     assertEquals("$stem.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
                     expectTiffDestination = false
                     expectOrdinaryDestination = false
+                    expectHdrSdrDestination = false
                     check(destinationCode == null)
                     destinationLaunches++
                     destinationCode = requestCode

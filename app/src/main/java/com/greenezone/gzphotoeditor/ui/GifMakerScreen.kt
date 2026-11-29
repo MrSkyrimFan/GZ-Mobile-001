@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ import com.greenezone.gzphotoeditor.editor.adoptLinkedGifSources
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
@@ -136,7 +138,8 @@ internal data class GifWorkspaceSession(
     val photoChromeVisible: Boolean = true,
     val videoChromeVisible: Boolean = true,
     val photoToolsExpanded: Boolean = true,
-    val offerExportRecoveryOnEntry: Boolean = true
+    val offerExportRecoveryOnEntry: Boolean = true,
+    val contentRevision: Long = 0L
 )
 
 /** Native save state is outside Undo: undoing an edit cannot undo a completed publication. */
@@ -146,7 +149,7 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
     var identity by mutableStateOf(session.identity ?: GifDocumentIdentity(entryDocument = initial))
         private set
     private var identities = session.identities + (identity.ownerId to identity)
-    var revision by mutableStateOf(0L)
+    var revision by mutableStateOf(session.contentRevision)
         private set
     val dirty get() = current != identity.baseline
     val savedName get() = identity.project?.name
@@ -190,7 +193,8 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
     fun retain(session: GifWorkspaceSession, history: GifUndoStack<GifProjectSnapshot>): GifWorkspaceSession {
         val retainedIds = (history.undo + history.redo).mapNotNull { it.identity?.ownerId }.toSet() + identity.ownerId
         identities = identities.filterKeys { it in retainedIds }
-        return session.copy(identity = identity, identities = identities, savedName = savedName)
+        return session.copy(identity = identity, identities = identities, savedName = savedName,
+            contentRevision = revision)
     }
 }
 
@@ -209,7 +213,8 @@ internal fun GifDocument.resetGifEdits(): GifDocument? {
 
 internal class GifWorkDeletion(
     private val custody: GifDocumentCustody,
-    private val export: GifExportOperation
+    private val export: GifExportOperation,
+    private val recovery: GifRootRecoveryController? = null
 ) {
     var target by mutableStateOf<WorkspaceOperationToken?>(null)
         private set
@@ -236,17 +241,22 @@ internal class GifWorkDeletion(
         }
         working = true
         try {
+            val ready: suspend () -> Boolean = {
+                export.stopForNativeDelete(expected.ownerId) && custody.matches(expected)
+            }
+            val canDelete = recovery?.retireForDelete(expected.ownerId, ready) ?: ready()
             when {
-                !export.stopForNativeDelete(expected.ownerId) ->
-                    error = export.deleteUnavailableReason(expected.ownerId)
-                        ?: "Could not update local GIF recovery. Try Delete again."
-                !custody.matches(expected) ->
-                    error = "The GIF work changed. Cancel and choose Delete again."
+                !custody.matches(expected) -> error = "The GIF work changed. Cancel and choose Delete again."
+                !canDelete -> error = export.deleteUnavailableReason(expected.ownerId)
+                    ?: "Could not update local GIF recovery. Try Delete again."
                 else -> {
                     target = null
                     onDeleted()
                 }
             }
+        } catch (canceled: CancellationException) { throw canceled }
+        catch (_: Exception) {
+            error = "Could not update local GIF recovery. Try Delete again."
         } finally {
             working = false
         }
@@ -376,6 +386,32 @@ internal fun GifMakerScreenContent(
     onSession: (GifWorkspaceSession) -> Unit
 ) {
     val context = LocalContext.current
+    val recovery = remember(context) { GifRootRecoveryController(context) }
+    var generation by remember { mutableIntStateOf(0) }
+    LaunchedEffect(recovery) { recovery.run() }
+    key(generation) {
+        GifMakerRouteContent(document, onDocument, onBack, onSwitch, session, onSession, recovery) { snapshot ->
+            val capture = checkNotNull(snapshot.draft).capture
+            recovery.attach(snapshot)
+            onDocument(capture.document)
+            onSession(capture.session)
+            generation++
+        }
+    }
+}
+
+@Composable
+private fun GifMakerRouteContent(
+    document: GifDocument,
+    onDocument: (GifDocument) -> Unit,
+    onBack: () -> Unit,
+    onSwitch: (WorkspaceMode) -> Unit,
+    session: GifWorkspaceSession,
+    onSession: (GifWorkspaceSession) -> Unit,
+    rootRecovery: GifRootRecoveryController,
+    onRecoverRoot: (GifRootRecoveryStore.Snapshot) -> Unit
+) {
+    val context = LocalContext.current
     val recoveredExport = remember(context) {
         PendingExportJournal(context.filesDir).read(ExportWorkspace.GIF)?.takeIf { it.restoreNativeDraft }
     }
@@ -421,7 +457,9 @@ internal fun GifMakerScreenContent(
                 photoSequenceOnly = true
             },
             session = session,
-            onSession = onSession
+            onSession = onSession,
+            rootRecovery = rootRecovery,
+            onRecoverRoot = onRecoverRoot
         )
         return
     }
@@ -462,7 +500,7 @@ internal fun GifMakerScreenContent(
     var history by remember { mutableStateOf(session.history) }
     val custody = remember { GifDocumentCustody(document, session) }
     val departure = remember { GifDepartureGate(custody) }
-    val deletion = remember(custody, gifExport) { GifWorkDeletion(custody, gifExport) }
+    val deletion = remember(custody, gifExport, rootRecovery) { GifWorkDeletion(custody, gifExport, rootRecovery) }
     val savedName = custody.savedName
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -471,6 +509,7 @@ internal fun GifMakerScreenContent(
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
     var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
+    var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var timingStart by remember { mutableStateOf<GifProjectSnapshot?>(null) }
     var timingLatest by remember { mutableStateOf<GifDocument?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
@@ -479,7 +518,7 @@ internal fun GifMakerScreenContent(
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     val editingAvailable = !openingProject && saveCapture == null && !departure.pending &&
-        mediaPick == null && linkedTransfer == null && deletion.target == null && !deletion.working
+        mediaPick == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
     val enabled = !exporting && editingAvailable
     val deleteUnavailable = when {
         document.frames.isEmpty() && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
@@ -495,8 +534,8 @@ internal fun GifMakerScreenContent(
         if (current.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO, custody.identity,
         selectedPhotoId = current.photoTrack?.frames?.getOrNull(index)?.id)
 
-    fun persistPhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) {
-        onSession(custody.retain(session.copy(
+    fun capturePhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) =
+        custody.retain(session.copy(
             route = route,
             photoTool = tool,
             photoIndex = index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
@@ -504,8 +543,17 @@ internal fun GifMakerScreenContent(
             savedName = custody.savedName,
             photoChromeVisible = chromeVisible,
             photoToolsExpanded = toolsExpanded
-        ), history))
-    }
+        ), history)
+
+    fun persistPhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) =
+        onSession(capturePhotoSession(route))
+
+    val rootCheckpoint = if (enabled && timingStart == null && !playing && custody.revision > 0 &&
+        custody.current.video == null && custody.current.photoTrack != null &&
+        GifMath.validForRecovery(custody.current)) {
+        GifRootRecoveryStore.Capture(custody.current, capturePhotoSession(), custody.revision)
+    } else null
+    SideEffect { rootRecovery.offer(rootCheckpoint) }
 
     fun applySnapshot(next: GifProjectSnapshot) {
         timingStart = null
@@ -590,6 +638,43 @@ internal fun GifMakerScreenContent(
         commit(document.withPhotoTrack(track))
     }
 
+    fun verifyAllPhotoOriginals() {
+        val captured = custody.current
+        val track = captured.photoTrack ?: return
+        if (!enabled || photoSourceJob != null || captured !== document ||
+            track.frames.none { it.sourceIdentity == null }) return
+        val authority = custody.token()
+        playing = false
+        finishPhotoTiming()
+        openingProject = true
+        notice = "Checking the original photos…"
+        photoSourceJob = scope.launch {
+            try {
+                val verified = withContext(Dispatchers.IO) {
+                    val operation = currentCoroutineContext()
+                    val identities = track.frames.groupBy { it.uri }.mapValues { (path, frames) ->
+                        val expected = frames.mapNotNull { it.sourceIdentity }.distinct()
+                        check(expected.size <= 1) { "Different originals share the same source." }
+                        val decoded = ProMaskSource.open(context, Uri.parse(path), 1, 1,
+                            expected.singleOrNull()) { operation.ensureActive() }
+                        try { decoded.source } finally { decoded.bitmap.recycle() }
+                    }
+                    GifPhotoTrack(track.frames.map { it.copy(sourceIdentity = identities.getValue(it.uri)) })
+                }
+                if (custody.matches(authority) && custody.current === captured) {
+                    commit(captured.withPhotoTrack(verified))
+                    notice = "Original photos verified"
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                if (custody.matches(authority)) notice = "An original photo could not be verified. Your GIF is unchanged."
+            } finally {
+                openingProject = false
+                photoSourceJob = null
+            }
+        }
+    }
+
     fun editCurrentPhoto(transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
         if (!enabled || custody.current !== document) return
         val track = document.photoTrack ?: return
@@ -660,8 +745,14 @@ internal fun GifMakerScreenContent(
         }
     }
 
-    fun discardWorking(): Boolean {
-        if (!gifExport.suppressNativeRestore(custody.identity.ownerId)) return false
+    fun discardWorking(keepRecoveryCopy: Boolean = false): Boolean {
+        val owner = custody.identity.ownerId
+        val allowed = if (keepRecoveryCopy) gifExport.suppressNativeRestore(owner)
+            else rootRecovery.discard(owner) { gifExport.suppressNativeRestore(owner) }
+        if (!allowed) {
+            notice = "Could not update local GIF recovery. Your edits are still open."
+            return false
+        }
         history = GifUndoStack()
         applySnapshot(snapshot(custody.identity.baseline))
         return true
@@ -679,6 +770,25 @@ internal fun GifMakerScreenContent(
         finishPhotoTiming()
         departure.request(action)
     }
+    fun recoverRoot() = requestCommand {
+        openingProject = true
+        scope.launch {
+            try {
+                val saved = rootRecovery.confirmed()
+                if (saved.draft == null) {
+                    notice = if (rootRecovery.unableToKeep) "The current GIF could not be kept for recovery."
+                        else "No complete GIF project to recover."
+                } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { onRecoverRoot(saved) }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
+            } finally {
+                openingProject = false
+                departure.cancel()
+            }
+        }
+    }
+
     fun startLinkedFile(action: LinkedGifVideoAction) {
         if (!enabled) return
         playing = false
@@ -687,24 +797,36 @@ internal fun GifMakerScreenContent(
         linkedTransfer = LinkedGifFileTransfer(custody.token(), action)
     }
 
-    fun adoptLinkedFile(expected: WorkspaceOperationToken, next: GifDocument) {
+    fun startPackageFile(action: GifPackageAction) {
+        if (!enabled) return
+        playing = false
+        finishPhotoTiming()
+        projectsOpen = false
+        packageTransfer = GifPackageTransfer(custody.token(), action)
+    }
+
+    fun adoptProjectFile(expected: WorkspaceOperationToken, packaged: Boolean,
+        load: suspend ((GifDocument) -> Boolean) -> Unit) {
         if (!custody.matches(expected) || openingProject || exporting) return
         departure.request {
             openingProject = true
             scope.launch {
                 try {
-                    adoptLinkedGifSources(context, next) {
-                        custody.matches(expected) && departure.complete(::discardWorking) {
+                    load { next ->
+                        custody.matches(expected) && departure.complete({ discardWorking() }) {
                             index = 0
                             commit(next, nextName = null, identity = GifDocumentIdentity(entryDocument = GifDocument()))
                             if (next.video == null) persistPhotoSession()
-                            notice = "Linked GIF project opened"
+                            notice = if (packaged) "GIF package opened" else "Linked GIF project opened"
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    if (custody.matches(expected)) notice = "The original media could not be verified. Your current edits are unchanged."
+                    if (custody.matches(expected)) {
+                        notice = if (packaged) "The GIF package or its originals could not be verified. Your current edits are unchanged."
+                            else "The original media could not be verified. Your current edits are unchanged."
+                    }
                 } finally {
                     openingProject = false
                     departure.cancel()
@@ -714,7 +836,7 @@ internal fun GifMakerScreenContent(
     }
 
     fun leave(action: () -> Unit) {
-        departure.complete(::discardWorking) {
+        departure.complete({ discardWorking() }) {
             playing = false
             persistPhotoSession()
             action()
@@ -723,7 +845,7 @@ internal fun GifMakerScreenContent(
     fun requestPhotoBack() {
         if (menuExpanded) { menuExpanded = false; return }
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
-        if (linkedTransfer != null) return
+        if (linkedTransfer != null || packageTransfer != null) return
         if (timingStart != null) { applySnapshot(requireNotNull(timingStart)); return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
         photoSourceJob?.let {
@@ -747,7 +869,7 @@ internal fun GifMakerScreenContent(
         scope.launch {
             try {
                 val fresh = prepareGifPhotoSequence(resolver, uris)
-                departure.complete(::discardWorking) {
+                departure.complete({ discardWorking() }) {
                     commit(fresh, null, custody.fresh(fresh))
                     index = 0
                     notice = "Photo sequence opened · ${fresh.frames.size} frames"
@@ -761,12 +883,13 @@ internal fun GifMakerScreenContent(
 
     fun openSource(uri: Uri) {
         openingProject = true
+        notice = ""
         scope.launch {
             try {
                 try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 catch (_: SecurityException) { /* Some providers grant only session access. */ }
                 val fresh = withContext(Dispatchers.IO) { VideoGifSource.document(context, uri) }
-                departure.complete(::discardWorking) {
+                departure.complete({ discardWorking() }) {
                     commit(fresh, null, custody.fresh(fresh))
                     persistPhotoSession(GifWorkspaceRoute.VIDEO)
                 }
@@ -965,6 +1088,11 @@ internal fun GifMakerScreenContent(
                             if (document.frames.size >= GifMath.MAX_FRAMES) "Twenty photos maximum." else null, ::importPhotos),
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
                         if (enabled) null else "Finish the current operation first") { openProjects() },
+                    WorkspaceCommand(WorkspaceCommandId.OPEN_EMBEDDED_GIF, "Open GIF package…", enabled) {
+                        startPackageFile(GifPackageAction.Open)
+                    },
+                    WorkspaceCommand(WorkspaceCommandId.RECOVER_GIF, "Recover GIF project…", enabled,
+                        onInvoke = ::recoverRoot),
                     WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project", enabled && GifMath.valid(document),
                         if (!GifMath.valid(document)) "Choose at least two photos before saving" else null) { beginSave() },
                     WorkspaceCommand(WorkspaceCommandId.SAVE_AS, "Save project as…", enabled && GifMath.valid(document),
@@ -978,6 +1106,11 @@ internal fun GifMakerScreenContent(
                         if (!GifMath.valid(document)) "Choose at least two photos before saving." else null) {
                             startLinkedFile(LinkedGifVideoAction.Save(custody.current))
                         },
+                    WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_GIF, "Save GIF project with originals…",
+                        enabled && GifMath.valid(document),
+                        if (!GifMath.valid(document)) "Choose at least two photos before saving." else null) {
+                        startPackageFile(GifPackageAction.Save(custody.current))
+                    },
                     lastSavedGif?.let { uri ->
                         WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
                             playing = false
@@ -1063,6 +1196,12 @@ internal fun GifMakerScreenContent(
                                     modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(if (selectedFrame?.sourceIdentity == null) "Verify original photo"
                                         else "Relink original photo…")
+                                }
+                            }
+                            if (document.photoTrack?.frames?.any { it.sourceIdentity == null } == true) {
+                                TextButton(enabled = enabled, onClick = ::verifyAllPhotoOriginals,
+                                    modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Text("Verify all originals")
                                 }
                             }
                             if (selectedFrame != null) {
@@ -1272,7 +1411,9 @@ internal fun GifMakerScreenContent(
                 onOpen = { next ->
                     if (ownsFile()) {
                         linkedTransfer = null
-                        adoptLinkedFile(transfer.token, next)
+                        adoptProjectFile(transfer.token, packaged = false) { commit ->
+                            adoptLinkedGifSources(context, next) { commit(next) }
+                        }
                     }
                 }, onFinish = { message ->
                     if (linkedTransfer === transfer) {
@@ -1280,6 +1421,29 @@ internal fun GifMakerScreenContent(
                         if (message != null) notice = message
                     }
                 })
+        }
+    }
+    LaunchedEffect(packageTransfer, custody.identity.ownerId, custody.revision) {
+        packageTransfer?.let { transfer ->
+            if (!custody.matches(transfer.token) && packageTransfer === transfer) packageTransfer = null
+        }
+    }
+    packageTransfer?.let { transfer ->
+        key(transfer.token.operationId) {
+            fun ownsPackage() = packageTransfer === transfer && custody.matches(transfer.token)
+            GifPackageFileFlow(context, transfer.action, ::ownsPackage, onOpen = { uri ->
+                if (ownsPackage()) {
+                    packageTransfer = null
+                    adoptProjectFile(transfer.token, packaged = true) { commit ->
+                        adoptGifPackage(context, uri, commit)
+                    }
+                }
+            }, onFinish = { message ->
+                if (packageTransfer === transfer) {
+                    packageTransfer = null
+                    if (message != null) notice = message
+                }
+            })
         }
     }
     GifExportRecovery(gifExport)
@@ -1321,7 +1485,7 @@ internal fun GifMakerScreenContent(
                     val saved = withContext(Dispatchers.IO) { GifStore.loadNamed(context, name) }
                     projectsOpen = false
                     if (saved == null) notice = "Could not read the saved project or its source file."
-                    else departure.complete(::discardWorking) {
+                    else departure.complete({ discardWorking() }) {
                         playing = false
                         index = 0
                         commit(saved.content, saved.project.name, custody.fresh(saved.content, saved.project))

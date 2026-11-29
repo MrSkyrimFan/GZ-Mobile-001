@@ -19,9 +19,11 @@ import kotlin.math.roundToInt
 
 internal enum class ProAuthoredRepairKind(val title: String, val stroke: String) {
     CLONE("Continuous clone", "clone"), HEAL("Sampled heal", "heal"),
-    PATCH("Match patch", "repair"), FILL("Fill from edges", "fill");
+    PATCH("Match patch", "repair"), FILL("Fill from edges", "fill"),
+    BLEND("Seamless blend", "blend");
 
-    val needsDonor: Boolean get() = this == CLONE || this == HEAL
+    val needsDonor: Boolean get() = this == CLONE || this == HEAL || this == BLEND
+    val usesSmallPatch: Boolean get() = this == FILL || this == BLEND
 }
 
 internal data class ProCloneBrush(
@@ -54,15 +56,19 @@ internal fun ProAuthoredClonePanel(
                 color = EditorMuted, fontSize = 13.sp)
         }
         val status = when {
+            capturing && kind == ProAuthoredRepairKind.BLEND -> "Blending the donor into the marked area…"
             capturing && kind == ProAuthoredRepairKind.PATCH -> "Finding a matching patch in the original photo…"
             capturing && kind == ProAuthoredRepairKind.FILL -> "Blending the edges of the marked area…"
             capturing -> "Capturing the donor from the original photo…"
             kind == ProAuthoredRepairKind.PATCH -> "Tap or paint a small object. Nearby texture fills the mark."
             kind == ProAuthoredRepairKind.FILL -> "Tap or paint a small mark on an opaque part of the original photo. Nearby colors fill the mark."
             checkingDonor -> "Checking the original photo…"
-            donorChosen -> if (kind == ProAuthoredRepairKind.CLONE) {
-                "Drag on the photo to clone. Each stroke uses this donor."
-            } else "Drag on the photo to heal with this texture donor."
+            donorChosen -> when (kind) {
+                ProAuthoredRepairKind.CLONE -> "Drag on the photo to clone. Each stroke uses this donor."
+                ProAuthoredRepairKind.BLEND -> "Paint a small opaque area. The donor detail blends into the colors at the edge of your mark."
+                else -> "Drag on the photo to heal with this texture donor."
+            }
+            kind == ProAuthoredRepairKind.BLEND -> "Tap an opaque area away from the photo edge to set the donor."
             kind == ProAuthoredRepairKind.HEAL -> "Tap the original photo to set a texture donor."
             else -> "Tap the original photo to set a donor."
         }

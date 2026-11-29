@@ -94,7 +94,8 @@ data class ProLayer(
     val liquify: ProLiquifyRecord? = null,
     val brushDynamics: List<ProBrushStrokeDynamics> = emptyList(),
     val backdropGradient: ProBackdropGradient? = null,
-    val localTone: ProLocalToneRecord? = null
+    val localTone: ProLocalToneRecord? = null,
+    val originalIdentity: ProMaskSourceRef? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -454,6 +455,10 @@ object ProMath {
                         item.edits.creative.shapes.singleOrNull()?.let { it.kind == ShapeKind.RECTANGLE && it.filled } == true)) &&
                     ProLayerPrecision.validLayer(item) &&
                     (item.sourceSize == null || item.kind == ProLayerKind.IMAGE) &&
+                    (item.originalIdentity?.let { original ->
+                        item.kind == ProLayerKind.IMAGE && item.layerId != null && item.nativePlacementId != null &&
+                            item.sourceSize == original.size && item.declaredPhotoSources().all { it == original }
+                    } != false) &&
                     (item.sourcePlacement == null ||
                         (item.kind == ProLayerKind.IMAGE && item.sourcePlacement.valid())) &&
                     item.name.isNotBlank() && item.name.length <= 42 &&

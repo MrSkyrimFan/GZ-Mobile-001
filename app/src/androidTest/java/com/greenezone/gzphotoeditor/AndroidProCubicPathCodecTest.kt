@@ -156,6 +156,79 @@ class AndroidProCubicPathCodecTest {
         assertEquals(2, ProCubicPathCodec.validateBudget(tooManyDashes, id(2)).nodeCount)
     }
 
+    @Test
+    fun literalGradientWireIsExclusiveAndKeepsEveryExistingStrokeField() {
+        val original = golden()
+        val solid = ProCubicPathCodec.decode(original, id(2))
+        fun literal() = golden().put("version", 2).put("style",
+            JSONObject().put("fillRule", "EVEN_ODD")
+                .put("gradient", JSONObject("""{"startArgb":16711680,"endArgb":-16776961,"angle":359}"""))
+                .put("stroke", original.getJSONObject("style").getJSONObject("stroke")))
+        val decoded = ProCubicPathCodec.decode(literal(), id(2), allowGradientFill = true)
+        assertEquals(solid.contours, decoded.contours)
+        assertEquals(solid.style.stroke, decoded.style.stroke)
+        assertNull(decoded.style.fillArgb)
+        assertEquals(ProBackdropGradient(0x00ff0000, 0xff0000ff.toInt(), 359), decoded.style.gradientFill)
+        assertEquals(literal().toString(), ProCubicPathCodec.encode(decoded).toString())
+        assertEquals(original.toString(), ProCubicPathCodec.encode(solid).toString())
+        assertInvalid { ProCubicPathCodec.decode(literal(), id(2)) }
+        fun reject(change: (JSONObject, JSONObject) -> Unit) {
+            val raw = literal()
+            val style = raw.getJSONObject("style")
+            change(raw, style)
+            assertInvalid { ProCubicPathCodec.validateBudget(raw, id(2), allowGradientFill = true) }
+            assertInvalid { ProCubicPathCodec.decode(raw, id(2), allowGradientFill = true) }
+        }
+        reject { root, _ -> root.put("version", 1) }
+        reject { root, _ -> root.put("version", 3) }
+        reject { _, style -> style.put("fill", 0) }
+        reject { _, style -> style.remove("gradient") }
+        reject { _, style -> style.getJSONObject("gradient").put("angle", 12.5) }
+        reject { _, style -> style.getJSONObject("gradient").put("angle", 360) }
+        reject { _, style -> style.getJSONObject("gradient").put("startArgb", 4294967295L) }
+        reject { _, style -> style.getJSONObject("gradient").put("extra", 0) }
+    }
+
+    @Test
+    fun nativeGradientVersionKeepsBristlesAndDetachedPhotoMaskRecords() {
+        val edge = ProPixelSize(64, 64)
+        val plain = ProCubicPathCodec.decode(golden(), id(2))
+        val styled = requireNotNull(plain.withStyle(plain.style.copy(fillArgb = null,
+            gradientFill = ProBackdropGradient(0x00ff0000, 0xff0000ff.toInt(), 90))))
+        val shape = ProLayer("", name = "Native gradient", kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = styled)
+        val draw = ProLayer("", name = "Bristles", kind = ProLayerKind.DRAWING, layerId = id(101))
+            .withBrushStroke(InkStroke(listOf(BrushPoint(.5f, .5f)), color = -1, thickness = .08f),
+                ProBrushDynamics(ProBrushSettings(tip = ProBrushTip.BRISTLES), listOf(255)))
+        val photo = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/referenced-image", layerId = id(102)), edge, id(103)
+        )
+        val attachment = ProPaintedMaskAttachment(1f, ProMaskArtboardPose(.33f, .61f, .8f, 0f))
+        val mask = ProPaintedMask(id(104), id(102), id(103), ProMaskSourceRef("a".repeat(64), 48L, edge),
+            coverage = ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .1f, 0))),
+            attachment = attachment)
+        val image = photo.copy(paintedMask = mask)
+        val project = ProDocument(listOf(shape, draw, image), background = ProBackground.TRANSPARENT, canvasSize = edge)
+        val wire = ProStore.encode(project)
+        val decoded = requireNotNull(ProStore.decode(wire))
+        assertEquals(41, JSONObject(wire).getInt("version"))
+        assertEquals(project, decoded)
+        assertEquals(wire, ProStore.encode(decoded))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 40).toString()))
+        val opened = requireNotNull(styled.setClosed(styled.contours.first().id, false))
+        val openProject = project.copy(layers = listOf(shape.copy(cubicPath = opened), draw, image))
+        val openPath = requireNotNull(ProStore.decode(ProStore.encode(openProject))?.layers?.first()?.cubicPath)
+        assertEquals(opened, openPath)
+        assertEquals(styled, openPath.setClosed(styled.contours.first().id, true))
+
+        val oldMixed = ProStore.encode(project.copy(layers = listOf(shape.copy(cubicPath = plain), draw, image)))
+        assertEquals(40, JSONObject(oldMixed).getInt("version"))
+        assertEquals(oldMixed, ProStore.encode(requireNotNull(ProStore.decode(oldMixed))))
+        assertNull(ProStore.decode(JSONObject(oldMixed).put("version", 41).toString()))
+        val older = ProStore.encode(project.copy(layers = listOf(shape.copy(cubicPath = plain), image)))
+        assertEquals(39, JSONObject(older).getInt("version"))
+        assertEquals(older, ProStore.encode(requireNotNull(ProStore.decode(older))))
+    }
+
     private fun rawPath(width: Int, contours: List<JSONObject>): JSONObject =
         JSONObject().put("version", 1).put("id", id(1)).put("layer", id(2))
             .put("reference", JSONObject().put("width", width).put("height", 128))

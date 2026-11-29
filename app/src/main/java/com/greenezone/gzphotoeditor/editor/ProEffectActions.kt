@@ -17,9 +17,11 @@ internal data class ProPortableEffect(
         ProEffectInstance(id, kind, amount, strength, enabled)
 
     companion object {
-        fun from(instance: ProEffectInstance): ProPortableEffect =
-            ProPortableEffect(instance.kind, if (instance.amount == 0f) 0f else instance.amount,
+        fun from(instance: ProEffectInstance): ProPortableEffect {
+            require(instance.brightnessRange == null)
+            return ProPortableEffect(instance.kind, if (instance.amount == 0f) 0f else instance.amount,
                 instance.strength, instance.enabled)
+        }
     }
 }
 
@@ -106,6 +108,9 @@ internal object ProEffectActions {
         if (stack.effects.any(::hasOwnedMask)) {
             return ProActionCapture.Declined("${layer.name} has an effect mask tied to this source. This action cannot capture it.")
         }
+        if (stack.effects.any { it.brightnessRange != null }) {
+            return ProActionCapture.Declined("${layer.name} uses an effect brightness range. This action cannot capture it.")
+        }
         return ProActionCapture.Ready(ProEffectActionPattern(owner.scope, stack.effects.map(ProPortableEffect::from)))
     }
 
@@ -142,6 +147,9 @@ internal object ProEffectActions {
             }
             if (!append && effects.any(::hasOwnedMask)) {
                 return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
+            }
+            if (!append && effects.any { it.brightnessRange != null }) {
+                return ProActionPreflight.Declined("${layer.name} uses an effect brightness range. Its stack was kept.")
             }
             val resultingCount = action.pattern.effects.size + if (append) effects.size else 0
             if (resultingCount > ProEffectStack.MAX_EFFECTS) {

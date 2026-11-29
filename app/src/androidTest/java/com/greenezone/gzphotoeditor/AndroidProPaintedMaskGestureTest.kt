@@ -189,6 +189,105 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
+    @Test fun photoMaskBrushOpacityIsIndependentOfTargetAndSurvivesNamedOpen() =
+        withFixture(sourceColor = { x -> when {
+            x < 32 -> Color.BLUE
+            x < 56 -> Color.argb(128, 0, 0, 255)
+            else -> Color.TRANSPARENT
+        } }) { fixture ->
+            val baseline = createMask(fixture)
+            setProgress("pro-mask-brush-radius", .075f)
+            tapTag("pro-mask-adjust-softness")
+            setProgress("pro-mask-brush-softness", 0f)
+            tapTag("pro-mask-brush-mode-partial")
+            tapTag("pro-mask-adjust-coverage")
+            setProgress("pro-mask-brush-coverage", 80f)
+            dab(.3125f, .4375f)
+            dab(.6875f, .4375f)
+            setProgress("pro-mask-brush-coverage", 128f)
+            dab(.3125f, .75f)
+            val before = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
+            tapTag("pro-mask-brush-mode-reveal")
+            tapTag("pro-mask-adjust-opacity")
+            setProgress("pro-mask-brush-opacity", 50f)
+            rule.runOnIdle {
+                assertEquals(before.first, fixture.document.value)
+                assertEquals(before.second, fixture.session.value.history)
+            }
+            canvas.performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                swipe(center + Offset(-.1875f * edge, -.0625f * edge),
+                    center + Offset(.4375f * edge, -.0625f * edge), durationMillis = 320)
+            }
+            val drawn = rule.runOnIdle {
+                val mask = mask(fixture)
+                assertEquals(baseline.id, mask.id)
+                assertEquals(listOf(80, 80, 128, 255), mask.coverage.strokes.map { it.target })
+                assertEquals(listOf(100, 100, 100, 50), mask.coverage.strokes.map { it.opacityPercent })
+                assertTrue(mask.coverage.strokes.last().points.size > 2)
+                assertEquals(before.second.undo.size + 1, fixture.session.value.history.undo.size)
+                mask
+            }
+            dab(.3125f, .4375f)
+            val twice = rule.runOnIdle {
+                val mask = mask(fixture)
+                assertEquals(drawn.coverage.strokes, mask.coverage.strokes.dropLast(1))
+                assertEquals(50, mask.coverage.strokes.last().opacityPercent)
+                assertEquals(before.second.undo.size + 2, fixture.session.value.history.undo.size)
+                mask
+            }
+            rule.onNodeWithContentDescription("Undo", substring = false).performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(drawn, mask(fixture)) }
+            rule.onNodeWithContentDescription("Redo", substring = false).performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(twice, mask(fixture)) }
+
+            fun checkOutput(image: Bitmap, leftAlpha: Int) {
+                assertEquals(leftAlpha, Color.alpha(image.getPixel(20, 28)))
+                assertEquals(84, Color.alpha(image.getPixel(43, 28)))
+                assertEquals(128, Color.alpha(image.getPixel(20, 48)))
+                assertEquals(Color.BLUE, image.getPixel(20, 57))
+                assertEquals(128, Color.alpha(image.getPixel(45, 57)))
+                assertEquals(0, Color.alpha(image.getPixel(60, 28)))
+            }
+
+            exportPng(fixture) { checkOutput(it, 212) }
+            option("Save project")
+            val name = rule.onNode(hasSetTextAction())
+            name.performTextReplacement(fixture.name)
+            name.assertTextContains(fixture.name, substring = false)
+            tapText("Save")
+            rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
+            val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+            assertEquals(twice, saved.content.document.layers.single().paintedMask)
+            rule.runOnIdle {
+                fixture.document.value = ProDocument()
+                fixture.session.value = ProWorkspaceSession()
+                fixture.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            waitText(fixture.name)
+            tapText(fixture.name, scroll = true)
+            rule.waitUntil(15_000) {
+                fixture.document.value == saved.content.document && fixture.session.value.saveTarget.savedRef == saved.project
+            }
+            waitForEditableCanvas()
+            rule.openProTool("Mask")
+            tapTag("pro-mask-target-mask")
+            tapTag("pro-mask-adjust-opacity")
+            setProgress("pro-mask-brush-opacity", 50f)
+            dab(.3125f, .4375f)
+            rule.runOnIdle {
+                val continued = mask(fixture)
+                assertEquals(twice.id, continued.id)
+                assertEquals(twice.coverage.strokes, continued.coverage.strokes.dropLast(1))
+                assertEquals(0, continued.coverage.strokes.last().target)
+                assertEquals(50, continued.coverage.strokes.last().opacityPercent)
+            }
+            exportPng(fixture) { checkOutput(it, 106) }
+            assertEquals(saved, ProStore.loadNamed(fixture.context, fixture.name))
+        }
+
     @Test fun replacePaintedPhotoRejectsDifferentBytesAndRebindsAnExactCopy() = withFixture { fixture ->
         val originalBytes = bytes(fixture.source)
         val changed = media("gz-mask-painted-changed") { stream ->
@@ -389,7 +488,7 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
-    private fun withFixture(test: (Fixture) -> Unit) {
+    private fun withFixture(sourceColor: ((Int) -> Int)? = null, test: (Fixture) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-mask-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -400,7 +499,8 @@ class AndroidProPaintedMaskGestureTest {
         val source = media("gz-mask-painted-source") { output ->
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             try {
-                bitmap.eraseColor(Color.BLUE)
+                if (sourceColor == null) bitmap.eraseColor(Color.BLUE)
+                else bitmap.setPixels(IntArray(64 * 64) { index -> sourceColor(index % 64) }, 0, 64, 0, 0, 64, 64)
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
             } finally {
                 bitmap.recycle()

@@ -20,6 +20,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -76,7 +78,8 @@ internal fun ProOrderedEffectsPanel(
     onValueFinished: (ProOrderedEffectTarget, ProOrderedEffectSetting) -> Unit,
     onMoveBefore: (ProOrderedEffectTarget, String?) -> Unit,
     onRemove: (ProOrderedEffectTarget) -> Unit,
-    onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null
+    onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
+    onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -186,6 +189,66 @@ internal fun ProOrderedEffectsPanel(
             EffectAction(if (current.enabled) "Disable effect" else "Enable effect", "enabled",
                 available, Modifier.weight(1f)) { onEnabled(effect, !current.enabled) }
             EffectAction("Remove effect", "remove", available, Modifier.weight(1f)) { onRemove(effect) }
+        }
+        if (current.insetBevel == null && onBrightnessRange != null) {
+            EffectBrightnessEditor(effect, current.brightnessRange, available) { onBrightnessRange(effect, it) }
+        }
+    }
+}
+
+@Composable
+private fun EffectBrightnessEditor(
+    owner: ProOrderedEffectTarget, original: ProEffectBrightnessRange?, enabled: Boolean,
+    apply: (ProEffectBrightnessRange?) -> Unit
+) {
+    var draft by remember(owner, original) { mutableStateOf<ProEffectBrightnessRange?>(null) }
+    DisposableEffect(owner, original) {
+        onDispose { draft = null }
+    }
+    val editing = draft
+    if (editing == null) {
+        val label = if (original == null) "Restrict brightness…" else "Brightness range · ${original.minimum}–${original.maximum}"
+        EffectAction(label, "brightness-open", enabled) {
+            if (draft == null) draft = original ?: ProEffectBrightnessRange(64, 191)
+        }
+        return
+    }
+    Text("Uses the brightness entering this effect. The lower and upper values are included.",
+        color = EditorMuted, fontSize = 13.sp)
+    EffectSlider("Minimum brightness", editing.minimum.toString(), "brightness-min",
+        editing.minimum.toFloat(), 0f..254f, steps = 0, enabled = enabled, onChange = { value ->
+            draft = draft?.let {
+                val lowerLimit = if (it.maximum == 255) 1 else 0
+                it.copy(minimum = value.roundToInt().coerceIn(lowerLimit, it.maximum - 1))
+            }
+        }, onFinished = {})
+    EffectSlider("Maximum brightness", editing.maximum.toString(), "brightness-max",
+        editing.maximum.toFloat(), 1f..255f, steps = 0, enabled = enabled, onChange = { value ->
+            draft = draft?.let {
+                val upperLimit = if (it.minimum == 0) 254 else 255
+                it.copy(maximum = value.roundToInt().coerceIn(it.minimum + 1, upperLimit))
+            }
+        }, onFinished = {})
+    EffectSlider("Soft edge", editing.softness.toString(), "brightness-softness",
+        editing.softness.toFloat(), 0f..ProEffectBrightnessRange.MAX_SOFTNESS.toFloat(),
+        steps = 0, enabled = enabled, onChange = { value ->
+            draft = draft?.copy(softness = value.roundToInt())
+        }, onFinished = {})
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        EffectAction("Apply range", "brightness-apply", enabled && editing != original, Modifier.weight(1f)) {
+            if (draft === editing) {
+                draft = null
+                apply(editing)
+            }
+        }
+        EffectAction("Cancel", "brightness-cancel", enabled, Modifier.weight(1f)) {
+            if (draft === editing) draft = null
+        }
+    }
+    if (original != null) EffectAction("Clear range", "brightness-clear", enabled) {
+        if (draft === editing) {
+            draft = null
+            apply(null)
         }
     }
 }

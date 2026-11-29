@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -96,7 +97,8 @@ private data class ProSubjectDefringeEdit(
 
 private data class ProSubjectOpacityEdit(
     val owner: ProLayerEditOwner, val settings: ProSubjectOpacity?,
-    val after: Boolean = true, val token: Any = Any()
+    val after: Boolean = true, val token: Any = Any(),
+    val refining: Boolean = false, val refinement: ProSubjectMatteRefinement? = null
 )
 
 private data class ProCloneDonorPosition(
@@ -169,10 +171,34 @@ private data class ProLiquifyBinding(
 
 private data class ProLiquifyDraft(
     val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val brush: ProLiquifyBrush,
-    val width: Int, val height: Int, val points: List<ProMaskPoint>
+    val width: Int, val height: Int, val points: List<ProMaskPoint>, val region: ProLiquifyRegion?
 )
 
-private data class ProLiquifyApplication(val draft: ProLiquifyDraft, val record: ProLiquifyRecord)
+private data class ProLiquifyAreaCapture(
+    val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val first: ProMaskPoint? = null
+)
+
+private data class ProLiquifyStrokeReview(
+    val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val original: ProLiquifyRecord
+)
+
+private sealed interface ProLiquifyApplication {
+    val owner: ProLayerEditOwner
+    val binding: ProLiquifyBinding
+    val record: ProLiquifyRecord?
+
+    data class Add(val draft: ProLiquifyDraft, override val record: ProLiquifyRecord) : ProLiquifyApplication {
+        override val owner get() = draft.owner
+        override val binding get() = draft.binding
+    }
+
+    data class Remove(
+        val review: ProLiquifyStrokeReview, override val record: ProLiquifyRecord?
+    ) : ProLiquifyApplication {
+        override val owner get() = review.owner
+        override val binding get() = review.binding
+    }
+}
 
 private data class ProRetextureEdit(
     val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val material: ProMaterialRetexture,
@@ -224,6 +250,14 @@ private data class ProHierarchySelection(
 private data class ProArrangementRequest(
     val selection: ProHierarchySelection, val history: ProHistory, val workId: Long,
     val revision: Long, val action: ProArrangementAction
+)
+
+private data class ProPolygonAuthoring(
+    val owner: ProLayerEditOwner,
+    val selection: ProCompoundSelection,
+    val mode: ProSelectionCombine,
+    val draft: ProPolygonSelectionDraft = ProPolygonSelectionDraft(),
+    val error: String? = null
 )
 
 private data class ProSavedSelectionEdit(
@@ -315,8 +349,15 @@ private sealed interface ProDestination {
     data class ImportLayered(val format: ProLayeredFormat) : ProDestination
     data class OpenProject(val name: String) : ProDestination
     data class ReplaceImage(val index: Int, val layer: ProLayer) : ProDestination
+    data class RelinkOriginal(val id: String, val source: ProMaskSourceRef) : ProDestination
 }
 private data class ProLayeredImportReview(val format: ProLayeredFormat, val notes: List<ProOraRecordNote>)
+private data class ProLinkedOriginalsRequest(
+    val departure: ProDepartureRequest,
+    val plan: LinkedProProjectFile.Plan
+) {
+    val relinking: Boolean get() = departure.destination is ProDestination.RelinkOriginal
+}
 private enum class ProDepartureStage { PROMPT, READY, PICKER, LOADING, SAVING }
 private data class ProDepartureRequest(
     val token: WorkspaceOperationToken,
@@ -356,7 +397,8 @@ internal data class ProWorkspaceSession(
     val brushDynamicsEnabled: Boolean = false,
     val brushSettings: ProBrushSettings = ProBrushSettings(),
     val brushStylusTilt: Boolean = false,
-    val moveGuideSnap: Boolean = false
+    val moveGuideSnap: Boolean = false,
+    val artboardRulers: Boolean = false
 )
 
 internal data class ProInlineSaveAcknowledgement(
@@ -445,7 +487,8 @@ internal fun ProWorkspaceScreenContent(
     onOpenWorkingDraft: ((String, ProDocument, ProWorkspaceSession) -> Unit)? = null,
     linkedDraftDirty: Boolean = false,
     inlineSaveAcknowledgement: ProInlineSaveAcknowledgement? = null,
-    onInlineSaveAcknowledged: (ProInlineSaveAcknowledgement) -> Unit = {}
+    onInlineSaveAcknowledged: (ProInlineSaveAcknowledgement) -> Unit = {},
+    linkedPortableLineage: Boolean = false
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -494,7 +537,10 @@ internal fun ProWorkspaceScreenContent(
     var liquifyBinding by remember { mutableStateOf<ProLiquifyBinding?>(null) }
     var liquifyStroke by remember { mutableStateOf<ProLiquifyDraft?>(null) }
     var liquifyApplying by remember { mutableStateOf<ProLiquifyApplication?>(null) }
+    var liquifyStrokeReview by remember { mutableStateOf<ProLiquifyStrokeReview?>(null) }
     var liquifyBrush by remember { mutableStateOf(ProLiquifyBrush()) }
+    var liquifyArea by remember { mutableStateOf<Pair<ProLiquifyBinding, ProLiquifyRegion>?>(null) }
+    var liquifyAreaCapture by remember { mutableStateOf<ProLiquifyAreaCapture?>(null) }
     var showLiquifyProtection by remember { mutableStateOf(true) }
     var liquifyProtectionPreview by remember { mutableStateOf<ProLiquifyProtectionPreview?>(null) }
     var liquifyMessage by remember { mutableStateOf<String?>(null) }
@@ -506,7 +552,7 @@ internal fun ProWorkspaceScreenContent(
     var subjectMessage by remember { mutableStateOf<String?>(null) }
     var subjectTask by remember { mutableStateOf<Any?>(null) }
     var subjectJob by remember { mutableStateOf<Job?>(null) }
-    var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null) }
+    var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null, referentialEqualityPolicy()) }
     var canvasSizeEdit by remember { mutableStateOf<ProCanvasSizeEdit?>(null) }
     var cubicEditing by remember { mutableStateOf<ProCubicEditing?>(null) }
     var cubicGesture by remember { mutableStateOf<ProCubicGesture?>(null) }
@@ -571,11 +617,13 @@ internal fun ProWorkspaceScreenContent(
     var brushSettings by remember { mutableStateOf(session.brushSettings) }
     var brushStylusTilt by remember { mutableStateOf(session.brushStylusTilt) }
     var moveGuideSnap by remember { mutableStateOf(session.moveGuideSnap) }
+    var artboardRulers by remember { mutableStateOf(session.artboardRulers) }
     var eraserMode by remember { mutableStateOf(session.eraserMode) }
     var selectionKind by remember { mutableStateOf(session.selectionKind) }
     var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
     var draftSelection by remember { mutableStateOf<ProSelection?>(null) }
     var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
+    var polygonSelection by remember { mutableStateOf<ProPolygonAuthoring?>(null) }
     var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
     var showSavedSelections by remember { mutableStateOf(false) }
     var colorRangeOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
@@ -621,8 +669,10 @@ internal fun ProWorkspaceScreenContent(
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val layeredTransfer = remember(context) { ProOraExportTransfer(context) }
     var layeredExportReview by remember { mutableStateOf<ProOraPreparedExport?>(null) }
+    var packageReviewOwner by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var layeredReviewFailure by remember { mutableStateOf<String?>(null) }
     var layeredImportReview by remember { mutableStateOf<ProLayeredImportReview?>(null) }
+    var linkedOriginalsRequest by remember { mutableStateOf<ProLinkedOriginalsRequest?>(null) }
     val actionLibrary = remember(context) { ProActionLibrary(context.filesDir) }
     var effectActionState by remember { mutableStateOf<ProEffectActionState?>(null) }
     var exportJournalReady by remember { mutableStateOf(false) }
@@ -646,6 +696,10 @@ internal fun ProWorkspaceScreenContent(
     var subjectBackgroundRequest by remember { mutableStateOf<ProSubjectBackgroundRequest?>(null) }
 
     val activeGroup = activeGroupId?.let { document.layerTree?.node(it) as? ProLayerNode.Group }
+    var groupMaskView by remember(ownerId, saveTarget.workId, section, chrome, expanded,
+        activeGroup?.id, activeGroup?.mask?.id, activeGroup?.mask?.enabled) {
+        mutableStateOf(ProEditableMaskView.COMPOSITE)
+    }
     val active = document.layers.getOrNull(selected).takeIf { activeGroup == null }
     val composedCubicEditing = cubicEditing?.takeIf { editing ->
         section == ProSection.STYLE && active?.let { layer ->
@@ -667,9 +721,10 @@ internal fun ProWorkspaceScreenContent(
         maskTarget, selected, active?.layerId, active?.paintedMask?.id, activeGroup?.id,
         activeGroup?.mask?.id, groupMaskPainting, contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
+    val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
         ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
-        compoundSelection != null
+        compoundSelection != null, polygonGestureOwner
     ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
@@ -715,12 +770,22 @@ internal fun ProWorkspaceScreenContent(
         retextureMessage = null
     }
 
+    fun closeLiquifyStrokeReview() {
+        val review = liquifyStrokeReview ?: return
+        if ((liquifyApplying as? ProLiquifyApplication.Remove)?.review === review) liquifyApplying = null
+        liquifyStrokeReview = null
+        liquifyMessage = null
+    }
+
     fun closeLiquify() {
         closeRetexture()
+        closeLiquifyStrokeReview()
         showLiquify = false
         liquifyOpening = null
         liquifyBinding = null
         liquifyStroke = null
+        liquifyArea = null
+        liquifyAreaCapture = null
         liquifyApplying = null
         liquifyProtectionPreview = null
         liquifyMessage = null
@@ -812,6 +877,7 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         draftSelection = null
         compoundSelection = null
+        polygonSelection = null
         selectionCombine = ProSelectionCombine.REPLACE
         showSavedSelections = false
         channelEdit = null
@@ -859,6 +925,7 @@ internal fun ProWorkspaceScreenContent(
             groupMaskStroke = null
             groupMaskPainting = false
             showSavedSelections = false
+            polygonSelection = null
             channelEdit = null
             showAdd = false
             showLayerProperties = false
@@ -1111,7 +1178,8 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val image = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
-        val brush = if (kind == ProAuthoredRepairKind.FILL) {
+        if (kind == ProAuthoredRepairKind.BLEND && !ProSeamlessBlend.supports(layer)) return
+        val brush = if (kind.usesSmallPatch) {
             cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(ProHarmonicFill.maxBrushRadius(target.size)))
         } else cloneBrush
         cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, brush, width, height,
@@ -1140,9 +1208,22 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val brush = draft.brush
-        val selection = ProMaskStroke(draft.points, brush.radius, 255, brush.hardness)
-        val stroke = draft.donor?.let { ProCloneStroke(it.position.point, selection, brush.strength) }
         val target = draft.target
+        val blend = draft.kind == ProAuthoredRepairKind.BLEND
+        val points = if (blend) {
+            listOf(ProSeamlessBlend.nativeCenter(draft.points.first(), target.size)) + draft.points.drop(1)
+        } else draft.points
+        val selection = ProMaskStroke(points, brush.radius, 255, brush.hardness)
+        val stroke = draft.donor?.let {
+            val donor = if (blend) ProSeamlessBlend.nativeCenter(it.position.point, target.size) else it.position.point
+            ProCloneStroke(donor, selection, brush.strength)
+        }
+        if (blend && (stroke == null || stroke.donorRegionFor(target)?.let {
+                ProSeamlessBlend.targetRegion(stroke, target, it)
+            } == null)) {
+            notice = "Choose a different donor and use a small stroke away from the photo edge."
+            return
+        }
         val id = java.util.UUID.randomUUID().toString()
         val prior = if (draft.kind == ProAuthoredRepairKind.HEAL) owner.layer.authoredHeal else owner.layer.authoredClone
         val old = prior?.recipe ?: ProCloneRecipe()
@@ -1166,6 +1247,7 @@ internal fun ProWorkspaceScreenContent(
         val target = draft.target
         val heal = draft.kind == ProAuthoredRepairKind.HEAL
         val harmonic = draft.kind == ProAuthoredRepairKind.FILL
+        val seamless = draft.kind == ProAuthoredRepairKind.BLEND
         val prior = if (heal) layer.authoredHeal else layer.authoredClone
         try {
             val record = withContext(Dispatchers.IO) {
@@ -1196,11 +1278,29 @@ internal fun ProWorkspaceScreenContent(
                         throw ProMatchedPatch.NoMatch()
                     }
                     val patch = requireNotNull(when {
+                        seamless -> {
+                            check(ProSeamlessBlend.supports(layer))
+                            fun sampler(record: ProAuthoredClone?) = record?.let {
+                                check(it.belongsTo(layer) && it.source == opened.source)
+                                requireNotNull(it.recipe.samplerFor(target, target.size) { job.ensureActive() })
+                            }
+                            val earlierHeal = sampler(layer.authoredHeal)
+                            val earlierRepairs = sampler(prior)
+                            ProSeamlessBlend.capture(target, owner.revision, stroke, { job.ensureActive() }, read) { region, pixels ->
+                                read(region, pixels)
+                                earlierHeal?.fill(region, pixels, pixels) { job.ensureActive() }
+                                earlierRepairs?.fill(region, pixels, pixels) { job.ensureActive() }
+                            }
+                        }
                         harmonic -> ProHarmonicFill.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                         heal -> ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                         else -> ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                     })
-                    val kind = if (harmonic) ProCloneOperationKind.HARMONIC_FILL else ProCloneOperationKind.DONOR
+                    val kind = when {
+                        seamless -> ProCloneOperationKind.SEAMLESS_BLEND
+                        harmonic -> ProCloneOperationKind.HARMONIC_FILL
+                        else -> ProCloneOperationKind.DONOR
+                    }
                     ProAuthoredClone(opened.source, ProCloneRecipe(previous.operations +
                         ProCloneOperation(capture.id, stroke, patch, kind)))
                 } finally {
@@ -1218,11 +1318,14 @@ internal fun ProWorkspaceScreenContent(
                     ProAuthoredRepairKind.FILL -> "Filled from nearby edges."
                     ProAuthoredRepairKind.HEAL -> "Heal stroke applied."
                     ProAuthoredRepairKind.CLONE -> "Clone stroke applied."
+                    ProAuthoredRepairKind.BLEND -> "Seamless blend applied."
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (declined: ProHarmonicFill.Declined) {
+            if (cloneCapture === capture) notice = declined.message.orEmpty()
+        } catch (declined: ProSeamlessBlend.Declined) {
             if (cloneCapture === capture) notice = declined.message.orEmpty()
         } catch (_: ProMatchedPatch.NoMatch) {
             if (cloneCapture === capture) notice = "No nearby patch fits this area. Try a smaller mark or set a donor with Clone."
@@ -1300,6 +1403,40 @@ internal fun ProWorkspaceScreenContent(
             ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, it)))
         }
 
+    fun ownsPolygon(request: ProPolygonAuthoring): Boolean =
+        chrome && expanded && section == ProSection.SELECT && compoundSelection === request.selection &&
+            selectionCombine == request.mode && !showSavedSelections && !showRefinement && colorRangeOwner == null &&
+            polygonSelection?.owner === request.owner && ownsLayerEdit(request.owner)
+
+    fun addPolygonVertex(owner: ProLayerEditOwner, point: BrushPoint) {
+        val request = polygonSelection ?: return
+        if (request.owner !== owner || !ownsPolygon(request) || point.x !in 0f..1f || point.y !in 0f..1f) return
+        val vertex = ProSelectionPoint(point.x.toDouble(), point.y.toDouble())
+        val next = request.draft.add(vertex)
+        polygonSelection = if (next != null) request.copy(draft = next, error = null)
+            else request.copy(error = if (request.draft.vertices.size == ProPolygonSelectionDraft.MAX_VERTICES)
+                "This polygon has reached its vertex limit." else "Tap a different point for the next vertex.")
+    }
+
+    fun finishPolygon(request: ProPolygonAuthoring) {
+        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck()) return
+        val shape = request.draft.close()
+        if (shape == null) {
+            polygonSelection = request.copy(error = "The edges must form an area without crossing or overlapping.")
+            return
+        }
+        val next = try {
+            ProCompoundSelection(request.selection.operations + ProSelectionOperation(request.mode, shape),
+                request.selection.refinement)
+        } catch (_: IllegalArgumentException) {
+            polygonSelection = request.copy(error = "Undo a selection step before adding this polygon.")
+            return
+        }
+        polygonSelection = null
+        compoundSelection = next
+        draftSelection = null
+    }
+
     fun openColorRange(layer: ProLayer) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || !layer.visible || layer.opacity <= 0f) return
         if (layer.liquify != null) {
@@ -1307,7 +1444,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val owner = layerEditOwner(layer) ?: return
-        if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
+        if (polygonSelection != null || draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
             notice = "Apply or clear the current selection before opening Color range."
             return
         }
@@ -1515,6 +1652,10 @@ internal fun ProWorkspaceScreenContent(
             notice = "Clear this photo’s Liquify strokes before applying a linked selection mask."
             return
         }
+        if (layer.advancedPrecision?.hasPerspective == true) {
+            notice = "Reset vector perspective to attach a linked selection. Your draft is still available."
+            return
+        }
         val owner = layerEditOwner(layer) ?: return
         val selection = compoundSelection?.takeIf { it.operations.isNotEmpty() } ?: return
         val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
@@ -1542,6 +1683,20 @@ internal fun ProWorkspaceScreenContent(
         val before = target.original.layerTree ?: return false
         val next = edit(before) ?: return false
         return next != before && commit(target.original.withLayerTree(next))
+    }
+
+    fun moveOwnedGroup(group: ProHierarchyTarget.Group, offset: Int) {
+        if (section != ProSection.LAYERS || grouping != null || groupOpacityEdit != null) return
+        val owner = groupEdit(group.id) ?: return
+        val tree = owner.original.layerTree ?: return
+        val moved = tree.moveGroupStack(group.id, offset) ?: return
+        val next = owner.original.withLayerTree(moved)
+        val leaf = owner.original.layers.getOrNull(selected)?.layerId ?: return
+        val nextSelection = next.indexOfLayerId(leaf)
+        if (nextSelection >= 0 && ownsGroupEdit(owner) && commit(next, nextSelection = nextSelection)) {
+            selected = nextSelection
+            finishedOutput = false
+        }
     }
 
     fun updateGroupMask(group: ProLayerNode.Group, transform: (ProGroupMask?) -> ProGroupMask?) {
@@ -1808,7 +1963,7 @@ internal fun ProWorkspaceScreenContent(
         layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
         brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
         brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
-        brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap,
+        brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap, artboardRulers = artboardRulers,
         eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
         retouchRadius = retouchRadius, retouchStrength = retouchStrength,
         saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
@@ -1834,7 +1989,7 @@ internal fun ProWorkspaceScreenContent(
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
             insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
-            liquifyStroke != null || liquifyApplying != null || retextureGesture != null ||
+            liquifyStroke != null || liquifyApplying != null || liquifyAreaCapture != null || retextureGesture != null ||
             layerEditDraft?.takeUnless { it.owner === retextureEdit?.owner } != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
@@ -1847,6 +2002,7 @@ internal fun ProWorkspaceScreenContent(
         cloneCapture = null
         effectMaskStroke = null
         liquifyStroke = null
+        liquifyAreaCapture = null
         liquifyApplying = null
         retextureGesture = null
         subjectStroke = null
@@ -1865,6 +2021,14 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         selectionBeforeDrag = null
         return true
+    }
+
+    fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT || polygonSelection != null ||
+            compoundSelection !== selection || showSavedSelections || showRefinement || colorRangeOwner != null) return
+        val owner = layerEditOwner(layer) ?: return
+        cancelGesture()
+        polygonSelection = ProPolygonAuthoring(owner, selection, selectionCombine)
     }
 
     fun updateCubicPoint(point: BrushPoint) {
@@ -2047,7 +2211,8 @@ internal fun ProWorkspaceScreenContent(
     fun publishMaskStroke(draft: ProMaskStrokeDraft) {
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
             maskTarget != ProEditableMaskTarget.MASK) return
-        val stroke = ProMaskStroke(draft.points, draft.brush.radius, draft.brush.coverage, draft.brush.hardness)
+        val brush = draft.brush
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent)
         val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
         layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
     }
@@ -2268,7 +2433,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun hasUnresolvedToolDraft(): Boolean {
         if (localTone.draft != null || localTone.working) {
-            notice = "Apply or cancel the current Dodge & burn draft first."
+            notice = if (localTone.draft?.layer?.localTone?.hasSharpen == true ||
+                localTone.draft?.owner?.layer?.localTone?.hasSharpen == true) {
+                "Apply or cancel the current local adjustment first."
+            } else "Apply or cancel the current Dodge & burn draft first."
             return true
         }
         if (retextureEdit?.changed == true || retextureApplying != null) {
@@ -2280,8 +2448,10 @@ internal fun ProWorkspaceScreenContent(
             return true
         }
         val detail = subjectOpacityEdit
-        if (detail != null && detail.settings != detail.owner.layer.paintedMask?.subject?.opacity) {
-            notice = "Apply or cancel the current detail draft first."
+        val priorMatte = detail?.owner?.layer?.paintedMask?.subject
+        if (detail != null && (detail.settings != priorMatte?.opacity || detail.refinement != priorMatte?.refinement)) {
+            notice = if (detail.refining) "Apply or cancel the current matte refinement first."
+                else "Apply or cancel the current detail draft first."
             return true
         }
         val defringe = subjectDefringe
@@ -2304,6 +2474,10 @@ internal fun ProWorkspaceScreenContent(
             notice = "Finish the current Pro gesture before leaving."
             return true
         }
+        if (polygonSelection != null) {
+            notice = "Finish or cancel the polygon before leaving Photo Pro."
+            return true
+        }
         if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
             notice = "Apply or clear the current selection before leaving Photo Pro."
             return true
@@ -2324,6 +2498,7 @@ internal fun ProWorkspaceScreenContent(
             token.contentRevision == contentRevision
 
     fun cancelDeparture() {
+        linkedOriginalsRequest = null
         pendingDeparture = null
         departureStage = ProDepartureStage.PROMPT
     }
@@ -2347,7 +2522,10 @@ internal fun ProWorkspaceScreenContent(
         if (hasUnresolvedToolDraft()) return
         val snapshot = workspaceSnapshot()
         pendingDeparture = ProDepartureRequest(operationToken(), document, snapshot, destination)
-        departureStage = if (snapshot.isDirty(document)) ProDepartureStage.PROMPT else ProDepartureStage.READY
+        val opensPackage = destination is ProDestination.ImportLayered && destination.format.isNativePortable
+        departureStage = if (snapshot.isDirty(document) || (opensPackage && linkedDraftDirty)) {
+            ProDepartureStage.PROMPT
+        } else ProDepartureStage.READY
     }
     fun ownsEffectAction(target: ProEffectActionOwner): Boolean {
         if (!owns(target.token) || target.document !== latestDocument || target.history !== history ||
@@ -2502,6 +2680,7 @@ internal fun ProWorkspaceScreenContent(
     fun closeLayeredExportReview() {
         val review = layeredExportReview ?: return
         layeredExportReview = null
+        packageReviewOwner = null
         layeredReviewFailure = null
         scope.launch { withContext(Dispatchers.IO) { layeredTransfer.discard(review.stage) } }
     }
@@ -2526,6 +2705,11 @@ internal fun ProWorkspaceScreenContent(
             insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
             retextureEdit != null -> closeRetexture()
+            liquifyStrokeReview != null -> closeLiquifyStrokeReview()
+            liquifyAreaCapture != null -> {
+                liquifyAreaCapture = null
+                liquifyMessage = null
+            }
             showLiquify -> closeLiquify()
             subjectBackgroundRequest != null -> subjectBackgroundRequest = null
             subjectBackgroundLayerId != null -> subjectBackgroundLayerId = null
@@ -2539,6 +2723,7 @@ internal fun ProWorkspaceScreenContent(
             }
             colorRangeOwner != null -> closeColorRange()
             showRefinement -> closeRefinement()
+            polygonSelection != null -> polygonSelection = null
             showSavedSelections -> showSavedSelections = false
             cloneCapture != null || cloneGesture != null -> {
                 cancelGesture()
@@ -2656,6 +2841,7 @@ internal fun ProWorkspaceScreenContent(
                 brushSettings = defaults.brushSettings
                 brushStylusTilt = defaults.brushStylusTilt
                 moveGuideSnap = defaults.moveGuideSnap
+                artboardRulers = defaults.artboardRulers
                 eraserMode = defaults.eraserMode
                 retouchRadius = defaults.retouchRadius
                 retouchStrength = defaults.retouchStrength
@@ -2841,13 +3027,24 @@ internal fun ProWorkspaceScreenContent(
         replacementOnly: Boolean = false,
         preparedSelection: Int? = null,
         openedNamedProject: NamedProject<ProStore.SavedProject>? = null,
-        priorRecoverySuperseded: Boolean = false
+        priorRecoverySuperseded: Boolean = false,
+        prepareSourceAdoption: (() -> Unit)? = null,
+        adoptPreparedSources: (() -> Unit)? = null
     ): Boolean {
         if (pendingDeparture?.token?.operationId != request.token.operationId ||
             !owns(request.token) || latestDocument != request.document) {
             cancelDeparture()
             notice = "The work changed. The pending action was canceled."
             return false
+        }
+        if (prepared != null && prepareSourceAdoption != null) {
+            withContext(Dispatchers.IO) { prepareSourceAdoption() }
+            if (pendingDeparture?.token?.operationId != request.token.operationId ||
+                !owns(request.token) || latestDocument != request.document) {
+                cancelDeparture()
+                notice = "The work changed. The pending action was canceled."
+                return false
+            }
         }
         if (request.discard && !priorRecoverySuperseded) {
             val wasBusy = busy
@@ -2866,6 +3063,7 @@ internal fun ProWorkspaceScreenContent(
             }
         }
         val (retained, retainedSession) = resolved(request)
+        if (prepared != null) adoptPreparedSources?.invoke()
         clearToolDrafts()
         installMetadata(retainedSession)
         if (prepared == null) {
@@ -2882,7 +3080,10 @@ internal fun ProWorkspaceScreenContent(
             }
             return true
         }
-        val nextReset = if (replacementOnly) retainedSession.resetDocument else preparedReset
+        val relinking = request.destination is ProDestination.RelinkOriginal
+        val originalReset = retainedSession.resetDocument
+        val nextReset = if (relinking && originalReset == null) null
+            else if (replacementOnly && !relinking) originalReset else preparedReset
         val nextTarget = if (replacementOnly) retainedSession.saveTarget
             else ProSaveTarget(nextWorkId++, project?.name, project)
         val before = ProHistoryEntry(retained, retainedSession.resetDocument,
@@ -2918,9 +3119,14 @@ internal fun ProWorkspaceScreenContent(
             ))
         }
         notice = when {
+            relinking -> "Original relinked. Layer edits preserved."
             replacementOnly -> "Source replaced. Layer edits preserved."
             project != null -> "Pro project opened"
-            request.destination is ProDestination.ImportLayered -> "${request.destination.format.label} opened as a new Pro document."
+            request.destination is ProDestination.ImportLayered -> when (request.destination.format) {
+                ProLayeredFormat.EMBEDDED_PRO -> "Pro project package opened."
+                ProLayeredFormat.LINKED_PRO -> "Linked Pro project opened."
+                else -> "${request.destination.format.label} opened as a new Pro document."
+            }
             ProMath.sizedBlankCanvas(prepared) -> "Blank canvas ready."
             prepared.layers.isEmpty() -> "New canvas. Add a layer before saving."
             else -> "Photo opened as a new Pro document."
@@ -3155,6 +3361,8 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
+                                                    previous.localTone?.hasSharpen == true ->
+                                                        "These local adjustments belong to the original photo. Add a new image layer for a different photo."
                                                     hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
                                                     heal != null -> "These heal strokes belong to the original photo. Add a new image layer for a different photo."
@@ -3244,23 +3452,38 @@ internal fun ProWorkspaceScreenContent(
             departureStage = ProDepartureStage.LOADING
             busy = true
             scope.launch {
-                var batch: ProOraSourceStore.Batch? = null
+                var opened: ProLayeredOpened? = null
+                var linked: LinkedProProjectFile.Plan? = null
                 var adopted = false
                 try {
-                    val (opened, plan) = withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
                         val input = resolver.openInputStream(uri)
                             ?: throw java.io.IOException("Could not read the selected ${format.label} file.")
-                        val prepared = input.buffered().use { stream ->
-                            format.prepareImport(context, uri, stream) { job.ensureActive() }
+                        input.buffered().use { stream ->
+                            if (format == ProLayeredFormat.LINKED_PRO) {
+                                linked = LinkedProProjectFile.read(context, stream) { job.ensureActive() }
+                            } else opened = format.open(context, uri, stream) { job.ensureActive() }
                         }
-                        val staged = ProOraSourceStore(context).stage(prepared.assets) { job.ensureActive() }
-                        batch = staged
-                        prepared.materialize(context, staged.uris) { job.ensureActive() } to prepared
                     }
-                    val target = plan.selectedLayerId?.let(opened::indexOfLayerId)?.takeIf { it >= 0 }
-                    adopted = finishDeparture(request, opened, opened, preparedSelection = target)
-                    if (adopted && plan.notes.isNotEmpty()) layeredImportReview = ProLayeredImportReview(format, plan.notes)
+                    val linkPlan = linked
+                    if (linkPlan != null) {
+                        if (pendingDeparture?.token == request.token && owns(request.token) &&
+                            latestDocument === request.document) {
+                            linkedOriginalsRequest = ProLinkedOriginalsRequest(request, linkPlan)
+                        } else {
+                            cancelDeparture()
+                            notice = "The work changed. Open the linked project again."
+                        }
+                        return@launch
+                    }
+                    val prepared = requireNotNull(opened)
+                    val target = prepared.selectedLayerId?.let(prepared.document::indexOfLayerId)?.takeIf { it >= 0 }
+                    adopted = finishDeparture(request, prepared.document, prepared.reset, preparedSelection = target,
+                        prepareSourceAdoption = prepared::prepareAdoption, adoptPreparedSources = prepared::adopted)
+                    if (adopted) {
+                        if (prepared.notes.isNotEmpty()) layeredImportReview = ProLayeredImportReview(format, prepared.notes)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: OutOfMemoryError) {
@@ -3270,7 +3493,7 @@ internal fun ProWorkspaceScreenContent(
                     cancelDeparture()
                     notice = (error.message ?: "Could not open the ${format.label} file.") + " Current work kept."
                 } finally {
-                    if (!adopted) withContext(NonCancellable + Dispatchers.IO) { batch?.discardUnadopted() }
+                    if (!adopted) withContext(NonCancellable + Dispatchers.IO) { opened?.discardUnadopted() }
                     busy = false
                 }
             }
@@ -3300,6 +3523,18 @@ internal fun ProWorkspaceScreenContent(
                 } catch (error: Exception) {
                     cancelDeparture()
                     notice = "Could not open the photo picker. Current work kept."
+                }
+            }
+            is ProDestination.RelinkOriginal -> {
+                val (retained, retainedSession) = resolved(request)
+                val project = ProStore.SavedProject(retained, retainedSession.resetDocument ?: retained)
+                val plan = LinkedProProjectFile.mounted(project, action.id, action.source)
+                if (plan == null) {
+                    cancelDeparture()
+                    notice = "The linked layer changed. Choose the original again."
+                } else {
+                    departureStage = ProDepartureStage.LOADING
+                    linkedOriginalsRequest = ProLinkedOriginalsRequest(request, plan)
                 }
             }
             is ProDestination.ImportLayered -> {
@@ -3565,6 +3800,11 @@ internal fun ProWorkspaceScreenContent(
         val snapshot = document
         val token = operationToken()
         val baseline = resetDocument ?: snapshot
+        if (format.isNativePortable && (linkedPortableLineage ||
+                snapshot.linkedFinishes.isNotEmpty() || baseline.linkedFinishes.isNotEmpty())) {
+            notice = "Save this linked work as a native project to retain its Regular lineage."
+            return
+        }
         val retained = listOf(snapshot, baseline) + (history.undo + history.redo).flatMap {
             listOfNotNull(it.document, it.resetDocument)
         }
@@ -3584,6 +3824,7 @@ internal fun ProWorkspaceScreenContent(
                 }
                 if (owns(token) && latestDocument == snapshot) {
                     layeredReviewFailure = null
+                    packageReviewOwner = token.takeIf { format.isNativePortable }
                     layeredExportReview = prepared
                 } else notice = "The Pro work changed. Prepare the ${format.label} export again."
             } catch (cancelled: CancellationException) {
@@ -3600,9 +3841,18 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun confirmLayeredExport() {
-        val review = layeredExportReview ?: return
-        if (busy || exporting || !exportJournalReady || pendingDeparture != null || latestDocument != review.primary) return
+    fun confirmLayeredExport(review: ProOraPreparedExport) {
+        if (layeredExportReview !== review) return
+        if (busy || exporting || !exportJournalReady || pendingDeparture != null) return
+        if (review.format.isNativePortable &&
+            (packageReviewOwner?.let(::owns) != true || latestDocument !== review.primary ||
+                (resetDocument ?: latestDocument) != review.reset || latestSession.ownerId != ownerId ||
+                latestSession.contentRevision > contentRevision || latestSession.sourceRevision > sourceRevision)) {
+            closeLayeredExportReview()
+            notice = "The work changed. Prepare the Pro package again."
+            return
+        }
+        if (latestDocument != review.primary) return
         val nativeOwner = workspaceSnapshot().nativeOwnerKey()
         busy = true
         scope.launch {
@@ -3612,6 +3862,7 @@ internal fun ProWorkspaceScreenContent(
                         review.format.filename, review.encode(), nativeOwner)
                 }
                 layeredExportReview = null
+                packageReviewOwner = null
                 exportFailure = null
                 exportRecoveryUnavailable = null
                 pendingExport = pending
@@ -3789,7 +4040,11 @@ internal fun ProWorkspaceScreenContent(
         else localTone.expire(active, saveTarget.workId, sourceRevision, ::ownsLocalTone)
     }
 
-    val tonePresentation = localTone.draft?.takeIf { localTone.after && ownsLocalTone(it.owner) }
+    val toneDraft = localTone.draft?.takeIf { ownsLocalTone(it.owner) }
+    val tonePresentation = toneDraft?.takeIf { localTone.after }
+    val sharpenComparison = remember(toneDraft) {
+        toneDraft?.let { ProLocalSharpenComparison.capture(it.owner.layer, it.layer) }
+    }
     val toneLayerEdit = remember(tonePresentation) {
         tonePresentation?.let { ProLayerEditDraft(it.owner, it.layer) }
     }
@@ -3857,7 +4112,9 @@ internal fun ProWorkspaceScreenContent(
             defringe = visibleSubjectDefringe.settings.takeIf { visibleSubjectDefringe.after }
         )
         visibleSubjectOpacity != null -> visibleSubjectOpacity.owner.layer.paintedMask?.subject?.let { prior ->
-            if (visibleSubjectOpacity.after) prior.copy(opacity = visibleSubjectOpacity.settings) else prior
+            if (visibleSubjectOpacity.after) {
+                prior.copy(opacity = visibleSubjectOpacity.settings, refinement = visibleSubjectOpacity.refinement)
+            } else prior
         }
         else -> subjectResult?.takeIf { subjectView == ProSubjectPreview.AFTER && it.guidance == subjectGuidance }
     }
@@ -3872,15 +4129,17 @@ internal fun ProWorkspaceScreenContent(
         visibleSubjectFrame?.let { subjectLayer(it, shownMatte) }
     }
     val subjectPreviewReady = subjectRenderLayer != null && subjectDisplayed === subjectRenderLayer
-    fun openSubjectOpacity(frame: ProSubjectFrame) {
+    fun openSubjectOpacity(frame: ProSubjectFrame, refining: Boolean = false) {
         if (frame !== visibleSubjectFrame || !ownsDocumentDeck() || !ownsLayerEdit(frame.owner) ||
             !subjectPreviewReady || subjectTask != null || subjectStroke != null || showLiquify ||
             subjectOutline != null || subjectDefringe != null || subjectOpacityEdit != null ||
             subjectBackgroundLayerId != null || hasUnappliedSubjectGuides()) return
         val painted = frame.owner.layer.paintedMask ?: return
-        val subject = painted.subject?.takeIf { painted.enabled && it.atNativeResolution && it.mask.hasFractionalCoverage }
-            ?: return
-        subjectOpacityEdit = ProSubjectOpacityEdit(frame.owner, subject.opacity)
+        val subject = painted.subject?.takeIf {
+            painted.enabled && it.atNativeResolution && (refining || it.mask.hasFractionalCoverage)
+        } ?: return
+        subjectOpacityEdit = ProSubjectOpacityEdit(frame.owner, subject.opacity,
+            refining = refining, refinement = subject.refinement)
     }
 
     fun onSubjectOpacityEvent(edit: ProSubjectOpacityEdit, event: ProSubjectOpacityEvent) {
@@ -3894,15 +4153,17 @@ internal fun ProWorkspaceScreenContent(
             !ownsDocumentDeck() || !ownsLayerEdit(current.owner)) return
         when (event) {
             is ProSubjectOpacityEvent.Preview -> subjectOpacityEdit = current.copy(after = event.after)
-            is ProSubjectOpacityEvent.Amount -> subjectOpacityEdit = current.copy(
-                settings = event.percent.takeIf { it != 0 }?.let(::ProSubjectOpacity), after = true
-            )
+            is ProSubjectOpacityEvent.Amount -> if (!current.refining) {
+                subjectOpacityEdit = current.copy(
+                    settings = event.percent.takeIf { it != 0 }?.let(::ProSubjectOpacity), after = true
+                )
+            }
             ProSubjectOpacityEvent.Apply -> {
                 if (current !== edit || !edit.after || !subjectPreviewReady) return
                 val layer = edit.owner.layer
                 val painted = layer.paintedMask ?: return
                 val matte = painted.subject ?: return
-                if (matte.opacity == edit.settings) return
+                if (matte.opacity == edit.settings && matte.refinement == edit.refinement) return
                 val token = Any()
                 subjectTask = token
                 subjectJob = scope.launch {
@@ -3915,10 +4176,16 @@ internal fun ProWorkspaceScreenContent(
                         }
                         if (subjectTask !== token || subjectOpacityEdit !== edit ||
                             section != ProSection.SUBJECT || !ownsLayerEdit(edit.owner)) return@launch
-                        val revised = layer.copy(paintedMask = painted.copy(subject = matte.copy(opacity = edit.settings)))
+                        val adjusted = matte.copy(opacity = edit.settings, refinement = edit.refinement)
+                        val revised = layer.copy(paintedMask = painted.copy(subject = adjusted))
                         if (commit(withEditedLayer(edit.owner, revised))) {
                             subjectOpacityEdit = null
-                            notice = if (edit.settings == null) "Detail opacity reset." else "Translucent detail updated."
+                            notice = when {
+                                edit.refining && edit.refinement == null -> "Matte refinement cleared."
+                                edit.refining -> "Matte refined."
+                                edit.settings == null -> "Detail opacity reset."
+                                else -> "Translucent detail updated."
+                            }
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -4128,6 +4395,74 @@ internal fun ProWorkspaceScreenContent(
                 it.sourceRevision == sourceRevision && layer != null && it.layerId == layer.layerId &&
                 it.placementId == layer.nativePlacementId && layer.liquify?.source?.let { source -> source == it.source } != false
         }
+
+    fun ownsLiquifyArea(capture: ProLiquifyAreaCapture): Boolean =
+        liquifyAreaCapture === capture && chrome && expanded && retextureEdit == null &&
+            liquifyStrokeReview == null && ownsLayerEdit(capture.owner) &&
+            currentLiquifyBinding(capture.owner.layer) === capture.binding
+
+    fun chooseLiquifyArea(layer: ProLayer) {
+        if (!ownsDocumentDeck() || retextureEdit != null || liquifyStroke != null || liquifyApplying != null) return
+        val binding = currentLiquifyBinding(layer) ?: return
+        val owner = layerEditOwner(layer) ?: return
+        liquifyAreaCapture = ProLiquifyAreaCapture(owner, binding)
+        liquifyMessage = null
+    }
+
+    fun addLiquifyAreaCorner(capture: ProLiquifyAreaCapture, point: BrushPoint, width: Int, height: Int) {
+        if (!ownsLiquifyArea(capture)) return
+        val sourcePoint = ProMath.canvasToImageNormalized(capture.owner.layer, width, height, point)
+        if (sourcePoint == null) {
+            liquifyMessage = "Place both corners inside the selected photo."
+            return
+        }
+        val corner = ProMaskPoint(sourcePoint.x, sourcePoint.y)
+        val first = capture.first
+        if (first == null) {
+            liquifyAreaCapture = capture.copy(first = corner)
+            liquifyMessage = null
+        } else {
+            val area = ProLiquifyRegion.between(first, corner, capture.binding.source.size)
+            if (area == null) {
+                liquifyMessage = "Choose an opposite corner farther from the first."
+                return
+            }
+            liquifyArea = capture.binding to area
+            liquifyAreaCapture = null
+            liquifyMessage = "Liquify will reshape inside the outlined area."
+        }
+    }
+
+    val composingLiquifyAreaCapture = liquifyAreaCapture?.takeIf(::ownsLiquifyArea)
+    LaunchedEffect(liquifyAreaCapture, chrome, expanded, document, saveTarget.workId, sourceRevision) {
+        val capture = liquifyAreaCapture
+        if (capture != null && !ownsLiquifyArea(capture)) {
+            liquifyAreaCapture = null
+            liquifyMessage = null
+        }
+    }
+
+    fun openLiquifyStrokeReview(layer: ProLayer) {
+        if (!ownsDocumentDeck() || liquifyStroke != null || liquifyStrokeReview != null || retextureEdit != null ||
+            liquifyAreaCapture != null) return
+        val original = layer.liquify?.takeIf { it.strokes.isNotEmpty() } ?: return
+        val binding = currentLiquifyBinding(layer) ?: return
+        val owner = layerEditOwner(layer) ?: return
+        liquifyMessage = null
+        liquifyStrokeReview = ProLiquifyStrokeReview(owner, binding, original)
+    }
+
+    fun ownsLiquifyStrokeReview(review: ProLiquifyStrokeReview): Boolean =
+        liquifyStrokeReview === review && retextureEdit == null &&
+            currentLiquifyBinding(review.owner.layer) === review.binding &&
+            review.owner.layer.liquify === review.original && ownsLayerEdit(review.owner)
+
+    fun removeLiquifyStroke(review: ProLiquifyStrokeReview, stroke: ProLiquifyStroke) {
+        if (!ownsDocumentDeck() || !ownsLiquifyStrokeReview(review) ||
+            review.original.strokes.none { it === stroke }) return
+        liquifyMessage = null
+        liquifyApplying = ProLiquifyApplication.Remove(review, review.original.withoutStroke(stroke))
+    }
 
     val visibleLiquifyOwner = currentLiquifyBinding(active)
     val activeProtection = active?.liquify?.takeIf {
@@ -4340,7 +4675,8 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun beginLiquify(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
-        if (layer == null || !layer.visible || layer.opacity <= 0f || liquifyStroke != null) return false
+        if (layer == null || !layer.visible || layer.opacity <= 0f ||
+            liquifyStroke != null || liquifyStrokeReview != null || liquifyAreaCapture != null) return false
         val binding = currentLiquifyBinding(layer) ?: return false
         val owner = layerEditOwner(layer) ?: return false
         if (layer.liquify?.strokes.orEmpty().size >= ProLiquifyRecord.MAX_STROKES) {
@@ -4348,9 +4684,18 @@ internal fun ProWorkspaceScreenContent(
             return false
         }
         val sample = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return false
+        val region = liquifyArea?.takeIf { it.first === binding && !liquifyBrush.mode.paintsProtection }?.second
+        if (region != null) {
+            val x = sample.x * binding.source.size.width
+            val y = sample.y * binding.source.size.height
+            if (x < region.left || x > region.right || y < region.top || y > region.bottom) {
+                liquifyMessage = "Start the brush inside the outlined Liquify area."
+                return false
+            }
+        }
         liquifyMessage = null
         liquifyStroke = ProLiquifyDraft(owner, binding, liquifyBrush, width, height,
-            listOf(ProMaskPoint(sample.x, sample.y)))
+            listOf(ProMaskPoint(sample.x, sample.y)), region)
         return true
     }
 
@@ -4363,7 +4708,8 @@ internal fun ProWorkspaceScreenContent(
         val sample = ProMath.canvasToImageNormalized(draft.owner.layer, draft.width, draft.height, point)
         if (sample == null) {
             liquifyStroke = null
-            liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH) "Keep the push stroke inside the selected photo."
+            liquifyMessage = if (!draft.brush.mode.usesSinglePoint)
+                "Keep the ${draft.brush.mode.label.lowercase()} stroke inside the selected photo."
                 else "Keep the brush inside the selected photo."
             return
         }
@@ -4371,7 +4717,8 @@ internal fun ProWorkspaceScreenContent(
         if (picked == draft.points.last()) return
         if (draft.points.size == ProLiquifyStroke.MAX_POINTS) {
             liquifyStroke = null
-            liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH) "This push stroke is too long. Try two shorter drags."
+            liquifyMessage = if (!draft.brush.mode.usesSinglePoint)
+                "This ${draft.brush.mode.label.lowercase()} stroke is too long. Try two shorter drags."
                 else "This Liquify stroke is too long. Try two shorter drags."
             return
         }
@@ -4386,7 +4733,7 @@ internal fun ProWorkspaceScreenContent(
         if (cancel || (!mode.usesSinglePoint && draft.points.size < 2) || !ownsLayerEdit(owner) ||
             currentLiquifyBinding(owner.layer) !== draft.binding) return
         val stroke = ProLiquifyStroke(java.util.UUID.randomUUID().toString(), draft.brush.radius,
-            if (mode.paintsProtection) 100 else draft.brush.strength, draft.points, mode)
+            if (mode.paintsProtection) 100 else draft.brush.strength, draft.points, mode, draft.region)
         if (ProLiquifyRecord.pointCount(owner.document) + stroke.points.size > ProLiquifyRecord.MAX_DOCUMENT_POINTS) {
             liquifyMessage = "This project is full. Clear a Liquify stroke before adding another."
             return
@@ -4395,44 +4742,61 @@ internal fun ProWorkspaceScreenContent(
             ProLiquifyRecord(draft.binding.layerId, draft.binding.placementId, draft.binding.source,
                 owner.layer.liquify?.strokes.orEmpty() + stroke, owner.layer.liquify?.material)
         } catch (_: IllegalArgumentException) {
-            liquifyMessage = if (mode == ProLiquifyMode.PUSH) "This push exceeds the warp limit. Try a shorter drag or a wider brush."
+            liquifyMessage = if (!mode.usesSinglePoint)
+                "This ${mode.label.lowercase()} exceeds the warp limit. Try a shorter drag or a wider brush."
                 else "This Liquify stroke exceeds the limit. Try a shorter stroke or a wider brush."
             return
         }
-        liquifyApplying = ProLiquifyApplication(draft, record)
+        liquifyApplying = ProLiquifyApplication.Add(draft, record)
     }
 
     LaunchedEffect(liquifyApplying) {
         val apply = liquifyApplying ?: return@LaunchedEffect
-        val draft = apply.draft
-        val layer = draft.owner.layer
+        val layer = apply.owner.layer
         try {
             val changes = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val checked = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, apply.record.source) {
+                val checked = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, apply.binding.source) {
                     job.ensureActive()
                 }
                 checked.bitmap.recycle()
-                draft.brush.mode == ProLiquifyMode.PUSH ||
-                    ProLiquifyWarp.create(apply.record) { job.ensureActive() }.lastStrokeChanged
+                when (apply) {
+                    is ProLiquifyApplication.Add ->
+                        (apply.draft.brush.mode == ProLiquifyMode.PUSH && apply.draft.region == null) ||
+                            ProLiquifyWarp.create(apply.record) { job.ensureActive() }.lastStrokeChanged
+                    is ProLiquifyApplication.Remove -> {
+                        apply.record?.takeIf { it.strokes.isNotEmpty() }?.let {
+                            ProLiquifyWarp.create(it) { job.ensureActive() }
+                        }
+                        true
+                    }
+                }
             }
             if (liquifyApplying !== apply) return@LaunchedEffect
             liquifyApplying = null
-            if (currentLiquifyBinding(layer) === draft.binding && ownsLayerEdit(draft.owner)) {
+            if (currentLiquifyBinding(layer) === apply.binding && ownsLayerEdit(apply.owner) &&
+                (apply !is ProLiquifyApplication.Remove || ownsLiquifyStrokeReview(apply.review))) {
                 if (!changes) liquifyMessage = "This brush did not change Liquify here."
-                else if (commit(withEditedLayer(draft.owner, layer.copy(liquify = apply.record)))) {
-                    notice = "Liquify stroke applied."
+                else if (commit(withEditedLayer(apply.owner, layer.copy(liquify = apply.record)))) {
+                    if (apply is ProLiquifyApplication.Remove) {
+                        closeLiquifyStrokeReview()
+                        notice = "Liquify stroke removed. Undo restores it."
+                    } else notice = "Liquify stroke applied."
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OutOfMemoryError) {
-            if (liquifyApplying === apply) liquifyMessage = "There is not enough memory to apply this stroke."
+            if (liquifyApplying === apply) liquifyMessage = if (apply is ProLiquifyApplication.Remove)
+                "There is not enough memory to remove this stroke." else "There is not enough memory to apply this stroke."
         } catch (_: Exception) {
             if (liquifyApplying === apply) {
-                liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH)
-                    "Could not verify the original photo. The push was canceled."
-                else "Could not verify the original photo. The stroke was canceled."
+                liquifyMessage = when (apply) {
+                    is ProLiquifyApplication.Remove -> "Could not verify the original photo. The stroke was kept."
+                    is ProLiquifyApplication.Add -> if (!apply.draft.brush.mode.usesSinglePoint)
+                        "Could not verify the original photo. The ${apply.draft.brush.mode.label.lowercase()} was canceled."
+                    else "Could not verify the original photo. The stroke was canceled."
+                }
             }
         } finally {
             if (liquifyApplying === apply) liquifyApplying = null
@@ -4630,9 +4994,27 @@ internal fun ProWorkspaceScreenContent(
     val artboardSize = remember(document.canvasAspectRatio, previewEdge, maxPreviewPixels) {
         ProMath.dimensions(document, previewEdge, maxPreviewPixels)
     }
+    val inspectedGroup = activeGroup?.takeIf {
+        section == ProSection.MASK && chrome && expanded && !showingFinishedOutput &&
+            groupMaskView != ProEditableMaskView.COMPOSITE && it.mask?.enabled == true
+    }
+    val inspectedGroupMask = inspectedGroup?.let { selectedGroup ->
+        val mask = (renderDocument.layerTree?.node(selectedGroup.id) as? ProLayerNode.Group)?.mask
+        mask?.takeIf { it.id == selectedGroup.mask?.id && it.enabled }
+    }
+    val inspectingGroupMode = groupMaskView
+    val groupMaskInspection = rememberProGroupMaskInspection(inspectedGroupMask, inspectingGroupMode, artboardSize) {
+        if (inspectedGroup != null && !finishedOutput && ownsDocumentDeck() &&
+            activeGroupId == inspectedGroup.id && groupMaskView == inspectingGroupMode &&
+            latestDocument.layerTree?.node(inspectedGroup.id) === inspectedGroup) {
+            notice = "There is not enough memory to inspect this group mask."
+            groupMaskView = ProEditableMaskView.COMPOSITE
+        }
+    }
     val selectionForRefinement = compoundSelection?.takeIf { it.operations.isNotEmpty() }
     val composedRefinementEpoch = refinementEpoch
-    val authoredArtboard = ProMath.intendedCanvasSize(document).takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
+    val nativeArtboardSize = ProMath.intendedCanvasSize(document)
+    val authoredArtboard = nativeArtboardSize.takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
     val refinementTarget = active?.layerId?.let { id ->
         if (section != ProSection.SELECT || !showRefinement || selectionForRefinement == null || authoredArtboard == null) null
         else ProSelectionRefinementTarget(ownerId, saveTarget.workId, id, contentRevision, composedRefinementEpoch,
@@ -4683,14 +5065,21 @@ internal fun ProWorkspaceScreenContent(
         // A failed layer must not inherit another layer's selection or pending tool.
         clearToolDrafts()
         preview = null
-        notice = if (missing.cause is ProMaskSource.Changed) {
-            "This photo source changed. The editable mask has been kept."
-        } else "Source for image layer " + (missing.position + 1) + " is unavailable."
+        val linked = latestDocument.layers.getOrNull(missing.position)?.originalIdentity != null
+        notice = when {
+            linked && missing.cause is ProMaskSource.Changed ->
+                "This linked original changed. Relink the matching photo in Layers."
+            linked -> "This linked original is unavailable. Relink the matching photo in Layers."
+            missing.cause is ProMaskSource.Changed ->
+                "This photo source changed. The editable mask has been kept."
+            else -> "Source for image layer " + (missing.position + 1) + " is unavailable."
+        }
     }
     val defringeComparisonLayerId = visibleSubjectDefringe?.owner?.layer?.layerId
     // An already-applied matte can reproduce an equal document with a new preview owner.
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
-        ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId) {
+        ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId,
+        sharpenComparison) {
         val draft = ordinaryLayerEdit
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
@@ -4709,7 +5098,8 @@ internal fun ProWorkspaceScreenContent(
                 } else {
                     ProRaster.renderBoundSources(context, renderDocument, w, h,
                         preview = true, inspection = maskInspection,
-                        defringeComparisonLayerId = defringeComparisonLayerId) { job.ensureActive() }
+                        defringeComparisonLayerId = defringeComparisonLayerId,
+                        sharpenComparison = sharpenComparison) { job.ensureActive() }
                 }
                 try { job.ensureActive(); rendered }
                 catch (cancelled: CancellationException) {
@@ -4911,6 +5301,14 @@ internal fun ProWorkspaceScreenContent(
                             if (!available) operationUnavailable else null) {
                             requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.PSD))
                         },
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_EMBEDDED_PRO, "Open Pro package…", available,
+                            if (!available) operationUnavailable else null) {
+                            requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.EMBEDDED_PRO))
+                        },
+                        WorkspaceCommand(WorkspaceCommandId.OPEN_LINKED_PRO, "Open linked Pro file…", available,
+                            if (!available) operationUnavailable else null) {
+                            requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.LINKED_PRO))
+                        },
                         WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
                             available && ProMath.valid(document) &&
                                 (saveTarget.savedRef == null || hasUnsavedWork),
@@ -4941,6 +5339,14 @@ internal fun ProWorkspaceScreenContent(
                             available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
                             if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
                             onInvoke = { prepareLayeredExport(ProLayeredFormat.PSD) }),
+                        WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_PRO, "Export Pro package…",
+                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
+                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
+                            onInvoke = { prepareLayeredExport(ProLayeredFormat.EMBEDDED_PRO) }),
+                        WorkspaceCommand(WorkspaceCommandId.EXPORT_LINKED_PRO, "Export linked Pro file…",
+                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
+                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
+                            onInvoke = { prepareLayeredExport(ProLayeredFormat.LINKED_PRO) }),
                         WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", available && hasWork,
                             if (!hasWork) "There is no Pro work to reset." else if (!available) operationUnavailable else null,
                             onInvoke = ::resetAllEdits),
@@ -5004,7 +5410,7 @@ internal fun ProWorkspaceScreenContent(
                     (if (authoredRepairKind != null) currentCloneDonor(active)?.position?.marker else retouchSource)
                         .takeUnless { showingFinishedOutput },
                     actions = ProCanvasActions(
-                        toggleControls = { chrome = !chrome },
+                        toggleControls = { if (polygonSelection == null && liquifyAreaCapture == null) chrome = !chrome },
                         hold = { point ->
                             if (section == ProSection.LAYERS) {
                                 ProHitMath.pick(document, point.x, point.y, canvasW, canvasH)
@@ -5067,7 +5473,7 @@ internal fun ProWorkspaceScreenContent(
                                 return@start
                             }
                             if (grouping != null || !canEditLayer(selected) ||
-                                section == ProSection.SELECT && (showRefinement || colorRangeOwner != null)
+                                section == ProSection.SELECT && (showRefinement || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
                             dragStart = historyEntry(latestDocument)
                             if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
@@ -5205,6 +5611,9 @@ internal fun ProWorkspaceScreenContent(
                                     finishEffectMaskStroke(cancel = false)
                                 }
                                 true
+                            } else if (section == ProSection.SELECT && polygonGestureOwner != null) {
+                                addPolygonVertex(polygonGestureOwner, point)
+                                true
                             } else if (section == ProSection.SELECT && colorRangeOwner != null) {
                                 takeColorRangeSample(point, canvasW, canvasH)
                             } else if (section == ProSection.RETOUCH && localTone.isOpen) {
@@ -5226,7 +5635,9 @@ internal fun ProWorkspaceScreenContent(
                                     if (beginRetexture(point, canvasW, canvasH)) finishRetexture(cancel = false)
                                     true
                                 } else if (showLiquify) {
-                                    if (liquifyBrush.mode.usesSinglePoint && beginLiquify(active, point, canvasW, canvasH)) {
+                                    val area = composingLiquifyAreaCapture
+                                    if (area != null) addLiquifyAreaCorner(area, point, canvasW, canvasH)
+                                    else if (liquifyBrush.mode.usesSinglePoint && beginLiquify(active, point, canvasW, canvasH)) {
                                         finishLiquify(cancel = false)
                                     }
                                     true
@@ -5248,7 +5659,7 @@ internal fun ProWorkspaceScreenContent(
                     } else if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                         Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
                     } else if (section == ProSection.SUBJECT && showLiquify) {
-                        renderedRetexture?.owner ?: liquifyBinding ?: liquifyOpening
+                        renderedRetexture?.owner ?: composingLiquifyAreaCapture?.owner ?: liquifyBinding ?: liquifyOpening
                     } else if (showMoveGuides) {
                         Triple(ownerId, saveTarget.workId, Triple(contentRevision, selected, active))
                     } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
@@ -5256,10 +5667,21 @@ internal fun ProWorkspaceScreenContent(
                     cubicEditing = composedCubicEditing,
                     captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
                     moveGuides = showMoveGuides,
+                    rulerSize = nativeArtboardSize.takeIf {
+                        chrome && artboardRulers && section == ProSection.MOVE && !showingFinishedOutput
+                    },
+                    polygonVertices = polygonSelection?.takeIf { !showingFinishedOutput && ownsPolygon(it) }
+                        ?.draft?.vertices.orEmpty(),
+                    lockControlsVisible = polygonSelection != null || composingLiquifyAreaCapture != null,
+                    liquifyArea = if (showLiquify && chrome && expanded && retextureEdit == null && liquifyStrokeReview == null) {
+                        ProLiquifyAreaGuide(liquifyArea?.takeIf { it.first === currentLiquifyBinding(active) }?.second,
+                            composingLiquifyAreaCapture?.first)
+                    } else null,
                     liquifyProtection = liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
-                    compoundCoverage = coveragePreview?.takeIf { it.first == visibleCompound }?.second,
+                    compoundCoverage = groupMaskInspection
+                        ?: coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                     subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                         subjectGuidance?.hints.orEmpty().map {
                             ProVisibleSubjectGuide(it.kind, it.points, it.radius)
@@ -5494,6 +5916,7 @@ internal fun ProWorkspaceScreenContent(
                                                 applyGroupEdit(target) { it.groupCompositing(group.id, compositing) }
                                             }
                                         },
+                                        onGroupMove = ::moveOwnedGroup,
                                         onVisibility = { layer ->
                                             if (ownsDocumentDeck() && grouping == null) {
                                                 toggleLayerVisibility(document.indexOfLayerId(layer.id))
@@ -5510,6 +5933,31 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsDocumentDeck()) toggleLayerVisibility(index)
                                         }, thumbnailWorkKey = Triple(ownerId, saveTarget.workId, sourceRevision))
                                     }
+                                    if (selection != null && !showArrangement && selection.targets.size == 2) {
+                                        val reviewedHistory = history
+                                        key(sliderControl, selection) {
+                                            ProRectangleBooleanPanel(
+                                                document = selection.editable,
+                                                ids = selection.targets.mapTo(mutableSetOf()) { it.id },
+                                                enabled = available,
+                                                onApply = applyBoolean@{ plan, operation ->
+                                                    if (!ownsDocumentDeck() || grouping !== selection || showArrangement ||
+                                                        selection.original !== latestDocument || history !== reviewedHistory)
+                                                        return@applyBoolean false
+                                                    val next = ProRectangleBoolean.apply(plan, selection.editable, operation)
+                                                        ?: return@applyBoolean false
+                                                    val index = next.indexOfLayerId(requireNotNull(plan.lower.layerId))
+                                                    if (index < 0 || !commit(next, nextSelection = index))
+                                                        return@applyBoolean false
+                                                    selected = index
+                                                    clearToolDrafts()
+                                                    activeGroupId = null
+                                                    finishedOutput = false
+                                                    true
+                                                }
+                                            )
+                                        }
+                                    }
                                     if (active != null && selection == null && canEditLayer(selected)) {
                                         val actionsOwner = layerEditOwner(active)
                                         fun withListTarget(action: (ProLayerEditOwner) -> Unit) {
@@ -5524,11 +5972,19 @@ internal fun ProWorkspaceScreenContent(
                                                     withListTarget { rename = it to it.layer.name }
                                                 }) { Text("Rename") }
                                                 if (active.kind == ProLayerKind.IMAGE) {
-                                                    TextButton(enabled = available && active.compoundMask == null, onClick = {
+                                                    val linked = active.originalIdentity != null
+                                                    val canBind = if (linked) !linkedPortableLineage else active.compoundMask == null
+                                                    TextButton(enabled = available && canBind, onClick = {
                                                         withListTarget {
-                                                            requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
+                                                            val original = it.layer.originalIdentity
+                                                            if (original == null) {
+                                                                requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
+                                                            } else {
+                                                                requestDeparture(ProDestination.RelinkOriginal(
+                                                                    requireNotNull(it.layer.layerId), original))
+                                                            }
                                                         }
-                                                    }) { Text("Replace image", color = EditorWhite) }
+                                                    }) { Text(if (linked) "Relink original…" else "Replace image", color = EditorWhite) }
                                                 }
                                                 TextButton(enabled = available && selected > 0,
                                                     onClick = { withListTarget { moveSelectedLayer(-1) } }) {
@@ -5576,6 +6032,16 @@ internal fun ProWorkspaceScreenContent(
                                         (history.undo + history.redo).none { it.document.layers.isNotEmpty() }
                                     commit(if (creating) updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated))
                                         else updated)
+                                }
+                                if (ProCanvasExtent.supportsPhotos(document)) {
+                                    val size = requireNotNull(document.canvasSize)
+                                    TextButton(onClick = {
+                                        if (ownsDocumentDeck()) canvasSizeEdit =
+                                            ProCanvasSizeEdit(document, saveTarget.workId, contentRevision)
+                                    }, enabled = available, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("pro-layered-canvas-size")) {
+                                        Text("Canvas extent · ${size.width} × ${size.height}")
+                                    }
                                 }
                             }
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
@@ -5630,6 +6096,14 @@ internal fun ProWorkspaceScreenContent(
                                                 groupMaskStroke = null
                                                 groupMaskBrush = brush
                                             }
+                                        },
+                                        view = groupMaskView,
+                                        canInspect = available && groupMaskStroke == null,
+                                        onView = { view ->
+                                            if (ownsDocumentDeck() && section == ProSection.MASK && chrome &&
+                                                expanded && activeGroupId == group.id && groupMaskStroke == null &&
+                                                latestDocument.layerTree?.node(group.id) === group &&
+                                                group.mask?.enabled == true) groupMaskView = view
                                         }
                                     )
                                     if (!unlocked) Text("Unlock this group in Layers to edit its mask.",
@@ -5648,25 +6122,37 @@ internal fun ProWorkspaceScreenContent(
                                 val advancedDraft = layerEditDraft?.takeIf { it.owner === owner }
                                 if (owner != null) {
                                     val draftLayer = advancedDraft?.layer ?: owner.layer
+                                    val pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral
+                                    val projectiveChange = pose.hasPerspective ||
+                                        owner.layer.advancedPrecision?.hasPerspective == true
                                     ProAdvancedTransformPanel(
                                         name = owner.layer.name,
-                                        pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral,
+                                        pose = pose,
                                         enabled = available,
-                                        changed = draftLayer != owner.layer,
-                                        onPose = { pose ->
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner &&
-                                                ownsLayerEdit(owner) && ProLayerPrecision.valid(pose)) {
-                                                layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
-                                                    advancedPrecision = ProLayerPrecision.canonical(pose)
-                                                ))
+                                        changed = draftLayer != owner.layer &&
+                                            (!projectiveChange || layerEditFrame?.draft === advancedDraft),
+                                        vectorPerspective = ProLayerPrecision.supportsVectorPerspective(owner.layer),
+                                        onPose = { requested ->
+                                            if (ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner)) {
+                                                if (ProLayerPrecision.accepts(owner.layer, requested)) {
+                                                    layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
+                                                        advancedPrecision = ProLayerPrecision.canonical(requested,
+                                                            allowPerspective = requested.hasPerspective)
+                                                    ))
+                                                } else notice = "This perspective would put part of the path beyond the transform limit."
                                             }
                                         },
                                         onApply = {
                                             if (ownsDocumentDeck() && advancedTransformOwner === owner &&
                                                 ownsLayerEdit(owner)) {
                                                 val edit = layerEditDraft?.takeIf { it.owner === owner }
+                                                val frame = layerEditFrame?.takeIf { it.draft === edit }
+                                                val requiresFrame = owner.layer.advancedPrecision?.hasPerspective == true ||
+                                                    edit?.layer?.advancedPrecision?.hasPerspective == true
                                                 if (edit != null && edit.layer != owner.layer &&
+                                                    (!requiresFrame || frame != null) &&
                                                     commit(withEditedLayer(owner, edit.layer))) {
+                                                    if (requiresFrame && frame != null) preview = frame.bitmap
                                                     closeAdvancedTransform()
                                                     notice = "Advanced transform applied."
                                                 }
@@ -5758,10 +6244,17 @@ internal fun ProWorkspaceScreenContent(
                                             color = EditorMuted, fontSize = 12.sp,
                                             modifier = Modifier.padding(horizontal = 14.dp))
                                     }
-                                    ProMoveGuideToggle(moveGuideSnap,
-                                        enabled = available && active.opacity > 0f && layerEditDraft == null) {
-                                        if (ownsDocumentDeck() && layerEditDraft == null) moveGuideSnap = !moveGuideSnap
-                                    }
+                                    ProTransformViewOptions(
+                                        snap = moveGuideSnap, rulers = artboardRulers,
+                                        snapEnabled = available && active.opacity > 0f && layerEditDraft == null,
+                                        rulersEnabled = available && layerEditDraft == null,
+                                        onToggleSnap = {
+                                            if (ownsDocumentDeck() && layerEditDraft == null) moveGuideSnap = !moveGuideSnap
+                                        },
+                                        onToggleRulers = {
+                                            if (ownsDocumentDeck() && layerEditDraft == null) artboardRulers = !artboardRulers
+                                        }
+                                    )
                                 }
                             }
                             ProSection.STYLE -> ProToolDeckContent {
@@ -5776,12 +6269,12 @@ internal fun ProWorkspaceScreenContent(
                                     )) }
                                 }
                                 if (vector != null) {
-                                    val strokeOwner = remember(document, ownerId, saveTarget.workId,
+                                    val styleOwner = remember(document, ownerId, saveTarget.workId,
                                         composedContentRevision, session.contentRevision, vector.layerId, vector.id) { Any() }
                                     ProCubicPathPanel(active, panelLayer?.cubicPath ?: vector, composedCubicEditing,
                                         enabled = available && active.visible && active.opacity > 0f,
-                                        strokeOwner = strokeOwner,
-                                        onBeginStroke = {
+                                        styleOwner = styleOwner,
+                                        onBeginStyle = {
                                             if (!ownsDocumentDeck() || active.cubicPath !== vector) false else {
                                                 cancelGesture()
                                                 cubicEditing = null
@@ -5790,6 +6283,11 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onStroke = { stroke ->
                                             updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                        },
+                                        onGradient = { gradient ->
+                                            updateCubicStyle(vector) {
+                                                it.withStyle(it.style.copy(fillArgb = null, gradientFill = gradient))
+                                            }
                                         },
                                         onEditing = { next ->
                                             if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
@@ -5802,8 +6300,10 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onFill = { fill ->
                                             updateCubicStyle(vector) {
-                                                it.withStyle(it.style.copy(fillArgb =
-                                                    if (fill) 0xFF8AD5C0.toInt() else null))
+                                                it.withStyle(it.style.copy(
+                                                    fillArgb = if (fill) it.style.gradientFill?.startArgb
+                                                        ?: 0xFF8AD5C0.toInt() else null,
+                                                    gradientFill = null))
                                             }
                                         },
                                         onClearHandle = { editing ->
@@ -5995,6 +6495,20 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsRefinement(request)) refinementPreview = null
                                         }
                                     )
+                                } else if (polygonSelection != null) {
+                                    val request = requireNotNull(polygonSelection)
+                                    ProPolygonSelectionPanel(
+                                        vertexCount = request.draft.vertices.size,
+                                        error = request.error,
+                                        enabled = available && ownsPolygon(request),
+                                        onFinish = { finishPolygon(request) },
+                                        onUndo = {
+                                            if (polygonSelection === request && ownsPolygon(request)) {
+                                                polygonSelection = request.copy(draft = request.draft.undo(), error = null)
+                                            }
+                                        },
+                                        onCancel = { if (polygonSelection === request) polygonSelection = null }
+                                    )
                                 } else if (showSavedSelections) {
                                     ProSavedSelectionsPanel(document.savedSelections,
                                         canSave = currentSelectionRecipe() != null,
@@ -6104,6 +6618,11 @@ internal fun ProWorkspaceScreenContent(
                                                     combined.operations.isEmpty()) compoundSelection = null
                                             }
                                         )
+                                        TextButton(enabled = available && active.visible && active.opacity > 0f,
+                                            onClick = { beginPolygon(active, combined) },
+                                            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-polygon-open")) {
+                                            Text("Polygon")
+                                        }
                                     } else {
                                         if (active.paintedMask == null &&
                                             (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.SHAPE)) {
@@ -6252,6 +6771,31 @@ internal fun ProWorkspaceScreenContent(
                                     ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, gradientOwner, available) {
                                         onSubjectBackgroundAction(active, it)
                                     }
+                                } else if (detail?.refining == true) {
+                                    ProSubjectMatteRefinementPanel(
+                                        active.name, detail.refinement, detail.after, ready = subjectPreviewReady,
+                                        changed = detail.refinement != detail.owner.layer.paintedMask?.subject?.refinement,
+                                        enabled = available && subjectTask == null,
+                                        onRefinement = refineMatte@{ change ->
+                                            val edit = subjectOpacityEdit
+                                            if (edit == null || edit.token !== detail.token || !edit.refining ||
+                                                subjectTask != null || !ownsDocumentDeck() || !ownsLayerEdit(edit.owner))
+                                                return@refineMatte
+                                            val current = edit.refinement
+                                            val revised = when (change) {
+                                                is ProSubjectMatteRefinementChange.Operation ->
+                                                    ProSubjectMatteRefinement(change.value, current?.radiusPx ?: 1)
+                                                is ProSubjectMatteRefinementChange.Radius ->
+                                                    current?.takeIf { it.operation == change.operation }
+                                                        ?.copy(radiusPx = change.value) ?: return@refineMatte
+                                                ProSubjectMatteRefinementChange.Clear -> null
+                                            }
+                                            subjectOpacityEdit = edit.copy(refinement = revised, after = true)
+                                        },
+                                        onPreview = { onSubjectOpacityEvent(detail, ProSubjectOpacityEvent.Preview(it)) },
+                                        onApply = { onSubjectOpacityEvent(detail, ProSubjectOpacityEvent.Apply) },
+                                        onCancel = { onSubjectOpacityEvent(detail, ProSubjectOpacityEvent.Cancel) }
+                                    )
                                 } else if (detail != null) {
                                     ProSubjectOpacityPanel(active.name, detail.settings?.amount ?: 0, detail.after,
                                         ready = subjectPreviewReady,
@@ -6292,7 +6836,14 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         })
                                 } else if (showLiquify) {
-                                    ProLiquifyPanel(
+                                    val review = liquifyStrokeReview
+                                    if (review != null) ProLiquifyStrokePanel(review, review.original,
+                                        enabled = available && ownsLiquifyStrokeReview(review),
+                                        checking = (liquifyApplying as? ProLiquifyApplication.Remove)?.review === review,
+                                        message = liquifyMessage,
+                                        onRemove = { removeLiquifyStroke(review, it) },
+                                        onBack = { if (liquifyStrokeReview === review) closeLiquifyStrokeReview() }
+                                    ) else ProLiquifyPanel(
                                         layerName = active.name,
                                         brush = liquifyBrush,
                                         strokes = active.liquify?.strokes.orEmpty().size,
@@ -6315,7 +6866,24 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onClear = { clearLiquify(active) },
                                         onRetexture = { openRetexture(active) },
-                                        onClose = { if (ownsDocumentDeck()) closeLiquify() }
+                                        onClose = { if (ownsDocumentDeck()) closeLiquify() },
+                                        onEditStrokes = { openLiquifyStrokeReview(active) },
+                                        hasArea = liquifyArea?.takeIf { it.first === currentLiquifyBinding(active) } != null,
+                                        choosingArea = composingLiquifyAreaCapture != null,
+                                        firstCorner = composingLiquifyAreaCapture?.first != null,
+                                        onChooseArea = { chooseLiquifyArea(active) },
+                                        onCancelArea = {
+                                            if (composingLiquifyAreaCapture?.let(::ownsLiquifyArea) == true) {
+                                                liquifyAreaCapture = null
+                                                liquifyMessage = null
+                                            }
+                                        },
+                                        onClearArea = {
+                                            if (ownsDocumentDeck() && currentLiquifyBinding(active) != null) {
+                                                liquifyArea = null
+                                                liquifyMessage = null
+                                            }
+                                        }
                                     )
                                 } else {
                                     if (cutout != null) {
@@ -6341,6 +6909,9 @@ internal fun ProWorkspaceScreenContent(
                                         active.paintedMask.subject?.atNativeResolution == true) {
                                         ProOpenSubjectDefringe(available && subjectPreviewReady && subjectTask == null &&
                                             subjectStroke == null) { openSubjectDefringe(frame) }
+                                        ProOpenSubjectMatteRefinement(
+                                            available && subjectPreviewReady && subjectTask == null && subjectStroke == null
+                                        ) { openSubjectOpacity(frame, refining = true) }
                                         if (active.paintedMask.subject?.mask?.hasFractionalCoverage == true) {
                                             ProOpenSubjectOpacity(available && subjectPreviewReady && subjectTask == null &&
                                                 subjectStroke == null) { openSubjectOpacity(frame) }
@@ -6442,7 +7013,12 @@ internal fun ProWorkspaceScreenContent(
                                                 frame != null && commit(withEditedLayer(rendered.owner, rendered.layer)).also { changed ->
                                                     if (changed) preview = frame.bitmap
                                                 }
-                                            }, accepted = { notice = "Dodge & burn edit applied." })
+                                            }, accepted = {
+                                                notice = if (draft.layer.localTone?.hasSharpen == true ||
+                                                    draft.owner.layer.localTone?.hasSharpen == true) {
+                                                    "Local adjustment applied."
+                                                } else "Dodge & burn edit applied."
+                                            })
                                         },
                                         onSelect = { id ->
                                             if (ownsDocumentDeck() && localTone.binding === toneOwner) {
@@ -6459,14 +7035,17 @@ internal fun ProWorkspaceScreenContent(
                                 } else if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                     val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
                                         else active.authoredClone
-                                    val maximumRadius = if (repairKind == ProAuthoredRepairKind.FILL) {
+                                    val maximumRadius = if (repairKind.usesSmallPatch) {
                                         ProHarmonicFill.maxBrushRadius(requireNotNull(active.sourceSize))
                                     } else ProAuthoredClone.MAX_RADIUS
                                     ProAuthoredClonePanel(
                                         layerName = active.name,
                                         strokeCount = record?.recipe?.operations?.count {
-                                            (it.kind == ProCloneOperationKind.HARMONIC_FILL) ==
-                                                (repairKind == ProAuthoredRepairKind.FILL)
+                                            it.kind == when (repairKind) {
+                                                ProAuthoredRepairKind.FILL -> ProCloneOperationKind.HARMONIC_FILL
+                                                ProAuthoredRepairKind.BLEND -> ProCloneOperationKind.SEAMLESS_BLEND
+                                                else -> ProCloneOperationKind.DONOR
+                                            }
                                         } ?: 0,
                                         brush = cloneBrush.copy(radius = cloneBrush.radius.coerceAtMost(maximumRadius)),
                                         donorChosen = currentCloneDonor(active) != null,
@@ -6481,7 +7060,10 @@ internal fun ProWorkspaceScreenContent(
                                     )
                                 } else {
                                     if (ProLocalToneRecord.supports(active)) {
-                                        ProOpenLocalTone(available && active.visible && active.opacity > 0f && canEditLayer(selected)) {
+                                        ProOpenLocalTone(
+                                            enabled = available && active.visible && active.opacity > 0f && canEditLayer(selected),
+                                            canSharpen = active.sourceSize?.let { ProLocalToneRecord.supportsSharpen(it) } == true
+                                        ) {
                                             if (ownsDocumentDeck()) {
                                                 layerEditOwner(active)?.let {
                                                     retouchSource = null
@@ -6493,7 +7075,9 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     if (ProAuthoredClone.basisFor(active) != null) {
                                         FlowRow(Modifier.fillMaxWidth()) {
-                                            ProAuthoredRepairKind.entries.forEach { kind ->
+                                            ProAuthoredRepairKind.entries.filter {
+                                                it != ProAuthoredRepairKind.BLEND || ProSeamlessBlend.supports(active)
+                                            }.forEach { kind ->
                                                 TextButton(
                                                     enabled = available && canEditLayer(selected) &&
                                                         active.visible && active.opacity > 0f,
@@ -6511,6 +7095,7 @@ internal fun ProWorkspaceScreenContent(
                                                             ProAuthoredRepairKind.HEAL -> "pro-sampled-heal"
                                                             ProAuthoredRepairKind.PATCH -> "pro-matched-patch"
                                                             ProAuthoredRepairKind.FILL -> "pro-fill-from-edges"
+                                                            ProAuthoredRepairKind.BLEND -> "pro-seamless-blend"
                                                         }
                                                     )
                                                 ) { Text(kind.title) }
@@ -6712,6 +7297,14 @@ internal fun ProWorkspaceScreenContent(
                                             onEnabled = { request, enabled ->
                                                 updateEffect(request) { it.copy(enabled = enabled) }
                                             },
+                                            onBrightnessRange = { request, range ->
+                                                if (ownsSelectedEffect(request)) {
+                                                    updateEffect(request) { effect ->
+                                                        if (effect.insetBevel != null) effect
+                                                        else effect.copy(brightnessRange = range)
+                                                    }
+                                                }
+                                            },
                                             onStrength = { request, value ->
                                                 updateEffect(request, ProOrderedEffectSetting.STRENGTH) { it.copy(strength = value) }
                                             },
@@ -6859,13 +7452,50 @@ internal fun ProWorkspaceScreenContent(
         )
     }
     effectActionState?.let { ProEffectActionDialog(it.dialog, ::onEffectActionEvent) }
+    linkedOriginalsRequest?.let { link ->
+        fun ownsLink(): Boolean = linkedOriginalsRequest === link &&
+            pendingDeparture?.token == link.departure.token && owns(link.departure.token) &&
+            latestDocument === link.departure.document && latestSession.ownerId == ownerId &&
+            latestSession.contentRevision <= contentRevision && departureStage == ProDepartureStage.LOADING
+        LaunchedEffect(link, document, contentRevision, sourceRevision, saveTarget.workId, session.ownerId) {
+            if (linkedOriginalsRequest === link && !ownsLink()) {
+                cancelDeparture()
+                notice = "The work changed. Choose the linked project or original again."
+            }
+        }
+        key(link.departure.token.operationId) {
+            ProLinkedOriginalsDialog(link.plan, context, link.relinking, ::ownsLink, onOpened = { ready ->
+                if (!ownsLink()) false else {
+                    val project = ready.project
+                    val target = ready.selectedLayerId?.let(project.document::indexOfLayerId)?.takeIf { it >= 0 }
+                    val adopted = finishDeparture(link.departure, project.document, project.resetDocument,
+                        replacementOnly = link.relinking, preparedSelection = target)
+                    if (!adopted && departureStage == ProDepartureStage.PROMPT) linkedOriginalsRequest = null
+                    adopted
+                }
+            }, onCancel = {
+                if (ownsLink()) {
+                    cancelDeparture()
+                    notice = "Linked originals canceled. Current work kept."
+                }
+            })
+        }
+    }
     layeredExportReview?.let { review ->
         ProOraReviewDialog(
-            title = "Export ${review.format.label}",
-            warning = "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project.",
+            title = when (review.format) {
+                ProLayeredFormat.EMBEDDED_PRO -> "Export Pro project package"
+                ProLayeredFormat.LINKED_PRO -> "Export linked Pro project"
+                else -> "Export ${review.format.label}"
+            },
+            warning = when (review.format) {
+                ProLayeredFormat.EMBEDDED_PRO -> "Includes the editable project, Reset state and original assets."
+                ProLayeredFormat.LINKED_PRO -> "Includes editable layers and Reset state. To open it, choose matching originals."
+                else -> "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project."
+            },
             notes = review.notes,
             confirmLabel = "Choose destination…",
-            onConfirm = ::confirmLayeredExport,
+            onConfirm = { confirmLayeredExport(review) },
             onDismiss = { if (!busy) closeLayeredExportReview() },
             failure = layeredReviewFailure,
             busy = busy,
@@ -6907,19 +7537,35 @@ internal fun ProWorkspaceScreenContent(
         }
     )
     canvasSizeEdit?.let { edit ->
+        val blank = ProMath.sizedBlankCanvas(edit.document)
         ProCanvasSizeDialog(
             size = requireNotNull(edit.document.canvasSize),
+            detail = if (blank) null else
+                "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.",
             onDismiss = { if (canvasSizeEdit === edit) canvasSizeEdit = null },
-            onApply = { size ->
-                if (canvasSizeEdit === edit && section == ProSection.CANVAS && latestDocument === edit.document &&
-                    edit.workId == saveTarget.workId && edit.revision == contentRevision && canEditDocument()) {
+            onApply = applySize@{ size ->
+                if (canvasSizeEdit !== edit || section != ProSection.CANVAS || latestDocument !== edit.document ||
+                    edit.workId != saveTarget.workId || edit.revision != contentRevision || !canEditDocument()) {
+                    return@applySize "The canvas changed. Reopen Canvas size to try again."
+                }
+                if (blank) {
                     canvasSizeEdit = null
                     if (size != edit.document.canvasSize) {
                         val updated = edit.document.copy(canvasSize = size, sourceAspectRatio = null)
-                        if (updated.canvasAspectRatio != edit.document.canvasAspectRatio &&
-                            updated.layers.any { it.paintedMask?.attachment != null }) {
-                            notice = "Reset mask placement before changing canvas proportions."
-                        } else commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+                        commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+                    }
+                    return@applySize null
+                }
+                when (val change = ProCanvasExtent.resizePhotos(edit.document, size, exportPixelBudget)) {
+                    is ProCanvasExtentChange.Declined -> change.reason
+                    ProCanvasExtentChange.Unchanged -> {
+                        canvasSizeEdit = null
+                        null
+                    }
+                    is ProCanvasExtentChange.Changed -> {
+                        if (!commit(change.document)) return@applySize "Could not change the canvas size."
+                        canvasSizeEdit = null
+                        null
                     }
                 }
             }
@@ -7117,15 +7763,4 @@ private fun ProActiveToolDeck(panelHeight: Dp, content: @Composable ColumnScope.
         .background(EditorSurface).testTag("pro-active-deck")
         .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
-}
-
-@Composable
-private fun ProMoveGuideToggle(selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    FilterChip(selected = selected, enabled = enabled, onClick = onClick,
-        label = { Text("Snap to guides") },
-        modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("pro-transform-guide-snap"))
-    if (selected) {
-        Text("The layer position snaps to center and thirds guides as you move it.",
-            color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
-    }
 }

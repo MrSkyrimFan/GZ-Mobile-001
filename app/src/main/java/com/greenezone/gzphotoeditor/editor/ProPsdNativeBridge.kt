@@ -52,8 +52,15 @@ internal object ProPsdNativeBridge {
         context: Context, document: ProDocument, name: String, selectedLayerId: String? = null,
         checkActive: () -> Unit = {}
     ): ProPsdPreparedExport {
-        val group = document.layerTree?.roots?.filterIsInstance<ProLayerNode.Group>()?.firstOrNull()
-        requirePsd(group == null, "The PSD subset cannot keep the group ${group?.name.orEmpty()}.")
+        fun verifyGroups(nodes: List<ProLayerNode>) {
+            for (node in nodes) if (node is ProLayerNode.Group) {
+                requirePsd(node.compositing == ProGroupCompositing.ISOLATED && node.opacity == 1f &&
+                    !node.locked && node.mask == null,
+                    "PSD group ${node.name} requires isolated Normal blending, full opacity, no lock and no group mask.")
+                verifyGroups(node.children)
+            }
+        }
+        document.layerTree?.roots?.let(::verifyGroups)
         document.layers.firstOrNull { it.blend == ProBlend.EXCLUSION }?.let { layer ->
             throw ProPsdRejected("The shared Pro raster snapshot cannot export the Exclusion layer ${layer.name} yet.")
         }
@@ -64,15 +71,22 @@ internal object ProPsdNativeBridge {
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure))
         }
-        val leaves = isolatedSnapshots.roots.filterIsInstance<ProOraNode.Layer>()
-        requirePsd(leaves.size == isolatedSnapshots.roots.size && leaves.isNotEmpty(),
-            "A layered PSD needs at least one separate raster layer.")
+        val nodes = mutableListOf<ProOraNode>()
+        fun append(items: List<ProOraNode>) {
+            for (item in items) {
+                nodes += item
+                if (item is ProOraNode.Group) append(item.children)
+            }
+        }
+        append(isolatedSnapshots.roots)
+        val leaves = nodes.filterIsInstance<ProOraNode.Layer>()
+        requirePsd(leaves.isNotEmpty(), "A layered PSD needs at least one separate raster layer.")
         val reserved = leaves.sumOf { node ->
             isolatedSnapshots.images.getValue(node.source).size.pixelCount * 4 +
                 (editableMasks[node.id]?.mask?.plane?.size?.pixelCount ?: 0L)
         } + isolatedSnapshots.merged.size.pixelCount * 4
         requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The native layer snapshots exceed the PSD pixel budget.")
-        val ids = stablePsdIds(leaves.map { it.id })
+        val ids = stablePsdIds(nodes.map { it.id })
         val review = isolatedSnapshots.notes.map { note -> note.copy(detail = note.detail.replace("OpenRaster", "PSD")) }.toMutableList()
         val layers = leaves.map { node ->
             checkActive()
@@ -93,9 +107,18 @@ internal object ProPsdNativeBridge {
                 pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id,
                 userMask = editable?.mask)
         }
+        val byId = layers.associateBy { it.id }
+        fun encodeNodes(items: List<ProOraNode>): List<ProPsdNode> = items.map { item ->
+            val id = ids.getValue(item.id)
+            when (item) {
+                is ProOraNode.Layer -> byId.getValue(id)
+                is ProOraNode.Group -> ProPsdFolder(id, item.name, encodeNodes(item.children), item.id)
+            }
+        }
         val composite = ProPsdPng.decode(isolatedSnapshots.merged, matteComposite = true, checkActive = checkActive)
         val selected = leaves.filter { it.selected }.map { ids.getValue(it.id) }
-        return ProPsdPreparedExport(ProPsdDocument(isolatedSnapshots.size, layers, composite, selected), review.toList())
+        return ProPsdPreparedExport(ProPsdDocument(isolatedSnapshots.size, layers, composite, selected,
+            roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
     }
 
     fun prepareImport(
@@ -105,7 +128,15 @@ internal object ProPsdNativeBridge {
             "This PSD has an embedded color profile. Native color-managed PSD import is unavailable.")
         requirePsd(source.layers.size <= ProMath.MAX_LAYERS,
             "This PSD exceeds the native editor's layer count.")
-        val ids = source.layers.associate { node ->
+        val nodes = mutableListOf<ProPsdNode>()
+        fun append(items: List<ProPsdNode>) {
+            for (item in items) {
+                nodes += item
+                if (item is ProPsdFolder) append(item.children)
+            }
+        }
+        append(source.roots)
+        val ids = nodes.associate { node ->
             val canonical = node.nativeId ?: UUID.nameUUIDFromBytes(
                 ("psd-layer:" + source.size.width + "x" + source.size.height + ":" + node.id).toByteArray(Charsets.UTF_8)
             ).toString()
@@ -135,9 +166,22 @@ internal object ProPsdNativeBridge {
             ProOraNode.Layer(id, node.name, path, node.x, node.y,
                 node.opacity / 255f, node.visible, node.blend, node.protection == 7, node.id in source.selectedIds)
         }
+        val byId = leaves.associateBy { it.id }
+        fun importNodes(items: List<ProPsdNode>): List<ProOraNode> = items.map { item ->
+            val id = ids.getValue(item.id)
+            when (item) {
+                is ProPsdLayer -> byId.getValue(id)
+                is ProPsdFolder -> {
+                    if (!item.expanded) notes += ProOraRecordNote(id, item.name,
+                        "Folder expansion state remains in the original PSD.")
+                    ProOraNode.Group(id, item.name, importNodes(item.children))
+                }
+            }
+        }
+        val roots = importNodes(source.roots)
         // The shared adoption planner uses independent layer PNGs and native artboard geometry.
         val composite = ProPsdPng.encode(source.composite, checkActive)
-        val adapter = ProOraPackage(name, source.size, leaves, assets, composite, composite, notes = notes)
+        val adapter = ProOraPackage(name, source.size, roots, assets, composite, composite, notes = notes)
         val prepared = try {
             ProOraInterop.prepareImport(adapter, checkActive)
         } catch (failure: ProOraRejected) {

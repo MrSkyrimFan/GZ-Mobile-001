@@ -54,7 +54,13 @@ internal object RegularHdrDevelop {
         return opened
     }
 
-    fun prepare(brackets: List<Bracket>, reference: Int, checkActive: () -> Unit = {}): Prepared {
+    fun prepare(brackets: List<Bracket>, reference: Int, checkActive: () -> Unit = {}): Prepared =
+        prepare(brackets, reference, RegularHdrMerge.MotionProtection.BALANCED, checkActive)
+
+    fun prepare(
+        brackets: List<Bracket>, reference: Int, motionProtection: RegularHdrMerge.MotionProtection,
+        checkActive: () -> Unit = {}
+    ): Prepared {
         require(brackets.size in 2..RegularHdrSource.MAX_INPUTS && reference in brackets.indices)
         val first = brackets.first().source.identity
         require(first.width in RegularHdrAlignment.MIN_EDGE..RegularHdrSource.MAX_EDGE &&
@@ -113,6 +119,7 @@ internal object RegularHdrDevelop {
                 }
             }
         }
-        return Prepared(RegularHdrSource.Recipe(crop, referenceSha, inputs), RegularHdrMerge.plan(planned, referenceSha))
+        return Prepared(RegularHdrSource.Recipe(crop, referenceSha, inputs, motionProtection),
+            RegularHdrMerge.plan(planned, referenceSha, motionProtection))
     }
 }

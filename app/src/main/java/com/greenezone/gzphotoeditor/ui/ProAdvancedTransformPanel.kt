@@ -26,6 +26,7 @@ internal fun ProAdvancedTransformPanel(
     pose: ProPrecisionTransform,
     enabled: Boolean,
     changed: Boolean,
+    vectorPerspective: Boolean = false,
     onPose: (ProPrecisionTransform) -> Unit,
     onApply: () -> Unit,
     onCancel: () -> Unit
@@ -63,6 +64,18 @@ internal fun ProAdvancedTransformPanel(
         AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, enabled) {
             onPose(pose.copy(pivotY = it))
         }
+        if (vectorPerspective) {
+            val perspective = ProLayerPrecision.MAX_VECTOR_PERSPECTIVE.toFloat()
+            AdvancedTransformSlider("Perspective X", "perspective-x", pose.perspectiveX,
+                -perspective..perspective, enabled) {
+                onPose(pose.copy(perspectiveX = it))
+            }
+            AdvancedTransformSlider("Perspective Y", "perspective-y", pose.perspectiveY,
+                -perspective..perspective, enabled) {
+                onPose(pose.copy(perspectiveY = it))
+            }
+        } else Text("Perspective is available on editable vector paths without a layer mask.",
+            color = EditorMuted, fontSize = 13.sp)
         TextButton(enabled = enabled && pose != ProLayerPrecision.neutral,
             onClick = { onPose(ProLayerPrecision.neutral) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-reset")) {

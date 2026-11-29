@@ -140,7 +140,8 @@ fun EditorDock(
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit = { next, selected ->
         onCommit(next); onCreativeTool(selected)
     },
-    onAddSticker: () -> Unit = {}
+    onAddSticker: () -> Unit = {},
+    onSavedLookFiles: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -152,7 +153,7 @@ fun EditorDock(
         when (tab) {
             EditTab.LOOKS -> LooksDeck(
                 original, thumbnails, savedLooks, activeLook, !busy,
-                onSelectLook, onSaveLook
+                onSelectLook, onSaveLook, onSavedLookFiles
             )
             EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE -> {
                 if (tab == EditTab.LIGHT) TextButton(onClick = onAutoTone, enabled = !busy) {
@@ -250,7 +251,8 @@ private fun LooksDeck(
     activeLook: String,
     enabled: Boolean,
     onSelect: (String, Grade) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onFiles: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
@@ -262,14 +264,20 @@ private fun LooksDeck(
             color = EditorMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            modifier = Modifier.weight(1f)
         )
+        if (onFiles != null) {
+            TextButton(onClick = onFiles, enabled = enabled, modifier = Modifier.testTag("regular-look-files")) {
+                Text("Look files…", color = EditorMint, fontSize = 12.sp)
+            }
+        }
         TextButton(onClick = onSave, enabled = enabled) {
             Text("Save my look", color = EditorMint, fontSize = 12.sp)
         }
     }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(107.dp),
+        modifier = Modifier.fillMaxWidth().height(107.dp).testTag("regular-look-tiles"),
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

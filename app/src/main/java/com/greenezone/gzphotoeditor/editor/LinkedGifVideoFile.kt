@@ -19,6 +19,8 @@ internal object LinkedGifVideoFile {
     const val MIME = "application/octet-stream"
 
     class Prepared internal constructor(private val bytes: ByteArray, private val original: Uri) {
+        internal fun archiveRecipe(): ByteArray = bytes.copyOf()
+
         fun copyTo(context: Context, uri: Uri, checkActive: () -> Unit) {
             require(uri.scheme == "content")
             if (uri.authority == context.packageName + ".nativework")
@@ -98,14 +100,21 @@ internal object LinkedGifVideoFile {
         val expected = clip.fingerprint ?: throw IOException("Remember the original source before saving a linked GIF project.")
         require(uri.scheme == "content" && uri.authority?.isNotBlank() == true && uri.toString() != PLACEHOLDER)
         GifVerifiedVideo.snapshot(context, uri, clip.isGif, expected, checkActive).use { original ->
-            val inspected = VideoGifSource.inspect(context, original.uri)
-            checkActive()
-            if (clip.isGif != inspected.isGif || clip.width != inspected.width || clip.height != inspected.height ||
-                clip.durationMs != inspected.durationMs || clip.sourceTimesMs != inspected.sourceTimesMs ||
-                (clip.hasCorrectedGeometry && (clip.displayWidth != inspected.displayWidth ||
-                    clip.displayHeight != inspected.displayHeight))) {
-                throw IOException("The GIF timeline does not match the original media.")
-            }
+            verifyMetadata(context, document, original.uri, checkActive)
+        }
+    }
+
+    /** The caller owns this private, already byte-verified original for the duration of inspection. */
+    internal fun verifyMetadata(context: Context, document: GifDocument, uri: Uri, checkActive: () -> Unit) {
+        val clip = requireNotNull(document.video)
+        checkActive()
+        val inspected = VideoGifSource.inspect(context, uri)
+        checkActive()
+        if (clip.isGif != inspected.isGif || clip.width != inspected.width || clip.height != inspected.height ||
+            clip.durationMs != inspected.durationMs || clip.sourceTimesMs != inspected.sourceTimesMs ||
+            (clip.hasCorrectedGeometry && (clip.displayWidth != inspected.displayWidth ||
+                clip.displayHeight != inspected.displayHeight))) {
+            throw IOException("The GIF timeline does not match the original media.")
         }
     }
 

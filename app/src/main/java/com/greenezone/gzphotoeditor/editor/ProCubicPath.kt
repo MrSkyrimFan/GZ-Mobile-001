@@ -99,8 +99,12 @@ data class ProVectorStroke(
 data class ProVectorStyle(
     val fillArgb: Int? = null,
     val fillRule: ProVectorFillRule = ProVectorFillRule.NONZERO,
-    val stroke: ProVectorStroke? = null
-)
+    val stroke: ProVectorStroke? = null,
+    val gradientFill: ProBackdropGradient? = null
+) {
+    init { require(fillArgb == null || gradientFill == null) }
+    internal val hasFill: Boolean get() = fillArgb != null || gradientFill != null
+}
 
 /** One immutable layer-owned path. Geometry, node identities and style remain separately editable. */
 class ProCubicPath(

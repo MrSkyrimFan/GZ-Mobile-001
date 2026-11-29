@@ -6,9 +6,11 @@ import org.json.JSONObject
 internal object ProLocalToneCodec {
     const val FIELD = "localTone"
     private const val VERSION = 1
+    private const val SHARPEN_VERSION = 2
 
     fun encode(record: ProLocalToneRecord): JSONObject = JSONObject()
-        .put("version", VERSION).put("layer", record.layerId).put("placement", record.placementId)
+        .put("version", if (record.hasSharpen) SHARPEN_VERSION else VERSION)
+        .put("layer", record.layerId).put("placement", record.placementId)
         .put("source", JSONObject().put("width", record.source.size.width).put("height", record.source.size.height)
             .put("sha256", record.source.sha256).put("bytes", record.source.bytes))
         .put("strokes", JSONArray().also { array ->
@@ -19,9 +21,10 @@ internal object ProLocalToneCodec {
             }
         })
 
-    fun decode(json: JSONObject, remainingPoints: Int): ProLocalToneRecord {
+    fun decode(json: JSONObject, remainingPoints: Int, allowSharpen: Boolean = false): ProLocalToneRecord {
         require(json.keys().asSequence().toSet() == setOf("version", "layer", "placement", "source", "strokes"))
-        integer(json.get("version"), VERSION.toLong()..VERSION.toLong())
+        val version = integer(json.get("version"), VERSION.toLong()..SHARPEN_VERSION.toLong()).toInt()
+        require(version != SHARPEN_VERSION || allowSharpen)
         val source = json.getJSONObject("source")
         require(source.keys().asSequence().toSet() == setOf("width", "height", "sha256", "bytes"))
         val edge = 1L..ProLocalToneRecord.MAX_SOURCE_EDGE.toLong()
@@ -39,7 +42,10 @@ internal object ProLocalToneCodec {
             require(stroke.keys().asSequence().toSet() == setOf("id", "kind", "strength", "cover"))
             val id = stroke.get("id") as String
             require(ProMath.validId(id) && ids.add(id))
-            kinds += ProLocalToneKind.valueOf(stroke.get("kind") as String)
+            val kind = ProLocalToneKind.valueOf(stroke.get("kind") as String)
+            require(kind != ProLocalToneKind.SHARPEN ||
+                version == SHARPEN_VERSION && ProLocalToneRecord.supportsSharpen(size))
+            kinds += kind
             integer(stroke.get("strength"), 1L..100L)
             val cover = stroke.getJSONObject("cover")
             val count = ProMaskStrokeCodec.validateBudget(JSONArray().put(cover), strictFields = true)
@@ -47,6 +53,7 @@ internal object ProLocalToneCodec {
             points += count
             require(points <= minOf(ProLocalToneRecord.MAX_POINTS, remainingPoints))
         }
+        require(version != SHARPEN_VERSION || ProLocalToneKind.SHARPEN in kinds)
         return ProLocalToneRecord(json.get("layer") as String, json.get("placement") as String, basis,
             List(encoded.length()) { index ->
                 val stroke = encoded.getJSONObject(index)

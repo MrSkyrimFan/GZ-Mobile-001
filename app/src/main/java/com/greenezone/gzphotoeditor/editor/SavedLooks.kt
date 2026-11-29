@@ -38,11 +38,35 @@ object SavedLooks {
         }.sortedBy { it.name.lowercase() }
     }
 
+    @Synchronized
     fun save(context: Context, requestedName: String, grade: Grade): Boolean {
         val name = requestedName.trim().replace(Regex("\\s+"), " ").take(28)
         if (name.isBlank()) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.contains(name) && prefs.all.size >= LIMIT) return false
+        prefs.edit().putString(name, gradePayload(grade)).apply()
+        return true
+    }
+
+    internal enum class Import { SAVED, INVALID_NAME, CONFLICT, FULL, STORAGE }
+
+    /** Foreign data never replaces an existing saved look and does not apply a photo edit. */
+    @Synchronized
+    internal fun importNew(context: Context, requestedName: String, grade: Grade): Import {
+        val name = RegularLookFile.normalizedName(requestedName) ?: return Import.INVALID_NAME
+        val key = RegularLookFile.nameKey(name)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val records = prefs.all
+        if (records.keys.any { RegularLookFile.nameKey(it) == key }) return Import.CONFLICT
+        if (records.size >= LIMIT) return Import.FULL
+        if (prefs.edit().putString(name, gradePayload(grade)).commit()) return Import.SAVED
+        // SharedPreferences can update its in-process view even if disk publication fails.
+        // This key was proven absent while holding the same lock as Save my look.
+        prefs.edit().remove(name).commit()
+        return Import.STORAGE
+    }
+
+    private fun gradePayload(grade: Grade): String {
         val data = JSONObject()
         for (control in ControlCatalog.all) data.put(control.name, control.read(grade).toDouble())
         for (channel in CurveChannel.entries) {
@@ -50,10 +74,10 @@ object SavedLooks {
             CurveMath.get(grade, channel).values.forEach { arr.put(it.toDouble()) }
             data.put("curve." + channel.name, arr)
         }
-        prefs.edit().putString(name, data.toString()).apply()
-        return true
+        return data.toString()
     }
 
+    @Synchronized
     fun remove(context: Context, name: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(name).apply()
     }

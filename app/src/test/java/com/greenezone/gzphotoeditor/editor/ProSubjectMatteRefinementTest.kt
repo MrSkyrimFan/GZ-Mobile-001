@@ -1,0 +1,65 @@
+package com.greenezone.gzphotoeditor.editor
+
+import kotlin.math.abs
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class ProSubjectMatteRefinementTest {
+    @Test fun oddTailAndBothTileSeamsMatchAnIndependentNativeNeighborhood() {
+        val size = ProPixelSize(259, 137)
+        val source = ByteArray(size.pixelCount.toInt()) { i ->
+            val x = i % size.width
+            val y = i / size.width
+            if ((x + y) % 17 == 0) 0 else ((x * 31 + y * 47 + x * y) and 255).toByte()
+        }
+        val before = source.copyOf()
+        fun read(x: Int, y: Int) =
+            if (x in 0 until size.width && y in 0 until size.height) source[y * size.width + x].toInt() and 255 else 0
+        val radius = 3
+        for (operation in ProSubjectMatteOperation.entries) {
+            val output = refineSubjectCoverage(size, source, ProSubjectMatteRefinement(operation, radius))
+            for (y in 0 until size.height) for (x in 0 until size.width) {
+                var extreme = if (operation == ProSubjectMatteOperation.GROW) 0 else 255
+                var sum = 0
+                var weight = 0
+                for (dy in -radius..radius) for (dx in -radius..radius) {
+                    val alpha = read(x + dx, y + dy)
+                    if (dx * dx + dy * dy <= radius * radius) {
+                        extreme = if (operation == ProSubjectMatteOperation.GROW) maxOf(extreme, alpha)
+                            else minOf(extreme, alpha)
+                    }
+                    val tap = (radius + 1 - abs(dx)) * (radius + 1 - abs(dy))
+                    sum += alpha * tap
+                    weight += tap
+                }
+                val expected = if (operation == ProSubjectMatteOperation.FEATHER) (sum + weight / 2) / weight else extreme
+                assertEquals("${operation.name} ($x,$y)", expected, output[y * size.width + x].toInt() and 255)
+            }
+        }
+        assertArrayEquals(before, source)
+    }
+
+    @Test fun cancelledOrOversizedWorkDoesNotWriteOriginalCoverage() {
+        val size = ProPixelSize(259, 129)
+        val source = ByteArray(size.pixelCount.toInt()) { (it and 255).toByte() }
+        val before = source.copyOf()
+        val recipe = ProSubjectMatteRefinement(ProSubjectMatteOperation.GROW, 8)
+        class Cancelled : RuntimeException()
+        var checkpoints = 0
+        assertThrows(Cancelled::class.java) {
+            refineSubjectCoverage(size, source, recipe) {
+                if (++checkpoints == 300) throw Cancelled()
+            }
+        }
+        assertEquals(300, checkpoints)
+        assertArrayEquals(before, source)
+        assertThrows(IllegalArgumentException::class.java) {
+            refineSubjectCoverage(ProPixelSize(769, 1), ByteArray(769), recipe)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 0)
+        }
+    }
+}

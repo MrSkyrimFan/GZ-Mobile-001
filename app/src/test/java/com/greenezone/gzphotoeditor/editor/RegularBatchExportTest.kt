@@ -17,6 +17,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.text.Normalizer
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
@@ -327,6 +329,146 @@ class RegularBatchExportTest {
         }
         assertTrue(partial.size() in 1 until encoded.size)
         assertEquals(Phase.UNCERTAIN, job.output(id(201))?.phase)
+    }
+
+    @Test fun numberedNamesFreezeVisibleOrderAndBothFormatsWithoutChangingOrdinarySchema() {
+        val sourceA = asset(10, "first")
+        val sourceB = asset(20, "second")
+        var catalog = imported(RegularCatalog.empty(), sourceA, 11, 12, EditDocument())
+        val secondRecipe = EditDocument(grade = Grade(exposure = .5f))
+        catalog = imported(catalog, sourceB, 21, 22, secondRecipe)
+        val selections = listOf(
+            Selection(id(21), 1, id(22), listOf(request(201), request(202, format = ImageExportFormat.JPEG))),
+            Selection(id(11), 1, id(12), listOf(request(203), request(204, format = ImageExportFormat.JPEG)))
+        )
+        val standard = RegularBatchExport.freeze(id(100), catalog, selections)
+        val numbered = requireNotNull(RegularBatchNumberedNames.fromInput("  Cafe\u0301 - Session  "))
+        val planned = RegularBatchExport.freeze(id(100), catalog, selections, numbered)
+        assertEquals("Café - Session", numbered.prefix)
+        assertEquals(listOf("Café - Session-001.png", "Café - Session-001.jpg",
+            "Café - Session-002.png", "Café - Session-002.jpg"), planned.items.flatMap { item ->
+            item.outputs.map { it.plan.fileName }
+        })
+        assertEquals(listOf(sourceB, sourceA), planned.items.map { it.source })
+        assertEquals(secondRecipe, planned.items.first().document())
+        assertEquals(listOf(1, 2), listOf(wire(standard).bytes[5].toInt(), wire(planned).bytes[5].toInt()))
+        assertEquals(standard.snapshot, roundTrip(standard).snapshot)
+        assertEquals(planned.snapshot, roundTrip(planned).snapshot)
+        val numberedPlan = planned.items[0].outputs[0].plan
+        val numberedAlias = Normalizer.normalize(numberedPlan.fileName.uppercase(Locale.ROOT), Normalizer.Form.NFD)
+        assertTrue(numberedPlan.matchesFileName(numberedAlias))
+        assertFalse(numberedPlan.matchesFileName("Other-001.png"))
+        val legacyPlan = standard.items[0].outputs[0].plan
+        assertTrue(legacyPlan.matchesFileName(legacyPlan.fileName.uppercase(Locale.ROOT)))
+        val withAccent = legacyPlan.copy(stem = "Café")
+        assertFalse(withAccent.matchesFileName(Normalizer.normalize(withAccent.fileName, Normalizer.Form.NFD)))
+
+        val stage = accepted(planned.stage(planned.revision, id(201), stage(300)))
+        val targetAlias = Attempt(id(301), Destination(scope, sourceB.uri, "dest:source"))
+        reject(Rejection.UNSAFE_DESTINATION, stage.beginCopy(stage.revision, id(201), targetAlias))
+        assertEquals(stage.snapshot, roundTrip(stage).snapshot)
+    }
+
+    @Test fun numberedWireRejectsRenamedOrReorderedFrozenOutputsEvenWithValidChecksum() {
+        val catalog = imported(RegularCatalog.empty(), asset(10, "one"), 11, 12, EditDocument())
+        val names = requireNotNull(RegularBatchNumberedNames.fromInput("Trip"))
+        val selections = listOf(Selection(id(11), 1, id(12), listOf(request(201))))
+        val job = RegularBatchExport.freeze(id(100), catalog, selections, names)
+        val exact = wire(job).bytes
+        assertArrayEquals(exact, wire(roundTrip(job)).bytes)
+        val body = exact.copyOf(exact.size - 32)
+        val original = "Trip-001".encodeToByteArray()
+        val at = body.indices.single { offset -> offset <= body.size - original.size &&
+            original.indices.all { body[offset + it] == original[it] } }
+        body[at + original.lastIndex] = '2'.code.toByte()
+        val sealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+        assertThrows(RegularBatchExportCodec.Malformed::class.java) { RegularBatchExportCodec.read(sealed.inputStream()) }
+
+        val duplicate = listOf(Selection(id(11), 1, id(12), listOf(request(201), request(202))))
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, duplicate, names)
+        }
+    }
+
+    @Test fun numberedPrefixUsesPortablePathBoundariesAndFinalCatalogueOrdinal() {
+        for (invalid in listOf("", "  ", ".", ".hidden", "dot.", "../file", "a/b", "a\\b",
+            "a\u202eb", "a\uDB40\uDC01b", "a\u0000b", "路".repeat(41))) {
+            assertNull(RegularBatchNumberedNames.fromInput(invalid))
+        }
+        assertNull(RegularBatchNumberedNames.readCanonical("  Trip"))
+        assertNull(RegularBatchNumberedNames.readCanonical("Cafe\u0301"))
+        val names = requireNotNull(RegularBatchNumberedNames.fromInput("Vacación - 2026"))
+        assertEquals("Vacación - 2026-100.png", names.fileName(100, ImageExportFormat.PNG))
+        assertEquals("Vacación - 2026-128", names.stem(128))
+        assertThrows(IllegalArgumentException::class.java) { names.stem(0) }
+        assertThrows(IllegalArgumentException::class.java) { names.stem(129) }
+    }
+
+    @Test fun stagedDimensionsAreCanonicalInV3WithoutChangingV1OrV2() {
+        val catalog = imported(RegularCatalog.empty(), asset(10, "sizes"), 11, 12, EditDocument())
+        val requests = listOf(
+            request(201),
+            Request(id(202), "Edit", scope, ExportSettings(ImageExportFormat.JPEG, SocialPreset.INSTAGRAM_SQUARE))
+        )
+        val selected = listOf(Selection(id(11), 1, id(12), requests))
+        val numbering = requireNotNull(RegularBatchNumberedNames.fromInput("Sized"))
+        for ((index, names) in listOf(null, numbering).withIndex()) {
+            val job = RegularBatchExport.freeze(id(100), catalog, selected, names)
+            val legacy = accepted(job.stage(job.revision, id(201), stage(300)))
+            assertEquals(index + 1, wire(legacy).bytes[5].toInt())
+            assertArrayEquals(wire(legacy).bytes, wire(roundTrip(legacy)).bytes)
+
+            val size = RegularBatchExport.StagePixelSize(1080, 1080)
+            val checked = stage(301).copy(pixelSize = size)
+            reject(Rejection.EVIDENCE_MISMATCH, legacy.stage(legacy.revision, id(202),
+                checked.copy(pixelSize = size.copy(width = 1079))))
+            val prepared = accepted(legacy.stage(legacy.revision, id(202), checked))
+            val attempt = attempt(310, "sized")
+            val writing = accepted(prepared.beginCopy(prepared.revision, id(202), attempt))
+            val verified = accepted(writing.verify(writing.revision, id(202), publication(attempt)))
+            val exact = wire(verified).bytes
+            assertEquals(3, exact[5].toInt())
+            assertEquals(verified.snapshot, roundTrip(verified).snapshot)
+            assertArrayEquals(exact, wire(roundTrip(verified)).bytes)
+            assertNull(verified.output(id(201))?.stage?.pixelSize)
+            assertEquals(size, verified.output(id(202))?.stage?.pixelSize)
+
+            val body = exact.copyOf(exact.size - 32)
+            val evidence = ByteBuffer.allocate(9).put(1.toByte()).putInt(1080).putInt(1080).array()
+            val at = body.indices.single { offset -> offset <= body.size - evidence.size &&
+                evidence.indices.all { body[offset + it] == evidence[it] } }
+            ByteBuffer.wrap(body).putInt(at + 1, 1079)
+            val resealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+            assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+                RegularBatchExportCodec.read(resealed.inputStream())
+            }
+        }
+    }
+
+    @Test fun boundedEncodedHeaderUsesPngCrcAndJpegMarkerFrame() {
+        val dimensions = com.greenezone.gzphotoeditor.ui.RegularBatchImageHeader
+        val ihdr = ByteBuffer.allocate(17).put("IHDR".encodeToByteArray()).putInt(14).putInt(5)
+            .put(byteArrayOf(8, 2, 0, 0, 0)).array()
+        val crc = java.util.zip.CRC32().apply { update(ihdr) }.value.toInt()
+        val png = ByteBuffer.allocate(33).put(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10))
+            .putInt(13).put(ihdr).putInt(crc).array()
+        val size = RegularBatchExport.StagePixelSize(14, 5)
+        assertEquals(size, dimensions.read(png.inputStream(), png.size.toLong(), ImageExportFormat.PNG))
+        png[32] = (png[32].toInt() xor 1).toByte()
+        assertThrows(java.io.IOException::class.java) {
+            dimensions.read(png.inputStream(), png.size.toLong(), ImageExportFormat.PNG)
+        }
+
+        val jpeg = intArrayOf(0xff, 0xd8, 0xff, 0xe0, 0, 4, 74, 70, 0xff, 0xff, 0xc0, 0, 11, 8,
+            0, 5, 0, 14, 1, 1, 0x11, 0).map { it.toByte() }.toByteArray()
+        assertEquals(size, dimensions.read(jpeg.inputStream(), jpeg.size.toLong(), ImageExportFormat.JPEG))
+        assertThrows(java.io.IOException::class.java) {
+            dimensions.read(jpeg.inputStream(), jpeg.size.toLong() - 1, ImageExportFormat.JPEG)
+        }
+        jpeg[10] = 0xda.toByte()
+        assertThrows(java.io.IOException::class.java) {
+            dimensions.read(jpeg.inputStream(), jpeg.size.toLong(), ImageExportFormat.JPEG)
+        }
     }
 
     private val scope = "content://dest/tree/batch"

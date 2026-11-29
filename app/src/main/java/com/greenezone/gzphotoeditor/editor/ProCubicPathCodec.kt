@@ -11,9 +11,10 @@ internal data class ProCubicPathWireBudget(val pathId: String, val contourCount:
 internal object ProCubicPathCodec {
     const val FIELD = "cubicPath"
     private const val VERSION = 1
+    private const val GRADIENT_VERSION = 2
 
     fun encode(path: ProCubicPath): JSONObject = JSONObject()
-        .put("version", VERSION).put("id", path.id).put("layer", path.layerId)
+        .put("version", if (path.style.gradientFill == null) VERSION else GRADIENT_VERSION).put("id", path.id).put("layer", path.layerId)
         .put("reference", JSONObject().put("width", path.referenceSize.width).put("height", path.referenceSize.height))
         .put("contours", JSONArray().also { contours ->
             for (contour in path.contours) {
@@ -31,11 +32,12 @@ internal object ProCubicPathCodec {
         .put("style", encodeStyle(path.style))
 
     /** Reserve the document's aggregate contour/node limit before constructing any path lists. */
-    fun validateBudget(json: JSONObject, expectedLayerId: String): ProCubicPathWireBudget =
-        preflight(json, expectedLayerId).budget
+    fun validateBudget(
+        json: JSONObject, expectedLayerId: String, allowGradientFill: Boolean = false
+    ): ProCubicPathWireBudget = preflight(json, expectedLayerId, allowGradientFill).budget
 
-    fun decode(json: JSONObject, expectedLayerId: String): ProCubicPath {
-        val checked = preflight(json, expectedLayerId)
+    fun decode(json: JSONObject, expectedLayerId: String, allowGradientFill: Boolean = false): ProCubicPath {
+        val checked = preflight(json, expectedLayerId, allowGradientFill)
         return ProCubicPath(checked.budget.pathId, expectedLayerId, checked.size,
             List(checked.budget.contourCount) { index ->
                 val contour = checked.contours.item<JSONObject>(index)
@@ -53,9 +55,9 @@ internal object ProCubicPathCodec {
         val style: ProVectorStyle
     )
 
-    private fun preflight(json: JSONObject, expectedLayerId: String): Checked {
+    private fun preflight(json: JSONObject, expectedLayerId: String, allowGradientFill: Boolean): Checked {
         require(json.length() == 6)
-        exactInteger(json.field("version"), VERSION..VERSION)
+        val version = exactInteger(json.field("version"), VERSION..(if (allowGradientFill) GRADIENT_VERSION else VERSION))
         val id = wireId(json.field("id"))
         val layer = wireId(json.field("layer"))
         require(layer == expectedLayerId && layer != id)
@@ -64,7 +66,7 @@ internal object ProCubicPathCodec {
         val dimensions = 1..ProCubicPath.MAX_REFERENCE_EDGE
         val size = ProPixelSize(exactInteger(reference.field("width"), dimensions),
             exactInteger(reference.field("height"), dimensions))
-        val style = readStyle(json.field("style"))
+        val style = readStyle(json.field("style"), version == GRADIENT_VERSION)
         val contours = json.field<JSONArray>("contours")
         require(contours.length() in 1..ProCubicPath.MAX_CONTOURS)
         var count = 0
@@ -121,6 +123,10 @@ internal object ProCubicPathCodec {
     private fun encodeStyle(style: ProVectorStyle): JSONObject = JSONObject()
         .put("fillRule", style.fillRule.name).apply {
             style.fillArgb?.let { put("fill", it) }
+            style.gradientFill?.let { gradient ->
+                put("gradient", JSONObject().put("startArgb", gradient.startArgb).put("endArgb", gradient.endArgb)
+                    .put("angle", gradient.angleDegrees))
+            }
             style.stroke?.let { stroke ->
                 put("stroke", JSONObject().put("argb", stroke.argb).put("width", bits(stroke.widthPx))
                     .put("cap", stroke.cap.name).put("join", stroke.join.name).put("miter", bits(stroke.miterLimit))
@@ -135,11 +141,20 @@ internal object ProCubicPathCodec {
             }
         }
 
-    private fun readStyle(json: JSONObject): ProVectorStyle {
+    private fun readStyle(json: JSONObject, needsGradient: Boolean): ProVectorStyle {
         val fill = if (json.has("fill")) exactInteger(json.field("fill"), Int.MIN_VALUE..Int.MAX_VALUE) else null
         val stroke = if (json.has("stroke")) readStroke(json.field("stroke")) else null
-        require(json.length() == 1 + (if (fill == null) 0 else 1) + (if (stroke == null) 0 else 1))
-        return ProVectorStyle(fill, ProVectorFillRule.valueOf(json.field("fillRule")), stroke)
+        require(json.has("gradient") == needsGradient && (fill == null || !needsGradient))
+        val gradient = if (needsGradient) {
+            val encoded = json.field<JSONObject>("gradient")
+            require(encoded.length() == 3)
+            val colors = Int.MIN_VALUE..Int.MAX_VALUE
+            ProBackdropGradient(exactInteger(encoded.field("startArgb"), colors),
+                exactInteger(encoded.field("endArgb"), colors), exactInteger(encoded.field("angle"), 0..359))
+        } else null
+        require(json.length() == 1 + (if (fill == null) 0 else 1) + (if (stroke == null) 0 else 1) +
+            (if (gradient == null) 0 else 1))
+        return ProVectorStyle(fill, ProVectorFillRule.valueOf(json.field("fillRule")), stroke, gradient)
     }
 
     private fun readStroke(json: JSONObject): ProVectorStroke {

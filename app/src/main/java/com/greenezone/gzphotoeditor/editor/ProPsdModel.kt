@@ -100,9 +100,15 @@ internal class ProPsdPixels private constructor(
 
 internal data class ProPsdUserMask(val plane: ProImportedPixelMask, val enabled: Boolean)
 
+internal sealed interface ProPsdNode {
+    val id: Int
+    val name: String
+    val nativeId: String?
+}
+
 internal data class ProPsdLayer(
-    val id: Int,
-    val name: String,
+    override val id: Int,
+    override val name: String,
     val x: Int,
     val y: Int,
     val pixels: ProPsdPixels,
@@ -110,9 +116,9 @@ internal data class ProPsdLayer(
     val visible: Boolean = true,
     val blend: ProBlend = ProBlend.NORMAL,
     val protection: Int = 0,
-    val nativeId: String? = null,
+    override val nativeId: String? = null,
     val userMask: ProPsdUserMask? = null
-) {
+) : ProPsdNode {
     init {
         require(id > 0 && opacity in 0..255 && protection in 0..7)
         require(ProPsdLimits.validName(name) && x in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET &&
@@ -120,6 +126,27 @@ internal data class ProPsdLayer(
         require(nativeId == null || ProMath.validId(nativeId))
         require(userMask == null || userMask.plane.size == pixels.size)
     }
+}
+
+internal class ProPsdFolder(
+    override val id: Int,
+    override val name: String,
+    children: List<ProPsdNode>,
+    override val nativeId: String? = null,
+    val expanded: Boolean = true
+) : ProPsdNode {
+    val children: List<ProPsdNode> = Collections.unmodifiableList(ArrayList(children))
+
+    init {
+        require(id > 0 && ProPsdLimits.validName(name) && children.isNotEmpty())
+        require(nativeId == null || ProMath.validId(nativeId))
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is ProPsdFolder && id == other.id && name == other.name && nativeId == other.nativeId &&
+            expanded == other.expanded && children == other.children
+
+    override fun hashCode(): Int = listOf(id, name, nativeId, expanded, children).hashCode()
 }
 
 /** Safe document metadata is preserved verbatim for PSD-to-PSD round trips. */
@@ -150,9 +177,11 @@ internal class ProPsdDocument(
     val composite: ProPsdPixels,
     selectedIds: List<Int> = emptyList(),
     resources: List<ProPsdImageResource> = emptyList(),
-    notes: List<ProPsdNote> = emptyList()
+    notes: List<ProPsdNote> = emptyList(),
+    roots: List<ProPsdNode> = layers
 ) {
     val layers: List<ProPsdLayer> = Collections.unmodifiableList(ArrayList(layers))
+    val roots: List<ProPsdNode> = Collections.unmodifiableList(ArrayList(roots))
     val selectedIds: List<Int> = Collections.unmodifiableList(ArrayList(selectedIds))
     val resources: List<ProPsdImageResource> = Collections.unmodifiableList(ArrayList(resources))
     val notes: List<ProPsdNote> = Collections.unmodifiableList(ArrayList(notes))
@@ -162,8 +191,28 @@ internal class ProPsdDocument(
         require(layers.size in 1..ProPsdLimits.MAX_LAYERS)
         val ids = layers.map { it.id }.toSet()
         require(ids.size == layers.size && selectedIds.size == selectedIds.toSet().size && ids.containsAll(selectedIds))
-        val nativeIds = layers.mapNotNull { it.nativeId }
-        require(nativeIds.size == nativeIds.toSet().size)
+        val used = mutableSetOf<Int>()
+        val nativeIds = mutableSetOf<String>()
+        val orderedLeaves = mutableListOf<ProPsdLayer>()
+        var groups = 0
+        fun visit(nodes: List<ProPsdNode>, depth: Int) {
+            require(nodes.size <= ProPsdLimits.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
+            for (node in nodes) {
+                require(used.add(node.id) && (node.nativeId == null || nativeIds.add(requireNotNull(node.nativeId))))
+                when (node) {
+                    is ProPsdLayer -> {
+                        require(orderedLeaves.size < ProPsdLimits.MAX_LAYERS)
+                        orderedLeaves += node
+                    }
+                    is ProPsdFolder -> {
+                        require(++groups <= ProLayerTree.MAX_GROUPS && depth < ProLayerTree.MAX_GROUP_DEPTH)
+                        visit(node.children, depth + 1)
+                    }
+                }
+            }
+        }
+        visit(this.roots, 0)
+        require(orderedLeaves == this.layers)
         val masks = layers.sumOf { it.userMask?.plane?.size?.pixelCount ?: 0L }
         require(masks <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
         require(layers.sumOf { it.pixels.byteCount } + masks + composite.byteCount <= ProPsdLimits.MAX_DECODED_BYTES)
@@ -185,6 +234,7 @@ internal object ProPsdLimits {
     const val MAX_PIXELS = 4_194_304L
     const val MAX_OFFSET = 32768
     const val MAX_LAYERS = ProMath.MAX_LAYERS + 1
+    const val MAX_LAYER_RECORDS = MAX_LAYERS + ProLayerTree.MAX_GROUPS * 2
     const val SELECTION_RESOURCE = 1069
     const val ICC_RESOURCE = 1039
 
