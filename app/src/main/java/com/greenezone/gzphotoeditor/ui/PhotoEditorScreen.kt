@@ -3067,8 +3067,8 @@ fun PhotoEditorScreen(
         zoom <= 1.001f && document.creative.text.getOrNull(creativeTools.textIndex) != null
     val shapeEditing = selectedTab == EditTab.SHAPES && !compare && !busy && !exporting &&
         zoom <= 1.001f && document.creative.shapes.getOrNull(creativeTools.shapeIndex) != null
-    val activeSticker = if (selectedTab == EditTab.STICKERS && !compare && !busy && !exporting &&
-        zoom <= 1.001f) creativeTools.selectedSticker(document) else null
+    val stickerTarget = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document) else null
+    val activeSticker = stickerTarget?.takeIf { !compare && !busy && !exporting && zoom <= 1.001f }
     val drawingActive = selectedTab == EditTab.DRAW && !compare && !busy && !exporting &&
         zoom <= 1.001f
     val activePrivacy = document.privacy.getOrNull(selectedPrivacy)
@@ -3077,7 +3077,9 @@ fun PhotoEditorScreen(
     val privacyRegionSelected = !compare && !busy && !exporting &&
         selectedTab == EditTab.PRIVACY && activePrivacy != null &&
         !activePrivacy.kind.usesBrush && zoom <= 1.001f
-    val controlsInsetCanvas = cropTab || selectedTab == EditTab.PRIVACY
+    // Keep Sticker placement and its handles clear of the expanded dock.
+    // The selection still reserves this space when Before or a busy state hides the handles.
+    val controlsInsetCanvas = cropTab || selectedTab == EditTab.PRIVACY || stickerTarget != null
 
     RegularPhotoWorkspaceFrame(
         showEmptyPhotoFooter = original == null,
@@ -3096,8 +3098,8 @@ fun PhotoEditorScreen(
                     }
                     else -> Modifier.statusBarsPadding().navigationBarsPadding()
                 }
-                // Keep the crop and privacy previews and their hit targets in the same
-                // exposed area below the header and above the expanded dock.
+                // Put the image and its editing overlays in the same exposed area
+                // below the header and above the expanded dock.
                 Box(Modifier.fillMaxSize().then(viewportInsets)) {
                     val stableCoordinates = previewState.beforeImage ?: selectedImage
                     Image(

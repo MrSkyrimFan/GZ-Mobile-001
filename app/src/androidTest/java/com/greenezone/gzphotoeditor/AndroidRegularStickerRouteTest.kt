@@ -492,18 +492,27 @@ class AndroidRegularStickerRouteTest {
         try {
             compose.waitUntil(15_000) {
                 val node = canvas.fetchSemanticsNode()
+                val transform = compose.onAllNodesWithTag("regular-sticker-transform").fetchSemanticsNodes().singleOrNull()
+                val dock = compose.onAllNodesWithTag("regular-sticker-layers").fetchSemanticsNodes().singleOrNull()
+                val crop = node.boundsInRoot
+                observed = "image=${node.size}@${node.positionInRoot}, clipped=$crop, " +
+                    "transform=${transform?.boundsInRoot}, stickerDock=${dock?.boundsInRoot}"
+                // The actual image and pointer plane must agree, with the highest
+                // Sticker control below that exposed viewport.
+                if (transform == null || dock == null || crop != transform.boundsInRoot ||
+                    node.size != transform.size || node.positionInRoot != transform.positionInRoot ||
+                    crop.bottom > dock.boundsInRoot.top) return@waitUntil false
+
+                // PixelCopy captures the verified viewport. The fixture is square,
+                // so ContentScale.Fit uses its shorter measured dimension.
                 val preview = canvas.captureToImage()
                 val pixels = preview.toPixelMap()
-                // Compose crops PixelCopy to the node's clipped bounds. The photo's
-                // ContentScale.Fit is computed from the full measured node instead.
-                val crop = node.boundsInRoot
                 val side = minOf(node.size.width, node.size.height).toFloat()
                 val x = (node.positionInRoot.x + node.size.width * .5f).roundToInt() - crop.left.roundToInt()
                 val y = (node.positionInRoot.y + node.size.height * .5f).roundToInt() - crop.top.roundToInt()
                 val delta = (22f * side / 320f).roundToInt()
                 val reach = (42f * side / 320f).roundToInt()
-                observed = "node=${node.size}@${node.positionInRoot}, crop=$crop, " +
-                    "capture=${preview.width}x${preview.height}, fittedCenter=$x,$y, squareSide=$side"
+                observed += ", capture=${preview.width}x${preview.height}, fittedCenter=$x,$y, squareSide=$side"
                 if (x - reach < 0 || y - reach < 0 ||
                     x + reach >= preview.width || y + reach >= preview.height) return@waitUntil false
 
