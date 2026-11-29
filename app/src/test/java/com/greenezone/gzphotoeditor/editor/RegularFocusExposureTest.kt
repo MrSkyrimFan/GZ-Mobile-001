@@ -49,6 +49,45 @@ class RegularFocusExposureTest {
         assertEquals(.25f, row[6 * 3], 0f)
     }
 
+    @Test fun movingTheBracketPreservesEveryFocusDecisionAndFloatingSampleInAllWireVersions() {
+        for ((gain, region) in listOf(0 to null, 0 to manual, 4 to manual)) {
+            val encoded = constant(gain, region)
+            val current = RegularFocusSource.open(encoded.inputStream())
+            val unchanged = ByteArrayOutputStream()
+            current.writeWithOriginalLocations(unchanged, current.recipe.inputs.map { it.uri })
+            assertArrayEquals(encoded, unchanged.toByteArray())
+
+            val target = listOf("content://receiving-focus/reference", "content://receiving-focus/other")
+            val written = ByteArrayOutputStream()
+            current.writeWithOriginalLocations(written, target)
+            val restored = RegularFocusSource.open(written.toByteArray().inputStream())
+            assertEquals(target, restored.recipe.inputs.map { it.uri })
+            assertEquals(current.recipe.crop, restored.recipe.crop)
+            assertEquals(current.recipe.referenceSha256, restored.recipe.referenceSha256)
+            assertEquals(region, restored.recipe.manualRegion)
+            assertEquals(current.recipe.inputs, restored.recipe.inputs.zip(current.recipe.inputs).map { (later, prior) ->
+                later.copy(uri = prior.uri)
+            })
+            val oldRow = FloatArray(Side * 3)
+            val newRow = FloatArray(oldRow.size)
+            for (y in 0 until Side) {
+                current.copyRow(y, oldRow)
+                restored.copyRow(y, newRow)
+                assertArrayEquals(oldRow, newRow, 0f)
+                for (x in 0 until Side) {
+                    assertEquals(current.contribution(x, y).source.identity, restored.contribution(x, y).source.identity)
+                    assertEquals(current.contribution(x, y).decision, restored.contribution(x, y).decision)
+                }
+            }
+            for (decision in RegularFocusStack.Decision.entries) assertEquals(current.count(decision), restored.count(decision))
+            val invalid = ByteArrayOutputStream()
+            assertThrows(IllegalArgumentException::class.java) {
+                current.writeWithOriginalLocations(invalid, listOf(target.first(), target.first()))
+            }
+            assertEquals(0, invalid.size())
+        }
+    }
+
     @Test fun correctedWireRejectsReferenceGainAmbiguousFlagsZeroAndSamplesAboveDeclaredGain() {
         val corrected = constant(4, manual)
         val positions = correctionOffsets(corrected)
