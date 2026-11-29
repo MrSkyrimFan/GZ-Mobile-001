@@ -19,6 +19,33 @@ class RegularOutputProofTest {
         assertFalse(proof.isMarked(3))
     }
 
+    @Test fun signedLimitModesChangeOnlyTheWarningsBeforeDisplayConversion() {
+        val base = floatArrayOf(
+            -.01f, .15f, .2f, 1f, .75f, .2f, .4f, .5f, -.01f, .75f, .25f, .75f,
+            .5f, .25f, -.0000002f, 1f, -.01f, .75f, .25f, 0f
+        )
+        val expected = floatArrayOf(
+            0f, .30f, .4f, 1f, 1f, .4f, .8f, .5f, 0f, 1f, .5f, .75f,
+            1f, .5f, 0f, 1f, 0f, 1f, .5f, 0f
+        )
+        val cases = mapOf(
+            RegularProofWarningRange.BOTH to listOf(0, 1, 2),
+            RegularProofWarningRange.ABOVE_WHITE to listOf(1, 2),
+            RegularProofWarningRange.BELOW_BLACK to listOf(0, 2)
+        )
+        cases.forEach { (range, marked) ->
+            val proof = RegularOutputProof(PrecisionTiff16.ColorSpace.SRGB, markClipped = true, warningRange = range)
+            val simulator = RegularProofRow(proof, 2.0, 5, true)
+            val row = base.copyOf()
+            simulator.prepare(row) {}
+            assertEquals(marked, (0..4).filter(simulator::isMarked))
+            assertArrayEquals(expected, row, 1e-7f)
+            val warningsOff = RegularProofRow(proof.copy(markClipped = false), 2.0, 5, true)
+            warningsOff.prepare(base.copyOf()) {}
+            assertTrue((0..4).none(warningsOff::isMarked))
+        }
+    }
+
     @Test fun displayP3TargetChecksBeforeScreenConversionAndUpdatesEveryRow() {
         val proof = RegularProofRow(RegularOutputProof(PrecisionTiff16.ColorSpace.DISPLAY_P3, true), 1.0, 2, true)
         val red = floatArrayOf(1f, 0f, 0f, .55f, 1.0004f, .2f, .4f, .5f)

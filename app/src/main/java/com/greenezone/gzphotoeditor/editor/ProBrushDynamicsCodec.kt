@@ -7,6 +7,7 @@ import java.util.Base64
 internal object ProBrushDynamicsCodec {
     const val FIELD = "brushDynamics"
     private const val TIP = "tip"
+    private const val TILT = "tiltSamples"
 
     fun encode(records: List<ProBrushStrokeDynamics>): JSONArray =
         JSONArray().also { entries -> records.forEach { item ->
@@ -20,25 +21,35 @@ internal object ProBrushDynamicsCodec {
                 .put("pressure", settings.pressure)
                 .put("samples", Base64.getEncoder().withoutPadding().encodeToString(bytes))
             if (settings.tip != ProBrushTip.SMOOTH) record.put(TIP, settings.tip.name)
+            if (item.dynamics.hasStylusTilt) {
+                val tilt = item.dynamics.tilts
+                val packed = ByteArray(tilt.size * 2) { index ->
+                    val sample = tilt[index / 2]
+                    (if (index % 2 == 0) sample ushr 8 else sample).toByte()
+                }
+                record.put(TILT, Base64.getEncoder().withoutPadding().encodeToString(packed))
+            }
             entries.put(record)
         } }
 
     fun decode(
         entries: JSONArray,
         strokes: List<InkStroke>,
-        allowTexturedTip: Boolean = false
+        allowTexturedTip: Boolean = false,
+        allowStylusTilt: Boolean = false,
+        allowBristles: Boolean = false
     ): List<ProBrushStrokeDynamics> {
         require(entries.length() in 1..strokes.size && strokes.size <= CreativeRaster.MAX_INK)
         var previous = -1
         return List(entries.length()) { ordinal ->
             val item = entries.getJSONObject(ordinal)
-            val tip = if (item.has(TIP)) {
-                require(allowTexturedTip && item.length() == 8)
-                ProBrushTip.valueOf(item.get(TIP) as String).also { require(it != ProBrushTip.SMOOTH) }
-            } else {
-                require(item.length() == 7)
-                ProBrushTip.SMOOTH
-            }
+            val hasTip = item.has(TIP)
+            val hasTilt = item.has(TILT)
+            require((!hasTip || allowTexturedTip) && (!hasTilt || allowStylusTilt))
+            require(item.length() == 7 + (if (hasTip) 1 else 0) + (if (hasTilt) 1 else 0))
+            val tip = if (hasTip) ProBrushTip.valueOf(item.get(TIP) as String).also {
+                require(it != ProBrushTip.SMOOTH && (it != ProBrushTip.BRISTLES || allowBristles))
+            } else ProBrushTip.SMOOTH
             val encodedIndex = item.get("index")
             require(encodedIndex is Int || encodedIndex is Long)
             val ordinalIndex = (encodedIndex as Number).toLong()
@@ -48,10 +59,20 @@ internal object ProBrushDynamicsCodec {
             previous = index
             val count = strokes[index].points.size
             require(count in 1..ProStrokeSampling.MAX_POINTS)
-            val packed = item.get("samples") as String
-            require(packed.length == (count * 4 + 2) / 3)
-            val samples = Base64.getDecoder().decode(packed)
-            require(samples.size == count && Base64.getEncoder().withoutPadding().encodeToString(samples) == packed)
+            fun unpack(name: String, size: Int): ByteArray {
+                val packed = item.get(name) as String
+                require(packed.length == (size * 4 + 2) / 3)
+                val decoded = Base64.getDecoder().decode(packed)
+                require(decoded.size == size && Base64.getEncoder().withoutPadding().encodeToString(decoded) == packed)
+                return decoded
+            }
+            val samples = unpack("samples", count)
+            val tilt = if (hasTilt) {
+                val bytes = unpack(TILT, count * 2)
+                List(count) { index ->
+                    ((bytes[index * 2].toInt() and 255) shl 8) or (bytes[index * 2 + 1].toInt() and 255)
+                }
+            } else emptyList()
             fun setting(name: String): Float {
                 val raw = (item.get(name) as Number).toDouble()
                 val value = raw.toFloat()
@@ -60,7 +81,7 @@ internal object ProBrushDynamicsCodec {
             }
             val settings = ProBrushSettings(setting("flow"), setting("hardness"), setting("spacing"),
                 setting("stabilization"), item.get("pressure") as Boolean, tip)
-            ProBrushStrokeDynamics(index, ProBrushDynamics(settings, samples.map { it.toInt() and 255 }))
+            ProBrushStrokeDynamics(index, ProBrushDynamics(settings, samples.map { it.toInt() and 255 }, tilt))
         }
     }
 }

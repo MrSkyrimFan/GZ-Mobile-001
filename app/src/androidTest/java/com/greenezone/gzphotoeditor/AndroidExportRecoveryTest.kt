@@ -44,6 +44,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportStages
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
@@ -54,6 +55,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -246,6 +248,116 @@ class AndroidExportRecoveryTest {
             CollageStore.delete(context, originalName)
             CollageStore.delete(context, restoredName)
             listOf(first, second, destination, duplicate).forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    @Test fun retainedCollageStageRetriesWithEveryOriginalByteAfterProviderFailureAndRecreation() {
+        val stages = CollageExportStages(context.filesDir, journal)
+        journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
+        val suffix = System.nanoTime()
+        val source = createMedia("recovery-stage-source-$suffix.png")
+        val destination = createMedia("recovery-stage-target-$suffix.png")
+        val name = "Retained collage $suffix"
+        fun solid(color: Int) = Bitmap.createBitmap(IntArray(64 * 64) { color }, 64, 64, Bitmap.Config.ARGB_8888)
+        fun read(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        try {
+            writeSource(source, solid(Color.RED))
+            val alias = source.buildUpon().appendQueryParameter("fixture-alias", "same-file").build()
+            assertArrayEquals(read(source), read(alias))
+            assertTrue(stages.destinationMatchesSource(resolver, alias, listOf(source)))
+            assertTrue(!stages.destinationMatchesSource(resolver, destination, listOf(source)))
+            resolver.openOutputStream(destination)!!.use { it.write(SENTINEL) }
+            val saved = CollageDocument(
+                photos = listOf(CollagePhoto(source.toString(), id = "retained-stage-tile")),
+                layout = CollageLayout(margin = 0f, gap = 0f, cornerRadius = 0f, border = 0f,
+                    quality = CollageQuality.STANDARD)
+            )
+            check(CollageStore.save(context, name, saved))
+            val picker = DelayedPicker(source)
+            rule.setContent { Workspace(picker) }
+            rule.onNodeWithContentDescription("Choose editing workspace").performClick()
+            rule.onNodeWithText("Collage maker").performClick()
+            rule.onNodeWithText("Options").performClick()
+            rule.onNodeWithText("Open project…").performClick()
+            rule.waitUntil(15_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(name).performClick()
+            rule.onNodeWithText("Open").performClick()
+            waitForCollagePreview()
+
+            rule.onNodeWithText("Options").performClick()
+            rule.onNodeWithText("Export image…").performClick()
+            rule.onNodeWithText("JPEG · JPG  ▾").performClick()
+            rule.onNodeWithText("PNG · Lossless").performClick()
+            rule.onNodeWithText("Save PNG").performClick()
+            rule.runOnIdle {
+                assertEquals(1, picker.launches)
+                picker.deliver(Activity.RESULT_OK, Uri.parse("content://gz.fixture.absent.documents/reject-write"))
+            }
+            rule.waitUntil(30_000) {
+                journal.read(ExportWorkspace.COLLAGE)?.phase == PendingExportPhase.DESTINATION_UNCERTAIN &&
+                    rule.onAllNodesWithText("Resume export").fetchSemanticsNodes().isNotEmpty()
+            }
+            val failed = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+            val stage = requireNotNull(stages.read(failed) {})
+            val expectedBytes = stage.file.readBytes()
+            for (unconfirmed in listOf(null, expectedBytes.copyOf(expectedBytes.size - 1),
+                expectedBytes.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() },
+                expectedBytes + byteArrayOf(0))) {
+                assertThrows(java.io.IOException::class.java) {
+                    stages.verifyDestination(stage, { unconfirmed?.inputStream() }) {}
+                }
+                assertEquals(failed.id, journal.read(ExportWorkspace.COLLAGE)?.id)
+                assertArrayEquals(expectedBytes, stage.file.readBytes())
+            }
+            stages.verifyDestination(stage, { expectedBytes.inputStream() }) {}
+            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(expectedBytes, 0, expectedBytes.size))
+            try {
+                assertEquals(stage.width to stage.height, bitmap.width to bitmap.height)
+                assertEquals(Color.RED, bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+            } finally {
+                bitmap.recycle()
+            }
+            assertArrayEquals(SENTINEL, read(destination))
+            val sourceBefore = read(source)
+            writeSource(source, solid(Color.CYAN))
+            val changed = read(source)
+            assertTrue(!sourceBefore.contentEquals(changed))
+            val replacement = BitmapFactory.decodeByteArray(changed, 0, changed.size)
+            try {
+                assertEquals(Color.CYAN, requireNotNull(replacement).getPixel(32, 32))
+            } finally {
+                replacement?.recycle()
+            }
+
+            val oldActivity = rule.activity
+            val nextPicker = DelayedPicker(source)
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { activity ->
+                assertNotSame(oldActivity, activity)
+                activity.setContent { Workspace(nextPicker) }
+            }
+            rule.waitUntil(15_000) { rule.onAllNodesWithText("Resume export").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("Retry export").performClick()
+            rule.runOnIdle { assertEquals(1, nextPicker.launches) }
+            val retry = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+            assertTrue(failed.id != retry.id)
+            assertEquals(failed.stageKey, retry.stageId)
+            assertEquals(failed.recipe, retry.recipe)
+            assertArrayEquals(expectedBytes, requireNotNull(stages.read(retry) {}).file.readBytes())
+            assertArrayEquals(SENTINEL, read(destination))
+            rule.runOnIdle { nextPicker.deliver(Activity.RESULT_OK, destination) }
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertArrayEquals(expectedBytes, read(destination))
+            assertArrayEquals(changed, read(source))
+            assertEquals(saved, CollageStore.load(context, name))
+            assertNull(journal.read(ExportWorkspace.COLLAGE))
+            assertNull(stages.read(retry) {})
+        } finally {
+            journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
+            CollageStore.delete(context, name)
+            listOf(source, destination).forEach { resolver.delete(it, null, null) }
         }
     }
 

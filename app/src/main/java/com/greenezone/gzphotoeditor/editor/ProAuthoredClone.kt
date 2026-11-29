@@ -29,7 +29,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             val patch = requireNotNull(ProCloneDonorPatch.restore(
                 op.donor.ref.copy(target = owner), op.donor.copyPixels()
             ))
-            ProCloneOperation(UUID.randomUUID().toString(), op.stroke, patch)
+            ProCloneOperation(UUID.randomUUID().toString(), op.stroke, patch, op.kind)
         }
         return copy(recipe = ProCloneRecipe(copied))
     }
@@ -63,9 +63,10 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             if (documentDonorPixels(document) > MAX_DOCUMENT_PATCH_PIXELS) return false
             val ids = mutableSetOf<String>()
             return document.layers.all { layer ->
-                listOfNotNull(layer.authoredClone, layer.authoredHeal).all { record ->
-                    record.belongsTo(layer) && record.recipe.operations.all { ids.add(it.id) }
-                }
+                layer.authoredHeal?.recipe?.operations?.any { it.kind != ProCloneOperationKind.DONOR } != true &&
+                    listOfNotNull(layer.authoredClone, layer.authoredHeal).all { record ->
+                        record.belongsTo(layer) && record.recipe.operations.all { ids.add(it.id) }
+                    }
             }
         }
     }

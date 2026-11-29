@@ -109,6 +109,10 @@ class ProSubjectMask private constructor(
 ) {
     fun copySamples(): ByteArray = samples.copyOf()
 
+    internal val hasFractionalCoverage by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        samples.any { (it.toInt() and 255) in 1..254 }
+    }
+
     /** An exact-source duplicate keeps immutable coverage under its new editing owner. */
     internal fun rebound(owner: ProSubjectBasis): ProSubjectMask {
         require(owner.source == basis.source)
@@ -121,7 +125,9 @@ class ProSubjectMask private constructor(
     }
 
     /** Samples at source-relative pixel centers. Coordinates outside the image get zero. */
-    fun sample(x: Double, y: Double): Int {
+    fun sample(x: Double, y: Double): Int = sample(x, y, null)
+
+    private fun sample(x: Double, y: Double, opacity: IntArray?): Int {
         if (x !in 0.0..1.0 || y !in 0.0..1.0) return 0
         val sx = x * sampleSize.width - .5
         val sy = y * sampleSize.height - .5
@@ -133,17 +139,22 @@ class ProSubjectMask private constructor(
         val right = (x0 + 1).coerceIn(0, sampleSize.width - 1)
         val top = y0.coerceIn(0, sampleSize.height - 1)
         val bottom = (y0 + 1).coerceIn(0, sampleSize.height - 1)
-        val a = coverageAt(left, top) * (1.0 - fx) + coverageAt(right, top) * fx
-        val b = coverageAt(left, bottom) * (1.0 - fx) + coverageAt(right, bottom) * fx
+        fun alpha(column: Int, row: Int): Int {
+            val original = coverageAt(column, row)
+            return opacity?.get(original) ?: original
+        }
+        val a = alpha(left, top) * (1.0 - fx) + alpha(right, top) * fx
+        val b = alpha(left, bottom) * (1.0 - fx) + alpha(right, bottom) * fx
         return (a * (1.0 - fy) + b * fy).roundToInt()
     }
 
     /** Fills a projected tile that can subsequently receive the existing mask brush strokes. */
     internal fun write(
         region: ProMaskRegion, output: IntArray, checkActive: () -> Unit = {},
-        scratch: IntArray = IntArray(region.size)
+        scratch: IntArray = IntArray(region.size), opacity: IntArray? = null
     ) {
         require(output.size >= region.size && scratch.size >= region.size && output !== scratch)
+        require(opacity == null || opacity.size == 256)
         checkActive()
         for (row in 0 until region.height) {
             checkActive()
@@ -152,7 +163,7 @@ class ProSubjectMask private constructor(
                 val c = region.columnOffset + column
                 val x = region.firstX + (c * region.columnX + r * region.rowX)
                 val y = region.firstY + (c * region.columnY + r * region.rowY)
-                scratch[row * region.width + column] = sample(x, y)
+                scratch[row * region.width + column] = sample(x, y, opacity)
             }
         }
         checkActive()

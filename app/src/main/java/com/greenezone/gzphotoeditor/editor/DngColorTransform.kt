@@ -22,8 +22,9 @@ internal class DngColorTransform private constructor(
         private val source: DngSensor.Frame,
         private val transform: DngColorTransform
     ) {
-        val width: Int get() = source.width
-        val height: Int get() = source.height
+        private val crop = source.metadata.defaultCrop
+        val width: Int get() = crop.width
+        val height: Int get() = crop.height
         val space: Space get() = transform.space
         val sourceWhite: Chromaticity get() = transform.sourceWhite
 
@@ -34,7 +35,7 @@ internal class DngColorTransform private constructor(
             require(y in 0 until height && destination.size >= width * 3) { "Invalid DNG frame row." }
             checkActive()
             val cameraRgb = FloatArray(width * 3)
-            source.writeCameraRgbRow(y, cameraRgb, checkActive)
+            source.writeCameraRgbSpan(y + crop.top, crop.left, width, cameraRgb, checkActive)
             transform.writeLinearRgbRow(cameraRgb, destination, checkActive)
         }
 

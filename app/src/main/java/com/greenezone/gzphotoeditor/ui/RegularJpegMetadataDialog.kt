@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -42,6 +43,8 @@ internal fun RegularJpegMetadataDialog(
     var edits by remember(uri, initial) {
         mutableStateOf(initial?.values ?: emptyMap<RegularJpegMetadata.Field, String>())
     }
+    var credit by remember(uri, initial) { mutableStateOf(initial?.rights?.creditLine.orEmpty()) }
+    var terms by remember(uri, initial) { mutableStateOf(initial?.rights?.usageTerms.orEmpty()) }
     LaunchedEffect(uri, expected) {
         try {
             val result = withContext(Dispatchers.IO) {
@@ -49,6 +52,8 @@ internal fun RegularJpegMetadataDialog(
             }
             if (initial != null && initial.source != result.source) {
                 edits = emptyMap()
+                credit = ""
+                terms = ""
                 issue = "This source changed. Reopen the photo before selecting its metadata."
             } else inspected = result
         } catch (cancelled: CancellationException) {
@@ -58,6 +63,11 @@ internal fun RegularJpegMetadataDialog(
         }
     }
     val selected = edits.mapValues { it.value.trim() }.filterValues(String::isNotEmpty)
+    val creditLine = credit.trim().takeIf(String::isNotEmpty)
+    val usageTerms = terms.trim().takeIf(String::isNotEmpty)
+    val creditValid = creditLine?.let { RegularJpegRights.validCredit(it) } != false
+    val termsValid = usageTerms?.let { RegularJpegRights.validTerms(it) } != false
+    val hasRights = creditLine != null || usageTerms != null
     val current = inspected
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -70,8 +80,8 @@ internal fun RegularJpegMetadataDialog(
                 } else {
                     Text("Source orientation · " + current.orientationText)
                     Text("Export orientation · Normal, because the rendered pixels carry their orientation.")
-                    Text("Blank fields are omitted. Use printable ASCII and a local camera time without a time zone.")
-                    Text("Unsupported fields include GPS, serial numbers, maker notes, IPTC and XMP.")
+                    Text("EXIF fields use printable ASCII. Capture date uses camera time without a time zone.")
+                    Text("Blank fields, GPS, serial numbers, maker notes and other metadata are omitted.")
                     TextButton(
                         onClick = { edits = current.values.filter { (field, value) -> field.valid(value) } },
                         enabled = current.values.any { (field, value) -> field.valid(value) },
@@ -98,6 +108,24 @@ internal fun RegularJpegMetadataDialog(
                             modifier = Modifier.fillMaxWidth().testTag("regular-jpeg-exif-" + field.key)
                         )
                     }
+                    Text("Credit and rights · IPTC Core in JPEG XMP", style = MaterialTheme.typography.titleSmall)
+                    val sourceRights = current.rights
+                    if (sourceRights != null) {
+                        TextButton(onClick = {
+                            credit = sourceRights.creditLine.orEmpty()
+                            terms = sourceRights.usageTerms.orEmpty()
+                        }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Use source credit and rights") }
+                    } else if (current.rightsUnavailable) {
+                        Text("The existing embedded credit and rights could not be read.")
+                    }
+                    OutlinedTextField(credit, { if (it.length <= RegularJpegRights.MAX_CREDIT) credit = it },
+                        singleLine = true, isError = !creditValid, label = { Text("Credit line") },
+                        supportingText = { sourceRights?.creditLine?.let { Text("Source · " + it) } },
+                        modifier = Modifier.fillMaxWidth().testTag("regular-jpeg-xmp-credit"))
+                    OutlinedTextField(terms, { if (it.length <= RegularJpegRights.MAX_TERMS) terms = it },
+                        maxLines = 4, isError = !termsValid, label = { Text("Rights usage terms") },
+                        supportingText = { sourceRights?.usageTerms?.let { Text("Source · " + it) } },
+                        modifier = Modifier.fillMaxWidth().testTag("regular-jpeg-xmp-terms"))
                     if (initial != null) {
                         TextButton(onClick = { onApply(null) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("Clear export metadata")
@@ -108,8 +136,13 @@ internal fun RegularJpegMetadataDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { if (current != null) onApply(RegularJpegMetadata.Selection(current.source, selected)) },
-                enabled = current != null && selected.isNotEmpty() &&
+                onClick = {
+                    if (current != null && creditValid && termsValid) {
+                        val rights = if (hasRights) RegularJpegRights(creditLine, usageTerms) else null
+                        onApply(RegularJpegMetadata.Selection(current.source, selected, rights))
+                    }
+                },
+                enabled = current != null && creditValid && termsValid && (selected.isNotEmpty() || hasRights) &&
                     selected.all { (field, value) -> field.valid(value) }
             ) { Text("Use selected metadata") }
         },

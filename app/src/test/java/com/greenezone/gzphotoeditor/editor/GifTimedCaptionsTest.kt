@@ -53,5 +53,53 @@ class GifTimedCaptionsTest {
         assertThrows(IllegalArgumentException::class.java) { first.copy(text = "Bad\ncaption") }
     }
 
+    @Test fun heldAppearanceKeysSplitOnlyAtTheirOutputTicksAndKeepStableCueIdentity() {
+        val title = cue("Style", 3L, 24L).copy(appearanceKeys = GifCaptionAppearanceKeys(listOf(
+            GifCaptionAppearanceKey(5L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD),
+            GifCaptionAppearanceKey(11L, GifCaptionPlacement.CENTER, GifCaptionTone.CYAN)
+        )))
+        val schedule = GifCaptionSchedule(listOf(100, 200), GifTimedCaptions(listOf(title)))
+        val parts = schedule.periodParts(0) + schedule.periodParts(1)
+        assertEquals(listOf(0L, 3L, 8L, 10L, 14L, 24L), parts.map { it.start })
+        assertEquals(listOf(3, 5, 2, 4, 10, 6), parts.map { it.delay })
+        assertEquals(listOf(null, title, title, title, title, null), parts.map { it.caption })
+        assertEquals(listOf(null, GifCaptionTone.WHITE, GifCaptionTone.GOLD,
+            GifCaptionTone.GOLD, GifCaptionTone.CYAN, null), parts.map { it.appearance?.tone })
+        assertEquals(GifCaptionPlacement.TOP, parts[2].appearance?.placement)
+        assertEquals(GifCaptionPlacement.CENTER, parts[4].appearance?.placement)
+        assertEquals(parts[2], schedule.partForKey(title, title.appearanceKeys!!.items[0]))
+        assertEquals(6, schedule.outputFrameCount)
+        assertEquals(30L, schedule.duration)
+    }
+
+    @Test fun shortDuplicateOrOutOfRangeAppearanceKeysAreRejectedAndKeysAreImmutable() {
+        val start = GifCaptionAppearanceKey(2L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+        val incoming = mutableListOf(start)
+        val keys = GifCaptionAppearanceKeys(incoming)
+        incoming.clear()
+        assertEquals(listOf(start), keys.items)
+        assertThrows(IllegalArgumentException::class.java) {
+            GifCaptionAppearanceKeys(listOf(start.copy(offset = 1)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GifCaptionAppearanceKeys(listOf(start, start.copy(offset = 3)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            cue("Too short", 2, 5).copy(appearanceKeys = keys)
+        }
+    }
+
+    @Test fun previewKeyCannotShowAnotherAppearanceCollapsedAtTheSameSourceBoundary() {
+        val earlier = GifCaptionAppearanceKey(6L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+        val later = GifCaptionAppearanceKey(8L, GifCaptionPlacement.CENTER, GifCaptionTone.CYAN)
+        val caption = cue("Collision", 3, 20).copy(appearanceKeys = GifCaptionAppearanceKeys(listOf(earlier, later)))
+        val schedule = GifCaptionSchedule(listOf(100, 200), GifTimedCaptions(listOf(caption)))
+        assertNull(schedule.partForKey(caption, earlier))
+        val part = requireNotNull(schedule.partForKey(caption, later))
+        assertEquals(10L, part.start)
+        assertEquals(GifCaptionTone.CYAN, part.appearance?.tone)
+        assertEquals(GifCaptionPlacement.CENTER, part.appearance?.placement)
+    }
+
     private fun cue(text: String, start: Long, end: Long) = GifTimedCaption(UUID.randomUUID().toString(), text, start, end)
 }

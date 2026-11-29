@@ -14,6 +14,8 @@ internal object RegularPanoramaDevelop {
     const val MIN_EDGE = 48
     const val MIN_OVERLAP = 20
     const val MAX_OVERLAP = 65
+    const val DEFAULT_FEATHER_PIXELS = 16
+    const val MAX_FEATHER_PIXELS = 48
     private const val CROSS_SEARCH = 10
 
     fun openShot(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource {
@@ -30,7 +32,13 @@ internal object RegularPanoramaDevelop {
     fun prepare(
         shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
         checkActive: () -> Unit = {}
+    ): Prepared = prepare(shots, direction, overlapPercent, DEFAULT_FEATHER_PIXELS, checkActive)
+
+    fun prepare(
+        shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
+        featherPixels: Int, checkActive: () -> Unit = {}
     ): Prepared {
+        require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
         require(shots.size in 2..RegularPanoramaSource.MAX_INPUTS && overlapPercent in MIN_OVERLAP..MAX_OVERLAP)
         val first = shots.first().source.identity
         require(first.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
@@ -62,9 +70,29 @@ internal object RegularPanoramaDevelop {
             RegularPanoramaSource.Input(shot.uri, shot.source.identity, position)
         }
         val bounds = RegularPanoramaSource.measure(inputs)
-        val feather = 16
-        val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, feather, inputs)
-        val images = inputs.zip(rasters).map { (input, raster) ->
+        val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, featherPixels, inputs)
+        return render(recipe, rasters)
+    }
+
+    /** Reuses the exact adopted camera inputs and coordinates; it does not search for new offsets. */
+    fun reblend(
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, checkActive: () -> Unit = {}
+    ): Prepared {
+        val previous = retained.recipe
+        require(featherPixels in 0..MAX_FEATHER_PIXELS && featherPixels != previous.feather)
+        require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
+            shot.uri == recorded.uri && shot.source.identity == recorded.identity && !shot.source.frame.info.hasAlpha
+        }) { "A retained panorama shot no longer matches its recorded source." }
+        val recipe = RegularPanoramaSource.Recipe(
+            previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs
+        )
+        val rasters = shots.map { unpack(it.source, checkActive, estimateAlignment = false) }
+        checkActive()
+        return render(recipe, rasters)
+    }
+
+    private fun render(recipe: RegularPanoramaSource.Recipe, rasters: List<Raster>): Prepared {
+        val images = recipe.inputs.zip(rasters).map { (input, raster) ->
             val contribution = RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
                 RegularPanoramaMerge.Transform(1.0, 0.0, input.position.x.toDouble(),
                     0.0, 1.0, input.position.y.toDouble()))
@@ -74,21 +102,25 @@ internal object RegularPanoramaDevelop {
                 pixel[3] = 1f
             }
         }
-        return Prepared(recipe, RegularPanoramaMerge.plan(images, feather.toDouble()))
+        return Prepared(recipe, RegularPanoramaMerge.plan(images, recipe.feather.toDouble()))
     }
 
-    private fun unpack(source: RegularPrecisionSource, checkActive: () -> Unit): Raster {
+    private fun unpack(
+        source: RegularPrecisionSource, checkActive: () -> Unit, estimateAlignment: Boolean = true
+    ): Raster {
         val width = source.identity.width
         val height = source.identity.height
         val rgb = FloatArray(width * height * 3)
-        val luma = FloatArray(width * height)
+        val luma = FloatArray(if (estimateAlignment) width * height else 0)
         val row = FloatArray(width * 3)
         for (y in 0 until height) {
             checkActive()
             source.frame.writeLinearSrgbRow(y, row, checkActive)
             row.copyInto(rgb, y * row.size)
-            for (x in 0 until width) {
-                luma[y * width + x] = .2126f * row[x * 3] + .7152f * row[x * 3 + 1] + .0722f * row[x * 3 + 2]
+            if (estimateAlignment) {
+                for (x in 0 until width) {
+                    luma[y * width + x] = .2126f * row[x * 3] + .7152f * row[x * 3 + 1] + .0722f * row[x * 3 + 2]
+                }
             }
         }
         return Raster(width, height, rgb, luma)

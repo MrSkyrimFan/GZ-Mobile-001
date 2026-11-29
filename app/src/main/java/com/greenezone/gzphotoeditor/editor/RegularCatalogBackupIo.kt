@@ -1,0 +1,127 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+
+/** A link-only GZRC archive. Original and replacement documents are always opened read-only. */
+internal class RegularCatalogBackupIo(private val context: Context, private val maxSourceBytes: Long) {
+    private val resolver = context.contentResolver
+
+    data class Link(val source: RegularCatalog.SourceAsset, val name: String, val uri: Uri?, val picked: Boolean = false)
+    data class Restore(val archive: RegularCatalogCodec.Decoded, val links: List<Link>) {
+        val complete: Boolean get() = links.all { it.uri != null }
+    }
+
+    class MissingSource(val sourceId: UUID) : IOException("A backup photo is missing or has different bytes.")
+    class MissingBookmark(val sourceId: UUID) : IOException("This provider did not grant lasting read access. Choose another copy.")
+
+    suspend fun inspect(uri: Uri): Restore = io { check ->
+        require(uri.scheme == "content")
+        val archive = (resolver.openInputStream(uri) ?: throw IOException("The backup document is unavailable."))
+            .use { RegularCatalogCodec.read(it, checkActive = check) }
+        val snapshot = archive.catalog.dehydrate()
+        val names = snapshot.items.groupBy { it.sourceAssetId }.mapValues { (_, items) ->
+            items.first().metadata.name
+        }
+        val buffer = ByteArray(BUFFER_BYTES)
+        val bookmarks = persistedReadBookmarks()
+        val links = snapshot.sources.map { source ->
+            val archived = Uri.parse(source.uri)
+            val linked = archived.takeIf { uri ->
+                (!DocumentsContract.isDocumentUri(context, uri) || uri in bookmarks) &&
+                    matches(source, uri, buffer, check)
+            }
+            Link(source, names.getValue(source.id), linked)
+        }
+        Restore(archive, links)
+    }
+
+    suspend fun relink(link: Link, uri: Uri): Link = io { check ->
+        val normalized = uri.normalizeScheme()
+        if (!matches(link.source, normalized, ByteArray(BUFFER_BYTES), check)) throw MissingSource(link.source.id)
+        link.copy(uri = normalized, picked = true)
+    }
+
+    suspend fun prepareRestore(current: RegularCatalog, restore: Restore): RegularCatalog = io { check ->
+        val resolved = restore.links.map { link -> link to (link.uri ?: throw MissingSource(link.source.id)) }
+        val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
+            .associate { (link, uri) -> link.source.id to uri.toString() }
+        val merged = RegularCatalogBackup.merge(current, restore.archive.catalog, relinks, check)
+        val buffer = ByteArray(BUFFER_BYTES)
+        for ((link, uri) in resolved.distinctBy { (link, uri) -> Triple(uri, link.source.sha256, link.source.byteLength) }) {
+            if (!matches(link.source, uri, buffer, check)) throw MissingSource(link.source.id)
+        }
+        var bookmarks = persistedReadBookmarks()
+        for ((uri, links) in resolved.groupBy { (_, uri) -> uri }) {
+            check()
+            if (!DocumentsContract.isDocumentUri(context, uri) || uri in bookmarks) continue
+            if (links.any { (link, _) -> link.picked }) {
+                try {
+                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) { }
+                bookmarks = persistedReadBookmarks()
+            }
+            if (uri !in bookmarks) throw MissingBookmark(links.first().first.source.id)
+        }
+        merged
+    }
+
+    suspend fun publish(catalog: RegularCatalog, uri: Uri, editorSource: Uri?): RegularCatalogCodec.Identity = io { check ->
+        val stage = File.createTempFile("regular-catalog-backup-", ".gzrc", context.cacheDir)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val identity = FileOutputStream(stage).use { file ->
+                val output = DigestOutputStream(file, digest)
+                RegularCatalogCodec.write(catalog, output, check).also {
+                    output.flush()
+                    file.fd.sync()
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            RegularCatalogDocumentWriter(context).publish(catalog, uri, editorSource,
+                identity.byteLength, sha, { stage.inputStream() }, check)
+            identity
+        } finally {
+            stage.delete()
+        }
+    }
+
+    private fun persistedReadBookmarks(): Set<Uri> =
+        resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(HashSet()) { it.uri }
+
+    private fun matches(
+        source: RegularCatalog.SourceAsset, uri: Uri, buffer: ByteArray, checkActive: () -> Unit
+    ): Boolean {
+        checkActive()
+        if (uri.scheme != "content" || source.byteLength !in 1L..maxSourceBytes) return false
+        return try {
+            resolver.openInputStream(uri)?.use {
+                RegularCatalogSourceBytes.matches(it, source.sha256, source.byteLength, buffer, checkActive)
+            } == true
+        } catch (_: IOException) { false }
+        catch (_: SecurityException) { false }
+    }
+
+    private suspend fun <T> io(block: (() -> Unit) -> T): T {
+        val coroutine = currentCoroutineContext()
+        return runInterruptible(Dispatchers.IO) { block { coroutine.ensureActive() } }
+    }
+
+    companion object {
+        const val MIME = "application/vnd.greenezone.catalog"
+        const val NAME = "GZ Editor Pro Catalog Backup.gzrc"
+        private const val BUFFER_BYTES = 64 * 1024
+    }
+}

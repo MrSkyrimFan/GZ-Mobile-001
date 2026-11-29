@@ -12,6 +12,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -31,6 +32,42 @@ internal class RegularCustomStickerStore(private val context: Context) {
     }
 
     private data class Record(val choice: RegularStickerChoice, val bytes: Long, val active: Boolean)
+
+    class PortableArtwork internal constructor(private val file: File, val length: Long) {
+        fun source(): InputStream = file.inputStream()
+    }
+
+    fun portable(digest: String, checkActive: () -> Unit): PortableArtwork {
+        val file = eligibleOriginals(digest).firstOrNull { matches(it, digest, checkActive) }
+            ?: throw IOException("The exact custom sticker is unavailable.")
+        return PortableArtwork(file, file.length())
+    }
+
+    fun validatePackaged(file: File, digest: String, length: Long, checkActive: () -> Unit) {
+        verify(file, digest, length, checkActive)
+        inspectContainer(file, checkActive)
+        val bitmap = decode(file, thumbnail = false, checkActive = checkActive)
+        try {
+            if (!mixedCoverage(bitmap, checkActive)) {
+                throw IOException("A packaged sticker lacks visible pixels and transparency.")
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun eligibleOriginals(digest: String): Sequence<File> = sequence {
+        val local = original(digest)
+        if (isFile(local)) yield(local)
+        yieldAll(EmbeddedCollageFile.packagedArtworkCandidates(context, digest))
+    }
+
+    private fun matches(file: File, digest: String, checkActive: () -> Unit): Boolean = try {
+        verify(file, digest, null, checkActive)
+        true
+    } catch (_: IOException) {
+        false
+    }
 
     /** Copies a borrowed provider stream once. Only app-private staging files are written. */
     fun prepare(uri: Uri, checkActive: () -> Unit): Prepared {
@@ -135,13 +172,16 @@ internal class RegularCustomStickerStore(private val context: Context) {
     /** The actual project reference works after retirement and after the provider grant disappears. */
     fun bitmap(ref: RegularStickerRef, digest: String, thumbnail: Boolean, checkActive: () -> Unit): Bitmap {
         require(ref.pack == PACK_ID && ref.artwork == digest)
-        val file = original(ref.artwork)
         checkActive()
-        if (!isFile(file)) throw IOException("The exact custom sticker is unavailable.")
-        val key = Triple(file.absolutePath, digest, thumbnail)
-        cache.get(key)?.let { return it }
-        verify(file, digest, null, checkActive)
-        return decode(file, thumbnail, checkActive).also { cache.put(key, it) }
+        for (file in eligibleOriginals(ref.artwork)) {
+            checkActive()
+            val key = Triple(file.absolutePath, digest, thumbnail)
+            cache.get(key)?.let { return it }
+            if (matches(file, digest, checkActive)) {
+                return decode(file, thumbnail, checkActive).also { cache.put(key, it) }
+            }
+        }
+        throw IOException("The exact custom sticker is unavailable.")
     }
 
     private fun original(id: String): File {
@@ -306,7 +346,7 @@ internal class RegularCustomStickerStore(private val context: Context) {
     companion object {
         const val PACK_ID = "custom-rgba-v1"
         const val CATEGORY = "Custom"
-        private const val MAX_ENCODED = 8L * 1024 * 1024
+        internal const val MAX_ENCODED = 8L * 1024 * 1024
         private const val MAX_STORED = 128L * 1024 * 1024
         private const val MAX_COUNT = 128
         private val hash = Regex("[0-9a-f]{64}")

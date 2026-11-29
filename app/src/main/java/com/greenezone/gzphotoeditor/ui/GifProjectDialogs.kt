@@ -160,7 +160,8 @@ internal fun GifSavedProjectsDialog(
     onOpen: (String) -> Unit,
     onIdentifyDelete: suspend (String) -> NamedProjectRef?,
     onDelete: suspend (NamedProjectRef) -> Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenLinked: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var deleteTarget by remember { mutableStateOf<NamedProjectRef?>(null) }
@@ -176,6 +177,9 @@ internal fun GifSavedProjectsDialog(
                 Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
                     if (deleteFailed) Text("Could not delete this GIF project.", color = EditorMuted)
                     if (names.isEmpty()) Text("No saved GIF projects yet.", color = EditorMuted)
+                    if (onOpenLinked != null) TextButton(enabled = interactive, onClick = onOpenLinked) {
+                        Text("Open linked GIF project…", color = EditorMint)
+                    }
                     names.forEach { name ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             TextButton(

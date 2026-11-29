@@ -35,6 +35,9 @@ internal suspend fun prepareRegularPhoto(
     expectedSource: ProMaskSourceRef? = null,
     stickers: RegularStickerBitmaps? = null
 ): PreparedRegularPhoto {
+    require(edits?.precisionLens?.calibrationProfile == null) {
+        "Lens calibration requires a matching high-bit source."
+    }
     var decoded: Bitmap? = null
     var rendered: Bitmap? = null
     var transferred = false

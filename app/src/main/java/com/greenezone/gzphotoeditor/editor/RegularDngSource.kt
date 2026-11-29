@@ -99,8 +99,9 @@ internal class RegularDngSource private constructor(
         ): RegularDngSource {
             val captured = capture(source, expected, cancelCheck)
             val sensor = DngSensor.decode(captured.bytes, cancelCheck)
+            val crop = sensor.metadata.defaultCrop
             val actual = RegularPrecisionSource.Identity(
-                captured.sha256, captured.bytes.size.toLong(), sensor.width, sensor.height
+                captured.sha256, captured.bytes.size.toLong(), crop.width, crop.height
             )
             if (expected != null && actual != expected) throw SourceChanged()
             val frame = DngColorTransform.fromVerifiedFrame(sensor, DngColorTransform.Space.LINEAR_SRGB)

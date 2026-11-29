@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -39,13 +40,19 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
+import javax.xml.parsers.DocumentBuilderFactory
+import org.json.JSONObject
+import org.xml.sax.SAXException
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -61,7 +68,16 @@ class AndroidRegularJpegMetadataTest {
 
     @Test fun equalLengthSourceSubstitutionFailsBeforeTheJpegDestinationIsTouched() = verifyRoute(changeSource = true)
 
-    private fun verifyRoute(changeSource: Boolean) {
+    @Test fun selectedCreditAndUsageTermsSurviveColdJpegPickerWithTheSelectedExif() =
+        verifyRoute(changeSource = false, withRights = true)
+
+    @Test fun rightsOnlyWritesStandardXmpWithoutTransferringAnyExifOrPrivateMetadata() =
+        verifyRoute(changeSource = false, withRights = true, rightsOnly = true)
+
+    @Test fun changedEmbeddedMetadataCannotReplaceTheSourceFrozenInThePendingExport() =
+        verifyRoute(changeSource = true, withRights = true)
+
+    private fun verifyRoute(changeSource: Boolean, withRights: Boolean = false, rightsOnly: Boolean = false) {
         val scope = Files.createTempDirectory(target.cacheDir.toPath(), "regular-exif-").toFile()
         val files = File(scope, "files").also { check(it.mkdir()) }
         val cache = File(scope, "cache").also { check(it.mkdir()) }
@@ -81,7 +97,8 @@ class AndroidRegularJpegMetadataTest {
         val unclaimed = insert("unclaimed")
         try {
             val fixture = sourceJpeg(scope)
-            val bytes = fixture.readBytes()
+            val plain = fixture.readBytes()
+            val bytes = if (withRights) withForeignRights(plain) else plain
             assertNotNull(ExifInterface(fixture.path).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
             write(source, bytes)
             write(output, SENTINEL)
@@ -96,9 +113,18 @@ class AndroidRegularJpegMetadataTest {
             tap("Export image…")
             tap("JPEG metadata…", scroll = true)
             waitText("Source orientation · 90° clockwise")
-            tap("Use source fields", scroll = true)
-            compose.onNodeWithTag("regular-jpeg-exif-description").performScrollTo()
-                .performTextReplacement(EDITED_DESCRIPTION)
+            if (!rightsOnly) {
+                tap("Use source fields", scroll = true)
+                compose.onNodeWithTag("regular-jpeg-exif-description").performScrollTo()
+                    .performTextReplacement(EDITED_DESCRIPTION)
+            }
+            if (withRights) {
+                tap("Use source credit and rights", scroll = true)
+                val credit = compose.onNodeWithTag("regular-jpeg-xmp-credit")
+                val terms = compose.onNodeWithTag("regular-jpeg-xmp-terms")
+                credit.performScrollTo().assertTextContains(SOURCE_CREDIT).performTextReplacement(EDITED_CREDIT)
+                terms.performScrollTo().assertTextContains(SOURCE_TERMS).performTextReplacement(EDITED_TERMS)
+            }
             tap("Use selected metadata")
             tap("Save JPG")
             compose.waitUntil(15_000) { picker.code != null }
@@ -107,8 +133,20 @@ class AndroidRegularJpegMetadataTest {
             assertEquals(PendingExportPhase.PICKING, existing.phase)
             val frozen = requireNotNull(PhotoExportRequest.decode(existing)?.jpegMetadata)
             assertEquals(RegularJpegMetadata.Source(sha(bytes), bytes.size.toLong()), frozen.source)
-            assertEquals(EDITED_DESCRIPTION, frozen.values[RegularJpegMetadata.Field.DESCRIPTION])
-            assertEquals(DATE, frozen.values[RegularJpegMetadata.Field.CAPTURE_DATE])
+            if (rightsOnly) assertTrue(frozen.values.isEmpty()) else {
+                assertEquals(EDITED_DESCRIPTION, frozen.values[RegularJpegMetadata.Field.DESCRIPTION])
+                assertEquals(DATE, frozen.values[RegularJpegMetadata.Field.CAPTURE_DATE])
+            }
+            if (withRights) {
+                assertEquals(RegularJpegRights(EDITED_CREDIT, EDITED_TERMS), frozen.rights)
+                val image = requireNotNull(PendingImageRecipe.decode(existing.recipe))
+                val tampered = JSONObject(image.payload).apply {
+                    getJSONObject("jpegMetadata").getJSONObject("rights").put("sourceGps", "unauthorized")
+                }
+                assertNull(PhotoExportRequest.decode(existing.copy(
+                    recipe = image.copy(payload = tampered.toString()).encode()
+                )))
+            } else assertNull(frozen.rights)
             assertArrayEquals(SENTINEL, read(output))
 
             val registryState = Bundle()
@@ -130,7 +168,7 @@ class AndroidRegularJpegMetadataTest {
 
             if (changeSource) {
                 val changed = bytes.copyOf()
-                val oldText = ORIGINAL_DESCRIPTION.toByteArray(Charsets.US_ASCII)
+                val oldText = (if (withRights) SOURCE_CREDIT else ORIGINAL_DESCRIPTION).toByteArray(Charsets.US_ASCII)
                 val offset = changed.indices.first { start -> start + oldText.size <= changed.size &&
                     oldText.indices.all { changed[start + it] == oldText[it] } }
                 changed[offset] = 'B'.code.toByte()
@@ -156,14 +194,22 @@ class AndroidRegularJpegMetadataTest {
                 assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()), exported.copyOf(3))
                 val file = File(scope, "output.jpg").also { it.writeBytes(exported) }
                 val exif = ExifInterface(file.path)
-                assertEquals(ExifInterface.ORIENTATION_NORMAL, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
-                assertEquals(DATE, exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
-                assertEquals("Fixture Camera", exif.getAttribute(ExifInterface.TAG_MAKE))
-                assertEquals("Model 4", exif.getAttribute(ExifInterface.TAG_MODEL))
-                assertEquals("Fixture Author", exif.getAttribute(ExifInterface.TAG_ARTIST))
-                assertEquals(EDITED_DESCRIPTION, exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION))
-                assertEquals("Fixture Copyright", exif.getAttribute(ExifInterface.TAG_COPYRIGHT))
+                if (rightsOnly) {
+                    assertTrue(jpegHeader(exported).none { it.marker == 0xe1 && it.body.begins(EXIF) })
+                    RegularJpegMetadata.Field.entries.forEach { assertNull(exif.getAttribute(it.tag)) }
+                } else {
+                    assertEquals(ExifInterface.ORIENTATION_NORMAL, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+                    assertEquals(DATE, exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+                    assertEquals("Fixture Camera", exif.getAttribute(ExifInterface.TAG_MAKE))
+                    assertEquals("Model 4", exif.getAttribute(ExifInterface.TAG_MODEL))
+                    assertEquals("Fixture Author", exif.getAttribute(ExifInterface.TAG_ARTIST))
+                    assertEquals(EDITED_DESCRIPTION, exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION))
+                    assertEquals("Fixture Copyright", exif.getAttribute(ExifInterface.TAG_COPYRIGHT))
+                }
                 assertNull(exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+                if (withRights) assertIndependentRights(exported, !rightsOnly) else {
+                    assertTrue(jpegHeader(exported).none { it.marker == 0xe1 && it.body.begins(XMP) })
+                }
                 val bitmap = requireNotNull(BitmapFactory.decodeByteArray(exported, 0, exported.size))
                 try {
                     assertEquals(64, bitmap.width)
@@ -238,6 +284,82 @@ class AndroidRegularJpegMetadataTest {
         return fixture
     }
 
+    /** Independent origin fixture. Native EXIF is present; XMP also carries fields never offered for export. */
+    private fun withForeignRights(source: ByteArray): ByteArray {
+        val foreign = """
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <rdf:Description rdf:about="" xmlns:ps="http://ns.adobe.com/photoshop/1.0/"
+                  xmlns:lic="http://ns.adobe.com/xap/1.0/rights/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+                  xmlns:exif="http://ns.adobe.com/exif/1.0/" ps:Credit="$SOURCE_CREDIT" xmp:Rating="5">
+                <lic:UsageTerms><rdf:Alt>
+                  <rdf:li xml:lang="x-default">$SOURCE_TERMS</rdf:li>
+                  <rdf:li xml:lang="fr-FR">Contenu non sélectionné.</rdf:li>
+                </rdf:Alt></lic:UsageTerms>
+                <exif:GPSLatitude>51,30.00N</exif:GPSLatitude>
+              </rdf:Description>
+            </rdf:RDF>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val insertion = jpegHeader(source).first { it.marker != 0xe0 && !it.body.begins(EXIF) }.start
+        val size = XMP.size + foreign.size
+        val segment = ByteBuffer.allocate(4 + size).putShort(0xffe1.toShort()).putShort((2 + size).toShort())
+            .put(XMP).put(foreign).array()
+        return source.copyOfRange(0, insertion) + segment + source.copyOfRange(insertion, source.size)
+    }
+
+    private fun assertIndependentRights(jpeg: ByteArray, withExif: Boolean) {
+        val header = jpegHeader(jpeg)
+        val xmp = header.single { it.marker == 0xe1 && it.body.begins(XMP) }
+        assertTrue(xmp.start < header.last().start) // The final header record is the first SOS.
+        if (withExif) assertTrue(header.single { it.marker == 0xe1 && it.body.begins(EXIF) }.start < xmp.start)
+        assertTrue(header.filter { it.marker == 0xe0 }.all { it.start < xmp.start })
+        val xml = xmp.body.copyOfRange(XMP.size, xmp.body.size)
+        val parser = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+        }.newDocumentBuilder()
+        parser.setEntityResolver { _, _ -> throw SAXException("Unexpected external resource") }
+        val document = parser.parse(xml.inputStream())
+        fun nodes(ns: String, key: String) = document.getElementsByTagNameNS(ns, key)
+        val credit = nodes("http://ns.adobe.com/photoshop/1.0/", "Credit")
+        assertEquals(1, credit.length)
+        assertEquals(EDITED_CREDIT, credit.item(0).textContent)
+        val usage = nodes("http://ns.adobe.com/xap/1.0/rights/", "UsageTerms")
+        assertEquals(1, usage.length)
+        val alt = nodes("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "Alt")
+        assertEquals(1, alt.length)
+        assertEquals(usage.item(0), alt.item(0).parentNode)
+        val values = nodes("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "li")
+        assertEquals(1, values.length)
+        assertEquals(alt.item(0), values.item(0).parentNode)
+        assertEquals("x-default", values.item(0).attributes
+            .getNamedItemNS("http://www.w3.org/XML/1998/namespace", "lang").nodeValue)
+        assertEquals(EDITED_TERMS, values.item(0).textContent)
+        assertEquals(0, nodes("http://ns.adobe.com/exif/1.0/", "GPSLatitude").length)
+        assertFalse(xml.toString(Charsets.UTF_8).contains("Rating"))
+        assertFalse(xml.toString(Charsets.UTF_8).contains("Contenu non sélectionné"))
+    }
+
+    private data class Marker(val marker: Int, val start: Int, val body: ByteArray)
+
+    private fun jpegHeader(bytes: ByteArray): List<Marker> {
+        val view = ByteBuffer.wrap(bytes)
+        assertEquals(0xffd8, view.short.toInt() and 0xffff)
+        val segments = ArrayList<Marker>()
+        while (view.remaining() >= 4) {
+            val offset = view.position()
+            val wire = view.short.toInt() and 0xffff
+            assertEquals(0xff, wire shr 8)
+            val count = (view.short.toInt() and 0xffff) - 2
+            assertTrue(count in 0..view.remaining())
+            segments += Marker(wire and 255, offset, ByteArray(count).also { view.get(it) })
+            if (wire == 0xffda) return segments
+        }
+        error("JPEG header had no scan")
+    }
+
+    private fun ByteArray.begins(bytes: ByteArray): Boolean =
+        size >= bytes.size && copyOfRange(0, bytes.size).contentEquals(bytes)
+
     private class FixturePicker(private val source: Uri, started: Int? = null) : ActivityResultRegistryOwner {
         @Volatile var code: Int? = started
             private set
@@ -272,6 +394,12 @@ class AndroidRegularJpegMetadataTest {
         const val DATE = "2024:02:29 03:04:05"
         const val ORIGINAL_DESCRIPTION = "Original camera caption"
         const val EDITED_DESCRIPTION = "New export caption"
+        const val SOURCE_CREDIT = "Archived credit"
+        const val SOURCE_TERMS = "Existing editorial license."
+        const val EDITED_CREDIT = "Crédito © <Archivio> & 影像"
+        const val EDITED_TERMS = "Editorial <use> only.\nCrédit requis & lié."
+        val XMP = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.US_ASCII)
+        val EXIF = "Exif\u0000\u0000".toByteArray(Charsets.US_ASCII)
         val SENTINEL = byteArrayOf(13, 22, 37, 49)
         fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) }

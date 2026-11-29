@@ -5,6 +5,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -22,6 +26,7 @@ import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextArc
 import com.greenezone.gzphotoeditor.editor.TextDirection
+import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import java.io.ByteArrayOutputStream
@@ -55,6 +60,91 @@ class AndroidRegularTextParagraphPixelsTest {
         } finally {
             listOf(ltr, rtl, auto, loose).forEach(Bitmap::recycle)
         }
+    }
+
+    @Test fun justifiedWrappedLtrAndRtlReachBothMarginsWhileExplicitLinesKeepTabsAndAlignment() {
+        val sources = listOf(
+            Triple(TextDirection.LTR, "BOX  BOX BOX HEAVIER HEAVIER ALIGNED BOX", "BOX\tA  B\nA\tC"),
+            Triple(TextDirection.RTL, "نور  نور قلم الكلمات الجميلة منطقة دفتر", "نور\tقلم  نور\nكتاب\tدار")
+        )
+        val size = 34f
+        for ((direction, soft, forced) in sources) {
+            val directionHeuristic = if (direction == TextDirection.LTR)
+                TextDirectionHeuristics.LTR else TextDirectionHeuristics.RTL
+            fun nativeLayout(text: String, width: Int, justify: Boolean): StaticLayout {
+                val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = Typeface.create("monospace", Typeface.NORMAL)
+                    textSize = size
+                }
+                return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setTextDirection(directionHeuristic)
+                    .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+                    .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                    .setUseLineSpacingFromFallbacks(true)
+                    .setIncludePad(true)
+                    .setLineSpacing(0f, 1.3f)
+                    .apply { if (justify) setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD) }
+                    .build()
+            }
+
+            // Find a photo-relative box with real slack after a wrapped first line.
+            // Use the device font's measured native run widths rather than assumed glyph sizes.
+            val fixture = (30..78 step 2).firstNotNullOfOrNull { percent ->
+                val width = percent / 100f
+                val lineWidth = (.94f * width * 640).toInt()
+                val natural = nativeLayout(soft, lineWidth, false)
+                val justified = nativeLayout(soft, lineWidth, true)
+                val first = soft.substring(0, justified.getLineEnd(0)).trimEnd()
+                if (natural.lineCount >= 2 && justified.lineCount >= 2 &&
+                    natural.getLineEnd(0) == justified.getLineEnd(0) &&
+                    first.count { it == ' ' } >= 3 && "  " in first &&
+                    lineWidth - natural.getLineMax(0) >= 23f &&
+                    nativeLayout(forced, lineWidth, false).lineCount == 2 &&
+                    maxOf(natural.height, justified.height) < 360) Triple(width, natural, justified) else null
+            } ?: error("Could not find a wrapped gap fixture for $direction")
+            val (width, naturalLayout, justifiedLayout) = fixture
+            val base = TextOverlay(content = soft, width = width, height = .94f, size = size / 400,
+                font = TextFont.MONO, align = TextAlignment.CENTER, paragraph = TextParagraph(direction, 1.3f))
+            val preferred = requireNotNull(base.paragraph).copy(justified = true)
+            val natural = draw(base)
+            val justified = draw(base.copy(paragraph = preferred))
+            val forcedNatural = draw(base.copy(content = forced))
+            val forcedJustified = draw(base.copy(content = forced, paragraph = preferred))
+            try {
+                val plainBounds = firstLineInk(natural, naturalLayout)
+                val fullBounds = firstLineInk(justified, justifiedLayout)
+                val leftMargin = (640 - justifiedLayout.width) / 2f
+                val rightMargin = leftMargin + justifiedLayout.width
+                assertTrue("$direction: $plainBounds versus $fullBounds", fullBounds.first < plainBounds.first - 4)
+                assertTrue("$direction: $plainBounds versus $fullBounds", fullBounds.last > plainBounds.last + 4)
+                assertEquals(leftMargin, fullBounds.first.toFloat(), 15f)
+                assertEquals(rightMargin, fullBounds.last.toFloat(), 15f)
+                assertArrayEquals("Explicit line endings and tab layout must retain centered ink in $direction",
+                    pixels(forcedNatural), pixels(forcedJustified))
+            } finally {
+                listOf(natural, justified, forcedNatural, forcedJustified).forEach(Bitmap::recycle)
+            }
+        }
+    }
+
+    private fun firstLineInk(bitmap: Bitmap, layout: StaticLayout): IntRange {
+        val offset = (bitmap.height - layout.height) / 2
+        val data = pixels(bitmap)
+        var left = bitmap.width
+        var right = -1
+        var ink = 0
+        for (y in offset + layout.getLineTop(0) until offset + layout.getLineBottom(0)) {
+            for (x in 0 until bitmap.width) {
+                if (Color.alpha(data[y * bitmap.width + x]) > 160) {
+                    left = minOf(left, x)
+                    right = maxOf(right, x)
+                    ink++
+                }
+            }
+        }
+        assertTrue(ink > 30)
+        return left..right
     }
 
     @Test fun paragraphShapesArabicJoinersAndDormantParagraphLeavesArcPixelsExact() {

@@ -97,6 +97,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         data class Rejected(val reason: Rejection) : Update
     }
 
+    val awaitingStorage: Boolean get() = status == JobStatus.ACTIVE && outputs.values.any(::storageFailure)
+
     fun output(id: UUID): Output? = outputs[id]
 
     fun stage(expected: Long, outputId: UUID, stage: Stage): Update =
@@ -126,6 +128,12 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             need(status == JobStatus.ACTIVE && output.phase == Phase.FAILED, Rejection.WRONG_PHASE)
             output.copy(phase = Phase.PLANNED, failure = null)
         }
+
+    /** Restarts only preparation rows that stopped before any provider attempt. */
+    fun retryStorage(expected: Long): Update = change(expected) {
+        need(awaitingStorage, Rejection.WRONG_PHASE)
+        replaced(mapOutputs { if (storageFailure(it)) it.copy(phase = Phase.PLANNED, failure = null) else it })
+    }
 
     /** Persist COPYING before the adapter opens the provider output. */
     fun beginCopy(expected: Long, outputId: UUID, attempt: Attempt): Update =
@@ -217,6 +225,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             Update.Rejected(rejected.reason)
         }
     }
+
+    private fun storageFailure(output: Output): Boolean =
+        output.phase == Phase.FAILED && output.failure == Failure.LOW_STORAGE &&
+            output.attempts.isEmpty() && output.stage == null
 
     private fun mapOutputs(edit: (Output) -> Output): List<FrozenItem> =
         immutable(items.map { item -> item.copy(outputs = immutable(item.outputs.map(edit))) })

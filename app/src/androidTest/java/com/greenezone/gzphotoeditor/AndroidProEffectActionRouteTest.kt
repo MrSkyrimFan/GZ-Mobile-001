@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProEffectActionRouteTest {
@@ -153,6 +154,141 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun appendReviewKeepsAnOwnedMaskAndAddsEffectsAcrossTwoLayersWithUndoAndNamedOpen() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-append-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val library = ProActionLibrary(folder)
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val darkUri = source(owned, Color.rgb(17, 17, 17), rightColor = Color.rgb(128, 128, 128))
+            val middleUri = source(owned, Color.rgb(128, 128, 128))
+            val darkBytes = bytes(darkUri)
+            val middleBytes = bytes(middleUri)
+            val dark = image(21, "Masked photo", darkUri, .25f, .375f)
+            val middle = image(22, "Second photo", middleUri, .75f, .375f)
+            val invert = ProEffectInstance(id(31), ProPixelEffect.INVERT)
+            val digest = MessageDigest.getInstance("SHA-256").digest(darkBytes).joinToString("") { "%02x".format(it) }
+            val originalSource = ProMaskSourceRef(digest, darkBytes.size.toLong(), ProPixelSize(64, 64))
+            val mask = ProPaintedEffectMask(id(32), invert.id, requireNotNull(dark.layerId),
+                requireNotNull(dark.nativePlacementId), originalSource, ProMaskCoverage(listOf(
+                    ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)
+                )))
+            val masked = invert.copy(maskId = mask.id, paintedMask = mask)
+            val first = dark.copy(effectStack = ProEffectStack(requireNotNull(dark.effectOwner()), listOf(masked)))
+            val document = ProDocument(listOf(first, middle), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64))
+            val pattern = ProEffectActionPattern(ProEffectScope.LAYER_CONTENT,
+                listOf(ProPortableEffect(ProPixelEffect.THRESHOLD, .75f, 255, true)))
+            val action = library.save("Add threshold", pattern)
+            val libraryFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val libraryBytes = libraryFile.readBytes()
+            val work = Work(document)
+            route = work
+            mount(work, storage)
+            val before = rule.runOnIdle { work.session.value }
+
+            fun reviewAppend() {
+                selectBoth()
+                tag("pro-effect-actions-multi")
+                waitText("Saved actions")
+                tag("pro-effect-action-${action.id}")
+                waitText("Masked photo has an owned effect mask. Its stack was kept.")
+                rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+                tag("pro-effect-action-mode-append")
+                val mode = rule.onNodeWithTag("pro-effect-action-mode-append")
+                mode.assertIsSelected()
+                waitText("New effects run after existing effects. Existing effects and their masks are kept.")
+                waitText("Append ordered effects to 2 of 2 selected layers.")
+                waitText("Masked photo · 1 → 2 effects")
+                waitText("Second photo · 0 → 1 effects")
+            }
+
+            assertEquals(listOf(Color.rgb(17, 17, 17), Color.rgb(238, 238, 238), Color.rgb(127, 127, 127),
+                Color.rgb(128, 128, 128)), appendSamples(storage, document))
+            reviewAppend()
+            touch("Close")
+            assertEquals(document, rule.runOnIdle { work.document.value })
+            assertEquals(before.history, rule.runOnIdle { work.session.value.history })
+            // Closing Saved actions leaves its exact layer selection available for another review.
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            rule.onNodeWithTag("pro-effect-action-mode-replace").assertIsSelected()
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            tag("pro-effect-action-mode-append")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(document, after.history.undo.last().document)
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(document.layers, applied.layers.mapIndexed { index, layer ->
+                layer.copy(effectStack = document.layers[index].effectStack)
+            })
+            val firstEffects = requireNotNull(applied.layers[0].effectStack).effects
+            val secondEffect = requireNotNull(applied.layers[1].effectStack).effects.single()
+            assertSame(masked, firstEffects.first())
+            assertSame(mask, firstEffects.first().paintedMask)
+            assertEquals(listOf(ProPixelEffect.INVERT, ProPixelEffect.THRESHOLD), firstEffects.map { it.kind })
+            assertEquals(pattern.effects.single(), ProPortableEffect.from(secondEffect))
+            assertEquals(4, setOf(invert.id, mask.id, firstEffects.last().id, secondEffect.id).size)
+            // On the left, INVERT converts 17 to 238 outside the mask dab before THRESHOLD at 191,
+            // making that sample white. On the right, 128 becomes 127 and remains below threshold.
+            // Replacing INVERT would make both sides black; running THRESHOLD first makes both white.
+            assertEquals(listOf(Color.BLACK, Color.WHITE, Color.BLACK, Color.BLACK), appendSamples(storage, applied))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == document }
+            assertEquals(mask, rule.runOnIdle { work.document.value.layers[0].effectStack?.effects?.single()?.paintedMask })
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+            val name = "Append protected effects"
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, name))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            val reopened = rule.runOnIdle { work.document.value }
+            assertEquals(mask, reopened.layers[0].effectStack?.effects?.first()?.paintedMask)
+            assertEquals(listOf(Color.BLACK, Color.WHITE, Color.BLACK, Color.BLACK), appendSamples(storage, reopened))
+            assertArrayEquals(darkBytes, bytes(darkUri))
+            assertArrayEquals(middleBytes, bytes(middleUri))
+            assertArrayEquals(libraryBytes, libraryFile.readBytes())
+        } finally {
+            route?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun appendSamples(storage: Context, document: ProDocument): List<Int> {
+        val image = ProRaster.renderBoundSources(storage, document, 64, 64, preview = false)
+        try {
+            return listOf(image.getPixel(16, 32), image.getPixel(10, 32), image.getPixel(22, 32), image.getPixel(48, 32))
+        } finally { image.recycle() }
+    }
+
     private fun mount(work: Work, storage: Context) {
         rule.setContent {
             if (work.mounted.value) CompositionLocalProvider(LocalContext provides storage) {
@@ -173,7 +309,7 @@ class AndroidProEffectActionRouteTest {
         tag("pro-layer-1")
     }
 
-    private fun source(owned: MutableList<Uri>, color: Int): Uri {
+    private fun source(owned: MutableList<Uri>, color: Int, rightColor: Int? = null): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-action-${System.nanoTime()}.png")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
@@ -183,6 +319,11 @@ class AndroidProEffectActionRouteTest {
         val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         try {
             image.eraseColor(color)
+            if (rightColor != null) {
+                for (y in 0 until image.height) {
+                    for (x in 40 until image.width) image.setPixel(x, y, rightColor)
+                }
+            }
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                 assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
             }

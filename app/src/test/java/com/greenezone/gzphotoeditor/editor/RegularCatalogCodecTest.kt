@@ -132,6 +132,63 @@ class RegularCatalogCodecTest {
         }
     }
 
+    @Test fun versionThreeSmartRuleMatchesAnIndependentWireAndKeepsManualOwnership() {
+        val wire = handWire(version = 3, smart = true)
+        val encoded = wire.sealed()
+        val loaded = RegularCatalogCodec.read(encoded.inputStream())
+        val catalog = loaded.catalog
+        val collection = requireNotNull(catalog.collection(id(60)))
+        assertEquals(RegularCatalog.SmartRule(4, RegularCatalog.Flag.PICKED, setOf("blue", "city")), collection.rule)
+        assertTrue(collection.itemIds.isEmpty())
+        val smart = RegularCatalog.Query(collectionId = id(60))
+        val manual = RegularCatalog.Query(collectionId = id(40))
+        assertEquals(listOf(id(20)), catalog.query(smart).map { it.id })
+        assertEquals(listOf(id(20)), catalog.query(manual).map { it.id })
+        assertTrue(catalog.query(smart.copy(requiredTags = setOf("forest"))).isEmpty())
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.WRONG_COLLECTION_KIND),
+            catalog.setMembership(id(60), 1, id(20), present = true))
+        val written = ByteArrayOutputStream()
+        assertEquals(loaded.identity, RegularCatalogCodec.write(catalog, written))
+        assertArrayEquals(encoded, written.toByteArray())
+
+        val item = requireNotNull(catalog.item(id(20)))
+        val changed = accept(catalog.updateItem(item.id, item.version, item.metadata.copy(rating = 3)))
+        assertTrue(changed.query(smart).isEmpty())
+        assertEquals(listOf(item.id), changed.query(manual).map { it.id })
+        val weaker = requireNotNull(collection.rule).copy(minimumRating = 3)
+        val revised = accept(changed.updateSmartCollection(collection.id, collection.version, collection.name, weaker))
+        assertEquals(listOf(item.id), revised.query(smart).map { it.id })
+        assertEquals(item.head, revised.item(item.id)?.head)
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE),
+            revised.deleteSmartCollection(collection.id, collection.version))
+        val deleted = accept(revised.deleteSmartCollection(collection.id, collection.version + 1))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.ID_COLLISION),
+            deleted.createSmartCollection(collection.id, collection.name, weaker))
+        val ordinary = ByteArrayOutputStream()
+        RegularCatalogCodec.write(deleted, ordinary)
+        assertEquals(2, ByteBuffer.wrap(ordinary.toByteArray()).getShort(4).toInt())
+        assertEquals(listOf(item.id), RegularCatalogCodec.read(ordinary.toByteArray().inputStream())
+            .catalog.query(manual).map { it.id })
+    }
+
+    @Test fun checksummedSmartRulesRejectUnsupportedKindRatingFlagAndNoncanonicalTags() {
+        val wire = handWire(version = 3, smart = true)
+        val malformed = listOf<Pair<String, ByteBuffer.() -> Unit>>(
+            "kind" to { put(wire.at("smartKind"), 2) },
+            "rating" to { put(wire.at("smartRating"), 6) },
+            "flag" to { put(wire.at("smartFlag"), 4) },
+            "tag count" to { putInt(wire.at("smartTagCount"), RegularCatalog.MAX_TAGS_PER_ITEM + 1) },
+            "tag lowercase" to { put(wire.at("smartTag"), 'B'.code.toByte()) },
+            "allocation" to { putLong(wire.at("allocatedLast") + 8, 70L) }
+        )
+        for ((label, mutate) in malformed) assertThrows(label, RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(wire.sealed(mutate).inputStream())
+        }
+        assertThrows(RegularCatalogCodec.Malformed::class.java) {
+            RegularCatalogCodec.read(handWire(version = 3).sealed().inputStream())
+        }
+    }
+
     @Test fun hashAndExactEofRejectCorruptionTruncationAndExtraBodies() {
         val wire = handWire()
         val good = wire.sealed()
@@ -149,7 +206,7 @@ class RegularCatalogCodecTest {
     @Test fun rechecksChecksummedRecordsForBoundsCanonicalWireAndOwnership() {
         val wire = handWire()
         val mutations = listOf<Pair<String, ByteBuffer.() -> Unit>>(
-            "version" to { putShort(4, 3) },
+            "version" to { putShort(4, 4) },
             "unknown item origin" to { put(wire.at("origin"), 5) },
             "source count" to { putInt(6, RegularCatalog.MAX_SOURCES + 1) },
             "source unknown allocation" to { putLong(wire.at("allocatedFirst") + 8, 5L) },
@@ -218,7 +275,7 @@ class RegularCatalogCodecTest {
     /** Independent minimal nonempty fixture, without using the production catalog encoder. */
     private fun handWire(
         name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
-        version: Int = 2, copyParent: Long? = null
+        version: Int = 2, copyParent: Long? = null, smart: Boolean = false
     ): HandWire {
         val buffer = ByteArrayOutputStream()
         val data = DataOutputStream(buffer)
@@ -254,7 +311,7 @@ class RegularCatalogCodecTest {
         mark("itemVersion")
         data.writeLong(1)
         mark("origin")
-        if (version == 2) {
+        if (version >= 2) {
             data.writeByte(if (copyParent == null) 0 else 1)
             if (copyParent != null) uuid(copyParent)
         }
@@ -281,18 +338,40 @@ class RegularCatalogCodecTest {
         mark("recipeData")
         data.write(recipe.toByteArray(Charsets.US_ASCII))
 
-        data.writeInt(1)
+        data.writeInt(if (smart) 2 else 1)
         uuid(40)
         mark("collectionVersion")
         data.writeLong(2)
         string("Collection")
+        if (version == 3) data.writeByte(0)
         data.writeInt(1)
         mark("memberId")
         uuid(20)
+        if (smart) {
+            uuid(60)
+            data.writeLong(1)
+            string("Blue cities")
+            mark("smartKind")
+            data.writeByte(1)
+            mark("smartRating")
+            data.writeByte(4)
+            mark("smartFlag")
+            data.writeByte(2)
+            mark("smartTagCount")
+            data.writeInt(2)
+            data.writeInt(4)
+            mark("smartTag")
+            data.write("blue".toByteArray(Charsets.US_ASCII))
+            string("city")
+        }
 
-        data.writeInt(5)
+        data.writeInt(if (smart) 6 else 5)
         mark("allocatedFirst")
         for (number in listOf(10L, 20L, 30L, 40L, 50L)) uuid(number)
+        if (smart) {
+            mark("allocatedLast")
+            uuid(60)
+        }
         return HandWire(buffer.toByteArray(), positions)
     }
 

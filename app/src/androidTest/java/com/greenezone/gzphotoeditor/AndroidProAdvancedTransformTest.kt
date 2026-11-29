@@ -24,10 +24,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -35,6 +37,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.ui.ProGuideMatchSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -172,6 +175,95 @@ class AndroidProAdvancedTransformTest {
         tag("pro-advanced-transform-apply")
         rule.waitUntil(15_000) { work.document.value.layers.single().advancedPrecision == POSE.copy(scaleY = 1.25) }
         assertArrayEquals(source, bytes(work.photo))
+    }
+
+    @Test fun actualBodyDragSnapsToAVisibleGuideAndReopensTheSameNativePosition() = withWork { work, owned ->
+        val originalBytes = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val initial = snapshot(work)
+        assertEquals(.5f, initial.layer.x, 0f)
+        assertEquals(.5f, initial.layer.y, 0f)
+        val guide = 1f / 3f
+        rule.openProTool("Transform")
+        tag("pro-transform-guide-snap")
+        rule.onNodeWithTag("pro-transform-guide-snap").assertIsSelected()
+
+        fun match() = canvas.fetchSemanticsNode().config[ProGuideMatchSemanticsKey]
+        fun TouchInjectionScope.nearGuide(at: Int): Offset {
+            val edge = minOf(width, height).toFloat()
+            return center + Offset(-edge / 6f + at.dp.toPx(), 0f)
+        }
+
+        canvas.performTouchInput {
+            down(center)
+            moveTo(nearGuide(6))
+        }
+        rule.waitUntil(15_000) { match().x == guide && match().y == null }
+        rule.waitUntil(15_000) { Color.green(canvasPixel(guide, .13f)) > 190 }
+        assertEquals(initial.document, snapshot(work).document)
+        assertEquals(initial.session.history, snapshot(work).session.history)
+
+        canvas.performTouchInput { moveTo(nearGuide(10)) }
+        rule.waitUntil(15_000) { match().x == guide }
+        canvas.performTouchInput { moveTo(nearGuide(15)) }
+        rule.waitUntil(15_000) { match().x == null }
+        canvas.performTouchInput {
+            moveTo(nearGuide(4))
+            up()
+        }
+        rule.waitUntil(15_000) { work.document.value.layers.single().x == guide && match().x == null }
+        val snapped = snapshot(work)
+        assertEquals(initial.layer.copy(x = guide), snapped.layer)
+        assertEquals(initial.session.history.undo.size + 1, snapped.session.history.undo.size)
+        assertEquals(initial.document, snapped.session.history.undo.last().document)
+        assertEquals(initial.session.contentRevision + 1, snapped.session.contentRevision)
+        assertEquals(initial.session.sourceRevision, snapped.session.sourceRevision)
+
+        tapText("X", scroll = true)
+        val position = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        assertEquals(guide, position.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        val output = exportPng(work, owned, chooseFormat = true)
+        assertEquals(RED, output[32 * EDGE + 10])
+        assertEquals(BLUE, output[32 * EDGE + 40])
+        assertEquals(0, Color.alpha(output[32 * EDGE + 57]))
+        assertTrue(output.all { Color.green(it) == 0 })
+        assertArrayEquals(originalBytes, bytes(work.photo))
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == snapped.document }
+        option("Save project")
+        val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        name.performTextReplacement(work.name)
+        name.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(work.name)))
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(snapped.document, saved.content.document)
+        val native = ProStore.encode(saved.content.document)
+        assertEquals(JSONObject(ProStore.encode(initial.document)).getInt("version"), JSONObject(native).getInt("version"))
+        assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(output, exportPng(work, owned, chooseFormat = true))
+        rule.openProTool("Transform")
+        rule.onNodeWithTag("pro-transform-guide-snap").performScrollTo().assertIsNotSelected()
+        assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
     @Test fun paintedAndAnalyticMaskBindingsUseTheSameAffineAsPhotoHitTesting() {

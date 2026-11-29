@@ -97,9 +97,99 @@ class AndroidProBrushTipTest {
     }
 
     @Test
-    fun actualGrainFingerStrokePreviewsExportsAndReopensAsOneEditableRecipe() {
+    fun bristlesKeepDirectionalAlphaThroughReplayEraseAndMixedAttachmentWire() {
+        val artboard = ProPixelSize(600, 600)
+        val layer = ProLayer("", name = "Bristle tests", kind = ProLayerKind.DRAWING).withNewLayerId()
+        val stroke = InkStroke(listOf(BrushPoint(.5f, .5f)), color = Color.RED, thickness = .16f)
+        val smooth = ProBrushDynamics(ProBrushSettings(flow = 1f, hardness = 1f), listOf(255))
+        val grain = smooth.copy(settings = smooth.settings.copy(tip = ProBrushTip.GRAIN))
+        val bristles = smooth.copy(settings = smooth.settings.copy(tip = ProBrushTip.BRISTLES))
+        fun document(dynamics: ProBrushDynamics) = ProDocument(listOf(layer.withBrushStroke(stroke, dynamics)),
+            background = ProBackground.TRANSPARENT, canvasSize = artboard)
+        val sourceSize = ProPixelSize(64, 64)
+        val imported = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/photo", name = "Anchored mask").withNewLayerId(), sourceSize
+        )
+        val attachment = ProPaintedMaskAttachment(1f, ProMaskArtboardPose(.33f, .61f, .8f, 0f))
+        val mask = ProPaintedMask(java.util.UUID.randomUUID().toString(), requireNotNull(imported.layerId),
+            requireNotNull(imported.nativePlacementId), ProMaskSourceRef("b".repeat(64), 48L, sourceSize),
+            ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0))), attachment = attachment)
+        val photo = imported.copy(paintedMask = mask)
+        val mixed = document(bristles.copy(tilts = listOf(0xff00))).let { it.copy(layers = it.layers + photo) }
+        val mixedWire = ProStore.encode(mixed)
+        val restored = requireNotNull(ProStore.decode(mixedWire))
+        assertEquals(40, JSONObject(mixedWire).getInt("version"))
+        assertEquals(mixed, restored)
+        assertEquals(attachment, restored.layers[1].paintedMask?.attachment)
+        assertEquals(mixedWire, ProStore.encode(restored))
+        fun reject(edit: (JSONObject, JSONObject) -> Unit) {
+            val root = JSONObject(mixedWire)
+            val brush = root.getJSONArray("layers").getJSONObject(0).getJSONArray("brushDynamics").getJSONObject(0)
+            edit(root, brush)
+            assertNull(ProStore.decode(root.toString()))
+        }
+        reject { root, _ -> root.put("version", 39) }
+        reject { root, _ -> root.put("version", 40.5) }
+        reject { _, brush -> brush.put("tip", "GRAIN") }
+        reject { _, brush -> brush.remove("tip") }
+        reject { _, brush -> brush.put("tip", "bristles") }
+
+        for ((version, previous) in listOf(
+            26 to document(smooth), 30 to document(grain), 33 to document(smooth.copy(tilts = listOf(0xff00))),
+            39 to mixed.copy(layers = listOf(photo))
+        )) {
+            val wire = ProStore.encode(previous)
+            assertEquals(version, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        }
+
+        val raw = document(bristles)
+        val decoded = requireNotNull(ProStore.decode(ProStore.encode(raw)))
+        val plain = document(smooth)
+        val erased = plain.copy(layers = listOf(plain.layers.single().withBrushStroke(stroke.copy(erase = true), bristles)))
+        fun image(document: ProDocument, preview: Boolean = false) =
+            ProRaster.renderWithLoader(document, artboard.width, artboard.height, preview) { _, _, _ ->
+                error("The paint-only fixture has no source URI.")
+            }
+        val painted = image(decoded)
+        val preview = image(raw, true)
+        val flat = image(plain)
+        val grainFrame = image(document(grain))
+        val residual = image(erased)
+        try {
+            fun colors(bitmap: Bitmap) = listOf(bitmap.getPixel(292, 300), bitmap.getPixel(292, 302),
+                bitmap.getPixel(284, 302), bitmap.getPixel(308, 302))
+            val pixels = colors(painted)
+            val remaining = colors(residual)
+            val expectedAlpha = listOf(22, 196, 85, 196)
+            for ((index, expected) in expectedAlpha.withIndex()) {
+                assertEquals("Bristle dab at sample $index", expected.toDouble(), Color.alpha(pixels[index]).toDouble(), 2.0)
+                assertEquals(255, Color.red(pixels[index]))
+                assertEquals("Bristle erase at sample $index", (255 - expected).toDouble(),
+                    Color.alpha(remaining[index]).toDouble(), 2.0)
+            }
+            assertEquals(pixels, colors(preview))
+            assertEquals(List(4) { Color.RED }, colors(flat))
+            assertNotEquals(pixels, colors(grainFrame))
+            assertEquals(0, painted.getPixel(250, 300))
+            assertEquals(0, residual.getPixel(250, 300))
+        } finally {
+            listOf(painted, preview, flat, grainFrame, residual).forEach(Bitmap::recycle)
+        }
+    }
+
+    @Test
+    fun actualGrainFingerStrokePreviewsExportsAndReopensAsOneEditableRecipe() =
+        actualTexturedFingerStroke(ProBrushTip.GRAIN, 30)
+
+    @Test
+    fun actualBristlesFingerStrokeUsesSourceCoordinatesAndReopensAsOneEditableRecipe() =
+        actualTexturedFingerStroke(ProBrushTip.BRISTLES, 40)
+
+    private fun actualTexturedFingerStroke(tip: ProBrushTip, expectedVersion: Int) {
         val activity = rule.activity
-        val directory = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-grain-brush-").toFile()
+        val tipName = tip.name.lowercase(Locale.ROOT)
+        val directory = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-$tipName-brush-").toFile()
         val files = File(directory, "files").apply { check(mkdir()) }
         val context = object : ContextWrapper(activity) {
             override fun getFilesDir() = files
@@ -111,10 +201,10 @@ class AndroidProBrushTipTest {
         val session = mutableStateOf(ProWorkspaceSession())
         val mounted = mutableStateOf(true)
         val generation = mutableIntStateOf(0)
-        val title = "Grain brush proof"
+        val title = "${tip.label} brush proof"
         val resolver = activity.contentResolver
         val output = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-grain-proof-" + System.nanoTime() + ".png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-$tipName-proof-" + System.nanoTime() + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
         }))
         var composed = false
@@ -134,13 +224,26 @@ class AndroidProBrushTipTest {
             rule.openProTool("Paint")
             rule.onNodeWithText("Brush dynamics", substring = false).performScrollTo().performClick()
             rule.onNodeWithTag("pro-brush-tip-smooth").assertIsSelected()
-            tapTag("pro-brush-tip-grain", scroll = true)
-            rule.onNodeWithTag("pro-brush-tip-grain").assertIsSelected()
+            tapTag("pro-brush-tip-$tipName", scroll = true)
+            rule.onNodeWithTag("pro-brush-tip-$tipName").assertIsSelected()
             rule.onNodeWithTag("pro-brush-tip-preview").performScrollTo()
-                .assertContentDescriptionEquals("Grain brush tip")
+                .assertContentDescriptionEquals("${tip.label} brush tip")
             val expected = String.format(Locale.getDefault(), "Diameter %.1f px at full pressure", 6.144)
             rule.onNodeWithTag("pro-brush-tip-diameter").assertTextEquals(expected)
             val canvas = rule.onNodeWithTag("pro-canvas")
+            if (tip == ProBrushTip.BRISTLES) {
+                canvas.performTouchInput {
+                    val span = minOf(width, height) * .13f
+                    down(0, center - Offset(span, 0f))
+                    down(1, center + Offset(span, 0f))
+                    updatePointerTo(0, center - Offset(2 * span, 0f))
+                    updatePointerTo(1, center + Offset(2 * span, 0f))
+                    move()
+                    up(0)
+                    up(1)
+                }
+                rule.runOnIdle { assertEquals(baseline, live.value) }
+            }
             canvas.performTouchInput {
                 val span = minOf(width, height) * .19f
                 swipe(center - Offset(span, 0f), center + Offset(span, 0f))
@@ -151,8 +254,13 @@ class AndroidProBrushTipTest {
                 val document = live.value
                 val layer = document.layers.single()
                 val brush = layer.brushDynamics.single().dynamics
-                assertEquals(ProBrushTip.GRAIN, brush.settings.tip)
-                assertEquals(layer.edits.creative.strokes.single().points.size, brush.pressures.size)
+                assertEquals(tip, brush.settings.tip)
+                val authored = layer.edits.creative.strokes.single().points
+                assertEquals(authored.size, brush.pressures.size)
+                if (tip == ProBrushTip.BRISTLES) {
+                    val sourceSpan = authored.last().x - authored.first().x
+                    assertTrue("Source-space gesture span at 2× zoom was $sourceSpan", sourceSpan in .15f.. .23f)
+                }
                 assertTrue(brush.pressures.all { it == 255 })
                 document
             }
@@ -187,7 +295,7 @@ class AndroidProBrushTipTest {
             rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == title }
             val saved = requireNotNull(ProStore.loadNamed(context, title))
             assertEquals(edited, saved.content.document)
-            assertEquals(30, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+            assertEquals(expectedVersion, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
             rule.runOnIdle {
                 live.value = ProDocument()
                 session.value = ProWorkspaceSession()
@@ -198,7 +306,7 @@ class AndroidProBrushTipTest {
             tapText("Open project…", scroll = true)
             tapText(title, scroll = true)
             rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == saved.project }
-            assertEquals(ProBrushTip.GRAIN, live.value.layers.single().brushDynamics.single().dynamics.settings.tip)
+            assertEquals(tip, live.value.layers.single().brushDynamics.single().dynamics.settings.tip)
         } finally {
             if (composed) {
                 rule.runOnIdle { mounted.value = false }

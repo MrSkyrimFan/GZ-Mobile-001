@@ -28,11 +28,13 @@ class AndroidGifBulkRowEquivalenceTest {
     }
 
     @Test fun correctedAspectAndFilteredReductionRetainExactSamples() {
-        compare("gif_aspect_anamorphic.mp4", 1920, false, 32 * 1024)
+        compare("gif_aspect_anamorphic.mp4", 1920, false, 32 * 1024, expectedExpansionBytes = 180 * Int.SIZE_BYTES)
         compare("gif_portrait_motion_fixture.mp4", 320, false, 16 * 1024)
     }
 
-    private fun compare(asset: String, edge: Int, reverse: Boolean, rowBudget: Int) {
+    private fun compare(
+        asset: String, edge: Int, reverse: Boolean, rowBudget: Int, expectedExpansionBytes: Int = 0
+    ) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-bulk-equivalence-" + asset)
@@ -62,6 +64,8 @@ class AndroidGifBulkRowEquivalenceTest {
                             assertEquals(expected.width to expected.height, actual.width to actual.height)
                             assertArrayEquals("Exact decoded ARGB at " + asset + ":" + time + " reverse=" + reverse,
                                 pixels(expected), pixels(actual))
+                            assertEquals(expectedExpansionBytes, bulk.sampleExpansionRowBytes)
+                            assertEquals(0, scalar.sampleExpansionRowBytes)
                             val storage = bulk.sampleRowStorageBytes
                             assertTrue("Row cache must be allocated", storage > 0)
                             assertTrue("Row cache bytes " + storage + " exceed " + rowBudget, storage < rowBudget)

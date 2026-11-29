@@ -99,6 +99,27 @@ class AndroidGifBorrowedArgbParityTest {
     }
 
     @Test
+    fun correctedWidescreenCanBorrowExactArgbAndKeepEveryGifByte() = withSource("gif_aspect_anamorphic.mp4") { doc ->
+        val clip = checkNotNull(doc.video)
+        assertTrue(clip.hasCorrectedGeometry)
+        val recipe = doc.copy(video = clip.copy(endMs = clip.sourceTimesMs[minOf(5, clip.sourceTimesMs.lastIndex)]))
+        val timed = GifVideoMath.frameTimesMs(checkNotNull(recipe.video))
+        assertTrue(timed.distinct().size >= 2)
+        assertTrue(supportsBorrowedGifArgb(recipe))
+        val bitmap = encode(recipe, borrowed = false)
+        val direct = encode(recipe, borrowed = true)
+        assertEquals(0, bitmap.borrowedFrames)
+        assertEquals(timed.size, direct.borrowedFrames)
+        assertEquals(bitmap.progress, direct.progress)
+        assertArrayEquals(bitmap.bytes, direct.bytes)
+        val metadata = GifSourceMetadata.read(direct.bytes.inputStream(), "content://test/wide-borrowed")
+        assertEquals(256 to 144, metadata.width to metadata.height)
+        assertEquals(timed.size, metadata.sourceTimesMs.size)
+        assertEquals(GifVideoMath.frameDelaysMs(checkNotNull(recipe.video)), GifVideoMath.frameDelaysMs(metadata))
+        assertDecodedFrames(bitmap.bytes, direct.bytes, timed.map { sourceIndex(clip, it) })
+    }
+
+    @Test
     fun editedOrResizedCompositionRetainsItsBitmapWriterBytes() = withSource { document ->
         val clip = checkNotNull(document.video)
         val recipe = document.copy(video = clip.copy(endMs = clip.sourceTimesMs[4]), size = GifSize.SMALL,
@@ -186,17 +207,17 @@ class AndroidGifBorrowedArgbParityTest {
         bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     }
 
-    private fun withSource(run: (GifDocument) -> Unit) {
+    private fun withSource(asset: String = "gif_portrait_motion_fixture.mp4", run: (GifDocument) -> Unit) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-borrowed-argb-fixture.mp4")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-borrowed-argb-" + java.util.UUID.randomUUID() + ".mp4")
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri: Uri = checkNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
         try {
             checkNotNull(resolver.openOutputStream(uri)).use { output ->
-                instrumentation.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
+                instrumentation.context.assets.open(asset).use { it.copyTo(output) }
             }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             run(VideoGifSource.document(context, uri))

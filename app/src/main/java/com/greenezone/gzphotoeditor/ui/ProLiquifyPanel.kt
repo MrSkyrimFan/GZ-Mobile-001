@@ -42,6 +42,7 @@ internal fun ProLiquifyPanel(
     onBrush: (ProLiquifyBrush) -> Unit,
     onShowProtection: (Boolean) -> Unit,
     onClear: () -> Unit,
+    onRetexture: () -> Unit,
     onClose: () -> Unit
 ) {
     val mode = brush.mode
@@ -50,6 +51,8 @@ internal fun ProLiquifyPanel(
         FlowRow(Modifier.fillMaxWidth()) {
             TextButton(enabled = !applying, onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-liquify-close")) { Text("Subject & Background") }
+            TextButton(enabled = enabled, onClick = onRetexture, modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("pro-retexture-open")) { Text("Retexture") }
             TextButton(enabled = enabled && strokes > 0, onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-liquify-clear")) { Text("Clear Liquify strokes") }
         }

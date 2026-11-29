@@ -44,12 +44,14 @@ internal fun RegularPrecisionFormat.supportsWorkingProfile(): Boolean =
 
 /** Defaults follow the source format's verified declaration. */
 internal fun RegularDevelopSource.inputWorkingProfile(): RegularWorkingProfile? = when (this) {
-    is RegularPrecisionSource -> RegularWorkingProfile.SRGB
-    is RegularTiffSource -> when (colorSpace) {
-        PrecisionTiff16.ColorSpace.SRGB -> RegularWorkingProfile.SRGB
-        PrecisionTiff16.ColorSpace.DISPLAY_P3 -> RegularWorkingProfile.DISPLAY_P3
-    }
+    is RegularPrecisionSource -> colorSpace.asWorkingProfile()
+    is RegularTiffSource -> colorSpace.asWorkingProfile()
     else -> null
+}
+
+private fun PrecisionTiff16.ColorSpace.asWorkingProfile(): RegularWorkingProfile = when (this) {
+    PrecisionTiff16.ColorSpace.SRGB -> RegularWorkingProfile.SRGB
+    PrecisionTiff16.ColorSpace.DISPLAY_P3 -> RegularWorkingProfile.DISPLAY_P3
 }
 
 /** Both supported encodings share a transfer curve, so assignment changes interpretation only. */

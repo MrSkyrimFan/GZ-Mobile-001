@@ -4,14 +4,15 @@ import java.util.Collections
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-internal enum class ProColorRangeOperation { ADD, SUBTRACT }
+internal enum class ProColorRangeOperation { ADD, SUBTRACT, INTERSECT }
 
 internal data class ProColorRangePick(val column: Int, val row: Int, val operation: ProColorRangeOperation)
 
 internal data class ProColorRangeSettings(
     val tolerance: Int = 12,
     val metric: ProSampledSelectionMetric = ProSampledSelectionMetric.COLOR,
-    val mode: ProSampledSelectionMode = ProSampledSelectionMode.GLOBAL
+    val mode: ProSampledSelectionMode = ProSampledSelectionMode.GLOBAL,
+    val inverted: Boolean = false
 ) {
     init { require(tolerance in 0..100) }
 }
@@ -34,6 +35,8 @@ class ProColorRangeMask internal constructor(
 
     internal val picks: List<ProColorRangePick> = Collections.unmodifiableList(ArrayList(picks))
     private val coverage = coverage.copyOf()
+    internal val usesSetOperations: Boolean get() =
+        settings.inverted || picks.any { it.operation == ProColorRangeOperation.INTERSECT }
     val selectedPixels: Int = coverage.sumOf { Integer.bitCount(it.toInt() and 0xff) }
 
     internal fun copyCoverage(): ByteArray = coverage.copyOf()
@@ -111,16 +114,31 @@ class ProColorRangeMask internal constructor(
                         }
                     }
                 }
+                val intersect = pick.operation == ProColorRangeOperation.INTERSECT
                 for (top in 0 until size.height step rowsPerTile) {
                     val tile = ProSelectionTile(size.width, minOf(size.height - top, rowsPerTile), 0, top)
                     selected.fill(tile, block, checkActive)
                     for (index in 0 until tile.size) {
-                        if (block[index] == 0.toByte()) continue
+                        val matched = block[index] != 0.toByte()
+                        val shouldUpdate = if (intersect) !matched else matched
+                        if (!shouldUpdate) continue
                         val cell = top * size.width + index
                         val bit = 1 shl (cell % 8)
                         val previous = target[cell / 8].toInt()
                         target[cell / 8] = if (pick.operation == ProColorRangeOperation.ADD)
                             (previous or bit).toByte() else (previous and bit.inv()).toByte()
+                    }
+                }
+            }
+            if (settings.inverted) {
+                for (row in 0 until size.height) {
+                    checkActive()
+                    val offset = row * size.width
+                    for (column in 0 until size.width) {
+                        val cell = offset + column
+                        if (argb[cell] ushr 24 == 0) continue
+                        val index = cell / 8
+                        target[index] = (target[index].toInt() xor (1 shl (cell % 8))).toByte()
                     }
                 }
             }

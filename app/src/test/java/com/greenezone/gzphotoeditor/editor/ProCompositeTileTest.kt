@@ -89,5 +89,50 @@ class ProCompositeTileTest {
         assertArrayEquals(floatArrayOf(0f, 0f, 1f, 1f), output.premultiplied(0), .000001f)
     }
 
+    @Test fun passThroughMultiplyUsesLiveBackdropAndInterpolatesItsChangeOnce() {
+        val tree = ProLayerTree(listOf(ProLayerNode.Group(group, "Pass-through",
+            listOf(ProLayerNode.Layer(red)), opacity = .6f, compositing = ProGroupCompositing.PASS_THROUGH)))
+        val backdrop = ProCompositeTile(3, 1).apply {
+            for (i in 0..2) set(i, .2f, .6f, .8f, .5f)
+        }
+        val output = ProGroupTileCompositor.composite(tree, backdrop, style = { node ->
+            if (node == group) ProTileStyle(coverage = floatArrayOf(0f, .5f, 1f))
+            else ProTileStyle(blend = ProTileBlend.MULTIPLY)
+        }) { _, tile ->
+            for (i in 0..2) tile.set(i, .8f, .3f, .25f, .5f)
+        }
+        // A .5-alpha Multiply child over this .5-alpha backdrop gives (.29,.27,.3125,.75)
+        // in premultiplied linear units. Group weights 0/.3/.6 mix only the backdrop change.
+        assertArrayEquals(floatArrayOf(.1f, .3f, .4f, .5f), output.premultiplied(0), .000001f)
+        assertArrayEquals(floatArrayOf(.157f, .291f, .37375f, .575f), output.premultiplied(1), .000001f)
+        assertArrayEquals(floatArrayOf(.214f, .282f, .3475f, .65f), output.premultiplied(2), .000001f)
+        assertArrayEquals(floatArrayOf(.1f, .3f, .4f, .5f), backdrop.premultiplied(2), .000001f)
+    }
+
+    @Test fun nestedPassThroughWithNoOuterMaskKeepsTheRealBackdropAndCancellationKeepsInput() {
+        val innerId = id(6)
+        val inner = ProLayerNode.Group(innerId, "Inner", listOf(ProLayerNode.Layer(red)), opacity = .5f,
+            compositing = ProGroupCompositing.PASS_THROUGH)
+        val groupNode = ProLayerNode.Group(group, "Outer", listOf(inner, ProLayerNode.Layer(green)),
+            compositing = ProGroupCompositing.PASS_THROUGH)
+        val tree = ProLayerTree(listOf(groupNode))
+        val backdrop = ProCompositeTile(1, 1).apply { set(0, 0f, 1f, 1f, 1f) }
+        val styles: (String) -> ProTileStyle = {
+            ProTileStyle(blend = if (it == red) ProTileBlend.MULTIPLY else ProTileBlend.NORMAL)
+        }
+        val output = ProGroupTileCompositor.composite(tree, backdrop, styles) { id, tile ->
+            if (id == red) tile.set(0, 1f, 0f, 1f, 1f)
+            else tile.set(0, .5f, 0f, 0f, .5f)
+        }
+        assertArrayEquals(floatArrayOf(.25f, .25f, .5f, 1f), output.premultiplied(0), .000001f)
+        assertThrows(InterruptedException::class.java) {
+            ProGroupTileCompositor.composite(tree, backdrop, styles) { id, tile ->
+                if (id == green) throw InterruptedException()
+                tile.set(0, 1f, 0f, 1f, 1f)
+            }
+        }
+        assertArrayEquals(floatArrayOf(0f, 1f, 1f, 1f), backdrop.premultiplied(0), .000001f)
+    }
+
     private fun id(value: Int) = "00000000-0000-0000-0000-" + value.toString().padStart(12, '0')
 }

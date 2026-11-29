@@ -64,8 +64,8 @@ internal fun RegularDevelopSource.developedProxy(
     ) { source, sourceWidth, sourceHeight ->
         val longer = maxOf(sourceWidth, sourceHeight)
         val channels = if (source.hasAlpha) 4 else 3
-        val width = displaySize(sourceWidth, longer, maxEdge)
-        val height = displaySize(sourceHeight, longer, maxEdge)
+        val width = precisionPreviewSide(sourceWidth, longer, maxEdge)
+        val height = precisionPreviewSide(sourceHeight, longer, maxEdge)
         val pixels = IntArray(width * height)
         val row = FloatArray(sourceWidth * channels)
         val factor = 2.0.pow(exposure.toDouble())
@@ -98,7 +98,7 @@ internal fun RegularDevelopSource.developedProxy(
     }
 }
 
-private fun <T> RegularDevelopSource.withDevelopedRows(
+internal fun <T> RegularDevelopSource.withDevelopedRows(
     colorSpace: PrecisionTiff16.ColorSpace,
     document: EditDocument,
     checkActive: () -> Unit,
@@ -107,13 +107,16 @@ private fun <T> RegularDevelopSource.withDevelopedRows(
     output: (RegularLinearRows, Int, Int) -> T
 ): T {
     require(document.supportsPrecisionRecipe())
+    document.precisionLens.calibrationProfile?.let {
+        require(it.matchesSource(format, identity)) { "The lens calibration does not match this source." }
+    }
     val profile = document.precisionProfile
     val working = if (profile.isNeutral) colorSpace else
         profile.working(requireNotNull(inputWorkingProfile()) { "This source cannot use a working-profile edit." }).space
     val source = if (profile.isNeutral) linearRows(colorSpace, checkActive) else profiledRows(profile, checkActive)
     val optical = if (document.precisionLens.isNeutral) source else {
         val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
-            document.precisionLens.calibration(), source.read)
+            document.precisionLens.calibration(identity.width, identity.height), source.read)
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
     val perspective = document.precisionPerspective
@@ -135,8 +138,8 @@ private fun <T> RegularDevelopSource.withDevelopedRows(
     if (perspective.horizontal == 0f) return finish(optical, nativeWidth, nativeHeight)
     val longer = maxOf(nativeWidth, nativeHeight)
     val limit = previewEdge ?: longer
-    val width = displaySize(nativeWidth, longer, limit)
-    val height = displaySize(nativeHeight, longer, limit)
+    val width = precisionPreviewSide(nativeWidth, longer, limit)
+    val height = precisionPreviewSide(nativeHeight, longer, limit)
     val horizontalInput = if (width == nativeWidth && height == nativeHeight) optical else {
         val channels = if (optical.hasAlpha) 4 else 3
         val nativeRow = FloatArray(nativeWidth * channels)
@@ -157,5 +160,5 @@ private fun <T> RegularDevelopSource.withDevelopedRows(
         }
 }
 
-private fun displaySize(side: Int, longer: Int, limit: Int): Int = if (longer <= limit) side
+internal fun precisionPreviewSide(side: Int, longer: Int, limit: Int): Int = if (longer <= limit) side
     else ((side.toLong() * limit + longer / 2) / longer).toInt().coerceAtLeast(1)

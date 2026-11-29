@@ -8,18 +8,43 @@ import kotlin.math.roundToInt
 
 internal data class ProPsdPreparedExport(val document: ProPsdDocument, val review: List<ProOraRecordNote>)
 
+internal data class ProPsdImportedMask(val assetPath: String, val mask: ProPsdUserMask)
+
 internal class ProPsdPreparedImport internal constructor(
     private val delegate: ProOraImportPlan,
-    review: List<ProOraRecordNote>
+    review: List<ProOraRecordNote>,
+    private val masks: Map<String, ProPsdImportedMask> = emptyMap()
 ) {
     val assets: List<ProOraImportAsset> get() = delegate.assets
     val selectedLayerId: String? get() = delegate.selectedLayerId
     val review: List<ProOraRecordNote> = Collections.unmodifiableList(ArrayList(review))
 
     /** Uses the same verified app-private layer PNG custody as OpenRaster. */
-    fun materialize(context: Context, sources: Map<String, Uri>, checkActive: () -> Unit = {}): ProDocument =
-        try { delegate.materialize(context, sources, checkActive) }
+    fun materialize(context: Context, sources: Map<String, Uri>, checkActive: () -> Unit = {}): ProDocument {
+        val original = try { delegate.materialize(context, sources, checkActive) }
         catch (failure: ProOraRejected) { throw ProPsdRejected(bridgeMessage(failure)) }
+        if (masks.isEmpty()) return original
+        val byPath = assets.associateBy { it.path }
+        val layers = original.layers.map { layer ->
+            checkActive()
+            val layerId = layer.layerId ?: return@map layer
+            val imported = masks[layerId] ?: return@map layer
+            val asset = byPath.getValue(imported.assetPath)
+            requirePsd(layer.uri == sources.getValue(imported.assetPath).toString() &&
+                layer.sourceSize == asset.source.size && layer.nativePlacementId != null,
+                "A verified PSD mask has no matching native source layer.")
+            val maskId = UUID.nameUUIDFromBytes(("psd-user-mask:" + layerId).toByteArray(Charsets.UTF_8)).toString()
+            layer.copy(paintedMask = ProPaintedMask(maskId, layerId, requireNotNull(layer.nativePlacementId),
+                asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane))
+        }
+        val result = original.copy(layers = layers)
+        requirePsd(layers.count { it.paintedMask?.importedPixelMask != null } == masks.size && ProMath.valid(result),
+            "The verified PSD pixel masks cannot form a valid native project.")
+        checkActive()
+        try { ProStore.encode(result) }
+        catch (_: ProStore.ProjectTooLarge) { throw ProPsdRejected("The editable PSD masks exceed the native save budget.") }
+        return result
+    }
 }
 
 internal object ProPsdNativeBridge {
@@ -32,16 +57,20 @@ internal object ProPsdNativeBridge {
         document.layers.firstOrNull { it.blend == ProBlend.EXCLUSION }?.let { layer ->
             throw ProPsdRejected("The shared Pro raster snapshot cannot export the Exclusion layer ${layer.name} yet.")
         }
+        val editableMasks = ProPsdEditableMaskExport.prepare(context, document, checkActive)
         val isolatedSnapshots = try {
-            ProOraInterop.prepareExport(context, document, name, selectedLayerId, checkActive)
+            ProOraInterop.prepareExport(context, document, name, selectedLayerId,
+                editableMasks.mapValues { it.value.sourceLayer }, checkActive)
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure))
         }
         val leaves = isolatedSnapshots.roots.filterIsInstance<ProOraNode.Layer>()
         requirePsd(leaves.size == isolatedSnapshots.roots.size && leaves.isNotEmpty(),
             "A layered PSD needs at least one separate raster layer.")
-        val reserved = leaves.sumOf { isolatedSnapshots.images.getValue(it.source).size.pixelCount * 4 } +
-            isolatedSnapshots.merged.size.pixelCount * 4
+        val reserved = leaves.sumOf { node ->
+            isolatedSnapshots.images.getValue(node.source).size.pixelCount * 4 +
+                (editableMasks[node.id]?.mask?.plane?.size?.pixelCount ?: 0L)
+        } + isolatedSnapshots.merged.size.pixelCount * 4
         requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The native layer snapshots exceed the PSD pixel budget.")
         val ids = stablePsdIds(leaves.map { it.id })
         val review = isolatedSnapshots.notes.map { note -> note.copy(detail = note.detail.replace("OpenRaster", "PSD")) }.toMutableList()
@@ -54,8 +83,15 @@ internal object ProPsdNativeBridge {
             requirePsd(ProPsdLimits.validName(recordName), "An exported PSD layer name is outside its bounds.", ids.getValue(node.id))
             val image = isolatedSnapshots.images.getValue(node.source)
             val pixels = ProPsdPng.decode(image, checkActive = checkActive)
+            val editable = editableMasks[node.id]
+            if (editable != null) {
+                review += ProOraRecordNote(node.id, node.name, if (editable.hasNativePaint) {
+                    "PSD keeps a separate editable pixel mask. Native brush strokes are baked into that mask’s samples."
+                } else "PSD keeps the original color pixels and an independent editable pixel mask.")
+            }
             ProPsdLayer(ids.getValue(node.id), recordName, node.x, node.y,
-                pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id)
+                pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id,
+                userMask = editable?.mask)
         }
         val composite = ProPsdPng.decode(isolatedSnapshots.merged, matteComposite = true, checkActive = checkActive)
         val selected = leaves.filter { it.selected }.map { ids.getValue(it.id) }
@@ -85,11 +121,18 @@ internal object ProPsdNativeBridge {
         if (source.resources.isNotEmpty()) notes += ProOraRecordNote(null, name,
             "The document resources remain with the source PSD.")
         val assets = linkedMapOf<String, ProOraPng>()
+        val masks = linkedMapOf<String, ProPsdImportedMask>()
         val leaves = source.layers.map { node ->
             checkActive()
             val path = "data/psd-layer-${node.id}.png"
             assets[path] = ProPsdPng.encode(node.pixels, checkActive)
-            ProOraNode.Layer(ids.getValue(node.id), node.name, path, node.x, node.y,
+            val id = ids.getValue(node.id)
+            node.userMask?.let { mask ->
+                masks[id] = ProPsdImportedMask(path, mask)
+                notes += ProOraRecordNote(id, node.name,
+                    "The separate PSD pixel mask remains editable in the native Mask tool.")
+            }
+            ProOraNode.Layer(id, node.name, path, node.x, node.y,
                 node.opacity / 255f, node.visible, node.blend, node.protection == 7, node.id in source.selectedIds)
         }
         // The shared adoption planner uses independent layer PNGs and native artboard geometry.
@@ -100,7 +143,8 @@ internal object ProPsdNativeBridge {
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure), failure.recordId?.let(reverse::get))
         }
-        return ProPsdPreparedImport(prepared, prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) })
+        return ProPsdPreparedImport(prepared,
+            prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) }, masks.toMap())
     }
 
     private fun stablePsdIds(ids: List<String>): Map<String, Int> {
