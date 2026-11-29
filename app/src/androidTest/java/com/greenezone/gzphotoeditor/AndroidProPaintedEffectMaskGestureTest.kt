@@ -213,8 +213,11 @@ class AndroidProPaintedEffectMaskGestureTest {
             rule.onNodeWithTag("pro-effect-mask-coverage").performScrollTo().assertIsDisplayed().assertIsEnabled()
                 .performSemanticsAction(SemanticsActions.SetProgress) { it(128f) }
             tapCanvas(.25f, .50f)
-            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.single()
-                ?.paintedMask?.coverage?.strokes?.size == 1 }
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.single()
+                    ?.paintedMask?.coverage?.strokes?.size == 1 &&
+                    work.session.value.history.undo.size == empty.session.history.undo.size + 1
+            }
             val fullOpacity = snapshot(work)
             assertCheckpoint(empty, fullOpacity)
             val first = fullOpacity.mask.coverage.strokes.single()
@@ -225,8 +228,11 @@ class AndroidProPaintedEffectMaskGestureTest {
             rule.onNodeWithTag("pro-effect-mask-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(50f)) }
             tapCanvas(.50f, .50f)
-            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.single()
-                ?.paintedMask?.coverage?.strokes?.size == 2 }
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.single()
+                    ?.paintedMask?.coverage?.strokes?.size == 2 &&
+                    work.session.value.history.undo.size == fullOpacity.session.history.undo.size + 1
+            }
             val varied = snapshot(work)
             assertCheckpoint(fullOpacity, varied)
             val last = varied.mask.coverage.strokes.last()
