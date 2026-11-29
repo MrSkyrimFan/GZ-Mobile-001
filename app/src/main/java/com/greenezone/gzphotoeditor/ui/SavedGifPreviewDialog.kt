@@ -5,6 +5,7 @@ import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.widget.ImageView
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
@@ -32,13 +33,28 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SavedGifPreviewDialog(uri: Uri, onClose: () -> Unit) {
     val resolver = LocalContext.current.contentResolver
+    EncodedGifPreviewDialog(uri, source = { ImageDecoder.createSource(resolver, uri) },
+        title = "Saved GIF preview", tag = "saved-gif-encoded-preview", onClose = onClose)
+}
+
+@Composable
+internal fun StagedGifPreviewDialog(stage: StagedGifPreview, onSave: () -> Unit, onClose: () -> Unit) {
+    EncodedGifPreviewDialog(stage, source = { ImageDecoder.createSource(stage.file) },
+        title = "Encoded GIF preview", tag = "staged-gif-encoded-preview", onClose = onClose, onSave = onSave)
+}
+
+@Composable
+private fun EncodedGifPreviewDialog(
+    key: Any, source: () -> ImageDecoder.Source, title: String, tag: String, onClose: () -> Unit,
+    onSave: (() -> Unit)? = null
+) {
     val viewport = LocalConfiguration.current.screenHeightDp
-    var image by remember(uri) { mutableStateOf<Drawable?>(null) }
-    var failure by remember(uri) { mutableStateOf(false) }
-    LaunchedEffect(resolver, uri) {
+    var image by remember(key) { mutableStateOf<Drawable?>(null) }
+    var failure by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
         try {
             image = withContext(Dispatchers.IO) {
-                ImageDecoder.decodeDrawable(ImageDecoder.createSource(resolver, uri)) { decoder, header, _ ->
+                ImageDecoder.decodeDrawable(source()) { decoder, header, _ ->
                     require(header.mimeType == "image/gif")
                     val (width, height) = header.size.let { it.width to it.height }
                     val longest = maxOf(width, height)
@@ -64,17 +80,17 @@ internal fun SavedGifPreviewDialog(uri: Uri, onClose: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Saved GIF preview") },
+        title = { Text(title) },
         text = {
             when {
-                failure -> Text("The saved GIF could not be opened for preview.")
+                failure -> Text("The GIF could not be opened for preview.")
                 encoded != null -> AndroidView(
                     factory = { context -> ImageView(context).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         contentDescription = "Encoded GIF animation"
                     } },
                     modifier = Modifier.fillMaxWidth().height((viewport * .48f).coerceIn(120f, 360f).dp)
-                        .testTag("saved-gif-encoded-preview"),
+                        .testTag(tag),
                     update = { view ->
                         if (view.drawable !== encoded) {
                             view.setImageDrawable(encoded)
@@ -85,12 +101,18 @@ internal fun SavedGifPreviewDialog(uri: Uri, onClose: () -> Unit) {
                 else -> CircularProgressIndicator()
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close preview") } },
+        confirmButton = {
+            if (onSave == null) TextButton(onClick = onClose) { Text("Close preview") }
+            else TextButton(enabled = encoded != null, onClick = onSave) { Text("Save this GIF") }
+        },
         dismissButton = {
-            if (encoded is Animatable) TextButton(onClick = {
-                encoded.stop()
-                encoded.start()
-            }) { Text("Replay") }
+            Column {
+                if (encoded is Animatable) TextButton(onClick = {
+                    encoded.stop()
+                    encoded.start()
+                }) { Text("Replay") }
+                if (onSave != null) TextButton(onClick = onClose) { Text("Close preview") }
+            }
         }
     )
 }

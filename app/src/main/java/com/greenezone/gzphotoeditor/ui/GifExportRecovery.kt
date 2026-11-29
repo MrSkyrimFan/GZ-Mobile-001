@@ -108,8 +108,13 @@ internal fun rememberGifExport(
 internal fun GifExportRecovery(operation: GifExportOperation) {
     RecoverableExportPicker(operation.request, operation.launchId, operation::launched,
         operation::launchFailed, operation::receive)
+    val stage = operation.stagedPreview
+    if (stage != null) {
+        StagedGifPreviewDialog(stage, onSave = { operation.savePreview(stage) },
+            onClose = { operation.closePreview(stage) })
+    }
     val request = operation.request
-    if (request != null && operation.recoveryOpen) {
+    if (stage == null && request != null && operation.recoveryOpen) {
         val recoverable = remember(request.id) { PendingGifRecipe.decode(request.recipe) != null }
         RecoverableExportDialog(request, operation::retry, operation::discard,
             onDismiss = { operation.recoveryOpen = false },
@@ -117,6 +122,8 @@ internal fun GifExportRecovery(operation: GifExportOperation) {
             failure = operation.recoveryFailure)
     }
 }
+
+internal data class StagedGifPreview(val requestId: String, val file: File)
 
 internal class GifExportOperation(
     private val context: Context,
@@ -143,6 +150,8 @@ internal class GifExportOperation(
     var request by mutableStateOf(readRequest())
         private set
     var launchId by mutableStateOf<String?>(null)
+        private set
+    var stagedPreview by mutableStateOf<StagedGifPreview?>(null)
         private set
     var recoveryOpen by mutableStateOf(initiallyShowRecovery && request != null)
     var recoveryFailure by mutableStateOf<String?>(null)
@@ -191,6 +200,7 @@ internal class GifExportOperation(
         val owned = visible?.takeIf { (it.nativeOwnerId ?: it.id) == ownerId }
         if (owned == null) return true
         val wasActive = active
+        stagedPreview = null
         cancellationRequested = true
         try {
             if (wasActive) {
@@ -229,7 +239,8 @@ internal class GifExportOperation(
         return true
     }
 
-    fun start(recipe: PendingGifRecipe, operationId: Long? = null, nativeOwnerId: String? = null) {
+    fun start(recipe: PendingGifRecipe, operationId: Long? = null, nativeOwnerId: String? = null,
+              previewEncoded: Boolean = false) {
         val requestedAt = System.nanoTime()
         if (active) return
         val prior = readRequest()
@@ -245,7 +256,7 @@ internal class GifExportOperation(
             request = pending
             timing = GifExportTiming(pending.id, recipe.document, requestedAt)
             uiAcknowledgement++
-            beginPicker(pending, recipe.document)
+            beginPicker(pending, recipe.document, previewEncoded)
         } catch (error: Exception) {
             onNotice("GIF export failed. ${error.message.orEmpty()}")
         }
@@ -291,22 +302,27 @@ internal class GifExportOperation(
         }
     }
 
-    private fun beginPicker(pending: PendingExport, document: GifDocument) {
+    private fun beginPicker(pending: PendingExport, document: GifDocument, previewEncoded: Boolean = false) {
         active = true
         onNotice("")
         trace(GifDiagnosticKind.EXPORT_STARTED, document)
-        if (document.video == null) {
+        if (document.video == null && !previewEncoded) {
             askDestination(pending)
             return
         }
-        progress = "Preparing GIF…"
+        progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
         val queued = System.nanoTime()
         job = scope.launch {
             timing?.add("queue", System.nanoTime() - queued)
             try {
-                prepareStage(pending, document)
+                val file = prepareStage(pending, document)
                 trace(GifDiagnosticKind.EXPORT_STAGED, document)
-                askDestination(pending)
+                if (request?.id == pending.id && !cancellationRequested) {
+                    if (previewEncoded) {
+                        progress = "Review GIF preview"
+                        stagedPreview = StagedGifPreview(pending.id, file)
+                    } else askDestination(pending)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -317,6 +333,19 @@ internal class GifExportOperation(
                 if (job === coroutineContext[Job]) job = null
             }
         }
+    }
+
+    fun savePreview(preview: StagedGifPreview) {
+        val pending = request ?: return
+        if (stagedPreview != preview || pending.id != preview.requestId || cancellationRequested) return
+        stagedPreview = null
+        askDestination(pending)
+    }
+
+    fun closePreview(preview: StagedGifPreview) {
+        if (stagedPreview != preview) return
+        stagedPreview = null
+        cancel()
     }
 
     private fun askDestination(pending: PendingExport) {
@@ -432,6 +461,7 @@ internal class GifExportOperation(
     fun cancel() {
         if (committing || cancellationRequested) return
         val pending = request ?: return
+        stagedPreview = null
         cancellationRequested = true
         val stopping = requestPreparationStop()
         scope.launch {
@@ -469,6 +499,7 @@ internal class GifExportOperation(
         stages.delete(previous)
         request = null
         launchId = null
+        stagedPreview = null
         recoveryOpen = false
         recoveryFailure = null
         committing = false
@@ -478,6 +509,7 @@ internal class GifExportOperation(
 
     private fun fail(previous: PendingExport, error: Throwable) {
         if (request?.id != previous.id || cancellationRequested) return
+        stagedPreview = null
         request = try {
             journal.failed(previous) ?: readRequest()
         } catch (_: Exception) {
