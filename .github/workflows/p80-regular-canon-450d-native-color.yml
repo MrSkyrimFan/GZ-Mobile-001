@@ -1,0 +1,87 @@
+name: Verify registered 14-bit Canon native development and existing camera formats
+on:
+  push:
+    branches: ["diag/p80-regular-canon-450d-native-color"]
+jobs:
+  owner-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 54
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Gradle 9.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Prepare the rights-cleared camera and independent color anchors
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/androidTest/assets/raw_samples p80-regular-canon-450d-native-color
+          source_file=app/src/androidTest/assets/raw_samples/canon_350d_raw_pixls_758.cr2
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 95 --max-filesize 16000000 'https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%20350D%20-%20RAW%20%283%3A2%29.CR2' --output "$source_file"
+          echo '8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38  app/src/androidTest/assets/raw_samples/canon_350d_raw_pixls_758.cr2' | sha256sum --check
+          sha256sum "$source_file" > p80-regular-canon-450d-native-color/original-cr2-sha256.txt
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends dcraw
+          dpkg-query -W dcraw > p80-regular-canon-450d-native-color/dcraw-version.txt
+          mosaic="$(mktemp --suffix=.pgm)"
+          trap 'rm -f "$mosaic"' EXIT
+          dcraw -v -E -4 -j -t 0 -c "$source_file" > "$mosaic" 2> p80-regular-canon-450d-native-color/dcraw.log
+          python3 .github/scripts/p80-regular-canon-450d-native-color-color.py "$mosaic" | tee app/src/androidTest/assets/raw_samples/canon_350d_color_anchors.json p80-regular-canon-450d-native-color/independent-color-anchors.json
+      - name: Prepare the licensed fourteen-bit original and independent RGB16 points
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_file="app/src/androidTest/assets/raw_samples/canon_450d_raw_pixls_1353.cr2"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 95 --max-filesize 24000000 'https://raw.pixls.us/getfile.php/1353/nice/Canon%20-%20EOS%20450D%20-%20RAW%20%283%3A2%29.CR2' --output "$source_file"
+          printf '%s  %s\n' 'e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a' "$source_file" | sha256sum --check
+          sha256sum "$source_file" > p80-regular-canon-450d-native-color/original-450d-sha256.txt
+          mosaic="$(mktemp --suffix=.pgm)"
+          trap 'rm -f "$mosaic"' EXIT
+          dcraw -v -E -4 -j -t 0 -c "$source_file" > "$mosaic" 2> p80-regular-canon-450d-native-color/dcraw-450d.log
+          python3 .github/scripts/p80-regular-canon-450d-native-color-450d-color.py "$mosaic" | tee \
+            app/src/androidTest/assets/raw_samples/canon_450d_color_anchors.json p80-regular-canon-450d-native-color/independent-450d-color-anchors.json
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run exact owner-facing Android workflows
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/p80-regular-canon-450d-native-color.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p80-regular-canon-450d-native-color-api-${{ matrix.api }}
+          path: p80-regular-canon-450d-native-color/
+          if-no-files-found: error
