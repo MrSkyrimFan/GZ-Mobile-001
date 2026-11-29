@@ -92,7 +92,7 @@ class AndroidRegularPhotoPackageProcessTest {
                     editor.exposureValue("-1.00")
                     val current = editor.awaitRegular { it.ownerId == expectedOwner && it.savedRef?.name == NAME }
                     assertEquals(expectedUri, current.uri)
-                    assertTrue(current.history.canUndo)
+                    assertTrue(current.history.undo.isNotEmpty())
                     assertArrayEquals(expected, workspace.read(current.uri))
                     editor.undo()
                     editor.exposureValue("+0.00")
@@ -112,8 +112,12 @@ class AndroidRegularPhotoPackageProcessTest {
                 }
             }
         } finally {
-            val directory = File(context.filesDir, "regular-package-sources-v1/${expectedUri.pathSegments[1]}")
-            check(expectedUri.authority == context.packageName + ".nativework")
+            val segments = expectedUri.pathSegments
+            check(expectedUri.authority == context.packageName + ".nativework" && segments.size == 3 &&
+                segments.first() == "regular-package-sources" && segments.last() == "original.photo")
+            val id = java.util.UUID.fromString(segments[1]).toString()
+            check(id == segments[1])
+            val directory = File(context.filesDir, "regular-package-sources-v1/$id")
             check(requireNotNull(directory.listFiles()).all { it.name in setOf("original.photo", "original.sha256") })
             assertTrue(File(directory, "original.photo").delete())
             assertTrue(File(directory, "original.sha256").delete())
