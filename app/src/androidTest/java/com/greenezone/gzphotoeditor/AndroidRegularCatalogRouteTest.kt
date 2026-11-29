@@ -424,6 +424,94 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogRatingsFlagsAndTagsPersistAndFilterWithoutTouchingThePhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val firstBytes = png(8, 17)
+            val secondBytes = png(8, 83)
+            val firstSource = fixture.createMedia(firstBytes)
+            val secondSource = fixture.createMedia(secondBytes)
+            val pickers = PickerResults()
+            lateinit var saved: RegularCatalog.Item
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                for ((i, source) in listOf(firstSource, secondSource).withIndex()) {
+                    panelAction(Tags.IMPORT)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, source)
+                    compose.waitUntil(15_000) { fixture.catalog().query().size == i + 1 }
+                }
+                val baseline = fixture.catalog()
+                val first = baseline.query().single {
+                    baseline.sourceAsset(it.sourceAssetId)?.uri == firstSource.toString()
+                }
+                select(first.id)
+                panelAction("regular-catalog-edit-details")
+                panelAction("regular-catalog-rating")
+                compose.onNodeWithTag("regular-catalog-rating-3").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-flag")
+                compose.onNodeWithTag("regular-catalog-flag-1").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("regular-catalog-tags").performScrollTo()
+                    .performTextReplacement("Architecture, urban\nNight")
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                saved = requireNotNull(fixture.catalog().item(first.id))
+                assertEquals(first.head, saved.head)
+                assertEquals(first.sourceAssetId, saved.sourceAssetId)
+                assertEquals(first.version + 1, saved.version)
+                assertEquals(3, saved.metadata.rating)
+                assertEquals(RegularCatalog.Flag.PICKED, saved.metadata.flag)
+                assertEquals(setOf("architecture, urban", "night"), saved.metadata.tags)
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                panelAction("regular-catalog-minimum")
+                compose.onNodeWithTag("regular-catalog-minimum-3").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-filter-flag")
+                // Any flag, Unflagged, Picked, Rejected.
+                compose.onNodeWithTag("regular-catalog-filter-flag-2").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo().performTextReplacement("NIGHT")
+                panelAction("regular-catalog-apply-filters")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo()
+                    .performTextReplacement("Nonexistent")
+                panelAction("regular-catalog-apply-filters")
+                awaitText("No photos match these filters.")
+                assertNull(fixture.native())
+                assertArrayEquals(firstBytes, fixture.read(firstSource))
+                assertArrayEquals(secondBytes, fixture.read(secondSource))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                openCatalog()
+                select(saved.id)
+                assertEquals(saved, fixture.catalog().item(saved.id))
+                panelAction("regular-catalog-edit-details")
+                val field = compose.onNodeWithTag("regular-catalog-tags").performScrollTo()
+                field.assertTextContains("architecture, urban\nnight")
+                field.performTextReplacement("Replace")
+                fixture.changeCatalog {
+                    it.renameItem(saved.id, saved.version, "Independent name")
+                }
+                panelAction("regular-catalog-save-details")
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val renamed = requireNotNull(fixture.catalog().item(saved.id))
+                assertEquals("Independent name", renamed.metadata.name)
+                assertEquals(saved.metadata.tags, renamed.metadata.tags)
+                assertEquals(saved.metadata.rating, renamed.metadata.rating)
+                assertEquals(saved.metadata.flag, renamed.metadata.flag)
+                assertEquals(saved.head, renamed.head)
+                assertNull(fixture.native())
+                assertArrayEquals(firstBytes, fixture.read(firstSource))
+            }
+        }
+    }
+
     private fun awaitRetry(fixture: Fixture, attempt: String) {
         compose.waitUntil(15_000) {
             fixture.pendingExport()?.let { it.id == attempt && it.phase == PendingExportPhase.RETRY } == true

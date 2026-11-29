@@ -360,6 +360,7 @@ fun PhotoEditorScreen(
     val regularCatalogStore = remember(context) { RegularCatalogStore(context) }
     var showCatalog by remember(context) { mutableStateOf(false) }
     var showRegularBatch by remember(context) { mutableStateOf(false) }
+    var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
     var catalogBusy by remember(context) { mutableStateOf(false) }
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
@@ -2702,6 +2703,7 @@ fun PhotoEditorScreen(
                 selectedCollectionId = catalogSelectedCollection,
                 selectedItemId = catalogSelectedItem,
                 catalogStore = regularCatalogStore,
+                filters = catalogFilters,
                 onClose = { showRegularBatch = false },
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             )
@@ -2712,6 +2714,7 @@ fun PhotoEditorScreen(
                 selectedCollectionId = catalogSelectedCollection,
                 busy = operationInProgress,
                 status = catalogStatus,
+                filters = catalogFilters,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
                 actions = RegularCatalogPanelActions(
                     onClose = { showCatalog = false },
@@ -2744,7 +2747,21 @@ fun PhotoEditorScreen(
                     onAddCurrentPhoto = if (original != null && precisionSource == null && sourceUri != null) ({
                         sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
                     }) else null,
-                    onBatchExport = { showRegularBatch = true }
+                    onBatchExport = { showRegularBatch = true },
+                    onEditMetadata = { target, metadata ->
+                        mutateRegularCatalog("Photo details saved.") { current ->
+                            if (!target.matches(current.item(target.itemId))) {
+                                RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                            } else current.updateItem(target.itemId, target.itemVersion, metadata)
+                        }
+                    },
+                    onFilterChange = { filters ->
+                        catalogFilters = filters
+                        if (snapshot.catalog.query(filters.query(catalogSelectedCollection))
+                                .none { it.id == catalogSelectedItem }) {
+                            catalogSelectedItem = null
+                        }
+                    }
                 )
             )
         }

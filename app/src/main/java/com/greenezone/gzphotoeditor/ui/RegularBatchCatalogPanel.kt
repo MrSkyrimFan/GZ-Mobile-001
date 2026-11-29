@@ -62,14 +62,15 @@ internal fun RegularBatchCatalogPanel(
     selectedCollectionId: UUID?,
     selectedItemId: UUID?,
     catalogStore: RegularCatalogStore,
+    filters: RegularCatalogFilters,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val runner = remember(context) { RegularBatchRunner(context) }
     val scope = rememberCoroutineScope()
-    val visible = remember(catalog, selectedCollectionId) {
-        catalog.query(RegularCatalog.Query(collectionId = selectedCollectionId))
+    val visible = remember(catalog, selectedCollectionId, filters) {
+        catalog.query(filters.query(selectedCollectionId))
     }
     var selected by remember(catalog, selectedCollectionId, selectedItemId) {
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())

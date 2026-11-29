@@ -394,7 +394,7 @@ internal class RegularCatalog private constructor(private val state: State) {
             return metadata.copy(name = name, tags = tags)
         }
 
-        private fun normalizeTags(tags: Set<String>): Set<String>? {
+        internal fun normalizeTags(tags: Set<String>): Set<String>? {
             if (tags.size > MAX_TAGS_PER_ITEM) return null
             val normalized = LinkedHashSet<String>()
             for (tag in tags) {
