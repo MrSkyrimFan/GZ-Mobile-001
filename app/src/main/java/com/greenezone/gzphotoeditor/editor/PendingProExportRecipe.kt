@@ -20,7 +20,7 @@ internal data class PendingProExportRecipe(
 
     companion object {
         fun recoverProject(pending: PendingExport): ProStore.SavedProject? =
-            if (pending.mime == ProOraPreparedExport.MIME) {
+            if (ProLayeredFormat.fromMime(pending.mime) != null) {
                 ProOraPreparedExport.decode(pending)?.let { ProStore.SavedProject(it.primary, it.reset) }
             } else decode(pending)?.let { ProStore.SavedProject(it.document, it.resetDocument) }
 

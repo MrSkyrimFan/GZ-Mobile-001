@@ -20,6 +20,8 @@ object EditDocumentCodec {
     private const val STICKER_VERSION = "7"
     private const val TEXT_PARAGRAPH_VERSION = "8"
     private const val FRAME_VERSION = "9"
+    private const val PRECISION_PERSPECTIVE_VERSION = "10"
+    private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
     private const val STICKER_PREFIX = "creative.sticker."
     private const val STICKER_COUNT = "creative.sticker.count"
@@ -85,7 +87,8 @@ object EditDocumentCodec {
         fields["version"] = when {
             photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
-                    document.precisionLens.isNeutral && styledText.all { it.content.take(500).isNotBlank() } &&
+                    document.precisionLens.isNeutral && document.precisionPerspective.isNeutral &&
+                    styledText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
                         it.arc != null || it.paragraph != null
                     }) { "Invalid creative layer recipe." }
@@ -95,6 +98,14 @@ object EditDocumentCodec {
                     stickers.isNotEmpty() -> STICKER_VERSION
                     else -> TEXT_ARC_VERSION
                 }
+            }
+            !document.precisionPerspective.isNeutral -> {
+                require(document.supportsPrecisionRecipe()) { "Perspective correction requires a high-bit recipe." }
+                fields[PRECISION_PERSPECTIVE_KEY] = document.precisionPerspective.wire()
+                if (!document.precisionProfile.isNeutral) fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
+                if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
+                if (!document.precisionLens.isNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
+                PRECISION_PERSPECTIVE_VERSION
             }
             !document.precisionProfile.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Working-profile edits require a high-bit recipe." }
@@ -388,13 +399,24 @@ object EditDocumentCodec {
             if (stickerFields.isNotEmpty()) return null
             emptyList()
         }
-        if (version != PRECISION_PROFILE_VERSION && fields.containsKey(PRECISION_PROFILE_KEY)) return null
-        val profile = if (version == PRECISION_PROFILE_VERSION) {
-            fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
-        } else RegularProfileEdits()
+        val perspectiveVersion = version == PRECISION_PERSPECTIVE_VERSION
+        val perspectiveWire = fields[PRECISION_PERSPECTIVE_KEY]
+        if (perspectiveVersion != (perspectiveWire != null)) return null
+        val perspective = if (perspectiveWire == null) RegularPerspectiveEdits()
+            else RegularPerspectiveEdits.read(perspectiveWire) ?: return null
+        val profile = when (version) {
+            PRECISION_PROFILE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
+            PRECISION_PERSPECTIVE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) ?: return null }
+                ?: RegularProfileEdits()
+            else -> {
+                if (fields.containsKey(PRECISION_PROFILE_KEY)) return null
+                RegularProfileEdits()
+            }
+        }
         val detail = when (version) {
             PRECISION_DETAIL_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
-            PRECISION_PROFILE_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
+            PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION ->
+                fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
                 ?: RegularDetailEdits()
             else -> {
                 if (fields.containsKey(PRECISION_DETAIL_KEY)) return null
@@ -408,7 +430,7 @@ object EditDocumentCodec {
                 RegularLensEdits()
             }
             PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
-            PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION ->
+            PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION ->
                 fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null }
                 ?: RegularLensEdits()
             else -> return null
@@ -617,8 +639,10 @@ object EditDocumentCodec {
             cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
             precisionLens = lens,
             precisionDetail = detail,
-            precisionProfile = profile
-        ).takeIf { (lens.isNeutral && detail.isNeutral && profile.isNeutral) || it.supportsPrecisionRecipe() }
-            ?.takeIf { version != PRECISION_PROFILE_VERSION || encode(it) == content }
+            precisionProfile = profile,
+            precisionPerspective = perspective
+        ).takeIf {
+            (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral) || it.supportsPrecisionRecipe()
+        }?.takeIf { (version != PRECISION_PROFILE_VERSION && !perspectiveVersion) || encode(it) == content }
     }
 }

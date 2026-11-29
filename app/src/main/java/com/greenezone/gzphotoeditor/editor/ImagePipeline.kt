@@ -201,7 +201,9 @@ object ImagePipeline {
         input: Bitmap, document: EditDocument, gifColors: GifColors?, stickers: RegularStickerBitmaps?,
         cancelCheck: (() -> Unit)?
     ): Bitmap {
-        require(document.precisionLens.isNeutral) { "This optical recipe needs its verified high-bit source." }
+        require(document.precisionLens.isNeutral && document.precisionPerspective.isNeutral) {
+            "This optical recipe needs its verified high-bit source."
+        }
         val view = PhotoGeometry.from(document)
         val plan = PhotoGeometryPlan(input.width, input.height, view)
         val source = geometry(input, plan)

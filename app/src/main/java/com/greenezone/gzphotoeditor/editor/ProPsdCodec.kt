@@ -75,13 +75,13 @@ internal object ProPsdCodec {
                 ProPsdLayer(id, record.name, record.x, record.y, ProPsdPixels.takeOwned(record.size, planes),
                     record.opacity, record.visible, record.blend, record.protection, record.nativeId)
             }
-            layerSection.zeroPadding(1, "layer section")
+            layerSection.zeroPadding(3, "layer section")
             requirePsd(maskSection.count(0, "global mask") == 0, "This PSD has an unsupported global mask.")
             requirePsd(maskSection.remaining == 0, "This PSD has unsupported global layer records.")
             requirePsd(selectedIds.all { it in used }, "A PSD selection references an unknown layer.")
             val compositeIds = if (channelCount == 4) ProPsdPixels.rgbaIds else ProPsdPixels.rgbIds
             val composite = ProPsdChannelCodec.composite(data, size, compositeIds, checkActive)
-            return ProPsdDocument(size, decoded.asReversed(), composite, selectedIds, resources, notes)
+            return ProPsdDocument(size, decoded, composite, selectedIds, resources, notes)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (unsupported: ProPsdRejected) {
@@ -136,7 +136,7 @@ internal object ProPsdCodec {
         requirePsd(ProPsdLimits.validName(name), "A PSD layer name is invalid.", id)
         requirePsd(mask.remaining == 0, "Layer $name has an unsupported user mask.", id)
         requirePsd(clipping == 0, "Layer $name has unsupported clipping.", id)
-        requirePsd(flags and 0xe0 == 0 && (flags and 0x18 != 0x18), "Layer $name has unsupported pixel participation flags.", id)
+        requirePsd(flags and 0xc0 == 0 && (flags and 0x18 != 0x18), "Layer $name has unsupported pixel participation flags.", id)
         if (ranges.remaining != 0) {
             requirePsd(ranges.remaining % 8 == 0 && ranges.remaining <= 40,
                 "Layer $name has unsupported blend ranges.", id)
@@ -151,8 +151,9 @@ internal object ProPsdCodec {
             "lyid", "luni" -> Unit
             "lspf" -> {
                 val value = tag.i32()
-                requirePsd(value in 0..7 && tag.remaining == 0, "Layer $name has unsupported protection flags.", id)
-                protection = protection or value
+                requirePsd((value and Int.MAX_VALUE) in 0..7 && tag.remaining == 0,
+                    "Layer $name has unsupported protection flags.", id)
+                protection = protection or if (value < 0) 7 else value
             }
             "GZid" -> {
                 val value = String(tag.bytes(tag.remaining), Charsets.US_ASCII)
@@ -241,8 +242,8 @@ internal object ProPsdCodec {
     }
 
     fun write(project: ProPsdDocument, output: OutputStream, checkActive: () -> Unit = {}) {
-        val topFirst = project.layers.asReversed()
-        val records = topFirst.map { layer ->
+        val paintOrder = project.layers
+        val records = paintOrder.map { layer ->
             checkActive()
             encoded { writeRecord(layer) }
         }
@@ -258,7 +259,7 @@ internal object ProPsdCodec {
                 })
             }
         }
-        val layerBytes = 2L + records.sumOf { it.size.toLong() } + topFirst.sumOf {
+        val layerBytes = 2L + records.sumOf { it.size.toLong() } + paintOrder.sumOf {
             it.pixels.byteCount + layerChannelIds(it).size * 2L
         }
         val paddedLayerBytes = layerBytes + layerBytes % 2
@@ -278,9 +279,9 @@ internal object ProPsdCodec {
         data.write(resourceBytes)
         data.writeInt((paddedLayerBytes + 8).toInt())
         data.writeInt(paddedLayerBytes.toInt())
-        data.writeShort(if (project.composite.hasAlpha) -topFirst.size else topFirst.size)
+        data.writeShort(if (project.composite.hasAlpha) -paintOrder.size else paintOrder.size)
         records.forEach { data.write(it) }
-        for (layer in topFirst) for (channel in layerChannelIds(layer)) {
+        for (layer in paintOrder) for (channel in layerChannelIds(layer)) {
             checkActive()
             data.writeShort(0)
             layer.pixels.writePlane(channel, data, checkActive)
@@ -324,7 +325,9 @@ internal object ProPsdCodec {
                 writeShort(0)
             })
             writeTag("lyid", encoded { writeInt(layer.id) })
-            if (layer.protection != 0) writeTag("lspf", encoded { writeInt(layer.protection) })
+            if (layer.protection != 0) writeTag("lspf", encoded {
+                writeInt(if (layer.protection == 7) Int.MIN_VALUE or 7 else layer.protection)
+            })
             layer.nativeId?.let { writeTag("GZid", it.toByteArray(Charsets.US_ASCII)) }
         }
         writeInt(extra.size)

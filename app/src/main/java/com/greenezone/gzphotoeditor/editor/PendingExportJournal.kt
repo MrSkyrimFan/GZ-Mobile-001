@@ -124,7 +124,7 @@ internal class PendingExportJournal(
     /** An unreadable journal cannot authorize deleting any completed stage. */
     fun reconcileGifStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.GIF, cleanup)
 
-    fun reconcileProOraStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.PRO, cleanup)
+    fun reconcileLayeredProStages(cleanup: (PendingExport?) -> Unit) = reconcileStages(ExportWorkspace.PRO, cleanup)
 
     private fun reconcileStages(workspace: ExportWorkspace, cleanup: (PendingExport?) -> Unit) = synchronized(lock) {
         val current = read(workspace)

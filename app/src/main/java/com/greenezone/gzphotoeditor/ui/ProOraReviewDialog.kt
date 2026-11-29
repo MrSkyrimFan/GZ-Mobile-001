@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.ProLayeredFormat
 import com.greenezone.gzphotoeditor.editor.ProOraRecordNote
 
 @Composable
@@ -24,11 +25,12 @@ internal fun ProOraReviewDialog(
     onDismiss: () -> Unit,
     cancelLabel: String? = "Cancel",
     failure: String? = null,
-    busy: Boolean = false
+    busy: Boolean = false,
+    format: ProLayeredFormat = ProLayeredFormat.OPEN_RASTER
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("pro-openraster-review"),
+        modifier = Modifier.testTag(if (format == ProLayeredFormat.OPEN_RASTER) "pro-openraster-review" else "pro-psd-review"),
         title = { Text(title) },
         text = {
             Column(

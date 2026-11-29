@@ -10,7 +10,8 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     destination: OutputStream, document: EditDocument, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral && document.precisionProfile.isNeutral) {
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
+        document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
     val source = developedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive)
@@ -25,7 +26,8 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     document: EditDocument, checkActive: () -> Unit
 ): PrecisionTiff16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral && document.precisionProfile.isNeutral) {
+    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
+        document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     val source = developedRows(colorSpace, document, checkActive)
@@ -40,7 +42,7 @@ internal fun RegularDevelopSource.developedProxy(
 ): PrecisionPng16.DisplayProxy {
     val exposure = document.grade.exposure
     if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
-        document.precisionProfile.isNeutral) {
+        document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
@@ -99,10 +101,15 @@ private fun RegularDevelopSource.developedRows(
             document.precisionLens.calibration(), source.read)
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
-    val developed = if (document.precisionDetail.isNeutral) optical else {
-        val detail = RegularDetail(identity.width, identity.height, optical.hasAlpha,
-            document.precisionDetail, working, optical.read)
-        RegularLinearRows(optical.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+    val upright = if (document.precisionPerspective.isNeutral) optical else {
+        val perspective = RegularVerticalPerspective(identity.width, identity.height, optical.hasAlpha,
+            document.precisionPerspective, optical.read)
+        RegularLinearRows(hasAlpha = true) { y, row -> perspective.writeRow(y, row, checkActive) }
+    }
+    val developed = if (document.precisionDetail.isNeutral) upright else {
+        val detail = RegularDetail(identity.width, identity.height, upright.hasAlpha,
+            document.precisionDetail, working, upright.read)
+        RegularLinearRows(upright.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
     }
     return developed.retarget(working, colorSpace, checkActive)
 }

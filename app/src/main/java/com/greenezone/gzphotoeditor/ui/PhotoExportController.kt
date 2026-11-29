@@ -40,6 +40,7 @@ import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularLensEdits
+import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
@@ -95,7 +96,8 @@ internal data class PhotoExportRequest(
             "This photo cannot export working-profile edits."
         }
         require(precision != null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
-            tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral))
+            tiffColorSpace == null && edits.precisionLens.isNeutral && edits.precisionDetail.isNeutral &&
+            edits.precisionPerspective.isNeutral))
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
@@ -160,6 +162,7 @@ internal data class PhotoExportRequest(
             if (!edits.precisionLens.isNeutral) put("lens", edits.precisionLens.wire())
             if (!edits.precisionDetail.isNeutral) put("detail", edits.precisionDetail.wire())
             if (!edits.precisionProfile.isNeutral) put("profile", edits.precisionProfile.wire())
+            if (!edits.precisionPerspective.isNeutral) put("perspective", edits.precisionPerspective.wire())
         }
         return PendingImageRecipe(settings, photo.toString()).encode()
     }
@@ -171,7 +174,7 @@ internal data class PhotoExportRequest(
             return try {
                 val photo = JSONObject(image.payload)
                 if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
-                    photo.has("sourceFormat") || photo.has("workingSpace")) {
+                    photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective")) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
                     decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
@@ -229,8 +232,11 @@ internal data class PhotoExportRequest(
             val profile = if (photo.has("profile")) {
                 RegularProfileEdits.read(photo.get("profile") as String) ?: return null
             } else RegularProfileEdits()
+            val perspective = if (photo.has("perspective")) {
+                RegularPerspectiveEdits.read(photo.get("perspective") as String) ?: return null
+            } else RegularPerspectiveEdits()
             val optional = (if (lens.isNeutral) 0 else 1) + (if (detail.isNeutral) 0 else 1) +
-                (if (profile.isNeutral) 0 else 1)
+                (if (profile.isNeutral) 0 else 1) + (if (perspective.isNeutral) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -260,7 +266,7 @@ internal data class PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
                 EditDocument(grade = Grade(exposure = exposure), precisionLens = lens, precisionDetail = detail,
-                    precisionProfile = profile),
+                    precisionProfile = profile, precisionPerspective = perspective),
                 identity,
                 format,
                 tiffSpace

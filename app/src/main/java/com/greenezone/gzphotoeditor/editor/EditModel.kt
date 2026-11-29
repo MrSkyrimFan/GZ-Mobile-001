@@ -164,7 +164,8 @@ data class EditDocument(
     val cropFrameRatioLocked: Boolean = false,
     val precisionLens: RegularLensEdits = RegularLensEdits(),
     val precisionDetail: RegularDetailEdits = RegularDetailEdits(),
-    val precisionProfile: RegularProfileEdits = RegularProfileEdits()
+    val precisionProfile: RegularProfileEdits = RegularProfileEdits(),
+    val precisionPerspective: RegularPerspectiveEdits = RegularPerspectiveEdits()
 )
 
 data class Look(val name: String, val grade: Grade)

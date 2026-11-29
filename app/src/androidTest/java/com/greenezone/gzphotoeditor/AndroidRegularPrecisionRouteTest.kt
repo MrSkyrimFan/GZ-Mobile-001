@@ -40,8 +40,10 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
@@ -332,6 +334,103 @@ class AndroidRegularPrecisionRouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(original, fixture.read(source))
             }
+        }
+    }
+
+    @Test fun uprightKeepsTheVerifiedSourceAndExportsTheReopenedProjectiveGrid() {
+        WorkspaceFixture(target).use { fixture ->
+            val original = perspectiveGridPng()
+            val source = fixture.createMedia("upright-source", original)
+            val destination = fixture.createMedia("upright-output", SENTINEL)
+            val digest = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 5, 5)
+            val recipe = EditDocument(precisionPerspective = RegularPerspectiveEdits(1f))
+            val name = "Vertical perspective grid"
+            withPerspectiveEditor(fixture) { pickers ->
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                val entry = awaitRegular(fixture.store) { it.uri == source && it.precision == digest }
+                exposureValue("+0.00")
+                compose.onNodeWithText("Upright", substring = false).performScrollTo().assertIsDisplayed().performClick()
+                compose.onNodeWithContentDescription("Adjust Vertical perspective", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+                val corrected = awaitRegular(fixture.store) { it.ownerId == entry.ownerId && it.document == recipe }
+                assertEquals(entry.document, corrected.history.undo.last())
+                assertEquals(digest, corrected.precision)
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == entry.ownerId && it.document == entry.document }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == entry.ownerId && it.document == recipe }
+
+                tap("Options")
+                tap("Save project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+                tap("Save")
+                waitText("Project saved on your phone")
+                assertEquals(recipe, requireNotNull(ProjectStore.loadNamed(fixture.storage, name)).content.document)
+            }
+            withPerspectiveEditor(fixture) { pickers ->
+                val restored = awaitRegular(fixture.store) { it.uri == source && it.savedRef != null && it.document == recipe }
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture.store) { it.ownerId != restored.ownerId && it.uri == source &&
+                    it.document == recipe && it.precision == digest }
+                assertEquals(restored.savedRef, reopened.savedRef)
+
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                val request = requireNotNull(PhotoExportRequest.decode(pending))
+                assertEquals(recipe, request.edits)
+                assertEquals(digest, request.precision)
+                val pendingImage = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                val neutralPerspective = JSONObject(pendingImage.payload).put("perspective", "0")
+                assertNull(PhotoExportRequest.decode(pending.copy(
+                    recipe = pendingImage.copy(payload = neutralPerspective.toString()).encode()
+                )))
+                assertArrayEquals(SENTINEL, fixture.read(destination))
+                compose.runOnIdle { pickers.deliverDestination(destination) }
+                waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
+                // The first output row has only half a source row. Its two
+                // extreme columns have half a source column as well. The
+                // fourth and fifth rows mix adjacent columns in linear light.
+                assertPrecisionOutput(fixture.read(destination), intArrayOf(
+                    65_535, 0, 32_769, 16_384, 65_535, 0, 32_769, 32_768, 0, 65_535, 32_769, 32_768,
+                    0, 0, 32_769, 32_768, 0, 0, 32_769, 16_384,
+                    65_535, 0, 32_769, 50_972, 65_535, 0, 32_769, 65_535, 0, 65_535, 32_769, 65_535,
+                    0, 0, 32_769, 65_535, 0, 0, 32_769, 50_972,
+                    65_535, 0, 32_769, 65_535, 65_535, 0, 32_769, 65_535, 0, 65_535, 32_769, 65_535,
+                    0, 0, 32_769, 65_535, 0, 0, 32_769, 65_535,
+                    65_535, 0, 32_769, 65_535, 62_843, 21_853, 32_769, 65_535, 0, 65_535, 32_769, 65_535,
+                    0, 21_853, 32_769, 65_535, 0, 0, 32_769, 65_535,
+                    65_535, 0, 32_769, 65_535, 60_477, 29_167, 32_769, 65_535, 0, 65_535, 32_769, 65_535,
+                    0, 29_167, 32_769, 65_535, 0, 0, 32_769, 65_535
+                ), intent = 0, width = 5, height = 5)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
+    private fun withPerspectiveEditor(fixture: WorkspaceFixture, test: (EditorPickers) -> Unit) {
+        val pickers = EditorPickers()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(
+                        LocalContext provides fixture.contextFor(activity),
+                        LocalActivityResultRegistryOwner provides pickers
+                    ) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(recoverStandaloneRegular = true)
+                        }
+                    }
+                }
+            }
+            test(pickers)
         }
     }
 
@@ -781,6 +880,36 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
+    private fun perspectiveGridPng(): ByteArray {
+        val header = ByteArrayOutputStream()
+        DataOutputStream(header).use {
+            it.writeInt(5)
+            it.writeInt(5)
+            it.write(byteArrayOf(16, 6, 0, 0, 0))
+        }
+        val compressed = ByteArrayOutputStream()
+        DataOutputStream(DeflaterOutputStream(compressed)).use {
+            for (y in 0..4) {
+                it.writeByte(0)
+                for (x in 0..4) {
+                    it.writeShort(if (x < 2) 65_535 else 0)
+                    it.writeShort(if (x == 2) 65_535 else 0)
+                    it.writeShort(32_769)
+                    it.writeShort(65_535)
+                }
+            }
+        }
+        return ByteArrayOutputStream().also { png ->
+            DataOutputStream(png).use {
+                it.write(SIGNATURE)
+                chunk(it, "IHDR", header.toByteArray())
+                chunk(it, "sRGB", byteArrayOf(2))
+                chunk(it, "IDAT", compressed.toByteArray())
+                chunk(it, "IEND", byteArrayOf())
+            }
+        }.toByteArray()
+    }
+
     private fun sourcePng(depth: Int): ByteArray {
         val samples = intArrayOf(
             32_768, 0, 65_535, 0,
@@ -824,7 +953,9 @@ class AndroidRegularPrecisionRouteTest {
         expected: IntArray = intArrayOf(
             44_947, 0, 65_535, 0, 44_948, 2, 3_893, 32_769, 44_950, 3_894, 65_535, 65_535
         ),
-        intent: Byte = 2
+        intent: Byte = 2,
+        width: Int = 3,
+        height: Int = 1
     ) {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
@@ -840,8 +971,8 @@ class AndroidRegularPrecisionRouteTest {
                 chunks += name
                 when (name) {
                     "IHDR" -> DataInputStream(data.inputStream()).use {
-                        assertEquals(3, it.readInt())
-                        assertEquals(1, it.readInt())
+                        assertEquals(width, it.readInt())
+                        assertEquals(height, it.readInt())
                         assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), ByteArray(5).also { b -> it.readFully(b) })
                     }
                     "sRGB" -> assertArrayEquals(byteArrayOf(intent), data)
@@ -857,9 +988,14 @@ class AndroidRegularPrecisionRouteTest {
             }
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks)
+        assertEquals(width * height * 4, expected.size)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { pixels ->
-            assertEquals(0, pixels.readUnsignedByte())
-            assertArrayEquals(expected, IntArray(expected.size) { pixels.readUnsignedShort() })
+            val rowSamples = width * 4
+            for (row in 0 until height) {
+                assertEquals(0, pixels.readUnsignedByte())
+                assertArrayEquals("PNG16 row $row", expected.copyOfRange(row * rowSamples, (row + 1) * rowSamples),
+                    IntArray(rowSamples) { pixels.readUnsignedShort() })
+            }
             assertEquals(-1, pixels.read())
         }
     }

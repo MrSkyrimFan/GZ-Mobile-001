@@ -43,6 +43,6 @@ internal fun EditDocument.supportsPrecisionRecipe(): Boolean {
     val exposure = grade.exposure
     return exposure in -2f..2f && this == EditDocument(
         grade = Grade(exposure = exposure), precisionLens = precisionLens, precisionDetail = precisionDetail,
-        precisionProfile = precisionProfile
+        precisionProfile = precisionProfile, precisionPerspective = precisionPerspective
     )
 }

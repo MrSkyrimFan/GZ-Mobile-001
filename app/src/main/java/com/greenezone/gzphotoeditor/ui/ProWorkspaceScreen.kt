@@ -259,10 +259,11 @@ private sealed interface ProDestination {
     data class Switch(val mode: WorkspaceMode) : ProDestination
     data object NewCanvas : ProDestination
     data object OpenPhoto : ProDestination
-    data object ImportOpenRaster : ProDestination
+    data class ImportLayered(val format: ProLayeredFormat) : ProDestination
     data class OpenProject(val name: String) : ProDestination
     data class ReplaceImage(val index: Int, val layer: ProLayer) : ProDestination
 }
+private data class ProLayeredImportReview(val format: ProLayeredFormat, val notes: List<ProOraRecordNote>)
 private enum class ProDepartureStage { PROMPT, READY, PICKER, LOADING, SAVING }
 private data class ProDepartureRequest(
     val token: WorkspaceOperationToken,
@@ -538,10 +539,10 @@ internal fun ProWorkspaceScreenContent(
     var showExport by remember { mutableStateOf(false) }
     var exportSettings by remember { mutableStateOf(ExportSettings()) }
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
-    val oraTransfer = remember(context) { ProOraExportTransfer(context) }
-    var oraExportReview by remember { mutableStateOf<ProOraPreparedExport?>(null) }
-    var oraReviewFailure by remember { mutableStateOf<String?>(null) }
-    var oraImportNotes by remember { mutableStateOf<List<ProOraRecordNote>>(emptyList()) }
+    val layeredTransfer = remember(context) { ProOraExportTransfer(context) }
+    var layeredExportReview by remember { mutableStateOf<ProOraPreparedExport?>(null) }
+    var layeredReviewFailure by remember { mutableStateOf<String?>(null) }
+    var layeredImportReview by remember { mutableStateOf<ProLayeredImportReview?>(null) }
     var exportJournalReady by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
     var exportLaunchId by remember { mutableStateOf<String?>(null) }
@@ -781,7 +782,7 @@ internal fun ProWorkspaceScreenContent(
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
     fun canEditDocument() = !busy && !exporting && pendingDeparture == null &&
-        oraExportReview == null && oraImportNotes.isEmpty() &&
+        layeredExportReview == null && layeredImportReview == null &&
         cloneCapture == null && colorRangeApplying == null && liquifyApplying == null && arrangementRequest == null
 
     fun commit(
@@ -796,7 +797,8 @@ internal fun ProWorkspaceScreenContent(
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
-                    it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null }) &&
+                    it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null ||
+                    it.brushDynamics.isNotEmpty() }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -1474,10 +1476,9 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun beginArrangement(action: ProArrangementAction) {
-        val selection = grouping ?: return
-        if (!ownsDocumentDeck() || !showArrangement || selection.original !== latestDocument ||
-            arrangementRequest != null) return
+    fun beginArrangement(selection: ProHierarchySelection, action: ProArrangementAction) {
+        if (!ownsDocumentDeck() || !showArrangement || grouping !== selection ||
+            selection.original !== latestDocument || arrangementRequest != null) return
         arrangementRequest = ProArrangementRequest(selection, history, saveTarget.workId, contentRevision, action)
     }
 
@@ -2151,17 +2152,17 @@ internal fun ProWorkspaceScreenContent(
         pendingDeparture = ProDepartureRequest(operationToken(), document, snapshot, destination)
         departureStage = if (snapshot.isDirty(document)) ProDepartureStage.PROMPT else ProDepartureStage.READY
     }
-    fun closeOraExportReview() {
-        val review = oraExportReview ?: return
-        oraExportReview = null
-        oraReviewFailure = null
-        scope.launch { withContext(Dispatchers.IO) { oraTransfer.discard(review.stage) } }
+    fun closeLayeredExportReview() {
+        val review = layeredExportReview ?: return
+        layeredExportReview = null
+        layeredReviewFailure = null
+        scope.launch { withContext(Dispatchers.IO) { layeredTransfer.discard(review.stage) } }
     }
     fun requestBack() {
         when {
             busy || exporting -> notice = "Wait for the current Pro operation to finish."
-            oraExportReview != null -> closeOraExportReview()
-            oraImportNotes.isNotEmpty() -> oraImportNotes = emptyList()
+            layeredExportReview != null -> closeLayeredExportReview()
+            layeredImportReview != null -> layeredImportReview = null
             pendingReplace != null || showSave -> cancelSave()
             pendingDeparture != null -> cancelDeparture()
             showFile -> showFile = false
@@ -2549,7 +2550,7 @@ internal fun ProWorkspaceScreenContent(
         notice = when {
             replacementOnly -> "Source replaced. Layer edits preserved."
             project != null -> "Pro project opened"
-            request.destination == ProDestination.ImportOpenRaster -> "OpenRaster opened as a new Pro document."
+            request.destination is ProDestination.ImportLayered -> "${request.destination.format.label} opened as a new Pro document."
             ProMath.sizedBlankCanvas(prepared) -> "Blank canvas ready."
             prepared.layers.isEmpty() -> "New canvas. Add a layer before saving."
             else -> "Photo opened as a new Pro document."
@@ -2763,22 +2764,23 @@ internal fun ProWorkspaceScreenContent(
         }
     } }
 
-    val oraPicker = key("pro-openraster", launchedDeparture?.token?.operationId) {
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) openOra@{ uri ->
-            val request = launchedDeparture ?: return@openOra
-            if (request.destination != ProDestination.ImportOpenRaster ||
-                pendingDeparture?.token != request.token || departureStage != ProDepartureStage.PICKER) {
-                return@openOra
+    val layeredDeparture = launchedDeparture?.takeIf { it.destination is ProDestination.ImportLayered }
+    val layeredPicker = key("pro-layered-file", layeredDeparture?.token?.operationId) {
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) openLayered@{ uri ->
+            val request = layeredDeparture ?: return@openLayered
+            val format = (request.destination as ProDestination.ImportLayered).format
+            if (pendingDeparture?.token != request.token || departureStage != ProDepartureStage.PICKER) {
+                return@openLayered
             }
             if (uri == null) {
                 cancelDeparture()
-                notice = "OpenRaster import canceled. Current work kept."
-                return@openOra
+                notice = "${format.label} import canceled. Current work kept."
+                return@openLayered
             }
             if (uri.scheme != "content" || !owns(request.token) || latestDocument != request.document) {
                 cancelDeparture()
-                notice = "The OpenRaster picker no longer owns this work."
-                return@openOra
+                notice = "The ${format.label} picker no longer owns this work."
+                return@openLayered
             }
             departureStage = ProDepartureStage.LOADING
             busy = true
@@ -2789,24 +2791,25 @@ internal fun ProWorkspaceScreenContent(
                     val (opened, plan) = withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
                         val input = resolver.openInputStream(uri)
-                            ?: throw ProOraRejected("Could not read the selected OpenRaster file.")
-                        val archive = input.buffered().use { ProOraArchive.read(it) { job.ensureActive() } }
-                        val prepared = ProOraInterop.prepareImport(archive) { job.ensureActive() }
+                            ?: throw java.io.IOException("Could not read the selected ${format.label} file.")
+                        val prepared = input.buffered().use { stream ->
+                            format.prepareImport(context, uri, stream) { job.ensureActive() }
+                        }
                         val staged = ProOraSourceStore(context).stage(prepared.assets) { job.ensureActive() }
                         batch = staged
                         prepared.materialize(context, staged.uris) { job.ensureActive() } to prepared
                     }
                     val target = plan.selectedLayerId?.let(opened::indexOfLayerId)?.takeIf { it >= 0 }
                     adopted = finishDeparture(request, opened, opened, preparedSelection = target)
-                    if (adopted) oraImportNotes = plan.notes
+                    if (adopted && plan.notes.isNotEmpty()) layeredImportReview = ProLayeredImportReview(format, plan.notes)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: OutOfMemoryError) {
                     cancelDeparture()
-                    notice = "Not enough memory to open this OpenRaster file. Current work kept."
+                    notice = "Not enough memory to open this ${format.label} file. Current work kept."
                 } catch (error: Exception) {
                     cancelDeparture()
-                    notice = (error.message ?: "Could not open the OpenRaster file.") + " Current work kept."
+                    notice = (error.message ?: "Could not open the ${format.label} file.") + " Current work kept."
                 } finally {
                     if (!adopted) withContext(NonCancellable + Dispatchers.IO) { batch?.discardUnadopted() }
                     busy = false
@@ -2840,13 +2843,13 @@ internal fun ProWorkspaceScreenContent(
                     notice = "Could not open the photo picker. Current work kept."
                 }
             }
-            ProDestination.ImportOpenRaster -> {
+            is ProDestination.ImportLayered -> {
                 departureStage = ProDepartureStage.PICKER
                 try {
-                    oraPicker.launch(arrayOf(ProOraPreparedExport.MIME, "application/octet-stream", "application/zip"))
+                    layeredPicker.launch(action.format.pickerTypes)
                 } catch (_: Exception) {
                     cancelDeparture()
-                    notice = "Could not open the OpenRaster picker. Current work kept."
+                    notice = "Could not open the ${action.format.label} picker. Current work kept."
                 }
             }
             is ProDestination.OpenProject -> {
@@ -2962,42 +2965,44 @@ internal fun ProWorkspaceScreenContent(
         notice = "Exported $dimensions. Original media unchanged."
     }
 
-    suspend fun exportOra(destination: Uri, request: ProOraPreparedExport, pending: PendingExport) {
+    suspend fun exportLayered(destination: Uri, request: ProOraPreparedExport, pending: PendingExport) {
         showExportRecovery = false
-        notice = "Writing the verified OpenRaster archive…"
+        val format = request.format
+        notice = "Writing the verified ${format.label} ${format.outputNoun}…"
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
-            oraTransfer.copy(request, destination, onCopying = { exportJournal.copying(pending) }) {
+            layeredTransfer.copy(request, destination, onCopying = { exportJournal.copying(pending) }) {
                 job.ensureActive()
             }
-            if (!exportJournal.discard(pending)) error("The OpenRaster export request changed.")
-            oraTransfer.discard(request.stage)
+            if (!exportJournal.discard(pending)) error("The ${format.label} export request changed.")
+            layeredTransfer.discard(request.stage)
         }
         pendingExport = null
-        notice = "OpenRaster archive exported. Original media unchanged."
+        notice = "${format.label} ${format.outputNoun} exported. Original media unchanged."
     }
 
-    DisposableEffect(oraTransfer) {
-        onDispose { oraTransfer.releaseReviewsOnDispose() }
+    DisposableEffect(layeredTransfer) {
+        onDispose { layeredTransfer.releaseReviewsOnDispose() }
     }
-    val leasedOraReview = oraExportReview?.stage
-    DisposableEffect(oraTransfer, leasedOraReview) {
-        onDispose { leasedOraReview?.let(oraTransfer::releaseReview) }
+    val leasedLayeredReview = layeredExportReview?.stage
+    DisposableEffect(layeredTransfer, leasedLayeredReview) {
+        onDispose { leasedLayeredReview?.let(layeredTransfer::releaseReview) }
     }
     LaunchedEffect(exportJournal) {
         val restored = withContext(Dispatchers.IO) {
-            runCatching { oraTransfer.reconcile(exportJournal) }
+            runCatching { layeredTransfer.reconcile(exportJournal) }
             runCatching { exportJournal.read(ExportWorkspace.PRO) }.getOrNull()
         }
         pendingExport = restored
-        val oraUnrecoverable = if (restored != null && restored.mime == ProOraPreparedExport.MIME) {
-            withContext(Dispatchers.IO) {
+        val restoredFormat = restored?.let { ProLayeredFormat.fromMime(it.mime) }
+        if (restored != null && restoredFormat != null) {
+            val unavailable = withContext(Dispatchers.IO) {
                 val request = ProOraPreparedExport.decode(restored)
-                request == null || runCatching { oraTransfer.verify(request.stage) }.isFailure
+                request == null || runCatching { layeredTransfer.verify(request.stage) }.isFailure
             }
-        } else false
-        if (oraUnrecoverable) exportRecoveryUnavailable =
-            "Discard this unreadable request to prepare a new OpenRaster export."
+            if (unavailable) exportRecoveryUnavailable =
+                "Discard this unreadable request to prepare a new ${restoredFormat.label} export."
+        }
         showExportRecovery = restored != null
         exportJournalReady = true
     }
@@ -3017,7 +3022,7 @@ internal fun ProWorkspaceScreenContent(
                         if (response.resultCode != Activity.RESULT_OK) {
                             val canceled = withContext(Dispatchers.IO) {
                                 exportJournal.cancelPicker(pending).also { cleared ->
-                                    if (cleared) ProOraPreparedExport.decode(pending)?.stage?.let(oraTransfer::discard)
+                                    if (cleared) ProOraPreparedExport.decode(pending)?.stage?.let(layeredTransfer::discard)
                                 }
                             }
                             if (canceled) {
@@ -3027,18 +3032,18 @@ internal fun ProWorkspaceScreenContent(
                             }
                         } else {
                             val destination = response.data?.data
-                            val (image, archive) = withContext(Dispatchers.IO) {
+                            val (image, layered) = withContext(Dispatchers.IO) {
                                 PendingProExportRecipe.decode(pending) to ProOraPreparedExport.decode(pending)
                             }
-                            if (destination == null || (image == null && archive == null)) {
-                                if (image == null && archive == null) exportRecoveryUnavailable =
+                            if (destination == null || (image == null && layered == null)) {
+                                if (image == null && layered == null) exportRecoveryUnavailable =
                                     "Discard this unreadable request to start a new Pro export."
                                 retainExportForRetry(pending, "The export destination or Pro edits could not be restored.")
                             } else {
                                 val claimed = withContext(Dispatchers.IO) { exportJournal.claim(pending, destination) }
                                 if (claimed != null) {
                                     pendingExport = claimed
-                                    if (archive != null) exportOra(destination, archive, claimed)
+                                    if (layered != null) exportLayered(destination, layered, claimed)
                                     else export(destination, requireNotNull(image), claimed)
                                 }
                             }
@@ -3091,7 +3096,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun prepareOraExport() {
+    fun prepareLayeredExport(format: ProLayeredFormat) {
         if (!canEditDocument() || !exportJournalReady) return
         if (pendingExport != null) {
             showExportRecovery = true
@@ -3115,39 +3120,39 @@ internal fun ProWorkspaceScreenContent(
             try {
                 withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
-                    oraTransfer.reconcile(exportJournal)
-                    prepared = oraTransfer.prepare(snapshot, baseline, originals, name, selectionId) { job.ensureActive() }
+                    layeredTransfer.reconcile(exportJournal)
+                    prepared = layeredTransfer.prepare(snapshot, baseline, originals, name, selectionId, format) { job.ensureActive() }
                 }
                 if (owns(token) && latestDocument == snapshot) {
-                    oraReviewFailure = null
-                    oraExportReview = prepared
-                } else notice = "The Pro work changed. Prepare the OpenRaster export again."
+                    layeredReviewFailure = null
+                    layeredExportReview = prepared
+                } else notice = "The Pro work changed. Prepare the ${format.label} export again."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: OutOfMemoryError) {
-                notice = "Not enough memory to prepare this OpenRaster archive."
+                notice = "Not enough memory to prepare this ${format.label} ${format.outputNoun}."
             } catch (error: Exception) {
-                notice = error.message ?: "Could not prepare this OpenRaster archive."
+                notice = error.message ?: "Could not prepare this ${format.label} ${format.outputNoun}."
             } finally {
-                val release = prepared?.takeUnless { oraExportReview === it }
-                if (release != null) withContext(NonCancellable + Dispatchers.IO) { oraTransfer.discard(release.stage) }
+                val release = prepared?.takeUnless { layeredExportReview === it }
+                if (release != null) withContext(NonCancellable + Dispatchers.IO) { layeredTransfer.discard(release.stage) }
                 busy = false
             }
         }
     }
 
-    fun confirmOraExport() {
-        val review = oraExportReview ?: return
+    fun confirmLayeredExport() {
+        val review = layeredExportReview ?: return
         if (busy || exporting || !exportJournalReady || pendingDeparture != null || latestDocument != review.primary) return
         val nativeOwner = workspaceSnapshot().nativeOwnerKey()
         busy = true
         scope.launch {
             try {
                 val pending = withContext(Dispatchers.IO) {
-                    exportJournal.begin(ExportWorkspace.PRO, ProOraPreparedExport.MIME,
-                        "GZEditorPro_Pro.ora", review.encode(), nativeOwner)
+                    exportJournal.begin(ExportWorkspace.PRO, review.format.mime,
+                        review.format.filename, review.encode(), nativeOwner)
                 }
-                oraExportReview = null
+                layeredExportReview = null
                 exportFailure = null
                 exportRecoveryUnavailable = null
                 pendingExport = pending
@@ -3155,9 +3160,9 @@ internal fun ProWorkspaceScreenContent(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: OutOfMemoryError) {
-                oraReviewFailure = "Not enough memory to keep the OpenRaster export."
+                layeredReviewFailure = "Not enough memory to keep the ${review.format.label} export."
             } catch (error: Exception) {
-                oraReviewFailure = error.message ?: "Could not keep the OpenRaster export."
+                layeredReviewFailure = error.message ?: "Could not keep the ${review.format.label} export."
             } finally {
                 busy = false
             }
@@ -3177,7 +3182,7 @@ internal fun ProWorkspaceScreenContent(
                 } else {
                     withContext(Dispatchers.IO) {
                         if (exportJournal.discard(pending)) {
-                            ProOraPreparedExport.decode(pending)?.stage?.let(oraTransfer::discard)
+                            ProOraPreparedExport.decode(pending)?.stage?.let(layeredTransfer::discard)
                         }
                     }
                     pendingExport = null
@@ -3881,7 +3886,11 @@ internal fun ProWorkspaceScreenContent(
                                 if (!available) operationUnavailable else null, onInvoke = ::openProjects),
                             WorkspaceCommand(WorkspaceCommandId.OPEN_OPENRASTER, "Import OpenRaster…", available,
                                 if (!available) operationUnavailable else null) {
-                                requestDeparture(ProDestination.ImportOpenRaster)
+                                requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.OPEN_RASTER))
+                            },
+                            WorkspaceCommand(WorkspaceCommandId.OPEN_PSD, "Import PSD…", available,
+                                if (!available) operationUnavailable else null) {
+                                requestDeparture(ProDestination.ImportLayered(ProLayeredFormat.PSD))
                             },
                             WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
                                 available && ProMath.valid(document) &&
@@ -3908,7 +3917,11 @@ internal fun ProWorkspaceScreenContent(
                             WorkspaceCommand(WorkspaceCommandId.EXPORT_OPENRASTER, "Export OpenRaster…",
                                 available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
                                 if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
-                                onInvoke = ::prepareOraExport),
+                                onInvoke = { prepareLayeredExport(ProLayeredFormat.OPEN_RASTER) }),
+                            WorkspaceCommand(WorkspaceCommandId.EXPORT_PSD, "Export PSD…",
+                                available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
+                                if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
+                                onInvoke = { prepareLayeredExport(ProLayeredFormat.PSD) }),
                             WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits", available && hasWork,
                                 if (!hasWork) "There is no Pro work to reset." else if (!available) operationUnavailable else null,
                                 onInvoke = ::resetAllEdits),
@@ -4356,16 +4369,18 @@ internal fun ProWorkspaceScreenContent(
                                                 ?: active?.layerId?.let { ProHierarchyTarget.Leaf(it) }
                                             if (selection != null && showArrangement) {
                                                 val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
-                                                ProArrangementPanel(
-                                                    count = ids.size,
-                                                    available = available,
-                                                    busy = arrangementRequest != null,
-                                                    unavailable = ProLayerArrangement.unavailable(selection.editable, ids),
-                                                    onAction = ::beginArrangement,
-                                                    onBack = {
-                                                        if (ownsDocumentDeck() && grouping === selection) showArrangement = false
-                                                    }
-                                                )
+                                                key(sliderControl, selection) {
+                                                    ProArrangementPanel(
+                                                        count = ids.size,
+                                                        available = available,
+                                                        busy = arrangementRequest != null,
+                                                        unavailable = ProLayerArrangement.unavailable(selection.editable, ids),
+                                                        onAction = { action -> beginArrangement(selection, action) },
+                                                        onBack = {
+                                                            if (ownsDocumentDeck() && grouping === selection) showArrangement = false
+                                                        }
+                                                    )
+                                                }
                                             } else ProHierarchyPanel(
                                                 document = selection?.editable ?: document,
                                                 selected = selectedTarget,
@@ -5549,27 +5564,29 @@ internal fun ProWorkspaceScreenContent(
                 rename = null
             }, onDismiss = { rename = null })
     }
-    oraExportReview?.let { review ->
+    layeredExportReview?.let { review ->
         ProOraReviewDialog(
-            title = "Export OpenRaster",
-            warning = "This archive keeps separate raster layers. Native editable records stay in your Pro project.",
+            title = "Export ${review.format.label}",
+            warning = "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project.",
             notes = review.notes,
             confirmLabel = "Choose destination…",
-            onConfirm = ::confirmOraExport,
-            onDismiss = { if (!busy) closeOraExportReview() },
-            failure = oraReviewFailure,
-            busy = busy
+            onConfirm = ::confirmLayeredExport,
+            onDismiss = { if (!busy) closeLayeredExportReview() },
+            failure = layeredReviewFailure,
+            busy = busy,
+            format = review.format
         )
     }
-    if (oraImportNotes.isNotEmpty()) {
+    layeredImportReview?.let { review ->
         ProOraReviewDialog(
-            title = "OpenRaster import details",
-            warning = "The opened layers are ready. The selected archive stays unchanged.",
-            notes = oraImportNotes,
+            title = "${review.format.label} import details",
+            warning = "The opened layers are ready. The selected ${review.format.outputNoun} stays unchanged.",
+            notes = review.notes,
             confirmLabel = "Done",
-            onConfirm = { oraImportNotes = emptyList() },
-            onDismiss = { oraImportNotes = emptyList() },
-            cancelLabel = null
+            onConfirm = { layeredImportReview = null },
+            onDismiss = { layeredImportReview = null },
+            cancelLabel = null,
+            format = review.format
         )
     }
     val recoverable = pendingExport

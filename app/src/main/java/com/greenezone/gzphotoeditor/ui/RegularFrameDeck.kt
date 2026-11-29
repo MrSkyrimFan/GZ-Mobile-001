@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.RegularFrame
 
-private enum class FrameControl(val label: String) {
+private enum class RegularFrameControl(val label: String) {
     WIDTH("Width"), INSET("Inset"), CORNERS("Corners"), OPACITY("Opacity"), COLOR("Color")
 }
 
@@ -32,7 +32,7 @@ internal fun RegularFrameDeck(
 ) {
     val frame = document.creative.frame
     fun withFrame(next: RegularFrame?) = document.copy(creative = document.creative.copy(frame = next))
-    var control by remember { mutableStateOf(FrameControl.WIDTH) }
+    var control by remember { mutableStateOf(RegularFrameControl.WIDTH) }
     LazyRow(
         Modifier.fillMaxWidth().height(46.dp).testTag("regular-frame-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -41,14 +41,14 @@ internal fun RegularFrameDeck(
         if (frame == null) {
             item { DockChip("+ Add frame", false, enabled) { onCommit(withFrame(RegularFrame())) } }
         } else {
-            items(FrameControl.entries, key = { it.name }) { item ->
+            items(RegularFrameControl.entries, key = { it.name }) { item ->
                 DockChip(item.label, control == item, enabled) { control = item }
             }
             item { DockChip("Remove frame", false, enabled) { onCommit(withFrame(null)) } }
         }
     }
     if (frame == null) return
-    if (control == FrameControl.COLOR) {
+    if (control == RegularFrameControl.COLOR) {
         LazyRow(
             Modifier.fillMaxWidth().height(46.dp).testTag("regular-frame-colors"),
             contentPadding = PaddingValues(horizontal = 10.dp),
@@ -64,18 +64,18 @@ internal fun RegularFrameDeck(
     }
     val defaults = RegularFrame()
     val (value, low, high, initial) = when (control) {
-        FrameControl.WIDTH -> listOf(frame.width, RegularFrame.MIN_WIDTH, RegularFrame.MAX_WIDTH, defaults.width)
-        FrameControl.INSET -> listOf(frame.inset, 0f, RegularFrame.MAX_INSET, defaults.inset)
-        FrameControl.CORNERS -> listOf(frame.cornerRadius, 0f, RegularFrame.MAX_CORNER_RADIUS, defaults.cornerRadius)
-        FrameControl.OPACITY -> listOf(frame.opacity, 0f, 1f, defaults.opacity)
-        FrameControl.COLOR -> error("The frame color uses the palette")
+        RegularFrameControl.WIDTH -> listOf(frame.width, RegularFrame.MIN_WIDTH, RegularFrame.MAX_WIDTH, defaults.width)
+        RegularFrameControl.INSET -> listOf(frame.inset, 0f, RegularFrame.MAX_INSET, defaults.inset)
+        RegularFrameControl.CORNERS -> listOf(frame.cornerRadius, 0f, RegularFrame.MAX_CORNER_RADIUS, defaults.cornerRadius)
+        RegularFrameControl.OPACITY -> listOf(frame.opacity, 0f, 1f, defaults.opacity)
+        RegularFrameControl.COLOR -> error("The frame color uses the palette")
     }
     fun update(amount: Float): EditDocument = withFrame(when (control) {
-        FrameControl.WIDTH -> frame.copy(width = amount)
-        FrameControl.INSET -> frame.copy(inset = amount)
-        FrameControl.CORNERS -> frame.copy(cornerRadius = amount)
-        FrameControl.OPACITY -> frame.copy(opacity = amount)
-        FrameControl.COLOR -> error("The frame color uses the palette")
+        RegularFrameControl.WIDTH -> frame.copy(width = amount)
+        RegularFrameControl.INSET -> frame.copy(inset = amount)
+        RegularFrameControl.CORNERS -> frame.copy(cornerRadius = amount)
+        RegularFrameControl.OPACITY -> frame.copy(opacity = amount)
+        RegularFrameControl.COLOR -> error("The frame color uses the palette")
     })
     key(control) {
         SingleAdjustment(
