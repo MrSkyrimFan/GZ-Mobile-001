@@ -1924,7 +1924,7 @@ fun PhotoEditorScreen(
         photoPackageTransfer = RegularPhotoPackageTransfer(WorkspaceOperationToken(photoOwnerId, contentRevision), action)
     }
 
-    fun savePhotoPackage() {
+    fun savePhotoPackage(withOriginal: Boolean) {
         if (busy || exporting || photoPackageTransfer != null) return
         val state = captureRegularWork() ?: return
         val size = sourceSize ?: return
@@ -1948,7 +1948,7 @@ fun PhotoEditorScreen(
             notice = problem.message ?: "This photo uses edits outside the portable package format."
             return
         }
-        startPhotoPackage(RegularPhotoPackageAction.Save(state.uri, recipe, exact))
+        startPhotoPackage(RegularPhotoPackageAction.Save(state.uri, recipe, exact, withOriginal))
     }
 
     fun captureProWork(): NativeProState? {
@@ -3031,10 +3031,10 @@ fun PhotoEditorScreen(
                     startPhotoPackage(RegularPhotoPackageAction.Open)
                 }
             },
-            onSave = {
+            onSave = { withOriginal ->
                 if (ownsChoice()) {
                     photoPackageChoice = null
-                    savePhotoPackage()
+                    savePhotoPackage(withOriginal)
                 }
             },
             onDismiss = { if (photoPackageChoice == target) photoPackageChoice = null }

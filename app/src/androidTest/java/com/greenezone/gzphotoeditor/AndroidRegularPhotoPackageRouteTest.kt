@@ -311,6 +311,101 @@ class AndroidRegularPhotoPackageRouteTest {
         }
     }
 
+    @Test fun linkedDngPackageRequiresTheExactOriginalAndKeepsTheReceivingPhotoUntilVerification() {
+        val sensor = RegularDngTestBytes.supported()
+        val retained = arrayListOf<Uri>()
+        try {
+            RegularDngWorkspace(context).use { sending ->
+                val original = sending.sensor("linked-dng", sensor)
+                val archive = sending.photoPackage("without-original")
+                val later = sending.photoPackage("later-recipe")
+                lateinit var captured: NativeRegularState
+                sending.withEditor(compose) { editor ->
+                    editor.openDng(original)
+                    editor.awaitRegular { it.uri == original }
+                    editor.setExposure(-1f, "-1.00")
+                    captured = editor.awaitRegular { it.document.grade.exposure == -1f }
+                    editor.sendPhotoPackage(archive, withOriginal = false)
+                    editor.waitText("Photo package saved")
+                    editor.setExposure(-2f, "-2.00")
+                    editor.awaitRegular { it.document.grade.exposure == -2f }
+                    editor.sendPhotoPackage(later, withOriginal = false)
+                    editor.waitText("Photo package saved")
+                    assertArrayEquals(sensor, sending.read(original))
+                }
+                val archiveBytes = sending.read(archive)
+                val laterBytes = sending.read(later)
+                val header = "GZREGULAR-PHOTO-3\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(header, archiveBytes.copyOfRange(0, header.size))
+                assertFalse(archiveBytes.toString(Charsets.ISO_8859_1).contains(sensor.toString(Charsets.ISO_8859_1)))
+                assertFalse(archiveBytes.toString(Charsets.UTF_8).contains(original.toString()))
+                assertFalse(archiveBytes.contentEquals(laterBytes))
+                sending.removeOwned(original)
+
+                RegularDngWorkspace(context).use { receiving ->
+                    val prior = receiving.png("linked-prior", raster(Color.BLUE))
+                    val wrong = receiving.sensor("wrong-sensor", sensor.copyOf().also {
+                        it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+                    })
+                    val recovered = receiving.sensor("copied-exact-sensor", sensor)
+                    val destination = receiving.png("linked-native-output", byteArrayOf(7, 16, 31))
+                    lateinit var mounted: NativeRegularState
+                    receiving.withEditor(compose) { editor ->
+                        editor.openOrdinary(prior)
+                        val previous = editor.awaitRegular { it.uri == prior }
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Original photo needed")
+                        editor.choosePackageOriginal(null)
+                        editor.waitText("Original photo needed")
+                        compose.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+                        assertEquals(previous, editor.awaitRegular { it.uri == prior })
+
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Original photo needed")
+                        replace(archive, laterBytes)
+                        editor.choosePackageOriginal(recovered)
+                        editor.waitText("The photo package changed. Open it again.", substring = true)
+                        assertEquals(previous, editor.awaitRegular { it.uri == prior })
+                        replace(archive, archiveBytes)
+
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Original photo needed")
+                        editor.choosePackageOriginal(wrong)
+                        editor.waitText("That file does not match this photo package's original.")
+                        assertEquals(previous, editor.awaitRegular { it.uri == prior })
+                        editor.choosePackageOriginal(recovered)
+                        awaitPackageOpened()
+                        mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.DNG &&
+                            it.document == captured.document }
+                        retained += mounted.uri
+                        assertNotEquals(recovered, mounted.uri)
+                        assertNotEquals(captured.ownerId, mounted.ownerId)
+                        assertEquals(captured.precision, mounted.precision)
+                        assertEquals(captured.history, mounted.history)
+                        assertEquals(captured.reset, mounted.reset)
+                        assertArrayEquals(sensor, receiving.read(mounted.uri))
+                        receiving.removeOwned(recovered)
+                        editor.saveProject("Linked camera original")
+                    }
+                    receiving.withEditor(compose) { editor ->
+                        editor.openProject("Linked camera original")
+                        val reopened = editor.awaitRegular { it.savedRef?.name == "Linked camera original" }
+                        assertEquals(mounted.uri, reopened.uri)
+                        assertEquals(captured.document, reopened.document)
+                        assertArrayEquals(sensor, receiving.read(reopened.uri))
+                        editor.sendExport(destination) {}
+                        editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                        RegularDngTestBytes.assertNativePngAtMinusOneEv(receiving.read(destination))
+                        assertArrayEquals(archiveBytes, sending.read(archive))
+                        assertArrayEquals(laterBytes, sending.read(later))
+                    }
+                }
+            }
+        } finally {
+            retained.forEach(::removeFixtureSource)
+        }
+    }
+
     private fun imageBytes(width: Int, height: Int, paint: (Bitmap) -> Unit): ByteArray {
         val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return try {

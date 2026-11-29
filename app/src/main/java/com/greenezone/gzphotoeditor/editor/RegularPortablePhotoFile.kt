@@ -22,6 +22,7 @@ internal object RegularPortablePhotoFile {
     const val MIME = "application/vnd.gzeditor.regular-photo-package"
     private val magic = "GZREGULAR-PHOTO-1\n".toByteArray(Charsets.US_ASCII)
     private val artworkMagic = "GZREGULAR-PHOTO-2\n".toByteArray(Charsets.US_ASCII)
+    private val linkedMagic = "GZREGULAR-PHOTO-3\n".toByteArray(Charsets.US_ASCII)
     private const val MAX_ORIGINAL_BYTES = 56L * 1024 * 1024
     private const val MAX_TOTAL_MEDIA_BYTES = 112L * 1024 * 1024
     private const val MAX_ARTWORKS = 82 * StickerOverlay.LIMIT
@@ -42,6 +43,16 @@ internal object RegularPortablePhotoFile {
     data class Fingerprint(val sha: String, val bytes: Long) {
         init { require(NativeWorkFiles.validSha(sha) && bytes in 1L..MAX_ORIGINAL_BYTES) }
     }
+
+    data class LinkedOriginal(
+        val recipeSha: String,
+        val original: Fingerprint,
+        val artwork: Map<String, Long>
+    )
+
+    class LinkedOriginalRequired(val link: LinkedOriginal) : IOException("Choose this photo package's exact original.")
+    class LinkedOriginalMismatch : IOException("That file does not match this photo package's original.")
+    class LinkedPackageChanged : IOException("The photo package changed. Open it again.")
 
     class Export internal constructor(
         private val file: File, private val sha: String, private val source: Uri
@@ -135,7 +146,7 @@ internal object RegularPortablePhotoFile {
 
     fun create(
         context: Context, source: Uri, recipe: RegularPortablePhotoRecipe,
-        expectedOriginal: Fingerprint, checkActive: () -> Unit
+        expectedOriginal: Fingerprint, withOriginal: Boolean = true, checkActive: () -> Unit
     ): Export {
         require(source.scheme == "content")
         recipe.precisionProof(expectedOriginal.sha, expectedOriginal.bytes)
@@ -144,22 +155,21 @@ internal object RegularPortablePhotoFile {
         val recipeBytes = recipe.encode(checkActive)
         val store = RegularCustomStickerStore(context)
         val art = recipe.customArtworkIds().associateWith { store.portable(it, checkActive) }
-        val mediaBytes = expectedOriginal.bytes + art.values.sumOf { it.length }
-        if (art.size > MAX_ARTWORKS || mediaBytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
-        val requiredSpace = expectedOriginal.bytes + mediaBytes + recipeBytes.size + art.size * 72L + 256
+        val artworkBytes = art.values.sumOf { it.length }
+        if (art.size > MAX_ARTWORKS || expectedOriginal.bytes + artworkBytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
+        val requiredSpace = (if (withOriginal) 2 * expectedOriginal.bytes else 0L) +
+            artworkBytes + recipeBytes.size + art.size * 72L + 256
         if (cache.usableSpace - STORAGE_RESERVE < requiredSpace) {
             throw IOException("Not enough free space to prepare this photo package.")
         }
-        val captured = File.createTempFile("regular-original-", ".part", cache)
+        val captured = if (withOriginal) File.createTempFile("regular-original-", ".part", cache) else null
         var archive: File? = null
         try {
-            val exact = FileOutputStream(captured).use { file ->
-                val proof = requireNotNull(context.contentResolver.openInputStream(source)).use { input ->
-                    file.buffered(65_536).let { output ->
-                        capture(input, output, expectedOriginal.bytes, checkActive).also { output.flush() }
-                    }
+            val exact = requireNotNull(context.contentResolver.openInputStream(source)).use { input ->
+                if (captured == null) capture(input, null, expectedOriginal.bytes, checkActive)
+                else captured.outputStream().buffered(65_536).use { output ->
+                    capture(input, output, expectedOriginal.bytes, checkActive)
                 }
-                proof
             }
             if (exact != expectedOriginal) {
                 throw IOException("The original changed after opening. Reopen the intended photo to create its package.")
@@ -168,20 +178,24 @@ internal object RegularPortablePhotoFile {
             val hash = MessageDigest.getInstance("SHA-256")
             FileOutputStream(path).use { raw ->
                 val out = DataOutputStream(DigestOutputStream(raw, hash).buffered(65_536))
-                out.write(if (art.isEmpty()) magic else artworkMagic)
+                out.write(when {
+                    !withOriginal -> linkedMagic
+                    art.isEmpty() -> magic
+                    else -> artworkMagic
+                })
                 out.writeInt(recipeBytes.size)
                 out.write(NativeWorkFiles.digest(recipeBytes).toByteArray(Charsets.US_ASCII))
                 out.write(recipeBytes)
                 out.writeLong(exact.bytes)
                 out.write(exact.sha.toByteArray(Charsets.US_ASCII))
-                if (art.isNotEmpty()) {
+                if (!withOriginal || art.isNotEmpty()) {
                     out.writeInt(art.size)
                     for ((sha, entry) in art) {
                         out.write(sha.toByteArray(Charsets.US_ASCII))
                         out.writeLong(entry.length)
                     }
                 }
-                captured.inputStream().use { input ->
+                captured?.inputStream()?.use { input ->
                     if (copyExact(input, out, exact.bytes, checkActive) != exact.sha || input.read() != -1) {
                         throw IOException("The captured original changed before packaging.")
                     }
@@ -199,7 +213,7 @@ internal object RegularPortablePhotoFile {
             checkActive()
             return Export(path, hash.digest().hex(), source).also { archive = null }
         } finally {
-            captured.delete()
+            captured?.delete()
             archive?.delete()
         }
     }
@@ -211,15 +225,30 @@ internal object RegularPortablePhotoFile {
         }
     }
 
-    fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Imported {
+    fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Imported =
+        read(context, stream, null, null, checkActive)
+
+    fun openLinked(
+        context: Context, packageUri: Uri, originalUri: Uri, expectedLink: LinkedOriginal, checkActive: () -> Unit
+    ): Imported {
+        require(packageUri.scheme == "content" && originalUri.scheme == "content")
+        return requireNotNull(context.contentResolver.openInputStream(packageUri)).use { stream ->
+            read(context, stream, originalUri, expectedLink, checkActive)
+        }
+    }
+
+    private fun read(
+        context: Context, stream: InputStream, linkedUri: Uri?, expectedLink: LinkedOriginal?, checkActive: () -> Unit
+    ): Imported {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
         val header = input.readBytesExactly(magic.size)
-        val containsArtwork = when {
-            header.contentEquals(magic) -> false
-            header.contentEquals(artworkMagic) -> true
-            else -> throw IOException("This is not a supported Regular photo package.")
+        val linked = header.contentEquals(linkedMagic)
+        val containsArtwork = header.contentEquals(artworkMagic)
+        if (!linked && !containsArtwork && !header.contentEquals(magic)) {
+            throw IOException("This is not a supported Regular photo package.")
         }
+        if (!linked && expectedLink != null) throw LinkedPackageChanged()
         val count = input.readInt()
         if (count !in 1..RegularPortablePhotoRecipe.MAX_BYTES) throw IOException("The photo recipe exceeds its budget.")
         val recipeHash = input.readSha()
@@ -240,9 +269,10 @@ internal object RegularPortablePhotoFile {
         val proof = recipe.precisionProof(expected, bytes)
         val artworkIds = recipe.customArtworkIds()
         val artwork = linkedMapOf<String, Long>()
-        if (containsArtwork) {
+        if (containsArtwork || linked) {
             val artworkCount = input.readInt()
-            if (artworkCount !in 1..MAX_ARTWORKS || artworkCount != artworkIds.size) throw NativeWorkUnavailable()
+            if (artworkCount !in 0..MAX_ARTWORKS || artworkCount != artworkIds.size ||
+                containsArtwork && artworkCount == 0) throw NativeWorkUnavailable()
             for (id in artworkIds) {
                 checkActive()
                 if (input.readSha() != id) throw NativeWorkUnavailable()
@@ -253,6 +283,11 @@ internal object RegularPortablePhotoFile {
         } else if (artworkIds.isNotEmpty()) throw NativeWorkUnavailable()
         val mediaBytes = bytes + artwork.values.sum()
         if (mediaBytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
+        if (linked) {
+            val link = LinkedOriginal(recipeHash, Fingerprint(expected, bytes), artwork.toMap())
+            if (linkedUri == null) throw LinkedOriginalRequired(link)
+            if (link != expectedLink) throw LinkedPackageChanged()
+        }
         val app = context.applicationContext
         val root = File(app.filesDir, FOLDER)
         val staging = reserve(root, mediaBytes, checkActive)
@@ -261,8 +296,16 @@ internal object RegularPortablePhotoFile {
             val stagedOriginal = File(staging, NAME)
             FileOutputStream(stagedOriginal).use { raw ->
                 val output = raw.buffered(65_536)
-                val sha = copyExact(input, output, bytes, checkActive)
-                if (sha != expected) throw IOException("The package original checksum changed.")
+                if (linkedUri == null) {
+                    if (copyExact(input, output, bytes, checkActive) != expected) {
+                        throw IOException("The package original checksum changed.")
+                    }
+                } else {
+                    val exact = context.contentResolver.openInputStream(linkedUri)?.use { original ->
+                        capture(original, output, bytes, checkActive)
+                    }
+                    if (exact != Fingerprint(expected, bytes)) throw LinkedOriginalMismatch()
+                }
                 output.flush()
                 raw.fd.sync()
             }
@@ -406,7 +449,7 @@ internal object RegularPortablePhotoFile {
         folder.delete()
     }
 
-    private fun capture(input: InputStream, output: OutputStream, maximum: Long,
+    private fun capture(input: InputStream, output: OutputStream?, maximum: Long,
         checkActive: () -> Unit): Fingerprint {
         val hash = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(65_536)
@@ -421,7 +464,7 @@ internal object RegularPortablePhotoFile {
                 throw IOException("The original changed after opening. Reopen the intended photo to create its package.")
             }
             hash.update(buffer, 0, count)
-            output.write(buffer, 0, count)
+            output?.write(buffer, 0, count)
         }
         if (total == 0L) throw IOException("The original photo is empty.")
         return Fingerprint(hash.digest().hex(), total)

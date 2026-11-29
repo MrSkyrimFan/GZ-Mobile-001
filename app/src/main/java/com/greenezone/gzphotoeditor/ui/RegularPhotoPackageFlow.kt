@@ -31,12 +31,14 @@ import kotlinx.coroutines.withContext
 internal sealed interface RegularPhotoPackageAction {
     data object Open : RegularPhotoPackageAction
     data class Save(val original: Uri, val recipe: RegularPortablePhotoRecipe,
-        val expectedOriginal: RegularPortablePhotoFile.Fingerprint) : RegularPhotoPackageAction
+        val expectedOriginal: RegularPortablePhotoFile.Fingerprint, val withOriginal: Boolean) : RegularPhotoPackageAction
 }
 
 internal data class RegularPhotoPackageTransfer(
     val token: WorkspaceOperationToken, val action: RegularPhotoPackageAction
 )
+
+private data class RegularPackageRelink(val archive: Uri, val expected: RegularPortablePhotoFile.LinkedOriginal)
 
 @Composable
 internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPackageAction,
@@ -51,31 +53,55 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
     var writing by remember { mutableStateOf(false) }
     var issue by remember { mutableStateOf<String?>(null) }
 
-    val input = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (!isCurrent() || !pendingPicker || reading) return@rememberLauncherForActivityResult
-        pendingPicker = false
-        if (uri == null) {
-            finish(null)
-            return@rememberLauncherForActivityResult
-        }
+    var relink by remember { mutableStateOf<RegularPackageRelink?>(null) }
+    var relinkIssue by remember { mutableStateOf<String?>(null) }
+
+    fun readPackage(archive: Uri, selected: Uri? = null, target: RegularPackageRelink? = null) {
         reading = true
         scope.launch {
             var ownership: RegularPortablePhotoFile.Imported? = null
             try {
                 withContext(Dispatchers.IO) {
-                    ownership = RegularPortablePhotoFile.open(context, uri) { ensureActive() }
+                    ownership = if (selected == null) {
+                        RegularPortablePhotoFile.open(context, archive) { ensureActive() }
+                    } else {
+                        RegularPortablePhotoFile.openLinked(context, archive, selected, checkNotNull(target).expected) {
+                            ensureActive()
+                        }
+                    }
                 }
                 val prepared = checkNotNull(ownership)
                 if (isCurrent() && accept(prepared)) ownership = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                if (isCurrent()) finish("This photo package could not be opened. Your current edits are unchanged.")
+            } catch (needed: RegularPortablePhotoFile.LinkedOriginalRequired) {
+                if (isCurrent()) relink = RegularPackageRelink(archive, needed.link)
+            } catch (_: RegularPortablePhotoFile.LinkedPackageChanged) {
+                if (isCurrent()) finish("The photo package changed. Open it again.")
+            } catch (_: RegularPortablePhotoFile.LinkedOriginalMismatch) {
+                if (isCurrent()) relinkIssue = "That file does not match this photo package's original."
+            } catch (_: Exception) {
+                if (isCurrent()) {
+                    if (selected == null) finish("This photo package could not be opened. Your current edits are unchanged.")
+                    else relinkIssue = "Could not verify and retain that original. Choose the exact photo or cancel."
+                }
             } finally {
                 ownership?.let { pending -> withContext(Dispatchers.IO + NonCancellable) { pending.close() } }
                 reading = false
             }
         }
+    }
+
+    val input = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!isCurrent() || !pendingPicker || reading || relink != null) return@rememberLauncherForActivityResult
+        pendingPicker = false
+        if (uri == null) finish(null) else readPackage(uri)
+    }
+    val original = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = relink ?: return@rememberLauncherForActivityResult
+        if (!isCurrent() || !pendingPicker || reading) return@rememberLauncherForActivityResult
+        pendingPicker = false
+        if (uri != null) readPackage(target.archive, uri, target)
     }
     val output = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(RegularPortablePhotoFile.MIME)) { uri ->
         if (!isCurrent() || !pendingPicker || writing) return@rememberLauncherForActivityResult
@@ -121,7 +147,7 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
                 is RegularPhotoPackageAction.Save -> {
                     val prepared = withContext(Dispatchers.IO) {
                         RegularPortablePhotoFile.create(context, action.original, action.recipe,
-                            action.expectedOriginal) { ensureActive() }.also { ownership = it }
+                            action.expectedOriginal, action.withOriginal) { ensureActive() }.also { ownership = it }
                     }
                     if (isCurrent()) {
                         staged = prepared
@@ -150,19 +176,41 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
         }, confirmButton = {}, dismissButton = {
             if (!writing) TextButton(onClick = { if (isCurrent()) finish(null) }) { Text("Cancel") }
         })
+    } else if (relink != null && !pendingPicker) {
+        AlertDialog(onDismissRequest = { if (isCurrent()) finish(null) },
+            title = { Text("Original photo needed") },
+            text = { Text(relinkIssue ?: "Choose the exact original photo. A verified private copy will keep these edits usable after reopening.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (isCurrent() && !pendingPicker) {
+                        pendingPicker = true
+                        relinkIssue = null
+                        try {
+                            original.launch(arrayOf("image/*", "application/octet-stream"))
+                        } catch (_: Exception) {
+                            pendingPicker = false
+                            relinkIssue = "Could not open the original photo picker."
+                        }
+                    }
+                }) { Text("Choose original…") }
+            },
+            dismissButton = { TextButton(onClick = { if (isCurrent()) finish(null) }) { Text("Cancel") } })
     }
 }
 
 @Composable
 internal fun RegularPhotoPackageChoices(
-    canSave: Boolean, onOpen: () -> Unit, onSave: () -> Unit, onDismiss: () -> Unit
+    canSave: Boolean, onOpen: () -> Unit, onSave: (withOriginal: Boolean) -> Unit, onDismiss: () -> Unit
 ) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Photo packages") },
         text = {
             Column(Modifier.fillMaxWidth()) {
                 TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text("Open photo package…") }
-                TextButton(onClick = onSave, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { onSave(true) }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
                     Text("Save photo package with original…")
+                }
+                TextButton(onClick = { onSave(false) }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
+                    Text("Save photo package without original…")
                 }
             }
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
