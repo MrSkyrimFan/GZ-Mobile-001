@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -112,10 +114,7 @@ class AndroidCollageExportStageProcessTest {
                 tap(PROJECT, scroll = true)
                 compose.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog()))
                     .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                compose.waitUntil(25_000) {
-                    compose.onAllNodesWithContentDescription("Photo collage preview", substring = false)
-                        .fetchSemanticsNodes().isNotEmpty()
-                }
+                waitForPreview()
                 option("Export image…")
                 tap("JPEG · JPG  ▾")
                 tap("PNG · Lossless")
@@ -181,6 +180,7 @@ class AndroidCollageExportStageProcessTest {
             val picker = Picker()
             withHost(picker) {
                 waitText("Retry export")
+                waitForPreview()
                 assertTrue(picker.calls.isEmpty())
                 assertEquals(prior, journal.read(ExportWorkspace.COLLAGE))
                 assertArrayEquals(sentinel, bytes(destination))
@@ -197,8 +197,14 @@ class AndroidCollageExportStageProcessTest {
                 assertNull(retry.destination)
                 assertArrayEquals(frozen, requireNotNull(stages.read(retry) {}).file.readBytes())
                 assertArrayEquals(sentinel, bytes(destination))
-                compose.runOnIdle { picker.deliver(destination) }
-                waitText("Collage saved", substring = true)
+                try {
+                    compose.runOnIdle {
+                        assertTrue("The fresh picker result needs a mounted callback", picker.deliver(destination))
+                    }
+                    waitText("Collage saved", substring = true)
+                } finally {
+                    logRetryOutcome(destination, stage.file)
+                }
                 val exported = bytes(destination)
                 assertArrayEquals(frozen, exported)
                 assertPixels(exported)
@@ -269,6 +275,28 @@ class AndroidCollageExportStageProcessTest {
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun waitForPreview() {
+        compose.waitUntil(25_000) {
+            compose.onAllNodesWithContentDescription("Photo collage preview", substring = false)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun logRetryOutcome(destination: Uri, stagedFile: File) {
+        runCatching {
+            val pending = journal.read(ExportWorkspace.COLLAGE)
+            val output = runCatching { bytes(destination) }.getOrNull()
+            val messages = compose.onAllNodes(
+                hasText("export", substring = true, ignoreCase = true) or
+                    hasText("Collage ", substring = true) or hasText("inaccessible", substring = true)
+            ).fetchSemanticsNodes().flatMap { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            }.distinct().joinToString(" | ").replace('\n', ' ').take(600)
+            Log.i(TAG, "retry outcome phase=${pending?.phase} stageExists=${stagedFile.isFile}" +
+                " destinationBytes=${output?.size} destinationSha=${output?.let(::sha)} messages=$messages")
+        }.onFailure { error -> Log.w(TAG, "Retry outcome evidence unavailable", error) }
     }
 
     private fun assertPixels(png: ByteArray) {
