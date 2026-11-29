@@ -105,7 +105,6 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
-import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
@@ -206,10 +205,6 @@ private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sh
 
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
-
-private fun RegularCatalogItemTarget.matches(item: RegularCatalog.Item?): Boolean =
-    item != null && item.id == itemId && item.version == itemVersion && item.sourceAssetId == sourceAssetId &&
-        item.head.id == revisionId
 
 /** Test the stored image precision before handing the same staged bytes to ImageDecoder. */
 private fun isSupportedCatalogMedia(file: File, checkActive: () -> Unit): Boolean =
@@ -2958,150 +2953,76 @@ fun PhotoEditorScreen(
     }
 
     if (showCatalog && pendingDeparture == null) {
-        val scanningDuplicates = catalogDuplicateJob != null && !catalogDuplicateCancelling
-        val operationInProgress = catalogBusy || catalogPickerRequest != null || scanningDuplicates
-        BackHandler {
-            when {
-                scanningDuplicates -> cancelRegularCatalogDuplicateScan()
-                catalogDuplicateReport != null -> catalogDuplicateReport = null
-                !operationInProgress -> showCatalog = false
-            }
-        }
-        val snapshot = catalogSnapshot
-        if (snapshot == null) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-                Text(catalogStatus ?: "Reading catalog…", color = EditorWhite)
-                TextButton(onClick = { showCatalog = false }, enabled = !operationInProgress) {
-                    Text("Close catalog")
+        RegularCatalogOverlay(
+            snapshot = catalogSnapshot,
+            catalogStore = regularCatalogStore,
+            editorSource = sourceUri,
+            sourceLimit = CATALOG_MEDIA_LIMIT,
+            selectedItemId = catalogSelectedItem,
+            selectedCollectionId = catalogSelectedCollection,
+            filters = catalogFilters,
+            status = catalogStatus,
+            busy = catalogBusy,
+            pickerPending = catalogPickerRequest != null,
+            duplicateReport = catalogDuplicateReport,
+            showBatch = showRegularBatch,
+            showBackup = showRegularCatalogBackup,
+            xmpSelection = catalogXmpSelection,
+            onClose = { showCatalog = false },
+            onImportPhotos = { catalogPickerRequest = UUID.randomUUID() },
+            onSelectItem = { catalogSelectedItem = it },
+            onSelectCollection = {
+                catalogSelectedCollection = it
+                catalogSelectedItem = null
+            },
+            onOpenItem = ::openRegularCatalogItem,
+            onAddCurrentPhoto = if (original != null && precisionSource == null && sourceUri != null) ({
+                sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
+            }) else null,
+            offerCurrentEditsCopy = ::offerCurrentCatalogEditsCopy,
+            onFindDuplicates = if (catalogDuplicateJob == null) ::findRegularCatalogDuplicates else null,
+            onCancelDuplicates = if (catalogDuplicateJob != null && !catalogDuplicateCancelling)
+                ::cancelRegularCatalogDuplicateScan else null,
+            onCloseDuplicates = { catalogDuplicateReport = null },
+            onOpenBatch = { showRegularBatch = true },
+            onCloseBatch = { showRegularBatch = false },
+            onOpenBackup = { showRegularCatalogBackup = true },
+            onCloseBackup = { showRegularCatalogBackup = false },
+            onRestoreSnapshot = { latest ->
+                catalogSnapshot = latest
+                if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
+                if (catalogSelectedCollection?.let(latest.catalog::collection) == null) catalogSelectedCollection = null
+                catalogStatus = null
+            },
+            onSelectXmp = { catalogXmpSelection = it },
+            onApplyXmp = { selection, patch ->
+                catalogXmpSelection = null
+                if (catalogSnapshot?.identity != selection.snapshot.identity) {
+                    catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
+                } else {
+                    mutateRegularCatalog("XMP metadata imported.") { current ->
+                        val item = current.item(selection.item.id)
+                        if (item == null || item != selection.item)
+                            RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                        else current.updateItem(item.id, item.version, patch.applyTo(item.metadata))
+                    }
                 }
-            }
-        } else if (showRegularBatch) {
-            RegularBatchCatalogPanel(
-                catalog = snapshot.catalog,
-                selectedCollectionId = catalogSelectedCollection,
-                selectedItemId = catalogSelectedItem,
-                catalogStore = regularCatalogStore,
-                filters = catalogFilters,
-                onClose = { showRegularBatch = false },
-                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-            )
-        } else {
-            RegularCatalogPanel(
-                catalog = snapshot.catalog,
-                selectedItemId = catalogSelectedItem,
-                selectedCollectionId = catalogSelectedCollection,
-                busy = operationInProgress,
-                status = catalogStatus,
-                filters = catalogFilters,
-                duplicateReport = catalogDuplicateReport,
-                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-                actions = RegularCatalogPanelActions(
-                    onClose = { showCatalog = false },
-                    onImportPhotos = {
-                        if (!operationInProgress) catalogPickerRequest = UUID.randomUUID()
-                    },
-                    onSelectItem = { catalogSelectedItem = it },
-                    onSelectCollection = { catalogSelectedCollection = it; catalogSelectedItem = null },
-                    onOpenItem = { openRegularCatalogItem(it, originalSource = false) },
-                    onOpenOriginal = { openRegularCatalogItem(it, originalSource = true) },
-                    onVirtualCopy = { target, name ->
-                        val copyId = UUID.randomUUID()
-                        mutateRegularCatalog("Virtual copy created.", selectAfter = copyId) {
-                            it.virtualCopy(target.itemId, target.itemVersion, copyId, UUID.randomUUID(), name)
-                        }
-                    },
-                    onRename = { target, name ->
-                        mutateRegularCatalog("Catalog item renamed.") {
-                            it.renameItem(target.itemId, target.itemVersion, name)
-                        }
-                    },
-                    onRemoveFromCollection = { item, collection ->
-                        mutateRegularCatalog("Photo removed from the collection.") {
-                            if (!item.matches(it.item(item.itemId))) {
-                                RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
-                            } else it.setMembership(collection.collectionId, collection.collectionVersion,
-                                item.itemId, present = false)
-                        }
-                    },
-                    onAddCurrentPhoto = if (original != null && precisionSource == null && sourceUri != null) ({
-                        sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
-                    }) else null,
-                    onBatchExport = { showRegularBatch = true },
-                    onBackup = { showRegularCatalogBackup = true },
-                    onSidecar = { target ->
-                        val item = snapshot.catalog.item(target.itemId)
-                        if (target.matches(item)) catalogXmpSelection = RegularCatalogXmpSelection(snapshot, checkNotNull(item))
-                    },
-                    onEditMetadata = { target, metadata ->
-                        mutateRegularCatalog("Photo details saved.") { current ->
-                            if (!target.matches(current.item(target.itemId))) {
-                                RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
-                            } else current.updateItem(target.itemId, target.itemVersion, metadata)
-                        }
-                    },
-                    offerCurrentEditsCopy = ::offerCurrentCatalogEditsCopy,
-                    onFindDuplicates = if (catalogDuplicateJob == null) ::findRegularCatalogDuplicates else null,
-                    onCancelDuplicates = if (scanningDuplicates) ::cancelRegularCatalogDuplicateScan else null,
-                    onCloseDuplicates = { catalogDuplicateReport = null },
-                    onSaveSmartCollection = { target, name, rule ->
-                        val id = target?.collectionId ?: UUID.randomUUID()
-                        mutateRegularCatalog("Smart collection saved.", selectCollectionAfter = id) { current ->
-                            if (target == null) current.createSmartCollection(id, name, rule)
-                            else current.updateSmartCollection(id, target.collectionVersion, name, rule)
-                        }
-                    },
-                    onDeleteSmartCollection = { target ->
-                        mutateRegularCatalog("Smart collection deleted.") { current ->
-                            current.deleteSmartCollection(target.collectionId, target.collectionVersion)
-                        }
-                    },
-                    onSyncAdjustments = { source, targets, scopes ->
-                        val requests = targets.map { RegularCatalogAdjustments.Destination(it, UUID.randomUUID()) }
-                        mutateRegularCatalog("Adjustments synced.") { current ->
-                            withContext(Dispatchers.Default) {
-                                val coroutine = currentCoroutineContext()
-                                RegularCatalogAdjustments.sync(current, source, requests, scopes) {
-                                    coroutine.ensureActive()
-                                }
-                            }
-                        }
-                    },
-                    onFilterChange = { filters ->
-                        catalogFilters = filters
-                        if (snapshot.catalog.query(filters.query(catalogSelectedCollection))
-                                .none { it.id == catalogSelectedItem }) {
-                            catalogSelectedItem = null
-                        }
-                    }
+            },
+            onFilterChange = { catalog, filters ->
+                catalogFilters = filters
+                if (catalog.query(filters.query(catalogSelectedCollection)).none { it.id == catalogSelectedItem }) {
+                    catalogSelectedItem = null
+                }
+            },
+            onMutation = { mutation ->
+                mutateRegularCatalog(
+                    mutation.success,
+                    selectAfter = mutation.selectAfter,
+                    selectCollectionAfter = mutation.selectCollectionAfter,
+                    change = mutation.change
                 )
-            )
-            if (showRegularCatalogBackup) RegularCatalogBackupDialog(
-                snapshot = snapshot, editorSource = sourceUri, store = regularCatalogStore,
-                sourceLimit = CATALOG_MEDIA_LIMIT,
-                onSnapshot = { latest ->
-                    catalogSnapshot = latest
-                    if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
-                    if (catalogSelectedCollection?.let(latest.catalog::collection) == null) catalogSelectedCollection = null
-                    catalogStatus = null
-                },
-                onClose = { showRegularCatalogBackup = false }
-            )
-            catalogXmpSelection?.let { selection ->
-                RegularCatalogXmpDialog(selection, sourceUri, regularCatalogStore, onApply = { patch ->
-                    catalogXmpSelection = null
-                    if (catalogSnapshot?.identity != selection.snapshot.identity) {
-                        catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
-                    } else {
-                        mutateRegularCatalog("XMP metadata imported.") { current ->
-                            val item = current.item(selection.item.id)
-                            if (item == null || item != selection.item)
-                                RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
-                            else current.updateItem(item.id, item.version, patch.applyTo(item.metadata))
-                        }
-                    }
-                }, onClose = { catalogXmpSelection = null })
             }
-        }
+        )
         return
     }
 
