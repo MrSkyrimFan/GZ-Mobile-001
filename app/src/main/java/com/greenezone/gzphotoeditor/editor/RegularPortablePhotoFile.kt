@@ -51,6 +51,7 @@ internal object RegularPortablePhotoFile {
     private const val NAME = "original.photo"
     private const val PROOF = "original.sha256"
     private const val URI_ROOT = "regular-package-sources"
+    private const val MANAGED_FORMAT = "managed.format"
     private const val READY_ARTWORK = "artwork.ready"
     private const val ACCEPTED_ARTWORK = "artwork.accepted"
     private val lock = Any()
@@ -504,6 +505,10 @@ internal object RegularPortablePhotoFile {
             val rebound = writeManagedCopy(File(staging, NAME), master, locations, checkActive)
             if (!portable.delete()) throw NativeWorkUnavailable()
             val reboundIdentity = requireNotNull(recipe.precisionProof(rebound.sha, rebound.bytes))
+            FileOutputStream(File(staging, MANAGED_FORMAT)).use { marker ->
+                marker.write((managed.format.name + "\n").toByteArray(Charsets.US_ASCII))
+                marker.fd.sync()
+            }
             FileOutputStream(File(staging, PROOF)).use { marker ->
                 marker.write(("${rebound.sha}\n${rebound.bytes}\n${recipe.width}\n${recipe.height}\n")
                     .toByteArray(Charsets.US_ASCII))
@@ -600,6 +605,19 @@ internal object RegularPortablePhotoFile {
         return ProMaskSourceRef(lines[0], bytes, ProPixelSize(width, height))
     }
 
+    fun hasManagedSourceProof(
+        context: Context, uri: Uri, identity: RegularPrecisionSource.Identity, format: RegularPrecisionFormat
+    ): Boolean {
+        val proof = retainedRasterProof(context, uri) ?: return false
+        if (proof.sha256 != identity.sha256 || proof.bytes != identity.byteLength ||
+            proof.size.width != identity.width || proof.size.height != identity.height) return false
+        val id = uri.pathSegments[1]
+        val marker = File(context.applicationContext.filesDir, "$FOLDER/$id/$MANAGED_FORMAT")
+        val exact = (format.name + "\n").toByteArray(Charsets.US_ASCII)
+        return NativeWorkFiles.regular(marker) && marker.length() == exact.size.toLong() &&
+            marker.readBytes().contentEquals(exact)
+    }
+
     /** Only call for a recovered, durable native workspace referring to its private original. */
     fun restoreAcceptedArtwork(context: Context, uri: Uri) = synchronized(lock) {
         if (retainedRasterProof(context, uri) == null) return@synchronized
@@ -659,6 +677,7 @@ internal object RegularPortablePhotoFile {
         if (!Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS)) return
         File(folder, NAME).delete()
         File(folder, PROOF).delete()
+        File(folder, MANAGED_FORMAT).delete()
         File(folder, READY_ARTWORK).delete()
         File(folder, ACCEPTED_ARTWORK).delete()
         ManagedPhoto.entries.forEach { File(folder, it.stageName).delete() }

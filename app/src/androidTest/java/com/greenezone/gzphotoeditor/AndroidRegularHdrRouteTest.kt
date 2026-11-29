@@ -141,6 +141,12 @@ class AndroidRegularHdrRouteTest {
                 sending.removeOwned(short)
                 sending.removeOwned(reference)
                 RegularDngWorkspace(context).use { receiving ->
+                    com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.open(receiving.storage, archive) {}.use { staged ->
+                        val files = com.greenezone.gzphotoeditor.editor.NativeWorkFiles(receiving.storage)
+                        val identity = requireNotNull(staged.precision)
+                        assertTrue(files.ownsRegularManagedSource(staged.uri, identity, RegularPrecisionFormat.HDR_FLOAT))
+                        assertFalse(files.ownsRegularManagedSource(staged.uri, identity, RegularPrecisionFormat.FOCUS_FLOAT))
+                    }
                     val prior = receiving.png("hdr-receiver-prior", RegularDngTestBytes.regularPng())
                     lateinit var mounted: NativeRegularState
                     receiving.withEditor(compose) { editor ->
@@ -204,7 +210,7 @@ class AndroidRegularHdrRouteTest {
                 val id = java.util.UUID.fromString(segments[1]).toString()
                 check(id == segments[1])
                 val directory = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
-                val allowed = setOf("original.photo", "original.sha256") + originals.map { sha(it) + ".hdr-input" }
+                val allowed = setOf("original.photo", "original.sha256", "managed.format") + originals.map { sha(it) + ".hdr-input" }
                 val files = requireNotNull(directory.listFiles())
                 assertEquals(allowed, files.map { it.name }.toSet())
                 files.forEach { assertTrue(it.delete()) }

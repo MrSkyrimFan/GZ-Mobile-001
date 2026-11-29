@@ -299,8 +299,10 @@ class AndroidRegularPanoramaRouteTest {
                     org.junit.Assert.assertFalse(portable.toString(Charsets.UTF_8).contains(uri.toString()))
                 }
                 val expectedPng = independentRgba16(sender.read(before), 114, 63)
-                assertEquals(0.toByte(), expectedPng[6])
                 assertEquals(0.toByte(), expectedPng[7])
+                assertEquals(0.toByte(), expectedPng[8])
+                assertEquals(0xff.toByte(), expectedPng[7 + 50 * 8])
+                assertEquals(0xff.toByte(), expectedPng[8 + 50 * 8])
                 sender.removeOwned(left)
                 sender.removeOwned(right)
 
@@ -365,7 +367,7 @@ class AndroidRegularPanoramaRouteTest {
                 val id = UUID.fromString(parts[1]).toString()
                 check(id == parts[1])
                 val directory = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
-                val allowed = setOf("original.photo", "original.sha256") + originals.keys.map { it + ".panorama-input" }
+                val allowed = setOf("original.photo", "original.sha256", "managed.format") + originals.keys.map { it + ".panorama-input" }
                 val owned = requireNotNull(directory.listFiles())
                 assertEquals(allowed, owned.map { it.name }.toSet())
                 owned.forEach { assertTrue(it.delete()) }

@@ -196,7 +196,7 @@ class AndroidRegularFocusRouteTest {
                 val id = UUID.fromString(parts[1]).toString()
                 check(id == parts[1])
                 val dir = File(target.applicationContext.filesDir, "regular-package-sources-v1/$id")
-                val expected = setOf("original.photo", "original.sha256") + originalBytes.keys.map { it + ".focus-input" }
+                val expected = setOf("original.photo", "original.sha256", "managed.format") + originalBytes.keys.map { it + ".focus-input" }
                 val files = requireNotNull(dir.listFiles())
                 assertEquals(expected, files.map { it.name }.toSet())
                 files.forEach { assertTrue(it.delete()) }

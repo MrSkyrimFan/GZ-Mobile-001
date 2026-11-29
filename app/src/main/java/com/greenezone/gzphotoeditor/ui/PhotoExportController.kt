@@ -594,12 +594,9 @@ internal class PhotoExportController(
             val source = if (white != null) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
                 val packageAuthority = context.packageName + ".nativework"
-                val ownedSource = NativeWorkFiles(context).ownsHdrSourceUri(request.source) ||
-                    RegularPortablePhotoFile.retainedRasterProof(context, request.source)?.let { retained ->
-                        retained.sha256 == identity.sha256 && retained.bytes == identity.byteLength &&
-                            retained.size.width == identity.width && retained.size.height == identity.height
-                    } == true
-                require(ownedSource) { "The native HDR source is outside its private vault." }
+                require(NativeWorkFiles(context).ownsRegularManagedSource(
+                    request.source, identity, RegularPrecisionFormat.HDR_FLOAT
+                )) { "The native HDR source is outside its private vault." }
                 // Both private providers can expose alternate URIs for the same owner file.
                 val outputAuthority = output.authority?.substringAfterLast('@')
                 if (outputAuthority.equals(nativeAuthority, ignoreCase = true) ||
