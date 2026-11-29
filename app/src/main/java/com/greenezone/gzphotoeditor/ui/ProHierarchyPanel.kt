@@ -1,0 +1,316 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import java.util.UUID
+import kotlin.math.roundToInt
+
+internal sealed interface ProHierarchyTarget {
+    val id: String
+
+    data class Leaf(override val id: String) : ProHierarchyTarget
+    data class Group(override val id: String) : ProHierarchyTarget
+}
+
+private data class HierarchyRow(
+    val node: ProLayerNode,
+    val depth: Int,
+    val siblings: List<String>,
+    val lockedByGroup: Boolean
+) {
+    val target: ProHierarchyTarget get() = when (node) {
+        is ProLayerNode.Group -> ProHierarchyTarget.Group(node.id)
+        is ProLayerNode.Layer -> ProHierarchyTarget.Leaf(node.id)
+    }
+    val locked get() = node.locked || lockedByGroup
+}
+
+/** One inline Layers deck. The caller's scroll also covers the bounded tree. */
+@Composable
+internal fun ProHierarchyPanel(
+    document: ProDocument,
+    selected: ProHierarchyTarget?,
+    groupingSelection: Set<ProHierarchyTarget>?,
+    enabled: Boolean,
+    onSelect: (ProHierarchyTarget) -> Unit,
+    onStartGrouping: () -> Unit,
+    onToggleGrouping: (ProHierarchyTarget) -> Unit,
+    onCancelGrouping: () -> Unit,
+    onGroupSelected: () -> Unit,
+    onRenameGroup: (ProHierarchyTarget.Group) -> Unit,
+    onGroupOpacity: (ProHierarchyTarget.Group, Float) -> Unit,
+    onGroupOpacityFinished: (ProHierarchyTarget.Group) -> Unit,
+    onSetGroupLocked: (ProHierarchyTarget.Group, Boolean) -> Unit,
+    onUngroup: (ProHierarchyTarget.Group) -> Unit,
+    onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
+    groupOpacityDraft: Float? = null,
+    thumbnail: (@Composable (ProLayer) -> Unit)? = null,
+    flatList: @Composable () -> Unit
+) {
+    val tree = remember(document.layerTree, document.layers.map { it.layerId }, groupingSelection != null) {
+        document.layerTree ?: if (groupingSelection == null) null else {
+            val ids = document.layers.mapNotNull { it.layerId }
+            if (ids.size != document.layers.size || ids.isEmpty()) null
+            else ProLayerTree(ids.map { ProLayerNode.Layer(it) })
+        }
+    }
+    val rows = remember(tree) { tree?.rowsTopFirst().orEmpty() }
+    val selectedGroup = (selected as? ProHierarchyTarget.Group)?.takeIf { groupingSelection == null }
+    val selectedRow = selectedGroup?.let { group -> rows.firstOrNull { it.target == group } }
+    val groupable = remember(tree, groupingSelection) {
+        tree != null && groupingSelection != null && canCreateGroup(tree, rows, groupingSelection)
+    }
+
+    Column(Modifier.fillMaxWidth().testTag("pro-hierarchy-panel")) {
+        if (groupingSelection == null) {
+            if (document.layers.size >= 2) TextButton(
+                onClick = onStartGrouping,
+                enabled = enabled && document.layers.size >= 2 && (tree == null || rows.count { !it.locked } >= 2),
+                modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag("pro-group-select")
+            ) { Text("Select layers") }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(onClick = onGroupSelected, enabled = enabled && groupable,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-create")) {
+                    Text("Group selected")
+                }
+                TextButton(onClick = onCancelGrouping, enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-select-done")) {
+                    Text("Done selecting")
+                }
+            }
+            Text(
+                if (groupingSelection.size >= 2 && !groupable)
+                    "Choose adjacent, unlocked items that can stay together with their clipping bases."
+                else "Select adjacent layers or groups at the same level.",
+                color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+
+        if (selectedGroup != null && selectedRow != null) {
+            val group = selectedRow.node as ProLayerNode.Group
+            val ungroupable = remember(tree, selectedGroup) { tree?.ungroup(selectedGroup.id) != null }
+            ProGroupProperties(
+                group, selectedRow.lockedByGroup, enabled, ungroupable,
+                opacity = groupOpacityDraft ?: group.opacity,
+                onRename = { onRenameGroup(selectedGroup) },
+                onOpacity = { onGroupOpacity(selectedGroup, it) },
+                onOpacityFinished = { onGroupOpacityFinished(selectedGroup) },
+                onLock = { onSetGroupLocked(selectedGroup, !group.locked) },
+                onUngroup = { onUngroup(selectedGroup) }
+            )
+        }
+
+        if (tree == null) flatList()
+        else ProHierarchyRows(document, rows, selected, groupingSelection, enabled,
+            onSelect, onToggleGrouping, onVisibility, thumbnail)
+    }
+}
+
+@Composable
+private fun ProGroupProperties(
+    group: ProLayerNode.Group,
+    lockedByGroup: Boolean,
+    enabled: Boolean,
+    ungroupable: Boolean,
+    opacity: Float,
+    onRename: () -> Unit,
+    onOpacity: (Float) -> Unit,
+    onOpacityFinished: () -> Unit,
+    onLock: () -> Unit,
+    onUngroup: () -> Unit
+) {
+    val editable = enabled && !lockedByGroup && !group.locked
+    val value = "${(opacity * 100).roundToInt()}%"
+    Column(Modifier.fillMaxWidth().testTag("pro-selected-group").padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text(group.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = EditorWhite,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            TextButton(onClick = onRename, enabled = editable,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-rename")) {
+                Text("Rename group")
+            }
+            TextButton(onClick = onLock, enabled = enabled && !lockedByGroup,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-lock")) {
+                Text(if (group.locked) "Unlock group" else "Lock group")
+            }
+            TextButton(onClick = onUngroup, enabled = editable && ungroupable,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-ungroup")) {
+                Text("Ungroup")
+            }
+        }
+        Text("Group opacity · $value", color = EditorWhite, fontSize = 13.sp)
+        Slider(
+            value = opacity, onValueChange = onOpacity, onValueChangeFinished = onOpacityFinished,
+            valueRange = 0f..1f, enabled = editable,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pro-group-opacity")
+                .semantics { contentDescription = "Group opacity"; stateDescription = value },
+            colors = SliderDefaults.colors(thumbColor = EditorMint, activeTrackColor = EditorMint)
+        )
+        if (lockedByGroup) Text("Locked by parent group", color = EditorMuted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun ProHierarchyRows(
+    document: ProDocument,
+    rows: List<HierarchyRow>,
+    selected: ProHierarchyTarget?,
+    groupingSelection: Set<ProHierarchyTarget>?,
+    enabled: Boolean,
+    onSelect: (ProHierarchyTarget) -> Unit,
+    onToggleGrouping: (ProHierarchyTarget) -> Unit,
+    onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
+    thumbnail: (@Composable (ProLayer) -> Unit)?
+) {
+    val layerById = remember(document.layers) { document.layers.withIndex().associateBy { it.value.layerId } }
+    val names = remember(rows, layerById) {
+        rows.associate { row ->
+            row.node.id to when (val node = row.node) {
+                is ProLayerNode.Group -> node.name
+                is ProLayerNode.Layer -> layerById.getValue(node.id).value.name
+            }
+        }
+    }
+    val grouping = groupingSelection != null
+    val groupedIds = groupingSelection.orEmpty().mapTo(mutableSetOf()) { it.id }
+
+    Column(Modifier.fillMaxWidth().testTag("pro-layer-list")
+        .then(if (grouping) Modifier else Modifier.selectableGroup()).padding(horizontal = 10.dp)) {
+        for (row in rows) key(row.node.id) {
+            val target = row.target
+            val indexedLayer = if (target is ProHierarchyTarget.Leaf) layerById.getValue(target.id) else null
+            val layer = indexedLayer?.value
+            val chosen = if (grouping) target in groupingSelection.orEmpty() else selected == target
+            val canToggle = enabled && row.canToggle(groupedIds)
+            val selection = if (grouping) Modifier.toggleable(
+                value = chosen, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggleGrouping(target) }
+            ) else Modifier.selectable(
+                selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(target) }
+            )
+            val rowTag = if (indexedLayer != null) "pro-layer-${indexedLayer.index}" else "pro-group-${target.id}"
+            val lock = when {
+                row.lockedByGroup -> "Locked by group"
+                row.node.locked -> "Locked"
+                else -> null
+            }
+            val summary = if (layer == null) {
+                val group = row.node as ProLayerNode.Group
+                listOfNotNull("Group", "${(group.opacity * 100).roundToInt()}% opacity", lock)
+            } else {
+                listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
+                    layer.blend.label, "${(layer.opacity * 100).roundToInt()}%", lock)
+            }.joinToString(" · ")
+            val clip = (row.node as? ProLayerNode.Layer)?.clippingBase?.let(names::getValue)
+            Row(
+                Modifier.fillMaxWidth().padding(start = (row.depth * 10).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp).testTag(rowTag)
+                        .background(if (chosen) Color(0xFF243C35) else Color.Transparent)
+                        .then(selection).padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (grouping) Checkbox(checked = chosen, onCheckedChange = null, enabled = canToggle)
+                    if (layer != null) thumbnail?.invoke(layer)
+                    Column(Modifier.weight(1f)) {
+                        Text(names.getValue(target.id), color = if (chosen) EditorMint else EditorWhite,
+                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(summary, color = EditorMuted, fontSize = 11.sp)
+                        if (clip != null) Text("Clipped to $clip", color = EditorMuted, fontSize = 11.sp)
+                    }
+                }
+                if (!grouping && target is ProHierarchyTarget.Leaf && indexedLayer != null) {
+                    TextButton(
+                        onClick = { onVisibility(target) }, enabled = enabled && !row.locked,
+                        modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                            .testTag("pro-layer-visibility-${indexedLayer.index}")
+                            .semantics {
+                                contentDescription = (if (indexedLayer.value.visible) "Hide " else "Show ") +
+                                    indexedLayer.value.name
+                            },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(if (indexedLayer.value.visible) "Visible" else "Hidden", color = EditorMuted)
+                    }
+                }
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+private fun ProLayerTree.rowsTopFirst(): List<HierarchyRow> = buildList {
+    fun addRows(nodes: List<ProLayerNode>, depth: Int, lockedByGroup: Boolean) {
+        val siblings = nodes.map { it.id }
+        for (node in nodes.asReversed()) {
+            add(HierarchyRow(node, depth, siblings, lockedByGroup))
+            if (node is ProLayerNode.Group) addRows(node.children, depth + 1, lockedByGroup || node.locked)
+        }
+    }
+    addRows(roots, 0, false)
+}
+
+private fun HierarchyRow.canToggle(chosen: Set<String>): Boolean {
+    if (locked) return false
+    if (chosen.isEmpty()) return true
+    val positions = chosen.map(siblings::indexOf)
+    if (positions.any { it < 0 }) return false
+    val first = positions.min()
+    val last = positions.max()
+    val index = siblings.indexOf(node.id)
+    return if (node.id in chosen) index == first || index == last else index == first - 1 || index == last + 1
+}
+
+private fun canCreateGroup(tree: ProLayerTree, rows: List<HierarchyRow>, selection: Set<ProHierarchyTarget>): Boolean {
+    if (selection.size < 2 || selection.any { target -> rows.none { it.target == target } }) return false
+    val used = rows.mapTo(mutableSetOf()) { it.node.id }
+    // Test the same immutable transaction without reserving or publishing a user ID.
+    val unused = (1L..(used.size + 1L)).asSequence().map { UUID(0L, it).toString() }.first { it !in used }
+    return tree.group(selection.mapTo(mutableSetOf()) { it.id }, unused, "Group") != null
+}

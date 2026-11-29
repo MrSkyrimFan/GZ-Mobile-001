@@ -13,7 +13,7 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import kotlinx.coroutines.CancellationException
-import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -164,7 +164,7 @@ internal fun RenderRegularPhotoPreview(
 internal fun RenderRegularPrecisionPreview(
     state: RegularPhotoPreviewState,
     original: Bitmap,
-    source: RegularPrecisionSource,
+    source: RegularDevelopSource,
     document: EditDocument,
     onError: (String) -> Unit
 ) {

@@ -14,7 +14,7 @@ internal class PreparedRegularPhoto(
     val bitmap: Bitmap,
     val dimensions: Pair<Int, Int>,
     val preview: Bitmap,
-    val precision: RegularPrecisionSource? = null
+    val precision: RegularDevelopSource? = null
 ) {
     fun discard() {
         if (preview !== bitmap) preview.recycle()
@@ -62,7 +62,8 @@ internal suspend fun preparePrecisionPhoto(
     resolver: ContentResolver,
     uri: Uri,
     edits: EditDocument?,
-    expected: RegularPrecisionSource.Identity? = null
+    expected: RegularPrecisionSource.Identity? = null,
+    format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
 ): PreparedRegularPhoto {
     var original: Bitmap? = null
     var preview: Bitmap? = null
@@ -71,7 +72,7 @@ internal suspend fun preparePrecisionPhoto(
         val source = withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
             val stream = resolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
-            stream.use { RegularPrecisionSource.open(it, expected) { job.ensureActive() } }
+            stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
         }
         val exposure = edits?.grade?.exposure ?: 0f
         require(edits == null || edits == EditDocument(grade = Grade(exposure = exposure)))
@@ -94,9 +95,9 @@ internal suspend fun preparePrecisionPhoto(
 }
 
 internal fun precisionDisplay(
-    source: RegularPrecisionSource, exposure: Float, checkActive: () -> Unit
+    source: RegularDevelopSource, exposure: Float, checkActive: () -> Unit
 ): Bitmap {
-    val proxy = source.frame.displayProxy(ImagePipeline.PREVIEW_MAX_EDGE, exposure, checkActive)
+    val proxy = source.displayProxy(ImagePipeline.PREVIEW_MAX_EDGE, exposure, checkActive)
     return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
 }
 

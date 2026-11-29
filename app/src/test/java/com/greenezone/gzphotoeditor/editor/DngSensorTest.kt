@@ -1,0 +1,556 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.concurrent.CancellationException
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DngSensorTest {
+    @Test fun bothByteOrdersAndEveryBayerPhaseDecodeActiveSensorStrips() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (pattern in listOf("RGGB", "GRBG", "GBRG", "BGGR")) {
+                val fixture = fixture(order, pattern)
+                val frame = DngSensor.decode(fixture.bytes)
+                val metadata = frame.metadata
+                assertEquals(order, metadata.byteOrder)
+                assertEquals("1.7.1.0", metadata.version)
+                assertEquals("1.0.0.0", metadata.backwardVersion)
+                assertEquals("Independent Bayer", metadata.uniqueCameraModel)
+                assertEquals(7, metadata.storedWidth)
+                assertEquals(7, metadata.storedHeight)
+                assertEquals(DngSensor.ActiveArea(1, 1, 6, 6), metadata.activeArea)
+                assertEquals(DngSensor.BayerPattern.valueOf(pattern), metadata.bayer)
+                assertEquals(1_024, metadata.whiteLevel)
+                assertEquals(listOf(64.0, 128.0, 192.0, 256.0), metadata.blackLevels)
+                assertEquals(listOf(.5, 1.0, .75), metadata.asShotNeutral)
+                assertEquals(listOf(1.0, -.125, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), metadata.colorMatrix1)
+                assertEquals(21, metadata.calibrationIlluminant1)
+
+                val expected = FloatArray(15) { if (it % 3 == 2) 1f else .5f }
+                for (y in 0 until 5) {
+                    for (x in 0 until 5) {
+                        val phase = (y % 2) * 2 + x % 2
+                        val normal = when (pattern[phase]) {
+                            'R' -> .25f
+                            'G' -> .5f
+                            else -> .75f
+                        }
+                        val raw = intArrayOf(64, 128, 192, 256)[phase] + (768 * normal).toInt()
+                        assertEquals(raw, frame.rawSample(x, y))
+                        assertEquals(normal, frame.linearSample(x, y), 0f)
+                    }
+                    assertArrayEquals(expected, rgb(frame, y), 1e-7f)
+                }
+                assertTrue(fixture.stripOffsets[2] < fixture.stripOffsets[0])
+            }
+        }
+    }
+
+    @Test fun reconstructsNonconstantAxialAndDiagonalNeighborsAndPreservesSensorRange() {
+        val overrides = mapOf(
+            (2 to 1) to 288, (1 to 2) to 416, (3 to 2) to 608, (2 to 3) to 864,
+            (1 to 1) to 352, (3 to 1) to 448, (1 to 3) to 832, (3 to 3) to 928
+        )
+        val frame = DngSensor.decode(fixture(overrides = overrides).bytes)
+        // Center R=.25, four axial G average .50, four diagonal B average .50.
+        assertArrayEquals(floatArrayOf(.5f, .5f, 2f / 3f), rgb(frame, 2).copyOfRange(6, 9), 1e-7f)
+
+        val limits = DngSensor.decode(fixture(overrides = mapOf((0 to 0) to 63, (1 to 1) to 1_100)).bytes)
+        assertEquals(-1f / 768f, limits.linearSample(0, 0), 1e-9f)
+        assertEquals(-1f / 384f, rgb(limits, 0)[0], 1e-9f)
+        assertEquals(1f, limits.linearSample(1, 1), 0f)
+        assertEquals(4f / 3f, rgb(limits, 1)[5], 1e-7f)
+        // A corner reconstructs B using its single available diagonal, rather than padding the image.
+        assertEquals(4f / 3f, rgb(limits, 0)[2], 1e-7f)
+    }
+
+    @Test fun rawSubIfdWinsOverAnUnrelatedEmbeddedPreviewAndOwnsInputBytes() {
+        val first = fixture(preview = byteArrayOf(-1, 0, -1))
+        val second = fixture(preview = byteArrayOf(0, -1, 0))
+        assertFalse(first.bytes.contentEquals(second.bytes))
+        val frame = DngSensor.decode(first.bytes)
+        val alternative = DngSensor.decode(second.bytes)
+        first.bytes.fill(0)
+        for (y in 0 until frame.height) {
+            assertArrayEquals(rgb(alternative, y), rgb(frame, y), 0f)
+        }
+        assertArrayEquals(floatArrayOf(.5f, .5f, 1f), rgb(frame, 0).copyOfRange(0, 3), 0f)
+    }
+
+    @Test fun defaultStripHeightAndBackwardVersionUseTheirTiffAndDngDefaults() {
+        val single = fixture(rowsPerStrip = null, explicitBackwardVersion = false)
+        val frame = DngSensor.decode(single.bytes)
+        assertEquals(1, single.stripOffsets.size)
+        assertEquals("1.7.0.0", frame.metadata.backwardVersion)
+        assertEquals(256, frame.rawSample(4, 4))
+        assertArrayEquals(floatArrayOf(.5f, .5f, 1f), rgb(frame, 4).copyOfRange(12, 15), 0f)
+    }
+
+    @Test fun rejectsMalformedIfdsOffsetsStripsAndCalibrationBeforeReturningAFrame() {
+        val source = fixture(preview = byteArrayOf(-1, 0, -1))
+        val rawOffsets = source.payload(273, raw = true)
+        val stripBytes = source.payload(279, raw = true)
+        val firstRawEntry = source.rawIfd + 2
+        val cases = mapOf(
+            "bad magic" to source.edit { putShort(2, 11) },
+            "odd root offset" to source.edit { putInt(4, 9) },
+            "unsigned root offset outside source" to source.edit { putInt(4, -1) },
+            "truncated IFD" to source.bytes.copyOf(source.rawIfd + 3),
+            "duplicate sorted tag" to source.edit { putShort(firstRawEntry + 12, getShort(firstRawEntry)) },
+            "SubIFD self-reference" to source.edit { putInt(source.payload(330), 8) },
+            "field offset outside source" to source.edit { putInt(source.entry(50_721) + 8, -8) },
+            "unsigned field count overflow" to source.edit { putInt(source.entry(50_721) + 4, -1) },
+            "wrong strip count" to source.edit { putInt(source.entry(273, raw = true) + 4, 2) },
+            "strip offset outside source" to source.edit { putInt(rawOffsets, -1) },
+            "overlapping strips" to source.edit { putInt(rawOffsets + 4, getInt(rawOffsets)) },
+            "strip overlaps an IFD" to source.edit { putInt(rawOffsets, source.rawIfd) },
+            "last strip has an extra row" to source.edit { putInt(stripBytes + 8, 28) },
+            "truncated sensor payload" to source.bytes.copyOf(source.bytes.size - 1),
+            "rows per strip zero" to source.edit { putInt(source.payload(278, raw = true), 0) },
+            "inverted active area" to source.edit { putInt(source.payload(50_829, raw = true) + 8, 0) },
+            "zero neutral denominator" to source.edit { putInt(source.payload(50_728) + 4, 0) },
+            "zero neutral" to source.edit { putInt(source.payload(50_728), 0) },
+            "unterminated camera model" to source.edit { put(source.payload(50_708) + 17, 65) },
+            "white and max black coincide" to source.edit { putInt(source.payload(50_717, raw = true), 256) }
+        )
+        cases.forEach { (name, bytes) -> assertThrows(name, IOException::class.java) { DngSensor.decode(bytes) } }
+    }
+
+    @Test fun rejectsUnsupportedSensorModesAndDeclaredBudgetsBeforeDecodingPixels() {
+        val source = fixture()
+        val cases = mapOf(
+            "BigTIFF" to source.edit { putShort(2, 43) },
+            "oversize IFD" to source.edit { putShort(8, 129) },
+            "oversize dimensions" to source.edit { putInt(source.payload(256), 1_401) },
+            "image orientation" to source.edit { putShort(source.payload(274), 6) },
+            "non-Bayer mosaic" to source.edit { put(source.payload(33_422), 1) },
+            "non-16-bit sensor" to source.edit { putShort(source.payload(258), 12) },
+            "unsupported lossless Deflate sensor" to source.edit { putShort(source.payload(259), 8) },
+            "future DNG version" to source.edit { put(source.payload(50_706) + 1, 8) },
+            "unsupported linearization table" to fixture(extraRaw = shorts(50_712, 1, 2)).bytes,
+            "unsupported opcode" to fixture(extraRaw = datum(51_008, 7, 4, byteArrayOf(0, 0, 0, 0))).bytes,
+            "unsupported row interleave" to fixture(extraRaw = shorts(50_975, 2)).bytes,
+            "unsupported column interleave" to fixture(extraRaw = shorts(52_547, 2)).bytes
+        )
+        cases.forEach { (name, bytes) ->
+            assertThrows(name, DngSensor.Unsupported::class.java) { DngSensor.decode(bytes) }
+        }
+        var callbacks = 0
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(ByteArray(DngSensor.MAX_SOURCE_BYTES + 1)) { callbacks++ }
+        }
+        assertEquals(0, callbacks)
+    }
+
+    @Test fun cancellationCannotPublishAnIncompleteFrameOrRow() {
+        val source = fixture()
+        val cancel = CancellationException("The sensor request was superseded")
+        var checked = 0
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            DngSensor.decode(source.bytes) { if (++checked == 8) throw cancel }
+        })
+        val frame = DngSensor.decode(source.bytes)
+        val output = FloatArray(frame.width * 3 + 2) { -42f }
+        checked = 0
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            frame.writeCameraRgbRow(2, output) { if (++checked == 3) throw cancel }
+        })
+        assertArrayEquals(FloatArray(output.size) { -42f }, output, 0f)
+        frame.writeCameraRgbRow(2, output)
+        assertEquals(.5f, output[0], 0f)
+        assertEquals(-42f, output.last(), 0f)
+    }
+
+    @Test fun absentAndExplicitIdentityCalibrationAllowTheSameVerifiedSensorColor() {
+        val explicit = fixture(extraCalibration = listOf(
+            fractions(50_727, 5, 2, 2, 3, 3, 5, 5),
+            identityMatrix(50_723),
+            fractions(50_730, 10, 0, 2),
+            fractions(51_109, 5, 0, 7)
+        ))
+        val default = DngSensor.decode(fixture().bytes)
+        val identity = DngSensor.decode(explicit.bytes)
+        assertSame(DngSensor.CalibrationSupport.Verified, default.metadata.calibrationSupport)
+        assertSame(DngSensor.CalibrationSupport.Verified, identity.metadata.calibrationSupport)
+        assertEquals(256, identity.rawSample(0, 0))
+        val expected = FloatArray(15)
+        val actual = FloatArray(15)
+        val space = DngColorTransform.Space.LINEAR_DISPLAY_P3
+        DngColorTransform.fromVerifiedFrame(default, space).writeLinearRgbRow(2, expected)
+        DngColorTransform.fromVerifiedFrame(identity, space).writeLinearRgbRow(2, actual)
+        assertArrayEquals(expected, actual, 0f)
+    }
+
+    @Test fun meaningfulOptionalProfileTransformsRejectOnlyCalibratedColor() {
+        val cases = listOf(
+            "AnalogBalance" to listOf(fractions(50_727, 5, 2, 1, 1, 1, 1, 1)),
+            "CameraCalibration1" to listOf(fractions(50_723, 10,
+                2, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)),
+            "ForwardMatrix" to listOf(identityMatrix(50_964)),
+            "ForwardMatrix" to listOf(identityMatrix(52_532)),
+            "More than one" to listOf(identityMatrix(50_722), shorts(50_779, 23)),
+            "More than one" to listOf(identityMatrix(52_531), shorts(52_529, 24)),
+            "profile exposure" to listOf(fractions(50_730, 10, -3, 4)),
+            "profile exposure" to listOf(fractions(51_109, 5, 1, 3)),
+            "Embedded or selected" to listOf(datum(50_934, 2, 9, "Portrait\u0000".toByteArray(Charsets.US_ASCII)))
+        )
+        for ((reason, tags) in cases) {
+            val frame = DngSensor.decode(fixture(extraCalibration = tags).bytes)
+            assertInspectable(frame)
+            val support = frame.metadata.calibrationSupport as DngSensor.CalibrationSupport.Unsupported
+            assertTrue(support.reason.contains(reason))
+            val failure = assertThrows(DngSensor.Unsupported::class.java) {
+                DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB)
+            }
+            assertEquals(support.reason, failure.message)
+        }
+    }
+
+    @Test fun malformedOptionalProfileMetadataFailsClosedOnlyAtCalibratedBoundary() {
+        val cases = listOf(
+            fixture(extraCalibration = listOf(fractions(50_727, 5, 1, 0, 1, 1, 1, 1))).bytes,
+            fixture(extraCalibration = listOf(shorts(50_727, 1, 1, 1))).bytes,
+            fixture(extraCalibration = listOf(fractions(50_723, 10, 1, 1))).bytes,
+            fixture(extraCalibration = listOf(fractions(50_964, 10, 1, 1))).bytes,
+            fixture(extraCalibration = listOf(fractions(51_109, 5, 0, 0))).bytes,
+            fixture(extraCalibration = listOf(fractions(50_729, 5, 3127, 10000, 3290, 10000))).bytes,
+            fixture(preview = byteArrayOf(-1, 0, -1), extraRaw = identityMatrix(50_723)).bytes
+        )
+        cases.forEach { bytes ->
+            val frame = DngSensor.decode(bytes)
+            assertInspectable(frame)
+            val support = frame.metadata.calibrationSupport as DngSensor.CalibrationSupport.Malformed
+            val failure = assertThrows(DngSensor.Malformed::class.java) {
+                DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_DISPLAY_P3)
+            }
+            assertEquals(support.reason, failure.message)
+        }
+    }
+
+    @Test fun independentlyEncodedLosslessBayerMatchesSensorAndCalibratedColorThroughTheStreamAdapter() {
+        val compressed = Base64.getDecoder().decode(CALIBRATED_JPEG_TIFF)
+        val uncompressed = Base64.getDecoder().decode(CALIBRATED_UNCOMPRESSED_TIFF)
+        val sha = "dd7a9fe00994a9a241ea6869afc3acc2a3ab56a46d3f7585f84e47bafcf31299"
+        assertEquals(540, compressed.size)
+        assertEquals(sha, MessageDigest.getInstance("SHA-256").digest(compressed)
+            .joinToString("") { "%02x".format(it.toInt() and 255) })
+
+        val sensor = DngSensor.decode(compressed)
+        val original = DngSensor.decode(uncompressed)
+        assertEquals(DngSensor.ActiveArea(1, 1, 5, 4), sensor.metadata.activeArea)
+        assertEquals(DngSensor.CalibrationSupport.Verified, sensor.metadata.calibrationSupport)
+        val color = DngColorTransform.fromVerifiedFrame(sensor, DngColorTransform.Space.LINEAR_SRGB)
+        val known = floatArrayOf(.259903050f, .519882436f, 1.075484210f)
+        for (y in 0 until 4) {
+            for (x in 0 until 3) assertEquals(original.rawSample(x, y), sensor.rawSample(x, y))
+            val row = FloatArray(9)
+            color.writeLinearRgbRow(y, row)
+            assertArrayEquals(FloatArray(9) { known[it % 3] }, row, 2e-7f)
+        }
+        val expected = RegularPrecisionSource.Identity(sha, compressed.size.toLong(), 3, 4)
+        val source = RegularDngSource.open(compressed.inputStream(), expected)
+        assertEquals(expected, source.identity)
+        assertArrayEquals(IntArray(4) { 0xFF658BC2.toInt() }, source.displayProxy(2, -1f).straightArgb)
+    }
+
+    @Test fun losslessJpegMultistripSensorPreservesBothTiffByteOrdersAndShortFinalStrip() {
+        val jpeg = JPEG_STRIPS_16.map { Base64.getDecoder().decode(it) }
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val preview = if (order == ByteOrder.BIG_ENDIAN) byteArrayOf(-1, 0, -1) else null
+            val original = DngSensor.decode(fixture(order = order, preview = preview).bytes)
+            val bytes = fixture(order = order, jpegStrips = jpeg, preview = preview).bytes
+            val compressed = DngSensor.decode(bytes)
+            bytes.fill(0)
+            assertEquals(order, compressed.metadata.byteOrder)
+            assertEquals(original.metadata.activeArea, compressed.metadata.activeArea)
+            assertEquals(5, compressed.width)
+            assertEquals(5, compressed.height)
+            for (y in 0 until compressed.height) {
+                for (x in 0 until compressed.width) {
+                    assertEquals(original.rawSample(x, y), compressed.rawSample(x, y))
+                    assertEquals(original.linearSample(x, y), compressed.linearSample(x, y), 0f)
+                }
+                assertArrayEquals(rgb(original, y), rgb(compressed, y), 0f)
+            }
+        }
+    }
+
+    @Test fun declaredSampleDepthControlsWhiteDefaultAndRejectsADeeperJpegFrame() {
+        val jpeg = JPEG_STRIPS_12.map { Base64.getDecoder().decode(it) }
+        val source = fixture(jpegStrips = jpeg, bitsPerSample = 12, whiteLevel = null)
+        val frame = DngSensor.decode(source.bytes)
+        assertEquals(4_095, frame.metadata.whiteLevel)
+        assertEquals(256, frame.rawSample(0, 0))
+        assertEquals(192f / (4095 - 256), frame.linearSample(0, 0), 1e-8f)
+
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(source.edit { putShort(source.payload(258), 11) })
+        }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(fixture(jpegStrips = jpeg, bitsPerSample = 12, whiteLevel = 4096).bytes)
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(source.edit { putShort(source.payload(258), 17) })
+        }
+    }
+
+    @Test fun compressedSourceRejectsOldVersionsExternalTablesAndInvalidStripOwnership() {
+        val jpeg = JPEG_STRIPS_16.map { Base64.getDecoder().decode(it) }
+        val source = fixture(jpegStrips = jpeg)
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(source.edit {
+                put(source.payload(50_706) + 1, 0)
+                put(source.payload(50_706) + 2, 0)
+            })
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(jpegStrips = jpeg, extraRaw = shorts(266, 2)).bytes)
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(jpegStrips = jpeg, extraRaw = datum(347, 7, 4, byteArrayOf(0, 0, 0, 0))).bytes)
+        }
+
+        val bytes = source.payload(279)
+        val offsets = source.payload(273)
+        val cases = listOf(
+            source.edit { putInt(bytes, 0) },
+            source.edit { putInt(bytes, -1) },
+            source.edit { putInt(offsets + 4, getInt(offsets)) },
+            source.edit { putInt(offsets, source.rawIfd) },
+            source.edit { putInt(bytes, jpeg[0].size + 1) } + byteArrayOf(0),
+            source.edit { put(source.stripOffsets[2] + jpeg[2].size - 1, 0) },
+            source.bytes.copyOf(source.bytes.size - 1)
+        )
+        for (malformed in cases) {
+            assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(malformed) }
+        }
+        val ordinary = fixture()
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(ordinary.edit { putShort(ordinary.payload(259), 7) })
+        }
+    }
+
+    @Test fun cancelledCompressedCaptureCannotReturnAnyOfThePartiallyDecodedStrips() {
+        val jpeg = JPEG_STRIPS_16.map { Base64.getDecoder().decode(it) }
+        val fixture = fixture(jpegStrips = jpeg)
+        var fullChecks = 0
+        DngSensor.decode(fixture.bytes) { fullChecks++ }
+        val cancel = CancellationException("The compressed source was superseded")
+        var checks = 0
+        assertSame(cancel, assertThrows(CancellationException::class.java) {
+            DngSensor.decode(fixture.bytes) { if (++checks == fullChecks - 4) throw cancel }
+        })
+        assertEquals(256, DngSensor.decode(fixture.bytes).rawSample(0, 0))
+    }
+
+    private fun assertInspectable(frame: DngSensor.Frame) {
+        assertEquals(256, frame.rawSample(0, 0))
+        assertEquals(.25f, frame.linearSample(0, 0), 0f)
+        assertArrayEquals(floatArrayOf(.5f, .5f, 1f), rgb(frame, 0).copyOfRange(0, 3), 1e-7f)
+    }
+
+    private fun identityMatrix(tag: Int): Entry =
+        fractions(tag, 10, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1)
+
+    private fun rgb(frame: DngSensor.Frame, y: Int): FloatArray =
+        FloatArray(frame.width * 3).also { frame.writeCameraRgbRow(y, it) }
+
+    private data class Entry(val tag: Int, val type: Int, val count: Int, val content: (ByteOrder) -> ByteArray)
+
+    private data class WireField(val entry: Int, val data: Int)
+
+    private data class Fixture(
+        val bytes: ByteArray,
+        val order: ByteOrder,
+        val root: Map<Int, WireField>,
+        val raw: Map<Int, WireField>,
+        val rawIfd: Int,
+        val stripOffsets: List<Int>
+    ) {
+        private fun field(tag: Int, raw: Boolean): WireField =
+            requireNotNull((if (raw) this.raw else root)[tag])
+
+        fun entry(tag: Int, raw: Boolean = false): Int = field(tag, raw).entry
+        fun payload(tag: Int, raw: Boolean = false): Int = field(tag, raw).data
+        fun edit(patch: ByteBuffer.() -> Unit): ByteArray =
+            bytes.copyOf().also { ByteBuffer.wrap(it).order(order).apply(patch) }
+    }
+
+    /** Independent fixture writer, with each integer value and its storage selected explicitly. */
+    private fun fixture(
+        order: ByteOrder = ByteOrder.LITTLE_ENDIAN,
+        pattern: String = "RGGB",
+        preview: ByteArray? = null,
+        overrides: Map<Pair<Int, Int>, Int> = emptyMap(),
+        rowsPerStrip: Int? = 3,
+        explicitBackwardVersion: Boolean = true,
+        extraRaw: Entry? = null,
+        extraCalibration: List<Entry> = emptyList(),
+        jpegStrips: List<ByteArray>? = null,
+        bitsPerSample: Int = 16,
+        whiteLevel: Int? = 1_024
+    ): Fixture {
+        val rawRows = rowsPerStrip ?: 7
+        val groups = (0 until 7).chunked(rawRows)
+        require(jpegStrips == null || jpegStrips.size == groups.size)
+        val stripLengths = groups.mapIndexed { i, rows -> jpegStrips?.get(i)?.size ?: 14 * rows.size }.toIntArray()
+        val rawTags = listOf(
+            longs(254, 0), longs(256, 7), longs(257, 7), shorts(258, bitsPerSample),
+            shorts(259, if (jpegStrips == null) 1 else 7), shorts(262, 32_803), longs(273, *IntArray(groups.size)),
+            shorts(274, 1), shorts(277, 1), longs(279, *stripLengths),
+            shorts(33_421, 2, 2), datum(33_422, 1, 4, pattern.map {
+                when (it) {
+                    'R' -> 0
+                    'G' -> 1
+                    else -> 2
+                }.toByte()
+            }.toByteArray()),
+            shorts(50_713, 2, 2), shorts(50_714, 64, 128, 192, 256),
+            longs(50_720, 5, 5), longs(50_829, 1, 1, 6, 6)
+        ) + listOfNotNull(rowsPerStrip?.let { longs(278, it) }, whiteLevel?.let { longs(50_717, it) }, extraRaw)
+        val calibration = listOf(
+            datum(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)),
+            datum(50_708, 2, 18, "Independent Bayer\u0000".toByteArray(Charsets.US_ASCII)),
+            fractions(50_721, 10, 1, 1, -1, 8, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1),
+            fractions(50_728, 5, 1, 2, 1, 1, 3, 4),
+            shorts(50_778, 21)
+        ) + listOfNotNull(if (explicitBackwardVersion) datum(50_707, 1, 4, byteArrayOf(1, 0, 0, 0)) else null) +
+            extraCalibration
+        val rootTags = if (preview == null) rawTags + calibration else calibration + listOf(
+            longs(254, 1), shorts(256, 2), shorts(257, 2), shorts(258, 8, 8, 8),
+            shorts(259, 1), shorts(262, 2), longs(273, 0), shorts(274, 1),
+            shorts(277, 3), longs(278, 2), longs(279, 12), longs(330, 0)
+        )
+        val rootIfd = 8
+        val afterRootIfd = rootIfd + 2 + 12 * rootTags.size + 4
+        val rawIfd = if (preview == null) rootIfd else afterRootIfd
+        var nextData = if (preview == null) afterRootIfd else rawIfd + 2 + 12 * rawTags.size + 4
+        val sink = ByteBuffer.allocate(4_096).order(order)
+        sink.put(if (order == ByteOrder.LITTLE_ENDIAN) byteArrayOf(0x49, 0x49) else byteArrayOf(0x4d, 0x4d))
+        sink.putShort(42)
+        sink.putInt(rootIfd)
+
+        fun append(bytes: ByteArray): Int {
+            if (nextData % 2 != 0) nextData++
+            val start = nextData
+            sink.position(start)
+            sink.put(bytes)
+            nextData += bytes.size
+            return start
+        }
+
+        fun directory(offset: Int, entries: List<Entry>): Map<Int, WireField> {
+            sink.putShort(offset, entries.size.toShort())
+            val result = mutableMapOf<Int, WireField>()
+            entries.sortedBy { it.tag }.forEachIndexed { i, entry ->
+                val field = offset + 2 + i * 12
+                sink.putShort(field, entry.tag.toShort())
+                sink.putShort(field + 2, entry.type.toShort())
+                sink.putInt(field + 4, entry.count)
+                val bytes = entry.content(order)
+                val data = if (bytes.size <= 4) {
+                    sink.position(field + 8)
+                    sink.put(bytes)
+                    field + 8
+                } else append(bytes).also { sink.putInt(field + 8, it) }
+                result[entry.tag] = WireField(field, data)
+            }
+            sink.putInt(offset + 2 + 12 * entries.size, 0)
+            return result
+        }
+
+        val root = directory(rootIfd, rootTags)
+        val raw = if (preview == null) root else directory(rawIfd, rawTags)
+        if (preview != null) {
+            sink.putInt(requireNotNull(root[330]).data, rawIfd)
+            sink.putInt(requireNotNull(root[273]).data, append(ByteArray(12) { preview[it % 3] }))
+        }
+
+        val samples = IntArray(49) { 65_535 }
+        for (y in 0 until 5) for (x in 0 until 5) {
+            val phase = (y % 2) * 2 + x % 2
+            val aboveBlack = when (pattern[phase]) {
+                'R' -> 192
+                'G' -> 384
+                else -> 576
+            }
+            samples[(y + 1) * 7 + x + 1] = overrides[x to y] ?: ((phase + 1) * 64 + aboveBlack)
+        }
+        val offsets = IntArray(groups.size)
+        for (i in groups.indices.reversed()) {
+            val rows = groups[i]
+            val bytes = jpegStrips?.get(i) ?: ByteBuffer.allocate(rows.size * 14).order(order).apply {
+                for (y in rows) for (x in 0 until 7) putShort(samples[y * 7 + x].toShort())
+            }.array()
+            offsets[i] = append(bytes)
+        }
+        val offsetTable = requireNotNull(raw[273]).data
+        offsets.forEachIndexed { index, offset -> sink.putInt(offsetTable + 4 * index, offset) }
+        return Fixture(sink.array().copyOf(nextData), order, root, raw, rawIfd, offsets.toList())
+    }
+
+    private fun datum(tag: Int, type: Int, count: Int, bytes: ByteArray): Entry =
+        Entry(tag, type, count) { bytes }
+
+    private fun shorts(tag: Int, vararg values: Int): Entry = Entry(tag, 3, values.size) { order ->
+        ByteBuffer.allocate(values.size * 2).order(order).apply {
+            values.forEach { putShort(it.toShort()) }
+        }.array()
+    }
+
+    private fun longs(tag: Int, vararg values: Int): Entry = Entry(tag, 4, values.size) { order ->
+        ByteBuffer.allocate(values.size * 4).order(order).apply {
+            values.forEach { putInt(it) }
+        }.array()
+    }
+
+    private fun fractions(tag: Int, type: Int, vararg numeratorDenominator: Int): Entry =
+        Entry(tag, type, numeratorDenominator.size / 2) { order ->
+            ByteBuffer.allocate(numeratorDenominator.size * 4).order(order).apply {
+                numeratorDenominator.forEach { putInt(it) }
+            }.array()
+        }
+
+    private companion object {
+        // Independently encoded TIFF/SOF3 and raw TIFF with the same 5 × 5 stored samples.
+        const val CALIBRATED_JPEG_TIFF =
+            "SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAABwAA" +
+            "AAYBAwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAA" +
+            "XAAAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAAB" +
+            "AAAAAAQAACDGBAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3G" +
+            "BAAEAAAAsAEAAAAAAABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAB" +
+            "AAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIA" +
+            "AAABAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP/Y/8QAJAABAQAAAA8AAAAAAAAAAAAAAAECAwQFBgcICQoL" +
+            "DA0ODxD/wwALEAAFAAUBEREA/9oACAERAAQAAPf/APg3gO8A3f8Au/m8AN3+3f5vAG8AN3//AP/Z"
+        const val CALIBRATED_UNCOMPRESSED_TIFF =
+            "SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAA" +
+            "AAYBAwABAAAAI4AAABEBBAABAAAAwAEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAABQAAABcBBAABAAAA" +
+            "MgAAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAOAAAAIgEAAB3GBAAB" +
+            "AAAAAAQAACDGBAACAAAAMAEAACHGCgAJAAAAOAEAACfGBQADAAAAgAEAACjGBQADAAAAmAEAAFrGAwABAAAAFQAAAI3G" +
+            "BAAEAAAAsAEAAAAAAABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAB" +
+            "AAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIA" +
+            "AAABAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP///////////////wABAAIAAf////8AAgADAAL/////AAEA" +
+            "AgAB/////wACAAMAAv//"
+
+        // The 7 × 7 independent strips are 3, 3 and 1 rows with distinct table selectors.
+        val JPEG_STRIPS_16 = listOf(
+            "/9j/xAAkAAEBAAAADwAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DAAsQAAMABwEREQD/2gAIAREABAAA9/8A+A3gO8A3f+8A3f8Au/m9ADdf/wD/2Q==",
+            "/9j/xAAkAQEBAAAADwAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DAAsQAAMABwEREQD/3QAEAAf/2gAIAREQBQAA9/8A/vAd4Bu/94Bu/wDd/f/Q9/8A/wASDvAN3/vAN3/w33//0ff/AP7wHeAbv/eAbv8A3f3/2Q==",
+            "/9j/xAAkAgEBAAAADwAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DAAsQAAEABwEREQD/2gAIAREgAQAA9/8A+B//2Q=="
+        )
+        val JPEG_STRIPS_12 = listOf(
+            "/9j/xAAkAAEBAAAADwAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DAAsMAAMABwEREQD/2gAIAREABAAA5/8AgOhAN4Bu/wDeAbv/AK7/AG9ADdf/AP/Z",
+            "/9j/xAAkAQEBAAAADwAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DAAsMAAMABwEREQD/3QAEAAf/2gAIAREQBQAA5/8A9CAbwDd/7wDd/wDXf/8A/9Dn/wD0SBvAN3/vAN3/ANbf/wD/0ef/APQgG8A3f+8A3f8A13//AP/Z",
+            "/9j/xAAkAgEBAAAADwAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DAAsMAAEABwEREQD/2gAIAREgAQAA5/8Agf/Z"
+        )
+    }
+}

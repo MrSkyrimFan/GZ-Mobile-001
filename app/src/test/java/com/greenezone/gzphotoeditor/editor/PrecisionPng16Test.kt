@@ -216,6 +216,32 @@ class PrecisionPng16Test {
         assertEquals(0, destination.size())
     }
 
+    @Test fun linearSourceEncodesDistinctUint16ValuesAndClipsOnlyAtSrgbOutput() {
+        val samples = floatArrayOf(0f, .18f, .18002f, .5f, 1.4f, -.2f)
+        val destination = ByteArrayOutputStream()
+        val info = PrecisionPng16.writeLinearSrgb(2, 1, destination) { row, expected ->
+            assertEquals(0, row)
+            samples.copyInto(expected)
+        }
+        assertEquals(PrecisionPng16.Info(2, 1, false, 0), info)
+        val decoded = readOutput(destination.toByteArray())
+        assertArrayEquals(intArrayOf(0, 30235, 30237, 48192, 65535, 0), decoded.samples)
+        assertArrayEquals(floatArrayOf(0f, .18f, .18002f, .5f, 1.4f, -.2f), samples, 0f)
+    }
+
+    @Test fun linearSourceChecksGeometryAndMissingRowsAndKeepsStreamsBorrowed() {
+        val destination = ByteArrayOutputStream()
+        assertThrows(IllegalArgumentException::class.java) {
+            PrecisionPng16.writeLinearSrgb(1401, 1, destination) { _, _ -> error("Unexpected row") }
+        }
+        assertEquals(0, destination.size())
+        assertThrows(IllegalArgumentException::class.java) {
+            PrecisionPng16.writeLinearSrgb(1, 2, destination) { index, samples ->
+                if (index == 0) samples.fill(0f) else samples[0] = .5f
+            }
+        }
+    }
+
     private data class Chunk(val type: String, val data: ByteArray)
 
     private data class Output(

@@ -1,0 +1,151 @@
+package com.greenezone.gzphotoeditor.editor
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Strict native v1 attachment and ordered vector recipe. The enclosing reader owns JSON limits. */
+internal object ProCompoundMaskCodec {
+    private const val RECTANGLE = "RECTANGLE"
+    private const val ELLIPSE = "ELLIPSE"
+    private const val LASSO = "LASSO"
+    private val doubleBits = Regex("[0-9a-f]{16}")
+
+    fun encode(mask: ProCompoundMask): JSONObject {
+        val attachment = mask.attachment
+        val affine = attachment.authoredToLocal
+        return JSONObject().put("version", attachment.version).put("layer", attachment.layerId)
+            .put("kind", attachment.layerKind.name).apply {
+                if (attachment.layerKind == ProLayerKind.IMAGE) {
+                    val size = requireNotNull(attachment.orientedSourceSize)
+                    put("placement", requireNotNull(attachment.placementId))
+                    put("source", JSONObject().put("width", size.width).put("height", size.height))
+                }
+            }.put("affine", encodeDoubles(affine.originX, affine.originY, affine.xAxisX, affine.xAxisY,
+                affine.yAxisX, affine.yAxisY))
+            .put("operations", JSONArray().also { operations ->
+                mask.selection.operations.forEach {
+                    operations.put(JSONObject().put("mode", it.mode.name).put("shape", encodeShape(it.shape)))
+                }
+            })
+    }
+
+    fun decode(json: JSONObject): ProCompoundMask {
+        val version = json.field<Number>("version").toDouble()
+        require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
+        val kind = ProLayerKind.valueOf(json.field<String>("kind"))
+        val operations = json.field<JSONArray>("operations")
+        validateShapeBudget(operations)
+        val (placement, size) = when (kind) {
+            ProLayerKind.IMAGE -> {
+                require(json.length() == 7)
+                val source = json.field<JSONObject>("source")
+                require(source.length() == 2)
+                json.field<String>("placement") to ProPixelSize(
+                    exactDimension(source.field("width")), exactDimension(source.field("height")))
+            }
+            ProLayerKind.SHAPE -> {
+                require(json.length() == 5)
+                null to null
+            }
+            else -> throw IllegalArgumentException("Unsupported compound-mask layer kind")
+        }
+        val affine = json.field<JSONArray>("affine")
+        require(affine.length() == 6)
+        fun coefficient(index: Int) = decodeDouble(affine, index, canonicalZero = true)
+        val attachment = ProCompoundMaskAttachment(
+            json.field("layer"), kind, placement, size,
+            ProCompoundMaskAffine(coefficient(0), coefficient(1), coefficient(2),
+                coefficient(3), coefficient(4), coefficient(5)),
+            version.toInt()
+        )
+        val recipe = ProCompoundSelection(List(operations.length()) { index ->
+            val entry = operations.item<JSONObject>(index)
+            ProSelectionOperation(ProSelectionCombine.valueOf(entry.field("mode")), decodeShape(entry.field("shape")))
+        })
+        return ProCompoundMask(recipe, attachment)
+    }
+
+    private fun encodeShape(shape: ProSelectionShape): JSONObject = JSONObject().apply {
+        when (shape) {
+            is ProSelectionShape.Rectangle -> put("kind", RECTANGLE)
+                .put("bounds", encodeDoubles(shape.left, shape.top, shape.right, shape.bottom))
+            is ProSelectionShape.Ellipse -> put("kind", ELLIPSE)
+                .put("bounds", encodeDoubles(shape.left, shape.top, shape.right, shape.bottom))
+            is ProSelectionShape.Lasso -> put("kind", LASSO).put("points", JSONArray().also { points ->
+                shape.points.forEach { points.put(encodeDoubles(it.x, it.y)) }
+            })
+        }
+    }
+
+    /** Preflight every raw shape count before allocating any typed operation or point list. */
+    private fun validateShapeBudget(operations: JSONArray) {
+        require(operations.length() <= ProCompoundSelection.MAX_OPERATIONS)
+        var total = 0
+        for (index in 0 until operations.length()) {
+            val operation = operations.item<JSONObject>(index)
+            require(operation.length() == 2)
+            ProSelectionCombine.valueOf(operation.field("mode"))
+            val shape = operation.field<JSONObject>("shape")
+            require(shape.length() == 2)
+            when (shape.field<String>("kind")) {
+                RECTANGLE, ELLIPSE -> require(shape.field<JSONArray>("bounds").length() == 4)
+                LASSO -> {
+                    val count = shape.field<JSONArray>("points").length()
+                    require(count in 3..ProCompoundSelection.MAX_LASSO_POINTS)
+                    total += count
+                    require(total <= ProCompoundSelection.MAX_TOTAL_LASSO_POINTS)
+                }
+                else -> throw IllegalArgumentException("Unsupported compound-mask shape")
+            }
+        }
+    }
+
+    private fun decodeShape(shape: JSONObject): ProSelectionShape {
+        val kind = shape.field<String>("kind")
+        if (kind == LASSO) {
+            val points = shape.field<JSONArray>("points")
+            return ProSelectionShape.Lasso(List(points.length()) { index ->
+                val point = points.item<JSONArray>(index)
+                require(point.length() == 2)
+                ProSelectionPoint(decodeDouble(point, 0), decodeDouble(point, 1))
+            })
+        }
+        val bounds = shape.field<JSONArray>("bounds")
+        val left = decodeDouble(bounds, 0)
+        val top = decodeDouble(bounds, 1)
+        val right = decodeDouble(bounds, 2)
+        val bottom = decodeDouble(bounds, 3)
+        return when (kind) {
+            RECTANGLE -> ProSelectionShape.Rectangle(left, top, right, bottom)
+            ELLIPSE -> ProSelectionShape.Ellipse(left, top, right, bottom)
+            else -> throw IllegalArgumentException("Unsupported compound-mask shape")
+        }
+    }
+
+    private fun exactDimension(number: Number): Int {
+        val integer = number.toLong()
+        require(integer in 1L..Int.MAX_VALUE.toLong() && number.toDouble() == integer.toDouble())
+        return integer.toInt()
+    }
+
+    private fun encodeDoubles(vararg values: Double): JSONArray = JSONArray().also { encoded ->
+        values.forEach { encoded.put(java.lang.Long.toHexString(it.toBits()).padStart(16, '0')) }
+    }
+
+    private fun decodeDouble(encoded: JSONArray, index: Int, canonicalZero: Boolean = false): Double {
+        val raw = encoded.item<String>(index)
+        require(doubleBits.matches(raw)) { "Invalid compound-mask double bits" }
+        val bits = java.lang.Long.parseUnsignedLong(raw, 16)
+        val value = Double.fromBits(bits)
+        require(value.isFinite() && (!canonicalZero || bits != Long.MIN_VALUE)) {
+            "Invalid compound-mask numeric value"
+        }
+        return value
+    }
+
+    private inline fun <reified T : Any> JSONObject.field(name: String): T =
+        requireNotNull(opt(name) as? T) { "Invalid compound-mask field: $name" }
+
+    private inline fun <reified T : Any> JSONArray.item(index: Int): T =
+        requireNotNull(opt(index) as? T) { "Invalid compound-mask array entry: $index" }
+}

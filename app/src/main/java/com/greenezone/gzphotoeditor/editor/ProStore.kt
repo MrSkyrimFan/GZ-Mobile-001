@@ -9,6 +9,7 @@ import java.io.FilterInputStream
 import java.io.FilterReader
 import java.io.IOException
 import java.io.InputStream
+import java.io.StringReader
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.MessageDigest
@@ -16,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Base64
+import java.util.UUID
 
 /** Versioned private JSON holding photo URIs and editable layer settings, never source image bytes. */
 object ProStore {
@@ -24,6 +26,10 @@ object ProStore {
     private const val PIXEL_GEOMETRY_VERSION = 7
     private const val LAYER_ID_VERSION = 8
     private const val PAINTED_MASK_VERSION = 9
+    private const val LAYER_TREE_VERSION = 10
+    private const val COMPOUND_MASK_VERSION = 11
+    private const val COMPOUND_MASK = "compoundMask"
+    private const val LAYER_TREE = "layerTree"
     private const val PAINTED_MASK = "paintedMask"
     private const val LAYER_ID = "layerId"
     private const val LEGACY_ASPECT_MIN = .1f
@@ -137,6 +143,79 @@ object ProStore {
             source, ProMaskCoverage(strokes), get("enabled") as Boolean)
     }
 
+    private fun List<ProLayerNode>.toHierarchyJson(): JSONArray = JSONArray().also { encoded ->
+        for (node in this) {
+            encoded.put(JSONObject().apply {
+                put("kind", if (node is ProLayerNode.Group) "group" else "layer")
+                put("id", node.id)
+                put("locked", node.locked)
+                when (node) {
+                    is ProLayerNode.Layer -> node.clippingBase?.let { put("clippingBase", it) }
+                    is ProLayerNode.Group -> {
+                        put("name", node.name)
+                        put("opacity", node.opacity.toDouble())
+                        put("children", node.children.toHierarchyJson())
+                    }
+                }
+            })
+        }
+    }
+
+    private fun readHierarchyId(value: Any): String {
+        val id = value as String
+        require(id.length == 36)
+        val parsed = UUID.fromString(id)
+        require(parsed.toString() == id && (parsed.mostSignificantBits != 0L || parsed.leastSignificantBits != 0L))
+        return id
+    }
+
+    private fun readHierarchy(roots: JSONArray, layers: JSONArray): ProLayerTree {
+        val expected = List(layers.length()) { index ->
+            readHierarchyId(layers.getJSONObject(index).get(LAYER_ID))
+        }
+        require(expected.toSet().size == expected.size)
+        val seen = mutableSetOf<String>()
+        var leafIndex = 0
+        var groups = 0
+
+        fun readSiblings(encoded: JSONArray, depth: Int): List<ProLayerNode> {
+            require(depth <= ProLayerTree.MAX_GROUP_DEPTH + 1 &&
+                encoded.length() <= ProLayerTree.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
+            var clippingBase: String? = null
+            return List(encoded.length()) { index ->
+                val node = encoded.getJSONObject(index)
+                val id = readHierarchyId(node.get("id"))
+                require(seen.add(id))
+                val locked = node.get("locked") as Boolean
+                when (node.get("kind")) {
+                    "layer" -> {
+                        val base = if (node.has("clippingBase")) readHierarchyId(node.get("clippingBase")) else null
+                        require(node.length() == if (base == null) 3 else 4)
+                        require(expected.getOrNull(leafIndex) == id)
+                        leafIndex++
+                        if (base == null) clippingBase = id else require(base == clippingBase)
+                        ProLayerNode.Layer(id, locked, base)
+                    }
+                    "group" -> {
+                        require(node.length() == 6 && depth <= ProLayerTree.MAX_GROUP_DEPTH)
+                        require(++groups <= ProLayerTree.MAX_GROUPS)
+                        val name = node.get("name") as String
+                        require(name.isNotBlank() && name.length <= 42)
+                        val opacity = unitFraction(node.get("opacity"))
+                        val children = readSiblings(node.getJSONArray("children"), depth + 1)
+                        clippingBase = id
+                        ProLayerNode.Group(id, name, children, locked, opacity)
+                    }
+                    else -> throw IllegalArgumentException("Unknown Pro hierarchy node")
+                }
+            }
+        }
+
+        val nodes = readSiblings(roots, 1)
+        require(leafIndex == expected.size)
+        return ProLayerTree(nodes)
+    }
+
     fun encode(document: ProDocument): String {
         require(ProMath.valid(document))
         val layers = JSONArray()
@@ -181,6 +260,7 @@ object ProStore {
                     put("mask", obj)
                 }
                 layer.paintedMask?.let { put(PAINTED_MASK, it.toJson()) }
+                layer.compoundMask?.let { put(COMPOUND_MASK, ProCompoundMaskCodec.encode(it)) }
                 put("retouches", JSONArray().apply {
                     layer.retouches.forEach { mark ->
                         put(JSONObject().apply {
@@ -214,6 +294,8 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.compoundMask != null } -> COMPOUND_MASK_VERSION
+                document.layerTree != null -> LAYER_TREE_VERSION
                 document.layers.any { it.paintedMask != null } -> PAINTED_MASK_VERSION
                 document.layers.any { it.layerId != null } -> LAYER_ID_VERSION
                 pixelGeometry -> PIXEL_GEOMETRY_VERSION
@@ -231,6 +313,7 @@ object ProStore {
             }
             put("background", document.background.name)
             put("layers", layers)
+            document.layerTree?.let { put(LAYER_TREE, it.roots.toHierarchyJson()) }
         }.toString().also {
             if (it.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw ProjectTooLarge()
         }
@@ -243,17 +326,30 @@ object ProStore {
     private fun decode(data: String, recoverLegacyRecipe: Boolean): ProDocument? {
         if (data.length > MAX_BYTES) return null
         return try {
-            decode(JSONObject(data), recoverLegacyRecipe)
+            JsonReader(StringReader(data)).use { reader ->
+                reader.isLenient = true
+                val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
+                decode(document, recoverLegacyRecipe)
+            }
         } catch (_: Exception) { null }
     }
 
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PAINTED_MASK_VERSION) return null
+            if (version !in 1..COMPOUND_MASK_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
-            if (version == PAINTED_MASK_VERSION) validatePaintedMaskBudgets(array)
+            if (version >= LAYER_TREE_VERSION) {
+                require((obj.get("version") as? Number)?.toDouble() == version.toDouble())
+            }
+            val tree = if (version == LAYER_TREE_VERSION || (version == COMPOUND_MASK_VERSION && obj.has(LAYER_TREE))) {
+                readHierarchy(obj.getJSONArray(LAYER_TREE), array)
+            } else {
+                require(!obj.has(LAYER_TREE))
+                null
+            }
+            if (version >= PAINTED_MASK_VERSION) validatePaintedMaskBudgets(array)
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
                 val raw = o.optDouble(key, default).toFloat()
                 if (!raw.isFinite() || raw < lo || raw > hi) throw IllegalArgumentException(key)
@@ -315,7 +411,7 @@ object ProStore {
                     ).takeIf(ProToolMath::valid) ?: return null
                 }
                 val paintedMask = if (o.has(PAINTED_MASK)) {
-                    if (version != PAINTED_MASK_VERSION) return null
+                    if (version < PAINTED_MASK_VERSION) return null
                     o.getJSONObject(PAINTED_MASK).readPaintedMask()
                 } else null
                 ProLayer(
@@ -343,11 +439,16 @@ object ProStore {
                     layerId = if (version >= LAYER_ID_VERSION && o.has(LAYER_ID)) {
                         o.get(LAYER_ID) as? String ?: return null
                     } else null,
-                    paintedMask = paintedMask
+                    paintedMask = paintedMask,
+                    compoundMask = if (o.has(COMPOUND_MASK)) {
+                        require(version == COMPOUND_MASK_VERSION)
+                        ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK))
+                    } else null
                 )
             }
             if (version >= LAYER_ID_VERSION && layers.none { it.layerId != null }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
+            if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val sourceAspectRatio = if (version >= EXTENDED_ASPECT_VERSION && obj.has("sourceAspectRatio")) {
                 unit(obj, "sourceAspectRatio", Double.NaN, ProMath.MIN_SOURCE_ASPECT, ProMath.MAX_SOURCE_ASPECT)
             } else null
@@ -360,7 +461,7 @@ object ProStore {
                 obj.optJSONArray("linkedFinishes")?.let { items ->
                     require(items.length() <= ProMath.MAX_LINKED_FINISHES)
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
-                }.orEmpty())
+                }.orEmpty(), tree)
                 .takeIf { ProMath.valid(it) }
         } catch (_: Exception) { null }
     }
@@ -375,6 +476,7 @@ object ProStore {
         val encoded = encode(document)
         if (resetDocument == null || resetDocument == document) return encoded.toByteArray(Charsets.UTF_8)
         val baseline = if (resetDocument.layers.isEmpty()) {
+            require(resetDocument.layerTree == null)
             JSONObject().apply {
                 put("empty", true)
                 put("aspect", resetDocument.aspect.name)
@@ -391,7 +493,13 @@ object ProStore {
 
     internal fun decodeProject(data: String): SavedProject? {
         if (data.length > MAX_PROJECT_BYTES) return null
-        return decodeProject(JSONObject(data), data.length)
+        return try {
+            JsonReader(StringReader(data)).use { reader ->
+                reader.isLenient = true
+                val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
+                decodeProject(document, data.length)
+            }
+        } catch (_: Exception) { null }
     }
 
     private fun decodeProject(json: JSONObject, encodedChars: Int): SavedProject? {
@@ -405,6 +513,7 @@ object ProStore {
         val document = decode(json, recoverLegacyRecipe = true) ?: return null
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
+                if (it.usesLayerHierarchy()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -415,6 +524,7 @@ object ProStore {
                 )
             } else decode(it, recoverLegacyRecipe = true)
         }
+        if (baseline == null && reset?.usesLayerHierarchy() == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
     }
@@ -495,7 +605,7 @@ object ProStore {
         resetDocument: ProDocument?, replaceName: String?, replaceAny: Boolean,
         intent: ProjectSaveIntent?, linkedWork: NativeManifestRef? = null): ProjectSaveResult {
         if (!ProMath.valid(document) || (linkedWork == null && document.linkedFinishes.isNotEmpty()) ||
-            (resetDocument != null && resetDocument.layers.isNotEmpty() && !ProMath.valid(resetDocument)))
+            resetDocument?.let { if (it.layers.isEmpty()) it.layerTree != null else !ProMath.valid(it) } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
         if (intent?.expectedProject?.kind?.let { it != ProjectKind.PRO } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED)
@@ -667,8 +777,7 @@ object ProStore {
                 super.read(buffer, offset, count).also { if (it > 0) chars += it }
         }
         return JsonReader(counted).use { reader ->
-            val json = readProjectValue(reader, 0) as? JSONObject ?: return null
-            if (reader.peek() != JsonToken.END_DOCUMENT) return null
+            val json = readProjectObject(reader) ?: return null
             if (json.has(NativeWorkCodec.NAMED_TAG)) {
                 val manifest = NativeWorkCodec.namedManifest(json) ?: return null
                 return NativeWorkStore.readLinkedPro(context, manifest)
@@ -687,19 +796,36 @@ object ProStore {
         }
     } catch (_: Exception) { null }
 
-    private fun readProjectValue(reader: JsonReader, depth: Int): Any {
+    private fun JSONObject.usesLayerHierarchy(): Boolean =
+        has(LAYER_TREE) || optInt("version", -1) == LAYER_TREE_VERSION
+
+    private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
+        var repeatedName = false
+        val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
+        fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || optInt("version", -1) == COMPOUND_MASK_VERSION
+        val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
+        if (strict && repeatedName) return null
+        if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null
+        return root
+    }
+
+    private fun readProjectValue(reader: JsonReader, depth: Int, onRepeatedName: () -> Unit): Any {
         // Our layer/mask/reset schema is shallow; malformed input must not recurse
         // indefinitely before the existing document validator gets to inspect it.
         require(depth <= 32) { "Project JSON nesting is too deep" }
         return when (reader.peek()) {
             JsonToken.BEGIN_OBJECT -> JSONObject().apply {
                 reader.beginObject()
-                while (reader.hasNext()) put(reader.nextName(), readProjectValue(reader, depth + 1))
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    if (has(name)) onRepeatedName()
+                    put(name, readProjectValue(reader, depth + 1, onRepeatedName))
+                }
                 reader.endObject()
             }
             JsonToken.BEGIN_ARRAY -> JSONArray().apply {
                 reader.beginArray()
-                while (reader.hasNext()) put(readProjectValue(reader, depth + 1))
+                while (reader.hasNext()) put(readProjectValue(reader, depth + 1, onRepeatedName))
                 reader.endArray()
             }
             JsonToken.STRING -> reader.nextString()

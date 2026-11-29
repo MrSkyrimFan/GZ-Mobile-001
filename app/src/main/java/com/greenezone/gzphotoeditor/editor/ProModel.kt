@@ -70,7 +70,8 @@ data class ProLayer(
     val sourceSize: ProPixelSize? = null,
     val sourcePlacement: ProSourcePlacement? = null,
     val layerId: String? = null,
-    val paintedMask: ProPaintedMask? = null
+    val paintedMask: ProPaintedMask? = null,
+    val compoundMask: ProCompoundMask? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -82,9 +83,17 @@ data class ProDocument(
     val sourceAspectRatio: Float? = null,
     val canvasSize: ProPixelSize? = null,
     val sourceCanvasSetup: ProCanvasSetup? = null,
-    val linkedFinishes: List<ProLinkedFinishRef> = emptyList()
+    val linkedFinishes: List<ProLinkedFinishRef> = emptyList(),
+    val layerTree: ProLayerTree? = null
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
+}
+
+internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
+    val leafIds = layers.map { requireNotNull(it.layerId) }
+    require(leafIds.size == leafIds.toSet().size && leafIds.toSet() == tree.paintOrder.toSet())
+    val byId = leafIds.zip(layers).toMap()
+    return copy(layers = tree.paintOrder.map(byId::getValue), layerTree = tree)
 }
 
 internal fun ProLayer.withNewLayerId(): ProLayer =
@@ -207,6 +216,8 @@ data class ProRect(val left: Float, val top: Float, val right: Float, val bottom
 object ProMath {
     const val MAX_LAYERS = 12
     internal const val MAX_PAINTED_POINTS = 8_192
+    internal const val MAX_COMPOUND_OPERATIONS = 96
+    internal const val MAX_COMPOUND_POINTS = 4_096
     internal const val MAX_LINKED_FINISHES = 35
     const val MIN_SOURCE_ASPECT = 1f / 12_000f
     const val MAX_SOURCE_ASPECT = 12_000f
@@ -217,6 +228,21 @@ object ProMath {
     private fun validId(id: String): Boolean = id != NIL_LAYER_ID && layerIdPattern.matches(id)
 
     fun validSourceAspect(ratio: Float): Boolean = ratio in MIN_SOURCE_ASPECT..MAX_SOURCE_ASPECT
+    private fun validHierarchy(document: ProDocument): Boolean {
+        val tree = document.layerTree ?: return true
+        if (tree.paintOrder != document.layers.map { it.layerId }) return false
+        val adjustments = document.layers.filter { it.kind == ProLayerKind.ADJUSTMENT }
+            .mapNotNull { it.layerId }.toSet()
+        fun valid(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
+            when (node) {
+                is ProLayerNode.Layer -> node.clippingBase == null ||
+                    (node.id !in adjustments && node.clippingBase !in adjustments)
+                is ProLayerNode.Group -> valid(node.children)
+            }
+        }
+        return valid(tree.roots)
+    }
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -225,6 +251,7 @@ object ProMath {
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
             document.layers.size in 1..MAX_LAYERS &&
+            validHierarchy(document) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
                 ids.size == ids.toSet().size && ids.all(::validId)
@@ -235,6 +262,12 @@ object ProMath {
             document.layers.sumOf { layer ->
                 layer.paintedMask?.coverage?.strokes?.sumOf { it.points.size } ?: 0
             } <= MAX_PAINTED_POINTS &&
+            document.layers.sumOf { it.compoundMask?.selection?.operations?.size ?: 0 } <= MAX_COMPOUND_OPERATIONS &&
+            document.layers.sumOf { layer ->
+                layer.compoundMask?.selection?.operations?.sumOf {
+                    (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0
+                } ?: 0
+            } <= MAX_COMPOUND_POINTS &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096
@@ -263,6 +296,10 @@ object ProMath {
                         item.kind == ProLayerKind.IMAGE && item.mask == null &&
                             painted.layerId == item.layerId && painted.placementId == item.nativePlacementId &&
                             painted.source.size == item.sourceSize
+                    } != false) &&
+                    (item.compoundMask?.let { compound ->
+                        item.mask == null && item.paintedMask == null && compound.selection.operations.isNotEmpty() &&
+                            compound.projectionFor(item, 64, 64) != null
                     } != false) &&
                     item.retouches.size <= ProToolMath.MAX_RETOUCH &&
                     (item.retouches.isEmpty() || item.kind == ProLayerKind.IMAGE) &&
@@ -356,9 +393,13 @@ object ProMath {
             BrushPoint(u, v) else null
     }
 
-    fun insert(document: ProDocument, layer: ProLayer): ProDocument? =
-        if (document.layers.size >= MAX_LAYERS) null
-        else document.copy(layers = document.layers + layer)
+    fun insert(document: ProDocument, layer: ProLayer): ProDocument? {
+        if (document.layers.size >= MAX_LAYERS) return null
+        val tree = document.layerTree ?: return document.copy(layers = document.layers + layer)
+        val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
+        val next = tree.append(requireNotNull(identified.layerId)) ?: return null
+        return document.copy(layers = document.layers + identified).withLayerTree(next)
+    }
 
     /** Index zero is the bottommost layer; final element is the topmost. */
     fun move(layers: List<ProLayer>, from: Int, to: Int): List<ProLayer> {
