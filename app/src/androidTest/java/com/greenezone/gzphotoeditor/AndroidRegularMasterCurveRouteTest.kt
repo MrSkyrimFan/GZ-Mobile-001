@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -35,6 +37,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +86,28 @@ class AndroidRegularMasterCurveRouteTest {
                     .assertIsDisplayed().assertIsEnabled()
                 assertEquals(.5f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
                     .range.endInclusive, 0f)
+                slider.performTouchInput {
+                    down(0, center)
+                    moveTo(0, Offset(width * .68f, center.y), delayMillis = 60)
+                    moveTo(0, Offset(width * .82f, center.y), delayMillis = 60)
+                }
+                try {
+                    val draft = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                    assertTrue("The held drag must move the live quarter output from 0.25. Observed " + draft, draft > .25f)
+                    // Invoke the public accessibility control while the real slider pointer is still down.
+                    compose.onNodeWithContentDescription("Collapse tools").assertIsDisplayed().assertIsEnabled()
+                        .performClick()
+                    compose.onNodeWithTag("regular-master-curve-graph").assertDoesNotExist()
+                } finally {
+                    compose.onRoot().performTouchInput { up(0) }
+                }
+                compose.onNodeWithContentDescription("Expand tools").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                touch("Master curve")
+                touch("25% input")
+                assertEquals(.25f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                assertEquals(before, editor.awaitRegular { it.ownerId == before.ownerId })
+
                 slider.performTouchInput { swipe(center, Offset(width - 1f, center.y), durationMillis = 360) }
                 assertEquals(.5f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
                 val curved = editor.awaitRegular { it.ownerId == before.ownerId && it.document.precisionCurve == chosen }

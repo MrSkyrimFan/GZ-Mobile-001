@@ -3803,7 +3803,10 @@ fun PhotoEditorScreen(
             WorkspaceToolsBar(
                 expanded = photoToolsExpanded && original != null,
                 onOpenTools = { photoToolsExpanded = true },
-                onToggleExpanded = { photoToolsExpanded = !photoToolsExpanded },
+                onToggleExpanded = {
+                    if (photoToolsExpanded && precisionSource != null) cancelDraft()
+                    photoToolsExpanded = !photoToolsExpanded
+                },
                 target = if (original == null) "Open a photo to use tools."
                     else if (onDoneCollagePhoto != null) "Selected collage photo" else "Current photo",
                 enabled = original != null && !busy && !exporting
