@@ -363,6 +363,53 @@ class AndroidProHierarchyGestureTest {
             assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
         }
 
+    @Test fun orderedEffectsChangeActualExportPixelsAndRetainStableInstances() =
+        withWork(bluePixel = Color.rgb(140, 140, 140)) { work, owned ->
+            val original = bytes(work.blue)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.size == 1 }
+            waitForEditableCanvas()
+            rule.openProTool("Effects")
+            tapTag("pro-ordered-effects-open")
+            tapTag("pro-effects-add")
+            tapTag("pro-effects-add-invert")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.size == 1 }
+            val first = snapshot(work).document.layers.single().effectStack!!.effects.single()
+            tapTag("pro-effects-add")
+            tapTag("pro-effects-add-threshold")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.size == 2 }
+            val beforeAmount = snapshot(work)
+            val second = beforeAmount.document.layers.single().effectStack!!.effects.last()
+            assertEquals(first.id, beforeAmount.document.layers.single().effectStack!!.effects.first().id)
+            rule.onNodeWithTag("pro-effects-amount").performScrollTo().assertIsEnabled().performTouchInput {
+                click(center.copy(x = width * .75f))
+            }
+            rule.waitUntil(15_000) {
+                val stack = work.document.value.layers.single().effectStack
+                val value = stack?.effects?.lastOrNull()?.amount
+                value != null && value in .65f.. .85f
+            }
+            val amount = snapshot(work)
+            assertCheckpoint(beforeAmount, amount)
+            assertAllPixels(Color.BLACK, exportPng(work, owned, chooseFormat = true))
+
+            tapTag("pro-effects-move-up")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.map { it.id } == listOf(second.id, first.id)
+            }
+            val moved = snapshot(work)
+            assertCheckpoint(amount, moved)
+            assertAllPixels(Color.WHITE, exportPng(work, owned, chooseFormat = false))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            tapDialogSave()
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(moved.document, saved.content.document)
+            assertArrayEquals(original, bytes(work.blue))
+        }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {

@@ -337,6 +337,12 @@ internal fun ProWorkspaceScreenContent(
     var subjectTask by remember { mutableStateOf<Any?>(null) }
     var subjectJob by remember { mutableStateOf<Job?>(null) }
     var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null) }
+    var showOrderedEffects by remember { mutableStateOf(false) }
+    var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
+    var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
+    var pendingEffectSlider by remember {
+        mutableStateOf<Pair<ProOrderedEffectTarget, ProOrderedEffectSetting>?>(null)
+    }
     var resetGeneration by remember { mutableIntStateOf(0) }
     var viewport by remember(document.canvasAspectRatio, resetGeneration) {
         mutableStateOf(
@@ -433,6 +439,7 @@ internal fun ProWorkspaceScreenContent(
     }
     val composedSection = section
     val composedMaskTarget = maskTarget
+    val composedOrderedEffectsEpoch = orderedEffectsEpoch
     val composedGroupMaskPainting = groupMaskPainting
     val maskGestureOwner = if (section == ProSection.MASK) remember(
         maskTarget, selected, active?.layerId, active?.paintedMask?.id, activeGroup?.id,
@@ -477,6 +484,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun clearToolDrafts() {
         clearSubjectDraft()
+        showOrderedEffects = false
+        orderedEffectsEpoch++
+        selectedOrderedEffect = null
+        pendingEffectSlider = null
         grouping = null
         activeGroupId = null
         renameGroup = null
@@ -515,6 +526,10 @@ internal fun ProWorkspaceScreenContent(
                 return
             }
             clearSubjectDraft()
+            showOrderedEffects = false
+            orderedEffectsEpoch++
+            selectedOrderedEffect = null
+            pendingEffectSlider = null
             grouping = null
             val groupTools = setOf(ProSection.LAYERS, ProSection.MASK)
             if (section !in groupTools || tool !in groupTools) activeGroupId = null
@@ -569,7 +584,7 @@ internal fun ProWorkspaceScreenContent(
         if (!allowBusy && !canEditDocument()) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
-            next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null }) &&
+            next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null || it.effectStack != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -625,7 +640,8 @@ internal fun ProWorkspaceScreenContent(
             val amended = tree.duplicateAfter(requireNotNull(layer.layerId), duplicateId) ?: return
             document.copy(layers = document.layers + duplicate).withLayerTree(amended)
         } else document.copy(layers = document.layers.toMutableList().apply { add(index + 1, duplicate) })
-        if ((layer.paintedMask != null || layer.compoundMask != null) && !ProMath.valid(next)) {
+        if ((layer.paintedMask != null || layer.compoundMask != null || layer.effectStack != null) &&
+            !ProMath.valid(next)) {
             notice = "This project cannot hold another copy of the selected layer."
             return
         }
@@ -969,6 +985,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun cancelDeckSlider() {
+        pendingEffectSlider = null
         groupOpacityEdit = null
         groupDensityEdit = null
         groupMaskStroke = null
@@ -1040,6 +1057,7 @@ internal fun ProWorkspaceScreenContent(
             subjectStroke != null || subjectTask != null ||
             layerEditDraft != null || before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
+        pendingEffectSlider = null
         subjectStroke = null
         cancelSubjectTask()
         groupOpacityEdit = null
@@ -3581,19 +3599,147 @@ internal fun ProWorkspaceScreenContent(
                                             changeLayer { it.copy(retouches = emptyList()) }
                                         }
                                     )
-                                    ProSection.PIXEL -> ProPixelEffectPanel(
-                                        layer = panelLayer ?: active,
-                                        canAdd = document.layers.size < ProMath.MAX_LAYERS,
-                                        enabled = available,
-                                        onAdd = ::openLayerCreation,
-                                        onEffect = { effect ->
-                                            changeLayer { it.copy(effect = effect) }
-                                        },
-                                        onAmount = { amount ->
-                                            changeLayer({ it.copy(effectAmount = amount) }, true)
-                                        },
-                                        onAmountDone = ::finishSlider
-                                    )
+                                    ProSection.PIXEL -> {
+                                        val supportsStack = active.kind == ProLayerKind.IMAGE ||
+                                            active.kind == ProLayerKind.ADJUSTMENT
+                                        if (supportsStack) {
+                                            TextButton(
+                                                enabled = available, onClick = {
+                                                    if (ownsDocumentDeck()) {
+                                                        cancelDeckSlider()
+                                                        showOrderedEffects = !showOrderedEffects
+                                                        orderedEffectsEpoch++
+                                                        selectedOrderedEffect = null
+                                                    }
+                                                }, modifier = Modifier.testTag("pro-ordered-effects-open")
+                                            ) {
+                                                Text(if (showOrderedEffects) "Basic effects" else "Effect stack")
+                                            }
+                                        }
+                                        if (!showOrderedEffects || !supportsStack) {
+                                            ProPixelEffectPanel(
+                                                layer = panelLayer ?: active,
+                                                canAdd = document.layers.size < ProMath.MAX_LAYERS,
+                                                enabled = available,
+                                                onAdd = ::openLayerCreation,
+                                                onEffect = { effect -> changeLayer { it.copy(effect = effect) } },
+                                                onAmount = { amount -> changeLayer({ it.copy(effectAmount = amount) }, true) },
+                                                onAmountDone = ::finishSlider
+                                            )
+                                        } else {
+                                            val identified = remember(active, selected, saveTarget.workId) {
+                                                if (active.layerId == null) active.withNewLayerId() else active
+                                            }
+                                            val target = identified.effectOwner()?.let {
+                                                ProOrderedEffectsTarget(ownerId, saveTarget.workId, it, contentRevision, sourceRevision)
+                                            }
+                                            val stack = (panelLayer?.takeIf { it.layerId == active.layerId } ?: active).effectStack
+                                            val selection = selectedOrderedEffect?.takeIf { id ->
+                                                stack?.effects?.any { it.id == id } == true
+                                            } ?: stack?.effects?.firstOrNull()?.id
+
+                                            fun ownsEffectLayer(request: ProOrderedEffectsTarget): Boolean =
+                                                target == request && section == ProSection.PIXEL && showOrderedEffects &&
+                                                    composedOrderedEffectsEpoch == orderedEffectsEpoch && ownsDocumentDeck() && latestDocument.layers.getOrNull(selected) === active
+                                            fun ownsEffect(request: ProOrderedEffectTarget): Boolean =
+                                                ownsEffectLayer(request.layer) && active.effectStack?.effects?.any {
+                                                    it.id == request.effectId
+                                                } == true
+
+                                            fun ownsSelectedEffect(request: ProOrderedEffectTarget): Boolean {
+                                                if (!ownsEffect(request)) return false
+                                                val effects = active.effectStack?.effects.orEmpty()
+                                                val current = selectedOrderedEffect?.takeIf { id -> effects.any { it.id == id } }
+                                                    ?: effects.firstOrNull()?.id
+                                                return current == request.effectId
+                                            }
+
+                                            fun updateEffect(
+                                                request: ProOrderedEffectTarget,
+                                                setting: ProOrderedEffectSetting? = null,
+                                                edit: (ProEffectInstance) -> ProEffectInstance
+                                            ) {
+                                                if (!ownsSelectedEffect(request)) return
+                                                val slider = setting?.let { request to it }
+                                                if (slider != pendingEffectSlider) cancelDeckSlider()
+                                                pendingEffectSlider = slider
+                                                changeLayer({ layer ->
+                                                    val previous = layer.effectStack
+                                                    val effect = previous?.effects?.singleOrNull { it.id == request.effectId }
+                                                    if (effect == null) layer
+                                                    else layer.copy(effectStack = previous?.replace(edit(effect)) ?: previous)
+                                                }, sliding = slider != null)
+                                            }
+
+                                            ProOrderedEffectsPanel(
+                                                target = target,
+                                                layerName = active.name,
+                                                stack = stack,
+                                                selectedId = selection,
+                                                enabled = available,
+                                                canAdd = document.layers.sumOf { it.effectStack?.effects?.size ?: 0 } <
+                                                    ProMath.MAX_EFFECT_INSTANCES &&
+                                                    (active.effectStack?.effects?.size ?: 0) < ProEffectStack.MAX_EFFECTS,
+                                                unavailable = if (target == null) "This layer is unavailable for effects." else null,
+                                                onAdd = { request, kind ->
+                                                    if (ownsEffectLayer(request)) {
+                                                        cancelDeckSlider()
+                                                        if (document.layers.sumOf { it.effectStack?.effects?.size ?: 0 } <
+                                                            ProMath.MAX_EFFECT_INSTANCES) {
+                                                            val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind)
+                                                            val next = (identified.effectStack ?: ProEffectStack(request.owner)).append(effect)
+                                                            val owner = layerEditOwner(active)
+                                                            if (next != null && owner != null &&
+                                                                commit(withEditedLayer(owner, identified.copy(effectStack = next)))) {
+                                                                selectedOrderedEffect = effect.id
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                onSelect = { request ->
+                                                    if (ownsEffect(request)) {
+                                                        cancelDeckSlider()
+                                                        selectedOrderedEffect = request.effectId
+                                                    }
+                                                },
+                                                onEnabled = { request, enabled ->
+                                                    updateEffect(request) { it.copy(enabled = enabled) }
+                                                },
+                                                onStrength = { request, value ->
+                                                    updateEffect(request, ProOrderedEffectSetting.STRENGTH) { it.copy(strength = value) }
+                                                },
+                                                onAmount = { request, value ->
+                                                    updateEffect(request, ProOrderedEffectSetting.AMOUNT) { it.copy(amount = value) }
+                                                },
+                                                onValueFinished = { request, setting ->
+                                                    if (ownsSelectedEffect(request) &&
+                                                        pendingEffectSlider == (request to setting)) {
+                                                        pendingEffectSlider = null
+                                                        finishSlider()
+                                                    }
+                                                },
+                                                onMoveBefore = { request, peer ->
+                                                    if (ownsSelectedEffect(request)) {
+                                                        cancelDeckSlider()
+                                                        changeLayer { layer ->
+                                                            val next = layer.effectStack?.moveBefore(request.effectId, peer)
+                                                            if (next == null) layer else layer.copy(effectStack = next)
+                                                        }
+                                                    }
+                                                },
+                                                onRemove = { request ->
+                                                    if (ownsSelectedEffect(request)) {
+                                                        cancelDeckSlider()
+                                                        changeLayer { layer ->
+                                                            val next = layer.effectStack?.remove(request.effectId)
+                                                            layer.copy(effectStack = next?.takeIf { it.effects.isNotEmpty() })
+                                                        }
+                                                        selectedOrderedEffect = null
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
                                     ProSection.GRADE -> ProGradePanel(
                                         layer = panelLayer ?: active,
                                         enabled = available,
