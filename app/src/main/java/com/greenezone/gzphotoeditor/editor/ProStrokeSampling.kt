@@ -19,13 +19,25 @@ internal object ProStrokeSampling {
     }
 
     fun appendStyled(
-        stroke: InkStroke, dynamics: ProBrushDynamics, point: BrushPoint, pressure: Float, aspect: Float
+        stroke: InkStroke, dynamics: ProBrushDynamics, point: BrushPoint, pressure: Float, aspect: Float,
+        tilt: Int = ProStylusTilt.NEUTRAL
     ): Pair<InkStroke, ProBrushDynamics> {
         val points = stroke.points
         val sample = ProBrushDynamics.pressureByte(dynamics.settings, pressure)
+        require(ProStylusTilt.isValid(tilt))
+        val previousTilt = dynamics.tilts.lastOrNull() ?: ProStylusTilt.NEUTRAL
+        if (points.last() == point && dynamics.pressures.last() == sample && previousTilt == tilt) {
+            return stroke to dynamics
+        }
+        val nextTilts = when {
+            dynamics.hasStylusTilt -> dynamics.tilts.toMutableList()
+            tilt != ProStylusTilt.NEUTRAL -> MutableList(points.size) { ProStylusTilt.NEUTRAL }
+            else -> null
+        }
         if (points.last() == point) {
-            if (dynamics.pressures.last() == sample) return stroke to dynamics
-            return stroke to dynamics.copy(pressures = dynamics.pressures.dropLast(1) + sample)
+            nextTilts?.set(points.lastIndex, tilt)
+            return stroke to dynamics.copy(pressures = dynamics.pressures.dropLast(1) + sample,
+                tilts = nextTilts?.let(ProStylusTilt::canonical).orEmpty())
         }
         val discard = if (points.size == MAX_POINTS) discardIndex(points, point, aspect) else -1
         val nextPoints = points.toMutableList()
@@ -33,10 +45,13 @@ internal object ProStrokeSampling {
         if (discard >= 0) {
             nextPoints.removeAt(discard)
             nextPressures.removeAt(discard)
+            nextTilts?.removeAt(discard)
         }
         nextPoints.add(point)
         nextPressures.add(sample)
-        return stroke.copy(points = nextPoints) to dynamics.copy(pressures = nextPressures)
+        nextTilts?.add(tilt)
+        return stroke.copy(points = nextPoints) to dynamics.copy(pressures = nextPressures,
+            tilts = nextTilts?.let(ProStylusTilt::canonical).orEmpty())
     }
 
     private fun discardIndex(points: List<BrushPoint>, point: BrushPoint, aspect: Float): Int {

@@ -49,6 +49,7 @@ object ProStore {
     private const val BRUSH_TEXTURE_VERSION = 30
     private const val HARMONIC_FILL_VERSION = 31
     private const val IMPORTED_PIXEL_MASK_VERSION = 32
+    private const val BRUSH_STYLUS_TILT_VERSION = 33
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -587,6 +588,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.hasStylusTilt() } -> BRUSH_STYLUS_TILT_VERSION
                 document.layers.any { it.paintedMask?.importedPixelMask != null } -> IMPORTED_PIXEL_MASK_VERSION
                 document.layers.any { layer ->
                     layer.authoredClone?.recipe?.operations?.any { it.kind == ProCloneOperationKind.HARMONIC_FILL } == true
@@ -704,10 +706,15 @@ object ProStore {
     private fun ProLayer.hasTexturedTip(): Boolean =
         brushDynamics.any { it.dynamics.settings.tip != ProBrushTip.SMOOTH }
 
+    private fun ProLayer.hasStylusTilt(): Boolean = brushDynamics.any { it.dynamics.hasStylusTilt }
+
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..IMPORTED_PIXEL_MASK_VERSION) return null
+            if (version !in 1..BRUSH_STYLUS_TILT_VERSION) return null
+            if (version == BRUSH_STYLUS_TILT_VERSION) {
+                exactInteger(obj.get("version"), version.toLong()..version.toLong())
+            }
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -840,7 +847,8 @@ object ProStore {
                     brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
                         require(version >= BRUSH_DYNAMICS_VERSION && o.get("kind") == ProLayerKind.DRAWING.name)
                         ProBrushDynamicsCodec.decode(o.getJSONArray(ProBrushDynamicsCodec.FIELD), edits.creative.strokes,
-                            allowTexturedTip = version >= BRUSH_TEXTURE_VERSION)
+                            allowTexturedTip = version >= BRUSH_TEXTURE_VERSION,
+                            allowStylusTilt = version >= BRUSH_STYLUS_TILT_VERSION)
                     } else emptyList(),
                     backdropGradient = o.readBackdropGradient(version)
                 )
@@ -849,6 +857,7 @@ object ProStore {
             if (version == BRUSH_DYNAMICS_VERSION && layers.none { it.brushDynamics.isNotEmpty() }) return null
             if (version == BACKDROP_GRADIENT_VERSION && layers.none { it.backdropGradient != null }) return null
             if (version == BRUSH_TEXTURE_VERSION && layers.none { it.hasTexturedTip() }) return null
+            if (version == BRUSH_STYLUS_TILT_VERSION && layers.none { it.hasStylusTilt() }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -1280,7 +1289,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesBrushDynamicsWire(): Boolean {
-        if (optInt("version", -1) in setOf(BRUSH_DYNAMICS_VERSION, BRUSH_TEXTURE_VERSION)) return true
+        if (optInt("version", -1) in setOf(BRUSH_DYNAMICS_VERSION, BRUSH_TEXTURE_VERSION, BRUSH_STYLUS_TILT_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProBrushDynamicsCodec.FIELD) == true }
     }

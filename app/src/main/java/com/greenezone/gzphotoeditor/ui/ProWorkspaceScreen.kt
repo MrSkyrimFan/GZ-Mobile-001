@@ -336,7 +336,8 @@ internal data class ProWorkspaceSession(
     val sourceRevision: Long = 0,
     val layerPropertiesOpen: Boolean = false,
     val brushDynamicsEnabled: Boolean = false,
-    val brushSettings: ProBrushSettings = ProBrushSettings()
+    val brushSettings: ProBrushSettings = ProBrushSettings(),
+    val brushStylusTilt: Boolean = false
 )
 
 internal data class ProInlineSaveAcknowledgement(
@@ -540,6 +541,7 @@ internal fun ProWorkspaceScreenContent(
     var brushOpacity by remember { mutableFloatStateOf(session.brushOpacity) }
     var brushDynamicsEnabled by remember { mutableStateOf(session.brushDynamicsEnabled) }
     var brushSettings by remember { mutableStateOf(session.brushSettings) }
+    var brushStylusTilt by remember { mutableStateOf(session.brushStylusTilt) }
     var eraserMode by remember { mutableStateOf(session.eraserMode) }
     var selectionKind by remember { mutableStateOf(session.selectionKind) }
     var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
@@ -1747,6 +1749,7 @@ internal fun ProWorkspaceScreenContent(
         layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
         brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
         brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
+        brushStylusTilt = brushStylusTilt,
         eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
         retouchRadius = retouchRadius, retouchStrength = retouchStrength,
         saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
@@ -2538,6 +2541,7 @@ internal fun ProWorkspaceScreenContent(
                 brushOpacity = defaults.brushOpacity
                 brushDynamicsEnabled = defaults.brushDynamicsEnabled
                 brushSettings = defaults.brushSettings
+                brushStylusTilt = defaults.brushStylusTilt
                 eraserMode = defaults.eraserMode
                 retouchRadius = defaults.retouchRadius
                 retouchStrength = defaults.retouchStrength
@@ -4330,7 +4334,7 @@ internal fun ProWorkspaceScreenContent(
             }
         } finally { renderer.close() }
     }
-    fun createBrushDraft(point: BrushPoint, pressure: Float): ProBrushDraft? {
+    fun createBrushDraft(point: BrushPoint, input: ProBrushInput): ProBrushDraft? {
         val layer = active ?: return null
         if (layer.kind != ProLayerKind.DRAWING || !layer.visible || layer.opacity <= 0f ||
             !canEditLayer(selected)) return null
@@ -4346,7 +4350,9 @@ internal fun ProWorkspaceScreenContent(
                 notice = "This project reached the brush dynamics limit. Undo a stroke or use the standard brush."
                 return null
             }
-            ProBrushDynamics(brushSettings, listOf(ProBrushDynamics.pressureByte(brushSettings, pressure)))
+            ProBrushDynamics(brushSettings,
+                listOf(ProBrushDynamics.pressureByte(brushSettings, input.pressure)),
+                if (input.tilt == ProStylusTilt.NEUTRAL) emptyList() else listOf(input.tilt))
         } else null
         nextBrushId += 1
         return ProBrushDraft(nextBrushId, selected,
@@ -4577,7 +4583,7 @@ internal fun ProWorkspaceScreenContent(
                                             } else notice = "This image already has 80 retouch marks."
                                         }
                                     },
-                                    dragStart = start@{ point, pressure ->
+                                    dragStart = start@{ point, input ->
                                         if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                             beginEffectMaskStroke(active, point, canvasW, canvasH)
                                             return@start
@@ -4606,7 +4612,7 @@ internal fun ProWorkspaceScreenContent(
                                         dragStart = historyEntry(latestDocument)
                                         if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                             active.visible && active.opacity > 0f) {
-                                            activeStroke = createBrushDraft(point, pressure)
+                                            activeStroke = createBrushDraft(point, input)
                                         }
                                         if (section == ProSection.SELECT && active?.visible == true && active.opacity > 0f &&
                                             (if (compoundSelection == null) {
@@ -4619,7 +4625,7 @@ internal fun ProWorkspaceScreenContent(
                                             else ProToolMath.rectangle(point, point, selectionKind)
                                         }
                                     },
-                                    drag = drag@{ start, point, pressure ->
+                                    drag = drag@{ start, point, input ->
                                         if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                             extendEffectMaskStroke(point)
                                             return@drag
@@ -4649,7 +4655,7 @@ internal fun ProWorkspaceScreenContent(
                                                     val dynamics = draft.dynamics
                                                     if (dynamics != null) {
                                                         val (nextStroke, nextDynamics) = ProStrokeSampling.appendStyled(
-                                                            stroke, dynamics, point, pressure, before.canvasAspectRatio)
+                                                            stroke, dynamics, point, input.pressure, before.canvasAspectRatio, input.tilt)
                                                         activeStroke = draft.copy(stroke = nextStroke, dynamics = nextDynamics)
                                                     } else if (stroke.points.last() != point) {
                                                         val points = ProStrokeSampling.append(stroke.points, point, before.canvasAspectRatio)
@@ -4717,10 +4723,10 @@ internal fun ProWorkspaceScreenContent(
                                     changeView = { viewport = it },
                                     beginObject = if (composedCubicEditing == null && advancedTransformOwner == null)
                                         ::beginObjectEdit else null,
-                                    tapTool = { point, pressure ->
+                                    tapTool = { point, input ->
                                         if (section == ProSection.PAINT && brushDynamicsEnabled &&
                                             active?.kind == ProLayerKind.DRAWING) {
-                                            createBrushDraft(point, pressure)?.let { draft ->
+                                            createBrushDraft(point, input)?.let { draft ->
                                                 changeLayer { it.withBrushStroke(draft.stroke, draft.dynamics) }
                                             }
                                             true
@@ -4768,6 +4774,7 @@ internal fun ProWorkspaceScreenContent(
                                 } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
                                     selectionGestureOwner ?: visibleSubjectFrame,
                                 cubicEditing = composedCubicEditing,
+                                captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
                                 liquifyProtection = liquifyProtectionPreview?.takeIf {
                                     it.record == activeProtection && it.owner === visibleLiquifyOwner
                                 }?.bitmap,
@@ -5386,7 +5393,8 @@ internal fun ProWorkspaceScreenContent(
                                                 onFinished = {}, valueSuffix = "%")
                                             if (brushDynamicsEnabled) {
                                                 ProBrushDynamicsDeck(brushSettings, brushSize, brushOpacity, brushColor, eraserMode,
-                                                    ProMath.intendedCanvasSize(document), available) { brushSettings = it }
+                                                    ProMath.intendedCanvasSize(document), available, brushStylusTilt,
+                                                    onStylusTilt = { brushStylusTilt = it }) { brushSettings = it }
                                             }
                                             Row(Modifier.horizontalScroll(rememberScrollState())
                                                 .padding(horizontal = 9.dp)) {
