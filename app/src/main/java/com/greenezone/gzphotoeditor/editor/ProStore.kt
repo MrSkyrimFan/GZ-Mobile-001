@@ -41,6 +41,7 @@ object ProStore {
     private const val FILTER_MASK_VERSION = 22
     private const val PASS_THROUGH_GROUP_VERSION = 23
     private const val AUTHORED_HEAL_VERSION = 24
+    private const val LIQUIFY_VERSION = 25
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
     private const val FILTER_MASK = "filterMask"
@@ -313,6 +314,26 @@ object ProStore {
         return records
     }
 
+    private fun readLiquifyRecords(layers: JSONArray, version: Int): Map<Int, ProLiquifyRecord> {
+        val records = mutableMapOf<Int, ProLiquifyRecord>()
+        val ids = mutableSetOf<String>()
+        var remaining = ProLiquifyRecord.MAX_DOCUMENT_POINTS
+        for (index in 0 until layers.length()) {
+            val layer = layers.getJSONObject(index)
+            if (!layer.has(ProLiquifyCodec.FIELD)) continue
+            require(version >= LIQUIFY_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
+            val record = ProLiquifyCodec.decode(layer.getJSONObject(ProLiquifyCodec.FIELD), remaining)
+            require(record.layerId == layer.get(LAYER_ID) &&
+                record.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
+                record.source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
+            require(record.strokes.all { ids.add(it.id) })
+            remaining -= record.strokes.sumOf { it.points.size }
+            records[index] = record
+        }
+        if (version == LIQUIFY_VERSION) require(records.isNotEmpty())
+        return records
+    }
+
     private fun JSONObject.readEffectStack(): ProEffectStack {
         val owner = ProEffectOwner(ProEffectScope.valueOf(get("scope") as String), get("owner") as String)
         val instances = getJSONArray("instances")
@@ -462,6 +483,7 @@ object ProStore {
                 layer.cubicPath?.let { put(ProCubicPathCodec.FIELD, ProCubicPathCodec.encode(it)) }
                 layer.authoredClone?.let { put(ProAuthoredCloneCodec.FIELD, ProAuthoredCloneCodec.encode(it)) }
                 layer.authoredHeal?.let { put(AUTHORED_HEAL, ProAuthoredCloneCodec.encode(it)) }
+                layer.liquify?.let { put(ProLiquifyCodec.FIELD, ProLiquifyCodec.encode(it)) }
                 layer.advancedPrecision?.let { put(ProLayerPrecisionCodec.FIELD, ProLayerPrecisionCodec.encode(it)) }
                 layer.mask?.let { mask ->
                     val obj = JSONObject().apply {
@@ -524,6 +546,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.liquify != null } -> LIQUIFY_VERSION
                 document.layers.any { it.authoredHeal != null } -> AUTHORED_HEAL_VERSION
                 document.layerTree?.hasPassThroughGroups == true -> PASS_THROUGH_GROUP_VERSION
                 document.layers.any { it.effectMaskSource() != null } -> FILTER_MASK_VERSION
@@ -618,7 +641,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..AUTHORED_HEAL_VERSION) return null
+            if (version !in 1..LIQUIFY_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -632,6 +655,7 @@ object ProStore {
                 null
             }
             val authoredRepairs = prepareAuthoredRepairs(array, version)
+            val parsedLiquify = readLiquifyRecords(array, version)
             validateCubicBudget(array, version)
             validateEffectBudget(array, version)
             validateMaskBudgets(array, roots, version)
@@ -721,7 +745,7 @@ object ProStore {
                     effect = value(o.optString("effect", ""), ProPixelEffect.NONE),
                     effectAmount = unit(o, "effectAmount", .5, 0f, 1f),
                     sourceSize = when {
-                        paintedMask != null || authoredRepairs.containsKey(idx to ProAuthoredCloneCodec.FIELD) ||
+                        paintedMask != null || idx in parsedLiquify || authoredRepairs.containsKey(idx to ProAuthoredCloneCodec.FIELD) ||
                             authoredRepairs.containsKey(idx to AUTHORED_HEAL) ->
                             o.getJSONObject("sourceSize").readPaintedSourceSize()
                         version >= PIXEL_GEOMETRY_VERSION -> o.pixelSize("sourceSize")
@@ -745,7 +769,8 @@ object ProStore {
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
                     advancedPrecision = o.readAdvancedPrecision(version),
-                    authoredHeal = authoredRepairs[idx to AUTHORED_HEAL]?.decode()
+                    authoredHeal = authoredRepairs[idx to AUTHORED_HEAL]?.decode(),
+                    liquify = parsedLiquify[idx]
                 )
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
@@ -827,7 +852,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire()) return null
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -840,7 +865,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire()
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -1171,12 +1196,18 @@ object ProStore {
         }
     }
 
+    private fun JSONObject.usesLiquifyWire(): Boolean {
+        if (optInt("version", -1) == LIQUIFY_VERSION) return true
+        val layers = optJSONArray("layers") ?: return false
+        return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }
+    }
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredRepairWire() ||
-            usesAdvancedPrecisionWire() || usesColorRangeWire() ||
+            usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null

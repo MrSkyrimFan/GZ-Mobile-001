@@ -48,7 +48,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             val placement = layer.sourcePlacement ?: return null
             if (layer.kind != ProLayerKind.IMAGE || !layer.uri.startsWith("content://") ||
                 !ProMath.validId(identity) || !placement.valid() || size.pixelCount > MAX_SOURCE_PIXELS ||
-                size.aspect != layer.aspect) return null
+                size.aspect != layer.aspect || layer.liquify != null) return null
             val geometry = PhotoGeometry.from(layer.edits)
             if (geometry.quarterTurns != 0 || geometry.mirrored || geometry.flipVertical ||
                 geometry.straightenDegrees != 0f || geometry.crop != CropRatio.ORIGINAL ||

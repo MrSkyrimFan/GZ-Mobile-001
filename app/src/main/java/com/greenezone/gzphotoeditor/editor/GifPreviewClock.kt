@@ -30,7 +30,7 @@ internal class GifPreviewClock(delaysMs: List<Int>) {
 /** Untouched forward video can use a decoder surface without bypassing any visual edits. */
 internal fun GifDocument.canPlayContinuousVideo(): Boolean {
     val clip = video ?: return false
-    return !clip.isGif && !clip.hasCorrectedGeometry && !clip.reverse &&
+    return !clip.isGif && !clip.hasCorrectedGeometry && !clip.reverse && !clip.pingPong &&
         clip.startMs == 0L && clip.endMs == clip.durationMs &&
         clip.speedPercent == 100 && clip.fps == 0 && aspect == GifAspect.SOURCE &&
         size == GifSize.SOURCE && edits == EditDocument() && timedCaptions == null &&
@@ -56,6 +56,7 @@ internal fun GifDocument.previewRoute(
     nativeFailed: Boolean
 ): GifPreviewRoute {
     val clip = video ?: return GifPreviewRoute.NONE
+    if (clip.pingPong) return if (clip.isGif) GifPreviewRoute.GIF_MOVIE else GifPreviewRoute.BITMAP_RETRIEVER
     if (timedCaptions != null) return when {
         clip.isGif -> GifPreviewRoute.GIF_MOVIE
         playing && clip.sourceTimesMs.isNotEmpty() -> GifPreviewRoute.BITMAP_CODEC

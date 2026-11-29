@@ -106,6 +106,12 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return null
     }
 
+    internal fun owningSiblings(ids: Set<String>): List<ProLayerNode>? {
+        val first = ids.firstOrNull() ?: return null
+        val siblings = findInSiblings(first)?.first ?: return null
+        return siblings.takeIf { nodes -> nodes.count { it.id in ids } == ids.size }
+    }
+
     fun renameGroup(id: String, name: String): ProLayerTree? =
         editGroup(id) { it.copy(name = name.trim()) }
 

@@ -465,6 +465,50 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalBytes, bytes(source))
     }
 
+    @Test fun realVideoPingPongUsesExactReturnFramesInTheSavedGif() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            "gz-ping-pong-video.mp4", "video/mp4") { output ->
+            InstrumentationRegistry.getInstrumentation().context.assets
+                .open("gif_sample_2sec_h264.mp4").use { it.copyTo(output) }
+        }
+        val originalBytes = bytes(source)
+        val discovered = VideoGifSource.document(context, source)
+        val originalClip = requireNotNull(discovered.video)
+        val clip = originalClip.copy(endMs = minOf(originalClip.durationMs, 1_000), fps = 4)
+        val original = discovered.copy(video = clip, size = GifSize.SMALL, forever = false)
+        val base = GifVideoMath.frameDelaysMs(clip)
+        assertEquals(4, base.size)
+        assertTrue(GifStore.encode(original).startsWith("{\"version\":5,"))
+        val sentinel = byteArrayOf(5, 15, 51)
+        val output = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-ping-pong-video.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+
+        rule.onNodeWithText("Playback", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Ping-pong", substring = false).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.video?.pingPong == true }
+        val edited = current
+        val wire = GifStore.encode(edited)
+        assertTrue(wire.startsWith("{\"version\":8,"))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":8", "\"version\":7")))
+        assertEquals(edited, GifStore.decode(wire))
+        assertEquals(6, GifVideoMath.frameCount(requireNotNull(edited.video)))
+
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(output))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) {
+            bytes(output).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+        }
+        assertEquals(base.map { it / 10 } + listOf(base[2] / 10, base[1] / 10), readGifDelays(bytes(output)))
+        assertArrayEquals(originalBytes, bytes(source))
+    }
+
     private fun ByteArray.startsWithGif(): Boolean =
         size >= 13 && copyOfRange(0, 6).toString(Charsets.US_ASCII) == "GIF89a"
 

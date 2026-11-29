@@ -85,7 +85,8 @@ data class ProLayer(
     val cubicPath: ProCubicPath? = null,
     val authoredClone: ProAuthoredClone? = null,
     val advancedPrecision: ProPrecisionTransform? = null,
-    val authoredHeal: ProAuthoredClone? = null
+    val authoredHeal: ProAuthoredClone? = null,
+    val liquify: ProLiquifyRecord? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -387,7 +388,7 @@ object ProMath {
             } &&
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
-            validCubicPaths(document) && ProAuthoredClone.valid(document) &&
+            validCubicPaths(document) && ProAuthoredClone.valid(document) && ProLiquifyRecord.valid(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

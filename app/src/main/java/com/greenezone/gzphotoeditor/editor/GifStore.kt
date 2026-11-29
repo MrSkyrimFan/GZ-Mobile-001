@@ -31,6 +31,7 @@ object GifStore {
         require(GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.video?.pingPong == true -> 8
                 doc.timedCaptions != null -> 7
                 doc.photoTrack != null -> 6
                 else -> 5
@@ -68,6 +69,7 @@ object GifStore {
                     put("startMs", clip.startMs); put("endMs", clip.endMs)
                     put("fps", clip.fps); put("speed", clip.speedPercent)
                     put("reverse", clip.reverse)
+                    if (clip.pingPong) put("pingPong", true)
                     put("width", clip.width); put("height", clip.height)
                     clip.displayWidth?.let { put("displayWidth", it) }
                     clip.displayHeight?.let { put("displayHeight", it) }
@@ -84,12 +86,14 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..7 || (version < 6 && obj.has("photoTrack")) ||
-                (version != 7 && obj.has("timedCaptions"))) return null
+            if (version !in 1..8 || (version < 6 && obj.has("photoTrack")) ||
+                (version < 7 && obj.has("timedCaptions"))) return null
             val array = obj.optJSONArray("frames") ?: return null
             if (array.length() > GifMath.MAX_FRAMES) return null
             val list = (0 until array.length()).map { array.optString(it, "") }
             val v = obj.optJSONObject("video")
+            if (version < 8 && v?.has("pingPong") == true) return null
+            if (version == 8 && v?.optBoolean("pingPong", false) != true) return null
             val clip = if (v != null && obj.optInt("version") >= 2) {
                 val times = v.optJSONArray("times")
                 if (times != null && times.length() > GifVideoMath.MAX_OUTPUT_FRAMES) return null
@@ -108,7 +112,8 @@ object GifStore {
                     sourceTimesMs = stamps, isGif = v.optBoolean("isGif"),
                     loopCount = v.optInt("loopCount", -1),
                     displayWidth = if (version >= 5 && v.has("displayWidth")) v.getInt("displayWidth") else null,
-                    displayHeight = if (version >= 5 && v.has("displayHeight")) v.getInt("displayHeight") else null
+                    displayHeight = if (version >= 5 && v.has("displayHeight")) v.getInt("displayHeight") else null,
+                    pingPong = version == 8
                 )
             } else null
             fun <T : Enum<T>> find(items: Array<T>, key: String, fallback: T): T =
@@ -127,7 +132,7 @@ object GifStore {
                     GifPhotoFrame(frame.get("id") as String, frame.get("uri") as String, frame.get("holdMs") as Int)
                 })
             }
-            val captions = if (version == 7) {
+            val captions = if (version == 7 || (version == 8 && obj.has("timedCaptions"))) {
                 val entries = obj.getJSONArray("timedCaptions")
                 require(entries.length() in 1..GifTimedCaptions.LIMIT)
                 fun tick(value: Any): Long = when (value) {

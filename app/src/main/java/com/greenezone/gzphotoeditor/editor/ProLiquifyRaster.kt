@@ -1,0 +1,78 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.graphics.Bitmap
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/** Rasterizes an oriented source-space mesh with premultiplied interpolation. */
+internal object ProLiquifyRaster {
+    private const val TILE_PIXELS = 16_384
+
+    fun render(source: Bitmap, record: ProLiquifyRecord, checkActive: () -> Unit = {}): Bitmap {
+        checkActive()
+        val width = source.width
+        val height = source.height
+        require(width.toLong() * height <= ProLiquifyRecord.MAX_SOURCE_PIXELS)
+        val warp = ProLiquifyWarp.create(record, checkActive)
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        val bandRows = minOf(32, (TILE_PIXELS / width).coerceAtLeast(1), height)
+        val band = IntArray(width * bandRows)
+        val sample = DoubleArray(2)
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(source.hasAlpha())
+        }
+        try {
+            for (top in 0 until height step bandRows) {
+                val rows = minOf(height - top, bandRows)
+                for (row in 0 until rows) {
+                    checkActive()
+                    val y = (top + row + .5) / height
+                    val start = row * width
+                    for (column in 0 until width) {
+                        val x = (column + .5) / width
+                        warp.map(x, y, sample)
+                        band[start + column] = if (sample[0] == x && sample[1] == y) {
+                            pixels[(top + row) * width + column]
+                        } else {
+                            interpolate(pixels, width, height, sample[0], sample[1])
+                        }
+                    }
+                }
+                output.setPixels(band, 0, width, 0, top, width, rows)
+            }
+            checkActive()
+            return output
+        } catch (problem: Throwable) {
+            output.recycle()
+            throw problem
+        }
+    }
+
+    private fun interpolate(pixels: IntArray, width: Int, height: Int, x: Double, y: Double): Int {
+        val px = (x * width - .5).coerceIn(0.0, width - 1.0)
+        val py = (y * height - .5).coerceIn(0.0, height - 1.0)
+        val left = floor(px).toInt()
+        val top = floor(py).toInt()
+        val right = minOf(width - 1, left + 1)
+        val bottom = minOf(height - 1, top + 1)
+        val wx = px - left
+        val wy = py - top
+        val p00 = pixels[top * width + left]
+        val p10 = pixels[top * width + right]
+        val p01 = pixels[bottom * width + left]
+        val p11 = pixels[bottom * width + right]
+        if (p00 == p10 && p00 == p01 && p00 == p11) return p00
+        val a00 = (p00 ushr 24) * (1.0 - wx) * (1.0 - wy)
+        val a10 = (p10 ushr 24) * wx * (1.0 - wy)
+        val a01 = (p01 ushr 24) * (1.0 - wx) * wy
+        val a11 = (p11 ushr 24) * wx * wy
+        val alpha = a00 + a10 + a01 + a11
+        val coverage = alpha.roundToInt().coerceIn(0, 255)
+        if (coverage == 0) return 0
+        fun channel(shift: Int): Int = ((((p00 ushr shift) and 255) * a00 +
+            ((p10 ushr shift) and 255) * a10 + ((p01 ushr shift) and 255) * a01 +
+            ((p11 ushr shift) and 255) * a11) / alpha).roundToInt().coerceIn(0, 255)
+        return (coverage shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+}

@@ -569,6 +569,11 @@ internal fun VideoGifScreenContent(
                                             }
                                         }
                                         GifOptions {
+                                            val ping = clip.copy(pingPong = !clip.pingPong)
+                                            DockChip("Ping-pong", clip.pingPong,
+                                                enabled && GifVideoMath.fitsFrameBudget(ping)) {
+                                                if (custody.current === document) commit(document.copy(video = ping), 0)
+                                            }
                                             DockChip("Play once", document.loopCount == -1, enabled) {
                                                 commit(document.copy(forever = false, repeatCount = null))
                                             }

@@ -153,6 +153,18 @@ private data class ProCanvasSizeEdit(val document: ProDocument, val workId: Long
 
 private const val SUBJECT_GUIDE_RADIUS = .035f
 
+private data class ProLiquifyBinding(
+    val layerId: String, val placementId: String, val workId: Long, val sourceRevision: Long,
+    val source: ProMaskSourceRef
+)
+
+private data class ProLiquifyDraft(
+    val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val brush: ProLiquifyBrush,
+    val width: Int, val height: Int, val points: List<ProMaskPoint>
+)
+
+private data class ProLiquifyApplication(val draft: ProLiquifyDraft, val record: ProLiquifyRecord)
+
 private class ProSubjectFrame(
     val owner: ProLayerEditOwner,
     val basis: ProSubjectBasis,
@@ -181,6 +193,11 @@ private data class ProHierarchySelection(
     val original: ProDocument,
     val editable: ProDocument,
     val targets: Set<ProHierarchyTarget> = emptySet()
+)
+
+private data class ProArrangementRequest(
+    val selection: ProHierarchySelection, val history: ProHistory, val workId: Long,
+    val revision: Long, val action: ProArrangementAction
 )
 
 private data class ProSavedSelectionEdit(
@@ -382,6 +399,8 @@ internal fun ProWorkspaceScreenContent(
     var showFile by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<Pair<ProLayerEditOwner, String>?>(null) }
     var grouping by remember { mutableStateOf<ProHierarchySelection?>(null) }
+    var showArrangement by remember { mutableStateOf(false) }
+    var arrangementRequest by remember { mutableStateOf<ProArrangementRequest?>(null) }
     var activeGroupId by remember { mutableStateOf<String?>(null) }
     var renameGroup by remember { mutableStateOf<Pair<ProGroupEdit, String>?>(null) }
     var groupOpacityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Float>?>(null) }
@@ -394,6 +413,13 @@ internal fun ProWorkspaceScreenContent(
     var subjectStroke by remember { mutableStateOf<ProSubjectGuideStroke?>(null) }
     var subjectResult by remember { mutableStateOf<ProSubjectMatte?>(null) }
     var subjectHint by remember { mutableStateOf(ProSubjectHintKind.KEEP) }
+    var showLiquify by remember { mutableStateOf(false) }
+    var liquifyOpening by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var liquifyBinding by remember { mutableStateOf<ProLiquifyBinding?>(null) }
+    var liquifyStroke by remember { mutableStateOf<ProLiquifyDraft?>(null) }
+    var liquifyApplying by remember { mutableStateOf<ProLiquifyApplication?>(null) }
+    var liquifyBrush by remember { mutableStateOf(ProLiquifyBrush()) }
+    var liquifyMessage by remember { mutableStateOf<String?>(null) }
     var subjectView by remember { mutableStateOf(ProSubjectPreview.BEFORE) }
     var subjectMessage by remember { mutableStateOf<String?>(null) }
     var subjectTask by remember { mutableStateOf<Any?>(null) }
@@ -579,6 +605,15 @@ internal fun ProWorkspaceScreenContent(
         return draft.hints.isNotEmpty() && draft != active?.paintedMask?.subject?.guidance
     }
 
+    fun closeLiquify() {
+        showLiquify = false
+        liquifyOpening = null
+        liquifyBinding = null
+        liquifyStroke = null
+        liquifyApplying = null
+        liquifyMessage = null
+    }
+
     fun closeEffectMask() {
         effectMaskEditor = null
         effectMaskRequest = null
@@ -625,12 +660,15 @@ internal fun ProWorkspaceScreenContent(
         closeColorRange()
         closeRefinement()
         canvasSizeEdit = null
+        closeLiquify()
         clearSubjectDraft()
         showOrderedEffects = false
         closeEffectMask()
         orderedEffectsEpoch++
         selectedOrderedEffect = null
         pendingEffectSlider = null
+        showArrangement = false
+        arrangementRequest = null
         grouping = null
         activeGroupId = null
         renameGroup = null
@@ -662,12 +700,14 @@ internal fun ProWorkspaceScreenContent(
         selected = index
     }
     fun selectTool(tool: ProSection) {
-        if (busy || exporting || pendingDeparture != null || cloneCapture != null || colorRangeApplying != null) return
+        if (busy || exporting || pendingDeparture != null || cloneCapture != null ||
+            colorRangeApplying != null || liquifyApplying != null || arrangementRequest != null) return
         if (tool != section) {
             if (section == ProSection.SUBJECT && hasUnappliedSubjectGuides()) {
                 notice = "Apply the cutout or clear its guides before switching tools."
                 return
             }
+            closeLiquify()
             clearSubjectDraft()
             closeRefinement()
             closeColorRange()
@@ -681,6 +721,8 @@ internal fun ProWorkspaceScreenContent(
             orderedEffectsEpoch++
             selectedOrderedEffect = null
             pendingEffectSlider = null
+            showArrangement = false
+            arrangementRequest = null
             grouping = null
             val groupTools = setOf(ProSection.LAYERS, ProSection.MASK)
             if (section !in groupTools || tool !in groupTools) activeGroupId = null
@@ -725,7 +767,7 @@ internal fun ProWorkspaceScreenContent(
         ProHistoryEntry(current, resetDocument, selected, saveTarget)
 
     fun canEditDocument() = !busy && !exporting && pendingDeparture == null &&
-        cloneCapture == null && colorRangeApplying == null
+        cloneCapture == null && colorRangeApplying == null && liquifyApplying == null && arrangementRequest == null
 
     fun commit(
         next: ProDocument,
@@ -739,7 +781,7 @@ internal fun ProWorkspaceScreenContent(
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
-                    it.paintedMask?.colorRange != null || it.effectMaskSource() != null }) &&
+                    it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -772,7 +814,7 @@ internal fun ProWorkspaceScreenContent(
         val layer = document.layers.getOrNull(index) ?: return
         if (!canEditLayer(index) || layer.kind == ProLayerKind.TEXT || document.layers.size >= ProMath.MAX_LAYERS) return
         val renamed = layer.copy(name = layer.name.take(32) + " copy", paintedMask = null, compoundMask = null,
-            authoredClone = null, authoredHeal = null).withNewLayerId()
+            authoredClone = null, authoredHeal = null, liquify = null).withNewLayerId()
         val source = layer.sourceSize
         val copy = if (layer.kind == ProLayerKind.IMAGE && source != null) {
             ProImageGeometry.recordImport(renamed, source, placement = layer.sourcePlacement).rebindEffectMaskPlacement()
@@ -797,8 +839,14 @@ internal fun ProWorkspaceScreenContent(
                 else "This project cannot hold another copy of the selected repair strokes."
             return
         }
+        val liquify = layer.liquify
+        if (ProLiquifyRecord.pointCount(document) + liquify?.strokes.orEmpty().sumOf { it.points.size } >
+            ProLiquifyRecord.MAX_DOCUMENT_POINTS) {
+            notice = "This project cannot hold another copy of the selected Liquify strokes."
+            return
+        }
         val duplicate = duplicateWithMask.copy(authoredClone = clone?.rebound(duplicateWithMask),
-            authoredHeal = heal?.rebound(duplicateWithMask))
+            authoredHeal = heal?.rebound(duplicateWithMask), liquify = liquify?.reowned(duplicateWithMask))
         val duplicateId = requireNotNull(duplicate.layerId)
         val tree = document.layerTree
         val next = if (tree != null) {
@@ -1083,6 +1131,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun openColorRange(layer: ProLayer) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || !layer.visible || layer.opacity <= 0f) return
+        if (layer.liquify != null) {
+            notice = "Clear this photo’s Liquify strokes before applying Color range."
+            return
+        }
         val owner = layerEditOwner(layer) ?: return
         if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
             notice = "Apply or clear the current selection before opening Color range."
@@ -1285,6 +1337,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun applyCompoundSelection(layer: ProLayer, width: Int, height: Int) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || layer.paintedMask != null) return
+        if (layer.liquify != null) {
+            notice = "Clear this photo’s Liquify strokes before applying a linked selection mask."
+            return
+        }
         val owner = layerEditOwner(layer) ?: return
         val selection = compoundSelection?.takeIf { it.operations.isNotEmpty() } ?: return
         val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
@@ -1373,15 +1429,74 @@ internal fun ProWorkspaceScreenContent(
 
     fun toggleGrouping(target: ProHierarchyTarget) {
         val before = grouping ?: return
-        if (!ownsDocumentDeck() || before.original !== latestDocument ||
-            before.editable.layerTree?.canEdit(target.id) != true) return
+        val tree = before.editable.layerTree ?: return
+        if (!ownsDocumentDeck() || showArrangement || before.original !== latestDocument ||
+            !tree.canEdit(target.id)) return
         val targets = if (target in before.targets) before.targets - target else before.targets + target
-        grouping = before.copy(targets = targets)
+        if (targets.isEmpty() || tree.owningSiblings(targets.mapTo(mutableSetOf()) { it.id }) != null) {
+            grouping = before.copy(targets = targets)
+        }
+    }
+
+    fun beginArrangement(action: ProArrangementAction) {
+        val selection = grouping ?: return
+        if (!ownsDocumentDeck() || !showArrangement || selection.original !== latestDocument ||
+            arrangementRequest != null) return
+        arrangementRequest = ProArrangementRequest(selection, history, saveTarget.workId, contentRevision, action)
+    }
+
+    LaunchedEffect(arrangementRequest) {
+        val request = arrangementRequest ?: return@LaunchedEffect
+        val selection = request.selection
+        val selectedIds = selection.targets.mapTo(mutableSetOf()) { it.id }
+        try {
+            val result = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                ProLayerArrangement.arrange(selection.editable, selectedIds, request.action, { job.ensureActive() }) {
+                        probe, size, checkActive ->
+                    ProRaster.renderBoundSources(context, probe, size.width, size.height,
+                        preview = false, cancel = checkActive)
+                }
+            }
+            if (arrangementRequest !== request) return@LaunchedEffect
+            arrangementRequest = null
+            if (!showArrangement || section != ProSection.LAYERS || grouping !== selection ||
+                selection.original !== latestDocument || request.history !== history ||
+                request.workId != saveTarget.workId || request.revision != contentRevision ||
+                latestSession.ownerId != ownerId || latestSession.contentRevision > contentRevision) return@LaunchedEffect
+            when (result) {
+                is ProArrangementResult.Declined -> notice = result.message
+                ProArrangementResult.Unchanged -> notice = "The selected items already have that arrangement."
+                is ProArrangementResult.Applied -> {
+                    val next = if (selection.original.layerTree != null) result.document else {
+                        val originals = selection.original.layers
+                        val moved = result.document.layers
+                        check(originals.size == moved.size)
+                        selection.original.copy(layers = originals.zip(moved) { original, updated ->
+                            if (original.x == updated.x && original.y == updated.y) original
+                            else original.copy(x = updated.x, y = updated.y)
+                        })
+                    }
+                    if (commit(next)) {
+                        grouping = selection.copy(original = next, editable = result.document)
+                        notice = if (request.action.distributes) "Selected items distributed." else "Selected items aligned."
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            if (arrangementRequest === request) notice = "Not enough memory to measure the selected items."
+        } catch (_: Exception) {
+            if (arrangementRequest === request) notice = "Could not measure the selected items. Their positions were kept."
+        } finally {
+            if (arrangementRequest === request) arrangementRequest = null
+        }
     }
 
     fun createGroup() {
         val before = grouping ?: return
-        if (!ownsDocumentDeck() || before.original !== latestDocument) return
+        if (!ownsDocumentDeck() || showArrangement || before.original !== latestDocument) return
         val id = java.util.UUID.randomUUID().toString()
         val tree = before.editable.layerTree?.group(before.targets.map { it.id }.toSet(), id, "Group") ?: return
         if (commit(before.editable.withLayerTree(tree))) {
@@ -1542,7 +1657,8 @@ internal fun ProWorkspaceScreenContent(
         val before = dragStart
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
-            cloneGesture != null || cloneCapture != null || effectMaskStroke != null || layerEditDraft != null ||
+            cloneGesture != null || cloneCapture != null || effectMaskStroke != null ||
+            liquifyStroke != null || liquifyApplying != null || layerEditDraft != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
         closeAdvancedTransform()
@@ -1551,6 +1667,8 @@ internal fun ProWorkspaceScreenContent(
         cloneGesture = null
         cloneCapture = null
         effectMaskStroke = null
+        liquifyStroke = null
+        liquifyApplying = null
         subjectStroke = null
         cancelSubjectTask()
         groupOpacityEdit = null
@@ -1644,6 +1762,7 @@ internal fun ProWorkspaceScreenContent(
     fun startGrouping() {
         if (!ownsDocumentDeck() || grouping != null || document.layers.size < 2) return
         cancelGesture()
+        showArrangement = false
         grouping = ProHierarchySelection(document, editableHierarchy(document))
     }
 
@@ -1664,6 +1783,10 @@ internal fun ProWorkspaceScreenContent(
     fun beginEditableMask(layer: ProLayer) {
         if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
             layer.paintedMask != null || layer.compoundMask != null || layer.kind != ProLayerKind.IMAGE) return
+        if (layer.liquify != null) {
+            notice = "Clear this photo’s Liquify strokes before creating a painted mask."
+            return
+        }
         val owner = layerEditOwner(layer) ?: return
         maskPreparation = owner
         scope.launch {
@@ -1776,6 +1899,10 @@ internal fun ProWorkspaceScreenContent(
     fun openEffectMask(layer: ProLayer, effectId: String) {
         if (effectMaskRequest != null || layer.kind != ProLayerKind.IMAGE ||
             layer.sourceSize == null || layer.nativePlacementId == null) return
+        if (layer.liquify != null) {
+            notice = "Clear this photo’s Liquify strokes before adding an effect mask."
+            return
+        }
         val owner = layerEditOwner(layer) ?: return
         val effect = selectedEffectOn(owner.layer)?.takeIf { it.id == effectId } ?: return
         val mask = effect.paintedMask
@@ -1890,6 +2017,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun openLayerCreation() {
         if (!canEditDocument() || document.layers.size >= ProMath.MAX_LAYERS) return
+        showArrangement = false
         grouping = null
         activeGroupId = null
         cancelGesture()
@@ -1922,6 +2050,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun hasUnresolvedToolDraft(): Boolean {
+        if (arrangementRequest != null) {
+            notice = "Wait for the selected items to finish arranging."
+            return true
+        }
         val colorRange = colorRangeOwner
         val original = colorRange?.layer?.paintedMask?.colorRange
         if (colorRange != null && colorRangePicks.isNotEmpty() &&
@@ -1994,6 +2126,7 @@ internal fun ProWorkspaceScreenContent(
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
             effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
+            showLiquify -> closeLiquify()
             colorRangeOwner != null -> closeColorRange()
             showRefinement -> closeRefinement()
             showSavedSelections -> showSavedSelections = false
@@ -2002,6 +2135,10 @@ internal fun ProWorkspaceScreenContent(
                 notice = "Unfinished clone stroke canceled."
             }
             authoredRepairKind != null -> clearCloneTool()
+            showArrangement -> {
+                arrangementRequest = null
+                showArrangement = false
+            }
             grouping != null -> grouping = null
             advancedTransformOwner != null -> closeAdvancedTransform()
             preciseTarget != null -> preciseTarget = null
@@ -2513,6 +2650,7 @@ internal fun ProWorkspaceScreenContent(
                                     val mask = previous.paintedMask
                                     val clone = previous.authoredClone
                                     val heal = previous.authoredHeal
+                                    val liquify = previous.liquify
                                     val hasFilterMask = previous.effectMaskSource() != null
                                     val expected = previous.boundPhotoSource()
                                     val size = if (expected == null) ProImageGeometry.sourceSize(resolver, uri)
@@ -2526,6 +2664,7 @@ internal fun ProWorkspaceScreenContent(
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
                                                     heal != null -> "These heal strokes belong to the original photo. Add a new image layer for a different photo."
+                                                    liquify != null -> "These Liquify strokes belong to the original photo. Add a new layer for a different photo."
                                                     else -> "This mask belongs to the original photo. Add a new image layer for a different photo."
                                                 }
                                             )
@@ -2534,7 +2673,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     val imported = ProImageGeometry.recordImport(
                                         previous.copy(uri = uri.toString(), paintedMask = null), size,
-                                        placementId = if (hasFilterMask) requireNotNull(previous.nativePlacementId)
+                                        placementId = if (hasFilterMask || liquify != null) requireNotNull(previous.nativePlacementId)
                                             else (clone ?: heal)?.target?.placementId ?: java.util.UUID.randomUUID().toString(),
                                         placement = previous.sourcePlacement)
                                     val layer = if (mask == null) imported else imported.copy(
@@ -2859,8 +2998,8 @@ internal fun ProWorkspaceScreenContent(
     val visibleGroupDensity = groupDensityEdit?.takeIf { ownsGroupEdit(it.first) }
     val visibleGroupStroke = groupMaskStroke?.takeIf { ownsGroupEdit(it.owner) }
     val subjectSourceLayer = active?.takeIf {
-        section == ProSection.SUBJECT && it.kind == ProLayerKind.IMAGE && it.layerId != null &&
-            it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
+        section == ProSection.SUBJECT && !showLiquify && it.liquify == null &&
+            it.kind == ProLayerKind.IMAGE && it.layerId != null && it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
             it.mask == null && it.compoundMask == null && it.paintedMask?.colorRange == null &&
             canEditLayer(selected)
     }
@@ -2931,6 +3070,148 @@ internal fun ProWorkspaceScreenContent(
         subjectGuidance = next
         subjectView = ProSubjectPreview.BEFORE
         subjectMessage = null
+    }
+
+    fun currentLiquifyBinding(layer: ProLayer?): ProLiquifyBinding? =
+        liquifyBinding?.takeIf {
+            showLiquify && section == ProSection.SUBJECT && it.workId == saveTarget.workId &&
+                it.sourceRevision == sourceRevision && layer != null && it.layerId == layer.layerId &&
+                it.placementId == layer.nativePlacementId && layer.liquify?.source?.let { source -> source == it.source } != false
+        }
+
+    fun openLiquify(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.SUBJECT || !layer.visible || layer.opacity <= 0f) return
+        if (hasUnappliedSubjectGuides()) {
+            notice = "Apply or clear the subject guides before opening Liquify."
+            return
+        }
+        if (!ProLiquifyRecord.supports(layer)) {
+            notice = "Liquify needs a photo up to 3 megapixels with its original crop and no masks or repair strokes."
+            return
+        }
+        val owner = layerEditOwner(layer) ?: return
+        clearSubjectDraft()
+        showLiquify = true
+        liquifyOpening = owner
+        liquifyMessage = null
+        notice = ""
+    }
+
+    LaunchedEffect(liquifyOpening) {
+        val owner = liquifyOpening ?: return@LaunchedEffect
+        val layer = owner.layer
+        try {
+            val source = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, layer.boundPhotoSource()) {
+                    job.ensureActive()
+                }
+                try { opened.source } finally { opened.bitmap.recycle() }
+            }
+            if (liquifyOpening === owner && showLiquify && section == ProSection.SUBJECT && ownsLayerEdit(owner)) {
+                if (source.size == layer.sourceSize) {
+                    liquifyBinding = ProLiquifyBinding(requireNotNull(layer.layerId),
+                        requireNotNull(layer.nativePlacementId), saveTarget.workId, sourceRevision, source)
+                } else liquifyMessage = "The original photo dimensions changed."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (liquifyOpening === owner) liquifyMessage = "Could not verify the original photo for Liquify."
+        } finally {
+            if (liquifyOpening === owner) liquifyOpening = null
+        }
+    }
+
+    fun beginLiquify(layer: ProLayer?, point: BrushPoint, width: Int, height: Int) {
+        if (layer == null || !layer.visible || layer.opacity <= 0f || liquifyStroke != null) return
+        val binding = currentLiquifyBinding(layer) ?: return
+        val owner = layerEditOwner(layer) ?: return
+        if (layer.liquify?.strokes.orEmpty().size >= ProLiquifyRecord.MAX_STROKES) {
+            liquifyMessage = "This photo is full. Undo or clear a Liquify stroke."
+            return
+        }
+        val sample = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
+        liquifyMessage = null
+        liquifyStroke = ProLiquifyDraft(owner, binding, liquifyBrush, width, height,
+            listOf(ProMaskPoint(sample.x, sample.y)))
+    }
+
+    fun extendLiquify(point: BrushPoint) {
+        val draft = liquifyStroke ?: return
+        if (currentLiquifyBinding(draft.owner.layer) !== draft.binding || !ownsLayerEdit(draft.owner)) {
+            liquifyStroke = null
+            return
+        }
+        val sample = ProMath.canvasToImageNormalized(draft.owner.layer, draft.width, draft.height, point)
+        if (sample == null) {
+            liquifyStroke = null
+            liquifyMessage = "Keep the push stroke inside the selected photo."
+            return
+        }
+        val picked = ProMaskPoint(sample.x, sample.y)
+        if (picked == draft.points.last()) return
+        if (draft.points.size == ProLiquifyStroke.MAX_POINTS) {
+            liquifyStroke = null
+            liquifyMessage = "This push stroke is too long. Try two shorter drags."
+            return
+        }
+        liquifyStroke = draft.copy(points = draft.points + picked)
+    }
+
+    fun finishLiquify(cancel: Boolean) {
+        val draft = liquifyStroke ?: return
+        liquifyStroke = null
+        val owner = draft.owner
+        if (cancel || draft.points.size < 2 || !ownsLayerEdit(owner) ||
+            currentLiquifyBinding(owner.layer) !== draft.binding) return
+        val stroke = ProLiquifyStroke(java.util.UUID.randomUUID().toString(), draft.brush.radius,
+            draft.brush.strength, draft.points)
+        if (ProLiquifyRecord.pointCount(owner.document) + stroke.points.size > ProLiquifyRecord.MAX_DOCUMENT_POINTS) {
+            liquifyMessage = "This project is full. Clear a Liquify stroke before adding another."
+            return
+        }
+        val record = try {
+            ProLiquifyRecord(draft.binding.layerId, draft.binding.placementId, draft.binding.source,
+                owner.layer.liquify?.strokes.orEmpty() + stroke)
+        } catch (_: IllegalArgumentException) {
+            liquifyMessage = "This push exceeds the warp limit. Try a shorter drag or a wider brush."
+            return
+        }
+        liquifyApplying = ProLiquifyApplication(draft, record)
+    }
+
+    LaunchedEffect(liquifyApplying) {
+        val apply = liquifyApplying ?: return@LaunchedEffect
+        val draft = apply.draft
+        val layer = draft.owner.layer
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val checked = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, apply.record.source) {
+                    job.ensureActive()
+                }
+                checked.bitmap.recycle()
+            }
+            if (liquifyApplying !== apply) return@LaunchedEffect
+            liquifyApplying = null
+            if (currentLiquifyBinding(layer) === draft.binding && ownsLayerEdit(draft.owner) &&
+                commit(withEditedLayer(draft.owner, layer.copy(liquify = apply.record)))) {
+                notice = "Liquify stroke applied."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (liquifyApplying === apply) liquifyMessage = "Could not verify the original photo. The push was canceled."
+        } finally {
+            if (liquifyApplying === apply) liquifyApplying = null
+        }
+    }
+
+    fun clearLiquify(layer: ProLayer) {
+        if (!ownsDocumentDeck() || currentLiquifyBinding(layer) == null || layer.liquify == null) return
+        val owner = layerEditOwner(layer) ?: return
+        if (commit(withEditedLayer(owner, layer.copy(liquify = null)))) notice = "Liquify strokes cleared."
     }
 
     fun startSubjectStroke(point: BrushPoint, width: Int, height: Int): Boolean {
@@ -3449,7 +3730,9 @@ internal fun ProWorkspaceScreenContent(
                                             active.visible && active.opacity > 0f) {
                                             val target = ProMath.canvasToImageNormalized(active, canvasW, canvasH, point)
                                             val source = retouchSourceImage
-                                            if (target == null) notice = "Press inside the selected image."
+                                            if (active.liquify != null) {
+                                                notice = "Clear this photo’s Liquify strokes before using the clone stamp or soft repair."
+                                            } else if (target == null) notice = "Press inside the selected image."
                                             else if (source == null) {
                                                 retouchSource = point
                                                 retouchSourceImage = target
@@ -3475,7 +3758,8 @@ internal fun ProWorkspaceScreenContent(
                                             return@start
                                         }
                                         if (section == ProSection.SUBJECT) {
-                                            startSubjectStroke(point, canvasW, canvasH)
+                                            if (showLiquify) beginLiquify(active, point, canvasW, canvasH)
+                                            else startSubjectStroke(point, canvasW, canvasH)
                                             return@start
                                         }
                                         if (section == ProSection.MASK) {
@@ -3523,7 +3807,7 @@ internal fun ProWorkspaceScreenContent(
                                             return@drag
                                         }
                                         if (section == ProSection.SUBJECT) {
-                                            extendSubjectStroke(point)
+                                            if (showLiquify) extendLiquify(point) else extendSubjectStroke(point)
                                             return@drag
                                         }
                                         if (section == ProSection.MASK) {
@@ -3564,7 +3848,7 @@ internal fun ProWorkspaceScreenContent(
                                             return@end
                                         }
                                         if (section == ProSection.SUBJECT) {
-                                            finishSubjectStroke(cancel)
+                                            if (showLiquify) finishLiquify(cancel) else finishSubjectStroke(cancel)
                                             return@end
                                         }
                                         if (section == ProSection.MASK) {
@@ -3616,7 +3900,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                             true
                                         } else if (section == ProSection.SUBJECT) {
-                                            startSubjectStroke(point, canvasW, canvasH).also {
+                                            if (showLiquify) true else startSubjectStroke(point, canvasW, canvasH).also {
                                                 if (it) finishSubjectStroke(cancel = false)
                                             }
                                         } else if (activeGroup != null) {
@@ -3631,6 +3915,8 @@ internal fun ProWorkspaceScreenContent(
                                 draftLayer = visibleLayerEdit?.takeIf { it.sliderControl == null }?.layer,
                                 toolGestureOwner = if (section == ProSection.RETOUCH && authoredRepairKind != null) {
                                     Pair(Triple(saveTarget.workId, sourceRevision, active?.layerId), authoredRepairKind)
+                                } else if (section == ProSection.SUBJECT && showLiquify) {
+                                    liquifyBinding ?: liquifyOpening
                                 } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
                                     selectionGestureOwner ?: visibleSubjectFrame,
                                 cubicEditing = composedCubicEditing,
@@ -3799,7 +4085,19 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                             val selectedTarget = activeGroup?.let { ProHierarchyTarget.Group(it.id) }
                                                 ?: active?.layerId?.let { ProHierarchyTarget.Leaf(it) }
-                                            ProHierarchyPanel(
+                                            if (selection != null && showArrangement) {
+                                                val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
+                                                ProArrangementPanel(
+                                                    count = ids.size,
+                                                    available = available,
+                                                    busy = arrangementRequest != null,
+                                                    unavailable = ProLayerArrangement.unavailable(selection.editable, ids),
+                                                    onAction = ::beginArrangement,
+                                                    onBack = {
+                                                        if (ownsDocumentDeck() && grouping === selection) showArrangement = false
+                                                    }
+                                                )
+                                            } else ProHierarchyPanel(
                                                 document = selection?.editable ?: document,
                                                 selected = selectedTarget,
                                                 groupingSelection = selection?.targets,
@@ -3811,6 +4109,13 @@ internal fun ProWorkspaceScreenContent(
                                                     if (ownsDocumentDeck() && grouping?.original === document) grouping = null
                                                 },
                                                 onGroupSelected = ::createGroup,
+                                                onArrangeSelection = {
+                                                    if (ownsDocumentDeck() && grouping === selection &&
+                                                        selection?.targets?.size?.let { it >= 2 } == true) {
+                                                        showArrangement = true
+                                                        notice = ""
+                                                    }
+                                                },
                                                 onRenameGroup = { group ->
                                                     groupEdit(group.id)?.let { target ->
                                                         val model = target.original.layerTree?.node(group.id) as? ProLayerNode.Group
@@ -4425,7 +4730,9 @@ internal fun ProWorkspaceScreenContent(
                                             onApply = {
                                                 val selection = draftSelection
                                                 val owner = layerEditOwner(active)
-                                                if (active.paintedMask != null && ownsActiveDeck()) {
+                                                if (active.liquify != null && ownsActiveDeck()) {
+                                                    notice = "Clear this photo’s Liquify strokes before applying a selection mask."
+                                                } else if (active.paintedMask != null && ownsActiveDeck()) {
                                                     notice = "This layer has an editable mask. Select Mask to paint it."
                                                 } else if (active.compoundMask != null && ownsActiveDeck()) {
                                                     notice = "Use Combine shapes to replace this linked mask, or remove it in Mask first."
@@ -4526,77 +4833,102 @@ internal fun ProWorkspaceScreenContent(
                                         onFinish = { if (ownsActiveDeck()) finishSlider() }
                                     )
                                     ProSection.SUBJECT -> {
-                                        val frame = visibleSubjectFrame
-                                        val guides = subjectGuidance
-                                        val result = subjectResult
-                                        val progress = when {
-                                            subjectTask != null -> ProSubjectProgress.RUNNING
-                                            result != null && result.guidance == guides -> ProSubjectProgress.READY
-                                            result != null -> ProSubjectProgress.OUTDATED
-                                            else -> ProSubjectProgress.GUIDES
-                                        }
-                                        val controls = if (frame != null && guides != null) ProSubjectPanelState(
-                                            layerId = frame.basis.layerId,
-                                            hint = subjectHint,
-                                            keepCount = guides.hints.count { it.kind == ProSubjectHintKind.KEEP },
-                                            removeCount = guides.hints.count { it.kind == ProSubjectHintKind.REMOVE },
-                                            progress = progress,
-                                            preview = subjectView,
-                                            canRun = subjectPreviewReady && guides.hints.any { it.kind == ProSubjectHintKind.KEEP } &&
-                                                guides.hints.any { it.kind == ProSubjectHintKind.REMOVE },
-                                            canApply = subjectPreviewReady && progress == ProSubjectProgress.READY &&
-                                                result?.atNativeResolution == true,
-                                            message = subjectMessage ?: if (progress == ProSubjectProgress.READY &&
-                                                result?.atNativeResolution == false) {
-                                                "This preview uses a smaller copy of the photo. Use Mask to edit the full-size source."
-                                            } else null
-                                        ) else null
-                                        ProSubjectPanel(
-                                            layer = active,
-                                            state = controls,
-                                            enabled = available && (subjectPreviewReady || frame != null && subjectMessage != null),
-                                            unavailable = when {
-                                                active.kind != ProLayerKind.IMAGE -> "Choose a photo layer."
-                                                active.mask != null || active.compoundMask != null ->
-                                                    "Remove the current selection mask before extracting the subject."
-                                                !active.visible || active.opacity == 0f -> "Show this photo layer first."
-                                                frame == null -> subjectMessage ?: "Verifying the photo for cutout…"
-                                                !subjectPreviewReady && subjectMessage == null -> "Updating preview…"
-                                                else -> null
-                                            },
-                                            onHint = { id, kind ->
-                                                if (mayEditSubject(id) && subjectTask == null) {
-                                                    if (kind != subjectHint) subjectStroke = null
-                                                    subjectHint = kind
-                                                    subjectView = ProSubjectPreview.BEFORE
+                                        if (showLiquify) {
+                                            ProLiquifyPanel(
+                                                layerName = active.name,
+                                                brush = liquifyBrush,
+                                                strokes = active.liquify?.strokes.orEmpty().size,
+                                                enabled = available && currentLiquifyBinding(active) != null && liquifyStroke == null,
+                                                preparing = liquifyOpening != null,
+                                                applying = liquifyApplying != null,
+                                                message = liquifyMessage,
+                                                onBrush = {
+                                                    if (ownsDocumentDeck() && showLiquify && liquifyStroke == null) liquifyBrush = it
+                                                },
+                                                onClear = { clearLiquify(active) },
+                                                onClose = { if (ownsDocumentDeck()) closeLiquify() }
+                                            )
+                                        } else {
+                                            if (active.kind == ProLayerKind.IMAGE) {
+                                                TextButton(enabled = available && active.visible && active.opacity > 0f,
+                                                    onClick = { openLiquify(active) },
+                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-open")) {
+                                                    Text("Liquify")
                                                 }
-                                            },
-                                            onUndoGuide = { id ->
-                                                if (ownsSubjectControls(id) && subjectTask == null &&
-                                                    guides != null && subjectGuidance === guides) {
-                                                    guides.hints.lastOrNull()?.let { last ->
-                                                        guides.remove(last.id)?.let(::changeSubjectHints)
+                                            }
+                                            val frame = visibleSubjectFrame
+                                            val guides = subjectGuidance
+                                            val result = subjectResult
+                                            val progress = when {
+                                                subjectTask != null -> ProSubjectProgress.RUNNING
+                                                result != null && result.guidance == guides -> ProSubjectProgress.READY
+                                                result != null -> ProSubjectProgress.OUTDATED
+                                                else -> ProSubjectProgress.GUIDES
+                                            }
+                                            val controls = if (frame != null && guides != null) ProSubjectPanelState(
+                                                layerId = frame.basis.layerId,
+                                                hint = subjectHint,
+                                                keepCount = guides.hints.count { it.kind == ProSubjectHintKind.KEEP },
+                                                removeCount = guides.hints.count { it.kind == ProSubjectHintKind.REMOVE },
+                                                progress = progress,
+                                                preview = subjectView,
+                                                canRun = subjectPreviewReady && guides.hints.any { it.kind == ProSubjectHintKind.KEEP } &&
+                                                    guides.hints.any { it.kind == ProSubjectHintKind.REMOVE },
+                                                canApply = subjectPreviewReady && progress == ProSubjectProgress.READY &&
+                                                    result?.atNativeResolution == true,
+                                                message = subjectMessage ?: if (progress == ProSubjectProgress.READY &&
+                                                    result?.atNativeResolution == false) {
+                                                    "This preview uses a smaller copy of the photo. Use Mask to edit the full-size source."
+                                                } else null
+                                            ) else null
+                                            ProSubjectPanel(
+                                                layer = active,
+                                                state = controls,
+                                                enabled = available && (subjectPreviewReady || frame != null && subjectMessage != null),
+                                                unavailable = when {
+                                                    active.kind != ProLayerKind.IMAGE -> "Choose a photo layer."
+                                                    active.liquify != null -> "Clear this photo’s Liquify strokes before extracting its subject."
+                                                    active.mask != null || active.compoundMask != null ->
+                                                        "Remove the current selection mask before extracting the subject."
+                                                    !active.visible || active.opacity == 0f -> "Show this photo layer first."
+                                                    frame == null -> subjectMessage ?: "Verifying the photo for cutout…"
+                                                    !subjectPreviewReady && subjectMessage == null -> "Updating preview…"
+                                                    else -> null
+                                                },
+                                                onHint = { id, kind ->
+                                                    if (mayEditSubject(id) && subjectTask == null) {
+                                                        if (kind != subjectHint) subjectStroke = null
+                                                        subjectHint = kind
+                                                        subjectView = ProSubjectPreview.BEFORE
                                                     }
-                                                }
-                                            },
-                                            onClearGuides = { id ->
-                                                if (ownsSubjectControls(id) && subjectTask == null && frame != null) {
-                                                    subjectResult = null
-                                                    changeSubjectHints(ProSubjectGuidance(frame.basis))
-                                                }
-                                            },
-                                            onRun = ::runSubject,
-                                            onCancel = { id ->
-                                                if (frame?.basis?.layerId == id && frame === subjectFrame &&
-                                                    ownsLayerEdit(frame.owner)) cancelSubjectTask()
-                                            },
-                                            onPreview = { id, view ->
-                                                if (mayEditSubject(id) && subjectTask == null && result?.guidance == guides) {
-                                                    subjectView = view
-                                                }
-                                            },
-                                            onApply = ::applySubject
-                                        )
+                                                },
+                                                onUndoGuide = { id ->
+                                                    if (ownsSubjectControls(id) && subjectTask == null &&
+                                                        guides != null && subjectGuidance === guides) {
+                                                        guides.hints.lastOrNull()?.let { last ->
+                                                            guides.remove(last.id)?.let(::changeSubjectHints)
+                                                        }
+                                                    }
+                                                },
+                                                onClearGuides = { id ->
+                                                    if (ownsSubjectControls(id) && subjectTask == null && frame != null) {
+                                                        subjectResult = null
+                                                        changeSubjectHints(ProSubjectGuidance(frame.basis))
+                                                    }
+                                                },
+                                                onRun = ::runSubject,
+                                                onCancel = { id ->
+                                                    if (frame?.basis?.layerId == id && frame === subjectFrame &&
+                                                        ownsLayerEdit(frame.owner)) cancelSubjectTask()
+                                                },
+                                                onPreview = { id, view ->
+                                                    if (mayEditSubject(id) && subjectTask == null && result?.guidance == guides) {
+                                                        subjectView = view
+                                                    }
+                                                },
+                                                onApply = ::applySubject
+                                            )
+                                        }
                                     }
                                     ProSection.RETOUCH -> {
                                         val repairKind = authoredRepairKind

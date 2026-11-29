@@ -85,7 +85,7 @@ internal fun GifFramePreview(
     var resumeFrom by remember(document, playing) { mutableStateOf<Int?>(null) }
     val generationCounter = remember(operationId) { AtomicLong() }
     val activeGeneration = remember(operationId) { AtomicLong() }
-    val prepareReverseStill = !playing && startFrame == 0 && reversePreviewWindow != null &&
+    val prepareReverseStill = !clip.pingPong && !playing && startFrame == 0 && reversePreviewWindow != null &&
         clip.sourceTimesMs.isNotEmpty()
     val generation = remember(operationId, clip.uri, document, playing, nativeFailed, prepareReverseStill,
         inspectedCaptionTick) {
@@ -177,7 +177,7 @@ internal fun GifFramePreview(
                             EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = playing,
                                 reversePreviewWindow = reversePreviewWindow, checkActive = ::checkCurrent)
                         } else {
-                            VideoGifSource.open(context, clip, batchFrames = playing,
+                            VideoGifSource.open(context, clip, batchFrames = playing && !clip.pingPong,
                                 allowScaledBatches = playing && preferredRoute == GifPreviewRoute.BITMAP_CODEC)
                         }
                         reader = opened

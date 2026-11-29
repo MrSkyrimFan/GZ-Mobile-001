@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +66,7 @@ private data class HierarchyRow(
 }
 
 /** One inline Layers deck. The caller's scroll also covers the bounded tree. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProHierarchyPanel(
     document: ProDocument,
@@ -75,6 +78,7 @@ internal fun ProHierarchyPanel(
     onToggleGrouping: (ProHierarchyTarget) -> Unit,
     onCancelGrouping: () -> Unit,
     onGroupSelected: () -> Unit,
+    onArrangeSelection: () -> Unit,
     onRenameGroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupOpacity: (ProHierarchyTarget.Group, Float) -> Unit,
     onGroupOpacityFinished: (ProHierarchyTarget.Group) -> Unit,
@@ -108,8 +112,8 @@ internal fun ProHierarchyPanel(
                 modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp).testTag("pro-group-select")
             ) { Text("Select layers") }
         } else {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TextButton(onClick = onGroupSelected, enabled = enabled && groupable,
@@ -121,10 +125,13 @@ internal fun ProHierarchyPanel(
                     Text("Done selecting")
                 }
             }
+            TextButton(onClick = onArrangeSelection, enabled = enabled && groupingSelection.size >= 2,
+                modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)
+                    .testTag("pro-arrange-selection")) { Text("Align and distribute") }
             Text(
                 if (groupingSelection.size >= 2 && !groupable)
-                    "Choose adjacent, unlocked items that can stay together with their clipping bases."
-                else "Select adjacent layers or groups at the same level.",
+                    "Grouping requires adjacent items that can keep their clipping bases."
+                else "Select unlocked layers or groups at the same level.",
                 color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)
             )
         }
@@ -316,16 +323,7 @@ private fun ProLayerTree.rowsTopFirst(): List<HierarchyRow> = buildList {
     addRows(roots, 0, false)
 }
 
-private fun HierarchyRow.canToggle(chosen: Set<String>): Boolean {
-    if (locked) return false
-    if (chosen.isEmpty()) return true
-    val positions = chosen.map(siblings::indexOf)
-    if (positions.any { it < 0 }) return false
-    val first = positions.min()
-    val last = positions.max()
-    val index = siblings.indexOf(node.id)
-    return if (node.id in chosen) index == first || index == last else index == first - 1 || index == last + 1
-}
+private fun HierarchyRow.canToggle(chosen: Set<String>): Boolean = !locked && siblings.containsAll(chosen)
 
 private fun canCreateGroup(tree: ProLayerTree, rows: List<HierarchyRow>, selection: Set<ProHierarchyTarget>): Boolean {
     if (selection.size < 2 || selection.any { target -> rows.none { it.target == target } }) return false
