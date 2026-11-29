@@ -36,12 +36,10 @@ internal fun EmbeddedCollageFileFlow(
     context: Context,
     action: EmbeddedCollageAction,
     ownsRequest: () -> Boolean,
-    protectsDestination: (Uri, List<Uri>) -> Boolean,
     onOpened: (EmbeddedCollageFile.Staged) -> Boolean,
     onFinished: (String?) -> Unit
 ) {
     val owner by rememberUpdatedState(ownsRequest)
-    val checkDestination by rememberUpdatedState(protectsDestination)
     val openDocument by rememberUpdatedState(onOpened)
     val finish by rememberUpdatedState(onFinished)
     val scope = rememberCoroutineScope()
@@ -86,8 +84,7 @@ internal fun EmbeddedCollageFileFlow(
             try {
                 withContext(Dispatchers.IO) {
                     val originals = capture.photos.map { Uri.parse(it.uri) }
-                    if (checkDestination(uri, originals)) throw IOException("Choose a destination outside the original photos.")
-                    packageFile.write(context, uri) { ensureActive() }
+                    packageFile.write(context, uri, originals) { ensureActive() }
                 }
                 if (owner()) finish("Collage package saved")
             } catch (cancelled: CancellationException) {

@@ -1619,9 +1619,6 @@ internal fun CollageWorkspaceScreenContent(
         key(transfer) {
             fun owns(): Boolean = linkedTransfer === transfer && documentId == transfer.token.ownerId &&
                 contentRevision == transfer.token.contentRevision
-            val protectsDestination = { uri: Uri, originals: List<Uri> ->
-                exportStages.destinationMatchesSource(resolver, uri, originals)
-            }
             val finish = { message: String? ->
                 if (linkedTransfer === transfer) {
                     linkedTransfer = null
@@ -1629,14 +1626,14 @@ internal fun CollageWorkspaceScreenContent(
                 }
             }
             when (val action = transfer.action) {
-                is LinkedCollageAction -> LinkedCollageFileFlow(context, action, ::owns, protectsDestination,
+                is LinkedCollageAction -> LinkedCollageFileFlow(context, action, ::owns,
                     onOpened = { linked ->
                         if (owns()) {
                             linkedTransfer = null
                             requestDeparture(CollageDestination.Linked(linked))
                         }
                     }, onFinished = finish)
-                is EmbeddedCollageAction -> EmbeddedCollageFileFlow(context, action, ::owns, protectsDestination,
+                is EmbeddedCollageAction -> EmbeddedCollageFileFlow(context, action, ::owns,
                     onOpened = { staged ->
                         if (!owns()) false
                         else {

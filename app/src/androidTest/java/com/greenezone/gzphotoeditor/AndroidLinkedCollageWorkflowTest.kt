@@ -418,6 +418,17 @@ class AndroidLinkedCollageWorkflowTest {
             rule.setContent { mount(recipe, picker) }
             physicalOption("Save collage with originals…")
             rule.waitUntil(30_000) { picker.exportCount == 1 }
+            val alias = photo.buildUpon().appendQueryParameter("fixture-alias", "1").build()
+            requireNotNull(resolver.openOutputStream(photo, "wt")).use { }
+            try {
+                rule.runOnIdle { picker.deliver(alias) }
+                waitFor("The destination matches an original source file.")
+                assertTrue(requireNotNull(resolver.openInputStream(photo)).use { it.readBytes() }.isEmpty())
+            } finally {
+                requireNotNull(resolver.openOutputStream(photo, "wt")).use { it.write(originBytes) }
+            }
+            physicalOption("Save collage with originals…")
+            rule.waitUntil(30_000) { picker.exportCount == 2 }
             rule.runOnIdle { picker.deliver(archive) }
             waitFor("Collage package saved")
             val encoded = requireNotNull(resolver.openInputStream(archive)).use { it.readBytes() }
@@ -435,7 +446,9 @@ class AndroidLinkedCollageWorkflowTest {
 
             val file = requireNotNull(localOriginal)
             java.nio.file.Files.move(file.toPath(), savedOriginal.toPath())
-            assertNull(EmbeddedCollageFile.packagedArtwork(context, art.sha256))
+            assertTrue(EmbeddedCollageFile.packagedArtworkCandidates(context, art.sha256).isEmpty())
+            val damaged = artBytes.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }
+            file.writeBytes(damaged)
             val restored = Picker()
             current = CollageDocument()
             rule.activityRule.scenario.recreate()
@@ -447,15 +460,16 @@ class AndroidLinkedCollageWorkflowTest {
             rule.runOnIdle { restored.deliver(archive) }
             waitFor("Collage package opened")
             assertEquals(listOf(placement), current.photos.single().edits.creative.stickers)
-            val owned = requireNotNull(EmbeddedCollageFile.packagedArtwork(context, art.sha256))
+            val owned = EmbeddedCollageFile.packagedArtworkCandidates(context, art.sha256).single()
             assertArrayEquals(artBytes, owned.readBytes())
+            assertArrayEquals(artBytes, store.portable(art.sha256) {}.source().use { it.readBytes() })
             assertArrayEquals(expected, pixels(current))
             assertEquals(visibleBefore, store.list())
-            assertFalse(file.exists())
+            assertArrayEquals(damaged, file.readBytes())
         } finally {
             val file = localOriginal
             if (savedOriginal.isFile && file != null && originallyAvailable) {
-                java.nio.file.Files.move(savedOriginal.toPath(), file.toPath())
+                java.nio.file.Files.move(savedOriginal.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             } else {
                 savedOriginal.delete()
                 if (!originallyAvailable) file?.delete()

@@ -38,8 +38,8 @@ internal class RegularCustomStickerStore(private val context: Context) {
     }
 
     fun portable(digest: String, checkActive: () -> Unit): PortableArtwork {
-        val file = availableOriginal(digest)
-        verify(file, digest, null, checkActive)
+        val file = eligibleOriginals(digest).firstOrNull { matches(it, digest, checkActive) }
+            ?: throw IOException("The exact custom sticker is unavailable.")
         return PortableArtwork(file, file.length())
     }
 
@@ -56,11 +56,17 @@ internal class RegularCustomStickerStore(private val context: Context) {
         }
     }
 
-    private fun availableOriginal(digest: String): File {
+    private fun eligibleOriginals(digest: String): Sequence<File> = sequence {
         val local = original(digest)
-        if (isFile(local)) return local
-        return EmbeddedCollageFile.packagedArtwork(context, digest)
-            ?: throw IOException("The exact custom sticker is unavailable.")
+        if (isFile(local)) yield(local)
+        yieldAll(EmbeddedCollageFile.packagedArtworkCandidates(context, digest))
+    }
+
+    private fun matches(file: File, digest: String, checkActive: () -> Unit): Boolean = try {
+        verify(file, digest, null, checkActive)
+        true
+    } catch (_: IOException) {
+        false
     }
 
     /** Copies a borrowed provider stream once. Only app-private staging files are written. */
@@ -167,11 +173,15 @@ internal class RegularCustomStickerStore(private val context: Context) {
     fun bitmap(ref: RegularStickerRef, digest: String, thumbnail: Boolean, checkActive: () -> Unit): Bitmap {
         require(ref.pack == PACK_ID && ref.artwork == digest)
         checkActive()
-        val file = availableOriginal(ref.artwork)
-        val key = Triple(file.absolutePath, digest, thumbnail)
-        cache.get(key)?.let { return it }
-        verify(file, digest, null, checkActive)
-        return decode(file, thumbnail, checkActive).also { cache.put(key, it) }
+        for (file in eligibleOriginals(ref.artwork)) {
+            checkActive()
+            val key = Triple(file.absolutePath, digest, thumbnail)
+            cache.get(key)?.let { return it }
+            if (matches(file, digest, checkActive)) {
+                return decode(file, thumbnail, checkActive).also { cache.put(key, it) }
+            }
+        }
+        throw IOException("The exact custom sticker is unavailable.")
     }
 
     private fun original(id: String): File {

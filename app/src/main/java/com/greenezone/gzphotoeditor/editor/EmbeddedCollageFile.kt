@@ -35,8 +35,9 @@ internal object EmbeddedCollageFile {
     class Export internal constructor(
         private val file: File, private val bytes: Long, private val sha256: String
     ) : java.io.Closeable {
-        fun write(context: Context, uri: Uri, checkActive: () -> Unit) =
-            LinkedCollageFile.writeFresh(context, uri, "collage package", bytes, sha256, file::inputStream, checkActive)
+        fun write(context: Context, uri: Uri, originals: List<Uri>, checkActive: () -> Unit) =
+            VerifiedNewDocument.write(context, uri, "collage package", bytes, sha256, file::inputStream,
+                checkActive, protectedOriginals = originals)
 
         override fun close() { file.delete() }
     }
@@ -117,14 +118,15 @@ internal object EmbeddedCollageFile {
         return true
     }
 
-    fun packagedArtwork(context: Context, digest: String): File? = synchronized(lock) {
+    fun packagedArtworkCandidates(context: Context, digest: String): List<File> = synchronized(lock) {
         require(NativeWorkFiles.validSha(digest))
         val root = File(context.filesDir, FOLDER)
-        if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return@synchronized null
-        root.listFiles()?.asSequence()
-            ?.filter { it !in publishing && isOwnedBatch(it) }
-            ?.map { File(it, "$digest.sticker") }
-            ?.firstOrNull { NativeWorkFiles.regular(it) && it.length() in 1L..RegularCustomStickerStore.MAX_ENCODED }
+        if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return@synchronized emptyList()
+        root.listFiles().orEmpty().asSequence()
+            .filter { it !in publishing && isOwnedBatch(it) }
+            .map { File(it, "$digest.sticker") }
+            .filter { NativeWorkFiles.regular(it) && it.length() in 1L..RegularCustomStickerStore.MAX_ENCODED }
+            .toList()
     }
 
     private fun isOwnedBatch(folder: File): Boolean =
