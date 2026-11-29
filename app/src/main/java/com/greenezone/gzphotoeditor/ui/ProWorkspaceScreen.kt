@@ -1438,10 +1438,9 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun beginArrangement(action: ProArrangementAction) {
-        val selection = grouping ?: return
-        if (!ownsDocumentDeck() || !showArrangement || selection.original !== latestDocument ||
-            arrangementRequest != null) return
+    fun beginArrangement(selection: ProHierarchySelection, action: ProArrangementAction) {
+        if (!ownsDocumentDeck() || !showArrangement || grouping !== selection ||
+            selection.original !== latestDocument || arrangementRequest != null) return
         arrangementRequest = ProArrangementRequest(selection, history, saveTarget.workId, contentRevision, action)
     }
 
@@ -4087,16 +4086,18 @@ internal fun ProWorkspaceScreenContent(
                                                 ?: active?.layerId?.let { ProHierarchyTarget.Leaf(it) }
                                             if (selection != null && showArrangement) {
                                                 val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
-                                                ProArrangementPanel(
-                                                    count = ids.size,
-                                                    available = available,
-                                                    busy = arrangementRequest != null,
-                                                    unavailable = ProLayerArrangement.unavailable(selection.editable, ids),
-                                                    onAction = ::beginArrangement,
-                                                    onBack = {
-                                                        if (ownsDocumentDeck() && grouping === selection) showArrangement = false
-                                                    }
-                                                )
+                                                key(sliderControl, selection) {
+                                                    ProArrangementPanel(
+                                                        count = ids.size,
+                                                        available = available,
+                                                        busy = arrangementRequest != null,
+                                                        unavailable = ProLayerArrangement.unavailable(selection.editable, ids),
+                                                        onAction = { action -> beginArrangement(selection, action) },
+                                                        onBack = {
+                                                            if (ownsDocumentDeck() && grouping === selection) showArrangement = false
+                                                        }
+                                                    )
+                                                }
                                             } else ProHierarchyPanel(
                                                 document = selection?.editable ?: document,
                                                 selected = selectedTarget,
