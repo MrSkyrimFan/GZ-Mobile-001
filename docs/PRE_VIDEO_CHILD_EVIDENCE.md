@@ -16,6 +16,8 @@ The work ledger records the live integration and qualification. This evidence ta
 
 | P11 editable PSD folder opacity | Open a PSD with visible normal isolated folders. Adjust the selected folder’s opacity, save and reopen it as native work, then review and export editable PSD. | Native opacity remains editable. PSD quantization is visible, with round-trip leaf channels and wording for unsupported folder records. | Fifteen Android and seven JVM checks per API include an independent nested opacity and merged alpha oracle. [Exact scoped run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46260249087) |
 
+| P11 portable effect range actions | In Saved actions, save the selected layer’s ordered point effects and channel or brightness ranges. Review replace or append against exact target layers. Apply in one reversible history entry, then save and reopen native work. | Version 1 stays readable and protects preexisting ranges. Source-bound masks and bevels remain excluded from capture. Save As preserves the original named target. | Six Android and 12 JVM checks per API. Independent RGB witnesses verify range evaluation after Invert on two unrelated photos. [Exact scoped run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46261938477) |
+
 ## Regular
 
 | Required child | Actual owner route and native result | Refusal, cancellation or compatibility | Independent evidence and remaining boundary |

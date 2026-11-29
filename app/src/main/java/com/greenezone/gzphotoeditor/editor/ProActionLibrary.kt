@@ -115,17 +115,24 @@ private class UnsupportedProAction(message: String) : IOException(message)
 
 internal object ProActionCodec {
     fun encode(action: ProEffectAction): JSONObject = JSONObject()
-        .put("version", 1).put("id", action.id).put("name", action.name)
+        .put("version", if (action.pattern.hasBrightnessRanges) 2 else 1)
+        .put("id", action.id).put("name", action.name)
         .put("steps", JSONArray().put(JSONObject().put("type", "replaceOrderedEffects")
             .put("scope", action.pattern.scope.name)
             .put("effects", JSONArray(action.pattern.effects.map { effect ->
                 JSONObject().put("kind", effect.kind.name).put("amountBits", effect.amount.toRawBits())
                     .put("strength", effect.strength).put("enabled", effect.enabled)
+                    .apply {
+                        effect.brightnessRange?.let { range ->
+                            put("range", JSONObject().put("channel", range.channel.name)
+                                .put("minimum", range.minimum).put("maximum", range.maximum).put("softness", range.softness))
+                        }
+                    }
             }))))
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version != 1) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..2) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -144,7 +151,13 @@ internal object ProActionCodec {
         if (effects.length() !in 1..ProEffectStack.MAX_EFFECTS) throw IOException("Invalid action effect count.")
         val pattern = ProEffectActionPattern(scope, List(effects.length()) { index ->
             val row = effects.getJSONObject(index)
-            row.exactFields("kind", "amountBits", "strength", "enabled")
+            val range = if (version == 2 && row.has("range")) {
+                row.exactFields("kind", "amountBits", "strength", "enabled", "range")
+                row.getJSONObject("range").readRange()
+            } else {
+                row.exactFields("kind", "amountBits", "strength", "enabled")
+                null
+            }
             val kind = ProPixelEffect.entries.firstOrNull { it.name == row.opt("kind") && it != ProPixelEffect.NONE }
                 ?: throw UnsupportedProAction("This saved action references an unsupported effect.")
             val bits = row.exactInt("amountBits")
@@ -152,9 +165,17 @@ internal object ProActionCodec {
             val strength = row.exactInt("strength")
             val enabled = row.get("enabled") as? Boolean ?: throw IOException("Invalid action enable state.")
             if (bits < 0 || amount !in 0f..1f || strength !in 0..255) throw IOException("Invalid action effect settings.")
-            ProPortableEffect(kind, amount, strength, enabled)
+            ProPortableEffect(kind, amount, strength, enabled, range)
         })
+        if (version == 2 && !pattern.hasBrightnessRanges) throw IOException("This action version requires an effect range.")
         return ProEffectAction(id, name, pattern)
+    }
+
+    private fun JSONObject.readRange(): ProEffectBrightnessRange {
+        exactFields("channel", "minimum", "maximum", "softness")
+        val channel = ProEffectRangeChannel.entries.firstOrNull { it.name == opt("channel") }
+            ?: throw UnsupportedProAction("This saved action uses an unsupported effect range channel.")
+        return ProEffectBrightnessRange(exactInt("minimum"), exactInt("maximum"), exactInt("softness"), channel)
     }
 
     private fun JSONObject.exactFields(vararg expected: String) {

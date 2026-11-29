@@ -114,6 +114,11 @@ internal fun ProEffectActionDialog(
                                 Text(selection.action.pattern.effects.joinToString(" → ") { effect ->
                                     effect.kind.label + if (effect.enabled) "" else " (off)"
                                 })
+                                for (effect in selection.action.pattern.effects) {
+                                    val range = effect.brightnessRange ?: continue
+                                    val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
+                                    Text("${effect.kind.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
+                                }
                                 ProEffectActionReview(model, onEvent)
                                 TextButton(
                                     onClick = { onEvent(ProEffectActionEvent.StartRemove) },
@@ -182,6 +187,8 @@ private fun ProEffectActionReview(model: ProEffectActionDialogModel, onEvent: (P
     }
     if (model.mode == ProEffectActionMode.APPEND) {
         Text("New effects run after existing effects. Existing effects and their masks are kept.")
+    } else if ((model.selected as? ProActionLibraryEntry.Available)?.action?.pattern?.hasBrightnessRanges == true) {
+        Text("Replacing effects also replaces their ranges.")
     }
     when (val preflight = model.preflight) {
         is ProActionPreflight.Declined -> Text(preflight.message)
