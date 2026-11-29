@@ -53,6 +53,9 @@ internal class EditedVideoPreviewReader private constructor(
     // The scalar sampling option is also the uncached exact-color test oracle.
     private val colorCache = if (bulkSampleRows) YuvColorCache() else null
     private val bitmapTiming = GifStageTiming()
+    private val borrowedArgbTiming = GifStageTiming()
+    private var borrowedArgb: GifFramePixels.BorrowedArgb? = null
+    private var borrowedArgbFrames = 0L
     private val samplePackTiming = GifStageTiming()
     private var bitmapFrames = 0L
     private var timingReported = false
@@ -63,7 +66,33 @@ internal class EditedVideoPreviewReader private constructor(
     private var started = false
     internal val sampleRowStorageBytes: Int get() = sampleAxes?.rowStorageBytes ?: 0
 
-    override fun frame(atMs: Long, edge: Int): Bitmap {
+    override fun frame(atMs: Long, edge: Int): Bitmap = readFrame(atMs, edge,
+        fromBitmap = { it }, fromPicture = { picture ->
+            materializeBitmap { picture.toBitmap(checkActive, colorCache) }
+        })
+
+    /** The export synchronously consumes this plane before the next frame read. */
+    internal fun frameForExport(atMs: Long, edge: Int): GifFramePixels = readFrame(atMs, edge,
+        fromBitmap = { GifFramePixels.OwnedBitmap(it) }, fromPicture = { picture ->
+            if (!clip.reverse && picture.borrowable) {
+                borrowedArgbTiming.measure {
+                    val width = picture.axes.width
+                    val height = picture.axes.height
+                    val frame = borrowedArgb?.takeIf { it.width == width && it.height == height }
+                        ?: GifFramePixels.BorrowedArgb(width, height, IntArray(width * height))
+                            .also { borrowedArgb = it }
+                    picture.copyArgbTo(frame.pixels, checkActive, colorCache)
+                    borrowedArgbFrames++
+                    frame
+                }
+            } else {
+                GifFramePixels.OwnedBitmap(materializeBitmap { picture.toBitmap(checkActive, colorCache) })
+            }
+        })
+
+    private inline fun <T> readFrame(
+        atMs: Long, edge: Int, fromBitmap: (Bitmap) -> T, fromPicture: (SamplePicture) -> T
+    ): T {
         checkActive()
         val target = indexAtOrBefore(atMs)
         val shared = reversePreviewWindow?.takeIf { clip.reverse }
@@ -71,7 +100,7 @@ internal class EditedVideoPreviewReader private constructor(
         window.setEdge(edge)
         val (width, height) = clip.frameSize(edge)
         window.picture(target, consume = shared == null)?.let {
-            return materializeBitmap { storage(width, height).render(it, checkActive, colorCache) }
+            return fromBitmap(materializeBitmap { storage(width, height).render(it, checkActive, colorCache) })
         }
         if (shared == null) window.clear()
         // A paused first reverse picture must already decode through the same GOP.
@@ -121,7 +150,7 @@ internal class EditedVideoPreviewReader private constructor(
                         image.use {
                             val picture = samplePicture(it, decoder.getOutputFormat(output), width, height)
                             if (index == target && (shared == null || !prefetch)) {
-                                return materializeBitmap { picture.toBitmap(checkActive, colorCache) }
+                                return fromPicture(picture)
                             }
                             samplePackTiming.measure { requireNotNull(packed).sample(picture, checkActive) }
                             retainedIndex = index
@@ -136,7 +165,9 @@ internal class EditedVideoPreviewReader private constructor(
                 val storage = requireNotNull(packed)
                 val picture = storage.compress(color, checkActive)
                 window.retain(retainedIndex, picture)
-                if (retainedIndex == target) return materializeBitmap { storage.render(picture, checkActive, colorCache) }
+                if (retainedIndex == target) {
+                    return fromBitmap(materializeBitmap { storage.render(picture, checkActive, colorCache) })
+                }
             }
             if (end) throw IOException("Video ended before the requested frame")
         }
@@ -187,7 +218,8 @@ internal class EditedVideoPreviewReader private constructor(
         if (crop.width() <= 0 || crop.height() <= 0) throw IOException("Invalid video picture bounds")
         fun colorMetadata(key: String) = gifColorMetadata(format.number(key), trackFormat.number(key))
         val standard = colorMetadata(MediaFormat.KEY_COLOR_STANDARD)
-        if (requiresAndroidColorConversion(standard, colorMetadata(MediaFormat.KEY_COLOR_TRANSFER))) {
+        val transfer = colorMetadata(MediaFormat.KEY_COLOR_TRANSFER)
+        if (requiresAndroidColorConversion(standard, transfer)) {
             throw IOException("Use Android's image conversion for wide-gamut or HDR video")
         }
         val fullRange = colorMetadata(MediaFormat.KEY_COLOR_RANGE) == MediaFormat.COLOR_RANGE_FULL
@@ -195,8 +227,13 @@ internal class EditedVideoPreviewReader private constructor(
             (standard == null && maxOf(clip.width, clip.height) >= 1280)
         val axes = sampleAxes?.takeIf { it.width == width && it.height == height && it.crop == crop }
             ?: SampleAxes(width, height, crop, rotation, filterDownscaling, bulkSampleRows).also { sampleAxes = it }
+        // Missing tags retain the same 8-bit SDR defaults as the bitmap converter.
+        val borrowedSdr = (transfer == null || transfer == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) &&
+            (standard == null || standard == MediaFormat.COLOR_STANDARD_BT709 ||
+                standard == MediaFormat.COLOR_STANDARD_BT601_NTSC || standard == MediaFormat.COLOR_STANDARD_BT601_PAL)
         return SamplePicture(Plane(planes[0], axes.lumaRows), Plane(planes[1], axes.uRows),
-            Plane(planes[2], axes.vRows), axes, PreviewColor(hd, fullRange))
+            Plane(planes[2], axes.vRows), axes, PreviewColor(hd, fullRange), borrowedSdr && axes.equalSize &&
+                width.toLong() * height <= MAX_STREAMING_GIF_PIXELS)
     }
 
     private class SampleAxes(
@@ -221,6 +258,7 @@ internal class EditedVideoPreviewReader private constructor(
 
         private val sourceColumns = if (transposed) height else width
         private val sourceRows = if (transposed) width else height
+        val equalSize = sourceColumns == crop.width() && sourceRows == crop.height()
         private val filtered = filterDownscaling && (sourceColumns < crop.width() || sourceRows < crop.height())
         val lumaRows = if (filtered || bulkSampleRows) FilterRows() else null
         val uRows = if (filtered || bulkSampleRows) FilterRows() else null
@@ -301,15 +339,20 @@ internal class EditedVideoPreviewReader private constructor(
         private val u: Plane,
         private val v: Plane,
         val axes: SampleAxes,
-        val color: PreviewColor
+        val color: PreviewColor,
+        val borrowable: Boolean
     ) {
         fun toBitmap(checkActive: () -> Unit, cache: YuvColorCache?): Bitmap {
             val pixels = IntArray(axes.width * axes.height)
+            copyArgbTo(pixels, checkActive, cache)
+            return Bitmap.createBitmap(pixels, axes.width, axes.height, Bitmap.Config.ARGB_8888)
+        }
+
+        fun copyArgbTo(pixels: IntArray, checkActive: () -> Unit, cache: YuvColorCache?) {
             axes.forEachSample(y, u, v, checkActive) { index, sample ->
                 pixels[index] = cache?.pixel(sample, color)
                     ?: color.pixel(sample and 255, (sample shr 8) and 255, sample shr 16)
             }
-            return Bitmap.createBitmap(pixels, axes.width, axes.height, Bitmap.Config.ARGB_8888)
         }
 
         fun copySamplesTo(samples: ByteArray, checkActive: () -> Unit) {
@@ -544,6 +587,7 @@ internal class EditedVideoPreviewReader private constructor(
     override fun close() {
         try {
             localWindow.clear()
+            borrowedArgb = null
             try { reverseStorage?.close() } finally {
                 try { decoder.release() } finally { extractor.release() }
             }
@@ -557,7 +601,9 @@ internal class EditedVideoPreviewReader private constructor(
                     " colorCacheHits=" + (colorCache?.hits ?: 0L) +
                     " colorCacheMisses=" + (colorCache?.misses ?: 0L) +
                     " colorCacheBytes=" + (colorCache?.storageBytes ?: 0) +
-                    " sampleRowBytes=" + sampleRowStorageBytes)
+                    " sampleRowBytes=" + sampleRowStorageBytes +
+                    " borrowedArgbFrames=" + borrowedArgbFrames + " borrowedArgbConvertMs=" + borrowedArgbTiming.wallMs +
+                    " borrowedArgbConvertCpuMs=" + borrowedArgbTiming.cpuMs)
             }
         }
     }
