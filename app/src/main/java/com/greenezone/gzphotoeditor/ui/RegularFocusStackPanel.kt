@@ -1,7 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.graphics.Bitmap
 import android.provider.OpenableColumns
@@ -30,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +86,19 @@ internal class PreparedFocusStack internal constructor(
 
 internal data class ChosenFocusPhoto(val uri: Uri, val name: String)
 
+private data class FocusRequest(
+    val owner: UUID,
+    val sources: List<Uri>,
+    val reference: Int,
+    val manualSelection: RegularFocusDevelop.VerifiedManualSelection?,
+    val exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>
+)
+
+private data class FocusPreparation(val staged: PreparedFocusStack, val proof: RegularFocusPreview?)
+private data class FocusPreviewCandidate(
+    val request: FocusRequest, val staged: PreparedFocusStack, val proof: RegularFocusPreview
+)
+
 private val focusWriter = Mutex()
 private const val FOCUS_DIRECTORY = "regular-focus-v1"
 private const val FOCUS_FILE_LIMIT = 16
@@ -97,8 +110,9 @@ private suspend fun prepareFocus(
     selected: List<Uri>,
     reference: Int,
     manualSelection: RegularFocusDevelop.VerifiedManualSelection?,
-    exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>
-): PreparedFocusStack {
+    exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
+    previewOnly: Boolean
+): FocusPreparation {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
     try {
@@ -128,11 +142,7 @@ private suspend fun prepareFocus(
                 val sources = selected.map { uri ->
                     ensureActive()
                     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
-                    try {
-                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (_: SecurityException) {
-                        // A session-only source may still be verified for this merge.
-                    }
+                    if (!previewOnly) holdFocusReadGrant(context, uri)
                     val source = readFocusPhoto(context, uri, RegularFocusSource.MAX_TOTAL_INPUT_BYTES - total, ::ensureActive)
                     total += source.identity.byteLength
                     require(total <= RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { "The focus stack exceeds its source-byte budget." }
@@ -147,8 +157,10 @@ private suspend fun prepareFocus(
                         RegularFocusSource.write(stream, prepared.recipe, prepared.plan, ::ensureActive)
                         stream.fd.sync()
                     }
-                    val identity = stage.inputStream().buffered().use { RegularFocusSource.open(it, checkActive = ::ensureActive) }
-                        .identity
+                    val inspected = stage.inputStream().buffered().use {
+                        RegularFocusSource.open(it, checkActive = ::ensureActive)
+                    }
+                    val proof = if (previewOnly) RegularFocusPreview.from(inspected, ::ensureActive) else null
                     ensureActive()
                     NativeWorkFiles.syncDirectory(custody.filesDir)
                     Files.move(stage.toPath(), final.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -156,10 +168,10 @@ private suspend fun prepareFocus(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(custody, custody.packageName + ".focusstack", final)
-                    PreparedFocusStack(uri, identity, final).also {
-                        unsubmitted = it
-                        ownsFinal = false
-                    }
+                    val staged = PreparedFocusStack(uri, inspected.identity, final)
+                    unsubmitted = staged
+                    ownsFinal = false
+                    FocusPreparation(staged, proof)
                 } finally {
                     stage.delete()
                     if (ownsFinal) final.delete()
@@ -212,6 +224,28 @@ internal fun RegularFocusStackPanel(
     var work by remember { mutableStateOf<Job?>(null) }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<FocusPreviewCandidate?>(null) }
+
+    fun clearPreview() {
+        val previous = preview
+        preview = null
+        previous?.staged?.discard()
+    }
+
+    fun currentRequest(): FocusRequest? {
+        val owner = selection ?: return null
+        if (selectedPhotos.size < 2 || reference !in selectedPhotos.indices) return null
+        return FocusRequest(owner, selectedPhotos.map { it.uri }, reference, manualSelection, exposure)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            selection = null
+            work?.cancel()
+            clearPreview()
+        }
+    }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (pickPending) {
             pickPending = false
@@ -220,6 +254,7 @@ internal fun RegularFocusStackPanel(
                     status = "Select two to five distinct RGB 16-bit PNG photos."
                 } else {
                     val choice = UUID.randomUUID()
+                    clearPreview()
                     selection = choice
                     working = true
                     work = scope.launch {
@@ -261,6 +296,7 @@ internal fun RegularFocusStackPanel(
     fun cancel() {
         selection = null
         work?.cancel()
+        clearPreview()
         onCancel()
     }
 
@@ -277,7 +313,9 @@ internal fun RegularFocusStackPanel(
                 val measured = verifyFocusPhotoIdentity(context, source)
                 currentCoroutineContext().ensureActive()
                 if (selection == owner) {
-                    manualSelection = RegularFocusDevelop.VerifiedManualSelection(correction, measured)
+                    val verified = RegularFocusDevelop.VerifiedManualSelection(correction, measured)
+                    if (manualSelection != verified) clearPreview()
+                    manualSelection = verified
                     status = null
                 }
             } catch (canceled: CancellationException) {
@@ -301,6 +339,7 @@ internal fun RegularFocusStackPanel(
             photo !in selectedPhotos || selectedPhotos.getOrNull(reference) == photo) return
         exposurePhoto = null
         if (quarters == 0) {
+            if (photo.uri in exposure) clearPreview()
             exposure = exposure - photo.uri
             status = null
             return
@@ -312,7 +351,9 @@ internal fun RegularFocusStackPanel(
                 val identity = verifyFocusPhotoIdentity(context, photo.uri)
                 currentCoroutineContext().ensureActive()
                 if (selection == owner && photo in selectedPhotos && selectedPhotos.getOrNull(reference) != photo) {
-                    exposure = exposure + (photo.uri to RegularFocusDevelop.VerifiedExposure(identity, quarters))
+                    val verified = RegularFocusDevelop.VerifiedExposure(identity, quarters)
+                    if (exposure[photo.uri] != verified) clearPreview()
+                    exposure = exposure + (photo.uri to verified)
                     status = null
                 }
             } catch (canceled: CancellationException) {
@@ -323,6 +364,55 @@ internal fun RegularFocusStackPanel(
                 if (selection == owner) status = "The photo for exposure correction could not be verified."
             } finally {
                 if (selection == owner) {
+                    work = null
+                    working = false
+                }
+            }
+        }
+    }
+
+    fun submit(previewOnly: Boolean) {
+        if (working || pickPending || showManualRegion || exposurePhoto != null) return
+        val request = currentRequest() ?: return
+        val retained = preview?.takeIf { it.request == request }
+        if (previewOnly && retained != null) return
+        if (retained == null) clearPreview()
+        working = true
+        status = if (retained != null) "Verifying the previewed focus photos…" else "Aligning and stacking…"
+        work = scope.launch {
+            var staged: PreparedFocusStack? = null
+            try {
+                if (retained != null) {
+                    if (preview !== retained || currentRequest() != request) return@launch
+                    staged = retained.staged
+                    preview = null
+                    verifyFocusPreviewInputs(context, retained.proof)
+                    if (currentRequest() == request) {
+                        if (onPrepared(retained.staged)) staged = null
+                        else status = "The current photo changed. Open Focus stack again."
+                    }
+                } else {
+                    val prepared = prepareFocus(context, request.sources, request.reference, request.manualSelection,
+                        request.exposure, previewOnly)
+                    staged = prepared.staged
+                    if (currentRequest() == request) {
+                        if (previewOnly) {
+                            preview = FocusPreviewCandidate(request, prepared.staged, requireNotNull(prepared.proof))
+                            status = null
+                            staged = null
+                        } else if (onPrepared(prepared.staged)) staged = null
+                        else status = "The current photo changed. Open Focus stack again."
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (selection == request.owner) status = error.message ?: "The focus stack could not be built."
+            } catch (_: OutOfMemoryError) {
+                if (selection == request.owner) status = "There is not enough memory to build this focus stack."
+            } finally {
+                staged?.discard()
+                if (selection == request.owner) {
                     work = null
                     working = false
                 }
@@ -345,6 +435,7 @@ internal fun RegularFocusStackPanel(
                 Text("Choose a reference at the desired exposure. Its correction stays at 0 EV. Correct other photos by up to 2 EV when needed.")
                 Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
                 TextButton(enabled = !working && !pickPending, onClick = {
+                    if (working || pickPending || showManualRegion || exposurePhoto != null) return@TextButton
                     pickPending = true
                     pick.launch(arrayOf("image/png"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose focus photos…") }
@@ -353,7 +444,9 @@ internal fun RegularFocusStackPanel(
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                         selected = reference == index, enabled = !working, role = Role.RadioButton,
                         onClick = {
-                            if (!working && !pickPending && exposurePhoto == null && !showManualRegion) {
+                            if (!working && !pickPending && exposurePhoto == null && !showManualRegion &&
+                                selectedPhotos.getOrNull(index) == photo && reference != index) {
+                                clearPreview()
                                 reference = index
                                 exposure = exposure - photo.uri
                             }
@@ -385,48 +478,37 @@ internal fun RegularFocusStackPanel(
                         val name = selectedPhotos.firstOrNull { it.uri.toString() == correction.selection.sourceUri }?.name
                         Text("Region source · " + (name ?: "Selected photo"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(enabled = !working && !pickPending, onClick = {
-                            if (!working && !pickPending) manualSelection = null
+                            if (!working && !pickPending && manualSelection != null) {
+                                clearPreview()
+                                manualSelection = null
+                            }
                         }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Clear focus region") }
                     }
                 }
+                preview?.let { current ->
+                    RegularFocusPreviewDisplay(current.proof, selectedPhotos, !working && !pickPending,
+                        onDiscard = {
+                            if (!working && !pickPending && preview === current) {
+                                clearPreview()
+                                status = null
+                            }
+                        })
+                }
             }
 
-            Button(
-                enabled = !working && !pickPending && selectedPhotos.size >= 2,
-                onClick = {
-                    if (working || pickPending || showManualRegion || exposurePhoto != null) return@Button
-                    val owner = selection ?: return@Button
-                    val inputs = selectedPhotos.map { it.uri }
-                    val anchor = reference
-                    val correction = manualSelection
-                    val exposureSnapshot = exposure
-                    working = true
-                    status = "Aligning and stacking…"
-                    work = scope.launch {
-                        var staged: PreparedFocusStack? = null
-                        try {
-                            val candidate = prepareFocus(context, inputs, anchor, correction, exposureSnapshot)
-                            staged = candidate
-                            if (selection == owner && selectedPhotos.map { it.uri } == inputs &&
-                                reference == anchor && manualSelection == correction && exposure == exposureSnapshot &&
-                                onPrepared(candidate)) staged = null
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            if (selection == owner) status = error.message ?: "The focus stack could not be built."
-                        } catch (_: OutOfMemoryError) {
-                            if (selection == owner) status = "There is not enough memory to build this focus stack."
-                        } finally {
-                            staged?.discard()
-                            if (selection == owner) {
-                                work = null
-                                working = false
-                            }
-                        }
+            val canStack = !working && !pickPending && selectedPhotos.size >= 2
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selectedPhotos.size >= 2 && preview == null) {
+                    TextButton(onClick = { submit(previewOnly = true) }, enabled = canStack,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-build")) {
+                        Text("Preview stack")
                     }
-                },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")
-            ) { Text("Stack and open") }
+                }
+                Button(onClick = { submit(previewOnly = false) }, enabled = canStack,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")) {
+                    Text(if (preview != null) "Open previewed stack" else "Stack and open")
+                }
+            }
             status?.let {
                 Text(it, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
             }

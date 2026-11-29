@@ -1,0 +1,386 @@
+package com.greenezone.gzphotoeditor
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularFocusSource
+import com.greenezone.gzphotoeditor.editor.RegularFocusStack
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.zip.CRC32
+import java.util.zip.InflaterInputStream
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidRegularFocusPreviewRouteTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun previewUsesTheAdoptedStageAndRejectsChangedSourcesBeforeReplacingTheOwner() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val provider = context.contentResolver
+        val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
+        fun stages() = folder.listFiles().orEmpty().filter { it.name.endsWith(".gzfocus") }.toSet()
+        val inherited = stages()
+        val ownedStages = linkedSetOf<File>()
+        val firstBytes = source(true, 0, 0)
+        val secondBytes = source(false, 2, -1)
+        val protected = EditDocument(grade = Grade(exposure = .25f))
+        val sentinel = byteArrayOf(11, 27, 91, 52)
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val first = fixture.png("focus-preview-left", firstBytes)
+                val second = fixture.png("focus-preview-right", secondBytes)
+                val output = fixture.png("focus-preview-export", sentinel)
+                assertTrue(ProjectStore.save(fixture.storage, PREVIOUS, first, protected))
+                lateinit var accepted: NativeRegularState
+                mount(fixture) { pickers ->
+                    openNamed(PREVIOUS)
+                    val prior = awaitRegular(fixture.store) { it.uri == first && it.document == protected && it.savedRef != null }
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, listOf(first, second))
+                    configureManualRegion()
+
+                    buildPreview()
+                    ownedStages += (stages() - inherited).single()
+                    assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+                    val previewedGray = pixel("regular-focus-preview-composite", 16, 21)
+                    val expectedGray = srgb(scene(16, 22), 255)
+                    for (shift in listOf(0, 8, 16)) assertTrue(abs(((previewedGray ushr shift) and 255) - expectedGray) <= 2)
+                    touchText("Source map", scroll = true)
+                    val firstColor = if (sha(firstBytes) < sha(secondBytes)) 0xee7766 else 0x66cdee
+                    val secondColor = if (firstColor == 0xee7766) 0x66cdee else 0xee7766
+                    val manual = ((secondColor and 0xfefefe) ushr 1) + 0x7f7f7f
+                    assertEquals(0xff000000.toInt() or manual, pixel("regular-focus-preview-map", 16, 21))
+                    assertEquals(0xff000000.toInt() or firstColor, pixel("regular-focus-preview-map", 26, 21))
+                    touchTag("regular-focus-preview-discard", scroll = true)
+                    compose.onNodeWithTag("regular-focus-preview-ready").assertDoesNotExist()
+                    assertEquals(inherited, stages())
+                    assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+
+                    buildPreview()
+                    ownedStages += (stages() - inherited).single()
+                    val substituted = changedIntent(secondBytes)
+                    assertEquals(secondBytes.size, substituted.size)
+                    assertNotEquals(sha(secondBytes), sha(substituted))
+                    requireNotNull(provider.openOutputStream(second, "wt")).use { it.write(substituted) }
+                    assertArrayEquals(substituted, fixture.read(second))
+                    touchTag("regular-focus-stack-submit")
+                    waitText("A focus photo changed or is unavailable. Preview the stack again.")
+                    compose.waitUntil(15_000) { stages() == inherited }
+                    assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+                    assertArrayEquals(sentinel, fixture.read(output))
+
+                    requireNotNull(provider.openOutputStream(second, "wt")).use { it.write(secondBytes) }
+                    buildPreview()
+                    val owned = (stages() - inherited).single()
+                    ownedStages += owned
+                    val exactProof = owned.readBytes()
+                    touchTag("regular-focus-stack-submit")
+                    accepted = awaitRegular(fixture.store) {
+                        it.ownerId != prior.ownerId && it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT
+                    }
+                    assertEquals(owned.name, accepted.uri.lastPathSegment)
+                    assertArrayEquals(exactProof, fixture.read(accepted.uri))
+                    assertNative(exactProof, accepted, firstBytes, secondBytes)
+                    command("save")
+                    waitText("Save editable project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(PROJECT)
+                    touchText("Save")
+                    waitText("Project saved on your phone")
+                    accepted = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef != null }
+                }
+                mount(fixture) { pickers ->
+                    val cold = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef == accepted.savedRef }
+                    openNamed(PROJECT)
+                    val reopened = awaitRegular(fixture.store) { it.ownerId != cold.ownerId && it.uri == cold.uri &&
+                        it.savedRef == cold.savedRef && it.precision == cold.precision }
+                    assertNative(fixture.read(reopened.uri), reopened, firstBytes, secondBytes)
+                    command("export")
+                    assertArrayEquals(sentinel, fixture.read(output))
+                    deliver(pickers, Pick.PNG, output)
+                    waitText("Saved 62 × 63 · 16-bit PNG", substring = true)
+                    val pixels = pngSamples(fixture.read(output))
+                    assertEquals(srgb(scene(16, 22), 65_535), pixels[0])
+                    assertEquals(srgb(scene(26, 22) + .07f, 65_535), pixels[1])
+                }
+                assertArrayEquals(firstBytes, fixture.read(first))
+                assertArrayEquals(secondBytes, fixture.read(second))
+                assertEquals(protected, ProjectStore.loadNamed(fixture.storage, PREVIOUS)?.content?.document)
+            }
+        } finally {
+            ownedStages.forEach { it.delete() }
+        }
+    }
+
+    private fun assertNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
+        assertEquals(2, bytes[5].toInt())
+        val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
+        assertEquals(62, focus.identity.width)
+        assertEquals(63, focus.identity.height)
+        assertEquals(RegularFocusStack.Region(0, 0, 25, 63), focus.recipe.manualRegion?.region)
+        assertEquals(sha(second), focus.recipe.manualRegion?.sourceSha256)
+        assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(16, 21).decision)
+        assertEquals(sha(first), focus.contribution(26, 21).source.identity.sha256)
+        val row = FloatArray(62 * 3)
+        focus.copyRow(21, row)
+        assertEquals(scene(16, 22), row[16 * 3], .0002f)
+        assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
+    }
+
+    private fun buildPreview() {
+        touchTag("regular-focus-preview-build")
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("Aligned focus preview · 62 × 63").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("regular-focus-preview-manual").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Manual region · 0, 0 to 25, 63 px").assertIsDisplayed()
+    }
+
+    private fun configureManualRegion() {
+        touchTag("regular-focus-region", scroll = true)
+        touchTag("regular-focus-region-source-1", scroll = true)
+        listOf("0", "0", "40", "100").forEachIndexed { index, value ->
+            compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo().performTextReplacement(value)
+        }
+        touchTag("regular-focus-region-apply")
+        waitText("Edit focus region…")
+    }
+
+    private fun pixel(tag: String, x: Int, y: Int): Int {
+        val image = compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().captureToImage().toPixelMap()
+        val scale = minOf(image.width / 62f, image.height / 63f)
+        val px = ((image.width - 62 * scale) / 2f + (x + .5f) * scale).toInt()
+        val py = ((image.height - 63 * scale) / 2f + (y + .5f) * scale).toInt()
+        return image[px, py].toArgb()
+    }
+
+    private fun mount(fixture: RegularDngWorkspace, block: (Pickers) -> Unit) {
+        val pickers = Pickers()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val storage = object : ContextWrapper(activity) {
+                    override fun getFilesDir() = fixture.storage.filesDir
+                    override fun getCacheDir() = fixture.storage.cacheDir
+                    override fun getSharedPreferences(name: String, mode: Int) =
+                        fixture.storage.getSharedPreferences(name, Context.MODE_PRIVATE)
+                }
+                activity.setContent {
+                    CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides pickers) {
+                        MaterialTheme(colorScheme = darkColorScheme()) { PhotoEditorScreen(recoverStandaloneRegular = true) }
+                    }
+                }
+            }
+            block(pickers)
+        }
+    }
+
+    private fun openNamed(name: String) {
+        command("open_project")
+        touchText(name, scroll = true)
+        touchText("Open project")
+    }
+
+    private fun command(tag: String) {
+        touchTag("workspace-options")
+        touchTag("workspace-command-$tag", scroll = true)
+    }
+
+    private fun touchTag(tag: String, scroll: Boolean = false) {
+        val node = compose.onNodeWithTag(tag)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun touchText(label: String, scroll: Boolean = false) {
+        waitText(label)
+        val node = compose.onNodeWithText(label, substring = false)
+        if (scroll) node.performScrollTo()
+        node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun waitText(label: String, substring: Boolean = false) {
+        compose.waitUntil(30_000) { compose.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun awaitRegular(store: NativeWorkStore, accept: (NativeRegularState) -> Boolean): NativeRegularState {
+        var matched: NativeRegularState? = null
+        compose.waitUntil(30_000) {
+            matched = runBlocking {
+                val active = (store.recover() as NativeWorkResult.Ok).value.active?.ref ?: return@runBlocking null
+                when (val result = store.load(active)) {
+                    is NativeWorkResult.Ok -> result.value.state.regular?.takeIf(accept)
+                    is NativeWorkResult.Failed -> {
+                        check(result.reason == NativeWorkFailure.STALE)
+                        null
+                    }
+                }
+            }
+            matched != null
+        }
+        return requireNotNull(matched)
+    }
+
+    private fun deliver(pickers: Pickers, kind: Pick, result: Any) {
+        compose.waitUntil(15_000) { pickers.pending != null }
+        compose.runOnIdle {
+            val (code, actual) = requireNotNull(pickers.pending)
+            assertEquals(kind, actual)
+            pickers.pending = null
+            val delivered = when (kind) {
+                Pick.BRACKET -> pickers.activityResultRegistry.dispatchResult(code, result)
+                Pick.PNG -> pickers.activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(result as Uri))
+            }
+            assertTrue(delivered)
+        }
+    }
+
+    private enum class Pick { BRACKET, PNG }
+
+    private class Pickers : ActivityResultRegistryOwner {
+        @Volatile var pending: Pair<Int, Pick>? = null
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(pending == null)
+                val kind = when (contract) {
+                    is ActivityResultContracts.OpenMultipleDocuments -> {
+                        assertEquals(listOf("image/png"), (input as Array<*>).toList())
+                        Pick.BRACKET
+                    }
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        val intent = input as Intent
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertEquals("image/png", intent.type)
+                        Pick.PNG
+                    }
+                    else -> error("Unexpected Focus preview chooser.")
+                }
+                pending = requestCode to kind
+            }
+        }
+    }
+
+    private fun changedIntent(bytes: ByteArray): ByteArray = bytes.copyOf().also { changed ->
+        val header = ByteBuffer.wrap(changed)
+        assertEquals(0x73524742, header.getInt(37))
+        assertEquals(0, changed[41].toInt())
+        changed[41] = 1
+        header.putInt(42, CRC32().apply { update(changed, 37, 5) }.value.toInt())
+    }
+
+    private fun pngSamples(bytes: ByteArray): List<Int> {
+        val parts = ByteArrayOutputStream()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504e470d0a1a0aUL.toLong(), png.readLong())
+            while (true) {
+                val count = png.readInt()
+                when (val type = png.readInt()) {
+                    0x49484452 -> {
+                        assertEquals(13, count)
+                        assertEquals(62, png.readInt())
+                        assertEquals(63, png.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), ByteArray(5).also(png::readFully))
+                    }
+                    0x49444154 -> parts.write(ByteArray(count).also(png::readFully))
+                    0x49454e44 -> break
+                    else -> assertEquals("Skip ancillary " + type, count, png.skipBytes(count))
+                }
+                png.readInt()
+            }
+        }
+        return DataInputStream(InflaterInputStream(parts.toByteArray().inputStream())).use { pixels ->
+            val raw = ByteArray(1 + 62 * 6)
+            repeat(22) { pixels.readFully(raw) }
+            assertEquals(0, raw[0].toInt())
+            listOf(16, 26).map { ByteBuffer.wrap(raw).getShort(1 + 6 * it).toInt() and 0xffff }
+        }
+    }
+
+    private fun srgb(linear: Float, max: Int): Int =
+        ((1.055 * linear.toDouble().pow(1.0 / 2.4) - .055) * max).roundToInt()
+
+    private fun scene(x: Int, y: Int): Float =
+        (.48 + .12 * sin(.43 * x + .07 * y) + .09 * cos(.35 * y + .07 * x) +
+            .055 * sin(.22 * x - .12 * y)).toFloat()
+
+    private fun source(sharpLeft: Boolean, dx: Int, dy: Int): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        PrecisionPng16.writeLinearSrgb(64, 64, bytes) { y, row ->
+            for (x in 0 until 64) {
+                val sx = x - dx
+                val sy = y - dy
+                val detail = if ((sx < 32) != sharpLeft) 0f else if ((sx + sy) % 2 == 0) .07f else -.07f
+                repeat(3) { row[x * 3 + it] = scene(sx, sy) + detail }
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    private fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private companion object {
+        const val PREVIOUS = "Focus preview baseline"
+        const val PROJECT = "Previewed focus stack"
+    }
+}
