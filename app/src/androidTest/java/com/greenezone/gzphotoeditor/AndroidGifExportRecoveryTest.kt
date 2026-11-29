@@ -21,7 +21,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -177,6 +177,75 @@ class AndroidGifExportRecoveryTest {
         assertFrames(newDestination, Color.RED, Color.BLUE)
         assertArrayEquals(SENTINEL, bytes(oldDestination))
         assertNull(journal.read(ExportWorkspace.GIF))
+    }
+
+    @Test fun failedRetryPublicationKeepsCompletedStageAcrossRecreation() = isolated {
+        val original = generatedGif()
+        val oldDestination = destination("gz-rv5-uncertain-destination.gif")
+        val newDestination = destination("gz-rv5-retried-destination.gif")
+        val picker = DelayedPicker(original)
+        rule.setContent { Workspace(picker) }
+        openGifWorkspace()
+        gifOption("Open GIF…")
+        waitForText("Play")
+        rule.onNodeWithText("Reverse").performClick()
+        gifOption("Export GIF…")
+        val pending = awaitPicker(picker)
+        val stage = File(context.cacheDir, "gz-gif-export/${pending.id}.gif")
+        val verifiedBytes = stage.readBytes()
+        assertTrue(verifiedBytes.isNotEmpty())
+
+        val claimed = requireNotNull(journal.claim(pending, oldDestination))
+        journal.copying(claimed)
+        val prior = requireNotNull(journal.read(ExportWorkspace.GIF))
+        assertEquals(PendingExportPhase.COPYING, prior.phase)
+        assertNull(prior.stageId)
+        val journalFile = File(context.filesDir, "pending-exports/GIF.json")
+        val priorJournal = journalFile.readBytes()
+        val collision = File(journalFile.path + ".new")
+        check(collision.mkdir())
+        val occupant = File(collision, "held")
+        try {
+            occupant.writeText("Occupied publication path")
+            recreate(picker)
+            waitForText("Resume export")
+            rule.onNodeWithText("Retry export").performClick()
+            waitForText("GIF export could not start a retry.", substring = true)
+            assertEquals(prior, journal.read(ExportWorkspace.GIF))
+            assertArrayEquals(priorJournal, journalFile.readBytes())
+            assertArrayEquals(verifiedBytes, stage.readBytes())
+            assertArrayEquals(SENTINEL, bytes(oldDestination))
+            rule.runOnIdle { assertEquals(1, picker.exportCodes.size) }
+
+            recreate(picker)
+            waitForText("Resume export")
+            assertEquals(prior, journal.read(ExportWorkspace.GIF))
+            assertArrayEquals(verifiedBytes, stage.readBytes())
+        } finally {
+            occupant.delete()
+            collision.delete()
+        }
+
+        rule.onNodeWithText("Retry export").performClick()
+        val retry = awaitPicker(picker, launches = 2)
+        assertNotEquals(prior.id, retry.id)
+        assertEquals(prior.id, retry.stageId)
+        assertEquals(prior.recipe, retry.recipe)
+        assertEquals(prior.nativeOwnerId ?: prior.id, retry.nativeOwnerId)
+        assertEquals(prior.restoreNativeDraft, retry.restoreNativeDraft)
+        assertNull(retry.destination)
+        assertFalse(File(stage.parentFile, "${retry.id}.gif").exists())
+        assertArrayEquals(verifiedBytes, stage.readBytes())
+        recreate(picker, launches = 2)
+        assertEquals(retry, journal.read(ExportWorkspace.GIF))
+        assertArrayEquals(verifiedBytes, stage.readBytes())
+        rule.runOnIdle { picker.deliver(picker.exportCodes.last(), newDestination) }
+        waitForText("GIF saved")
+        assertArrayEquals(verifiedBytes, bytes(newDestination))
+        assertFrames(newDestination, Color.BLUE, Color.RED)
+        assertArrayEquals(SENTINEL, bytes(oldDestination))
+        assertNull(journal.read(ExportWorkspace.GIF))
+        assertFalse(stage.exists())
     }
 
     @Composable

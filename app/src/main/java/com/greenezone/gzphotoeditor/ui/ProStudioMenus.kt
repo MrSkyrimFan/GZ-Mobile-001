@@ -165,7 +165,7 @@ internal fun ProLayerList(
                             Text(layer.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = FontWeight.SemiBold, color = if (isSelected) EditorMint else EditorWhite)
                             Text(
-                                listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null },
+                                listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
                                     layer.blend.label, "${(100 * layer.opacity).toInt()}%").joinToString(" · "),
                                 fontSize = 11.sp, color = EditorMuted
                             )

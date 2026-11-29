@@ -128,7 +128,7 @@ internal class GifExportOperation(
     initiallyShowRecovery: Boolean = true
 ) {
     private val journal = PendingExportJournal(context.filesDir)
-    private val stages = GifExportStages(context.cacheDir)
+    private val stages = GifExportStages(context.cacheDir, journal)
     private val resolver = context.contentResolver
     private val recoveredVideoReaderOwner = videoReaderOwner ?: Mutex()
     private var job: Job? = null
@@ -155,7 +155,7 @@ internal class GifExportOperation(
         private set
 
     init {
-        stages.reconcile(journal.read(ExportWorkspace.GIF)?.id)
+        journal.reconcileGifStages(stages::reconcile)
     }
 
     // Export recovery owns its captured recipe independently of the current native route.
@@ -254,18 +254,40 @@ internal class GifExportOperation(
     fun retry() {
         val requestedAt = System.nanoTime()
         val prior = request ?: return
-        if (active) return
-        try {
-            val recipe = requireNotNull(PendingGifRecipe.decode(prior.recipe)) { "Saved GIF edits are unavailable." }
-            val next = journal.retry(prior)
-            stages.transfer(prior, next)
+        if (active || cancellationRequested) return
+        active = true
+        // A verified journal publication has one commit point. Do not cancel the
+        // old attempt during publication and accidentally leave its new ID outstanding.
+        committing = true
+        progress = "Preparing GIF retry…"
+        recoveryFailure = null
+        job = scope.launch(Dispatchers.Main.immediate) {
+            val (next, document) = try {
+                withContext(Dispatchers.IO) {
+                    val recipe = requireNotNull(PendingGifRecipe.decode(prior.recipe)) {
+                        "Saved GIF edits are unavailable."
+                    }
+                    journal.retry(prior) to recipe.document
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (error: Exception) {
+                request = withContext(Dispatchers.IO) { readRequest() } ?: prior
+                active = false
+                recoveryOpen = true
+                val message = "GIF export could not start a retry. ${error.message.orEmpty()}"
+                recoveryFailure = message
+                onNotice(message)
+                return@launch
+            } finally {
+                committing = false
+                if (job === coroutineContext[Job]) job = null
+            }
             request = next
-            timing = GifExportTiming(next.id, recipe.document, requestedAt)
+            timing = GifExportTiming(next.id, document, requestedAt)
             uiAcknowledgement++
             recoveryOpen = false
-            beginPicker(next, recipe.document)
-        } catch (error: Exception) {
-            onNotice("GIF export failed. ${error.message.orEmpty()}")
+            beginPicker(next, document)
         }
     }
 
@@ -371,8 +393,9 @@ internal class GifExportOperation(
                         timing?.wrap(opened, "provider") ?: opened
                     }, checkActive = { copy.ensureActive() })
                     timing?.add("copyTotal", System.nanoTime() - transferAt)
-                    journal.discard(claimed)
-                    stages.delete(claimed)
+                    if (!journal.discard(claimed)) {
+                        throw IOException("The GIF export request changed before its saved file could be acknowledged.")
+                    }
                 }
                 clearRequest(claimed)
                 trace(GifDiagnosticKind.EXPORT_COMPLETED, doc)
@@ -544,11 +567,11 @@ internal class GifExportOperation(
     }
 }
 
-private class GifExportStages(cacheDirectory: File) {
+private class GifExportStages(cacheDirectory: File, private val journal: PendingExportJournal) {
     private val folder = File(cacheDirectory, "gz-gif-export").also { it.mkdirs() }
     private val owned = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(gif|part)")
 
-    private fun complete(request: PendingExport) = File(folder, request.id + ".gif")
+    private fun complete(request: PendingExport) = File(folder, request.stageKey + ".gif")
     private fun partial(request: PendingExport) = File(folder, request.id + ".part")
 
     suspend fun prepare(request: PendingExport, timing: GifExportTiming?, encode: suspend (File) -> Unit): File {
@@ -560,10 +583,14 @@ private class GifExportStages(cacheDirectory: File) {
         val staged = partial(request)
         try {
             encode(staged)
-            currentCoroutineContext().ensureActive()
+            val encoder = currentCoroutineContext()
             val finalizing = System.nanoTime()
-            if (staged.length() == 0L || !staged.renameTo(completed)) {
-                throw IOException("Could not prepare the GIF for saving")
+            journal.publishGifStage(request) {
+                encoder.ensureActive()
+                if ((!completed.isFile || completed.length() == 0L) &&
+                    (staged.length() == 0L || !staged.renameTo(completed))) {
+                    throw IOException("Could not prepare the GIF for saving")
+                }
             }
             timing?.add("stageFinalize", System.nanoTime() - finalizing)
             timing?.bytes = completed.length()
@@ -573,19 +600,15 @@ private class GifExportStages(cacheDirectory: File) {
         }
     }
 
-    fun transfer(previous: PendingExport, next: PendingExport) {
-        complete(previous).renameTo(complete(next))
-        delete(previous)
-    }
-
     fun delete(request: PendingExport) {
         partial(request).delete()
         complete(request).delete()
     }
 
-    fun reconcile(active: String?) {
+    fun reconcile(active: PendingExport?) {
+        val retained = active?.let { setOf(complete(it).name, partial(it).name) }.orEmpty()
         folder.listFiles()?.forEach { file ->
-            if (file.isFile && owned.matches(file.name) && file.name.substringBefore('.') != active) file.delete()
+            if (file.isFile && owned.matches(file.name) && file.name !in retained) file.delete()
         }
     }
 }

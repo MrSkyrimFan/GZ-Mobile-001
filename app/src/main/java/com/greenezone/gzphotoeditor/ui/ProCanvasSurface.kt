@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -47,7 +48,8 @@ internal data class ProCanvasActions(
     val drag: (BrushPoint, BrushPoint) -> Unit,
     val dragEnd: (cancel: Boolean) -> Unit,
     val changeView: (ProViewport) -> Unit,
-    val beginObject: ((ProLayer) -> ProObjectDrag?)? = null
+    val beginObject: ((ProLayer) -> ProObjectDrag?)? = null,
+    val tapTool: ((BrushPoint) -> Boolean)? = null
 )
 
 /** The bitmap, guides, hit targets and brush share the same document-to-screen transform. */
@@ -65,7 +67,8 @@ internal fun ProCanvasSurface(
     source: BrushPoint?,
     actions: ProCanvasActions,
     modifier: Modifier = Modifier,
-    draftLayer: ProLayer? = null
+    draftLayer: ProLayer? = null,
+    toolGestureOwner: Any? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -83,7 +86,7 @@ internal fun ProCanvasSurface(
             stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
         }
         if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
-    }.pointerInput(section, enabled) {
+    }.pointerInput(section, enabled, toolGestureOwner) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown()
@@ -96,6 +99,7 @@ internal fun ProCanvasSurface(
             val startsInside = start.x in 0f..1f && start.y in 0f..1f
             val selected = currentLayer
             val beginObject = events.beginObject
+            val tapTool = events.tapTool
             val objectContext = hasObjectControls(section, selected) && beginObject != null
             val target = if (objectContext && selected != null) {
                 ProObjectGeometry.project(selected, initial, 24.dp.toPx())
@@ -167,7 +171,11 @@ internal fun ProCanvasSurface(
                             if (!handleClaimed) {
                                 if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
                                     if (startsInside) events.hold(start)
-                                } else events.toggleControls()
+                                } else {
+                                    val handled = startsInside && role == null && change.changedToUp() &&
+                                        tapTool?.invoke(start) == true
+                                    if (!handled) events.toggleControls()
+                                }
                             }
                         }
                     }

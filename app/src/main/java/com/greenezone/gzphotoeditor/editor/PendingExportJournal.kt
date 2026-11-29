@@ -22,8 +22,11 @@ internal data class PendingExport(
     val recipe: String,
     val destination: String? = null,
     val nativeOwnerId: String? = null,
-    val restoreNativeDraft: Boolean = true
-)
+    val restoreNativeDraft: Boolean = true,
+    val stageId: String? = null
+) {
+    val stageKey: String get() = stageId ?: id
+}
 
 /** One immutable recipe per workspace. Only the matching picker can claim its result. */
 internal class PendingExportJournal(
@@ -40,6 +43,7 @@ internal class PendingExportJournal(
         ExportWorkspace.entries.mapNotNull { workspace ->
             val atomic = file(workspace)
             val base = atomic.baseFile
+            if (!recoverGifRetryPublication(workspace, base)) return@mapNotNull null
             val backup = File(base.path + ".bak")
             val authoritative = if (backup.isFile) backup else base
             if (!authoritative.isFile || authoritative.length() !in 1L..MAX_RECORD_BYTES) {
@@ -68,6 +72,7 @@ internal class PendingExportJournal(
 
     fun read(workspace: ExportWorkspace): PendingExport? = synchronized(lock) {
         val file = file(workspace)
+        if (!recoverGifRetryPublication(workspace, file.baseFile)) return@synchronized null
         val source = try {
             file.openRead()
         } catch (_: IOException) { return@synchronized null }
@@ -82,12 +87,17 @@ internal class PendingExportJournal(
             }
             val id = json.getString("id")
             if (!isCanonicalId(id)) return@synchronized null
+            val stageId = if (json.has("stageId")) {
+                json.getString("stageId").takeIf { workspace == ExportWorkspace.GIF && isCanonicalId(it) }
+                    ?: return@synchronized null
+            } else null
             PendingExport(
                 workspace, id, PendingExportPhase.valueOf(json.getString("phase")),
                 json.getString("mime"), json.getString("filename"), json.getString("recipe"),
                 json.optString("destination").takeIf { it.isNotEmpty() },
                 json.optString("nativeOwnerId").takeIf { it.isNotEmpty() },
-                json.optBoolean("restoreNativeDraft", true) && !nativeIsResolved(workspace, id)
+                json.optBoolean("restoreNativeDraft", true) && !nativeIsResolved(workspace, id),
+                stageId
             )
         } catch (_: Exception) { null }
     }
@@ -101,12 +111,44 @@ internal class PendingExportJournal(
 
     fun retry(prior: PendingExport): PendingExport = synchronized(lock) {
         val current = matching(prior) ?: throw IOException("Export request is no longer available")
+        val gif = current.workspace == ExportWorkspace.GIF
         val next = write(newRecord(current.workspace, current.mime, current.filename, current.recipe).copy(
             nativeOwnerId = current.nativeOwnerId ?: current.id,
-            restoreNativeDraft = current.restoreNativeDraft
-        ))
+            restoreNativeDraft = current.restoreNativeDraft,
+            stageId = current.stageKey.takeIf { gif }
+        ), verifiedGifRetry = gif)
         clearNativeResolution(current.workspace, current.id)
         next
+    }
+
+    /** An unreadable journal cannot authorize deleting any completed stage. */
+    fun reconcileGifStages(cleanup: (PendingExport?) -> Unit) = synchronized(lock) {
+        val current = read(ExportWorkspace.GIF)
+        val base = file(ExportWorkspace.GIF).baseFile
+        val unresolved = base.exists() || File(base.path + ".bak").exists() ||
+            File(base.path + ".new").exists() || NamedProjectIdentity.hasPendingPublication(base)
+        if (current != null || !unresolved) cleanup(current)
+    }
+
+    /** Serialize a completed stage publication with advancement of its picker attempt. */
+    fun publishGifStage(expected: PendingExport, publish: () -> Unit) = synchronized(lock) {
+        val current = matching(expected)
+        if (current == null || current.workspace != ExportWorkspace.GIF ||
+            current.stageKey != expected.stageKey ||
+            (current.phase != PendingExportPhase.PICKING && current.phase != PendingExportPhase.PREPARING)) {
+            throw IOException("The GIF export request changed while preparing its file.")
+        }
+        publish()
+    }
+
+    private fun recoverGifRetryPublication(workspace: ExportWorkspace, base: File): Boolean {
+        if (workspace != ExportWorkspace.GIF || !NamedProjectIdentity.hasPendingPublication(base)) return true
+        return try {
+            NamedProjectIdentity.recoverPublication(base, MAX_RECORD_BYTES)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun claim(expected: PendingExport, destination: Uri): PendingExport? = synchronized(lock) {
@@ -229,7 +271,7 @@ internal class PendingExportJournal(
     private fun newRecord(workspace: ExportWorkspace, mime: String, filename: String, recipe: String) =
         PendingExport(workspace, UUID.randomUUID().toString(), PendingExportPhase.PICKING, mime, filename, recipe)
 
-    private fun write(record: PendingExport): PendingExport {
+    private fun write(record: PendingExport, verifiedGifRetry: Boolean = false): PendingExport {
         val bytes = JSONObject().apply {
             put("version", 1)
             put("workspace", record.workspace.name)
@@ -241,9 +283,14 @@ internal class PendingExportJournal(
             if (record.destination != null) put("destination", record.destination)
             if (record.nativeOwnerId != null) put("nativeOwnerId", record.nativeOwnerId)
             put("restoreNativeDraft", record.restoreNativeDraft)
+            if (record.stageId != null) put("stageId", record.stageId)
         }.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_RECORD_BYTES) throw IOException("Export recipe is too large to keep for recovery")
         val file = file(record.workspace)
+        if (verifiedGifRetry) {
+            NamedProjectIdentity.publish(file.baseFile, bytes, MAX_RECORD_BYTES)
+            return record
+        }
         val output = file.startWrite()
         try {
             output.write(bytes)

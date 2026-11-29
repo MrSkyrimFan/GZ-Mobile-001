@@ -74,10 +74,16 @@ object ImagePipeline {
         maxEdge: Int,
         maxPixels: Long,
         onHeader: ((width: Int, height: Int) -> Unit)? = null
+    ): Bitmap = decodeSource(ImageDecoder.createSource(resolver, uri), maxEdge, maxPixels, onHeader)
+
+    internal fun decodeSource(
+        source: ImageDecoder.Source,
+        maxEdge: Int,
+        maxPixels: Long,
+        onHeader: ((width: Int, height: Int) -> Unit)? = null
     ): Bitmap {
         require(maxEdge > 0 && maxPixels > 0) { "Invalid image decode budget" }
-        val src = ImageDecoder.createSource(resolver, uri)
-        return ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val width = info.size.width
             val height = info.size.height
             val (targetWidth, targetHeight) = decodeSize(width, height, maxEdge, maxPixels)

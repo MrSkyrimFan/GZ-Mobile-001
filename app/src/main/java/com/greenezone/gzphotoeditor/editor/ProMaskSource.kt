@@ -1,0 +1,78 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+
+/** Oriented photo geometry and the exact provider bytes used to decode it. */
+data class ProMaskSourceRef(val sha256: String, val bytes: Long, val size: ProPixelSize) {
+    init {
+        require(sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' })
+        require(bytes in 1..ProMaskSource.MAX_BYTES)
+    }
+}
+
+internal object ProMaskSource {
+    const val MAX_BYTES = 56L * 1024 * 1024
+
+    class Changed : IOException("The photo source changed since this mask was created.")
+    class TooLarge : IOException("The photo exceeds the editable mask source budget.")
+    class Opened(val bitmap: Bitmap, val source: ProMaskSourceRef)
+
+    /** Compose and export decode the same bytes that were checked, even if the URI is mutable. */
+    fun open(
+        context: Context, uri: Uri, maxEdge: Int, maxPixels: Long,
+        expected: ProMaskSourceRef? = null, checkActive: () -> Unit = {}
+    ): Opened {
+        require(uri.scheme == "content" && maxEdge > 0 && maxPixels > 0)
+        checkActive()
+        val stage = File.createTempFile("pro-mask-source-", ".img", context.cacheDir)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            var count = 0L
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("The photo source cannot be opened.")
+            input.use {
+                stage.outputStream().use { output ->
+                    while (true) {
+                        checkActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) throw IOException("The photo source did not supply bytes.")
+                        count += read
+                        if (count > MAX_BYTES) throw TooLarge()
+                        if (expected != null && count > expected.bytes) throw Changed()
+                        digest.update(buffer, 0, read)
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            if (count == 0L) throw IOException("The photo source is empty.")
+            val sha = digest.digest().joinToString("") {
+                val byte = it.toInt() and 255
+                "0123456789abcdef"[byte ushr 4].toString() + "0123456789abcdef"[byte and 15]
+            }
+            if (expected != null && (count != expected.bytes || sha != expected.sha256)) throw Changed()
+            lateinit var size: ProPixelSize
+            checkActive()
+            val bitmap = ImagePipeline.decodeSource(ImageDecoder.createSource(stage), maxEdge, maxPixels) { w, h ->
+                size = ProPixelSize(w, h)
+                if (expected != null && size != expected.size) throw Changed()
+            }
+            try {
+                checkActive()
+                return Opened(bitmap, ProMaskSourceRef(sha, count, size))
+            } catch (problem: Throwable) {
+                bitmap.recycle()
+                throw problem
+            }
+        } finally {
+            stage.delete()
+        }
+    }
+}
