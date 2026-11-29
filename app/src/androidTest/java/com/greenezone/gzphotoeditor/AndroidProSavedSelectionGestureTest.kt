@@ -220,11 +220,14 @@ class AndroidProSavedSelectionGestureTest {
         rule.onNodeWithText("Apply linked mask").assertIsEnabled()
 
         tap("Polygon", scroll = true)
-        val tools = rule.onNodeWithTag("workspace-tools")
-        tools.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        val collapseTools = rule.onNodeWithContentDescription("Collapse tools")
+        val expandTools = rule.onNodeWithContentDescription("Expand tools")
+        collapseTools.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        expandTools.assertIsDisplayed()
         vertexCount.assertDoesNotExist()
         vertex(.5f, .5f)
-        tools.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        expandTools.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        collapseTools.assertIsDisplayed()
         vertexCount.assertTextEquals("0 vertices")
         assertEquals(baseline.document, snapshot(work).document)
 
