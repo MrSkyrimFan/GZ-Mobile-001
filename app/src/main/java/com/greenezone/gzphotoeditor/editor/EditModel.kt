@@ -170,7 +170,8 @@ data class EditDocument(
     val precisionTone: RegularPrecisionToneEdits = RegularPrecisionToneEdits(),
     val precisionCurve: RegularPrecisionCurveEdits = RegularPrecisionCurveEdits(),
     val precisionSaturation: RegularPrecisionSaturationEdits = RegularPrecisionSaturationEdits(),
-    val precisionComponentCurves: RegularPrecisionChannelCurvesEdits = RegularPrecisionChannelCurvesEdits()
+    val precisionComponentCurves: RegularPrecisionChannelCurvesEdits = RegularPrecisionChannelCurvesEdits(),
+    val precisionColorMixer: RegularPrecisionColorMixerEdits = RegularPrecisionColorMixerEdits.NEUTRAL
 )
 
 data class Look(val name: String, val grade: Grade)

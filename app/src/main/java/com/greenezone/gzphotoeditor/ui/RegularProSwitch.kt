@@ -42,7 +42,8 @@ internal suspend fun prepareRegularPhoto(
     }
     require(edits == null || (edits.precisionPerspective.straighten == 0f &&
         edits.precisionWhiteBalance.isNeutral && edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral &&
-        edits.precisionSaturation.isNeutral && edits.precisionComponentCurves.isNeutral)) {
+        edits.precisionSaturation.isNeutral && edits.precisionComponentCurves.isNeutral &&
+        edits.precisionColorMixer.isNeutral)) {
         "High-bit adjustments require a verified precision source."
     }
     var decoded: Bitmap? = null
