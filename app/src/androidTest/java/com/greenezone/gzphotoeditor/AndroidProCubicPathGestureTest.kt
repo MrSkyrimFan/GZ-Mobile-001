@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -66,9 +67,16 @@ class AndroidProCubicPathGestureTest {
         assertTrue(snapshot(work).document.layers.isEmpty())
         rule.openProTool("Canvas")
         tag("pro-blank-canvas-size")
-        rule.onNodeWithTag("pro-canvas-width").performTextReplacement(EDGE.toString())
-        rule.onNodeWithTag("pro-canvas-height").performTextReplacement(EDGE.toString())
-        text("Apply canvas size")
+        val edgeText = EDGE.toString()
+        for (tag in listOf("pro-canvas-width", "pro-canvas-height")) {
+            val field = rule.onNode(hasTestTag(tag) and hasAnyAncestor(isDialog()))
+            field.assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetText) {
+                assertTrue(it(AnnotatedString(edgeText)))
+            }
+            field.assertTextContains(edgeText, substring = false)
+        }
+        rule.onNode(hasText("Apply canvas size", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         rule.waitUntil(15_000) { work.document.value.canvasSize == ProPixelSize(EDGE, EDGE) }
         text("Transparent", scroll = true)
         rule.waitUntil(15_000) { work.document.value.background == ProBackground.TRANSPARENT }
