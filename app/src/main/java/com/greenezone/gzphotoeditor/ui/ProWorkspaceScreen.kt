@@ -3012,7 +3012,15 @@ internal fun ProWorkspaceScreenContent(
             notice = "The work changed. The pending action was canceled."
             return false
         }
-        if (prepared != null) prepareSourceAdoption?.invoke()
+        if (prepared != null && prepareSourceAdoption != null) {
+            withContext(Dispatchers.IO) { prepareSourceAdoption() }
+            if (pendingDeparture?.token?.operationId != request.token.operationId ||
+                !owns(request.token) || latestDocument != request.document) {
+                cancelDeparture()
+                notice = "The work changed. The pending action was canceled."
+                return false
+            }
+        }
         if (request.discard && !priorRecoverySuperseded) {
             val wasBusy = busy
             busy = true
