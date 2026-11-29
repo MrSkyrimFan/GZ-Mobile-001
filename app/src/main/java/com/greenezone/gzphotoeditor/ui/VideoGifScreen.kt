@@ -714,16 +714,12 @@ internal fun VideoGifScreenContent(
                 }
             })
         }
-        if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp)
-            .then(if (exporting) Modifier.traceGifStartProgress(gifExport) else Modifier),
+        // The attached status reports preparation on the first available Android draw.
+        VideoGifProgress(gifExport, Modifier.align(Alignment.Center))
+        if (busy && !exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = EditorMint)
-            Text(if (exporting) gifExport.progress else "Opening source…", color = EditorWhite)
-            if (exporting) {
-                TextButton(enabled = gifExport.canCancel, onClick = gifExport::cancel) {
-                    Text("Cancel export", color = if (gifExport.canCancel) EditorMint else EditorMuted)
-                }
-            }
+            Text("Opening source…", color = EditorWhite)
         }
     }
     GifMediaPicker(mediaPick) { expected, selected ->

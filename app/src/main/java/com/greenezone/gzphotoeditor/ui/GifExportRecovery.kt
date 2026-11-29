@@ -171,6 +171,17 @@ internal class GifExportOperation(
     var recoveryOpen by mutableStateOf(initiallyShowRecovery && request != null)
     var recoveryFailure by mutableStateOf<String?>(null)
         private set
+    private var earlyProgress: VideoGifProgressView? = null
+
+    internal fun attachEarlyProgress(view: VideoGifProgressView) {
+        earlyProgress = view
+        view.bind(::cancel, ::noteStartProgressLayout, ::noteStartProgressDraw)
+    }
+
+    internal fun detachEarlyProgress(view: VideoGifProgressView) {
+        if (earlyProgress === view) earlyProgress = null
+    }
+
     var active by mutableStateOf(false)
         private set
     var committing by mutableStateOf(false)
@@ -269,6 +280,7 @@ internal class GifExportOperation(
         publishingStart = true
         active = true
         progress = if (previewEncoded) "Preparing encoded preview…" else "Preparing GIF…"
+        earlyProgress?.render(true, progress, false)
         onNotice("")
         uiAcknowledgement++
         job = scope.launch {
