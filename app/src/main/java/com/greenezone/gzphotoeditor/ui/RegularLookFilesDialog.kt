@@ -53,7 +53,8 @@ internal fun RegularLookFilesDialog(
     var name by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
-    val busy = working || pendingExport != null || pendingImport
+    fun isBusy(): Boolean = working || pendingExport != null || pendingImport
+    val busy = isBusy()
 
     fun operate(action: suspend () -> Unit) {
         if (working) return
@@ -108,7 +109,7 @@ internal fun RegularLookFilesDialog(
 
     val review = incoming
     AlertDialog(
-        onDismissRequest = { if (!busy) { if (incoming == null) onClose() else incoming = null } },
+        onDismissRequest = { if (!isBusy()) { if (incoming == null) onClose() else incoming = null } },
         title = { Text(if (review == null) "Saved look files" else "Review imported look") },
         text = {
             Column(
@@ -118,6 +119,7 @@ internal fun RegularLookFilesDialog(
                 Text("Look files carry global adjustments and curves. Applying a look is a separate action.")
                 if (review == null) {
                     TextButton(onClick = {
+                        if (isBusy() || incoming != null) return@TextButton
                         status = null
                         pendingImport = true
                         try {
@@ -148,6 +150,7 @@ internal fun RegularLookFilesDialog(
         confirmButton = {
             if (review == null) {
                 TextButton(onClick = {
+                    if (isBusy() || incoming != null) return@TextButton
                     val look = selected ?: return@TextButton
                     status = null
                     try {
@@ -165,6 +168,7 @@ internal fun RegularLookFilesDialog(
                 }
             } else {
                 TextButton(onClick = {
+                    if (isBusy() || incoming !== review) return@TextButton
                     val exact = review
                     val approvedName = name
                     operate {
@@ -190,6 +194,7 @@ internal fun RegularLookFilesDialog(
         },
         dismissButton = {
             TextButton(onClick = {
+                if (isBusy()) return@TextButton
                 status = null
                 if (incoming == null) onClose() else incoming = null
             }, enabled = !busy) { Text(if (review == null) "Close" else "Cancel") }
