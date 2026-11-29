@@ -240,11 +240,14 @@ class AndroidProCubicPathGestureTest {
         assertEquals(0, png[10 * EDGE + 10])
 
         option("Save project as…")
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        val saveAsName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        saveAsName.performTextReplacement(work.name)
+        saveAsName.assertTextContains(work.name, substring = false)
         rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(work.name, saved.project.name)
         assertEquals(authored.document, saved.content.document)
         assertEquals(41, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
         rule.runOnIdle {

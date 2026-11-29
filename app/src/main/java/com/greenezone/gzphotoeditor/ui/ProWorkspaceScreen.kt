@@ -226,6 +226,14 @@ private data class ProArrangementRequest(
     val revision: Long, val action: ProArrangementAction
 )
 
+private data class ProPolygonAuthoring(
+    val owner: ProLayerEditOwner,
+    val selection: ProCompoundSelection,
+    val mode: ProSelectionCombine,
+    val draft: ProPolygonSelectionDraft = ProPolygonSelectionDraft(),
+    val error: String? = null
+)
+
 private data class ProSavedSelectionEdit(
     val document: ProDocument,
     val workId: Long,
@@ -578,6 +586,7 @@ internal fun ProWorkspaceScreenContent(
     var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
     var draftSelection by remember { mutableStateOf<ProSelection?>(null) }
     var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
+    var polygonSelection by remember { mutableStateOf<ProPolygonAuthoring?>(null) }
     var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
     var showSavedSelections by remember { mutableStateOf(false) }
     var colorRangeOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
@@ -669,9 +678,10 @@ internal fun ProWorkspaceScreenContent(
         maskTarget, selected, active?.layerId, active?.paintedMask?.id, activeGroup?.id,
         activeGroup?.mask?.id, groupMaskPainting, contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
+    val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
         ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
-        compoundSelection != null
+        compoundSelection != null, polygonGestureOwner
     ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
@@ -814,6 +824,7 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         draftSelection = null
         compoundSelection = null
+        polygonSelection = null
         selectionCombine = ProSelectionCombine.REPLACE
         showSavedSelections = false
         channelEdit = null
@@ -861,6 +872,7 @@ internal fun ProWorkspaceScreenContent(
             groupMaskStroke = null
             groupMaskPainting = false
             showSavedSelections = false
+            polygonSelection = null
             channelEdit = null
             showAdd = false
             showLayerProperties = false
@@ -1302,6 +1314,48 @@ internal fun ProWorkspaceScreenContent(
             ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, it)))
         }
 
+    fun ownsPolygon(request: ProPolygonAuthoring): Boolean =
+        chrome && expanded && section == ProSection.SELECT && compoundSelection === request.selection &&
+            selectionCombine == request.mode && !showSavedSelections && !showRefinement && colorRangeOwner == null &&
+            polygonSelection?.owner === request.owner && ownsLayerEdit(request.owner)
+
+    fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT || polygonSelection != null ||
+            compoundSelection !== selection || showSavedSelections || showRefinement || colorRangeOwner != null) return
+        val owner = layerEditOwner(layer) ?: return
+        cancelGesture()
+        polygonSelection = ProPolygonAuthoring(owner, selection, selectionCombine)
+    }
+
+    fun addPolygonVertex(owner: ProLayerEditOwner, point: BrushPoint) {
+        val request = polygonSelection ?: return
+        if (request.owner !== owner || !ownsPolygon(request) || point.x !in 0f..1f || point.y !in 0f..1f) return
+        val vertex = ProSelectionPoint(point.x.toDouble(), point.y.toDouble())
+        val next = request.draft.add(vertex)
+        polygonSelection = if (next != null) request.copy(draft = next, error = null)
+            else request.copy(error = if (request.draft.vertices.size == ProPolygonSelectionDraft.MAX_VERTICES)
+                "This polygon has reached its vertex limit." else "Tap a different point for the next vertex.")
+    }
+
+    fun finishPolygon(request: ProPolygonAuthoring) {
+        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck()) return
+        val shape = request.draft.close()
+        if (shape == null) {
+            polygonSelection = request.copy(error = "The edges must form an area without crossing or overlapping.")
+            return
+        }
+        val next = try {
+            ProCompoundSelection(request.selection.operations + ProSelectionOperation(request.mode, shape),
+                request.selection.refinement)
+        } catch (_: IllegalArgumentException) {
+            polygonSelection = request.copy(error = "Undo a selection step before adding this polygon.")
+            return
+        }
+        polygonSelection = null
+        compoundSelection = next
+        draftSelection = null
+    }
+
     fun openColorRange(layer: ProLayer) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || !layer.visible || layer.opacity <= 0f) return
         if (layer.liquify != null) {
@@ -1309,7 +1363,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val owner = layerEditOwner(layer) ?: return
-        if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
+        if (polygonSelection != null || draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
             notice = "Apply or clear the current selection before opening Color range."
             return
         }
@@ -2306,6 +2360,10 @@ internal fun ProWorkspaceScreenContent(
             notice = "Finish the current Pro gesture before leaving."
             return true
         }
+        if (polygonSelection != null) {
+            notice = "Finish or cancel the polygon before leaving Photo Pro."
+            return true
+        }
         if (draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true) {
             notice = "Apply or clear the current selection before leaving Photo Pro."
             return true
@@ -2541,6 +2599,7 @@ internal fun ProWorkspaceScreenContent(
             }
             colorRangeOwner != null -> closeColorRange()
             showRefinement -> closeRefinement()
+            polygonSelection != null -> polygonSelection = null
             showSavedSelections -> showSavedSelections = false
             cloneCapture != null || cloneGesture != null -> {
                 cancelGesture()
@@ -5008,7 +5067,7 @@ internal fun ProWorkspaceScreenContent(
                     (if (authoredRepairKind != null) currentCloneDonor(active)?.position?.marker else retouchSource)
                         .takeUnless { showingFinishedOutput },
                     actions = ProCanvasActions(
-                        toggleControls = { chrome = !chrome },
+                        toggleControls = { if (polygonSelection == null) chrome = !chrome },
                         hold = { point ->
                             if (section == ProSection.LAYERS) {
                                 ProHitMath.pick(document, point.x, point.y, canvasW, canvasH)
@@ -5071,7 +5130,7 @@ internal fun ProWorkspaceScreenContent(
                                 return@start
                             }
                             if (grouping != null || !canEditLayer(selected) ||
-                                section == ProSection.SELECT && (showRefinement || colorRangeOwner != null)
+                                section == ProSection.SELECT && (showRefinement || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
                             dragStart = historyEntry(latestDocument)
                             if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
@@ -5209,6 +5268,9 @@ internal fun ProWorkspaceScreenContent(
                                     finishEffectMaskStroke(cancel = false)
                                 }
                                 true
+                            } else if (section == ProSection.SELECT && polygonGestureOwner != null) {
+                                addPolygonVertex(polygonGestureOwner, point)
+                                true
                             } else if (section == ProSection.SELECT && colorRangeOwner != null) {
                                 takeColorRangeSample(point, canvasW, canvasH)
                             } else if (section == ProSection.RETOUCH && localTone.isOpen) {
@@ -5263,6 +5325,9 @@ internal fun ProWorkspaceScreenContent(
                     rulerSize = nativeArtboardSize.takeIf {
                         chrome && artboardRulers && section == ProSection.MOVE && !showingFinishedOutput
                     },
+                    polygonVertices = polygonSelection?.takeIf { !showingFinishedOutput && ownsPolygon(it) }
+                        ?.draft?.vertices.orEmpty(),
+                    lockControlsVisible = polygonSelection != null,
                     liquifyProtection = liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
@@ -6026,6 +6091,20 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsRefinement(request)) refinementPreview = null
                                         }
                                     )
+                                } else if (polygonSelection != null) {
+                                    val request = requireNotNull(polygonSelection)
+                                    ProPolygonSelectionPanel(
+                                        vertexCount = request.draft.vertices.size,
+                                        error = request.error,
+                                        enabled = available && ownsPolygon(request),
+                                        onFinish = { finishPolygon(request) },
+                                        onUndo = {
+                                            if (polygonSelection === request && ownsPolygon(request)) {
+                                                polygonSelection = request.copy(draft = request.draft.undo(), error = null)
+                                            }
+                                        },
+                                        onCancel = { if (polygonSelection === request) polygonSelection = null }
+                                    )
                                 } else if (showSavedSelections) {
                                     ProSavedSelectionsPanel(document.savedSelections,
                                         canSave = currentSelectionRecipe() != null,
@@ -6135,6 +6214,11 @@ internal fun ProWorkspaceScreenContent(
                                                     combined.operations.isEmpty()) compoundSelection = null
                                             }
                                         )
+                                        TextButton(enabled = available && active.visible && active.opacity > 0f,
+                                            onClick = { beginPolygon(active, combined) },
+                                            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-polygon-open")) {
+                                            Text("Polygon")
+                                        }
                                     } else {
                                         if (active.paintedMask == null &&
                                             (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.SHAPE)) {

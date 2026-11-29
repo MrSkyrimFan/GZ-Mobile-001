@@ -87,7 +87,9 @@ internal fun ProCanvasSurface(
     liquifyProtection: Bitmap? = null,
     captureStylusTilt: Boolean = false,
     moveGuides: Boolean = false,
-    rulerSize: ProPixelSize? = null
+    rulerSize: ProPixelSize? = null,
+    polygonVertices: List<ProSelectionPoint> = emptyList(),
+    lockControlsVisible: Boolean = false
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -113,7 +115,7 @@ internal fun ProCanvasSurface(
         if (selectionDescription != null && rulerDescription != null) {
             stateDescription = "$selectionDescription. $rulerDescription"
         } else (selectionDescription ?: rulerDescription)?.let { stateDescription = it }
-        if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
+        if (enabled && !lockControlsVisible) onClick(label = toggleLabel) { events.toggleControls(); true }
     }.pointerInput(section, enabled, toolGestureOwner, moveGuides) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
@@ -273,6 +275,9 @@ internal fun ProCanvasSurface(
                     guide.color = android.graphics.Color.YELLOW
                     canvas.drawPath(ProToolMath.path(draft, width, height), guide)
                 }
+            }
+            if (section == ProSection.SELECT && polygonVertices.isNotEmpty() && frame.scale > 0f) {
+                drawPolygonVertices(canvas, polygonVertices, width, height, 1.dp.toPx() / frame.scale)
             }
             if (section == ProSection.RETOUCH && source != null) {
                 val x = source.x * width

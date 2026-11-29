@@ -24,6 +24,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -35,6 +37,7 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -179,6 +182,148 @@ class AndroidProSavedSelectionGestureTest {
             assertEquals(1, work.selectedPhotos)
             assertEquals(1, work.destinations)
         }
+    }
+
+    @Test fun concavePolygonReopensAsTheSameChannelAndAppliesItsExactSourceMask() = withWork { work ->
+        val originalBytes = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForCanvas()
+        rule.openProTool("Select")
+        tap("Combine shapes", scroll = true)
+        drawRectangle(.14f, .14f, .86f, .86f)
+        val baseline = snapshot(work)
+        val finish = rule.onNodeWithTag("pro-polygon-finish")
+        val vertexCount = rule.onNodeWithTag("pro-polygon-vertex-count")
+        fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        fun vertex(x: Float, y: Float) {
+            val frame = viewport()
+            canvas.performTouchInput {
+                val edge = minOf(width, height) * frame.zoom
+                click(center + Offset((x - frame.x) * edge, (y - frame.y) * edge))
+            }
+        }
+        tap("Polygon", scroll = true)
+        vertexCount.assertTextEquals("0 vertices")
+        finish.assertIsNotEnabled()
+        vertex(.23f, .23f)
+        vertex(.77f, .77f)
+        vertex(.23f, .77f)
+        vertex(.77f, .23f)
+        vertexCount.assertTextEquals("4 vertices")
+        tap("Finish polygon", scroll = true)
+        waitText("The edges must form an area without crossing or overlapping.")
+        assertEquals(baseline, snapshot(work))
+        tap("Undo vertex", scroll = true)
+        vertexCount.assertTextEquals("3 vertices")
+        tap("Cancel polygon", scroll = true)
+        rule.onNodeWithText("Apply linked mask").assertIsEnabled()
+
+        tap("Polygon", scroll = true)
+        val tools = rule.onNodeWithTag("workspace-tools")
+        tools.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        vertexCount.assertDoesNotExist()
+        vertex(.5f, .5f)
+        tools.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        vertexCount.assertTextEquals("0 vertices")
+        assertEquals(baseline.document, snapshot(work).document)
+
+        canvas.performTouchInput {
+            val radius = minOf(width, height) * .14f
+            val spread = Offset(radius, 0f)
+            val pan = Offset(radius * .35f, radius * .28f)
+            down(0, center - spread)
+            down(1, center + spread)
+            updatePointerTo(0, center - spread * 1.5f)
+            updatePointerTo(1, center + spread * 1.5f)
+            move()
+            updatePointerTo(0, center - spread * 1.5f - pan)
+            updatePointerTo(1, center + spread * 1.5f - pan)
+            move()
+            up(0)
+            up(1)
+        }
+        rule.waitUntil(15_000) {
+            val moved = viewport()
+            moved.zoom in 1.45f..1.55f && (moved.x > .51f || moved.y > .51f)
+        }
+        vertexCount.assertTextEquals("0 vertices")
+        val expected = listOf(.23f to .23f, .77f to .23f, .77f to .46f, .46f to .46f, .46f to .77f, .23f to .77f)
+        expected.forEach { (x, y) -> vertex(x, y) }
+        vertexCount.assertTextEquals("6 vertices")
+        val displayed = canvas.captureToImage()
+        val visible = displayed.toPixelMap()
+        val amber = Color.rgb(250, 224, 130)
+        assertTrue((0 until displayed.height).any { y ->
+            (0 until displayed.width).any { x -> visible[x, y].toArgb() == amber }
+        })
+        tap("Finish polygon", scroll = true)
+        finish.assertDoesNotExist()
+        assertEquals(baseline.document, snapshot(work).document)
+        assertEquals(baseline.session.history, snapshot(work).session.history)
+        tap("Saved selections", scroll = true)
+        tap("Save current selection", scroll = true)
+        val name = "Concave vertex selection"
+        enterNameAndSave(name)
+        rule.waitUntil(15_000) { work.document.value.savedSelections.channels.singleOrNull()?.name == name }
+        val stored = snapshot(work)
+        assertCheckpoint(baseline, stored)
+        val channel = stored.document.savedSelections.channels.single()
+        assertEquals(baseline.document.layers, stored.document.layers)
+        assertEquals(listOf(ProSelectionCombine.REPLACE, ProSelectionCombine.REPLACE),
+            channel.selection.operations.map { it.mode })
+        assertTrue(channel.selection.operations.first().shape is ProSelectionShape.Rectangle)
+        val shape = channel.selection.operations.last().shape as ProSelectionShape.Lasso
+        assertEquals(expected.size, shape.points.size)
+        expected.zip(shape.points).forEach { (wanted, actual) ->
+            assertEquals(wanted.first.toDouble(), actual.x, .025)
+            assertEquals(wanted.second.toDouble(), actual.y, .025)
+        }
+
+        option("Save project")
+        enterNameAndSave(work.project)
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.project }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.project))
+        assertEquals(stored.document, saved.content.document)
+        assertEquals(12, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tap(work.project, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == stored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        waitForCanvas()
+        rule.openProTool("Select")
+        tap("Combine shapes", scroll = true)
+        tap("Saved selections", scroll = true)
+        tapChannel(name)
+        tap("Recall", scroll = true)
+        val recalled = snapshot(work)
+        assertEquals(channel, recalled.document.savedSelections.channels.single())
+        tap("Apply linked mask", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.layers.single().compoundMask != null }
+        val applied = snapshot(work)
+        assertCheckpoint(recalled, applied)
+        val layer = applied.document.layers.single()
+        val mask = requireNotNull(layer.compoundMask)
+        assertEquals(channel.selection, mask.selection)
+        assertEquals(layer.layerId, mask.attachment.layerId)
+        assertEquals(layer.nativePlacementId, mask.attachment.placementId)
+        assertEquals(work.photo.toString(), layer.uri)
+
+        val pixels = exportPng(work)
+        assertEquals(Color.BLUE, pixels[20 * EDGE + 20])
+        assertEquals(Color.BLUE, pixels[20 * EDGE + 42])
+        assertEquals(Color.BLUE, pixels[42 * EDGE + 20])
+        assertEquals(0, Color.alpha(pixels[42 * EDGE + 42]))
+        assertEquals(0, Color.alpha(pixels[8 * EDGE + 8]))
+        assertEquals(saved, ProStore.loadNamed(work.context, work.project))
+        assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }

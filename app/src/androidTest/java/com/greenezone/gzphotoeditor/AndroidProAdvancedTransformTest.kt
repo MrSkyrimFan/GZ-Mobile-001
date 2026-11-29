@@ -414,11 +414,14 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) { work.document.value == resized.document }
 
         option("Save project as…")
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        val saveAsName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        saveAsName.performTextReplacement(work.name)
+        saveAsName.assertTextContains(work.name, substring = false)
         rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
             .assertIsEnabled().performTouchInput { click(center) }
         rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(work.name, saved.project.name)
         assertEquals(resized.document, saved.content.document)
         assertEquals(neutral, saved.content.resetDocument)
         rule.runOnIdle {
