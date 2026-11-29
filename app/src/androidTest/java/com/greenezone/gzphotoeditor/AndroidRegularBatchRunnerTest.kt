@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -77,6 +78,85 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(completed.job.snapshot, reopened.run(start.job.jobId) {}.job.snapshot)
             assertEquals(100, docs.createCalls)
             assertEquals(100, docs.writeCalls)
+        }
+    }
+
+    @Test fun oneFrozenJobPublishesRealPngAndJpegWithoutRepeatingTheCompletedSibling() = runBlocking {
+        Fixture().use { fixture ->
+            val input = fixture.catalog(1)
+            val docs = MediaDocuments(fixture)
+            var holdJpeg = true
+            val delayed = object : RegularBatchDocuments by docs {
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    if (holdJpeg && plan.settings.format == ImageExportFormat.JPEG) {
+                        throw IOException("JPEG folder create temporarily unavailable.")
+                    }
+                    return docs.create(plan, beforeCreate)
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, delayed)
+            val formats = listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)
+            for (invalid in listOf(emptyList(), listOf(ImageExportFormat.PNG, ImageExportFormat.PNG),
+                listOf(ImageExportFormat.PNG, ImageExportFormat.WEBP))) {
+                val failure = runCatching { runner.start(fixture.catalogStore, input.targets, tree, invalid) }.exceptionOrNull()
+                assertTrue(failure is IllegalArgumentException)
+            }
+            assertEquals(0, docs.scopeClaims)
+            assertNull(runner.active())
+
+            val started = runner.start(fixture.catalogStore, input.targets, tree, formats)
+            val item = started.job.items.single()
+            val (png, jpeg) = item.outputs
+            assertEquals(formats, item.outputs.map { it.plan.settings.format })
+            assertEquals(setOf(tree.toString()), item.outputs.map { it.plan.scopeUri }.toSet())
+            assertEquals(setOf("image/png", "image/jpeg"), item.outputs.map { it.plan.mime }.toSet())
+            assertEquals(2, item.outputs.map { it.plan.fileName }.toSet().size)
+            assertTrue(png.plan.fileName.endsWith(".png"))
+            assertTrue(jpeg.plan.fileName.endsWith(".jpg"))
+            assertEquals(1, docs.scopeClaims)
+            assertEquals(0, docs.createCalls)
+
+            val paused = runner.run(started.job.jobId) {}
+            assertEquals(Phase.VERIFIED, paused.job.output(png.plan.id)?.phase)
+            assertEquals(Phase.STAGED, paused.job.output(jpeg.plan.id)?.phase)
+            assertTrue(paused.unresolvedCreations.isEmpty())
+            val pngUri = requireNotNull(docs.created[png.plan.id])
+            val pngBytes = fixture.read(pngUri)
+            assertEquals("image/png", fixture.resolver.getType(pngUri))
+            assertArrayEquals(expectedPixels(20), decode(pngBytes))
+            assertEquals(1, docs.createCalls)
+            assertEquals(1, docs.writeCalls)
+
+            holdJpeg = false
+            val reopened = RegularBatchRunner(fixture.storage, delayed)
+            assertEquals(paused.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
+            val finished = reopened.run(started.job.jobId) {}
+            assertTrue(RegularBatchRunner.complete(finished.job))
+            assertEquals(paused.job.output(png.plan.id), finished.job.output(png.plan.id))
+            assertArrayEquals(pngBytes, fixture.read(pngUri))
+            val jpegUri = requireNotNull(docs.created[jpeg.plan.id])
+            assertNotEquals(pngUri, jpegUri)
+            assertEquals("image/jpeg", fixture.resolver.getType(jpegUri))
+            val jpegBytes = fixture.read(jpegUri)
+            assertArrayEquals(byteArrayOf(0xff.toByte(), 0xd8.toByte()), jpegBytes.copyOfRange(0, 2))
+            assertArrayEquals(byteArrayOf(0xff.toByte(), 0xd9.toByte()), jpegBytes.takeLast(2).toByteArray())
+            val pixels = decode(jpegBytes)
+            val expected = expectedPixels(20)
+            for (i in expected.indices) {
+                assertEquals(255, Color.alpha(pixels[i]))
+                assertEquals(Color.red(expected[i]).toDouble(), Color.red(pixels[i]).toDouble(), 8.0)
+                assertEquals(Color.green(expected[i]).toDouble(), Color.green(pixels[i]).toDouble(), 8.0)
+                assertEquals(Color.blue(expected[i]).toDouble(), Color.blue(pixels[i]).toDouble(), 8.0)
+            }
+            val receipt = requireNotNull(finished.job.output(jpeg.plan.id)?.publication)
+            assertEquals(digest(jpegBytes), receipt.independentlyRead.sha256)
+            assertEquals(jpegBytes.size.toLong(), receipt.independentlyRead.length)
+            assertArrayEquals(input.sourceBytes.single(), fixture.read(input.uris.single()))
+            assertEquals(finished.job.snapshot, reopened.run(started.job.jobId) {}.job.snapshot)
+            assertEquals(2, docs.createCalls)
+            assertEquals(2, docs.writeCalls)
         }
     }
 
@@ -252,8 +332,13 @@ class AndroidRegularBatchRunnerTest {
             private set
         var readCalls = 0
             private set
+        var scopeClaims = 0
+            private set
 
-        override fun persistScope(tree: Uri) = requireScope(tree)
+        override fun persistScope(tree: Uri) {
+            requireScope(tree)
+            scopeClaims++
+        }
 
         override fun requireScope(tree: Uri) {
             check(tree.authority == "media" && tree.pathSegments.firstOrNull() == "tree")
@@ -264,7 +349,7 @@ class AndroidRegularBatchRunnerTest {
         ): RegularBatchExport.Destination {
             beforeCreate()
             createCalls++
-            val uri = fixture.media(plan.fileName, byteArrayOf())
+            val uri = fixture.media(plan.fileName, byteArrayOf(), plan.mime)
             check(created.put(plan.id, uri) == null)
             if (loseSecondCreateResponse && createCalls == 2) throw IOException("Provider create result was lost.")
             return RegularBatchExport.Destination(plan.scopeUri, uri.toString(), "media:" + uri.lastPathSegment)
@@ -334,11 +419,11 @@ class AndroidRegularBatchRunnerTest {
             return CatalogInputs(targets, uris, bytes)
         }
 
-        fun media(name: String, bytes: ByteArray): Uri {
+        fun media(name: String, bytes: ByteArray, mime: String = "image/png"): Uri {
             val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.MIME_TYPE, mime)
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }))
             assets += uri

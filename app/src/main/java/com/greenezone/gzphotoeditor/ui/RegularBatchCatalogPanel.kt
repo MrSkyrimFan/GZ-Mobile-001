@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,8 +53,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private enum class BatchFormatChoice(val label: String, val formats: List<ImageExportFormat>) {
+    PNG("PNG", listOf(ImageExportFormat.PNG)),
+    JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
+    BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG))
+}
+
 private sealed interface BatchFolderRequest {
-    data class New(val items: List<RegularCatalogItemTarget>, val format: ImageExportFormat) : BatchFolderRequest
+    data class New(val items: List<RegularCatalogItemTarget>, val formats: List<ImageExportFormat>) : BatchFolderRequest
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
 
@@ -75,7 +83,7 @@ internal fun RegularBatchCatalogPanel(
     var selected by remember(catalog, selectedCollectionId, selectedItemId) {
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
     }
-    var format by remember { mutableStateOf(ImageExportFormat.PNG) }
+    var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -126,7 +134,7 @@ internal fun RegularBatchCatalogPanel(
         if (uri != null && request != null) launchWork {
             when (request) {
                 is BatchFolderRequest.New -> {
-                    val started = runner.start(catalogStore, request.items, uri, request.format)
+                    val started = runner.start(catalogStore, request.items, uri, request.formats)
                     report(started)
                     newPlan = false
                     runner.run(started.job.jobId, ::reportProgress)
@@ -163,13 +171,14 @@ internal fun RegularBatchCatalogPanel(
             if (loading) {
                 Text("Reading the batch journal…")
             } else if (displayed == null || newPlan) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(format == ImageExportFormat.PNG, { format = ImageExportFormat.PNG },
-                        { Text("PNG") }, enabled = !busy)
-                    FilterChip(format == ImageExportFormat.JPEG, { format = ImageExportFormat.JPEG },
-                        { Text("JPEG") }, enabled = !busy)
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (choice in BatchFormatChoice.entries) {
+                        FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
+                    }
                 }
-                Text("Original size · " + selected.size + " selected", style = MaterialTheme.typography.bodyMedium)
+                val fileCount = if (format.formats.size > 1) " · ${selected.size * format.formats.size} files" else ""
+                Text("Original size · ${selected.size} selected$fileCount", style = MaterialTheme.typography.bodyMedium)
                 if (visible.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(
@@ -191,7 +200,7 @@ internal fun RegularBatchCatalogPanel(
                         val targets = visible.filter { it.id in selected }.map {
                             RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                         }
-                        folder = BatchFolderRequest.New(targets, format)
+                        folder = BatchFolderRequest.New(targets, format.formats)
                         chooseFolder.launch(null)
                     },
                     modifier = Modifier.heightIn(min = 48.dp)
@@ -221,8 +230,8 @@ internal fun RegularBatchCatalogPanel(
                 val verified = outputs.count { it.phase == Phase.VERIFIED }
                 val complete = RegularBatchRunner.complete(job)
                 val canResume = job.status != JobStatus.ACTIVE || outputs.any {
-                    it.phase == Phase.PLANNED || it.phase == Phase.COPYING ||
-                        (it.phase == Phase.STAGED && it.plan.id !in displayed.unresolvedCreations)
+                    it.phase == Phase.COPYING || ((it.phase == Phase.PLANNED || it.phase == Phase.STAGED) &&
+                        it.plan.id !in displayed.unresolvedCreations)
                 }
                 BatchStatus(verified.toString() + " of " + outputs.size + " verified")
                 status?.let { BatchStatus(it) }

@@ -64,37 +64,54 @@ internal class RegularBatchRunner(
         items: List<RegularCatalogItemTarget>,
         tree: Uri,
         format: ImageExportFormat
-    ): State = serialized {
+    ): State = start(catalog, items, tree, listOf(format))
+
+    suspend fun start(
+        catalog: RegularCatalogStore,
+        items: List<RegularCatalogItemTarget>,
+        tree: Uri,
+        formats: List<ImageExportFormat>
+    ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
-        require(format == ImageExportFormat.PNG || format == ImageExportFormat.JPEG)
-        val previous = activeId()
-        if (previous != null && read(store(previous)).job?.let { !complete(it) } == true) {
-            throw IOException("Resume the existing batch before creating another.")
+        require(formats.size in 1..2)
+        val selectedFormats = formats.toList()
+        require(selectedFormats.distinct().size == selectedFormats.size &&
+            selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
+            "Choose PNG, JPEG, or both formats."
         }
-        documents.persistScope(tree)
-        val jobId = UUID.randomUUID()
-        var frozen: RegularBatchExport? = null
-        val receipt = catalog.withVerifiedSnapshot { latest ->
-            val selections = items.map { target ->
-                val item = latest.catalog.item(target.itemId)
-                if (item == null || item.version != target.itemVersion || item.head.id != target.revisionId ||
-                    item.sourceAssetId != target.sourceAssetId) {
-                    throw IOException("A selected catalog item changed. Select it again before exporting.")
-                }
-                RegularBatchExport.Selection(item.id, item.version, item.head.id, listOf(
-                    RegularBatchExport.Request(UUID.randomUUID(), fileStem(item.metadata.name), tree.toString(),
-                        ExportSettings(format = format))
-                ))
+        val selectedItems = items.toList()
+        return serialized {
+            val previous = activeId()
+            if (previous != null && read(store(previous)).job?.let { !complete(it) } == true) {
+                throw IOException("Resume the existing batch before creating another.")
             }
-            frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections)
+            documents.persistScope(tree)
+            val jobId = UUID.randomUUID()
+            var frozen: RegularBatchExport? = null
+            val receipt = catalog.withVerifiedSnapshot { latest ->
+                val selections = selectedItems.map { target ->
+                    val item = latest.catalog.item(target.itemId)
+                    if (item == null || item.version != target.itemVersion || item.head.id != target.revisionId ||
+                        item.sourceAssetId != target.sourceAssetId) {
+                        throw IOException("A selected catalog item changed. Select it again before exporting.")
+                    }
+                    val stem = fileStem(item.metadata.name)
+                    val requests = selectedFormats.map { format ->
+                        RegularBatchExport.Request(UUID.randomUUID(), stem, tree.toString(),
+                            ExportSettings(format = format))
+                    }
+                    RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
+                }
+                frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections)
+            }
+            val job = frozen.takeIf { receipt is RegularCatalogStore.Result.Ok }
+                ?: throw IOException("The selected catalog revisions could not be verified.")
+            // Store the pointer first. If creation is interrupted before publication, no provider work
+            // exists for its empty journal, and the next start may replace that pointer safely.
+            setActive(jobId)
+            val saved = committed(store(jobId), null, job)
+            state(requireNotNull(saved.job))
         }
-        val job = frozen.takeIf { receipt is RegularCatalogStore.Result.Ok }
-            ?: throw IOException("The selected catalog revisions could not be verified.")
-        // Store the pointer first. If creation is interrupted before publication, no provider work
-        // exists for its empty journal, and the next start may replace that pointer safely.
-        setActive(jobId)
-        val saved = committed(store(jobId), null, job)
-        state(requireNotNull(saved.job))
     }
 
     suspend fun run(jobId: UUID, onUpdate: suspend (State) -> Unit): State = serialized {

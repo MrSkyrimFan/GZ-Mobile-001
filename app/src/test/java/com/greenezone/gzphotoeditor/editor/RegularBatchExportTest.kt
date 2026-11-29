@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RegularBatchExportTest {
@@ -59,6 +60,17 @@ class RegularBatchExportTest {
         assertThrows(IllegalArgumentException::class.java) {
             RegularBatchExport.freeze(id(100), catalog, listOf(Selection(id(11), 1L, id(12), listOf(request(101, "../x")))))
         }
+    }
+
+    @Test fun customDimensionsCannotBeFrozenWithTheLegacyBatchSettingsWire() {
+        val catalog = imported(RegularCatalog.empty(), asset(10, "original"), 11, 12, EditDocument())
+        val resized = request(201).copy(settings = ExportSettings(
+            format = ImageExportFormat.PNG, customSize = ExportPixelSize(17, 13)
+        ))
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(Selection(id(11), 1, id(12), listOf(resized))))
+        }
+        assertEquals("Batch export cannot preserve custom dimensions.", error.message)
     }
 
     @Test fun preparesAndRestoresOneHundredItemsWithTwoOutputsEach() {

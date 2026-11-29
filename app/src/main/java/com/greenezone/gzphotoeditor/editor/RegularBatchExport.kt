@@ -304,6 +304,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     checkActive()
                     val plan = output.plan
                     claim(plan.id)
+                    require(plan.settings.customSize == null) { "Batch export cannot preserve custom dimensions." }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
                         plan.settings.quality in 1..100) { "Invalid frozen export options." }
                     output.stage?.let { claim(it.id) }
