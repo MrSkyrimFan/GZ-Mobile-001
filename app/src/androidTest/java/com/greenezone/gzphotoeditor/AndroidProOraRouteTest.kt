@@ -389,7 +389,7 @@ class AndroidProOraRouteTest {
             canvas.drawRect(0f, 0f, 16f, 16f, brush)
             brush.color = Color.BLUE
             canvas.drawRect(16f, 16f, 32f, 32f, brush)
-            ProOraPngCodec.encode(bitmap)
+            ProOraPngCodec.encode(bitmap) {}
         } finally { bitmap.recycle() }
         val source = ProOraPackage(
             "Reusable layers", size,
@@ -405,7 +405,7 @@ class AndroidProOraRouteTest {
         val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(color)
-            return ProOraPngCodec.encode(bitmap)
+            return ProOraPngCodec.encode(bitmap) {}
         } finally { bitmap.recycle() }
     }
 
