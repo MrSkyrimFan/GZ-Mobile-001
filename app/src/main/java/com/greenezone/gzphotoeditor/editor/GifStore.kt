@@ -200,7 +200,7 @@ object GifStore {
             val track = typed?.let { timeline ->
                 require(timeline.length() == 3 && clip == null && obj.get("version") == version)
                 val frames = timeline.getJSONArray("frames")
-                val minimum = if (forRecovery) 1 else 2
+                val minimum = if (forRecovery) 0 else 2
                 require(frames.length() in minimum..GifMath.MAX_FRAMES)
                 GifPhotoTrack(List(frames.length()) { index ->
                     val frame = frames.getJSONObject(index)
@@ -275,7 +275,7 @@ object GifStore {
                 timedCaptions = captions,
                 encodingPalette = encodingPalette
             ).takeIf { if (forRecovery) GifMath.validForRecovery(it) else GifMath.valid(it) } ?: return null
-            if (version >= 6 && encode(document) != data) return null
+            if (version >= 6 && encode(document, forRecovery) != data) return null
             if (context == null || clip == null) document else restoreTimeline(context, document, clip, version)
         } catch (_: Exception) { null }
     }

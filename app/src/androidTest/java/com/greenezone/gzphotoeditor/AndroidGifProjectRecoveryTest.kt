@@ -26,6 +26,8 @@ import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifTool
@@ -110,6 +112,21 @@ class AndroidGifProjectRecoveryTest {
                     assertEquals(listOf(redPixels, bluePixels).map(NamedProjectIdentity::version),
                         exact.map { it.sourceIdentity?.sha256 })
                     assertEquals(named.photoTrack?.frames?.map { it.id }, exact.map { it.id })
+                }
+                tapVisible("Remove photo")
+                rule.waitUntil(20_000) { displayed.value.frames.size == 1 }
+                tapVisible("Remove photo")
+                rule.waitUntil(20_000) {
+                    val current = recovery.read(storage).draft?.capture
+                    current?.document?.photoTrack?.frames?.isEmpty() == true &&
+                        current.session.history.undo.lastOrNull()?.document?.photoTrack?.frames?.size == 1
+                }
+                repeat(2) { rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick() }
+                rule.waitUntil(28_000) {
+                    val redo = recovery.read(storage).draft?.capture?.session?.history?.redo.orEmpty()
+                    redo.size == 2 &&
+                        redo.any { it.document.photoTrack?.frames?.singleOrNull()?.sourceIdentity != null } &&
+                        redo.any { it.document.photoTrack?.frames?.isEmpty() == true }
                 }
                 tapVisible("Photo 2")
                 tapVisible("Timing")
@@ -199,6 +216,18 @@ class AndroidGifProjectRecoveryTest {
         assertEquals(legacy, GifStore.decodeRecovery(exactBytes))
         assertNull(GifStore.decode(exactBytes))
         assertThrows(IllegalArgumentException::class.java) { GifStore.encode(legacy) }
+        val retained = GifPhotoTrack(listOf(GifPhotoFrame(UUID.randomUUID().toString(), legacy.frames.single(), 350,
+            ProMaskSourceRef("c".repeat(64), 88, ProPixelSize(48, 48)))))
+        val verified = legacy.copy(photoTrack = retained)
+        val typedBytes = GifStore.encodeRecovery(verified)
+        assertEquals(verified, GifStore.decodeRecovery(typedBytes))
+        assertNull(GifStore.decode(typedBytes))
+        assertThrows(IllegalArgumentException::class.java) { GifStore.encode(verified) }
+        val emptied = verified.withPhotoTrack(GifPhotoTrack(emptyList()))
+        val typedEmptyBytes = GifStore.encodeRecovery(emptied)
+        assertEquals(emptied, GifStore.decodeRecovery(typedEmptyBytes))
+        assertNull(GifStore.decode(typedEmptyBytes))
+        assertThrows(IllegalArgumentException::class.java) { GifStore.encode(emptied) }
     }
 
     private fun png(color: Int): ByteArray {

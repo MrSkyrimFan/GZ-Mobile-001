@@ -60,7 +60,7 @@ object GifMath {
     const val MAX_FRAMES = 20
     fun valid(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 2)
 
-    internal fun validForRecovery(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 1)
+    internal fun validForRecovery(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 0)
 
     private fun valid(doc: GifDocument, minimumPhotos: Int): Boolean =
         if (doc.video != null) doc.frames.isEmpty() && doc.photoTrack == null &&

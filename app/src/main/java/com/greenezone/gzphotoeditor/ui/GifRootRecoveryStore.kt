@@ -134,7 +134,8 @@ internal object GifRootRecoveryStore {
     }
 
     private fun route(document: GifDocument) =
-        if (document.video == null && document.frames.isNotEmpty()) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
+        if (document.video == null && (document.frames.isNotEmpty() || document.photoTrack != null))
+            GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
 
     private fun documents(capture: Capture): List<Pair<String, GifDocument>> = buildList {
         val session = capture.session
@@ -180,6 +181,7 @@ internal object GifRootRecoveryStore {
         val bound = output.mapValues { (_, value) ->
             requireNotNull(value) { "A source in the GIF edit history could not be verified." }
         }
+        require(bound.isNotEmpty()) { "No GIF originals are available for recovery." }
         require(bound.entries.distinctBy { (key, expected) -> key.uri to expected }
             .sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
         return bound
@@ -218,7 +220,8 @@ internal object GifRootRecoveryStore {
 
     private fun validate(capture: Capture) {
         val s = capture.session
-        require(GifMath.valid(capture.document) && capture.revision >= 0 && route(capture.document) == s.route)
+        require(GifMath.validForRecovery(capture.document) && capture.revision >= 0 &&
+            route(capture.document) == s.route)
         require(capture.revision == s.contentRevision)
         require(s.photoIndex in 0..GifMath.MAX_FRAMES && s.videoSeek >= 0 && s.videoPosition >= 0)
         val active = checkNotNull(s.identity)

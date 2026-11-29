@@ -548,7 +548,8 @@ private fun GifMakerRouteContent(
         onSession(capturePhotoSession(route))
 
     val rootCheckpoint = if (enabled && timingStart == null && !playing && custody.revision > 0 &&
-        custody.current.video == null && GifMath.valid(custody.current)) {
+        custody.current.video == null && custody.current.photoTrack != null &&
+        GifMath.validForRecovery(custody.current)) {
         GifRootRecoveryStore.Capture(custody.current, capturePhotoSession(), custody.revision)
     } else null
     SideEffect { rootRecovery.offer(rootCheckpoint) }
