@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -59,10 +61,11 @@ class AndroidRegularStraightenRouteTest {
                 editor.exposureValue("+0.00")
                 compose.onNodeWithText("Straighten", substring = false).performScrollTo().assertIsDisplayed()
                     .assertIsEnabled().performTouchInput { click(center) }
-                compose.onNodeWithContentDescription("Adjust Straighten", substring = false)
-                    .assertIsDisplayed().assertIsEnabled().performTouchInput {
-                        click(Offset(width - 1f, height / 2f))
-                    }
+                val slider = compose.onNodeWithContentDescription("Adjust Straighten", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                slider.performTouchInput { swipe(center, Offset(width - 1f, center.y), durationMillis = 360) }
+                assertEquals("Physical Straighten drag", 15f,
+                    slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
                 val rotated = editor.awaitRegular { it.ownerId == before.ownerId &&
                     it.document.precisionPerspective.straighten == 15f }
                 val expected = before.document.copy(

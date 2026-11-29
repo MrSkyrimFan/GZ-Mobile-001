@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -118,8 +120,11 @@ class AndroidRegularWhiteBalanceRouteTest {
     private fun setControlToMaximum(label: String) {
         compose.onNodeWithText(label, substring = false).performScrollTo()
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-        compose.onNodeWithContentDescription("Adjust " + label, substring = false)
-            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(Offset(width - 1f, height / 2f)) }
+        val slider = compose.onNodeWithContentDescription("Adjust " + label, substring = false)
+            .assertIsDisplayed().assertIsEnabled()
+        slider.performTouchInput { swipe(center, Offset(width - 1f, center.y), durationMillis = 360) }
+        assertEquals("Physical " + label + " drag", 1f,
+            slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
     }
 
     private fun photoRgba16(): ByteArray {
