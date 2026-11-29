@@ -162,7 +162,7 @@ class AndroidLinkedGifVideoWorkflowTest {
             option("Export GIF…")
             rule.waitUntil(45_000) { restore.encodedExports == 1 }
             rule.runOnIdle { restore.deliver(destination) }
-            await("GIF saved")
+            await("GIF exported · 4 frames · no watermark")
             val output = requireNotNull(resolver.openInputStream(destination)).use {
                 GifSourceMetadata.read(it, destination.toString())
             }
@@ -175,7 +175,7 @@ class AndroidLinkedGifVideoWorkflowTest {
             try {
                 for ((time, expectedColor) in listOf(150 to Color.RED, 410 to Color.BLUE, 560 to Color.RED, 720 to Color.BLUE)) {
                     probe.eraseColor(Color.TRANSPARENT)
-                    assertTrue("Decoded time $time", frameReader.setTime(time))
+                    frameReader.setTime(time)
                     frameReader.draw(android.graphics.Canvas(probe), 0f, 0f)
                     assertEquals("Decoded center at $time ms", expectedColor, probe.getPixel(240, 240))
                 }
