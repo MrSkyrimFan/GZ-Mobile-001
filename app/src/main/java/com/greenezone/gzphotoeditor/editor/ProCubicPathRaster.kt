@@ -139,10 +139,7 @@ internal object ProCubicPathRaster {
         val height = vector.referenceSize.height.toDouble()
         // The cubic lies inside its control hull. Expand for the maximum extent of a
         // cap, join or miter before testing the projective divisor on the resulting box.
-        val pad = if (stroke == null) 0.0 else {
-            val factor = if (stroke.join == ProVectorJoin.MITER) stroke.miterLimit else 1.0
-            stroke.widthPx * factor
-        }
+        val pad = stroke?.projectionPaddingPx ?: 0.0
         val left = box.left - pad / width
         val right = box.right + pad / width
         val top = box.top - pad / height

@@ -61,6 +61,7 @@ object ProStore {
     private const val LIQUIFY_PULL_VERSION = 42
     private const val SUBJECT_MATTE_REFINEMENT_VERSION = 43
     private const val SEAMLESS_BLEND_VERSION = 44
+    private const val VECTOR_PERSPECTIVE_VERSION = 45
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -687,6 +688,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.hasVectorPerspective() -> VECTOR_PERSPECTIVE_VERSION
                 document.layers.any { layer ->
                     layer.authoredClone?.recipe?.operations?.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND } == true
                 } -> SEAMLESS_BLEND_VERSION
@@ -767,13 +769,17 @@ object ProStore {
         } catch (_: Exception) { null }
     }
 
+    private fun ProDocument.hasVectorPerspective(): Boolean =
+        layers.any { it.advancedPrecision?.hasPerspective == true }
+
     private fun ProDocument.hasAdvancedPrecision(): Boolean =
         layers.any { it.advancedPrecision != null || it.mask?.anchor?.precision != null }
 
-    private fun JSONObject.readAdvancedPrecision(version: Int): ProPrecisionTransform? {
+    private fun JSONObject.readAdvancedPrecision(version: Int, layerPose: Boolean = false): ProPrecisionTransform? {
         if (!has(ProLayerPrecisionCodec.FIELD)) return null
         require(version >= ADVANCED_PRECISION_VERSION)
-        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD))
+        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD),
+            allowPerspective = layerPose && version >= VECTOR_PERSPECTIVE_VERSION)
     }
 
     private fun ProDocument.hasAuthoredRefinement(): Boolean =
@@ -828,7 +834,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..SEAMLESS_BLEND_VERSION) return null
+            if (version !in 1..VECTOR_PERSPECTIVE_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -960,7 +966,7 @@ object ProStore {
                             allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
-                    advancedPrecision = o.readAdvancedPrecision(version),
+                    advancedPrecision = o.readAdvancedPrecision(version, layerPose = true),
                     authoredHeal = authoredRepairs[idx to AUTHORED_HEAL]?.decode(),
                     liquify = parsedLiquify[idx],
                     brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
@@ -1007,7 +1013,8 @@ object ProStore {
                 }.orEmpty(), tree, savedSelections)
                 .takeIf { ProMath.valid(it) &&
                     (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) &&
-                    (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) }
+                    (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) &&
+                    (version != VECTOR_PERSPECTIVE_VERSION || it.hasVectorPerspective()) }
         } catch (_: Exception) { null }
     }
 
@@ -1391,7 +1398,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesAdvancedPrecisionWire(): Boolean {
-        if (optInt("version", -1) == ADVANCED_PRECISION_VERSION) return true
+        if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)

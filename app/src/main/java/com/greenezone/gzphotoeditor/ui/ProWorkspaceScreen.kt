@@ -5892,25 +5892,37 @@ internal fun ProWorkspaceScreenContent(
                                 val advancedDraft = layerEditDraft?.takeIf { it.owner === owner }
                                 if (owner != null) {
                                     val draftLayer = advancedDraft?.layer ?: owner.layer
+                                    val pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral
+                                    val projectiveChange = pose.hasPerspective ||
+                                        owner.layer.advancedPrecision?.hasPerspective == true
                                     ProAdvancedTransformPanel(
                                         name = owner.layer.name,
-                                        pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral,
+                                        pose = pose,
                                         enabled = available,
-                                        changed = draftLayer != owner.layer,
-                                        onPose = { pose ->
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner &&
-                                                ownsLayerEdit(owner) && ProLayerPrecision.valid(pose)) {
-                                                layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
-                                                    advancedPrecision = ProLayerPrecision.canonical(pose)
-                                                ))
+                                        changed = draftLayer != owner.layer &&
+                                            (!projectiveChange || layerEditFrame?.draft === advancedDraft),
+                                        vectorPerspective = ProLayerPrecision.supportsVectorPerspective(owner.layer),
+                                        onPose = { requested ->
+                                            if (ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner)) {
+                                                if (ProLayerPrecision.accepts(owner.layer, requested)) {
+                                                    layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
+                                                        advancedPrecision = ProLayerPrecision.canonical(requested,
+                                                            allowPerspective = requested.hasPerspective)
+                                                    ))
+                                                } else notice = "This perspective would put part of the path beyond the transform limit."
                                             }
                                         },
                                         onApply = {
                                             if (ownsDocumentDeck() && advancedTransformOwner === owner &&
                                                 ownsLayerEdit(owner)) {
                                                 val edit = layerEditDraft?.takeIf { it.owner === owner }
+                                                val frame = layerEditFrame?.takeIf { it.draft === edit }
+                                                val requiresFrame = owner.layer.advancedPrecision?.hasPerspective == true ||
+                                                    edit?.layer?.advancedPrecision?.hasPerspective == true
                                                 if (edit != null && edit.layer != owner.layer &&
+                                                    (!requiresFrame || frame != null) &&
                                                     commit(withEditedLayer(owner, edit.layer))) {
+                                                    if (requiresFrame && frame != null) preview = frame.bitmap
                                                     closeAdvancedTransform()
                                                     notice = "Advanced transform applied."
                                                 }

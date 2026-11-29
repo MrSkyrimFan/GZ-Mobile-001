@@ -406,6 +406,146 @@ class AndroidProCubicPathGestureTest {
         assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
     }
 
+    @Test fun authoredVectorPerspectiveMatchesIndependentPixelsAndInverseEditingAfterOpen() =
+        withWork { work, owned ->
+            fun id(n: Int) = "892db6f2-4d61-44b9-a689-" + n.toString().padStart(12, '0')
+            val color = Color.MAGENTA
+            val nodes = listOf(
+                ProCubicNode(id(4), ProGeometryPoint(.2, .2)),
+                ProCubicNode(id(5), ProGeometryPoint(.8, .2)),
+                ProCubicNode(id(6), ProGeometryPoint(.8, .8)),
+                ProCubicNode(id(7), ProGeometryPoint(.2, .8))
+            )
+            val size = ProPixelSize(EDGE, EDGE)
+            val path = ProCubicPath(id(2), id(1), size, listOf(ProCubicContour(id(3), true, nodes)),
+                ProVectorStyle(fillArgb = color))
+            val layer = ProLayer(uri = "", name = "Vector card", kind = ProLayerKind.SHAPE,
+                layerId = id(1), cubicPath = path, scale = (1.0 / .65).toFloat())
+            val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val affine = initial.copy(layers = listOf(layer.copy(advancedPrecision = ProPrecisionTransform(skewX = .1))))
+            val affineBytes = ProStore.encode(affine)
+            fun record(root: JSONObject) = root.getJSONArray("layers").getJSONObject(0)
+                .getJSONObject("advancedPrecision")
+            assertEquals(20, JSONObject(affineBytes).getInt("version"))
+            assertEquals(1, record(JSONObject(affineBytes)).getInt("version"))
+            assertFalse(record(JSONObject(affineBytes)).has("perspectiveX"))
+            assertEquals(affineBytes, ProStore.encode(requireNotNull(ProStore.decode(affineBytes))))
+
+            val sourceName = "Vector perspective source"
+            assertTrue(ProStore.save(work.context, sourceName, initial))
+            option("Open project…")
+            text(sourceName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName
+            }
+            val before = snapshot(work)
+            val unwarped = export(work, owned, chooseFormat = true)
+            fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+            assertEquals(color, at(unwarped, 101, 35))
+            assertEquals(0, at(unwarped, 23, 90))
+            assertEquals(color, at(unwarped, 90, 26))
+            assertEquals(0, at(unwarped, 28, 104))
+
+            fun changeAxes() {
+                for ((axis, value) in listOf("x" to .25f, "y" to -.125f)) {
+                    rule.onNodeWithTag("pro-advanced-perspective-$axis").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) {
+                            assertTrue(it(value))
+                        }
+                }
+            }
+            fun open() {
+                rule.openProTool("Transform")
+                tag("pro-advanced-transform-open")
+            }
+            open()
+            changeAxes()
+            tag("pro-advanced-transform-cancel")
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+            open()
+            changeAxes()
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-advanced-transform-apply") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            tag("pro-advanced-transform-apply")
+            val authored = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+            rule.waitUntil(15_000) { work.document.value.layers.single().advancedPrecision == authored }
+            val edited = snapshot(work)
+            assertCheckpoint(before, edited)
+            assertEquals(layer.copy(advancedPrecision = authored), edited.layer)
+            assertEquals(path, edited.path)
+            val pixels = export(work, owned, chooseFormat = false)
+            // Independent homogeneous corners are (24.10,24.10), (98.52,29.48),
+            // (101.01,101.01), and (20.73,107.27) at this 128px artboard.
+            assertEquals(0, at(pixels, 101, 35))
+            assertEquals(color, at(pixels, 23, 90))
+            assertEquals(0, at(pixels, 90, 26))
+            assertEquals(color, at(pixels, 28, 104))
+            assertEquals(color, at(pixels, 64, 64))
+            assertEquals(0, at(pixels, 12, 12))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == edited.document }
+            option("Save project as…")
+            val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            name.performTextReplacement(work.name)
+            name.assertTextContains(work.name, substring = false)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(edited.document, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            assertEquals(45, JSONObject(native).getInt("version"))
+            assertEquals(2, record(JSONObject(native)).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 20).toString()))
+            assertNull(ProStore.decode(JSONObject(affineBytes).put("version", 45).toString()))
+            val neutral = JSONObject(native)
+            record(neutral).put("perspectiveX", "0000000000000000").put("perspectiveY", "0000000000000000")
+            assertNull(ProStore.decode(neutral.toString()))
+            val badAxis = JSONObject(native)
+            record(badAxis).put("perspectiveX", "7ff8000000000000")
+            assertNull(ProStore.decode(badAxis.toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            text(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == edited.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(pixels, export(work, owned, chooseFormat = true))
+            rule.openProTool("Shapes")
+            tag("pro-cubic-edit-nodes")
+            val reopened = snapshot(work)
+            val localX = .34f
+            val localY = .29f
+            val divisor = 1f + .25f * (localX - .5f) - .125f * (localY - .5f)
+            canvas.performTouchInput {
+                val screenEdge = minOf(width, height).toFloat()
+                click(center + Offset((localX - .5f) * screenEdge / divisor,
+                    (localY - .5f) * screenEdge / divisor))
+            }
+            rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath != path }
+            val moved = snapshot(work)
+            assertCheckpoint(reopened, moved)
+            assertEquals(authored, moved.layer.advancedPrecision)
+            assertEquals(id(4), moved.first.id)
+            assertEquals(localX.toDouble(), moved.first.anchor.x, .025)
+            assertEquals(localY.toDouble(), moved.first.anchor.y, .025)
+            assertEquals(nodes.drop(1), moved.path.contours.single().nodes.drop(1))
+            assertEquals(edited.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+        }
+
     private fun clickFramePoint(x: Float, y: Float) {
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()
