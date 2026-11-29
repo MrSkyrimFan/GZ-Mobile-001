@@ -57,6 +57,7 @@ object ProStore {
     private const val LOCAL_TONE_VERSION = 38
     private const val PAINTED_ATTACHMENT_VERSION = 39
     private const val BRUSH_BRISTLES_VERSION = 40
+    private const val CUBIC_GRADIENT_VERSION = 41
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
@@ -359,7 +360,8 @@ object ProStore {
             if (!layer.has(ProCubicPathCodec.FIELD)) continue
             require(version >= CUBIC_PATH_VERSION && layer.get("kind") == ProLayerKind.SHAPE.name)
             val owner = readHierarchyId(layer.get(LAYER_ID))
-            val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner)
+            val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner,
+                allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
             require(ids.add(budget.pathId))
             contours += budget.contourCount
             nodes += budget.nodeCount
@@ -674,6 +676,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.hasCubicGradient() } -> CUBIC_GRADIENT_VERSION
                 document.layers.any { it.hasBristlesTip() } -> BRUSH_BRISTLES_VERSION
                 document.layers.any { it.paintedMask?.attachment != null } -> PAINTED_ATTACHMENT_VERSION
                 document.layers.any { it.localTone != null } -> LOCAL_TONE_VERSION
@@ -799,6 +802,8 @@ object ProStore {
     private fun ProLayer.hasTexturedTip(): Boolean =
         brushDynamics.any { it.dynamics.settings.tip != ProBrushTip.SMOOTH }
 
+    private fun ProLayer.hasCubicGradient(): Boolean = cubicPath?.style?.gradientFill != null
+
     private fun ProLayer.hasBristlesTip(): Boolean =
         brushDynamics.any { it.dynamics.settings.tip == ProBrushTip.BRISTLES }
 
@@ -807,7 +812,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..BRUSH_BRISTLES_VERSION) return null
+            if (version !in 1..CUBIC_GRADIENT_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -935,7 +940,8 @@ object ProStore {
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack() else null,
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
-                        ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)))
+                        ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)),
+                            allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
                     advancedPrecision = o.readAdvancedPrecision(version),
@@ -958,6 +964,7 @@ object ProStore {
             if (version == BRUSH_TEXTURE_VERSION && layers.none { it.hasTexturedTip() }) return null
             if (version == BRUSH_STYLUS_TILT_VERSION && layers.none { it.hasStylusTilt() }) return null
             if (version == BRUSH_BRISTLES_VERSION && layers.none { it.hasBristlesTip() }) return null
+            if (version == CUBIC_GRADIENT_VERSION && layers.none { it.hasCubicGradient() }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -1349,7 +1356,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesCubicWire(): Boolean {
-        if (optInt("version", -1) == CUBIC_PATH_VERSION) return true
+        if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProCubicPathCodec.FIELD) == true }
     }

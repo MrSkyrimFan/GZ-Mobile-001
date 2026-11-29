@@ -78,6 +78,43 @@ class AndroidProCubicPathRasterTest {
     }
 
     @Test
+    fun localGradientHasKnownPremultipliedPixelsAndLeavesOpenContoursUnfilled() {
+        val closed = rectangle(3, 24, 104)
+        val open = ProCubicContour(id(4), false, listOf(node(42, 2, 8), node(43, 22, 8), node(44, 12, 22)))
+        val gradient = ProBackdropGradient(0x00ff0000, Color.BLUE, 0)
+        val vector = path(listOf(closed, open), ProVectorStyle(
+            stroke = ProVectorStroke(Color.GREEN, 2.0), gradientFill = gradient
+        ))
+        val transparent = render(vector)
+        val opaque = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
+        val rotated = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        try {
+            val rotation = requireNotNull(ProProjectiveMap.affine(0.0, -128.0, 128.0, 128.0, 0.0, 0.0))
+            assertTrue(ProCubicPathRaster.draw(Canvas(opaque), vector, identity))
+            assertTrue(ProCubicPathRaster.draw(Canvas(rotated), vector, rotation))
+            // The closed fill spans local x=24..104. Alpha at output pixel centers
+            // follows (x+.5-24)/80. The transparent red stop contributes no color.
+            for ((x, expected) in listOf(30 to 21, 64 to 129, 96 to 231)) {
+                val pixel = transparent.getPixel(x, 64)
+                assertTrue(abs(Color.alpha(pixel) - expected) <= 2)
+                assertEquals(0, Color.red(pixel))
+                assertEquals(255, Color.blue(pixel))
+                assertEquals(pixel, rotated.getPixel(63, x))
+                val composite = opaque.getPixel(x, 64)
+                assertEquals(255, Color.alpha(composite))
+                assertEquals(0, Color.red(composite))
+                assertTrue(abs(Color.green(composite) - (255 - expected)) <= 2)
+                assertTrue(abs(Color.blue(composite) - expected) <= 2)
+            }
+            assertEquals(Color.GREEN, transparent.getPixel(24, 64))
+            assertEquals(0, transparent.getPixel(12, 14))
+            assertEquals(0, transparent.getPixel(110, 64))
+        } finally {
+            listOf(transparent, opaque, rotated).forEach(Bitmap::recycle)
+        }
+    }
+
+    @Test
     fun capJoinAndDashAreDistinctRealStrokePixels() {
         val horizontal = ProCubicContour(id(3), false, listOf(node(10, 24, 32), node(11, 104, 32)))
         fun cap(kind: ProVectorCap) =

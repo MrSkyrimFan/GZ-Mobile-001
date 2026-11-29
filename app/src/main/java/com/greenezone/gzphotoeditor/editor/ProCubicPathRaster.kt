@@ -5,6 +5,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import kotlin.math.abs
 
 /** Builds Android cubic outlines in reference pixels, then draws through one layer projection. */
@@ -26,12 +27,16 @@ internal object ProCubicPathRaster {
         checkActive: () -> Unit = {}
     ): Boolean {
         checkActive()
-        val fillColor = vector.style.fillArgb?.takeIf { (it ushr 24) != 0 && vector.contours.any { it.closed } }
+        val closed = vector.contours.any { it.closed }
+        val fillColor = vector.style.fillArgb?.takeIf { (it ushr 24) != 0 && closed }
+        val gradient = vector.style.gradientFill?.takeIf {
+            closed && ((it.startArgb or it.endArgb) ushr 24) != 0
+        }
         val stroke = vector.style.stroke?.takeIf { (it.argb ushr 24) != 0 }
-        if (fillColor == null && stroke == null) return true
+        if (fillColor == null && gradient == null && stroke == null) return true
 
         val matrix = platformMatrix(vector, localToArtboard, stroke) ?: return false
-        val fillPath = if (fillColor == null) null else Path().apply {
+        val fillPath = if (fillColor == null && gradient == null) null else Path().apply {
             fillType = when (vector.style.fillRule) {
                 ProVectorFillRule.NONZERO -> Path.FillType.WINDING
                 ProVectorFillRule.EVEN_ODD -> Path.FillType.EVEN_ODD
@@ -57,7 +62,16 @@ internal object ProCubicPathRaster {
         val saved = canvas.save()
         try {
             canvas.concat(matrix)
-            if (fillPath != null && fillPaint != null) canvas.drawPath(fillPath, fillPaint)
+            if (fillPath != null && gradient != null) {
+                val bounds = RectF()
+                fillPath.computeBounds(bounds, true)
+                if (!bounds.isEmpty) ProBackdropGradientRaster.withLocalRamp(gradient,
+                    bounds.centerX(), bounds.centerY(), bounds.width() / 2f, bounds.height() / 2f) {
+                    canvas.drawPath(fillPath, it)
+                }
+            } else if (fillPath != null && fillPaint != null) {
+                canvas.drawPath(fillPath, fillPaint)
+            }
             if (strokePath != null && strokePaint != null) canvas.drawPath(strokePath, strokePaint)
         } finally {
             canvas.restoreToCount(saved)

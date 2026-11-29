@@ -5800,12 +5800,12 @@ internal fun ProWorkspaceScreenContent(
                                     )) }
                                 }
                                 if (vector != null) {
-                                    val strokeOwner = remember(document, ownerId, saveTarget.workId,
+                                    val styleOwner = remember(document, ownerId, saveTarget.workId,
                                         composedContentRevision, session.contentRevision, vector.layerId, vector.id) { Any() }
                                     ProCubicPathPanel(active, panelLayer?.cubicPath ?: vector, composedCubicEditing,
                                         enabled = available && active.visible && active.opacity > 0f,
-                                        strokeOwner = strokeOwner,
-                                        onBeginStroke = {
+                                        styleOwner = styleOwner,
+                                        onBeginStyle = {
                                             if (!ownsDocumentDeck() || active.cubicPath !== vector) false else {
                                                 cancelGesture()
                                                 cubicEditing = null
@@ -5814,6 +5814,11 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onStroke = { stroke ->
                                             updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                        },
+                                        onGradient = { gradient ->
+                                            updateCubicStyle(vector) {
+                                                it.withStyle(it.style.copy(fillArgb = null, gradientFill = gradient))
+                                            }
                                         },
                                         onEditing = { next ->
                                             if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
@@ -5826,8 +5831,10 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onFill = { fill ->
                                             updateCubicStyle(vector) {
-                                                it.withStyle(it.style.copy(fillArgb =
-                                                    if (fill) 0xFF8AD5C0.toInt() else null))
+                                                it.withStyle(it.style.copy(
+                                                    fillArgb = if (fill) it.style.gradientFill?.startArgb
+                                                        ?: 0xFF8AD5C0.toInt() else null,
+                                                    gradientFill = null))
                                             }
                                         },
                                         onClearHandle = { editing ->

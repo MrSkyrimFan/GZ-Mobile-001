@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -169,6 +170,108 @@ class AndroidProCubicPathGestureTest {
         assertEquals(.16, revised.y, .02)
         assertEquals(filled.path.style, editedAgain.path.style)
         assertTrue(work.outputPickers >= 4)
+    }
+
+    @Test fun vectorGradientFollowsTheClosedPathThroughActualExportAndNamedOpen() = withWork { work, owned ->
+        val size = ProPixelSize(EDGE, EDGE)
+        fun id(n: Int) = "be172000-0000-4000-8000-" + n.toString().padStart(12, '0')
+        fun point(n: Int, x: Int, y: Int) = ProCubicNode(id(n), ProGeometryPoint(x / 128.0, y / 128.0))
+        val contour = ProCubicContour(id(3), true,
+            listOf(point(11, 24, 24), point(12, 104, 24), point(13, 104, 104), point(14, 24, 104)))
+        val stroke = ProVectorStroke(Color.GREEN, 2.0)
+        val path = ProCubicPath(id(2), id(1), size, listOf(contour), ProVectorStyle(fillArgb = Color.RED, stroke = stroke))
+        val layer = ProLayer("", name = "Gradient path", scale = (1.0 / .65).toFloat(), kind = ProLayerKind.SHAPE,
+            layerId = id(1), cubicPath = path)
+        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val sourceName = "Solid path fixture"
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        assertEquals(18, JSONObject(ProStore.encode(initial)).getInt("version"))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Shapes")
+        val before = snapshot(work)
+
+        fun fadeEnd() {
+            tag("pro-gradient-end")
+            rule.onNodeWithTag("pro-gradient-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+        }
+        tag("pro-cubic-gradient-fill")
+        rule.onNodeWithTag("pro-gradient-preview").assertExists()
+        fadeEnd()
+        tag("pro-gradient-cancel")
+        val canceled = snapshot(work)
+        assertEquals(before.document, canceled.document)
+        assertEquals(before.session.history, canceled.session.history)
+
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-vertical")
+        fadeEnd()
+        tag("pro-gradient-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath?.style?.gradientFill != null }
+        val authored = snapshot(work)
+        assertCheckpoint(before, authored)
+        val gradient = requireNotNull(authored.path.style.gradientFill)
+        assertEquals(Color.RED, gradient.startArgb)
+        assertEquals(0, Color.alpha(gradient.endArgb))
+        assertEquals(90, gradient.angleDegrees)
+        assertNull(authored.path.style.fillArgb)
+        assertEquals(stroke, authored.path.style.stroke)
+        assertEquals(path.contours, authored.path.contours)
+        assertEquals(path.id, authored.path.id)
+        assertEquals(path.layerId, authored.path.layerId)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+        val png = export(work, owned, chooseFormat = true)
+        fun verifyPixel(x: Int, y: Int, expectedAlpha: Int, pixels: IntArray) {
+            val actual = pixels[y * EDGE + x]
+            assertTrue("Gradient alpha at ($x, $y)", kotlin.math.abs(Color.alpha(actual) - expectedAlpha) <= 3)
+            assertEquals(255, Color.red(actual))
+            assertEquals(0, Color.blue(actual))
+        }
+        verifyPixel(64, 32, 228, png)
+        verifyPixel(64, 64, 126, png)
+        verifyPixel(64, 96, 24, png)
+        assertEquals(Color.GREEN, png[64 * EDGE + 24])
+        assertEquals(0, png[10 * EDGE + 10])
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        assertEquals(41, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+        rule.openProTool("Shapes")
+        val reopened = snapshot(work)
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-horizontal")
+        tag("pro-gradient-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath?.style?.gradientFill?.angleDegrees == 0 }
+        val revised = snapshot(work)
+        assertCheckpoint(reopened, revised)
+        assertEquals(gradient.copy(angleDegrees = 0), revised.path.style.gradientFill)
+        val horizontal = export(work, owned, chooseFormat = false)
+        verifyPixel(32, 64, 228, horizontal)
+        verifyPixel(96, 64, 24, horizontal)
+        assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
     }
 
     private fun clickFramePoint(x: Float, y: Float) {

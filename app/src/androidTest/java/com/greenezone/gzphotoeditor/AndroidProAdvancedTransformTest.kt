@@ -280,24 +280,32 @@ class AndroidProAdvancedTransformTest {
         val guideToggle = rule.onNodeWithTag("pro-transform-guide-snap")
         val rulerToggle = rule.onNodeWithTag("pro-transform-artboard-rulers")
         fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
-        fun railPixel(): Int {
+        val rail = Color.rgb(37, 46, 59)
+        fun railInteriorPixels(): Int {
             val image = canvas.captureToImage()
             val viewport = viewport()
             val extent = minOf(image.width, image.height) * viewport.zoom
             val left = (image.width / 2f - extent * viewport.x).coerceAtLeast(0f)
             val top = (image.height / 2f - extent * viewport.y).coerceAtLeast(0f)
-            return image.toPixelMap()[(left + 8f).toInt(), (top + 2f).toInt()].toArgb()
+            val density = rule.activity.resources.displayMetrics.density
+            val pixels = image.toPixelMap()
+            // The ruler sits underneath the 2dp object boundary. Sample within
+            // the top rail and beyond the object's outline and the "px" label.
+            return (5..9).sumOf { y ->
+                (24..32 step 2).count { x ->
+                    pixels[(left + x * density).toInt(), (top + y * density).toInt()].toArgb() == rail
+                }
+            }
         }
 
-        val rail = Color.rgb(37, 46, 59)
-        assertNotEquals(rail, railPixel())
+        assertEquals(0, railInteriorPixels())
         rulerToggle.performScrollTo().assertIsDisplayed().assertIsNotSelected()
         tag("pro-transform-artboard-rulers")
         rulerToggle.assertIsSelected()
         guideToggle.assertIsNotSelected()
         val status = canvas.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         assertTrue(status.endsWith("Artboard rulers, 64 by 64 pixels"))
-        rule.waitUntil(15_000) { railPixel() == rail }
+        rule.waitUntil(15_000) { railInteriorPixels() >= 16 }
 
         canvas.performTouchInput {
             val radius = minOf(width, height) * .12f
@@ -318,7 +326,7 @@ class AndroidProAdvancedTransformTest {
             val view = viewport()
             view.zoom in 1.9f..2.1f && (view.x > .515f || view.y > .51f)
         }
-        rule.waitUntil(15_000) { railPixel() == rail }
+        rule.waitUntil(15_000) { railInteriorPixels() >= 16 }
         val zoomed = snapshot(work)
         assertEquals(initial.document, zoomed.document)
         assertEquals(initial.session.history, zoomed.session.history)
@@ -328,7 +336,7 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(original, bytes(work.photo))
         tag("pro-transform-artboard-rulers")
         rulerToggle.assertIsNotSelected()
-        assertNotEquals(rail, railPixel())
+        assertEquals(0, railInteriorPixels())
         assertEquals(zoomed.session.history, snapshot(work).session.history)
     }
 
