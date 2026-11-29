@@ -55,7 +55,8 @@ class AndroidRegularD2hNefRouteTest {
             columns.map { sensor.rawSample(it, 0) }.toIntArray())
         assertArrayEquals(intArrayOf(198, 198, 110, 109, 147, 313, 91, 196),
             columns.map { sensor.rawSample(it, 17) }.toIntArray())
-        assertArrayEquals(intArrayOf(195, 199, 34, 40, 90, 60, 166, 240),
+        // The last stored sample is 0x0c2 from the low nibble of 0xf0 and the final 0xc2 byte.
+        assertArrayEquals(intArrayOf(195, 199, 34, 40, 90, 60, 166, 194),
             columns.map { sensor.rawSample(it, 1647) }.toIntArray())
         assertArrayEquals(intArrayOf(200, 31, 105, 188, 128), listOf(16 to 8, 17 to 8,
             16 to 9, 17 to 9, 2479 to 1639).map { (x, y) -> sensor.rawSample(x, y) }.toIntArray())
