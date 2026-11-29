@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,7 +25,10 @@ internal fun ProEffectMaskPanel(
     effectName: String,
     layerName: String,
     brush: ProEditableMaskBrush,
+    view: ProEditableMaskView,
+    inspectionReady: Boolean,
     enabled: Boolean,
+    onView: (ProEditableMaskView) -> Unit,
     onBrush: (ProEditableMaskBrush) -> Unit,
     onClose: () -> Unit,
     onRemove: () -> Unit
@@ -45,6 +49,20 @@ internal fun ProEffectMaskPanel(
             val conceal = ProEditableMaskBrushMode.CONCEAL
             DockChip("Reveal effect", brush.mode == reveal, enabled = enabled) { onBrush(brush.copy(mode = reveal)) }
             DockChip("Conceal effect", brush.mode == conceal, enabled = enabled) { onBrush(brush.copy(mode = conceal)) }
+        }
+        FlowRow(Modifier.fillMaxWidth()) {
+            for (item in ProEditableMaskView.entries) {
+                TextButton(
+                    onClick = { onView(item) },
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("pro-effect-mask-view-${item.name.lowercase()}")
+                        .semantics { selected = view == item }
+                ) { Text(item.label) }
+            }
+        }
+        if (view != ProEditableMaskView.COMPOSITE && !inspectionReady) {
+            Text("Preparing effect mask view…", color = EditorMuted, fontSize = 13.sp)
         }
         Text("Paint on the selected photo. Each stroke updates the effect and adds one Undo step.",
             color = EditorMuted, fontSize = 13.sp)
