@@ -24,19 +24,22 @@ internal class GifFramingImages(val before: Bitmap, val after: Bitmap) : AutoClo
 
 internal fun previewGifFraming(
     context: Context, original: GifDocument, corrected: GifDocument, frame: Int,
-    checkActive: () -> Unit
+    inspectedCaptionTick: Long? = null, checkActive: () -> Unit
 ): GifFramingImages {
     val originalClip = requireNotNull(original.video)
     val correctedClip = requireNotNull(corrected.video)
     val schedule = GifVideoMath.frameTimesMs(originalClip)
     val index = frame.coerceIn(schedule.indices)
     val time = schedule[index]
-    val caption = original.captionSchedule()?.periodParts(index)?.firstOrNull()?.caption
+    val appearance = original.captionSchedule()?.let { captions ->
+        val inspected = inspectedCaptionTick?.let(captions::partAt)?.takeIf { it.sourceIndex == index }
+        (inspected ?: captions.periodParts(index).firstOrNull())?.appearance
+    }
     fun render(document: GifDocument, clip: GifVideoClip): Bitmap {
         checkActive()
         val source = VideoGifSource.preview(context, clip, time, 320)
         return try {
-            GifEncoder.renderFrame(source, document, maxEdge = 320, cancel = checkActive, timedCaption = caption)
+            GifEncoder.renderCaptionFrame(source, document, maxEdge = 320, cancel = checkActive, appearance = appearance)
         } finally {
             source.recycle()
         }
