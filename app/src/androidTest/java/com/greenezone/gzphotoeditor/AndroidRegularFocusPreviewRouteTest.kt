@@ -196,6 +196,7 @@ class AndroidRegularFocusPreviewRouteTest {
     }
 
     private fun configureManualRegion() {
+        waitText("Set focus region…")
         touchTag("regular-focus-region", scroll = true)
         touchTag("regular-focus-region-source-1", scroll = true)
         listOf("0", "0", "40", "100").forEachIndexed { index, value ->
