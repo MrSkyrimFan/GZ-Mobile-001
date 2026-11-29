@@ -3,8 +3,10 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
@@ -62,7 +64,8 @@ internal fun RegularDevelopDock(
     widePreviewBefore: Boolean = false,
     onWidePreviewChange: ((Boolean) -> Unit)? = null,
     lensCalibrationAccess: RegularLensProfileAccess? = null,
-    onAutoWhiteBalance: (() -> Unit)? = null
+    onAutoWhiteBalance: (() -> Unit)? = null,
+    onAutoTone: (() -> Unit)? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
@@ -306,8 +309,18 @@ internal fun RegularDevelopDock(
             Text("Remove the calibration to adjust the manual lens settings.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
+        val autoTone: (@Composable () -> Unit)? = if (control == DevelopControl.EXPOSURE && onAutoTone != null) {
+            {
+                TextButton(
+                    onClick = onAutoTone, enabled = enabled,
+                    modifier = Modifier.height(44.dp).testTag("regular-develop-auto-tone"),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) { Text("Auto tone", maxLines = 1) }
+            }
+        } else null
         SingleAdjustment(label, value, min, max, enabled && !paused,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
+            inlineAction = autoTone,
             valueSuffix = when {
                 control == DevelopControl.STRAIGHTEN -> "°"
                 adjustsToneBand -> " EV"

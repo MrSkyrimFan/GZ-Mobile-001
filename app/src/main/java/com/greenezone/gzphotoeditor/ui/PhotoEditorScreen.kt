@@ -113,6 +113,7 @@ import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
+import com.greenezone.gzphotoeditor.editor.recommendAutoTone
 import com.greenezone.gzphotoeditor.editor.profiledRows
 import com.greenezone.gzphotoeditor.editor.retarget
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -927,47 +928,54 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun autoPrecisionWhiteBalance(source: RegularDevelopSource) {
+    fun autoPrecisionAdjust(source: RegularDevelopSource, whiteBalance: Boolean) {
         if (busy || exporting || precisionSource !== source || cancelDraft()) return
         val owner = photoOwnerId
         val revision = contentRevision
         val epoch = gestureEpoch
         val captured = document
+        val label = if (whiteBalance) "Auto white balance" else "Auto tone"
+        fun ownsResult() = photoOwnerId == owner && precisionSource === source && contentRevision == revision &&
+            gestureEpoch == epoch && photoToolsExpanded && !exporting && pendingDeparture == null &&
+            !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
         busy = true
         scope.launch {
             try {
-                val recommendation = withContext(Dispatchers.Default) {
+                val updated = withContext(Dispatchers.Default) {
                     val cancellation = currentCoroutineContext()
                     val checkActive = { cancellation.ensureActive() }
-                    val srgb = PrecisionTiff16.ColorSpace.SRGB
-                    val profile = captured.precisionProfile
-                    val unbalancedSrgb = if (profile.isNeutral) source.linearRows(srgb, checkActive) else {
-                        val input = requireNotNull(source.inputWorkingProfile())
-                        source.profiledRows(profile, checkActive).retarget(profile.working(input).space, srgb, checkActive)
+                    if (whiteBalance) {
+                        val srgb = PrecisionTiff16.ColorSpace.SRGB
+                        val profile = captured.precisionProfile
+                        val unadjustedSrgb = if (profile.isNeutral) source.linearRows(srgb, checkActive) else {
+                            val input = requireNotNull(source.inputWorkingProfile())
+                            source.profiledRows(profile, checkActive).retarget(profile.working(input).space, srgb, checkActive)
+                        }
+                        val identity = source.identity
+                        RegularPrecisionAutoWhiteBalance.estimateFromLinearSrgb(
+                            identity.width, identity.height, unadjustedSrgb, checkActive
+                        )?.let { captured.copy(precisionWhiteBalance = it) }
+                    } else {
+                        source.recommendAutoTone(captured, context.cacheDir, checkActive)?.let {
+                            captured.copy(grade = captured.grade.copy(exposure = it.exposure), precisionTone = it.tone)
+                        }
                     }
-                    val identity = source.identity
-                    RegularPrecisionAutoWhiteBalance.estimateFromLinearSrgb(
-                        identity.width, identity.height, unbalancedSrgb, checkActive
-                    )
                 }
-                if (photoOwnerId != owner || precisionSource !== source || contentRevision != revision ||
-                    gestureEpoch != epoch || !photoToolsExpanded ||
-                    pendingDeparture != null || showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO) return@launch
+                if (!ownsResult()) return@launch
                 when {
-                    recommendation == null -> notice = "No reliable neutral areas found for auto white balance."
-                    recommendation.isNeutral && captured.precisionWhiteBalance.isNeutral ->
-                        notice = "White balance already looks neutral."
-                    captured.precisionWhiteBalance == recommendation -> notice = "Auto white balance is already applied."
-                    commit(captured.copy(precisionWhiteBalance = recommendation)) -> {
+                    updated == null -> notice = if (whiteBalance) "No reliable neutral areas found for auto white balance."
+                        else "This photo has too little tone variation for auto tone."
+                    updated == captured -> notice = if (whiteBalance && captured.precisionWhiteBalance.isNeutral)
+                        "White balance already looks neutral." else "$label is already applied."
+                    commit(updated) -> {
                         activeLook = "custom"
-                        notice = "Auto white balance applied"
+                        notice = "$label applied"
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (photoOwnerId == owner && precisionSource === source)
-                    notice = "Auto white balance could not read this photo. Your edits are kept."
+                if (ownsResult()) notice = "$label could not read this photo. Your edits are kept."
             } finally {
                 busy = false
             }
@@ -3773,7 +3781,10 @@ fun PhotoEditorScreen(
                         onSlide = { if (ownsDevelopInput()) slide(it) },
                         onFinish = { if (ownsDevelopInput()) finishSlide() },
                         onAutoWhiteBalance = {
-                            if (ownsDevelopInput()) developSource?.let(::autoPrecisionWhiteBalance)
+                            if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = true) }
+                        },
+                        onAutoTone = {
+                            if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = false) }
                         },
                         inputProfile = precisionSource?.inputWorkingProfile(),
                         widePreviewRequested = widePreviewRequested,

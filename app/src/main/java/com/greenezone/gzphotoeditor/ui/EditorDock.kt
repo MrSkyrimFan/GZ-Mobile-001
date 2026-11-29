@@ -632,7 +632,8 @@ internal fun SingleAdjustment(
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
     valueSuffix: String = "",
-    horizontalPadding: Int = 14
+    horizontalPadding: Int = 14,
+    inlineAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding.dp)) {
         Row(
@@ -654,6 +655,7 @@ internal fun SingleAdjustment(
                 color = EditorMint, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 5.dp)
             )
+            inlineAction?.invoke()
             TextButton(
                 onClick = onReset,
                 enabled = enabled,
