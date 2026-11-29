@@ -56,7 +56,7 @@ internal data class NativeRegularState(
         val recipes = sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence()
         require(precision != null || recipes.all {
             it.precisionPerspective.straighten == 0f && it.precisionWhiteBalance.isNeutral &&
-                it.precisionTone.isNeutral && it.precisionCurve.isNeutral
+                it.precisionTone.isNeutral && it.precisionCurve.isNeutral && it.precisionSaturation.isNeutral
         }) {
             "High-bit adjustments require a verified precision source."
         }
