@@ -38,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.File
 import java.io.FileOutputStream
@@ -96,6 +97,7 @@ class AndroidCollageExportStageProcessTest {
         val left = publish("left", png(Color.RED))
         val right = publish("right", png(Color.GREEN))
         var retained = false
+        var ownerId: String? = null
         try {
             val originals = listOf(bytes(left), bytes(right))
             assertTrue(CollageStore.save(target, PROJECT, CollageDocument(listOf(
@@ -118,6 +120,7 @@ class AndroidCollageExportStageProcessTest {
                 tap("Save PNG")
                 val pending = awaitPicker(picker)
                 assertEquals(PendingExportPhase.PICKING, pending.phase)
+                ownerId = pending.nativeOwnerId ?: pending.id
                 compose.runOnIdle { picker.deliver(FAILED_PROVIDER) }
                 waitText("Retry export")
                 val prior = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
@@ -132,6 +135,7 @@ class AndroidCollageExportStageProcessTest {
                 assertArrayEquals(originals[0], bytes(left))
                 assertArrayEquals(originals[1], bytes(right))
                 val proof = JSONObject().put("pid", Process.myPid()).put("id", prior.id)
+                    .put("owner", requireNotNull(ownerId))
                     .put("stage", prior.stageKey).put("bytes", frozen.size).put("sha", sha(frozen))
                     .put("recipeSha", sha(prior.recipe.toByteArray(Charsets.UTF_8)))
                     .put("left", left.toString()).put("right", right.toString())
@@ -144,7 +148,7 @@ class AndroidCollageExportStageProcessTest {
             }
             retained = true
         } finally {
-            if (!retained) finishFixture(left, right)
+            if (!retained) finishFixture(left, right, ownerId)
         }
     }
 
@@ -152,6 +156,7 @@ class AndroidCollageExportStageProcessTest {
         val proof = JSONObject(marker.readText(Charsets.UTF_8))
         val pid = Process.myPid()
         val seedPid = proof.getInt("pid")
+        val ownerId = proof.getString("owner")
         assertNotEquals(seedPid, pid)
         val left = Uri.parse(proof.getString("left"))
         val right = Uri.parse(proof.getString("right"))
@@ -159,6 +164,7 @@ class AndroidCollageExportStageProcessTest {
         try {
             val prior = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
             assertEquals(proof.getString("id"), prior.id)
+            assertEquals(ownerId, prior.nativeOwnerId ?: prior.id)
             assertEquals(proof.getString("stage"), prior.stageKey)
             assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, prior.phase)
             assertEquals(proof.getString("leftSha"), sha(bytes(left)))
@@ -204,7 +210,7 @@ class AndroidCollageExportStageProcessTest {
             }
         } finally {
             resolver.delete(destination, null, null)
-            finishFixture(left, right)
+            finishFixture(left, right, ownerId)
         }
     }
 
@@ -223,8 +229,18 @@ class AndroidCollageExportStageProcessTest {
         }
     }
 
-    private fun finishFixture(left: Uri, right: Uri) {
-        journal.read(ExportWorkspace.COLLAGE)?.let { if (journal.discard(it)) stages.delete(it) }
+    private fun finishFixture(left: Uri, right: Uri, ownerId: String?) {
+        if (ownerId != null) {
+            for (slot in CollageRootRecoveryStore.Slot.entries) {
+                val snapshot = CollageRootRecoveryStore.read(target, slot)
+                if (snapshot.draft?.session?.documentId == ownerId) {
+                    checkNotNull(CollageRootRecoveryStore.discardOwned(target, ownerId, snapshot.version, slot))
+                }
+            }
+            journal.read(ExportWorkspace.COLLAGE)
+                ?.takeIf { (it.nativeOwnerId ?: it.id) == ownerId }
+                ?.let { if (journal.discard(it)) stages.delete(it) }
+        }
         CollageStore.delete(target, PROJECT)
         resolver.delete(left, null, null)
         resolver.delete(right, null, null)
