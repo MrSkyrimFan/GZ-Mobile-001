@@ -7,9 +7,14 @@ internal object ProLocalToneCodec {
     const val FIELD = "localTone"
     private const val VERSION = 1
     private const val SHARPEN_VERSION = 2
+    private const val BLUR_VERSION = 3
 
     fun encode(record: ProLocalToneRecord): JSONObject = JSONObject()
-        .put("version", if (record.hasSharpen) SHARPEN_VERSION else VERSION)
+        .put("version", when {
+            record.hasBlur -> BLUR_VERSION
+            record.hasSharpen -> SHARPEN_VERSION
+            else -> VERSION
+        })
         .put("layer", record.layerId).put("placement", record.placementId)
         .put("source", JSONObject().put("width", record.source.size.width).put("height", record.source.size.height)
             .put("sha256", record.source.sha256).put("bytes", record.source.bytes))
@@ -21,10 +26,13 @@ internal object ProLocalToneCodec {
             }
         })
 
-    fun decode(json: JSONObject, remainingPoints: Int, allowSharpen: Boolean = false): ProLocalToneRecord {
+    fun decode(
+        json: JSONObject, remainingPoints: Int, allowSharpen: Boolean = false, allowBlur: Boolean = false
+    ): ProLocalToneRecord {
         require(json.keys().asSequence().toSet() == setOf("version", "layer", "placement", "source", "strokes"))
-        val version = integer(json.get("version"), VERSION.toLong()..SHARPEN_VERSION.toLong()).toInt()
+        val version = integer(json.get("version"), VERSION.toLong()..BLUR_VERSION.toLong()).toInt()
         require(version != SHARPEN_VERSION || allowSharpen)
+        require(version != BLUR_VERSION || allowBlur)
         val source = json.getJSONObject("source")
         require(source.keys().asSequence().toSet() == setOf("width", "height", "sha256", "bytes"))
         val edge = 1L..ProLocalToneRecord.MAX_SOURCE_EDGE.toLong()
@@ -43,8 +51,12 @@ internal object ProLocalToneCodec {
             val id = stroke.get("id") as String
             require(ProMath.validId(id) && ids.add(id))
             val kind = ProLocalToneKind.valueOf(stroke.get("kind") as String)
-            require(kind != ProLocalToneKind.SHARPEN ||
-                version == SHARPEN_VERSION && ProLocalToneRecord.supportsSharpen(size))
+            if (kind.usesNativeGrid) require(ProLocalToneRecord.supportsNativeGrid(size))
+            when (kind) {
+                ProLocalToneKind.SHARPEN -> require(version >= SHARPEN_VERSION && allowSharpen)
+                ProLocalToneKind.BLUR -> require(version == BLUR_VERSION && allowBlur)
+                else -> Unit
+            }
             kinds += kind
             integer(stroke.get("strength"), 1L..100L)
             val cover = stroke.getJSONObject("cover")
@@ -54,6 +66,7 @@ internal object ProLocalToneCodec {
             require(points <= minOf(ProLocalToneRecord.MAX_POINTS, remainingPoints))
         }
         require(version != SHARPEN_VERSION || ProLocalToneKind.SHARPEN in kinds)
+        require(version != BLUR_VERSION || ProLocalToneKind.BLUR in kinds)
         return ProLocalToneRecord(json.get("layer") as String, json.get("placement") as String, basis,
             List(encoded.length()) { index ->
                 val stroke = encoded.getJSONObject(index)

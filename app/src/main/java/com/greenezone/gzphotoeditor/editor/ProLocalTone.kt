@@ -3,7 +3,11 @@ package com.greenezone.gzphotoeditor.editor
 import java.util.Collections
 import java.util.UUID
 
-enum class ProLocalToneKind(val label: String) { DODGE("Dodge"), BURN("Burn"), SHARPEN("Sharpen") }
+enum class ProLocalToneKind(val label: String) {
+    DODGE("Dodge"), BURN("Burn"), SHARPEN("Sharpen"), BLUR("Blur");
+
+    internal val usesNativeGrid: Boolean get() = this == SHARPEN || this == BLUR
+}
 
 /** A native linear-strength stroke with immutable source-relative coverage. */
 data class ProLocalToneStroke(
@@ -23,13 +27,15 @@ class ProLocalToneRecord(
     val strokes: List<ProLocalToneStroke> = Collections.unmodifiableList(ArrayList(strokes))
     val pointCount: Int get() = strokes.sumOf { it.cover.points.size }
     internal val hasSharpen: Boolean get() = strokes.any { it.kind == ProLocalToneKind.SHARPEN }
+    internal val hasBlur: Boolean get() = strokes.any { it.kind == ProLocalToneKind.BLUR }
+    internal val hasSpatialStroke: Boolean get() = strokes.any { it.kind.usesNativeGrid }
 
     init {
         require(ProMath.validId(layerId) && placementId.isNotBlank() && placementId.length <= 80)
         require(source.size.pixelCount <= ProAuthoredClone.MAX_SOURCE_PIXELS && source.size.edge <= MAX_SOURCE_EDGE)
         require(this.strokes.size in 1..MAX_STROKES && this.strokes.map { it.id }.toSet().size == this.strokes.size)
         require(pointCount <= MAX_POINTS)
-        require(!hasSharpen || supportsSharpen(source.size))
+        require(!hasSpatialStroke || supportsNativeGrid(source.size))
     }
 
     internal fun belongsTo(layer: ProLayer): Boolean =
@@ -56,12 +62,12 @@ class ProLocalToneRecord(
         internal const val MAX_POINTS = 320
         internal const val MAX_DOCUMENT_POINTS = 960
         internal const val MAX_SOURCE_EDGE = 8_192
-        internal const val MAX_SHARPEN_PIXELS = 1_048_576L
+        internal const val MAX_LOCAL_SPATIAL_PIXELS = 1_048_576L
 
         internal fun supports(layer: ProLayer): Boolean =
             ProAuthoredClone.basisFor(layer)?.size?.edge?.let { it <= MAX_SOURCE_EDGE } == true
 
-        internal fun supportsSharpen(size: ProPixelSize): Boolean = size.pixelCount <= MAX_SHARPEN_PIXELS
+        internal fun supportsNativeGrid(size: ProPixelSize): Boolean = size.pixelCount <= MAX_LOCAL_SPATIAL_PIXELS
 
         internal fun pointCount(document: ProDocument): Int =
             document.layers.sumOf { it.localTone?.pointCount ?: 0 }
@@ -80,7 +86,7 @@ class ProLocalToneRecord(
 
 /** One ordered correction of straight encoded sRGB midtones at fixed input alpha. */
 internal fun localTonePixel(argb: Int, kind: ProLocalToneKind, strength: Int, coverage: Int): Int {
-    require(kind != ProLocalToneKind.SHARPEN)
+    require(!kind.usesNativeGrid)
     if (coverage == 0 || argb ushr 24 == 0) return argb
     val maximum = 100 * 255 * 255
     val amount = strength * coverage

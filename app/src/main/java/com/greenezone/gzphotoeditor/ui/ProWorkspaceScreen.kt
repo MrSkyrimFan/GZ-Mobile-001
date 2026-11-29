@@ -2433,8 +2433,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun hasUnresolvedToolDraft(): Boolean {
         if (localTone.draft != null || localTone.working) {
-            notice = if (localTone.draft?.layer?.localTone?.hasSharpen == true ||
-                localTone.draft?.owner?.layer?.localTone?.hasSharpen == true) {
+            notice = if (localTone.draft?.layer?.localTone?.hasSpatialStroke == true ||
+                localTone.draft?.owner?.layer?.localTone?.hasSpatialStroke == true) {
                 "Apply or cancel the current local adjustment first."
             } else "Apply or cancel the current Dodge & burn draft first."
             return true
@@ -3361,7 +3361,7 @@ internal fun ProWorkspaceScreenContent(
                                                 when {
                                                     hasFilterMask -> "This effect mask belongs to the original photo. Add a new image layer for a different photo."
                                                     hasBevel -> "The inset bevel belongs to the original photo. Add a new image layer for a different photo."
-                                                    previous.localTone?.hasSharpen == true ->
+                                                    previous.localTone?.hasSpatialStroke == true ->
                                                         "These local adjustments belong to the original photo. Add a new image layer for a different photo."
                                                     hasLocalTone -> "These Dodge & burn strokes belong to the original photo. Add a new image layer for a different photo."
                                                     clone != null -> "These clone strokes belong to the original photo. Add a new image layer for a different photo."
@@ -7014,8 +7014,8 @@ internal fun ProWorkspaceScreenContent(
                                                     if (changed) preview = frame.bitmap
                                                 }
                                             }, accepted = {
-                                                notice = if (draft.layer.localTone?.hasSharpen == true ||
-                                                    draft.owner.layer.localTone?.hasSharpen == true) {
+                                                notice = if (draft.layer.localTone?.hasSpatialStroke == true ||
+                                                    draft.owner.layer.localTone?.hasSpatialStroke == true) {
                                                     "Local adjustment applied."
                                                 } else "Dodge & burn edit applied."
                                             })
@@ -7062,7 +7062,7 @@ internal fun ProWorkspaceScreenContent(
                                     if (ProLocalToneRecord.supports(active)) {
                                         ProOpenLocalTone(
                                             enabled = available && active.visible && active.opacity > 0f && canEditLayer(selected),
-                                            canSharpen = active.sourceSize?.let { ProLocalToneRecord.supportsSharpen(it) } == true
+                                            canUseLocalDetail = active.sourceSize?.let { ProLocalToneRecord.supportsNativeGrid(it) } == true
                                         ) {
                                             if (ownsDocumentDeck()) {
                                                 layerEditOwner(active)?.let {

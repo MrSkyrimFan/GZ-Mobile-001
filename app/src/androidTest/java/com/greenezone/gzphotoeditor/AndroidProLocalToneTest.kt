@@ -426,6 +426,184 @@ class AndroidProLocalToneTest {
         assertNull(ProLocalSharpenComparison.capture(layer, sourceLayer.copy(layerId = UUID.randomUUID().toString())))
     }
 
+    @Test fun nativeLocalBlurChangesOnlyTheOwnedBrushAndRemainsEditableAfterNamedOpen() =
+        withWork(sourceBitmap = ::blurBitmap) { work, owned ->
+            val original = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val initial = snapshot(work)
+            fun openBlur() {
+                rule.openProTool("Repair")
+                if (rule.onAllNodesWithTag("pro-local-tone-panel").fetchSemanticsNodes().isEmpty()) {
+                    tag("pro-local-tone-open")
+                }
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-local-tone-mode-blur") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            fun set(tag: String, value: Float) {
+                rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            }
+            fun paint() {
+                canvas.performTouchInput {
+                    val offset = (.5f / EDGE) * minOf(width, height)
+                    click(center + Offset(offset, offset))
+                }
+                waitText("Tonal preview ready.")
+            }
+
+            openBlur()
+            tag("pro-local-tone-mode-blur")
+            set("pro-local-tone-strength", 100f)
+            paint()
+            tag("pro-local-tone-compare")
+            waitText("Showing the layer before this edit.")
+            rule.onNodeWithTag("pro-local-tone-apply").assertIsNotEnabled()
+            tag("pro-local-tone-compare")
+            waitText("Tonal preview ready.")
+            tag("pro-local-tone-cancel")
+            assertEquals(initial.document, snapshot(work).document)
+            assertEquals(initial.session.history, snapshot(work).session.history)
+
+            paint()
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().localTone?.strokes?.size == 1 }
+            val applied = snapshot(work)
+            val record = requireNotNull(applied.layer.localTone)
+            val stroke = record.strokes.single()
+            assertEquals(ProLocalToneKind.BLUR, stroke.kind)
+            assertEquals(100, stroke.strength)
+            assertEquals(initial.layer.layerId, record.layerId)
+            assertEquals(initial.layer.nativePlacementId, record.placementId)
+            assertEquals(initial.layer.sourceSize, record.source.size)
+            assertEquals(initial.document, applied.session.history.undo.last().document)
+            assertEquals(initial.session.history.undo.size + 1, applied.session.history.undo.size)
+            assertEquals(initial.session.sourceRevision, applied.session.sourceRevision)
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            // Center gets 4/16 of the 224 sample and 2/16 of the 160 sample from across row seam 31/32.
+            assertEquals(Color.rgb(136, 136, 136), pixels[32 * EDGE + 32])
+            assertEquals(Color.rgb(128, 128, 128), pixels[31 * EDGE + 32])
+            assertEquals(Color.rgb(112, 112, 112), pixels[33 * EDGE + 32])
+            assertEquals(Color.rgb(96, 96, 96), pixels[7 * EDGE + 7])
+            assertEquals(128, Color.alpha(pixels[8 * EDGE + 8]))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied.document }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(applied.document, saved.content.document)
+            assertEquals(51, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            openBlur()
+            tag("pro-local-tone-stroke-${stroke.id}")
+            set("pro-local-tone-stroke-strength", 50f)
+            waitText("Tonal preview ready.")
+            tag("pro-local-tone-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().localTone?.strokes?.single()?.strength == 50 }
+            assertEquals(listOf(stroke.copy(strength = 50)), snapshot(work).layer.localTone?.strokes)
+            val revised = exportPng(work, owned, chooseFormat = false)
+            assertEquals(Color.rgb(180, 180, 180), revised[32 * EDGE + 32])
+            assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun blurNativeWirePreservesPriorSharpAndRegionalWarpAndForcesACommonSourceGrid() {
+        val size = ProPixelSize(257, 65)
+        val source = ProMaskSourceRef("c".repeat(64), 1024L, size)
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/blur-grid").withNewLayerId(), size)
+        val other = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/warp-region").withNewLayerId(), size)
+        val id = requireNotNull(layer.layerId)
+        val placement = requireNotNull(layer.nativePlacementId)
+        val cover = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 255)
+        val sharpen = ProLocalToneStroke(UUID.randomUUID().toString(), ProLocalToneKind.SHARPEN, 65, cover)
+        val blur = ProLocalToneStroke(UUID.randomUUID().toString(), ProLocalToneKind.BLUR, 70, cover)
+        val warp = ProLiquifyRecord(requireNotNull(other.layerId), requireNotNull(other.nativePlacementId),
+            source, listOf(ProLiquifyStroke(UUID.randomUUID().toString(), .14f, 70,
+                listOf(ProMaskPoint(.45f, .5f), ProMaskPoint(.55f, .5f)),
+                ProLiquifyMode.PUSH, ProLiquifyRegion(39, 12, 201, 51))))
+        val base = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+        fun layerWith(vararg strokes: ProLocalToneStroke) =
+            layer.copy(localTone = ProLocalToneRecord(id, placement, source, strokes.toList()))
+        val old = base.copy(layers = listOf(layerWith(sharpen)))
+        val prior = old.copy(layers = old.layers + other.copy(liquify = warp))
+        val blurred = layerWith(sharpen, blur)
+        val installed = prior.copy(layers = listOf(blurred, prior.layers.last()))
+        val wires = listOf(old to 46, prior to 50, installed to 51)
+        for ((document, version) in wires) {
+            val wire = ProStore.encode(document)
+            assertEquals(version, JSONObject(wire).getInt("version"))
+            assertEquals(document, ProStore.decode(wire))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        }
+        fun tone(root: JSONObject) = root.getJSONArray("layers").getJSONObject(0).getJSONObject("localTone")
+        val wire = ProStore.encode(installed)
+        assertEquals(3, tone(JSONObject(wire)).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 50).toString()))
+        assertNull(ProStore.decode(JSONObject(ProStore.encode(prior)).put("version", 51).toString()))
+        val oldNested = JSONObject(wire)
+        tone(oldNested).put("version", 2)
+        assertNull(ProStore.decode(oldNested.toString()))
+        val missingBlur = JSONObject(wire)
+        tone(missingBlur).getJSONArray("strokes").remove(1)
+        assertNull(ProStore.decode(missingBlur.toString()))
+
+        val onlyBlur = layerWith(blur)
+        var reads = 0
+        for ((before, after) in listOf(layer to onlyBlur, onlyBlur to layer)) {
+            val comparison = requireNotNull(ProLocalSharpenComparison.capture(before, after))
+            assertEquals(source, comparison.sourceFor(before))
+            assertEquals(source, comparison.sourceFor(after))
+            for (frame in listOf(before, after)) {
+                val rendered = ProRaster.renderWithLoader(base.copy(layers = listOf(frame)), 32, 8,
+                    preview = true, sharpenComparison = comparison) { actual, edge, pixels ->
+                    assertEquals(frame, actual)
+                    assertEquals(size.edge, edge)
+                    assertEquals(size.pixelCount, pixels)
+                    reads++
+                    Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(Color.GREEN)
+                    }
+                }
+                try { assertEquals(Color.GREEN, rendered.getPixel(16, 4)) } finally { rendered.recycle() }
+            }
+        }
+        assertEquals(4, reads)
+    }
+
+    private fun blurBitmap(): Bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).apply {
+        val pixels = IntArray(EDGE * EDGE) { i ->
+            val gray = when (i) {
+                31 * EDGE + 32 -> 160
+                32 * EDGE + 32 -> 224
+                else -> 96
+            }
+            Color.argb(if (i == 8 * EDGE + 8) 128 else 255, gray, gray, gray)
+        }
+        setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
+    }
+
     private fun sharpenBitmap(): Bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).apply {
         val pixels = IntArray(EDGE * EDGE) { i ->
             val gray = when (i) {

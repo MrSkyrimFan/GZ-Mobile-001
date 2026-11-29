@@ -67,6 +67,7 @@ object ProStore {
     private const val PAINTED_STROKE_OPACITY_VERSION = 48
     private const val ORIGINAL_IDENTITY_VERSION = 49
     private const val LIQUIFY_REGION_VERSION = 50
+    private const val LOCAL_BLUR_VERSION = 51
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
@@ -501,7 +502,7 @@ object ProStore {
             if (!layer.has(ProLocalToneCodec.FIELD)) continue
             require(version >= LOCAL_TONE_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
             val record = ProLocalToneCodec.decode(layer.getJSONObject(ProLocalToneCodec.FIELD), remaining,
-                allowSharpen = version >= LOCAL_SHARPEN_VERSION)
+                allowSharpen = version >= LOCAL_SHARPEN_VERSION, allowBlur = version >= LOCAL_BLUR_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
                 record.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                 record.source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -511,6 +512,7 @@ object ProStore {
         }
         if (version == LOCAL_TONE_VERSION) require(records.isNotEmpty())
         if (version == LOCAL_SHARPEN_VERSION) require(records.values.any { it.hasSharpen })
+        if (version == LOCAL_BLUR_VERSION) require(records.values.any { it.hasBlur })
         return records
     }
 
@@ -761,6 +763,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.localTone?.hasBlur == true } -> LOCAL_BLUR_VERSION
                 document.layers.any { it.liquify?.usesRegions == true } -> LIQUIFY_REGION_VERSION
                 document.layers.any { it.originalIdentity != null } -> ORIGINAL_IDENTITY_VERSION
                 document.layers.any { it.hasPaintedStrokeOpacity() } -> PAINTED_STROKE_OPACITY_VERSION
@@ -917,7 +920,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LIQUIFY_REGION_VERSION) return null
+            if (version !in 1..LOCAL_BLUR_VERSION) return null
             if (version >= BRUSH_STYLUS_TILT_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1530,7 +1533,7 @@ object ProStore {
             } == true
 
     private fun JSONObject.usesLocalToneWire(): Boolean {
-        if (optInt("version", -1) in setOf(LOCAL_TONE_VERSION, LOCAL_SHARPEN_VERSION)) return true
+        if (optInt("version", -1) in setOf(LOCAL_TONE_VERSION, LOCAL_SHARPEN_VERSION, LOCAL_BLUR_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLocalToneCodec.FIELD) == true }
     }
