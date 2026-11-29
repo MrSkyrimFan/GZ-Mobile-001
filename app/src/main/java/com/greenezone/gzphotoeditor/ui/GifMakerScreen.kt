@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class GifTool(val label: String) {
-    FRAMES("Photos"), TIMING("Timing"), SIZE("Canvas"), CAPTIONS("Captions")
+    FRAMES("Photos"), TIMING("Timing"), SIZE("Canvas"), CAPTIONS("Captions"), OUTPUT("Output colors")
 }
 
 internal enum class GifWorkspaceRoute { VIDEO, PHOTOS }
@@ -703,7 +703,7 @@ internal fun GifMakerScreenContent(
         photoSequenceOnly = false
     }
 
-    fun startExport() {
+    fun startExport(previewEncoded: Boolean = false) {
         if (gifExport.showRetainedExport()) return
         if (!GifMath.valid(document)) {
             notice = "Choose at least two photos before exporting."
@@ -711,7 +711,7 @@ internal fun GifMakerScreenContent(
         }
         playing = false
         gifExport.start(PendingGifRecipe(document, savedName, custody.identity.project),
-            nativeOwnerId = custody.identity.ownerId)
+            nativeOwnerId = custody.identity.ownerId, previewEncoded = previewEncoded)
     }
 
     val timed = remember(document) { document.captionSchedule() }
@@ -859,7 +859,7 @@ internal fun GifMakerScreenContent(
                     WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export GIF…",
                         enabled && (GifMath.valid(document) || gifExport.request != null),
                         if (!GifMath.valid(document) && gifExport.request == null)
-                            "Choose at least two photos before exporting." else null, ::startExport),
+                            "Choose at least two photos before exporting." else null) { startExport() },
                     lastSavedGif?.let { uri ->
                         WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
                             playing = false
@@ -1055,6 +1055,9 @@ internal fun GifMakerScreenContent(
                                     }
                                 })
                         }
+                        GifTool.OUTPUT -> GifOutputColorDeck(document.encodingPalette, enabled && GifMath.valid(document),
+                            onColors = { next -> commit(document.copy(encodingPalette = next)) },
+                            onPreview = { startExport(previewEncoded = true) })
                         GifTool.SIZE -> {
                             Row(Modifier.horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

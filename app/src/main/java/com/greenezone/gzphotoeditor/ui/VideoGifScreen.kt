@@ -40,7 +40,7 @@ import kotlin.math.roundToLong
 
 internal enum class VideoGifTab(val title: String) {
     TIMELINE("Timeline"), PLAYBACK("Playback"), ADJUST("Adjust"), LOOKS("Looks"),
-    CAPTION("Caption"), CANVAS("Canvas")
+    CAPTION("Caption"), CANVAS("Canvas"), OUTPUT("Output colors")
 }
 
 private fun timeLabel(ms: Long): String = String.format(Locale.US, "%d:%02d.%02d",
@@ -392,11 +392,11 @@ internal fun VideoGifScreenContent(
         notice = "GIF work deleted."
     }
 
-    fun startExport() {
+    fun startExport(previewEncoded: Boolean = false) {
         if (!enabled || gifExport.showRetainedExport() || !GifMath.valid(document)) return
         pauseAt(position)
         gifExport.start(PendingGifRecipe(document, savedName, custody.identity.project),
-            diagnosticOperation, custody.identity.ownerId)
+            diagnosticOperation, custody.identity.ownerId, previewEncoded = previewEncoded)
     }
 
     fun finishVideoRouteExit() {
@@ -488,7 +488,7 @@ internal fun VideoGifScreenContent(
                     WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export GIF…",
                         enabled && (GifMath.valid(document) || gifExport.request != null),
                         if (!GifMath.valid(document) && gifExport.request == null)
-                            "Open a supported source before exporting." else null, ::startExport),
+                            "Open a supported source before exporting." else null) { startExport() },
                     lastExport?.let { uri ->
                         WorkspaceCommand(WorkspaceCommandId.PREVIEW_OUTPUT, "Preview saved GIF", enabled) {
                             pauseAt(position)
@@ -658,6 +658,10 @@ internal fun VideoGifScreenContent(
                                                 }
                                             })
                                     }
+                                    VideoGifTab.OUTPUT -> GifOutputColorDeck(
+                                        document.encodingPalette, enabled && GifMath.valid(document),
+                                        onColors = { next -> commit(document.copy(encodingPalette = next)) },
+                                        onPreview = { startExport(previewEncoded = true) })
                                     VideoGifTab.CANVAS -> {
                                         GifOptions {
                                             GifSize.entries.forEach { size ->
