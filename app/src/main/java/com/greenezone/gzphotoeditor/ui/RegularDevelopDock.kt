@@ -64,6 +64,7 @@ internal fun RegularDevelopDock(
     var proofOpen by remember { mutableStateOf(false) }
     var profileOpen by remember(inputProfile) { mutableStateOf(false) }
     var lensCalibrationOpen by remember(lensCalibrationAccess != null) { mutableStateOf(false) }
+    var curveOpen by remember { mutableStateOf(false) }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
@@ -75,20 +76,29 @@ internal fun RegularDevelopDock(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DevelopControl.entries.forEach { item ->
-            DockChip(item.label, item == control && !proofOpen && !profileOpen && !lensCalibrationOpen,
+            DockChip(item.label, item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen,
                 enabled = enabled) {
-                if (item != control || proofOpen || profileOpen || lensCalibrationOpen) {
+                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen) {
                     onCancel()
                     control = item
                     proofOpen = false
                     profileOpen = false
                     lensCalibrationOpen = false
+                    curveOpen = false
                 }
             }
+        }
+        DockChip("Master curve", curveOpen, enabled = enabled) {
+            onCancel()
+            curveOpen = !curveOpen
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
         }
         DockChip("Proof", proofOpen, enabled = enabled) {
             onCancel()
             proofOpen = !proofOpen
+            curveOpen = false
             profileOpen = false
             lensCalibrationOpen = false
         }
@@ -96,6 +106,7 @@ internal fun RegularDevelopDock(
             DockChip("Color profile", profileOpen, enabled = enabled) {
                 onCancel()
                 profileOpen = !profileOpen
+                curveOpen = false
                 proofOpen = false
                 lensCalibrationOpen = false
             }
@@ -104,10 +115,23 @@ internal fun RegularDevelopDock(
             DockChip("Lens calibration", lensCalibrationOpen, enabled = enabled) {
                 onCancel()
                 lensCalibrationOpen = !lensCalibrationOpen
+                curveOpen = false
                 profileOpen = false
                 proofOpen = false
             }
         }
+    }
+    if (curveOpen) {
+        RegularMasterCurveControls(
+            curve = document.precisionCurve,
+            enabled = enabled,
+            isActive = { curveOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionCurve = it)) },
+            onSlide = { onSlide(document.copy(precisionCurve = it)) },
+            onFinish = onFinish
+        )
+        return
     }
     if (lensCalibrationOpen && lensCalibrationAccess != null) {
         RegularLensProfilePanel(lensCalibrationAccess, enabled)
