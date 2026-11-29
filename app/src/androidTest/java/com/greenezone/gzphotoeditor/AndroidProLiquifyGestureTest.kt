@@ -152,8 +152,15 @@ class AndroidProLiquifyGestureTest {
         val before = snapshot(work)
         assertEquals(Color.RED, canvasPixel(.46f, .5f))
         assertEquals(Color.BLUE, canvasPixel(.58f, .5f))
+        fun awaitOriginalBinding() {
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-liquify-mode-push") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
         rule.openProTool("Subject")
         tag("pro-liquify-open")
+        awaitOriginalBinding()
         drawStroke(.42f, .5f, .68f, .5f)
         rule.waitUntil(15_000) { work.document.value.layers.single().liquify != null }
         rule.waitUntil(15_000) { canvasPixel(.58f, .5f) == Color.RED }
@@ -164,6 +171,7 @@ class AndroidProLiquifyGestureTest {
 
         val restored = snapshot(work)
         tag("pro-liquify-open")
+        awaitOriginalBinding()
         tag("pro-liquify-mode-pull")
         waitText("Drag to pull nearby pixels opposite your movement. Each completed stroke can be undone.")
         dab(.5f, .5f)

@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -537,7 +538,7 @@ internal fun ProWorkspaceScreenContent(
     var subjectMessage by remember { mutableStateOf<String?>(null) }
     var subjectTask by remember { mutableStateOf<Any?>(null) }
     var subjectJob by remember { mutableStateOf<Job?>(null) }
-    var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null) }
+    var subjectDisplayed by remember { mutableStateOf<ProLayer?>(null, referentialEqualityPolicy()) }
     var canvasSizeEdit by remember { mutableStateOf<ProCanvasSizeEdit?>(null) }
     var cubicEditing by remember { mutableStateOf<ProCubicEditing?>(null) }
     var cubicGesture by remember { mutableStateOf<ProCubicGesture?>(null) }
@@ -1656,6 +1657,20 @@ internal fun ProWorkspaceScreenContent(
         val before = target.original.layerTree ?: return false
         val next = edit(before) ?: return false
         return next != before && commit(target.original.withLayerTree(next))
+    }
+
+    fun moveOwnedGroup(group: ProHierarchyTarget.Group, offset: Int) {
+        if (section != ProSection.LAYERS || grouping != null || groupOpacityEdit != null) return
+        val owner = groupEdit(group.id) ?: return
+        val tree = owner.original.layerTree ?: return
+        val moved = tree.moveGroupStack(group.id, offset) ?: return
+        val next = owner.original.withLayerTree(moved)
+        val leaf = owner.original.layers.getOrNull(selected)?.layerId ?: return
+        val nextSelection = next.indexOfLayerId(leaf)
+        if (nextSelection >= 0 && ownsGroupEdit(owner) && commit(next, nextSelection = nextSelection)) {
+            selected = nextSelection
+            finishedOutput = false
+        }
     }
 
     fun updateGroupMask(group: ProLayerNode.Group, transform: (ProGroupMask?) -> ProGroupMask?) {
@@ -5687,6 +5702,7 @@ internal fun ProWorkspaceScreenContent(
                                                 applyGroupEdit(target) { it.groupCompositing(group.id, compositing) }
                                             }
                                         },
+                                        onGroupMove = ::moveOwnedGroup,
                                         onVisibility = { layer ->
                                             if (ownsDocumentDeck() && grouping == null) {
                                                 toggleLayerVisibility(document.indexOfLayerId(layer.id))
@@ -5719,6 +5735,7 @@ internal fun ProWorkspaceScreenContent(
                                                     val index = next.indexOfLayerId(requireNotNull(plan.lower.layerId))
                                                     if (index < 0 || !commit(next, nextSelection = index))
                                                         return@applyBoolean false
+                                                    selected = index
                                                     clearToolDrafts()
                                                     activeGroupId = null
                                                     finishedOutput = false
