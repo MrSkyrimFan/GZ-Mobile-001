@@ -133,7 +133,7 @@ class DngSensorTest {
             "oversize dimensions" to source.edit { putInt(source.payload(256), 1_401) },
             "image orientation" to source.edit { putShort(source.payload(274), 6) },
             "non-Bayer mosaic" to source.edit { put(source.payload(33_422), 1) },
-            "non-16-bit sensor" to source.edit { putShort(source.payload(258), 12) },
+            "unsupported uncompressed 10-bit sensor" to source.edit { putShort(source.payload(258), 10) },
             "unsupported lossless Deflate sensor" to source.edit { putShort(source.payload(259), 8) },
             "future DNG version" to source.edit { put(source.payload(50_706) + 1, 8) },
             "unsupported opcode" to fixture(extraRaw = datum(51_008, 7, 4, byteArrayOf(0, 0, 0, 0))).bytes,

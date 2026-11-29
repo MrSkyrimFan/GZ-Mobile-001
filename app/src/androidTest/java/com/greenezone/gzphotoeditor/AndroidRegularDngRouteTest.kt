@@ -69,6 +69,26 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = RegularDngTestBytes.invalidBlackDeltas()
         )
 
+    @Test fun actualPackedTwelveBitStripsUseRowPaddingAndDefaultWhiteThroughNamedReopen() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.packedTwelve(),
+            RegularDngTestBytes.packedTwelveIdentity,
+            // The independently packed sensor uses black 64, a G residual of
+            // 1,250 and a neutral-proportional mosaic. Default white is 4,095.
+            // D65 gray at -1 EV is 1250 / (4095 - 64) / 2 before the sRGB transfer.
+            intArrayOf(28_195, 28_195, 28_195)
+        )
+
+    @Test fun actualPackedFourteenBitTileUsesDefaultWhiteAndRejectsShortReplacement() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.packedFourteen(),
+            RegularDngTestBytes.packedFourteenIdentity,
+            // The full physical tile uses black 128 and a G residual of 3,000.
+            // D65 gray at -1 EV is 3000 / (16383 - 128) / 2, with default white from 14 bits.
+            intArrayOf(22_012, 22_012, 22_012),
+            malformedReplacement = RegularDngTestBytes.invalidPackedTile()
+        )
+
     private fun verifyCalibratedDngRoute(
         sourceBytes: ByteArray,
         identity: RegularPrecisionSource.Identity,
