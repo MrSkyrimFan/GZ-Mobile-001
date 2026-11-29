@@ -14,7 +14,7 @@ data class ProPaintedEffectMask(
     init {
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
-        require(coverage.strokes.all { it.opacityPercent == 100 })
+        require(coverage.strokes.all { it.opacityPercent == 100 && it.pressureSamples == null })
     }
 
     internal fun belongsTo(layer: ProLayer, effect: ProEffectInstance): Boolean =

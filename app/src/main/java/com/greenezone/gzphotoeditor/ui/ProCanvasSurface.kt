@@ -128,7 +128,7 @@ internal fun ProCanvasSurface(
             val initial = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
             val start = initial.point(down.position)
             val captureTilt = section == ProSection.PAINT && stylusTilt
-            val initialInput = down.proBrushInput(currentEvent, captureTilt)
+            var initialInput = down.proBrushInput(currentEvent, captureTilt)
             var lastInput = initialInput
             val startsInside = start.x in 0f..1f && start.y in 0f..1f
             val selected = currentLayer
@@ -187,6 +187,14 @@ internal fun ProCanvasSurface(
                         val change = event.changes.first()
                         if (change.pressed) lastInput = change.proBrushInput(event, captureTilt)
                         val moved = (change.position - down.position).getDistance()
+                        if (section == ProSection.MASK && !dragging && change.pressed &&
+                            moved <= viewConfiguration.touchSlop) {
+                            val initialPressure = initialInput.maskPenPressure
+                            val observed = lastInput.maskPenPressure
+                            if (initialPressure != null && observed != null && observed > initialPressure) {
+                                initialInput = initialInput.copy(maskPenPressure = observed)
+                            }
+                        }
                         if (!dragging && moved > viewConfiguration.touchSlop) {
                             dragging = true
                             if (startsInside && !objectContext) {

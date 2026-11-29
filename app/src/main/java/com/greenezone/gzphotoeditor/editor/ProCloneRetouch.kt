@@ -48,7 +48,7 @@ data class ProCloneStroke(
     val alignedDestination: ProMaskPoint? = null
 ) {
     init {
-        require(destination.target == 255 && strength in 1..255)
+        require(destination.target == 255 && destination.pressureSamples == null && strength in 1..255)
     }
 
     private val anchor get() = alignedDestination ?: destination.points.first()

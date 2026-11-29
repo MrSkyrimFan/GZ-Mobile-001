@@ -1,17 +1,25 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Numeric stroke wire shared by photo, group and filter masks. */
 internal object ProMaskStrokeCodec {
     private const val OPACITY = "strokeOpacity"
+    private const val PRESSURE = "pressure"
+
+    fun hasPressure(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
+        strokes.optJSONObject(index)?.has(PRESSURE) == true
+    }
 
     fun hasOpacity(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
         strokes.optJSONObject(index)?.has(OPACITY) == true
     }
 
-    fun encode(coverage: ProMaskCoverage, allowOpacity: Boolean = false): JSONArray = JSONArray().also { strokes ->
+    fun encode(
+        coverage: ProMaskCoverage, allowOpacity: Boolean = false, allowPressure: Boolean = false
+    ): JSONArray = JSONArray().also { strokes ->
         coverage.strokes.forEach { stroke ->
             strokes.put(JSONObject().put("radius", stroke.radius.toDouble()).put("target", stroke.target)
                 .put("hardness", stroke.hardness.toDouble()).put("points", JSONArray().also { points ->
@@ -23,12 +31,18 @@ internal object ProMaskStrokeCodec {
                         require(allowOpacity)
                         put(OPACITY, stroke.opacityPercent)
                     }
+                    stroke.pressureSamples?.let { pressure ->
+                        require(allowPressure)
+                        put(PRESSURE, Base64.encodeToString(ByteArray(pressure.size) { pressure[it].toByte() }, Base64.NO_WRAP))
+                    }
                 })
         }
     }
 
     /** Counts validated raw stroke lists before allocating any typed strokes or points. */
-    fun validateBudget(strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false): Int {
+    fun validateBudget(
+        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false, allowPressure: Boolean = false
+    ): Int {
         require(strokes.length() <= ProMaskCoverage.MAX_STROKES)
         var total = 0
         for (index in 0 until strokes.length()) {
@@ -38,17 +52,26 @@ internal object ProMaskStrokeCodec {
                 require(allowOpacity)
                 exactInteger(stroke.field(OPACITY), 1L..99L)
             }
-            if (strictFields || hasOpacity) require(stroke.length() == if (hasOpacity) 5 else 4)
+            val hasPressure = stroke.has(PRESSURE)
+            if (strictFields || hasOpacity || hasPressure) {
+                require(stroke.length() == 4 + (if (hasOpacity) 1 else 0) + (if (hasPressure) 1 else 0))
+            }
             val count = stroke.field<JSONArray>("points").length()
             require(count in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
+            if (hasPressure) {
+                require(allowPressure)
+                readPressure(stroke.field(PRESSURE), count)
+            }
             total += count
             require(total <= ProMaskCoverage.MAX_POINTS)
         }
         return total
     }
 
-    fun decode(strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false): ProMaskCoverage {
-        validateBudget(strokes, strictFields, allowOpacity)
+    fun decode(
+        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false, allowPressure: Boolean = false
+    ): ProMaskCoverage {
+        validateBudget(strokes, strictFields, allowOpacity, allowPressure)
         return ProMaskCoverage(List(strokes.length()) { index ->
             val stroke = strokes.item<JSONObject>(index)
             val encodedPoints = stroke.field<JSONArray>("points")
@@ -59,8 +82,18 @@ internal object ProMaskStrokeCodec {
             }
             ProMaskStroke(points, unitFraction(stroke.field("radius")),
                 exactInteger(stroke.field("target"), 0L..255L).toInt(), unitFraction(stroke.field("hardness")),
-                if (stroke.has(OPACITY)) exactInteger(stroke.field(OPACITY), 1L..99L).toInt() else 100)
+                if (stroke.has(OPACITY)) exactInteger(stroke.field(OPACITY), 1L..99L).toInt() else 100,
+                if (stroke.has(PRESSURE)) readPressure(stroke.field(PRESSURE), points.size).map { it.toInt() and 255 }
+                else null)
         })
+    }
+
+    private fun readPressure(encoded: String, count: Int): ByteArray {
+        require(encoded.length == (count + 2) / 3 * 4)
+        val decoded = Base64.decode(encoded, Base64.NO_WRAP)
+        require(decoded.size == count && Base64.encodeToString(decoded, Base64.NO_WRAP) == encoded &&
+            decoded.any { it != 0.toByte() } && decoded.any { it != 0xff.toByte() })
+        return decoded
     }
 
     private fun unitFraction(value: Number): Float {

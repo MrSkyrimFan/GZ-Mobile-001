@@ -19,7 +19,7 @@ data class ProGroupMask(
     init {
         require(version == VERSION && id != groupId && validGroupMaskId(id) && validGroupMaskId(groupId))
         require(ProMath.validSourceAspect(artboard.aspect) && density in 0..255)
-        require(coverage.strokes.all { it.opacityPercent == 100 })
+        require(coverage.strokes.all { it.opacityPercent == 100 && it.pressureSamples == null })
     }
 
     fun append(stroke: ProMaskStroke): ProGroupMask? = try {
