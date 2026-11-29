@@ -1061,6 +1061,13 @@ internal fun CollageWorkspaceScreenContent(
             exportRecoveryError = null
             notice = "Exporting collage…"
             try {
+                val sourceAlias = withContext(Dispatchers.IO) {
+                    exportStages.destinationMatchesSource(resolver, uri, request.collage.photos.map { Uri.parse(it.uri) })
+                }
+                if (sourceAlias) {
+                    retainExportForRetry(pending, "Export destination cannot overwrite a source photo.")
+                    return@launch
+                }
                 val retained = withContext(Dispatchers.IO) {
                     exportStages.read(pending) { ensureActive() }
                 }

@@ -262,6 +262,10 @@ class AndroidExportRecoveryTest {
         fun read(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
         try {
             writeSource(source, solid(Color.RED))
+            val alias = source.buildUpon().appendQueryParameter("fixture-alias", "same-file").build()
+            assertArrayEquals(read(source), read(alias))
+            assertTrue(stages.destinationMatchesSource(resolver, alias, listOf(source)))
+            assertTrue(!stages.destinationMatchesSource(resolver, destination, listOf(source)))
             resolver.openOutputStream(destination)!!.use { it.write(SENTINEL) }
             val saved = CollageDocument(
                 photos = listOf(CollagePhoto(source.toString(), id = "retained-stage-tile")),
