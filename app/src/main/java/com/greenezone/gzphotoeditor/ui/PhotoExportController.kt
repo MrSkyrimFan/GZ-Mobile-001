@@ -23,6 +23,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GeometryMath
@@ -184,7 +185,9 @@ internal data class PhotoExportRequest(
                     val source = Uri.parse(photo.getString("source"))
                     val edits = EditDocumentCodec.decode(photo.getString("edits")) ?: return null
                     if (image.settings.format.mime != pending.mime || source.scheme != "content") return null
-                    PhotoExportRequest(source, image.settings, edits)
+                    PhotoExportRequest(source, image.settings, edits).takeIf {
+                        image.settings.customSize == null || it.encode() == pending.recipe
+                    }
                 }
             } catch (_: Exception) { null }
         }
@@ -286,6 +289,7 @@ internal class PhotoExportController(
     private val exportMaxPixels = GeometryMath.safeExportPixels(
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
     )
+    val customExportPixelLimit = minOf(exportMaxPixels, ExportPixelSize.MAX_PIXELS)
     private val initial = if (restorePending) journal.read(ExportWorkspace.PHOTO) else null
     val initialRecoveryId: String? = initial?.id
     val nativeRecoveryExpected: Boolean = initial?.restoreNativeDraft == true
@@ -380,6 +384,7 @@ internal class PhotoExportController(
         }
         try {
             val request = buildRequest(source)
+            requireSupportedDimensions(request.settings)
             val target = when {
                 request.precision != null -> "GZEditorPro_16bit"
                 request.settings.preset == SocialPreset.ORIGINAL -> "GZEditorPro_Edit"
@@ -523,8 +528,14 @@ internal class PhotoExportController(
             "${identity.width} × ${identity.height} · $format"
         }
 
+    private fun requireSupportedDimensions(settings: ExportSettings) {
+        val size = settings.customSize ?: return
+        require(size.pixels <= customExportPixelLimit) { "Custom dimensions exceed this device's export limit." }
+    }
+
     private suspend fun export(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
         withContext(Dispatchers.Default) {
+            requireSupportedDimensions(request.settings)
             var decoded: Bitmap? = null
             var rendered: Bitmap? = null
             var sized: Bitmap? = null
@@ -658,6 +669,7 @@ internal fun PhotoExportDialogs(
                 onSave = { owner.request(source, document, nativeOwnerId, catalogIdentity, metadata.takeIf { jpeg }) },
                 onDismiss = owner::closeDialog,
                 originalOutput = owner.originalOutput(sourceSize, document),
+                customPixelLimit = owner.customExportPixelLimit,
                 jpegMetadataControl = if (source == null) null else {
                     {
                         TextButton(onClick = { editingMetadata = true }) {

@@ -83,7 +83,8 @@ internal fun ProCanvasSurface(
     toolGestureOwner: Any? = null,
     compoundCoverage: Bitmap? = null,
     subjectGuides: List<ProVisibleSubjectGuide> = emptyList(),
-    cubicEditing: ProCubicEditing? = null
+    cubicEditing: ProCubicEditing? = null,
+    liquifyProtection: Bitmap? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -226,6 +227,9 @@ internal fun ProCanvasSurface(
             }
             if (section == ProSection.SUBJECT && layer?.sourceSize != null && subjectGuides.isNotEmpty()) {
                 drawSubjectGuides(canvas, layer, width, height, subjectGuides)
+            }
+            if (section == ProSection.SUBJECT && layer?.sourceSize != null && liquifyProtection != null) {
+                ProLiquifyFreezeOverlay.draw(canvas, layer, width, height, liquifyProtection, bitmapPaint)
             }
             if (cubicEditing != null && displayedLayer?.visible == true && displayedLayer.opacity > 0f) {
                 drawCubicPointGuides(canvas, displayedLayer, cubicEditing, width, height, 6.dp.toPx() / frame.scale)

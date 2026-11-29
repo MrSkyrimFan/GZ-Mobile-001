@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -22,11 +23,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.SavedPhotoProjectMetadata
 import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
@@ -67,8 +71,21 @@ fun ExportDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     originalOutput: String = "Original edited image dimensions",
+    customPixelLimit: Long? = null,
     jpegMetadataControl: (@Composable () -> Unit)? = null
 ) {
+    var custom by remember(customPixelLimit) {
+        mutableStateOf(customPixelLimit != null && settings.customSize != null)
+    }
+    var width by remember { mutableStateOf(settings.customSize?.width?.toString().orEmpty()) }
+    var height by remember { mutableStateOf(settings.customSize?.height?.toString().orEmpty()) }
+    val w = width.toIntOrNull()
+    val h = height.toIntOrNull()
+    val customSize = if (custom && customPixelLimit != null && w != null && h != null &&
+        w in 1..ExportPixelSize.MAX_EDGE && h in 1..ExportPixelSize.MAX_EDGE &&
+        w.toLong() * h <= minOf(customPixelLimit, ExportPixelSize.MAX_PIXELS)) ExportPixelSize(w, h) else null
+    val dimensions: List<SocialPreset?> = if (customPixelLimit == null) SocialPreset.entries
+        else listOf(SocialPreset.ORIGINAL, null) + SocialPreset.entries.drop(1)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Export image", color = EditorWhite) },
@@ -82,25 +99,46 @@ fun ExportDialog(
                     { it.label }, { onSettings(settings.copy(format = it)) }
                 )
                 PickerLine(
-                    "SOCIAL PLATFORM / DIMENSIONS", settings.preset, SocialPreset.entries,
-                    { it.label }, { onSettings(settings.copy(preset = it)) }
+                    "SOCIAL PLATFORM / DIMENSIONS", if (custom) null else settings.preset, dimensions,
+                    { it?.label ?: "Custom dimensions" }, { choice ->
+                        custom = choice == null
+                        if (choice != null) onSettings(settings.copy(preset = choice, customSize = null))
+                    }
                 )
-                if (settings.preset != SocialPreset.ORIGINAL) {
-                    Text(
-                        "Output: " + settings.preset.width + " × " + settings.preset.height + " pixels",
-                        color = EditorMint, fontSize = 13.sp
-                    )
+                if (custom) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        TextField(width,
+                            { if (it.length <= 5 && it.all { ch -> ch in '0'..'9' }) width = it },
+                            label = { Text("Width (px)") }, singleLine = true, keyboardOptions = numbers,
+                            modifier = Modifier.weight(1f).testTag("export-custom-width"))
+                        TextField(height,
+                            { if (it.length <= 5 && it.all { ch -> ch in '0'..'9' }) height = it },
+                            label = { Text("Height (px)") }, singleLine = true, keyboardOptions = numbers,
+                            modifier = Modifier.weight(1f).testTag("export-custom-height"))
+                    }
+                    if (customSize == null && width.isNotEmpty() && height.isNotEmpty()) {
+                        Text("Enter 1–5000 pixels per side within this device's export limit.",
+                            color = EditorMuted, fontSize = 12.sp)
+                    }
+                }
+                if (custom || settings.preset != SocialPreset.ORIGINAL) {
+                    val size = if (custom) customSize else ExportPixelSize(settings.preset.width, settings.preset.height)
+                    size?.let {
+                        Text("Output: ${it.width} × ${it.height} pixels", color = EditorMint, fontSize = 13.sp)
+                    }
                     PickerLine(
                         "FRAME CONTENT", settings.placement, ExportPlacement.entries,
                         { it.label }, { onSettings(settings.copy(placement = it)) }
                     )
-                    if (settings.placement == ExportPlacement.FIT) {
+                    if (settings.placement == ExportPlacement.FIT || custom) {
                         PickerLine(
-                            "SPACE AROUND PHOTO", settings.background,
-                            ExportBackground.entries,
+                            if (settings.placement == ExportPlacement.FIT) "SPACE AROUND PHOTO" else "PHOTO BACKGROUND",
+                            settings.background, ExportBackground.entries,
                             { it.label }, { onSettings(settings.copy(background = it)) }
                         )
-                    } else {
+                    }
+                    if (settings.placement == ExportPlacement.FILL) {
                         Text("Fill may crop the image's outer edges.",
                             color = EditorMuted, fontSize = 12.sp)
                     }
@@ -135,7 +173,10 @@ fun ExportDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onSave) {
+            TextButton(enabled = !custom || customSize != null, onClick = {
+                if (custom) onSettings(settings.copy(preset = SocialPreset.ORIGINAL, customSize = requireNotNull(customSize)))
+                onSave()
+            }) {
                 Text("Save " + settings.format.extension.uppercase(), color = EditorMint)
             }
         },

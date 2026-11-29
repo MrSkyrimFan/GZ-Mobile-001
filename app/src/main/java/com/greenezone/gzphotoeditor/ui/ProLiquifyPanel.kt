@@ -14,12 +14,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProLiquifyMode
 import com.greenezone.gzphotoeditor.editor.ProLiquifyStroke
 import kotlin.math.roundToInt
 
-internal data class ProLiquifyBrush(val radius: Float = .14f, val strength: Int = 100)
+internal data class ProLiquifyBrush(
+    val radius: Float = .14f,
+    val strength: Int = 100,
+    val mode: ProLiquifyMode = ProLiquifyMode.PUSH
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -31,10 +37,14 @@ internal fun ProLiquifyPanel(
     preparing: Boolean,
     applying: Boolean,
     message: String?,
+    hasProtection: Boolean,
+    showingProtection: Boolean,
     onBrush: (ProLiquifyBrush) -> Unit,
+    onShowProtection: (Boolean) -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
+    val mode = brush.mode
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-liquify-panel")) {
         Text("Liquify · $layerName", color = EditorWhite, fontSize = 15.sp)
         FlowRow(Modifier.fillMaxWidth()) {
@@ -43,23 +53,46 @@ internal fun ProLiquifyPanel(
             TextButton(enabled = enabled && strokes > 0, onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-liquify-clear")) { Text("Clear Liquify strokes") }
         }
+        FlowRow(Modifier.fillMaxWidth()) {
+            for (tool in ProLiquifyMode.entries) {
+                TextButton(enabled = enabled, onClick = { onBrush(brush.copy(mode = tool)) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .semantics { selected = tool == mode }
+                        .testTag("pro-liquify-mode-${tool.name.lowercase()}")) {
+                    Text(tool.label, color = if (tool == mode && enabled) EditorMint else EditorWhite)
+                }
+            }
+        }
+        if (hasProtection) {
+            TextButton(enabled = enabled, onClick = { onShowProtection(!showingProtection) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-liquify-protection-overlay")) {
+                Text(if (showingProtection) "Hide freeze mask" else "Show freeze mask")
+            }
+        }
         Text(message ?: when {
             preparing -> "Verifying the original photo…"
-            applying -> "Applying the push stroke…"
-            else -> "Drag on the photo to push pixels. Each completed drag adds an Undo step."
+            applying && mode == ProLiquifyMode.PUSH -> "Applying the push stroke…"
+            applying -> "Applying ${mode.label.lowercase()}…"
+            mode == ProLiquifyMode.PUSH -> "Drag on the photo to push pixels. Each completed drag adds an Undo step."
+            mode == ProLiquifyMode.EXPAND -> "Tap or drag to expand a local area."
+            mode == ProLiquifyMode.SHRINK -> "Tap or drag to shrink a local area."
+            mode == ProLiquifyMode.FREEZE -> "Paint the area to protect from later Liquify strokes."
+            else -> "Paint across a frozen area to allow it to move again."
         }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-liquify-status"))
         if (strokes > 0) {
             Text(if (strokes == 1) "1 Liquify stroke" else "$strokes Liquify strokes", color = EditorMuted,
                 fontSize = 13.sp, modifier = Modifier.testTag("pro-liquify-stroke-count"))
         }
-        Text("Push radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
+        Text("${mode.label} radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
         Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
             valueRange = ProLiquifyStroke.MIN_RADIUS..ProLiquifyStroke.MAX_RADIUS,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pro-liquify-radius")
-                .semantics { contentDescription = "Liquify push radius" })
-        Text("Push strength · ${brush.strength}%", color = EditorWhite, fontSize = 13.sp)
-        Slider(brush.strength.toFloat(), { onBrush(brush.copy(strength = it.roundToInt())) }, enabled = enabled,
-            valueRange = 1f..100f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .testTag("pro-liquify-strength").semantics { contentDescription = "Liquify push strength" })
+                .semantics { contentDescription = "Liquify ${mode.label.lowercase()} radius" })
+        if (!mode.paintsProtection) {
+            Text("${mode.label} strength · ${brush.strength}%", color = EditorWhite, fontSize = 13.sp)
+            Slider(brush.strength.toFloat(), { onBrush(brush.copy(strength = it.roundToInt())) }, enabled = enabled,
+                valueRange = 1f..100f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag("pro-liquify-strength").semantics { contentDescription = "Liquify ${mode.label.lowercase()} strength" })
+        }
     }
 }

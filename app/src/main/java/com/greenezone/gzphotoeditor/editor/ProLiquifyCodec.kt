@@ -5,13 +5,14 @@ import org.json.JSONObject
 
 internal object ProLiquifyCodec {
     const val FIELD = "liquify"
-    private const val VERSION = 1
+    private const val LEGACY_VERSION = 1
+    private const val SHAPE_MODES_VERSION = 2
     private val keys = setOf("version", "layer", "placement", "source", "strokes")
     private val sourceKeys = setOf("width", "height", "sha256", "bytes")
     private val strokeKeys = setOf("id", "radiusBits", "strength", "points")
 
     fun encode(record: ProLiquifyRecord): JSONObject = JSONObject().apply {
-        put("version", VERSION)
+        put("version", if (record.usesShapeModes) SHAPE_MODES_VERSION else LEGACY_VERSION)
         put("layer", record.layerId)
         put("placement", record.placementId)
         put("source", JSONObject().apply {
@@ -26,6 +27,7 @@ internal object ProLiquifyCodec {
                     put("id", stroke.id)
                     put("radiusBits", stroke.radius.toRawBits())
                     put("strength", stroke.strength)
+                    if (record.usesShapeModes) put("mode", stroke.mode.name)
                     put("points", JSONArray().also { points ->
                         stroke.points.forEach { point ->
                             points.put(JSONArray().put(point.x.toRawBits()).put(point.y.toRawBits()))
@@ -37,8 +39,8 @@ internal object ProLiquifyCodec {
     }
 
     fun decode(json: JSONObject, remainingPoints: Int): ProLiquifyRecord {
-        require(json.keys().asSequence().toSet() == keys &&
-            integer(json.get("version"), VERSION.toLong()..VERSION.toLong()) == VERSION.toLong())
+        require(json.keys().asSequence().toSet() == keys)
+        val version = integer(json.get("version"), LEGACY_VERSION.toLong()..SHAPE_MODES_VERSION.toLong()).toInt()
         val source = json.getJSONObject("source")
         require(source.keys().asSequence().toSet() == sourceKeys)
         val sourceSize = ProPixelSize(
@@ -54,20 +56,29 @@ internal object ProLiquifyCodec {
         var steps = 0
         val strokes = List(raw.length()) { index ->
             val stroke = raw.getJSONObject(index)
-            require(stroke.keys().asSequence().toSet() == strokeKeys)
+            val mode = if (version == LEGACY_VERSION) {
+                require(stroke.keys().asSequence().toSet() == strokeKeys)
+                ProLiquifyMode.PUSH
+            } else {
+                require(stroke.keys().asSequence().toSet() == strokeKeys + "mode")
+                ProLiquifyMode.entries.firstOrNull { it.name == stroke.get("mode") }
+                    ?: throw IllegalArgumentException("Unknown Liquify mode")
+            }
             val points = stroke.getJSONArray("points")
-            require(points.length() in 2..ProLiquifyStroke.MAX_POINTS && points.length() <= pointsLeft)
+            val minimum = if (mode.usesSinglePoint) 1 else 2
+            require(points.length() in minimum..ProLiquifyStroke.MAX_POINTS && points.length() <= pointsLeft)
             pointsLeft -= points.length()
             ProLiquifyStroke(stroke.get("id") as String, fraction(stroke.get("radiusBits")),
                 integer(stroke.get("strength"), 1L..100L).toInt(), List(points.length()) { pointIndex ->
                     val point = points.getJSONArray(pointIndex)
                     require(point.length() == 2)
                     ProMaskPoint(fraction(point.get(0)), fraction(point.get(1)))
-                }).also {
+                }, mode).also {
                 steps += it.stepCount(sourceSize)
                 require(steps <= ProLiquifyRecord.MAX_STEPS)
             }
         }
+        if (version == SHAPE_MODES_VERSION) require(strokes.any { it.mode != ProLiquifyMode.PUSH })
         return ProLiquifyRecord(json.get("layer") as String, json.get("placement") as String, sourceRef, strokes)
     }
 

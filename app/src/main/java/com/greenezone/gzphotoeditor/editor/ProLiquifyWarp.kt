@@ -5,12 +5,25 @@ import kotlin.math.floor
 import kotlin.math.hypot
 
 /**
- * An inverse displacement mesh for the exact source proportions. A fixed physical step along
- * each gesture keeps a straight Push consistent across different pointer sample counts.
+ * An inverse displacement mesh for the exact source proportions. Fixed physical spacing
+ * schedules both deforming and protection stamps in the same source coordinate frame.
  */
 internal class ProLiquifyWarp private constructor(
-    private val columns: Int, private val rows: Int, private val xOffsets: FloatArray, private val yOffsets: FloatArray
+    private val columns: Int, private val rows: Int, private val xOffsets: FloatArray,
+    private val yOffsets: FloatArray, private val frozen: FloatArray?
 ) {
+    var lastStrokeChanged: Boolean = false
+        private set
+
+    fun frozenCoverage(x: Double, y: Double): Double {
+        require(x in 0.0..1.0 && y in 0.0..1.0)
+        return frozen?.let { offset(it, x, y) } ?: 0.0
+    }
+
+    fun frozenMesh(): ProLiquifyFrozenMesh? {
+        val values = frozen?.takeIf { field -> field.any { it > 0f } } ?: return null
+        return ProLiquifyFrozenMesh(columns, rows, ByteArray(values.size) { if (values[it] > 0f) -1 else 0 })
+    }
     /** Writes source-normalized coordinates into the two-element scratch owned by the renderer. */
     fun map(x: Double, y: Double, output: DoubleArray) {
         require(x in 0.0..1.0 && y in 0.0..1.0 && output.size >= 2)
@@ -31,10 +44,10 @@ internal class ProLiquifyWarp private constructor(
         return above * (1.0 - dy) + below * dy
     }
 
-    private fun push(
+    private fun deform(
         size: ProPixelSize, centerX: Double, centerY: Double, deltaX: Double, deltaY: Double,
-        radius: Double, scratchX: FloatArray, scratchY: FloatArray, checkActive: () -> Unit
-    ) {
+        radius: Double, radial: Double, scratchX: FloatArray, scratchY: FloatArray, checkActive: () -> Unit
+    ): Boolean {
         val w = size.width.toDouble()
         val h = size.height.toDouble()
         val spacingX = w / (columns - 1)
@@ -45,6 +58,7 @@ internal class ProLiquifyWarp private constructor(
         val maxY = ceil((centerY + radius) / spacingY).toInt().coerceAtMost(rows - 1)
         val limitSquared = radius * radius
         var scratch = 0
+        var changed = false
         for (row in minY..maxY) {
             checkActive()
             val py = row * spacingY
@@ -54,7 +68,8 @@ internal class ProLiquifyWarp private constructor(
                 val dy = py - centerY
                 val squareDistance = dx * dx + dy * dy
                 val original = row * columns + column
-                if (squareDistance >= limitSquared || row == 0 || row == rows - 1 ||
+                val protected = frozen?.get(original) ?: 0f
+                if (squareDistance >= limitSquared || protected >= 1f || row == 0 || row == rows - 1 ||
                     column == 0 || column == columns - 1) {
                     scratchX[scratch] = xOffsets[original]
                     scratchY[scratch] = yOffsets[original]
@@ -62,12 +77,13 @@ internal class ProLiquifyWarp private constructor(
                     val edge = minOf(px, py, w - px, h - py).coerceIn(0.0, radius) / radius
                     val local = 1.0 - squareDistance / limitSquared
                     val weight = local * local * edge
-                    val sampleX = (px - deltaX * weight).coerceIn(0.0, w)
-                    val sampleY = (py - deltaY * weight).coerceIn(0.0, h)
+                    val sampleX = (if (radial == 0.0) px - deltaX * weight else px + dx * weight * radial).coerceIn(0.0, w)
+                    val sampleY = (if (radial == 0.0) py - deltaY * weight else py + dy * weight * radial).coerceIn(0.0, h)
                     val x = sampleX / w
                     val y = sampleY / h
                     scratchX[scratch] = ((sampleX - px) / w + offset(xOffsets, x, y)).toFloat()
                     scratchY[scratch] = ((sampleY - py) / h + offset(yOffsets, x, y)).toFloat()
+                    if (scratchX[scratch] != xOffsets[original] || scratchY[scratch] != yOffsets[original]) changed = true
                 }
                 scratch++
             }
@@ -80,10 +96,40 @@ internal class ProLiquifyWarp private constructor(
             scratchY.copyInto(yOffsets, start, scratch, scratch + width)
             scratch += width
         }
+        return changed
+    }
+
+    private fun paintProtection(
+        size: ProPixelSize, centerX: Double, centerY: Double, radius: Double, value: Float,
+        checkActive: () -> Unit
+    ): Boolean {
+        val field = requireNotNull(frozen)
+        val spacingX = size.width.toDouble() / (columns - 1)
+        val spacingY = size.height.toDouble() / (rows - 1)
+        val minX = floor((centerX - radius) / spacingX).toInt().coerceAtLeast(0)
+        val minY = floor((centerY - radius) / spacingY).toInt().coerceAtLeast(0)
+        val maxX = ceil((centerX + radius) / spacingX).toInt().coerceAtMost(columns - 1)
+        val maxY = ceil((centerY + radius) / spacingY).toInt().coerceAtMost(rows - 1)
+        val limitSquared = radius * radius
+        var changed = false
+        for (row in minY..maxY) {
+            checkActive()
+            val dy = row * spacingY - centerY
+            for (column in minX..maxX) {
+                val dx = column * spacingX - centerX
+                val index = row * columns + column
+                if (dx * dx + dy * dy < limitSquared && field[index] != value) {
+                    field[index] = value
+                    changed = true
+                }
+            }
+        }
+        return changed
     }
 
     companion object {
         private const val CELLS_PER_SHORT_EDGE = 96
+        private const val RADIAL_GAIN = .32
 
         fun create(record: ProLiquifyRecord, checkActive: () -> Unit = {}): ProLiquifyWarp {
             checkActive()
@@ -91,7 +137,9 @@ internal class ProLiquifyWarp private constructor(
             val short = minOf(size.width, size.height).toDouble()
             val columns = ceil(CELLS_PER_SHORT_EDGE * size.width / short).toInt() + 1
             val rows = ceil(CELLS_PER_SHORT_EDGE * size.height / short).toInt() + 1
-            val grid = ProLiquifyWarp(columns, rows, FloatArray(columns * rows), FloatArray(columns * rows))
+            val cells = columns * rows
+            val grid = ProLiquifyWarp(columns, rows, FloatArray(cells), FloatArray(cells),
+                if (record.hasProtection) FloatArray(cells) else null)
             val scratchX = FloatArray(columns * rows)
             val scratchY = FloatArray(columns * rows)
             var emitted = 0
@@ -104,16 +152,29 @@ internal class ProLiquifyWarp private constructor(
                 var lastY = previousY
                 var left = step
                 val strength = stroke.strength / 100.0
+                grid.lastStrokeChanged = false
 
-                fun emit(x: Double, y: Double) {
+                fun emit(x: Double, y: Double, initial: Boolean = false) {
                     checkActive()
                     check(++emitted <= ProLiquifyRecord.MAX_STEPS)
-                    grid.push(size, x, y, (x - lastX) * strength, (y - lastY) * strength,
-                        radius, scratchX, scratchY, checkActive)
+                    val changed = when (stroke.mode) {
+                        ProLiquifyMode.PUSH -> grid.deform(size, x, y, (x - lastX) * strength, (y - lastY) * strength,
+                            radius, 0.0, scratchX, scratchY, checkActive)
+                        ProLiquifyMode.EXPAND, ProLiquifyMode.SHRINK -> {
+                            val direction = if (stroke.mode == ProLiquifyMode.EXPAND) -1.0 else 1.0
+                            val fraction = if (initial) 1.0 else (hypot(x - lastX, y - lastY) / step).coerceIn(0.0, 1.0)
+                            grid.deform(size, x, y, 0.0, 0.0, radius, direction * RADIAL_GAIN * strength * fraction,
+                                scratchX, scratchY, checkActive)
+                        }
+                        ProLiquifyMode.FREEZE, ProLiquifyMode.THAW -> grid.paintProtection(size, x, y, radius,
+                            if (stroke.mode == ProLiquifyMode.FREEZE) 1f else 0f, checkActive)
+                    }
+                    grid.lastStrokeChanged = grid.lastStrokeChanged || changed
                     lastX = x
                     lastY = y
                 }
 
+                if (stroke.mode.usesSinglePoint) emit(previousX, previousY, initial = true)
                 for (point in stroke.points.drop(1)) {
                     val endX = point.x.toDouble() * size.width
                     val endY = point.y.toDouble() * size.height
@@ -136,4 +197,10 @@ internal class ProLiquifyWarp private constructor(
             return grid
         }
     }
+}
+
+internal class ProLiquifyFrozenMesh(
+    val columns: Int, val rows: Int, private val samples: ByteArray
+) {
+    fun copyCoverage(): ByteArray = samples.copyOf()
 }

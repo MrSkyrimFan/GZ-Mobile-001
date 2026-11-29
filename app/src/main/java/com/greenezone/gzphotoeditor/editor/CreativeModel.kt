@@ -113,10 +113,24 @@ enum class ImageExportFormat(val label: String, val extension: String, val mime:
     PDF("PDF · Printable", "pdf", "application/pdf")
 }
 
+data class ExportPixelSize(val width: Int, val height: Int) {
+    val pixels: Long get() = width.toLong() * height
+
+    init { require(width in 1..MAX_EDGE && height in 1..MAX_EDGE && pixels <= MAX_PIXELS) }
+
+    companion object {
+        const val MAX_EDGE = 5_000
+        const val MAX_PIXELS = 24_000_000L
+    }
+}
+
 data class ExportSettings(
     val format: ImageExportFormat = ImageExportFormat.JPEG,
     val preset: SocialPreset = SocialPreset.ORIGINAL,
     val placement: ExportPlacement = ExportPlacement.FIT,
     val background: ExportBackground = ExportBackground.BLACK,
-    val quality: Int = 95
-)
+    val quality: Int = 95,
+    val customSize: ExportPixelSize? = null
+) {
+    init { require(customSize == null || preset == SocialPreset.ORIGINAL) }
+}

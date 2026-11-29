@@ -167,6 +167,9 @@ private data class ProLiquifyDraft(
 )
 
 private data class ProLiquifyApplication(val draft: ProLiquifyDraft, val record: ProLiquifyRecord)
+private data class ProLiquifyProtectionPreview(
+    val record: ProLiquifyRecord, val owner: ProLiquifyBinding, val bitmap: Bitmap
+)
 
 private class ProSubjectFrame(
     val owner: ProLayerEditOwner,
@@ -451,6 +454,8 @@ internal fun ProWorkspaceScreenContent(
     var liquifyStroke by remember { mutableStateOf<ProLiquifyDraft?>(null) }
     var liquifyApplying by remember { mutableStateOf<ProLiquifyApplication?>(null) }
     var liquifyBrush by remember { mutableStateOf(ProLiquifyBrush()) }
+    var showLiquifyProtection by remember { mutableStateOf(true) }
+    var liquifyProtectionPreview by remember { mutableStateOf<ProLiquifyProtectionPreview?>(null) }
     var liquifyMessage by remember { mutableStateOf<String?>(null) }
     var subjectView by remember { mutableStateOf(ProSubjectPreview.BEFORE) }
     var subjectMessage by remember { mutableStateOf<String?>(null) }
@@ -651,6 +656,7 @@ internal fun ProWorkspaceScreenContent(
         liquifyBinding = null
         liquifyStroke = null
         liquifyApplying = null
+        liquifyProtectionPreview = null
         liquifyMessage = null
     }
 
@@ -3558,6 +3564,38 @@ internal fun ProWorkspaceScreenContent(
                 it.placementId == layer.nativePlacementId && layer.liquify?.source?.let { source -> source == it.source } != false
         }
 
+    val visibleLiquifyOwner = currentLiquifyBinding(active)
+    val activeProtection = active?.liquify?.takeIf {
+        visibleLiquifyOwner != null && showLiquifyProtection && it.hasProtection
+    }
+    LaunchedEffect(activeProtection, visibleLiquifyOwner) {
+        liquifyProtectionPreview = null
+        val record = activeProtection ?: return@LaunchedEffect
+        val owner = visibleLiquifyOwner ?: return@LaunchedEffect
+        var scratch: Bitmap? = null
+        try {
+            withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                val mesh = ProLiquifyWarp.create(record) { job.ensureActive() }.frozenMesh()
+                job.ensureActive()
+                scratch = mesh?.let(ProLiquifyFreezeOverlay::bitmap)
+            }
+            val visible = scratch
+            val current = latestDocument.layers.getOrNull(selected)
+            if (visible != null && showLiquifyProtection && currentLiquifyBinding(current) === owner &&
+                current?.liquify == record) {
+                liquifyProtectionPreview = ProLiquifyProtectionPreview(record, owner, visible)
+                scratch = null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OutOfMemoryError) {
+            if (currentLiquifyBinding(latestDocument.layers.getOrNull(selected)) === owner) {
+                liquifyMessage = "There is not enough memory to display the freeze mask."
+            }
+        } finally { scratch?.recycle() }
+    }
+
     fun openLiquify(layer: ProLayer) {
         if (!ownsDocumentDeck() || section != ProSection.SUBJECT || !layer.visible || layer.opacity <= 0f) return
         if (hasUnappliedSubjectGuides()) {
@@ -3571,6 +3609,7 @@ internal fun ProWorkspaceScreenContent(
         val owner = layerEditOwner(layer) ?: return
         clearSubjectDraft()
         showLiquify = true
+        showLiquifyProtection = true
         liquifyOpening = owner
         liquifyMessage = null
         notice = ""
@@ -3602,18 +3641,19 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun beginLiquify(layer: ProLayer?, point: BrushPoint, width: Int, height: Int) {
-        if (layer == null || !layer.visible || layer.opacity <= 0f || liquifyStroke != null) return
-        val binding = currentLiquifyBinding(layer) ?: return
-        val owner = layerEditOwner(layer) ?: return
+    fun beginLiquify(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+        if (layer == null || !layer.visible || layer.opacity <= 0f || liquifyStroke != null) return false
+        val binding = currentLiquifyBinding(layer) ?: return false
+        val owner = layerEditOwner(layer) ?: return false
         if (layer.liquify?.strokes.orEmpty().size >= ProLiquifyRecord.MAX_STROKES) {
             liquifyMessage = "This photo is full. Undo or clear a Liquify stroke."
-            return
+            return false
         }
-        val sample = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return
+        val sample = ProMath.canvasToImageNormalized(layer, width, height, point) ?: return false
         liquifyMessage = null
         liquifyStroke = ProLiquifyDraft(owner, binding, liquifyBrush, width, height,
             listOf(ProMaskPoint(sample.x, sample.y)))
+        return true
     }
 
     fun extendLiquify(point: BrushPoint) {
@@ -3625,14 +3665,16 @@ internal fun ProWorkspaceScreenContent(
         val sample = ProMath.canvasToImageNormalized(draft.owner.layer, draft.width, draft.height, point)
         if (sample == null) {
             liquifyStroke = null
-            liquifyMessage = "Keep the push stroke inside the selected photo."
+            liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH) "Keep the push stroke inside the selected photo."
+                else "Keep the brush inside the selected photo."
             return
         }
         val picked = ProMaskPoint(sample.x, sample.y)
         if (picked == draft.points.last()) return
         if (draft.points.size == ProLiquifyStroke.MAX_POINTS) {
             liquifyStroke = null
-            liquifyMessage = "This push stroke is too long. Try two shorter drags."
+            liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH) "This push stroke is too long. Try two shorter drags."
+                else "This Liquify stroke is too long. Try two shorter drags."
             return
         }
         liquifyStroke = draft.copy(points = draft.points + picked)
@@ -3642,10 +3684,11 @@ internal fun ProWorkspaceScreenContent(
         val draft = liquifyStroke ?: return
         liquifyStroke = null
         val owner = draft.owner
-        if (cancel || draft.points.size < 2 || !ownsLayerEdit(owner) ||
+        val mode = draft.brush.mode
+        if (cancel || (!mode.usesSinglePoint && draft.points.size < 2) || !ownsLayerEdit(owner) ||
             currentLiquifyBinding(owner.layer) !== draft.binding) return
         val stroke = ProLiquifyStroke(java.util.UUID.randomUUID().toString(), draft.brush.radius,
-            draft.brush.strength, draft.points)
+            if (mode.paintsProtection) 100 else draft.brush.strength, draft.points, mode)
         if (ProLiquifyRecord.pointCount(owner.document) + stroke.points.size > ProLiquifyRecord.MAX_DOCUMENT_POINTS) {
             liquifyMessage = "This project is full. Clear a Liquify stroke before adding another."
             return
@@ -3654,7 +3697,8 @@ internal fun ProWorkspaceScreenContent(
             ProLiquifyRecord(draft.binding.layerId, draft.binding.placementId, draft.binding.source,
                 owner.layer.liquify?.strokes.orEmpty() + stroke)
         } catch (_: IllegalArgumentException) {
-            liquifyMessage = "This push exceeds the warp limit. Try a shorter drag or a wider brush."
+            liquifyMessage = if (mode == ProLiquifyMode.PUSH) "This push exceeds the warp limit. Try a shorter drag or a wider brush."
+                else "This Liquify stroke exceeds the limit. Try a shorter stroke or a wider brush."
             return
         }
         liquifyApplying = ProLiquifyApplication(draft, record)
@@ -3665,23 +3709,33 @@ internal fun ProWorkspaceScreenContent(
         val draft = apply.draft
         val layer = draft.owner.layer
         try {
-            withContext(Dispatchers.IO) {
+            val changes = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
                 val checked = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, apply.record.source) {
                     job.ensureActive()
                 }
                 checked.bitmap.recycle()
+                draft.brush.mode == ProLiquifyMode.PUSH ||
+                    ProLiquifyWarp.create(apply.record) { job.ensureActive() }.lastStrokeChanged
             }
             if (liquifyApplying !== apply) return@LaunchedEffect
             liquifyApplying = null
-            if (currentLiquifyBinding(layer) === draft.binding && ownsLayerEdit(draft.owner) &&
-                commit(withEditedLayer(draft.owner, layer.copy(liquify = apply.record)))) {
-                notice = "Liquify stroke applied."
+            if (currentLiquifyBinding(layer) === draft.binding && ownsLayerEdit(draft.owner)) {
+                if (!changes) liquifyMessage = "This brush did not change Liquify here."
+                else if (commit(withEditedLayer(draft.owner, layer.copy(liquify = apply.record)))) {
+                    notice = "Liquify stroke applied."
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: OutOfMemoryError) {
+            if (liquifyApplying === apply) liquifyMessage = "There is not enough memory to apply this stroke."
         } catch (_: Exception) {
-            if (liquifyApplying === apply) liquifyMessage = "Could not verify the original photo. The push was canceled."
+            if (liquifyApplying === apply) {
+                liquifyMessage = if (draft.brush.mode == ProLiquifyMode.PUSH)
+                    "Could not verify the original photo. The push was canceled."
+                else "Could not verify the original photo. The stroke was canceled."
+            }
         } finally {
             if (liquifyApplying === apply) liquifyApplying = null
         }
@@ -4430,7 +4484,12 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                             true
                                         } else if (section == ProSection.SUBJECT) {
-                                            if (showLiquify) true else startSubjectStroke(point, canvasW, canvasH).also {
+                                            if (showLiquify) {
+                                                if (liquifyBrush.mode.usesSinglePoint && beginLiquify(active, point, canvasW, canvasH)) {
+                                                    finishLiquify(cancel = false)
+                                                }
+                                                true
+                                            } else startSubjectStroke(point, canvasW, canvasH).also {
                                                 if (it) finishSubjectStroke(cancel = false)
                                             }
                                         } else if (activeGroup != null) {
@@ -4450,6 +4509,9 @@ internal fun ProWorkspaceScreenContent(
                                 } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
                                     selectionGestureOwner ?: visibleSubjectFrame,
                                 cubicEditing = composedCubicEditing,
+                                liquifyProtection = liquifyProtectionPreview?.takeIf {
+                                    it.record == activeProtection && it.owner === visibleLiquifyOwner
+                                }?.bitmap,
                                 compoundCoverage = coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                                 subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                                     subjectGuidance?.hints.orEmpty().map {
@@ -5392,8 +5454,18 @@ internal fun ProWorkspaceScreenContent(
                                                 preparing = liquifyOpening != null,
                                                 applying = liquifyApplying != null,
                                                 message = liquifyMessage,
+                                                hasProtection = active.liquify?.hasProtection == true,
+                                                showingProtection = showLiquifyProtection,
                                                 onBrush = {
-                                                    if (ownsDocumentDeck() && showLiquify && liquifyStroke == null) liquifyBrush = it
+                                                    if (ownsDocumentDeck() && showLiquify && liquifyStroke == null) {
+                                                        liquifyBrush = it
+                                                        liquifyMessage = null
+                                                    }
+                                                },
+                                                onShowProtection = {
+                                                    if (ownsDocumentDeck() && showLiquify && liquifyStroke == null) {
+                                                        showLiquifyProtection = it
+                                                    }
                                                 },
                                                 onClear = { clearLiquify(active) },
                                                 onClose = { if (ownsDocumentDeck()) closeLiquify() }

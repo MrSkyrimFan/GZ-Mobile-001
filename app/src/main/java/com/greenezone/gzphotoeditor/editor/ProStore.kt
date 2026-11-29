@@ -43,6 +43,7 @@ object ProStore {
     private const val AUTHORED_HEAL_VERSION = 24
     private const val LIQUIFY_VERSION = 25
     private const val BRUSH_DYNAMICS_VERSION = 26
+    private const val LIQUIFY_MODES_VERSION = 27
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
     private const val FILTER_MASK = "filterMask"
@@ -324,6 +325,7 @@ object ProStore {
             if (!layer.has(ProLiquifyCodec.FIELD)) continue
             require(version >= LIQUIFY_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
             val record = ProLiquifyCodec.decode(layer.getJSONObject(ProLiquifyCodec.FIELD), remaining)
+            require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
                 record.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                 record.source.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -332,6 +334,7 @@ object ProStore {
             records[index] = record
         }
         if (version == LIQUIFY_VERSION) require(records.isNotEmpty())
+        if (version == LIQUIFY_MODES_VERSION) require(records.values.any { it.usesShapeModes })
         return records
     }
 
@@ -550,6 +553,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.liquify?.usesShapeModes == true } -> LIQUIFY_MODES_VERSION
                 document.layers.any { it.brushDynamics.isNotEmpty() } -> BRUSH_DYNAMICS_VERSION
                 document.layers.any { it.liquify != null } -> LIQUIFY_VERSION
                 document.layers.any { it.authoredHeal != null } -> AUTHORED_HEAL_VERSION
@@ -646,7 +650,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..BRUSH_DYNAMICS_VERSION) return null
+            if (version !in 1..LIQUIFY_MODES_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -1207,7 +1211,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesLiquifyWire(): Boolean {
-        if (optInt("version", -1) == LIQUIFY_VERSION) return true
+        if (optInt("version", -1) in setOf(LIQUIFY_VERSION, LIQUIFY_MODES_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }
     }

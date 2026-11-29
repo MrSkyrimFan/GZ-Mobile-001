@@ -4,16 +4,26 @@ import java.util.Collections
 import kotlin.math.ceil
 import kotlin.math.hypot
 
-/** One authored Push gesture in the verified original photo's normalized coordinate space. */
+internal enum class ProLiquifyMode(val label: String) {
+    PUSH("Push"), EXPAND("Expand"), SHRINK("Shrink"), FREEZE("Freeze"), THAW("Thaw");
+
+    val usesSinglePoint: Boolean get() = this != PUSH
+    val paintsProtection: Boolean get() = this == FREEZE || this == THAW
+}
+
+/** One authored gesture in the verified original photo's normalized coordinate space. */
 class ProLiquifyStroke internal constructor(
     val id: String,
     val radius: Float,
     val strength: Int,
-    points: List<ProMaskPoint>
+    points: List<ProMaskPoint>,
+    internal val mode: ProLiquifyMode = ProLiquifyMode.PUSH
 ) {
     init {
         require(ProMath.validId(id) && radius in MIN_RADIUS..MAX_RADIUS && strength in 1..100)
-        require(points.size in 2..MAX_POINTS && points.zipWithNext().all { (first, second) -> first != second })
+        val minimum = if (mode.usesSinglePoint) 1 else 2
+        require(points.size in minimum..MAX_POINTS && points.zipWithNext().all { (first, second) -> first != second })
+        require(!mode.paintsProtection || strength == 100)
     }
 
     val points: List<ProMaskPoint> = Collections.unmodifiableList(ArrayList(points))
@@ -24,14 +34,14 @@ class ProLiquifyStroke internal constructor(
             hypot((second.x - first.x.toDouble()) * size.width, (second.y - first.y.toDouble()) * size.height)
         }
         // Reserve one endpoint to cover accumulated floating-point rounding on long paths.
-        return ceil(length / spacing).toInt() + 1
+        return ceil(length / spacing).toInt() + if (mode.usesSinglePoint) 2 else 1
     }
 
     override fun equals(other: Any?): Boolean = other is ProLiquifyStroke && id == other.id &&
-        radius == other.radius && strength == other.strength && points == other.points
+        radius == other.radius && strength == other.strength && points == other.points && mode == other.mode
 
     override fun hashCode(): Int =
-        31 * (31 * (31 * id.hashCode() + radius.hashCode()) + strength) + points.hashCode()
+        31 * (31 * (31 * (31 * id.hashCode() + radius.hashCode()) + strength) + points.hashCode()) + mode.hashCode()
 
     companion object {
         internal const val MIN_RADIUS = .035f
@@ -56,13 +66,15 @@ class ProLiquifyRecord internal constructor(
     }
 
     val strokes: List<ProLiquifyStroke> = Collections.unmodifiableList(ArrayList(strokes))
+    internal val usesShapeModes: Boolean get() = strokes.any { it.mode != ProLiquifyMode.PUSH }
+    internal val hasProtection: Boolean get() = strokes.any { it.mode.paintsProtection }
 
     internal fun belongsTo(layer: ProLayer): Boolean = supports(layer) && layer.layerId == layerId &&
         layer.nativePlacementId == placementId && layer.sourceSize == source.size
 
     internal fun reowned(layer: ProLayer): ProLiquifyRecord = ProLiquifyRecord(
         requireNotNull(layer.layerId), requireNotNull(layer.nativePlacementId), source,
-        strokes.map { ProLiquifyStroke(java.util.UUID.randomUUID().toString(), it.radius, it.strength, it.points) }
+        strokes.map { ProLiquifyStroke(java.util.UUID.randomUUID().toString(), it.radius, it.strength, it.points, it.mode) }
     )
 
     override fun equals(other: Any?): Boolean = other is ProLiquifyRecord && source == other.source &&
