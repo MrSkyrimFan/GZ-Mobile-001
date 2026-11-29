@@ -80,7 +80,11 @@ class AndroidRegularAutoWhiteBalanceRouteTest {
                 editor.waitText("Saved 40 × 24 · 16-bit PNG", substring = true)
                 val sample = exactExportSample(fixture.read(destination), x = 15, y = 10)
                 assertEquals(65535, sample[3])
-                assertTrue(abs(sample[1] - 37643) <= 3)
+                val expected = intArrayOf(37628, 37627, 37627)
+                for (channel in 0..2) {
+                    assertTrue("Native RGB16 ${sample.contentToString()} expected ${expected.contentToString()}",
+                        abs(sample[channel] - expected[channel]) <= 3)
+                }
                 assertTrue(abs(sample[1] - sample[0]) <= 3)
                 assertTrue(abs(sample[1] - sample[2]) <= 3)
 
