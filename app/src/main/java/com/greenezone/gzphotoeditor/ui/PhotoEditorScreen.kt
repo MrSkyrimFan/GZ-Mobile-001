@@ -1549,6 +1549,9 @@ fun PhotoEditorScreen(
                                             compositePublicationSubmitted = true
                                         }
                                         val result = nativeStore.acknowledge(catalog.revision, staged, displaced = parked)
+                                        if (result is NativeWorkResult.Ok && packaged != null) {
+                                            withContext(Dispatchers.IO) { packaged.adopted() }
+                                        }
                                         if (parked != null && result is NativeWorkResult.Failed &&
                                             result.reason == NativeWorkFailure.STALE) compositePublicationSubmitted = false
                                         result
@@ -1585,7 +1588,6 @@ fun PhotoEditorScreen(
                             }
                         },
                         onCommitted = { catalog ->
-                            packaged?.adopted()
                             nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
                             install()
                             if (packaged != null) {
@@ -1985,8 +1987,11 @@ fun PhotoEditorScreen(
         )
     }
 
-    suspend fun prepareNativePhoto(state: NativeWorkState): PreparedRegularPhoto? {
+    suspend fun prepareNativePhoto(state: NativeWorkState, recoveredOwner: Boolean = false): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
+        if (recoveredOwner && regular.uri.authority == context.packageName + ".nativework") {
+            withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
+        }
         val expected = regular.precision
         if (expected != null) return preparePrecisionPhoto(
             context, regular.uri, regular.document, expected, regular.precisionFormat
@@ -2312,7 +2317,7 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = prepareNativePhoto(prepared.state)
+            photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result
@@ -2365,7 +2370,7 @@ fun PhotoEditorScreen(
                         return@launch
                     }
                 }
-                photo = prepareNativePhoto(prepared.state)
+                photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
                 val displaced = if (pending?.discard == true || current.id == selected.ref.id ||
                     current.regular == null && current.pro == null) null
                 else when (val result = nativeStore.prepare(current)) {
@@ -2709,7 +2714,7 @@ fun PhotoEditorScreen(
                     val state = loaded.value.state
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
-                    prepared = prepareNativePhoto(state)
+                    prepared = prepareNativePhoto(state, recoveredOwner = true)
                     applyNativeWork(state, prepared, preserveIndependentPro)
                     prepared = null
                     nativeActive = loaded.value

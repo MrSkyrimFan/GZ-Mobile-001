@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -243,6 +244,11 @@ class AndroidRegularPhotoPackageRouteTest {
                             .verifyAndRead(layer) {}
                         assertEquals(Color.RED, peek.getPixel(4, 4))
                         assertEquals(Color.TRANSPARENT, peek.getPixel(20, 20))
+                        staged.prepareAdoption()
+                        val folder = File(receiver.storage.filesDir,
+                            "regular-package-sources-v1/${staged.uri.pathSegments[1]}")
+                        assertTrue(File(folder, "artwork.ready").isFile)
+                        assertFalse(File(folder, "artwork.accepted").exists())
                         assertThrows(IOException::class.java) { store.bitmap(choice.ref, choice.sha256, false) {} }
                     }
                     val png = receiver.png("artwork-output", byteArrayOf(11, 29, 45))
@@ -257,13 +263,36 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertArrayEquals(original, receiver.read(imported.uri))
                         assertTrue(store.list().isEmpty())
                         assertEquals(Color.RED, store.bitmap(choice.ref, choice.sha256, false) {}.getPixel(4, 4))
-                        val name = "Retained artwork"
-                        editor.saveProject(name)
+                        val folder = File(receiver.storage.filesDir,
+                            "regular-package-sources-v1/${imported.uri.pathSegments[1]}")
+                        val marker = File(folder, "artwork.accepted")
+                        assertTrue(marker.isFile)
+                        val storage = receiver.storage.applicationContext
+                        val alias = FileProvider.getUriForFile(storage, storage.packageName + ".nativework", marker)
+                            .buildUpon().appendQueryParameter("fixture", "unrelated-private-marker").build()
+                        assertArrayEquals(byteArrayOf(), receiver.read(alias))
+                        editor.sendPhotoPackage(alias)
+                        editor.waitText("Photo package could not be saved")
+                        assertArrayEquals(byteArrayOf(), receiver.read(alias))
+                        val repackaged = receiver.photoPackage("repackaged-artwork")
+                        editor.sendPhotoPackage(repackaged, retry = true)
+                        editor.waitText("Photo package saved")
+                        assertArrayEquals(archiveBytes, receiver.read(repackaged))
+                        editor.saveProject("Retained artwork")
                     }
+                    val folder = File(receiver.storage.filesDir,
+                        "regular-package-sources-v1/${retained.single().pathSegments[1]}")
+                    val accepted = File(folder, "artwork.accepted")
+                    val ready = File(folder, "artwork.ready")
+                    // Simulate an interruption after the durable owner CAS and before promotion.
+                    assertTrue(accepted.renameTo(ready))
+                    assertThrows(IOException::class.java) { store.bitmap(choice.ref, choice.sha256, false) {} }
                     receiver.withEditor(compose) { editor ->
                         editor.openProject("Retained artwork")
                         val named = editor.awaitRegular { it.savedRef?.name == "Retained artwork" }
                         assertEquals(document, named.document)
+                        assertTrue(accepted.isFile)
+                        assertFalse(ready.exists())
                         editor.sendOrdinaryPng(png) {}
                         editor.waitText("Saved 64 × 64", substring = true)
                         val pixels = receiver.read(png)
@@ -325,7 +354,7 @@ class AndroidRegularPhotoPackageRouteTest {
         val names = files.map(File::getName).toSet()
         check(setOf("original.photo", "original.sha256").all { it in names })
         files.forEach { file ->
-            check(file.name in setOf("original.photo", "original.sha256", "artwork.accepted") ||
+            check(file.name in setOf("original.photo", "original.sha256", "artwork.ready", "artwork.accepted") ||
                 file.name.matches(Regex("[0-9a-f]{64}\\.sticker")))
             assertTrue(file.delete())
         }

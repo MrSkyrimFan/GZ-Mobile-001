@@ -33,6 +33,7 @@ internal object RegularPortablePhotoFile {
     private const val NAME = "original.photo"
     private const val PROOF = "original.sha256"
     private const val URI_ROOT = "regular-package-sources"
+    private const val READY_ARTWORK = "artwork.ready"
     private const val ACCEPTED_ARTWORK = "artwork.accepted"
     private val lock = Any()
     private val reservations = mutableMapOf<File, Long>()
@@ -45,9 +46,14 @@ internal object RegularPortablePhotoFile {
     class Export internal constructor(
         private val file: File, private val sha: String, private val source: Uri
     ) : Closeable {
-        fun write(context: Context, uri: Uri, checkActive: () -> Unit) =
+        fun write(context: Context, uri: Uri, checkActive: () -> Unit) {
+            val privateProvider = context.packageName + ".nativework"
+            if (uri.authority?.substringAfterLast('@').equals(privateProvider, ignoreCase = true)) {
+                throw IOException("Choose a destination outside the app's private files.")
+            }
             VerifiedNewDocument.writeBounded(context, uri, "photo package", file.length(), sha,
                 file::inputStream, checkActive, MAX_PACKAGE_BYTES, listOf(source))
+        }
 
         override fun close() { file.delete() }
     }
@@ -88,7 +94,7 @@ internal object RegularPortablePhotoFile {
         fun prepareAdoption() = synchronized(lock) {
             if (artwork.isEmpty()) return@synchronized
             if (directory !in publishingArtwork) throw NativeWorkUnavailable()
-            val marker = File(directory, ACCEPTED_ARTWORK)
+            val marker = File(directory, READY_ARTWORK)
             if (!marker.createNewFile()) throw NativeWorkUnavailable()
             try {
                 FileOutputStream(marker).use { it.fd.sync() }
@@ -100,8 +106,16 @@ internal object RegularPortablePhotoFile {
         }
 
         fun adopted() = synchronized(lock) {
+            // The durable workspace owns these files even if the optional marker
+            // update needs to finish when it next restores the original.
             adopted = true
-            publishingArtwork.remove(directory)
+            try {
+                if (artwork.isNotEmpty()) acceptArtwork(directory)
+            } catch (_: IOException) {
+            } catch (_: SecurityException) {
+            } finally {
+                publishingArtwork.remove(directory)
+            }
         }
 
         fun finishInstallation() = synchronized(lock) {
@@ -324,6 +338,21 @@ internal object RegularPortablePhotoFile {
         return ProMaskSourceRef(lines[0], bytes, ProPixelSize(width, height))
     }
 
+    /** Only call for a recovered, durable native workspace referring to its private original. */
+    fun restoreAcceptedArtwork(context: Context, uri: Uri) = synchronized(lock) {
+        if (retainedRasterProof(context, uri) == null) return@synchronized
+        val directory = File(context.applicationContext.filesDir, "$FOLDER/${uri.pathSegments[1]}")
+        if (directory !in publishingArtwork) acceptArtwork(directory)
+    }
+
+    private fun acceptArtwork(directory: File) {
+        val ready = File(directory, READY_ARTWORK)
+        if (!NativeWorkFiles.regular(ready) || ready.length() != 0L) return
+        val accepted = File(directory, ACCEPTED_ARTWORK)
+        Files.move(ready.toPath(), accepted.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        NativeWorkFiles.syncDirectory(directory)
+    }
+
     fun packagedArtworkCandidates(context: Context, digest: String): List<File> = synchronized(lock) {
         if (!NativeWorkFiles.validSha(digest)) return@synchronized emptyList()
         val root = File(context.applicationContext.filesDir, FOLDER)
@@ -368,6 +397,7 @@ internal object RegularPortablePhotoFile {
         if (!Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS)) return
         File(folder, NAME).delete()
         File(folder, PROOF).delete()
+        File(folder, READY_ARTWORK).delete()
         File(folder, ACCEPTED_ARTWORK).delete()
         folder.listFiles().orEmpty().filter {
             it.name.endsWith(".sticker") && NativeWorkFiles.validSha(it.name.removeSuffix(".sticker"))
