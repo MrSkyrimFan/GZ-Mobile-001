@@ -102,7 +102,7 @@ for kind in pq10 hlg10; do
   python3 - "$kind" <<'PY' | ffmpeg -v error -y -f rawvideo -pixel_format yuv420p10le -video_size 96x64 \
     -framerate 5 -i - -c:v libx265 -profile:v main10 -pix_fmt yuv420p10le -color_primaries bt2020 \
     -colorspace bt2020nc -color_trc "$transfer" -color_range tv -x265-params \
-    "pools=1:frame-threads=1:keyint=1:bframes=0:log-level=error:colorprim=bt2020:transfer=$transfer:colormatrix=bt2020nc:range=limited" \
+    "pools=1:frame-threads=1:keyint=5:min-keyint=5:scenecut=0:bframes=0:log-level=error:colorprim=bt2020:transfer=$transfer:colormatrix=bt2020nc:range=limited" \
     -crf 10 -movflags +faststart "$assets/$kind.mp4"
 import struct,sys
 kind=sys.argv[1]
