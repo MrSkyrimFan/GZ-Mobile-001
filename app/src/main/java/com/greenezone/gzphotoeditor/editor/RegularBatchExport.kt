@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.text.Normalizer
 import java.util.Collections
+import java.util.Locale
 import java.util.UUID
 
 /** Immutable batch plan and receipts. The storage owner CAS-publishes each accepted revision. */
@@ -25,9 +26,13 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
     data class Request(val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings)
 
     data class OutputPlan internal constructor(
-        val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings
+        val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
+        val numbered: Boolean = false
     ) {
-        val fileName: String get() = stem + "-" + id.toString().replace("-", "") + "." + settings.format.extension
+        val fileName: String get() {
+            val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
+            return name + "." + settings.format.extension
+        }
         val mime: String get() = settings.format.mime
     }
 
@@ -89,7 +94,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val revision: Long,
         val status: JobStatus,
         val rendering: Rendering,
-        val items: List<FrozenItem>
+        val items: List<FrozenItem>,
+        val numberedNames: RegularBatchNumberedNames? = null
     )
 
     sealed interface Update {
@@ -254,9 +260,14 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         fun freeze(
             jobId: UUID, catalog: RegularCatalog, selections: List<Selection>, checkActive: () -> Unit = {}
+        ): RegularBatchExport = freeze(jobId, catalog, selections, null, checkActive)
+
+        fun freeze(
+            jobId: UUID, catalog: RegularCatalog, selections: List<Selection>,
+            numberedNames: RegularBatchNumberedNames?, checkActive: () -> Unit = {}
         ): RegularBatchExport {
             require(selections.size in 1..MAX_ITEMS) { "Select a bounded set of catalog items." }
-            val items = selections.map { requested ->
+            val items = selections.mapIndexed { index, requested ->
                 checkActive()
                 val item = requireNotNull(catalog.item(requested.itemId)) { "Catalog item is missing." }
                 require(item.version == requested.itemVersion && item.head.id == requested.revisionId) {
@@ -266,14 +277,14 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
                 val outputs = requested.outputs.map {
                     val scope = requireNotNull(canonicalUri(it.scopeUri)) { "Choose a content destination." }
-                    val stem = Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
+                    val stem = numberedNames?.stem(index + 1) ?: Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
                     require(validStem(stem)) { "The requested output name is invalid." }
-                    Output(OutputPlan(it.id, stem, scope, it.settings))
+                    Output(OutputPlan(it.id, stem, scope, it.settings, numbered = numberedNames != null))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
             }
-            return adopt(Snapshot(jobId, 0L, JobStatus.ACTIVE, Rendering.REGULAR_SRGB_STRIP_INPUT_METADATA_V1, items),
-                checkActive)
+            return adopt(Snapshot(jobId, 0L, JobStatus.ACTIVE, Rendering.REGULAR_SRGB_STRIP_INPUT_METADATA_V1,
+                items, numberedNames), checkActive)
         }
 
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
@@ -306,12 +317,14 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             val scopeUris = snapshot.items.flatMap { it.outputs }.mapTo(HashSet()) { it.plan.scopeUri }
             val usedUris = HashSet<String>()
             val usedKeys = HashSet<String>()
+            val numberedFiles = HashSet<Pair<String, String>>()
             var copying = false
             var canceled = false
             var pending = false
-            val items = snapshot.items.map { item ->
+            val items = snapshot.items.mapIndexed { index, item ->
                 checkActive()
                 verifyOrigin(item, itemIndex)
+                val numberedStem = snapshot.numberedNames?.stem(index + 1)
                 val outputs = item.outputs.map { output ->
                     checkActive()
                     val plan = output.plan
@@ -319,6 +332,13 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(plan.settings.customSize == null) { "Batch export cannot preserve custom dimensions." }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
                         plan.settings.quality in 1..100) { "Invalid frozen export options." }
+                    require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
+                    if (numberedStem != null) {
+                        require(plan.stem == numberedStem &&
+                            numberedFiles.add(plan.scopeUri to plan.fileName.lowercase(Locale.ROOT))) {
+                            "The frozen numbered batch filename is invalid or duplicated."
+                        }
+                    }
                     output.stage?.let { claim(it.id) }
                     require(output.attempts.size <= MAX_ATTEMPTS_PER_OUTPUT)
                     for ((index, attempt) in output.attempts.withIndex()) {

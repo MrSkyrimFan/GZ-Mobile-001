@@ -33,7 +33,8 @@ import java.util.UUID
 internal object RegularBatchExportCodec {
     const val MAX_WIRE_BYTES = 64L * 1024 * 1024
     private const val MAGIC = 0x475A424A // GZBJ
-    private const val VERSION = 1
+    private const val LEGACY_NAMES_VERSION = 1
+    private const val NUMBERED_NAMES_VERSION = 2
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
 
@@ -58,11 +59,13 @@ internal object RegularBatchExportCodec {
         val out = DataOutputStream(digest)
         val snapshot = job.snapshot
         out.writeInt(MAGIC)
-        out.writeShort(VERSION)
+        val names = snapshot.numberedNames
+        out.writeShort(if (names == null) LEGACY_NAMES_VERSION else NUMBERED_NAMES_VERSION)
         out.uuid(snapshot.jobId)
         out.writeLong(snapshot.revision)
         out.text(snapshot.status.name)
         out.text(snapshot.rendering.name)
+        if (names != null) out.text(names.prefix)
         out.writeInt(snapshot.items.size)
         for (item in snapshot.items) {
             checkActive()
@@ -109,11 +112,17 @@ internal object RegularBatchExportCodec {
         val hash = MessageDigest.getInstance("SHA-256")
         val digest = DigestInputStream(counter, hash)
         val input = DataInputStream(digest)
-        require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION) { "Unsupported batch journal." }
+        require(input.readInt() == MAGIC) { "Unsupported batch journal." }
+        val version = input.readUnsignedShort()
+        require(version in LEGACY_NAMES_VERSION..NUMBERED_NAMES_VERSION) { "Unsupported batch journal." }
         val jobId = input.uuid()
         val revision = input.readLong()
         val status = input.enumeration<JobStatus>()
         val rendering = input.enumeration<Rendering>()
+        val names = if (version == NUMBERED_NAMES_VERSION) {
+            RegularBatchNumberedNames.readCanonical(input.text(RegularBatchNumberedNames.MAX_PREFIX_BYTES))
+                ?: throw Malformed("Invalid numbered batch prefix.")
+        } else null
         val count = input.boundedInt(1, RegularBatchExport.MAX_ITEMS)
         var recipeBytes = 0L
         val items = List(count) {
@@ -135,7 +144,7 @@ internal object RegularBatchExportCodec {
             val recipe = decodeText(encodedRecipe)
             val outputs = List(input.boundedInt(1, RegularBatchExport.MAX_OUTPUTS_PER_ITEM)) {
                 checkActive()
-                input.output()
+                input.output(numbered = names != null)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -145,7 +154,7 @@ internal object RegularBatchExportCodec {
         val stored = ByteArray(SHA_BYTES).also(input::readFully)
         require(MessageDigest.isEqual(checksum, stored) && input.read() == -1) { "Batch checksum or EOF mismatch." }
         val identity = Identity(checksum.hex(), counter.count)
-        val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items), checkActive)
+        val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items, names), checkActive)
         if (expected != null && expected != identity) throw Stale()
         Decoded(job, identity)
     } catch (error: EOFException) {
@@ -189,7 +198,7 @@ internal object RegularBatchExportCodec {
         if (output.phase == Phase.FAILED) text(requireNotNull(output.failure).name)
     }
 
-    private fun DataInputStream.output(): Output {
+    private fun DataInputStream.output(numbered: Boolean): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
         val scope = uri()
@@ -216,7 +225,7 @@ internal object RegularBatchExportCodec {
             Publication(uuid(), target.destination, bytes())
         } else null
         val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
-        return Output(OutputPlan(id, stem, scope, settings), phase, stage, attempts, receipt, failure)
+        return Output(OutputPlan(id, stem, scope, settings, numbered), phase, stage, attempts, receipt, failure)
     }
 
     private fun DataInputStream.boundedInt(min: Int, max: Int): Int = readInt().also {

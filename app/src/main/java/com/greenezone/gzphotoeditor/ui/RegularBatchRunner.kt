@@ -23,6 +23,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Update
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
+import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import java.io.File
 import java.io.FileOutputStream
@@ -73,7 +74,8 @@ internal class RegularBatchRunner(
         catalog: RegularCatalogStore,
         items: List<RegularCatalogItemTarget>,
         tree: Uri,
-        formats: List<ImageExportFormat>
+        formats: List<ImageExportFormat>,
+        numberedNames: RegularBatchNumberedNames? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(formats.size in 1..2)
@@ -105,7 +107,7 @@ internal class RegularBatchRunner(
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
                 }
-                frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections)
+                frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections, numberedNames)
             }
             val job = frozen.takeIf { receipt is RegularCatalogStore.Result.Ok }
                 ?: throw IOException("The selected catalog revisions could not be verified.")

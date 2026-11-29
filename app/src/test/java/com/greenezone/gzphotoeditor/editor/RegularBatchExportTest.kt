@@ -329,6 +329,69 @@ class RegularBatchExportTest {
         assertEquals(Phase.UNCERTAIN, job.output(id(201))?.phase)
     }
 
+    @Test fun numberedNamesFreezeVisibleOrderAndBothFormatsWithoutChangingOrdinarySchema() {
+        val sourceA = asset(10, "first")
+        val sourceB = asset(20, "second")
+        var catalog = imported(RegularCatalog.empty(), sourceA, 11, 12, EditDocument())
+        val secondRecipe = EditDocument(grade = Grade(exposure = .5f))
+        catalog = imported(catalog, sourceB, 21, 22, secondRecipe)
+        val selections = listOf(
+            Selection(id(21), 1, id(22), listOf(request(201), request(202, format = ImageExportFormat.JPEG))),
+            Selection(id(11), 1, id(12), listOf(request(203), request(204, format = ImageExportFormat.JPEG)))
+        )
+        val standard = RegularBatchExport.freeze(id(100), catalog, selections)
+        val numbered = requireNotNull(RegularBatchNumberedNames.fromInput("  Cafe\u0301 - Session  "))
+        val planned = RegularBatchExport.freeze(id(100), catalog, selections, numbered)
+        assertEquals("Café - Session", numbered.prefix)
+        assertEquals(listOf("Café - Session-001.png", "Café - Session-001.jpg",
+            "Café - Session-002.png", "Café - Session-002.jpg"), planned.items.flatMap { item ->
+            item.outputs.map { it.plan.fileName }
+        })
+        assertEquals(listOf(sourceB, sourceA), planned.items.map { it.source })
+        assertEquals(secondRecipe, planned.items.first().document())
+        assertEquals(listOf(1, 2), listOf(wire(standard).bytes[5].toInt(), wire(planned).bytes[5].toInt()))
+        assertEquals(standard.snapshot, roundTrip(standard).snapshot)
+        assertEquals(planned.snapshot, roundTrip(planned).snapshot)
+
+        val stage = accepted(planned.stage(planned.revision, id(201), stage(300)))
+        val targetAlias = Attempt(id(301), Destination(scope, sourceB.uri, "dest:source"))
+        reject(Rejection.UNSAFE_DESTINATION, stage.beginCopy(stage.revision, id(201), targetAlias))
+        assertEquals(stage.snapshot, roundTrip(stage).snapshot)
+    }
+
+    @Test fun numberedWireRejectsRenamedOrReorderedFrozenOutputsEvenWithValidChecksum() {
+        val catalog = imported(RegularCatalog.empty(), asset(10, "one"), 11, 12, EditDocument())
+        val names = requireNotNull(RegularBatchNumberedNames.fromInput("Trip"))
+        val selections = listOf(Selection(id(11), 1, id(12), listOf(request(201))))
+        val job = RegularBatchExport.freeze(id(100), catalog, selections, names)
+        val exact = wire(job).bytes
+        assertArrayEquals(exact, wire(roundTrip(job)).bytes)
+        val body = exact.copyOf(exact.size - 32)
+        val original = "Trip-001".encodeToByteArray()
+        val at = body.indices.single { offset -> offset <= body.size - original.size &&
+            original.indices.all { body[offset + it] == original[it] } }
+        body[at + original.lastIndex] = '2'.code.toByte()
+        val sealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+        assertThrows(RegularBatchExportCodec.Malformed::class.java) { RegularBatchExportCodec.read(sealed.inputStream()) }
+
+        val duplicate = listOf(Selection(id(11), 1, id(12), listOf(request(201), request(202))))
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, duplicate, names)
+        }
+    }
+
+    @Test fun numberedPrefixUsesPortablePathBoundariesAndFinalCatalogueOrdinal() {
+        for (invalid in listOf("", "  ", ".", ".hidden", "dot.", "../file", "a/b", "a\\b",
+            "a\u202eb", "a\u0000b", "路".repeat(41))) {
+            assertNull(RegularBatchNumberedNames.fromInput(invalid))
+        }
+        assertNull(RegularBatchNumberedNames.readCanonical("  Trip"))
+        assertNull(RegularBatchNumberedNames.readCanonical("Cafe\u0301"))
+        val names = requireNotNull(RegularBatchNumberedNames.fromInput("Vacación - 2026"))
+        assertEquals("Vacación - 2026-100.png", names.fileName(100, ImageExportFormat.PNG))
+        assertThrows(IllegalArgumentException::class.java) { names.stem(101) }
+    }
+
     private val scope = "content://dest/tree/batch"
     private val byteIdentity = Bytes("a".repeat(64), 128)
 
