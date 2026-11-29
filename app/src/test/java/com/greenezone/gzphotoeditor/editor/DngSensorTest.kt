@@ -251,6 +251,18 @@ class DngSensorTest {
         assertArrayEquals(floatArrayOf(.5f, .5f, 1f), rgb(frame, 0).copyOfRange(0, 3), 0f)
     }
 
+    @Test fun interleavedSensorFieldsCannotBeDeclaredOnTheEmbeddedPreview() {
+        val preview = byteArrayOf(16, 48, 96)
+        val original = DngSensor.decode(fixture(preview = preview).bytes)
+        val neutral = DngSensor.decode(fixture(preview = preview,
+            extraCalibration = listOf(shorts(50_975, 1), longs(52_547, 1))).bytes)
+        assertEquals(original.rawSample(0, 0), neutral.rawSample(0, 0))
+        for (tag in listOf(50_975, 52_547)) {
+            val misplaced = fixture(preview = preview, extraCalibration = listOf(shorts(tag, 2)))
+            assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(misplaced.bytes) }
+        }
+    }
+
     @Test fun defaultStripHeightAndBackwardVersionUseTheirTiffAndDngDefaults() {
         val single = fixture(rowsPerStrip = null, explicitBackwardVersion = false)
         val frame = DngSensor.decode(single.bytes)
