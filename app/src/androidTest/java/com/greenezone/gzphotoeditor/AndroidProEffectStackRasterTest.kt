@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
+import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectMaskReader
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
