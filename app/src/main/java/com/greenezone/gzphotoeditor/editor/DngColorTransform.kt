@@ -132,6 +132,20 @@ internal class DngColorTransform private constructor(
             return product(xyzToRgb, product(adaptation, inverse(xyzToRgb)))
         }
 
+        /** Finds the destination white whose existing D65-based transform removes the sampled cast. */
+        fun correctionWhiteFromLinearSrgb(redOverGreen: Double, blueOverGreen: Double): Chromaticity? {
+            val xyz = apply(inverse(xyzToSrgb), doubleArrayOf(redOverGreen, 1.0, blueOverGreen))
+            if (!xyz[1].isFinite() || xyz[1] <= 0.0) return null
+            val unitY = DoubleArray(3) { xyz[it] / xyz[1] }
+            val observed = apply(bradford, unitY)
+            if (observed.any { !it.isFinite() || it <= 0.0 }) return null
+            val correctionCones = DoubleArray(3) { d65Cones[it] * d65Cones[it] / observed[it] }
+            val target = apply(inverseBradford, correctionCones)
+            if (target.any { !it.isFinite() || it <= 0.0 }) return null
+            val total = target.sum()
+            return Chromaticity(target[0] / total, target[1] / total)
+        }
+
         fun fromVerifiedFrame(frame: DngSensor.Frame, space: Space): VerifiedFrame =
             VerifiedFrame.bind(frame, space)
 
