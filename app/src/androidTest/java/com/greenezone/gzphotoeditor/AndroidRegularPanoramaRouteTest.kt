@@ -52,16 +52,23 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaMerge
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
@@ -643,6 +650,35 @@ class AndroidRegularPanoramaRouteTest {
                 assertTrue(catalog().drafts.isEmpty())
                 assertArrayEquals(sentinel, bytes(output))
                 replace(second, secondBytes)
+
+                prepareReblend()
+                val journal = PendingExportJournal(files)
+                lateinit var pendingExport: PendingExport
+                compose.runOnIdle {
+                    beforePublish = {
+                        withContext(Dispatchers.IO) {
+                            val request = PhotoExportRequest(
+                                prior.uri, ExportSettings(format = ImageExportFormat.PNG,
+                                    background = ExportBackground.TRANSPARENT),
+                                prior.document, prior.precision, prior.precisionFormat
+                            )
+                            val chooser = journal.begin(ExportWorkspace.PHOTO, request.mime,
+                                "original-panorama.png", request.encode(), prior.ownerId)
+                            val preparing = requireNotNull(journal.claim(chooser, output))
+                            pendingExport = requireNotNull(journal.failed(preparing))
+                        }
+                    }
+                }
+                touch("regular-panorama-reblend-adopt")
+                waitText("Finish or dismiss the previous export before reblending. Your panorama is unchanged.")
+                tap("OK")
+                compose.waitUntil(15_000) { artifacts() == oldFiles }
+                assertTrue(pendingExport.restoreNativeDraft)
+                assertEquals(pendingExport, journal.read(ExportWorkspace.PHOTO))
+                assertArrayEquals(sentinel, bytes(output))
+                assertEquals(prior, awaitRegular(store) { it.ownerId == prior.ownerId })
+                assertTrue(catalog().drafts.isEmpty())
+                assertTrue(journal.discard(pendingExport))
 
                 prepareReblend()
                 val preRace = catalog()

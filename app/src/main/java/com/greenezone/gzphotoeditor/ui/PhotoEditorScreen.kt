@@ -1453,13 +1453,24 @@ fun PhotoEditorScreen(
                         }
                     }
                     var catalogRejected = false
+                    var reblendExportHeld = false
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
                         write = { catalog ->
                             if (catalogOpen == null) {
                                 when {
                                     parked != null && catalog.active?.ref != outgoing?.ref ->
                                         NativeWorkResult.Failed(NativeWorkFailure.STALE)
-                                    outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId) ->
+                                    parked != null && withContext(Dispatchers.IO) {
+                                        startupJournal.read(ExportWorkspace.PHOTO)?.let { record ->
+                                            (record.nativeOwnerId ?: record.id) == pending.token.ownerId &&
+                                                record.restoreNativeDraft
+                                        } == true
+                                    } -> {
+                                        reblendExportHeld = true
+                                        NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                                    }
+                                    parked == null && outgoing != null &&
+                                        !suppressStandalonePhotoRestore(pending.token.ownerId) ->
                                         NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
                                     else -> {
                                         if (hdrMerge != null || focusStack != null || panorama != null) {
@@ -1506,9 +1517,11 @@ fun PhotoEditorScreen(
                             install()
                         })
                     if (failed != null && stillOwned()) {
-                        reportOpenFailure(if (catalogRejected)
-                            "This catalog item changed or could not be verified. Your photo is unchanged."
-                        else nativeWorkMessage(failed))
+                        reportOpenFailure(when {
+                            reblendExportHeld -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
+                            else -> nativeWorkMessage(failed)
+                        })
                     }
                 } finally {
                     withContext(NonCancellable) {
