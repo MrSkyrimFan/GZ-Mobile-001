@@ -138,6 +138,12 @@ A 4,000 × 3,000 canvas with three 64 × 64 photo sources, a vector contribution
 
 Test application `a516725a0f07dee891e72f08be2fc5575bb5b289`, tree `481742b5d1c0819be435094eef8c336c1b673519`, passed one actual case per API. Android 10 artifact `15329051303` SHA-256 `4556317d4b225e0ab26379638a0de4cc9c0a16bc0cc77963e715c887f853acbc`, 256 MiB emulator heap, preview/output 61/47 ms and sampled process-native/managed maxima 108,353,624/7,888,368 bytes. Android 15 artifact `15329220515` SHA-256 `ee2c9693ecbe8313ae22811d8e469407a43559050b49b242a067e4fdb5168f46`, 192 MiB heap, 44/79 ms and 152,932,336/4,156,208 bytes. These are point samples. The physical-device, full-size original, live isolation or clipping at this size, and 24 MP capacity evidence remain open.
 
+### GIF Remember keeps the owned display geometry
+
+For saved video projects with an explicitly verified display width and height, Remember now compares that pair before binding the source snapshot fingerprint. The mounted test changed only six video metadata bytes, with all 24 encoded video samples and presentation times independently equal. A different display aspect ratio was refused while the active edit, source history and owner identity stayed intact. Remember succeeds for the matching original. The existing v4 route keeps its absent display pair and its separate framing review and adopted-copy history. [Exact scoped run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46307953198)
+
+Exact application `13f98ea9ea8c8f0943b85f24bed603b4c0c06959`, tree `5437d3596e357c2cf8c27d18d13cadbebc43093a`, passed both Android methods per API. Android 10 artifact `15328923600` SHA-256 `0efecb83c0f55a50e4681fd9062c75f3d0cd993f3409908d987f3a02c8f6501e`. Android 15 artifact `15328918540` SHA-256 `79d3a8b239dfc90567c6787320f8a472db1c624441cea85b79e5c584ac8871d9`. Main10 decode and quantitative handset F03 evidence remain separately gated.
+
 ### Integrated continuation candidate
 
 This source combines the verified Develop, Pro saved selection and refinement, custom and managed packages, hierarchy, effect inspection and caption work with the corrected Pro Options order. It preserves all 722 original integrated identities and adds 24, for 746 expected methods on each Android version. Sorted class and method identity SHA-256 is `e5ea99b983c456974d21ba63fdb82b59836db113dd608f1159c67f8172211f9b`. The expected inventory was rebuilt from the entire original Android 15 XML and the exact test source deltas. All scoped patches preserve their inherited assertions.
