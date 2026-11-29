@@ -11,8 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,7 +96,7 @@ class AndroidRegularMasterCurveRouteTest {
                     assertTrue("The held drag must move the live quarter output from 0.25. Observed " + draft, draft > .25f)
                     // Invoke the public accessibility control while the real slider pointer is still down.
                     compose.onNodeWithContentDescription("Collapse tools").assertIsDisplayed().assertIsEnabled()
-                        .performClick()
+                        .performSemanticsAction(SemanticsActions.OnClick) { collapse -> assertTrue(collapse()) }
                     compose.onNodeWithTag("regular-master-curve-graph").assertDoesNotExist()
                 } finally {
                     compose.onRoot().performTouchInput { up(0) }
