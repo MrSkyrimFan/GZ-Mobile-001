@@ -113,7 +113,9 @@ class AndroidGifLongExportProfileTest {
                     MaterialTheme { VideoGifScreen(document, {}, {}, {}, {}) }
                 }
             }
-            rule.onNodeWithContentDescription("GIF preview, frame 1").assertExists()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithContentDescription("GIF preview, frame 1").fetchSemanticsNodes().isNotEmpty()
+            }
             rule.onNodeWithTag("workspace-options").performClick()
             val started = SystemClock.elapsedRealtime()
             rule.onNodeWithText("Export GIF…", substring = false).performTouchInput { click(center) }
