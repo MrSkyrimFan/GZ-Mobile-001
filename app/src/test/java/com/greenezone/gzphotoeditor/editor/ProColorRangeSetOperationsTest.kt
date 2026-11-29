@@ -26,7 +26,7 @@ class ProColorRangeSetOperationsTest {
         assertEquals(3, inverse.selectedPixels)
         assertTrue(inverse.usesSetOperations)
         val projected = IntArray(9)
-        inverse.write(ProMaskRegion(9, 1, -.5 / 7, .5, 1.0 / 7, 0.0, 0.0, 1.0), projected)
+        inverse.write(ProMaskRegion(9, 1, -.5 / 7, .5, 1.0 / 7, 0.0, 0.0, 1.0), projected) {}
         assertArrayEquals(intArrayOf(0, 255, 0, 255, 255, 0, 0, 0, 0), projected)
     }
 
