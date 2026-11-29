@@ -716,10 +716,8 @@ internal fun VideoGifScreenContent(
             CircularProgressIndicator(color = EditorMint)
             Text(if (exporting) gifExport.progress else "Opening source…", color = EditorWhite)
             if (exporting) {
-                TextButton(enabled = !committingExport, onClick = {
-                    if (!committingExport) gifExport.cancel()
-                }) {
-                    Text("Cancel export", color = if (committingExport) EditorMuted else EditorMint)
+                TextButton(enabled = gifExport.canCancel, onClick = gifExport::cancel) {
+                    Text("Cancel export", color = if (gifExport.canCancel) EditorMint else EditorMuted)
                 }
             }
         }

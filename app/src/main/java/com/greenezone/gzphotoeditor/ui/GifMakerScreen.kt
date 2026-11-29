@@ -1113,7 +1113,7 @@ internal fun GifMakerScreenContent(
                 CircularProgressIndicator(color = EditorMint, modifier = Modifier.padding(end = 12.dp))
                 Column {
                     Text(gifExport.progress.ifBlank { "Preparing GIF…" }, color = EditorWhite)
-                    TextButton(onClick = gifExport::cancel, enabled = !gifExport.committing) {
+                    TextButton(onClick = gifExport::cancel, enabled = gifExport.canCancel) {
                         Text("Cancel export", color = EditorMint)
                     }
                 }
