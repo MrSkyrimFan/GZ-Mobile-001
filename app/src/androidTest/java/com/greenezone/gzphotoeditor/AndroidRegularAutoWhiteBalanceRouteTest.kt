@@ -183,9 +183,9 @@ class AndroidRegularAutoWhiteBalanceRouteTest {
             fixture.withEditor(compose) { editor ->
                 editor.openPrecisionPng(source)
                 val baseline = editor.awaitRegular { it.uri == source && it.precision != null }
-                compose.onNodeWithText("Edge light", substring = false).performScrollTo()
+                compose.onNodeWithText("Vignette", substring = false).performScrollTo()
                     .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                compose.onNodeWithContentDescription("Adjust Edge light", substring = false)
+                compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
                     .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set ->
                         assertTrue(set(-1f))
                     }
