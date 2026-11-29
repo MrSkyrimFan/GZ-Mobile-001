@@ -32,42 +32,8 @@ internal class NikonPackedNefSensor private constructor(
         } else (byte(offset + 1) and 15) * 256 + byte(offset + 2)
     }
 
-    fun writeCameraRow(
-        y: Int, left: Int, count: Int, target: FloatArray, checkActive: () -> Unit
-    ) {
-        require(y in 0 until variant.height && count in 1..variant.width &&
-            left in 0..variant.width - count && target.size == count * 3)
-        val sensorY = y + variant.cropTop
-        checkActive()
-        for (column in 0 until count) {
-            if (column and 63 == 0) checkActive()
-            val x = column + left + variant.cropLeft
-            val center = unpack(x, sensorY).toDouble()
-            val across = (unpack(x - 1, sensorY) + unpack(x + 1, sensorY)) / 2.0
-            val along = (unpack(x, sensorY - 1) + unpack(x, sensorY + 1)) / 2.0
-            val red: Double
-            val green: Double
-            val blue: Double
-            val channel = variant.colorAt(x, sensorY)
-            if (channel != 1) {
-                val diagonals = (unpack(x - 1, sensorY - 1) + unpack(x + 1, sensorY - 1) +
-                    unpack(x - 1, sensorY + 1) + unpack(x + 1, sensorY + 1)) / 4.0
-                green = (across + along) / 2.0
-                val isRed = channel == 0
-                red = if (isRed) center else diagonals
-                blue = if (isRed) diagonals else center
-            } else {
-                val redAcross = variant.colorAt(x xor 1, sensorY) == 0
-                green = center
-                red = if (redAcross) across else along
-                blue = if (redAcross) along else across
-            }
-            target[column * 3] = (red / variant.whiteLevel * redGain).toFloat()
-            target[column * 3 + 1] = (green / variant.whiteLevel).toFloat()
-            target[column * 3 + 2] = (blue / variant.whiteLevel * blueGain).toFloat()
-        }
-        checkActive()
-    }
+    fun writeCameraRow(y: Int, left: Int, count: Int, target: FloatArray, checkActive: () -> Unit) =
+        variant.writeCameraRow(y, left, count, target, redGain, blueGain, ::unpack, checkActive)
 
     private fun byte(offset: Int): Int = packed[offset].toInt() and 255
 
@@ -82,6 +48,12 @@ internal class NikonPackedNefSensor private constructor(
         fun open(
             source: InputStream, variant: RegularRawCameraCapability, checkActive: () -> Unit = {}
         ): NikonPackedNefSensor {
+            val balance = when (variant) {
+                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12 -> ::typeOneBalance
+                RegularRawCameraCapability.NIKON_D2H_UNCOMPRESSED_12 -> ::typeTwoD2hBalance
+                RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12 ->
+                    throw Unsupported("Choose the Canon CR2 command for this camera.")
+            }
             val bytes = readSource(source, checkActive)
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
@@ -110,10 +82,7 @@ internal class NikonPackedNefSensor private constructor(
             val exif = tiff.directory(root.scalar(34665))
             val makerField = exif.field(37500)
             valid(makerField.type == 7 && makerField.count >= 6, "Invalid Nikon maker note.")
-            val (redGain, blueGain) = when (variant) {
-                RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12 -> typeOneBalance(tiff, makerField)
-                RegularRawCameraCapability.NIKON_D2H_UNCOMPRESSED_12 -> typeTwoD2hBalance(tiff, makerField)
-            }
+            val (redGain, blueGain) = balance(tiff, makerField)
             unsupported(redGain in .125..8.0 && blueGain in .125..8.0, "Unsupported Nikon white-balance gains.")
 
             val rows = raw.scalar(278)

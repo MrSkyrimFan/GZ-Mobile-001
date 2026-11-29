@@ -34,9 +34,10 @@ internal sealed interface RegularDevelopSource {
             RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF -> {
+            RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
+            RegularPrecisionFormat.CANON_350D_CR2 -> {
                 val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
-                RegularNikonNefSource.open(source, camera, expected, cancelCheck)
+                RegularRawCameraSource.open(source, camera, expected, cancelCheck)
             }
         }
     }

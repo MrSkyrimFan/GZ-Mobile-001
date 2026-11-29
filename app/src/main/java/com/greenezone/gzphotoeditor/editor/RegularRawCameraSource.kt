@@ -6,15 +6,14 @@ import java.io.OutputStream
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Keeps the original NEF as the immutable owner. Decoder rows never rewrite the container. */
-internal class RegularNikonNefSource private constructor(
+/** Develops registered camera RAW rows while keeping the exact original as the immutable owner. */
+internal class RegularRawCameraSource private constructor(
     override val identity: RegularPrecisionSource.Identity,
-    private val sensor: NikonPackedNefSensor,
+    override val format: RegularPrecisionFormat,
+    private val writeCameraRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit,
     private val srgb: DngColorTransform,
     private val displayP3: DngColorTransform
 ) : RegularDevelopSource {
-    override val format = sensor.variant.format
-
     override fun linearRows(
         colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
     ): RegularLinearRows {
@@ -22,14 +21,16 @@ internal class RegularNikonNefSource private constructor(
             PrecisionTiff16.ColorSpace.SRGB -> srgb
             PrecisionTiff16.ColorSpace.DISPLAY_P3 -> displayP3
         }
-        val half = identity.width / 2
-        val camera = FloatArray(half * 3)
+        val pieces = (identity.width + DngSensor.MAX_EDGE - 1) / DngSensor.MAX_EDGE
+        val span = identity.width / pieces
+        check(span * pieces == identity.width)
+        val camera = FloatArray(span * 3)
         val output = FloatArray(camera.size)
         return RegularLinearRows(false) { y, destination ->
             require(destination.size >= identity.width * 3)
-            // Two bounded pieces keep the existing DNG matrix row limit unchanged.
-            for (start in 0 until identity.width step half) {
-                sensor.writeCameraRow(y, start, half, camera, checkActive)
+            // Divide registered native sizes into equal rows within the matrix transform's bound.
+            for (start in 0 until identity.width step span) {
+                writeCameraRow(y, start, span, camera, checkActive)
                 transform.writeLinearRgbRow(camera, output, checkActive)
                 output.copyInto(destination, start * 3)
             }
@@ -92,13 +93,25 @@ internal class RegularNikonNefSource private constructor(
         fun open(
             source: InputStream, variant: RegularRawCameraCapability,
             expected: RegularPrecisionSource.Identity?, checkActive: () -> Unit
-        ): RegularNikonNefSource {
-            val sensor = NikonPackedNefSensor.open(source, variant, checkActive)
-            val identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
-            if (expected != null && expected != identity) throw IOException("The NEF source no longer matches the opened photo.")
+        ): RegularRawCameraSource {
+            val identity: RegularPrecisionSource.Identity
+            val neutral: List<Double>
+            val writeRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit
+            if (variant == RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12) {
+                val sensor = Canon350DCr2Sensor.open(source, expected, checkActive)
+                identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
+                neutral = sensor.asShotNeutral
+                writeRow = sensor::writeCameraRow
+            } else {
+                val sensor = NikonPackedNefSensor.open(source, variant, checkActive)
+                identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
+                if (expected != null && expected != identity)
+                    throw IOException("The NEF source no longer matches the opened photo.")
+                neutral = sensor.asShotNeutral
+                writeRow = sensor::writeCameraRow
+            }
             checkActive()
             val coefficients = variant.xyzToCameraReference()
-            val neutral = sensor.asShotNeutral
             val srgb: DngColorTransform
             val displayP3: DngColorTransform
             try {
@@ -107,7 +120,7 @@ internal class RegularNikonNefSource private constructor(
             } catch (failure: IllegalArgumentException) {
                 throw IOException("The ${variant.camera} white balance is outside the supported calibration.", failure)
             }
-            return RegularNikonNefSource(identity, sensor, srgb, displayP3)
+            return RegularRawCameraSource(identity, variant.format, writeRow, srgb, displayP3)
         }
     }
 }

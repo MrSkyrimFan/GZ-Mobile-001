@@ -25,9 +25,17 @@ internal enum class RegularRawCameraCapability(
         "Nikon D2H", "NIKON CORPORATION", "NIKON D2H", RegularPrecisionFormat.NIKON_D2H_NEF,
         2496, 1648, 16, 8, 2464, 1632, 4095, "GBRG",
         "27927b15a7145ceae6236b30472b533875d42e7bb2d8bf6f38e3a1babd80cd5b"
+    ),
+    CANON_EOS_350D_LOSSLESS_12(
+        "Canon EOS 350D", "Canon", "Canon EOS 350D DIGITAL", RegularPrecisionFormat.CANON_350D_CR2,
+        Canon350DCr2Sensor.SENSOR_WIDTH, Canon350DCr2Sensor.SENSOR_HEIGHT,
+        Canon350DCr2Sensor.CROP_LEFT, Canon350DCr2Sensor.CROP_TOP,
+        Canon350DCr2Sensor.WIDTH, Canon350DCr2Sensor.HEIGHT, 4095, "RGGB",
+        "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38"
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
+    val blackLevel: Int get() = if (this == CANON_EOS_350D_LOSSLESS_12) 255 else 0
     private val colors = LongArray(4) { "RGB".indexOf(mosaic[it]).toLong() }
 
     fun matchesCfa(pattern: LongArray): Boolean = colors.contentEquals(pattern)
@@ -37,9 +45,11 @@ internal enum class RegularRawCameraCapability(
     fun matchesDimensions(width: Int, height: Int): Boolean = width == this.width && height == this.height
 
     fun acceptsIdentity(source: RegularPrecisionSource.Identity): Boolean {
-        val rasterBytes = rowBytes.toLong() * sensorHeight
-        return matchesDimensions(source.width, source.height) &&
-            source.byteLength in (rasterBytes + 8)..NikonPackedNefSensor.MAX_BYTES.toLong()
+        if (!matchesDimensions(source.width, source.height)) return false
+        val sourceBytes = if (this == CANON_EOS_350D_LOSSLESS_12)
+            Canon350DCr2Sensor.MIN_BYTES.toLong()..Canon350DCr2Sensor.MAX_BYTES.toLong()
+        else (rowBytes.toLong() * sensorHeight + 8)..NikonPackedNefSensor.MAX_BYTES.toLong()
+        return source.byteLength in sourceBytes
     }
 
     // XYZ-to-camera reference records from unrestricted dcraw 9.28.
@@ -55,10 +65,54 @@ internal enum class RegularRawCameraCapability(
             -.8594, 1.6617, .2024,
             -.2975, .4120, .6830
         )
+        CANON_EOS_350D_LOSSLESS_12 -> listOf(
+            .6018, -.0617, -.0965,
+            -.8645, 1.5881, .2975,
+            -.1530, .1719, .7642
+        )
     }
 
     companion object {
         fun forFormat(format: RegularPrecisionFormat): RegularRawCameraCapability? =
             entries.firstOrNull { it.format == format }
     }
+}
+
+/** Bilinear sampling keeps original CFA phase and uses sensor neighbors outside the nominal crop. */
+internal inline fun RegularRawCameraCapability.writeCameraRow(
+    y: Int, left: Int, count: Int, target: FloatArray, redGain: Double, blueGain: Double,
+    sample: (Int, Int) -> Int, checkActive: () -> Unit
+) {
+    require(y in 0 until height && count in 1..width && left in 0..width - count && target.size == count * 3)
+    val sensorY = y + cropTop
+    val black = blackLevel
+    val range = (whiteLevel - black).toDouble()
+    checkActive()
+    for (column in 0 until count) {
+        if ((column and 63) == 0) checkActive()
+        val x = column + left + cropLeft
+        val center = sample(x, sensorY).toDouble()
+        val across = (sample(x - 1, sensorY) + sample(x + 1, sensorY)) / 2.0
+        val along = (sample(x, sensorY - 1) + sample(x, sensorY + 1)) / 2.0
+        val red: Double
+        val green: Double
+        val blue: Double
+        val channel = colorAt(x, sensorY)
+        if (channel != 1) {
+            val diagonals = (sample(x - 1, sensorY - 1) + sample(x + 1, sensorY - 1) +
+                sample(x - 1, sensorY + 1) + sample(x + 1, sensorY + 1)) / 4.0
+            green = (across + along) / 2.0
+            red = if (channel == 0) center else diagonals
+            blue = if (channel == 0) diagonals else center
+        } else {
+            val redAcross = colorAt(x xor 1, sensorY) == 0
+            green = center
+            red = if (redAcross) across else along
+            blue = if (redAcross) along else across
+        }
+        target[column * 3] = ((red - black) / range * redGain).toFloat()
+        target[column * 3 + 1] = ((green - black) / range).toFloat()
+        target[column * 3 + 2] = ((blue - black) / range * blueGain).toFloat()
+    }
+    checkActive()
 }
