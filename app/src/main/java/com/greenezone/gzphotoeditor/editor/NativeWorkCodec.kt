@@ -20,8 +20,15 @@ internal class NativeWorkCodec(
 
     fun encode(state: NativeWorkState): NativeWorkPrepared {
         require(state.id.length in 1..MAX_KEY && state.activeExists())
-        val precision = state.regular?.precision
-        if (precision != null) require(state.link == null)
+        val version = when (state.regular?.takeIf { it.precision != null }?.precisionFormat) {
+            null -> VERSION
+            RegularPrecisionFormat.PNG16 -> PNG_PRECISION_VERSION
+            RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
+        }
+        if (version != VERSION) {
+            require(state.link == null)
+            validatePrecisionRegular(requireNotNull(state.regular))
+        }
         val regularState = state.regular?.let(::encodeRegularState)
         val proState = state.pro?.let(::encodeProState)
         val link = state.link?.let { current ->
@@ -30,7 +37,7 @@ internal class NativeWorkCodec(
                 ?: state.pro?.let { pro(it.document) }
             current.copy(regularOrigin = originRegular, proOrigin = originPro)
         }
-        val json = JSONObject().put("version", if (precision == null) VERSION else PRECISION_VERSION)
+        val json = JSONObject().put("version", version)
             .put("id", state.id).put("mode", state.mode.name)
         regularState?.let { json.put("regular", it) }
         proState?.let { json.put("pro", it) }
@@ -48,10 +55,14 @@ internal class NativeWorkCodec(
         if (!NativeWorkFiles.regular(file)) throw NativeWorkUnavailable()
         return JSONObject(String(files.read(file, file.length(), NativeWorkFiles.MAX_INDEX_BYTES), Charsets.UTF_8))
             .also { state ->
-                val precision = state.optJSONObject("regular")?.has(PRECISION_SOURCE) == true
-                when (state.getInt("version")) {
-                    VERSION -> require(!precision)
-                    PRECISION_VERSION -> require(precision && !state.has("link"))
+                val regular = state.optJSONObject("regular")
+                val precision = regular?.optJSONObject(PRECISION_SOURCE)
+                when (state.get("version")) {
+                    VERSION -> require(regular?.has(PRECISION_SOURCE) != true)
+                    PNG_PRECISION_VERSION -> require(precision != null &&
+                        !precision.has(PRECISION_FORMAT) && !state.has("link"))
+                    DNG_PRECISION_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.DNG.name && !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -59,9 +70,11 @@ internal class NativeWorkCodec(
 
     fun decode(ref: NativeManifestRef): NativeWorkState {
         val json = open(ref)
+        val format = if (json.get("version") == DNG_PRECISION_VERSION) RegularPrecisionFormat.DNG
+            else RegularPrecisionFormat.PNG16
         val state = NativeWorkState(
             checkedKey(json.getString("id")), NativeWorkMode.valueOf(json.getString("mode")),
-            json.optJSONObject("regular")?.let(::decodeRegularState),
+            json.optJSONObject("regular")?.let { decodeRegularState(it, format) },
             json.optJSONObject("pro")?.let(::decodeProState),
             json.optJSONObject("link")?.let(::decodeLink)
         )
@@ -86,13 +99,24 @@ internal class NativeWorkCodec(
         .apply {
             state.savedRef?.let { put("saved", namedRef(it, ProjectKind.PHOTO)) }
             state.precision?.let { precision ->
-                validatePrecisionRegular(state)
-                put(PRECISION_SOURCE, JSONObject().put("sha256", checkedSha(precision.sha256))
-                    .put("bytes", precision.byteLength).put("width", precision.width).put("height", precision.height))
+                val source = JSONObject().put("sha256", checkedSha(precision.sha256))
+                    .put("bytes", precision.byteLength).put("width", precision.width).put("height", precision.height)
+                if (state.precisionFormat == RegularPrecisionFormat.DNG) {
+                    source.put(PRECISION_FORMAT, state.precisionFormat.name)
+                }
+                put(PRECISION_SOURCE, source)
             }
         }
 
-    private fun decodeRegularState(json: JSONObject): NativeRegularState {
+    private fun decodeRegularState(json: JSONObject, format: RegularPrecisionFormat): NativeRegularState {
+        val precision = json.optJSONObject(PRECISION_SOURCE)?.let { source ->
+            val sha = source.opt("sha256") as? String
+                ?: throw IllegalArgumentException("Invalid precision source digest.")
+            RegularPrecisionSource.Identity(
+                checkedSha(sha), source.precisionInteger("bytes"),
+                Math.toIntExact(source.precisionInteger("width")), Math.toIntExact(source.precisionInteger("height"))
+            )
+        }
         val history = readHistory(json.getJSONObject("history"), REGULAR_HISTORY) {
             regular(readRef(it, NativeWorkMode.REGULAR))
         }
@@ -105,21 +129,21 @@ internal class NativeWorkCodec(
             regular(readRef(json.getJSONObject("reset"), NativeWorkMode.REGULAR)),
             EditHistory(history.first, history.second),
             json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) },
-            if (json.has(PRECISION_SOURCE)) json.getJSONObject(PRECISION_SOURCE).let {
-                RegularPrecisionSource.Identity(
-                    checkedSha(it.get("sha256") as String), it.precisionInteger("bytes"),
-                    Math.toIntExact(it.precisionInteger("width")), Math.toIntExact(it.precisionInteger("height"))
-                )
-            } else null
+            precision = precision,
+            precisionFormat = format
         ).also { if (it.precision != null) validatePrecisionRegular(it) }
     }
 
     private fun JSONObject.precisionInteger(key: String): Long {
-        val number = get(key) as Number
+        val number = opt(key) as? Number ?: throw IllegalArgumentException("Invalid precision source " + key + ".")
         return number.toLong().also { require(it.toDouble() == number.toDouble()) }
     }
 
     private fun validatePrecisionRegular(state: NativeRegularState) {
+        if (state.precisionFormat == RegularPrecisionFormat.DNG) {
+            val identity = requireNotNull(state.precision)
+            require(identity.width >= 2 && identity.height >= 2) { "Invalid DNG active dimensions." }
+        }
         val documents = sequenceOf(state.document, state.entry, state.clean, state.reset) +
             state.history.undo.asSequence() + state.history.redo.asSequence()
         require(documents.all { recipe ->
@@ -335,7 +359,7 @@ internal class NativeWorkCodec(
 
     private fun emptyPro(doc: ProDocument): JSONObject = JSONObject().put("empty", true)
         .put("canvas", canvasJson(ProCanvasSetup.from(doc))).apply {
-            require(doc.linkedFinishes.isEmpty())
+            require(doc.linkedFinishes.isEmpty() && doc.layerTree == null)
             doc.sourceCanvasSetup?.let { put("setup", canvasJson(it)) }
         }
 
@@ -379,8 +403,10 @@ internal class NativeWorkCodec(
 
     companion object {
         private const val VERSION = 1
-        private const val PRECISION_VERSION = 2
+        private const val PNG_PRECISION_VERSION = 2
+        private const val DNG_PRECISION_VERSION = 3
         private const val PRECISION_SOURCE = "precisionSource"
+        private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200
         // EditHistory already retains forty completed Regular transactions.
         private const val REGULAR_HISTORY = 40

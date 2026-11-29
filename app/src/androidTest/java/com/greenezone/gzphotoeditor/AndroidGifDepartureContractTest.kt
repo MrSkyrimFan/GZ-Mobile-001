@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.ContentValues
 import android.content.Context
@@ -171,6 +172,60 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalBytes[1], bytes(blue))
     }
 
+    @Test fun newPhotoSequenceUsesTheRealPickerAndPreservesOwnershipUntilValidation() = isolated { context ->
+        val red = photo("gz-sequence-red.png", Color.RED)
+        val blue = photo("gz-sequence-blue.png", Color.BLUE)
+        val broken = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-sequence-broken.png", "image/png") {
+            it.write(byteArrayOf(9, 19, 29))
+        }
+        val redBytes = bytes(red)
+        val blueBytes = bytes(blue)
+        val picker = DelayedPicker()
+        mount(context.filesDir, GifDocument(), picker)
+        option("New photo sequence")
+        rule.waitUntil(15_000) { picker.photoCodes.size == 1 }
+        assertEquals(GifDocument(), current)
+        rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.single(), listOf(blue, red)) }
+        val newSequence = GifDocument(frames = listOf(blue.toString(), red.toString()))
+        rule.waitUntil(15_000) { current == newSequence }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == GifDocument() }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == newSequence }
+
+        rule.onNodeWithText("Timing").performScrollTo().performClick()
+        rule.onNodeWithText("Play once").performClick()
+        rule.waitUntil(15_000) { !current.forever }
+        val edited = current
+        val owner = requireNotNull(retained.identity).ownerId
+        option("New photo sequence")
+        rule.onNodeWithText("Discard", substring = false).performClick()
+        rule.waitUntil(15_000) { picker.photoCodes.size == 2 }
+        rule.runOnIdle {
+            assertEquals(edited, current)
+            picker.deliverPhotos(picker.photoCodes.last(), listOf(red, broken))
+        }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Photo 2 could not be read. Your current work is unchanged.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == newSequence }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+
+        option("New photo sequence")
+        rule.onNodeWithText("Discard", substring = false).performClick()
+        rule.waitUntil(15_000) { picker.photoCodes.size == 3 }
+        rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.last(), emptyList()) }
+        rule.waitForIdle()
+        assertEquals(edited, current)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertArrayEquals(redBytes, bytes(red))
+        assertArrayEquals(blueBytes, bytes(blue))
+    }
+
     @Test fun discardingRecoveredNativeEditsDoesNotDeleteOrRestoreTheCapturedExport() = isolated { context ->
         val red = photo("gz-discard-recovery-red.png", Color.RED)
         val blue = photo("gz-discard-recovery-blue.png", Color.BLUE)
@@ -238,6 +293,7 @@ class AndroidGifDepartureContractTest {
     private class DelayedPicker : ActivityResultRegistryOwner {
         val sourceCodes = CopyOnWriteArrayList<Int>()
         val exportCodes = CopyOnWriteArrayList<Int>()
+        val photoCodes = CopyOnWriteArrayList<Int>()
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
@@ -245,6 +301,7 @@ class AndroidGifDepartureContractTest {
                 when (contract) {
                     is ActivityResultContracts.PickVisualMedia, is ActivityResultContracts.OpenDocument ->
                         sourceCodes += requestCode
+                    is ActivityResultContracts.PickMultipleVisualMedia -> photoCodes += requestCode
                     is ActivityResultContracts.StartActivityForResult -> {
                         check((input as Intent).action == Intent.ACTION_CREATE_DOCUMENT)
                         exportCodes += requestCode
@@ -253,6 +310,18 @@ class AndroidGifDepartureContractTest {
                 }
             }
         }
+        fun deliverPhotos(code: Int, uris: List<Uri>) {
+            val data = uris.firstOrNull()?.let { first ->
+                Intent().apply {
+                    clipData = ClipData.newRawUri("Photos", first).apply {
+                        uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+                    }
+                }
+            }
+            activityResultRegistry.dispatchResult(code,
+                if (data == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, data)
+        }
+
         fun deliver(code: Int, uri: Uri?) {
             activityResultRegistry.dispatchResult(code,
                 if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
