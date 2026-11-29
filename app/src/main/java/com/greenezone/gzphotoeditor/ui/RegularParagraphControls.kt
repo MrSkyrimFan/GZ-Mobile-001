@@ -48,6 +48,18 @@ internal fun RegularParagraphControls(
                 if (next != paragraph) onCommit(next)
             }
         }
+        if (paragraph != null) {
+            item {
+                DockChip("Natural", !paragraph.justified, enabled) {
+                    if (paragraph.justified) onCommit(paragraph.copy(justified = false))
+                }
+            }
+            item {
+                DockChip("Justify", paragraph.justified, enabled) {
+                    if (!paragraph.justified) onCommit(paragraph.copy(justified = true))
+                }
+            }
+        }
     }
     if (paragraph != null) {
         SingleAdjustment(

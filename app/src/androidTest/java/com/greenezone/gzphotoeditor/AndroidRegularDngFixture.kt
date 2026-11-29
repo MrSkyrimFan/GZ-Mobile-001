@@ -318,6 +318,17 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverDestination(destination) }
     }
 
+    fun sendOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) {
+        option("Export image…")
+        tap("JPEG · JPG  ▾")
+        tap("PNG · Lossless")
+        compose.runOnIdle { pickers.expectOrdinaryDestination = true }
+        tap("Save PNG")
+        compose.waitUntil(15_000) { pickers.destinationReady }
+        beforeDelivery()
+        compose.runOnIdle { pickers.deliverDestination(destination) }
+    }
+
     fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
         compose.runOnIdle { pickers.expectTiffDestination = true }
         option("Export 16-bit TIFF…")
@@ -419,6 +430,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
+    var expectOrdinaryDestination = false
 
     var dngLaunches = 0
         private set
@@ -465,8 +477,10 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
                     val extension = if (expectTiffDestination) "tif" else "png"
                     assertEquals(expectedMime, intent.type)
-                    assertEquals("GZEditorPro_16bit.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
+                    val stem = if (expectOrdinaryDestination) "GZEditorPro_Edit" else "GZEditorPro_16bit"
+                    assertEquals("$stem.$extension", intent.getStringExtra(Intent.EXTRA_TITLE))
                     expectTiffDestination = false
+                    expectOrdinaryDestination = false
                     check(destinationCode == null)
                     destinationLaunches++
                     destinationCode = requestCode
