@@ -249,7 +249,7 @@ object GifEncoder {
             }
             val stream = BufferedOutputStream(measuredSink, 64 * 1024)
             val writer = LzwWriter(stream, cancel)
-            val palette = GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true)
+            val palette = GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true, options = doc.encodingPalette)
             val pixels = ByteArray(w * h)
             val table = ByteArray(256 * 3)
             encodeTiming.measure {

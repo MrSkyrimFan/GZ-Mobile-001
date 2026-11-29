@@ -5,7 +5,8 @@ import android.graphics.Bitmap
 /** Keep sparse colors exactly. For photographs, choose a local palette from the frame's
  * actual RGB distribution using weighted median cut, including the within-bin means. */
 internal class GifPalette(private val width: Int, private val cancel: (() -> Unit)?,
-                          private val reserveTransparency: Boolean) {
+                          private val reserveTransparency: Boolean,
+                          private val options: GifEncodingPalette = GifEncodingPalette.DEFAULT) {
     val colors = IntArray(256)
     var transparent = reserveTransparency
         private set
@@ -22,6 +23,8 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     private val populated = IntArray(counts.size)
     private val partition = IntArray(counts.size)
     private val bands = IntArray(32)
+
+    init { GifFixedColors.populate(options.style, colors) }
 
     private fun bin(c: Int) = (c ushr 9 and 31744) or (c ushr 6 and 992) or (c ushr 3 and 31)
     private fun slot(c: Int): Int {
@@ -67,6 +70,17 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
 
     private fun index(bitmap: Bitmap?, argb: IntArray?, height: Int, pixels: ByteArray) {
         transparent = reserveTransparency
+        if (options.style != GifPaletteStyle.ADAPTIVE) {
+            eachPixel(bitmap, argb, height) { position, pixel ->
+                if (pixel ushr 24 < 128) {
+                    transparent = true
+                    pixels[position] = 0
+                } else {
+                    pixels[position] = GifFixedColors.index(pixel, position, width, options).toByte()
+                }
+            }
+            return
+        }
         keys.fill(-1)
         var exactCount = 0
         var dense = false

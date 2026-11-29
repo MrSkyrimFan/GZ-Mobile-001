@@ -31,6 +31,7 @@ object GifStore {
         require(GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.encodingPalette != GifEncodingPalette.DEFAULT -> 9
                 doc.video?.pingPong == true -> 8
                 doc.timedCaptions != null -> 7
                 doc.photoTrack != null -> 6
@@ -41,6 +42,10 @@ object GifStore {
             put("fit", doc.fit.name)
             put("aspect", doc.aspect.name)
             put("forever", doc.forever)
+            if (doc.encodingPalette != GifEncodingPalette.DEFAULT) {
+                put("encodingPalette", JSONObject().put("style", doc.encodingPalette.style.name)
+                    .put("orderedDither", doc.encodingPalette.orderedDither))
+            }
             doc.repeatCount?.let { put("repeatCount", it) }
             if (doc.edits != EditDocument()) put("edits", EditDocumentCodec.encode(doc.edits))
             put("frames", JSONArray(doc.frames))
@@ -86,8 +91,9 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..8 || (version < 6 && obj.has("photoTrack")) ||
-                (version < 7 && obj.has("timedCaptions"))) return null
+            if (version !in 1..9 || (version < 6 && obj.has("photoTrack")) ||
+                (version < 7 && obj.has("timedCaptions")) ||
+                (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
             if (array.length() > GifMath.MAX_FRAMES) return null
             val list = (0 until array.length()).map { array.optString(it, "") }
@@ -113,13 +119,13 @@ object GifStore {
                     loopCount = v.optInt("loopCount", -1),
                     displayWidth = if (version >= 5 && v.has("displayWidth")) v.getInt("displayWidth") else null,
                     displayHeight = if (version >= 5 && v.has("displayHeight")) v.getInt("displayHeight") else null,
-                    pingPong = version == 8
+                    pingPong = version >= 8 && v.optBoolean("pingPong", false)
                 )
             } else null
             fun <T : Enum<T>> find(items: Array<T>, key: String, fallback: T): T =
                 items.firstOrNull { it.name == obj.optString(key) } ?: fallback
             val typed = when {
-                version == 6 || (version == 7 && obj.has("photoTrack")) -> obj.getJSONObject("photoTrack")
+                version == 6 || (version >= 7 && obj.has("photoTrack")) -> obj.getJSONObject("photoTrack")
                 else -> null
             }
             val track = typed?.let { timeline ->
@@ -132,7 +138,7 @@ object GifStore {
                     GifPhotoFrame(frame.get("id") as String, frame.get("uri") as String, frame.get("holdMs") as Int)
                 })
             }
-            val captions = if (version == 7 || (version == 8 && obj.has("timedCaptions"))) {
+            val captions = if (version == 7 || (version >= 8 && obj.has("timedCaptions"))) {
                 val entries = obj.getJSONArray("timedCaptions")
                 require(entries.length() in 1..GifTimedCaptions.LIMIT)
                 fun tick(value: Any): Long = when (value) {
@@ -148,6 +154,12 @@ object GifStore {
                         GifCaptionPlacement.valueOf(entry.get("placement") as String))
                 })
             } else null
+            val encodingPalette = if (version == 9) {
+                val values = obj.getJSONObject("encodingPalette")
+                require(values.length() == 2)
+                GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
+                    values.get("orderedDither") as Boolean)
+            } else GifEncodingPalette.DEFAULT
             val document = GifDocument(
                 frames = list, delayMs = obj.optInt("delayMs", 350),
                 size = find(GifSize.entries.toTypedArray(), "size", GifSize.MEDIUM),
@@ -164,7 +176,8 @@ object GifStore {
                 photoDirection = typed?.let { GifPhotoDirection.valueOf(it.get("direction") as String) }
                     ?: GifPhotoDirection.FORWARD,
                 photoSpeedPercent = typed?.let { it.get("speed") as Int } ?: 100,
-                timedCaptions = captions
+                timedCaptions = captions,
+                encodingPalette = encodingPalette
             ).takeIf { GifMath.valid(it) } ?: return null
             if (version >= 6 && encode(document) != data) return null
             if (context == null || clip == null) document else restoreTimeline(context, document, clip, version)
@@ -192,7 +205,7 @@ object GifStore {
         val restored = source.copy(durationMs = maxOf(source.durationMs, end),
             startMs = clip.startMs, endMs = end, fps = clip.fps,
             speedPercent = clip.speedPercent, reverse = clip.reverse,
-            displayWidth = clip.displayWidth, displayHeight = clip.displayHeight)
+            displayWidth = clip.displayWidth, displayHeight = clip.displayHeight, pingPong = clip.pingPong)
         return document.copy(video = restored).takeIf(GifMath::valid)
     }
 

@@ -482,7 +482,7 @@ object VideoGifSource {
         require(GifMath.valid(doc))
         if (clip.isGif && clip.startMs == 0L && clip.endMs == clip.durationMs &&
             !clip.reverse && !clip.pingPong && clip.speedPercent == 100 && clip.fps == 0 &&
-            doc.edits == EditDocument() && doc.timedCaptions == null &&
+            doc.edits == EditDocument() && doc.timedCaptions == null && doc.encodingPalette == GifEncodingPalette.DEFAULT &&
             doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE &&
             doc.loopCount == clip.loopCount) {
             Log.d("GzGifExportRoute", "route=untouched-gif-copy")

@@ -23,7 +23,8 @@ data class GifDocument(
     val photoTrack: GifPhotoTrack? = null,
     val photoDirection: GifPhotoDirection = GifPhotoDirection.FORWARD,
     val photoSpeedPercent: Int = 100,
-    val timedCaptions: GifTimedCaptions? = null
+    val timedCaptions: GifTimedCaptions? = null,
+    val encodingPalette: GifEncodingPalette = GifEncodingPalette.DEFAULT
 ) {
     val loopCount: Int get() = if (forever) 0 else repeatCount ?: -1
 
