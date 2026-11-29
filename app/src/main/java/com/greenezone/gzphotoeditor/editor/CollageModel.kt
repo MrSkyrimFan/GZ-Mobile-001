@@ -81,23 +81,25 @@ data class CollageHistory(
     val undo: List<CollageDocument> = emptyList(),
     val redo: List<CollageDocument> = emptyList()
 ) {
+    internal companion object { const val LIMIT = 35 }
+
     fun checkpoint(before: CollageDocument, after: CollageDocument): CollageHistory {
         if (before == after) return this
-        return copy(undo = (undo + before).takeLast(35), redo = emptyList())
+        return copy(undo = (undo + before).takeLast(LIMIT), redo = emptyList())
     }
 
     fun undo(current: CollageDocument): Pair<CollageDocument, CollageHistory>? {
         if (undo.isEmpty()) return null
         return undo.last() to copy(
             undo = undo.dropLast(1),
-            redo = (redo + current).takeLast(35)
+            redo = (redo + current).takeLast(LIMIT)
         )
     }
 
     fun redo(current: CollageDocument): Pair<CollageDocument, CollageHistory>? {
         if (redo.isEmpty()) return null
         return redo.last() to copy(
-            undo = (undo + current).takeLast(35),
+            undo = (undo + current).takeLast(LIMIT),
             redo = redo.dropLast(1)
         )
     }
