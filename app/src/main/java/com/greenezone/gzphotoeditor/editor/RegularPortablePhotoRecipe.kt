@@ -27,11 +27,6 @@ internal data class RegularPortablePhotoRecipe(
             "A composed HDR, focus stack, or panorama needs a package that retains every input."
         }
         require(history.undo.size <= HISTORY_LIMIT && history.redo.size <= HISTORY_LIMIT)
-        require(documents().none { recipe ->
-            recipe.creative.stickers.any { it.artwork.pack == RegularCustomStickerStore.PACK_ID }
-        }) {
-            "This photo package version cannot include custom sticker originals."
-        }
     }
 
     fun precisionProof(sha: String, bytes: Long): RegularPrecisionSource.Identity? =
@@ -47,8 +42,13 @@ internal data class RegularPortablePhotoRecipe(
             savedRef = null, precision = expectedPrecision,
             precisionFormat = precisionFormat ?: RegularPrecisionFormat.PNG16)
 
-    fun validateArtwork(context: Context, checkActive: () -> Unit) {
+    fun customArtworkIds(): List<String> = documents().flatMap { it.creative.stickers.asSequence() }
+        .filter { it.artwork.pack == RegularCustomStickerStore.PACK_ID }
+        .map(StickerOverlay::artworkSha256).distinct().sorted().toList()
+
+    fun validateBundledArtwork(context: Context, checkActive: () -> Unit) {
         val references = documents().flatMap { it.creative.stickers.asSequence() }
+            .filter { it.artwork.pack != RegularCustomStickerStore.PACK_ID }
             .map { it.artwork to it.artworkSha256 }.distinct().toList()
         if (references.isEmpty()) return
         val assets = RegularStickerLibrary.load(context, checkActive)

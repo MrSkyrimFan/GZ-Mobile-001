@@ -363,7 +363,7 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, PHOTO_PACKAGE }
+internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -414,13 +414,19 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.PHOTO_PACKAGE) }
     }
 
-    fun requestPhotoPackage() {
+    fun requestPhotoPackage(withOriginal: Boolean = true) {
         packageChoices()
-        tap("Save photo package with original…")
+        tap(if (withOriginal) "Save photo package with original…" else "Save photo package without original…")
     }
 
-    fun sendPhotoPackage(destination: Uri, retry: Boolean = false) {
-        if (retry) tap("Choose another destination") else requestPhotoPackage()
+    fun choosePackageOriginal(uri: Uri?) {
+        tap("Choose original…")
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.PACKAGE_ORIGINAL) }
+    }
+
+    fun sendPhotoPackage(destination: Uri, retry: Boolean = false, withOriginal: Boolean = true) {
+        if (retry) tap("Choose another destination") else requestPhotoPackage(withOriginal)
         compose.waitUntil(25_000) { pickers.packageDestinationReady }
         compose.runOnIdle { pickers.deliverPackageDestination(destination) }
     }
@@ -589,6 +595,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val kind = if (com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME in mimeTypes) {
                         assertEquals(listOf(com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME), mimeTypes.toList())
                         RegularFixtureInput.PHOTO_PACKAGE
+                    } else if (mimeTypes.toList() == listOf("image/*", "application/octet-stream")) {
+                        RegularFixtureInput.PACKAGE_ORIGINAL
                     } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
                         dngLaunches++
                         RegularFixtureInput.DNG

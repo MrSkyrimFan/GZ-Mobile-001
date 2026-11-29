@@ -114,6 +114,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
+import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
@@ -674,6 +675,7 @@ fun PhotoEditorScreen(
         expectedCollageSource: ProMaskSourceRef? = null,
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
+        packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
         onLoadFinished: () -> Unit = {},
@@ -702,7 +704,8 @@ fun PhotoEditorScreen(
                             verifiedContext = context.takeIf {
                                 expectedCollageSource != null || captureCollageSource || optionalProof
                             },
-                            expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context),
+                            expectedSource = expectedCollageSource,
+                            stickers = packagedStickers ?: regularStickerBitmaps(context),
                             allowUnverifiedFallback = optionalProof)
                     }
                 }
@@ -1446,6 +1449,7 @@ fun PhotoEditorScreen(
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
+            packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
             beforePreparing = {
                 packageInstallation = packaged?.beginInstallation() == true
@@ -1509,6 +1513,17 @@ fun PhotoEditorScreen(
                             return@publication
                         }
                     }
+                    if (packaged != null) {
+                        if (!stillOwned()) return@publication
+                        try {
+                            withContext(Dispatchers.IO) { packaged.prepareAdoption() }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            if (stillOwned()) reportOpenFailure("Could not keep the photo package's exact custom artwork.")
+                            return@publication
+                        }
+                    }
                     var catalogRejected = false
                     var reblendExportHeld = false
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
@@ -1534,6 +1549,9 @@ fun PhotoEditorScreen(
                                             compositePublicationSubmitted = true
                                         }
                                         val result = nativeStore.acknowledge(catalog.revision, staged, displaced = parked)
+                                        if (result is NativeWorkResult.Ok && packaged != null) {
+                                            withContext(Dispatchers.IO) { packaged.adopted() }
+                                        }
                                         if (parked != null && result is NativeWorkResult.Failed &&
                                             result.reason == NativeWorkFailure.STALE) compositePublicationSubmitted = false
                                         result
@@ -1570,7 +1588,6 @@ fun PhotoEditorScreen(
                             }
                         },
                         onCommitted = { catalog ->
-                            packaged?.adopted()
                             nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
                             install()
                             if (packaged != null) {
@@ -1907,7 +1924,7 @@ fun PhotoEditorScreen(
         photoPackageTransfer = RegularPhotoPackageTransfer(WorkspaceOperationToken(photoOwnerId, contentRevision), action)
     }
 
-    fun savePhotoPackage() {
+    fun savePhotoPackage(withOriginal: Boolean) {
         if (busy || exporting || photoPackageTransfer != null) return
         val state = captureRegularWork() ?: return
         val size = sourceSize ?: return
@@ -1931,7 +1948,7 @@ fun PhotoEditorScreen(
             notice = problem.message ?: "This photo uses edits outside the portable package format."
             return
         }
-        startPhotoPackage(RegularPhotoPackageAction.Save(state.uri, recipe, exact))
+        startPhotoPackage(RegularPhotoPackageAction.Save(state.uri, recipe, exact, withOriginal))
     }
 
     fun captureProWork(): NativeProState? {
@@ -1970,8 +1987,11 @@ fun PhotoEditorScreen(
         )
     }
 
-    suspend fun prepareNativePhoto(state: NativeWorkState): PreparedRegularPhoto? {
+    suspend fun prepareNativePhoto(state: NativeWorkState, recoveredOwner: Boolean = false): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
+        if (recoveredOwner && regular.uri.authority == context.packageName + ".nativework") {
+            withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
+        }
         val expected = regular.precision
         if (expected != null) return preparePrecisionPhoto(
             context, regular.uri, regular.document, expected, regular.precisionFormat
@@ -2297,7 +2317,7 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = prepareNativePhoto(prepared.state)
+            photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result
@@ -2350,7 +2370,7 @@ fun PhotoEditorScreen(
                         return@launch
                     }
                 }
-                photo = prepareNativePhoto(prepared.state)
+                photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
                 val displaced = if (pending?.discard == true || current.id == selected.ref.id ||
                     current.regular == null && current.pro == null) null
                 else when (val result = nativeStore.prepare(current)) {
@@ -2694,7 +2714,7 @@ fun PhotoEditorScreen(
                     val state = loaded.value.state
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
-                    prepared = prepareNativePhoto(state)
+                    prepared = prepareNativePhoto(state, recoveredOwner = true)
                     applyNativeWork(state, prepared, preserveIndependentPro)
                     prepared = null
                     nativeActive = loaded.value
@@ -3011,10 +3031,10 @@ fun PhotoEditorScreen(
                     startPhotoPackage(RegularPhotoPackageAction.Open)
                 }
             },
-            onSave = {
+            onSave = { withOriginal ->
                 if (ownsChoice()) {
                     photoPackageChoice = null
-                    savePhotoPackage()
+                    savePhotoPackage(withOriginal)
                 }
             },
             onDismiss = { if (photoPackageChoice == target) photoPackageChoice = null }
