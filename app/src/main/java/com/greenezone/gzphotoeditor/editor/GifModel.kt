@@ -31,7 +31,7 @@ data class GifDocument(
     internal fun withPhotoTrack(track: GifPhotoTrack) = copy(frames = track.frames.map { it.uri }, photoTrack = track)
 
     internal fun photoPlayback(): List<GifPhotoPlaybackFrame>? =
-        photoTrack?.playback(photoDirection, photoSpeedPercent)
+        photoTrack?.takeIf { it.frames.size >= 2 }?.playback(photoDirection, photoSpeedPercent)
 
     internal fun captionSchedule(): GifCaptionSchedule? {
         val track = timedCaptions ?: return null

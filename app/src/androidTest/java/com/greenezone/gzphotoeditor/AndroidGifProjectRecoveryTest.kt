@@ -221,11 +221,13 @@ class AndroidGifProjectRecoveryTest {
         val verified = legacy.copy(photoTrack = retained)
         val typedBytes = GifStore.encodeRecovery(verified)
         assertEquals(verified, GifStore.decodeRecovery(typedBytes))
+        assertNull(verified.photoPlayback())
         assertNull(GifStore.decode(typedBytes))
         assertThrows(IllegalArgumentException::class.java) { GifStore.encode(verified) }
         val emptied = verified.withPhotoTrack(GifPhotoTrack(emptyList()))
         val typedEmptyBytes = GifStore.encodeRecovery(emptied)
         assertEquals(emptied, GifStore.decodeRecovery(typedEmptyBytes))
+        assertNull(emptied.photoPlayback())
         assertNull(GifStore.decode(typedEmptyBytes))
         assertThrows(IllegalArgumentException::class.java) { GifStore.encode(emptied) }
     }
