@@ -24,41 +24,60 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import java.math.BigDecimal
 
-private val shapePlacementDecimal = Regex("[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)")
+private val placementDecimal = Regex("[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)")
 private const val MaxPlacementEntry = 64
+
+internal data class CreativePlacement(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val rotation: Float
+)
 
 private enum class PlacementField(
     val title: String,
     val tag: String,
-    minimum: String,
-    maximum: String,
-    val read: (ShapeOverlay) -> Float
+    val read: (CreativePlacement) -> Float
 ) {
-    CENTER_X("Horizontal center (%)", "x", "0", "100", ShapeOverlay::x),
-    CENTER_Y("Vertical center (%)", "y", "0", "100", ShapeOverlay::y),
-    WIDTH("Width (%)", "width", "1.8", "100", ShapeOverlay::width),
-    HEIGHT("Height (%)", "height", "1.8", "100", ShapeOverlay::height),
-    ROTATION("Rotation (°)", "rotation", "-180", "180", ShapeOverlay::rotation);
+    CENTER_X("Horizontal center (%)", "x", CreativePlacement::x),
+    CENTER_Y("Vertical center (%)", "y", CreativePlacement::y),
+    WIDTH("Width (%)", "width", CreativePlacement::width),
+    HEIGHT("Height (%)", "height", CreativePlacement::height),
+    ROTATION("Rotation (°)", "rotation", CreativePlacement::rotation);
 
-    private val low = BigDecimal(minimum)
-    private val high = BigDecimal(maximum)
     private val percent get() = this != ROTATION
+    private val high get() = if (percent) 100.toBigDecimal() else 180.toBigDecimal()
 
-    fun format(shape: ShapeOverlay): String {
-        val number = BigDecimal(read(shape).toString())
+    private fun low(minWidth: BigDecimal, minHeight: BigDecimal) = when (this) {
+        WIDTH -> minWidth
+        HEIGHT -> minHeight
+        ROTATION -> (-180).toBigDecimal()
+        else -> BigDecimal.ZERO
+    }
+
+    fun format(placement: CreativePlacement): String {
+        val number = BigDecimal(read(placement).toString())
         return (if (percent) number.movePointRight(2) else number).stripTrailingZeros().toPlainString()
     }
 
-    fun parse(input: String, original: ShapeOverlay, initial: String): Float? {
+    fun parse(
+        input: String,
+        original: CreativePlacement,
+        initial: String,
+        minWidth: BigDecimal,
+        minHeight: BigDecimal
+    ): Float? {
         val typed = input.trim()
-        if (typed.length > MaxPlacementEntry || !shapePlacementDecimal.matches(typed)) return null
+        if (typed.length > MaxPlacementEntry || !placementDecimal.matches(typed)) return null
         val number = typed.replace(',', '.').toBigDecimalOrNull() ?: return null
-        if (number < low || number > high) return null
+        if (number < low(minWidth, minHeight) || number > high) return null
         if (typed == initial) return read(original)
         return (if (percent) number.movePointLeft(2) else number).toFloat()
     }
 
-    fun range(): String = "${low.toPlainString()} to ${high.toPlainString()}"
+    fun range(minWidth: BigDecimal, minHeight: BigDecimal): String =
+        "${low(minWidth, minHeight).toPlainString()} to ${high.toPlainString()}"
 }
 
 @Composable
@@ -67,12 +86,40 @@ internal fun RegularShapePlacementDialog(
     onDismiss: () -> Unit,
     onApply: (ShapeOverlay) -> Unit
 ) {
+    RegularCreativePlacementDialog(
+        frame = CreativePlacement(shape.x, shape.y, shape.width, shape.height, shape.rotation),
+        minimumWidthPercent = "1.8",
+        minimumHeightPercent = "1.8",
+        title = "Precise shape placement",
+        tag = "regular-shape-placement",
+        onDismiss = onDismiss,
+        onApply = { next ->
+            onApply(shape.copy(x = next.x, y = next.y, width = next.width,
+                height = next.height, rotation = next.rotation))
+        }
+    )
+}
+
+@Composable
+internal fun RegularCreativePlacementDialog(
+    frame: CreativePlacement,
+    minimumWidthPercent: String,
+    minimumHeightPercent: String,
+    title: String,
+    tag: String,
+    onDismiss: () -> Unit,
+    onApply: (CreativePlacement) -> Unit
+) {
     val fields = PlacementField.entries
-    val initial = remember(shape) { fields.map { it.format(shape) } }
-    val inputs = remember(shape) { mutableStateListOf<String>().apply { addAll(initial) } }
-    fun currentValues() = fields.mapIndexed { index, field -> field.parse(inputs[index], shape, initial[index]) }
-    fun placed(values: List<Float?>): ShapeOverlay? {
-        return shape.copy(
+    val minWidth = remember(minimumWidthPercent) { BigDecimal(minimumWidthPercent) }
+    val minHeight = remember(minimumHeightPercent) { BigDecimal(minimumHeightPercent) }
+    val initial = remember(frame) { fields.map { it.format(frame) } }
+    val inputs = remember(frame) { mutableStateListOf<String>().apply { addAll(initial) } }
+    fun currentValues() = fields.mapIndexed { index, field ->
+        field.parse(inputs[index], frame, initial[index], minWidth, minHeight)
+    }
+    fun placed(values: List<Float?>): CreativePlacement? {
+        return CreativePlacement(
             x = values[0] ?: return null,
             y = values[1] ?: return null,
             width = values[2] ?: return null,
@@ -85,7 +132,7 @@ internal fun RegularShapePlacementDialog(
     val focus = LocalFocusManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Precise shape placement") },
+        title = { Text(title) },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 350.dp).verticalScroll(rememberScrollState()),
@@ -98,10 +145,10 @@ internal fun RegularShapePlacementDialog(
                     OutlinedTextField(
                         value = inputs[index],
                         onValueChange = { if (it.length <= MaxPlacementEntry) inputs[index] = it },
-                        modifier = Modifier.fillMaxWidth().testTag("regular-shape-placement-" + field.tag),
+                        modifier = Modifier.fillMaxWidth().testTag(tag + "-" + field.tag),
                         label = { Text(field.title) },
                         isError = !valid,
-                        supportingText = if (valid) null else { { Text("Enter ${field.range()}.") } },
+                        supportingText = if (valid) null else { { Text("Enter ${field.range(minWidth, minHeight)}.") } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = if (rotation) KeyboardType.Text else KeyboardType.Decimal,
@@ -116,14 +163,14 @@ internal fun RegularShapePlacementDialog(
             TextButton(
                 onClick = {
                     val latest = placed(currentValues())
-                    if (latest != null && latest != shape) onApply(latest)
+                    if (latest != null && latest != frame) onApply(latest)
                 },
-                enabled = proposed != null && proposed != shape,
-                modifier = Modifier.testTag("regular-shape-placement-apply")
+                enabled = proposed != null && proposed != frame,
+                modifier = Modifier.testTag(tag + "-apply")
             ) { Text("Apply") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("regular-shape-placement-cancel")) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag(tag + "-cancel")) {
                 Text("Cancel")
             }
         }
