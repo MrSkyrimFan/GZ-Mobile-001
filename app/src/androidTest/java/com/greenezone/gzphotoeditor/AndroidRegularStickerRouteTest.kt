@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -486,16 +487,58 @@ class AndroidRegularStickerRouteTest {
     }
 
     private fun awaitStickerPreview(rotated: Boolean) {
-        compose.waitUntil(15_000) {
-            val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
-            val preview = canvas.captureToImage()
-            val pixels = preview.toPixelMap()
-            val delta = (22f * minOf(preview.width, preview.height) / 320f).roundToInt()
-            val x = preview.width / 2
-            val y = preview.height / 2
-            val horizontal = isRedArtwork(pixels[x + delta, y].toArgb())
-            val vertical = isRedArtwork(pixels[x, y + delta].toArgb())
-            horizontal == !rotated && vertical == rotated
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        var observed = "No preview frame sampled."
+        try {
+            compose.waitUntil(15_000) {
+                val node = canvas.fetchSemanticsNode()
+                val preview = canvas.captureToImage()
+                val pixels = preview.toPixelMap()
+                // Compose crops PixelCopy to the node's clipped bounds. The photo's
+                // ContentScale.Fit is computed from the full measured node instead.
+                val crop = node.boundsInRoot
+                val side = minOf(node.size.width, node.size.height).toFloat()
+                val x = (node.positionInRoot.x + node.size.width * .5f).roundToInt() - crop.left.roundToInt()
+                val y = (node.positionInRoot.y + node.size.height * .5f).roundToInt() - crop.top.roundToInt()
+                val delta = (22f * side / 320f).roundToInt()
+                val reach = (42f * side / 320f).roundToInt()
+                observed = "node=${node.size}@${node.positionInRoot}, crop=$crop, " +
+                    "capture=${preview.width}x${preview.height}, fittedCenter=$x,$y, squareSide=$side"
+                if (x - reach < 0 || y - reach < 0 ||
+                    x + reach >= preview.width || y + reach >= preview.height) return@waitUntil false
+
+                val redX = pixels[x + delta, y].toArgb()
+                val redY = pixels[x, y + delta].toArgb()
+                val centerPixel = pixels[x, y].toArgb()
+                val stride = (side / 320f).roundToInt().coerceAtLeast(1)
+                var left = Int.MAX_VALUE
+                var top = Int.MAX_VALUE
+                var right = -1
+                var bottom = -1
+                for (py in y - reach..y + reach step stride) for (px in x - reach..x + reach step stride) {
+                    if (isRedArtwork(pixels[px, py].toArgb())) {
+                        left = minOf(left, px)
+                        top = minOf(top, py)
+                        right = maxOf(right, px)
+                        bottom = maxOf(bottom, py)
+                    }
+                }
+                observed += ", samples=${centerPixel.toUInt().toString(16)}/" +
+                    "${redX.toUInt().toString(16)}/${redY.toUInt().toString(16)}, redBounds=$left,$top—$right,$bottom"
+                if (right < left || bottom < top) return@waitUntil false
+                val inkWidth = (right - left + stride).toFloat()
+                val inkHeight = (bottom - top + stride).toFloat()
+                val major = if (rotated) inkHeight else inkWidth
+                val minor = if (rotated) inkWidth else inkHeight
+                val outside = if (rotated) redX else redY
+                isRedArtwork(centerPixel) && isRedArtwork(if (rotated) redY else redX) &&
+                    Color.blue(outside) > Color.red(outside) + 80 &&
+                    major > minor * 1.6f &&
+                    abs((left + right) * .5f - x) <= 4f * stride &&
+                    abs((top + bottom) * .5f - y) <= 4f * stride
+            }
+        } catch (failure: ComposeTimeoutException) {
+            throw AssertionError("Visible sticker preview did not match rotated=$rotated: $observed", failure)
         }
     }
 
