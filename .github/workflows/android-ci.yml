@@ -67,8 +67,9 @@ jobs:
   android-emulator:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # Keep room for external process recovery after the full Android 15 suite.
-    timeout-minutes: 85
+    # Preserve time for the full Android 15 inventory and the separate process routes.
+    # The 749-method predecessor reached the earlier 85-minute host limit.
+    timeout-minutes: 110
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
     permissions:
