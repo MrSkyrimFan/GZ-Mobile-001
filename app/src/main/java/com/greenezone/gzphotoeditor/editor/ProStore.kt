@@ -42,6 +42,7 @@ object ProStore {
     private const val PASS_THROUGH_GROUP_VERSION = 23
     private const val AUTHORED_HEAL_VERSION = 24
     private const val LIQUIFY_VERSION = 25
+    private const val BRUSH_DYNAMICS_VERSION = 26
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
     private const val FILTER_MASK = "filterMask"
@@ -484,6 +485,9 @@ object ProStore {
                 layer.authoredClone?.let { put(ProAuthoredCloneCodec.FIELD, ProAuthoredCloneCodec.encode(it)) }
                 layer.authoredHeal?.let { put(AUTHORED_HEAL, ProAuthoredCloneCodec.encode(it)) }
                 layer.liquify?.let { put(ProLiquifyCodec.FIELD, ProLiquifyCodec.encode(it)) }
+                if (layer.brushDynamics.isNotEmpty()) {
+                    put(ProBrushDynamicsCodec.FIELD, ProBrushDynamicsCodec.encode(layer.brushDynamics))
+                }
                 layer.advancedPrecision?.let { put(ProLayerPrecisionCodec.FIELD, ProLayerPrecisionCodec.encode(it)) }
                 layer.mask?.let { mask ->
                     val obj = JSONObject().apply {
@@ -546,6 +550,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.brushDynamics.isNotEmpty() } -> BRUSH_DYNAMICS_VERSION
                 document.layers.any { it.liquify != null } -> LIQUIFY_VERSION
                 document.layers.any { it.authoredHeal != null } -> AUTHORED_HEAL_VERSION
                 document.layerTree?.hasPassThroughGroups == true -> PASS_THROUGH_GROUP_VERSION
@@ -641,7 +646,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LIQUIFY_VERSION) return null
+            if (version !in 1..BRUSH_DYNAMICS_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -770,10 +775,15 @@ object ProStore {
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
                     advancedPrecision = o.readAdvancedPrecision(version),
                     authoredHeal = authoredRepairs[idx to AUTHORED_HEAL]?.decode(),
-                    liquify = parsedLiquify[idx]
+                    liquify = parsedLiquify[idx],
+                    brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
+                        require(version >= BRUSH_DYNAMICS_VERSION && o.get("kind") == ProLayerKind.DRAWING.name)
+                        ProBrushDynamicsCodec.decode(o.getJSONArray(ProBrushDynamicsCodec.FIELD), edits.creative.strokes)
+                    } else emptyList()
                 )
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
+            if (version == BRUSH_DYNAMICS_VERSION && layers.none { it.brushDynamics.isNotEmpty() }) return null
             if (version == PAINTED_MASK_VERSION && layers.none { it.paintedMask != null }) return null
             if (version == COMPOUND_MASK_VERSION && layers.none { it.compoundMask != null }) return null
             val savedSelections = if (version == SAVED_SELECTION_VERSION ||
@@ -852,7 +862,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire()) return null
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesBrushDynamicsWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -865,7 +875,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire()
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesBrushDynamicsWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -1202,12 +1212,18 @@ object ProStore {
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }
     }
 
+    private fun JSONObject.usesBrushDynamicsWire(): Boolean {
+        if (optInt("version", -1) == BRUSH_DYNAMICS_VERSION) return true
+        val layers = optJSONArray("layers") ?: return false
+        return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProBrushDynamicsCodec.FIELD) == true }
+    }
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredRepairWire() ||
-            usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() ||
+            usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesBrushDynamicsWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null

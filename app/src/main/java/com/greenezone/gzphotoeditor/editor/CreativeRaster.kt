@@ -96,7 +96,7 @@ object CreativeRaster {
         strokeJoin = Paint.Join.ROUND
     }
 
-    private fun drawStroke(c: Canvas, ink: InkStroke, w: Int, h: Int, short: Float) {
+    internal fun drawStroke(c: Canvas, ink: InkStroke, w: Int, h: Int, short: Float) {
         if (ink.points.isEmpty()) return
         val path = Path()
         ink.points.take(2000).forEachIndexed { index, p ->

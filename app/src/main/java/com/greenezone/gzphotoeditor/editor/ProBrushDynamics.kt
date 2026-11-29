@@ -12,7 +12,7 @@ data class ProBrushSettings(
 ) {
     init {
         require(flow in .05f..1f && hardness in 0f..1f &&
-            spacing in .08f..1f && stabilization in 0f.. .85f)
+            spacing in .08f..1f && stabilization in 0f..0.85f)
     }
 }
 

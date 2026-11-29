@@ -86,7 +86,8 @@ data class ProLayer(
     val authoredClone: ProAuthoredClone? = null,
     val advancedPrecision: ProPrecisionTransform? = null,
     val authoredHeal: ProAuthoredClone? = null,
-    val liquify: ProLiquifyRecord? = null
+    val liquify: ProLiquifyRecord? = null,
+    val brushDynamics: List<ProBrushStrokeDynamics> = emptyList()
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -177,8 +178,18 @@ data class ProPixelSize(val width: Int, val height: Int) {
         )
     }
 }
-internal fun ProLayer.withBrushStroke(stroke: InkStroke): ProLayer =
-    copy(edits = edits.copy(creative = edits.creative.copy(strokes = edits.creative.strokes + stroke)))
+internal fun ProLayer.withBrushStroke(stroke: InkStroke, dynamics: ProBrushDynamics? = null): ProLayer {
+    val creative = edits.creative
+    val records = if (dynamics == null) brushDynamics else
+        brushDynamics + ProBrushStrokeDynamics(creative.strokes.size, dynamics)
+    return copy(edits = edits.copy(creative = creative.copy(strokes = creative.strokes + stroke)),
+        brushDynamics = records)
+}
+
+internal fun ProLayer.keepBrushStrokes(count: Int): ProLayer = copy(
+    edits = edits.copy(creative = edits.creative.copy(strokes = edits.creative.strokes.take(count))),
+    brushDynamics = brushDynamics.filter { it.index < count }
+)
 
 data class ProSaveTarget(
     val workId: Long = 0,
@@ -373,6 +384,27 @@ object ProMath {
             document.layerTree == null && document.linkedFinishes.isEmpty() &&
             document.savedSelections.channels.isEmpty()
 
+    private fun validBrushDynamics(document: ProDocument): Boolean {
+        var samples = 0
+        for (layer in document.layers) {
+            val records = layer.brushDynamics
+            if (records.isEmpty()) continue
+            val strokes = layer.edits.creative.strokes
+            if (layer.kind != ProLayerKind.DRAWING || records.size > strokes.size) return false
+            var previous = -1
+            for (item in records) {
+                val ink = strokes.getOrNull(item.index) ?: return false
+                if (item.index <= previous || item.dynamics.pressures.size != ink.points.size ||
+                    ink.points.any { it.x !in 0f..1f || it.y !in 0f..1f } ||
+                    ink.thickness !in .0015f..0.16f || ink.opacity !in 0f..1f) return false
+                previous = item.index
+                samples += item.dynamics.pressures.size
+                if (samples > ProBrushDynamics.MAX_DOCUMENT_SAMPLES) return false
+            }
+        }
+        return true
+    }
+
     fun valid(document: ProDocument): Boolean =
         (document.sourceAspectRatio == null ||
             validSourceAspect(document.sourceAspectRatio)) &&
@@ -389,6 +421,7 @@ object ProMath {
             validMaskBudgets(document) &&
             validEffectStacks(document) &&
             validCubicPaths(document) && ProAuthoredClone.valid(document) && ProLiquifyRecord.valid(document) &&
+            validBrushDynamics(document) &&
             document.layers.all { item ->
                 val sourceValid = when (item.kind) {
                     ProLayerKind.IMAGE -> item.uri.startsWith("content://") && item.uri.length <= 4096

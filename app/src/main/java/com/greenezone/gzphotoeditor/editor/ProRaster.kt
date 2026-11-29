@@ -236,9 +236,11 @@ object ProRaster {
             it.kind == ProLayerKind.IMAGE && it.visible && it.opacity > 0f
         })
 
-        fun render(stroke: InkStroke, cancel: () -> Unit): Bitmap =
+        fun render(stroke: InkStroke, cancel: () -> Unit): Bitmap = render(stroke, null, cancel)
+
+        fun render(stroke: InkStroke, dynamics: ProBrushDynamics?, cancel: () -> Unit): Bitmap =
             renderComposition(document, width, height, preview = true, cancel = cancel,
-                images = images, draftLayer = selectedLayer, draftStroke = stroke,
+                images = images, draftLayer = selectedLayer, draftStroke = stroke, draftDynamics = dynamics,
                 regularStickers = context?.let(::regularStickerBitmaps)) { layer, edge, pixels ->
                 decodeSource(resolver, layer, edge, pixels, context, cancel)
             }
@@ -404,6 +406,7 @@ object ProRaster {
         regularStickers: RegularStickerBitmaps? = null,
         draftLayer: Int = -1,
         draftStroke: InkStroke? = null,
+        draftDynamics: ProBrushDynamics? = null,
         draftImage: ProLayer? = null,
         inspection: MaskInspection? = null,
         loader: (ProLayer, Int, Long) -> Bitmap
@@ -426,7 +429,8 @@ object ProRaster {
             val edited = when {
                 index != draftLayer -> committed
                 draftImage != null -> draftImage
-                draftStroke != null && committed.kind == ProLayerKind.DRAWING -> committed.withBrushStroke(draftStroke)
+                draftStroke != null && committed.kind == ProLayerKind.DRAWING ->
+                    committed.withBrushStroke(draftStroke, draftDynamics)
                 else -> committed
             }
             val layer = if (isolate) edited.copy(opacity = 1f, blend = ProBlend.NORMAL) else edited
@@ -465,7 +469,9 @@ object ProRaster {
                         })
                     try {
                         val path = layer.cubicPath
-                        if (path == null) CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
+                        if (layer.brushDynamics.isNotEmpty()) {
+                            ProBrushRaster.draw(canvas, layer, width, height, cancel)
+                        } else if (path == null) CreativeRaster.drawIntoCanvas(canvas, overlay, width, height, cancel)
                         else {
                             val projection = requireNotNull(layer.cubicProjection(width, height))
                             require(ProCubicPathRaster.draw(canvas, path, projection.localToArtboard, cancel ?: {})) {
