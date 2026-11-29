@@ -48,6 +48,7 @@ internal object LinkedCollageFile {
             checkActive()
             val count = stream.read(buffer, 0, minOf(buffer.size, maximumSize - bytes.size() + 1))
             if (count < 0) break
+            if (count == 0) throw IOException("The linked collage file did not supply bytes.")
             if (bytes.size() + count > maximumSize) throw IOException("The linked collage file is too large.")
             bytes.write(buffer, 0, count)
         }
@@ -118,50 +119,69 @@ internal object LinkedCollageFile {
     }
 
     fun writeFresh(context: Context, uri: Uri, bytes: ByteArray, checkActive: () -> Unit) {
-        require(uri.scheme == "content" && bytes.size in 1..maximumSize)
+        require(bytes.size in 1..maximumSize)
+        writeFresh(context, uri, "linked collage", bytes.size.toLong(), digest(bytes).hex(),
+            { bytes.inputStream() }, checkActive)
+    }
+
+    fun writeFresh(
+        context: Context, uri: Uri, label: String, bytes: Long, sha256: String,
+        source: () -> InputStream, checkActive: () -> Unit
+    ) {
+        require(uri.scheme == "content" && bytes in 1L..(160L * 1024 * 1024) && NativeWorkFiles.validSha(sha256))
         val resolver = context.contentResolver
         fun checkedEmpty(descriptor: ParcelFileDescriptor): Pair<Long, Long> {
             val stat = Os.fstat(descriptor.fileDescriptor)
             if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != 0L) {
-                throw IOException("Choose a new, empty document for the linked collage.")
+                throw IOException("Choose a new, empty document for the $label.")
             }
             return stat.st_dev to stat.st_ino
         }
+        fun copyAndCheck(input: InputStream, output: java.io.OutputStream? = null): Boolean {
+            val proof = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(65_536)
+            var remaining = bytes
+            while (remaining > 0) {
+                checkActive()
+                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (count <= 0) return false
+                proof.update(buffer, 0, count)
+                output?.write(buffer, 0, count)
+                remaining -= count
+            }
+            return input.read() == -1 && proof.digest().hex() == sha256
+        }
         checkActive()
         val before = resolver.openFileDescriptor(uri, "r")?.use(::checkedEmpty)
-            ?: throw IOException("The new linked collage destination could not be checked.")
+            ?: throw IOException("The new $label destination could not be checked.")
         checkActive()
         val target = resolver.openFileDescriptor(uri, "rw")
-            ?: throw IOException("The linked collage destination could not be opened.")
+            ?: throw IOException("The new $label destination could not be opened.")
         target.use {
-            if (checkedEmpty(it) != before) throw IOException("The linked collage destination changed before writing.")
+            if (checkedEmpty(it) != before) throw IOException("The $label destination changed before writing.")
             ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(it.fileDescriptor)).use { output ->
-                output.write(bytes)
+                if (!source().use { input -> copyAndCheck(input, output) }) {
+                    throw IOException("The prepared $label changed before it could be written.")
+                }
                 output.flush()
                 it.fileDescriptor.sync()
             }
         }
-        val original = digest(bytes)
+        checkActive()
         val readDescriptor = resolver.openFileDescriptor(uri, "r")
-            ?: throw IOException("The linked collage destination could not be reopened.")
+            ?: throw IOException("The $label destination could not be reopened.")
         val observed = ParcelFileDescriptor.AutoCloseInputStream(readDescriptor).use { input ->
             val stat = Os.fstat(readDescriptor.fileDescriptor)
             if (!OsConstants.S_ISREG(stat.st_mode) || before != (stat.st_dev to stat.st_ino) ||
-                stat.st_size != bytes.size.toLong()) throw IOException("The linked collage destination changed during readback.")
-            val proof = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(32_768)
-            var read = 0
-            while (true) {
-                checkActive()
-                val count = input.read(buffer, 0, minOf(buffer.size, bytes.size - read + 1))
-                if (count < 0) break
-                read += count
-                if (read > bytes.size) throw IOException("The linked collage write could not be verified.")
-                proof.update(buffer, 0, count)
-            }
-            read == bytes.size && MessageDigest.isEqual(original, proof.digest())
+                stat.st_size != bytes) throw IOException("The $label destination changed during readback.")
+            copyAndCheck(input)
         }
-        if (!observed) throw IOException("The linked collage write could not be verified.")
+        if (!observed) throw IOException("The $label write could not be verified.")
+    }
+
+    private fun ByteArray.hex(): String = joinToString("") {
+        val value = it.toInt() and 255
+        "0123456789abcdef"[value ushr 4].toString() + "0123456789abcdef"[value and 15]
     }
 
     private fun validateArtwork(context: Context, document: CollageDocument) {

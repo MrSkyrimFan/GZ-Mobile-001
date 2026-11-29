@@ -29,9 +29,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import org.junit.Assert.*
@@ -169,6 +171,164 @@ class AndroidLinkedCollageWorkflowTest {
             CollageStore.delete(context, name)
             media.forEach { resolver.delete(it, null, null) }
         }
+    }
+
+    @Test fun embeddedPackageReopensEditableTilesAfterOriginalProviderFilesAreGone() {
+        val media = mutableListOf<Uri>()
+        val suffix = UUID.randomUUID().toString()
+        val folder = java.io.File(context.filesDir, "collage-package-sources-v1")
+        fun batches() = folder.list()?.toSet().orEmpty()
+        val beforeBatches = batches()
+        fun publish(collection: Uri, name: String, mime: String, bytes: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "$suffix-$name")
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }))
+            media += uri
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            return uri
+        }
+        fun raster(color: Int, mark: Int): ByteArray {
+            val image = Bitmap.createBitmap(96, 64, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(color)
+                for (y in 4 until 20) for (x in 6 until 34) image.setPixel(x, y, mark)
+                return java.io.ByteArrayOutputStream().also {
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }.toByteArray()
+            } finally {
+                image.recycle()
+            }
+        }
+        fun read(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        fun pixels(document: CollageDocument): IntArray = kotlinx.coroutines.runBlocking {
+            CollageSourceSnapshots(context).use { sources ->
+                val bitmap = sources.render(document, 320, 240, preview = false) {}
+                try {
+                    IntArray(320 * 240).also { bitmap.getPixels(it, 0, 320, 0, 0, 320, 240) }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+
+        val name = "Package test " + suffix.take(10)
+        try {
+            val redBytes = raster(Color.RED, Color.YELLOW)
+            val blueBytes = raster(Color.BLUE, Color.CYAN)
+            val red = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "red.png", "image/png", redBytes)
+            val blue = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "blue.png", "image/png", blueBytes)
+            val archive = publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "edit.gzcollagepack",
+                LinkedCollageFile.MIME, ByteArray(0))
+            val occupiedBytes = byteArrayOf(12, 27, 43, 18)
+            val occupied = publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "occupied.gzcollagepack",
+                LinkedCollageFile.MIME, occupiedBytes)
+            val original = CollageDocument(
+                photos = listOf(CollagePhoto(red.toString(), id = "package-a"),
+                    CollagePhoto(red.toString(), EditDocument(flipVertical = true), id = "package-b"),
+                    CollagePhoto(blue.toString(), id = "package-c")),
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = .03f)
+            )
+            val expectedPixels = pixels(original)
+            assertTrue(expectedPixels.contains(Color.YELLOW))
+            assertTrue(expectedPixels.contains(Color.CYAN))
+            val picker = Picker()
+            current = original
+            rule.setContent { mount(original, picker) }
+
+            fun export(destination: Uri, count: Int) {
+                physicalOption("Save collage with originals…")
+                rule.waitUntil(30_000) { picker.exportCount == count }
+                rule.runOnIdle { picker.deliver(destination) }
+            }
+            export(occupied, 1)
+            waitFor("Choose a new, empty document for the collage package.")
+            assertArrayEquals(occupiedBytes, read(occupied))
+            export(archive, 2)
+            waitFor("Collage package saved")
+            val encoded = read(archive)
+            java.io.DataInputStream(encoded.inputStream()).use { input ->
+                val prefix = "GZCOLLAGE-EMBEDDED-1\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(prefix, ByteArray(prefix.size).also(input::readFully))
+                val recipe = ByteArray(input.readInt()).also(input::readFully)
+                val recipeText = recipe.toString(Charsets.UTF_8)
+                assertFalse(recipeText.contains(red.toString()))
+                assertFalse(recipeText.contains(blue.toString()))
+                assertArrayEquals(redBytes, ByteArray(redBytes.size).also(input::readFully))
+                assertArrayEquals(blueBytes, ByteArray(blueBytes.size).also(input::readFully))
+                assertEquals(-1, input.read())
+            }
+            assertArrayEquals(redBytes, read(red))
+            assertArrayEquals(blueBytes, read(blue))
+
+            val damagedBytes = encoded.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }
+            val corrupted = publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "damaged.gzcollagepack",
+                LinkedCollageFile.MIME, damagedBytes)
+            assertThrows(IOException::class.java) {
+                EmbeddedCollageFile.open(context, (encoded + 3.toByte()).inputStream()) {}.close()
+            }
+            assertEquals(beforeBatches, batches())
+
+            val restored = Picker()
+            current = CollageDocument()
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { it.setContent { mount(CollageDocument(), restored) } }
+            fun openPackage(uri: Uri, count: Int) {
+                physicalOption("Open project…")
+                rule.onNodeWithText("Open collage with originals…").performScrollTo()
+                    .assertIsDisplayed().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { restored.importCount == count }
+                rule.runOnIdle { restored.deliver(uri) }
+            }
+            openPackage(corrupted, 1)
+            waitFor("A collage original does not match the recipe.")
+            assertTrue(current.photos.isEmpty())
+            assertEquals(beforeBatches, batches())
+            for (uri in listOf(red, blue)) {
+                assertEquals(1, resolver.delete(uri, null, null))
+                media.remove(uri)
+            }
+
+            openPackage(archive, 2)
+            waitFor("Collage package opened")
+            val adopted = current
+            assertEquals(original.layout, adopted.layout)
+            assertEquals(original.photos.map { it.id to it.edits }, adopted.photos.map { it.id to it.edits })
+            assertTrue(adopted.photos.all { it.sourceIdentity != null })
+            assertEquals(adopted.photos[0].uri, adopted.photos[1].uri)
+            assertNotEquals(adopted.photos[0].uri, adopted.photos[2].uri)
+            assertArrayEquals(redBytes, read(Uri.parse(adopted.photos[0].uri)))
+            assertArrayEquals(blueBytes, read(Uri.parse(adopted.photos[2].uri)))
+            assertArrayEquals(expectedPixels, pixels(adopted))
+            assertEquals(1, (batches() - beforeBatches).size)
+
+            physicalOption("Save project")
+            rule.onNode(hasSetTextAction()).performTextInput(name)
+            rule.onNodeWithText("Save", substring = false).assertIsDisplayed().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { CollageStore.load(context, name) == adopted }
+            val reopened = Picker()
+            current = CollageDocument()
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { it.setContent { mount(CollageDocument(), reopened) } }
+            physicalOption("Open project…")
+            rule.onNodeWithText(name).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+            rule.onNodeWithText("Open", substring = false).assertIsDisplayed().performTouchInput { click(center) }
+            waitFor("Saved collage opened")
+            assertEquals(adopted, current)
+            assertArrayEquals(expectedPixels, pixels(current))
+            assertArrayEquals(encoded, read(archive))
+        } finally {
+            CollageStore.delete(context, name)
+            media.forEach { resolver.delete(it, null, null) }
+            (batches() - beforeBatches).forEach { java.io.File(folder, it).deleteRecursively() }
+        }
+    }
+
+    private fun physicalOption(label: String) {
+        rule.onNodeWithText("Options").assertIsDisplayed().performTouchInput { click(center) }
+        rule.onNodeWithText(label).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
     }
 
     private fun option(label: String) {

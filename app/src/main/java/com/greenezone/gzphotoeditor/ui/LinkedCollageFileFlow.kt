@@ -32,7 +32,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-internal sealed interface LinkedCollageAction {
+internal sealed interface CollageFileAction
+
+internal sealed interface LinkedCollageAction : CollageFileAction {
     data object Open : LinkedCollageAction
     data class Save(val document: CollageDocument) : LinkedCollageAction
 }
