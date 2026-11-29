@@ -62,7 +62,8 @@ internal data class ProEditableMaskBrush(
     val partialCoverage: Int = 128,
     val radius: Float = .05f,
     val softness: Float = .25f,
-    val opacityPercent: Int = 100
+    val opacityPercent: Int = 100,
+    val penPressure: Boolean = false
 ) {
     init {
         require(partialCoverage in 1..254)
@@ -208,6 +209,11 @@ internal fun ProEditableMaskPanel(
             }
         }
 
+        if (mask.enabled) {
+            MaskChoice("Pen pressure", "pro-mask-pen-pressure", brush.penPressure, enabled && reason == null) {
+                onBrush(brush.copy(penPressure = !brush.penPressure))
+            }
+        }
         if (onRefineColorRange != null) {
             TextButton(enabled = enabled && reason == null, onClick = onRefineColorRange,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-refine-open")) {

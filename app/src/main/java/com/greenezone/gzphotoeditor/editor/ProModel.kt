@@ -61,6 +61,7 @@ data class ProPaintedMask(
             (subject == null && colorRange == null && importedPixelMask.size == source.size))
         require(colorRangeRefinement == null ||
             (colorRange != null && ProColorRangeRefinement.supports(colorRange.size)))
+        require(coverage.strokes.all { it.reservedPressureDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
     }
 
     internal val hasRasterCoverage: Boolean get() =
@@ -338,6 +339,10 @@ object ProMath {
         return (layerMasks + groupMasks + effectMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
     }
 
+    internal fun pressureDabCount(document: ProDocument): Int = document.layers.sumOf { layer ->
+        layer.paintedMask?.let { mask -> mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) } } ?: 0
+    }
+
     private fun validMaskBudgets(document: ProDocument): Boolean {
         val groups = document.layerTree?.groupMasks.orEmpty()
         val effectMaskIds = document.layers.flatMap { layer ->
@@ -347,6 +352,7 @@ object ProMath {
         if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
             return false
         }
+        if (pressureDabCount(document) > ProMaskPressureReplay.MAX_DOCUMENT_DABS) return false
         val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
         val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }

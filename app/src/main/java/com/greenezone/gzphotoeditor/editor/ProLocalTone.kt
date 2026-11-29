@@ -15,7 +15,7 @@ data class ProLocalToneStroke(
 ) {
     init {
         require(ProMath.validId(id) && strength in 1..100 &&
-            cover.target == 255 && cover.opacityPercent == 100 &&
+            cover.target == 255 && cover.opacityPercent == 100 && cover.pressureSamples == null &&
             cover.radius in ProLocalToneRecord.MIN_RADIUS..ProLocalToneRecord.MAX_RADIUS &&
             cover.points.size <= ProLocalToneRecord.MAX_STROKE_POINTS)
     }

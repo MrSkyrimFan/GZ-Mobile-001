@@ -353,7 +353,8 @@ private data class ProMaskStrokeDraft(
     val projection: ProPaintedMaskProjection,
     val width: Int,
     val height: Int,
-    val points: List<ProMaskPoint>
+    val points: List<ProMaskPoint>,
+    val pressureSamples: List<Int>? = null
 )
 
 private data class ProBrushDraft(
@@ -2737,15 +2738,6 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun publishMaskStroke(draft: ProMaskStrokeDraft) {
-        if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
-            maskTarget != ProEditableMaskTarget.MASK) return
-        val brush = draft.brush
-        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent)
-        val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
-        layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
-    }
-
     fun finishMaskStroke(cancel: Boolean) {
         val stroke = maskStroke ?: return
         maskStroke = null
@@ -2753,7 +2745,27 @@ internal fun ProWorkspaceScreenContent(
         finishLayerEdit(draft, cancel || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK)
     }
 
-    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
+    fun publishMaskStroke(draft: ProMaskStrokeDraft) {
+        if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK ||
+            maskTarget != ProEditableMaskTarget.MASK) return
+        val brush = draft.brush
+        val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
+        if (pressure?.all { it == 0 } == true) return
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent, pressure)
+        if (pressure != null) {
+            val reserve = stroke.reservedPressureDabs(draft.mask.source.size)
+            if (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.pressureDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                finishMaskStroke(cancel = true)
+                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                return
+            }
+        }
+        val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
+        layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
+    }
+
+    fun beginMaskStroke(layer: ProLayer?, point: BrushPoint, width: Int, height: Int, input: ProBrushInput): Boolean {
         if (composedSection != ProSection.MASK || section != composedSection ||
             composedMaskTarget != ProEditableMaskTarget.MASK || maskTarget != composedMaskTarget ||
             maskStroke != null || maskCorrectionReview != null || colorRangeRefinementReview != null ||
@@ -2768,20 +2780,22 @@ internal fun ProWorkspaceScreenContent(
         }
         val projection = ProRaster.maskPreviewProjection(layer, width, height, usePhotoMaskPlacement = true)
         val sample = projection.pointAt(point.x * width, point.y * height) ?: return false
-        val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample))
+        val pressure = input.maskPenPressure?.takeIf { maskBrush.penPressure }?.let { listOf(it) }
+        val next = ProMaskStrokeDraft(owner, mask, maskBrush, projection, width, height, listOf(sample), pressure)
         maskStroke = next
         publishMaskStroke(next)
         return true
     }
 
-    fun extendMaskStroke(point: BrushPoint) {
+    fun extendMaskStroke(point: BrushPoint, input: ProBrushInput) {
         val draft = maskStroke ?: return
         if (!ownsLayerEdit(draft.owner) || section != ProSection.MASK) {
             finishMaskStroke(cancel = true)
             return
         }
         val sample = draft.projection.pointAt(point.x * draft.width, point.y * draft.height) ?: return
-        if (sample == draft.points.last()) return
+        val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
+        if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
         val points = draft.points + sample
         val used = draft.mask.coverage.strokes.sumOf { it.points.size }
         if (points.size > ProMaskCoverage.MAX_POINTS_PER_STROKE || used + points.size > ProMaskCoverage.MAX_POINTS ||
@@ -2790,7 +2804,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "The stroke exceeded this mask’s capacity. Try a shorter stroke."
             return
         }
-        val next = draft.copy(points = points)
+        val pressures = draft.pressureSamples?.let { it + requireNotNull(pressure) }
+        val next = draft.copy(points = points, pressureSamples = pressures)
         maskStroke = next
         publishMaskStroke(next)
     }
@@ -6038,7 +6053,7 @@ internal fun ProWorkspaceScreenContent(
                             }
                             if (section == ProSection.MASK) {
                                 if (activeGroup != null) startGroupMaskStroke(activeGroup, point)
-                                else beginMaskStroke(active, point, canvasW, canvasH)
+                                else beginMaskStroke(active, point, canvasW, canvasH, input)
                                 return@start
                             }
                             if (grouping != null || !canEditLayer(selected) ||
@@ -6084,7 +6099,7 @@ internal fun ProWorkspaceScreenContent(
                                 return@drag
                             }
                             if (section == ProSection.MASK) {
-                                if (activeGroup != null) extendGroupMaskStroke(point) else extendMaskStroke(point)
+                                if (activeGroup != null) extendGroupMaskStroke(point) else extendMaskStroke(point, input)
                                 return@drag
                             }
                             val before = dragStart?.document
@@ -6221,7 +6236,7 @@ internal fun ProWorkspaceScreenContent(
                                 startGroupMaskStroke(activeGroup, point).also {
                                     if (it) finishGroupMaskStroke(cancel = false)
                                 }
-                            } else beginMaskStroke(active, point, canvasW, canvasH).also {
+                            } else beginMaskStroke(active, point, canvasW, canvasH, input).also {
                                 if (it) finishMaskStroke(cancel = false)
                             }
                         }
