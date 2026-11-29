@@ -97,8 +97,9 @@ internal class RegularRawCameraSource private constructor(
             val identity: RegularPrecisionSource.Identity
             val neutral: List<Double>
             val writeRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit
-            if (variant == RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12) {
-                val sensor = Canon350DCr2Sensor.open(source, expected, checkActive)
+            val canon = variant.canonLayout
+            if (canon != null) {
+                val sensor = CanonCr2Sensor.open(source, canon, expected, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
