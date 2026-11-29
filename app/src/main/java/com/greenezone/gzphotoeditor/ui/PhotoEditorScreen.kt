@@ -114,6 +114,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
+import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
@@ -674,6 +675,7 @@ fun PhotoEditorScreen(
         expectedCollageSource: ProMaskSourceRef? = null,
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
+        packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
         onLoadFinished: () -> Unit = {},
@@ -702,7 +704,8 @@ fun PhotoEditorScreen(
                             verifiedContext = context.takeIf {
                                 expectedCollageSource != null || captureCollageSource || optionalProof
                             },
-                            expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context),
+                            expectedSource = expectedCollageSource,
+                            stickers = packagedStickers ?: regularStickerBitmaps(context),
                             allowUnverifiedFallback = optionalProof)
                     }
                 }
@@ -1446,6 +1449,7 @@ fun PhotoEditorScreen(
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
+            packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
             beforePreparing = {
                 packageInstallation = packaged?.beginInstallation() == true
@@ -1506,6 +1510,17 @@ fun PhotoEditorScreen(
                             throw canceled
                         } catch (_: Exception) {
                             if (stillOwned()) reportOpenFailure("A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
+                            return@publication
+                        }
+                    }
+                    if (packaged != null) {
+                        if (!stillOwned()) return@publication
+                        try {
+                            withContext(Dispatchers.IO) { packaged.prepareAdoption() }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            if (stillOwned()) reportOpenFailure("Could not keep the photo package's exact custom artwork.")
                             return@publication
                         }
                     }

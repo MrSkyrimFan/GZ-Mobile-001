@@ -2,6 +2,9 @@ package com.greenezone.gzphotoeditor
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +22,8 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
+import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
@@ -63,6 +68,8 @@ class AndroidRegularPhotoPackageRouteTest {
                 }
                 val bytes = sending.read(packageUri)
                 assertTrue(bytes.size > original.size)
+                assertArrayEquals("GZREGULAR-PHOTO-1\n".toByteArray(Charsets.US_ASCII),
+                    bytes.copyOfRange(0, "GZREGULAR-PHOTO-1\n".length))
                 assertFalse(bytes.toString(Charsets.UTF_8).contains(negative.toString()))
                 val damaged = sending.photoPackage("damaged", bytes.copyOf().also {
                     it[it.lastIndex] = (it.last().toInt() xor 0x80).toByte()
@@ -183,13 +190,104 @@ class AndroidRegularPhotoPackageRouteTest {
         val photo = EditDocument()
         val damagedHistory = photo.copy(creative = photo.creative.copy(stickers = listOf(broken)))
         val invalid = RegularPortablePhotoRecipe(photo, photo, EditHistory(undo = listOf(damagedHistory)), null, 7, 5)
-        assertThrows(IOException::class.java) { invalid.validateArtwork(context) {} }
+        assertThrows(IOException::class.java) { invalid.validateBundledArtwork(context) {} }
         val healthy = damagedHistory.copy(creative = damagedHistory.creative.copy(
             stickers = listOf(broken.copy(artworkSha256 = installed.sha256))))
         RegularPortablePhotoRecipe(photo, photo, EditHistory(undo = listOf(healthy)), null, 7, 5)
-            .validateArtwork(context) {}
+            .validateBundledArtwork(context) {}
         val unknown = Uri.parse("content://" + context.packageName + ".nativework/unknown/original.photo")
         assertThrows(IllegalArgumentException::class.java) { NativeWorkFiles(context).derivativeSha(unknown) }
+    }
+
+    @Test fun packagedCustomArtworkStaysPrivateUntilOpenAndExportsExactPixelsAfterTheOriginalIsRemoved() {
+        val retained = arrayListOf<Uri>()
+        val original = imageBytes(64, 64) { it.eraseColor(Color.WHITE) }
+        val sticker = imageBytes(24, 24) { image ->
+            Canvas(image).drawRect(2f, 2f, 11f, 11f, Paint().apply { color = Color.RED })
+        }
+        try {
+            RegularDngWorkspace(context).use { source ->
+                val photo = source.png("exact-artwork-photo", original)
+                val stickerUri = source.png("exact-artwork-sticker", sticker)
+                val archive = source.photoPackage("with-artwork")
+                val custom = RegularCustomStickerStore(source.storage)
+                val choice = custom.prepare(stickerUri) {}.use { prepared ->
+                    custom.retain(prepared) {}
+                    custom.show(prepared)
+                }
+                val layer = StickerOverlay(UUID.randomUUID(), choice.ref, choice.sha256, width = .5f, height = .5f)
+                val baseline = EditDocument()
+                val document = baseline.copy(creative = baseline.creative.copy(stickers = listOf(layer)))
+                assertTrue(ProjectStore.save(source.storage, "Artwork original", photo, document))
+                source.withEditor(compose) { editor ->
+                    editor.openProject("Artwork original")
+                    val owner = editor.awaitRegular { it.document == document && it.uri == photo }
+                    editor.sendPhotoPackage(archive)
+                    editor.waitText("Photo package saved")
+                    assertEquals(owner, editor.awaitRegular { it.ownerId == owner.ownerId })
+                }
+                val archiveBytes = source.read(archive)
+                assertArrayEquals("GZREGULAR-PHOTO-2\n".toByteArray(Charsets.US_ASCII),
+                    archiveBytes.copyOfRange(0, "GZREGULAR-PHOTO-2\n".length))
+                val invalidArt = source.photoPackage("damaged-artwork", archiveBytes.copyOf().also {
+                    it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+                })
+                source.removeOwned(photo)
+                source.removeOwned(stickerUri)
+                RegularDngWorkspace(context).use { receiver ->
+                    val store = RegularCustomStickerStore(receiver.storage)
+                    assertThrows(IOException::class.java) { store.bitmap(choice.ref, choice.sha256, false) {} }
+                    RegularPortablePhotoFile.open(receiver.storage, archive) {}.use { staged ->
+                        assertArrayEquals(original, receiver.read(staged.uri))
+                        val peek = requireNotNull(staged.previewStickers(receiver.storage))
+                            .verifyAndRead(layer) {}
+                        assertEquals(Color.RED, peek.getPixel(4, 4))
+                        assertEquals(Color.TRANSPARENT, peek.getPixel(20, 20))
+                        assertThrows(IOException::class.java) { store.bitmap(choice.ref, choice.sha256, false) {} }
+                    }
+                    val png = receiver.png("artwork-output", byteArrayOf(11, 29, 45))
+                    receiver.withEditor(compose) { editor ->
+                        editor.openPhotoPackage(invalidArt)
+                        editor.waitText("This photo package could not be opened", substring = true)
+                        assertThrows(IOException::class.java) { store.bitmap(choice.ref, choice.sha256, false) {} }
+                        editor.openPhotoPackage(archive)
+                        awaitPackageOpened()
+                        val imported = editor.awaitRegular { it.document == document }
+                        retained += imported.uri
+                        assertArrayEquals(original, receiver.read(imported.uri))
+                        assertTrue(store.list().isEmpty())
+                        assertEquals(Color.RED, store.bitmap(choice.ref, choice.sha256, false) {}.getPixel(4, 4))
+                        val name = "Retained artwork"
+                        editor.saveProject(name)
+                    }
+                    receiver.withEditor(compose) { editor ->
+                        editor.openProject("Retained artwork")
+                        val named = editor.awaitRegular { it.savedRef?.name == "Retained artwork" }
+                        assertEquals(document, named.document)
+                        editor.sendOrdinaryPng(png) {}
+                        editor.waitText("Saved 64 × 64", substring = true)
+                        val pixels = receiver.read(png)
+                        val image = requireNotNull(BitmapFactory.decodeByteArray(pixels, 0, pixels.size))
+                        try {
+                            assertEquals(64 to 64, image.width to image.height)
+                            assertEquals(Color.RED, image.getPixel(25, 25))
+                            assertEquals(Color.WHITE, image.getPixel(42, 42))
+                        } finally { image.recycle() }
+                        assertArrayEquals(archiveBytes, source.read(archive))
+                    }
+                }
+            }
+        } finally {
+            retained.forEach(::removeFixtureSource)
+        }
+    }
+
+    private fun imageBytes(width: Int, height: Int, paint: (Bitmap) -> Unit): ByteArray {
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        return try {
+            paint(image)
+            ByteArrayOutputStream().also { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
+        } finally { image.recycle() }
     }
 
     private fun awaitPackageOpened() {
@@ -223,9 +321,14 @@ class AndroidRegularPhotoPackageRouteTest {
             segments.first() == "regular-package-sources" && segments.last() == "original.photo")
         val id = UUID.fromString(segments[1]).toString()
         val folder = File(context.filesDir, "regular-package-sources-v1/$id")
-        check(folder.list()?.toSet() == setOf("original.photo", "original.sha256"))
-        assertTrue(File(folder, "original.photo").delete())
-        assertTrue(File(folder, "original.sha256").delete())
+        val files = requireNotNull(folder.listFiles())
+        val names = files.map(File::getName).toSet()
+        check(setOf("original.photo", "original.sha256").all { it in names })
+        files.forEach { file ->
+            check(file.name in setOf("original.photo", "original.sha256", "artwork.accepted") ||
+                file.name.matches(Regex("[0-9a-f]{64}\\.sticker")))
+            assertTrue(file.delete())
+        }
         assertTrue(folder.delete())
     }
 }
