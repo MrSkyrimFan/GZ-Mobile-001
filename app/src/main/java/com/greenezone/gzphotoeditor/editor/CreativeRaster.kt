@@ -284,6 +284,18 @@ object CreativeRaster {
                     short * .006f, short * .008f, 0xCC000000.toInt())
             }
         }
+        layer.backdrop?.takeIf { it.opacity > 0f }?.let { backdrop ->
+            val saved = canvas.save()
+            try {
+                canvas.translate(layer.x.coerceIn(0f, 1f) * w, layer.y.coerceIn(0f, 1f) * h)
+                canvas.rotate(layer.rotation.coerceIn(-180f, 180f))
+                val radius = min(bw, bh) * .10f
+                canvas.drawRoundRect(-bw / 2f, -bh / 2f, bw / 2f, bh / 2f,
+                    radius, radius, paint(backdrop.color, backdrop.opacity))
+            } finally {
+                canvas.restoreToCount(saved)
+            }
+        }
         layer.arc?.let { arc ->
             RegularArcTextRaster.draw(canvas, layer, arc, brush,
                 layer.x.coerceIn(0f, 1f) * w, layer.y.coerceIn(0f, 1f) * h, bw, bh, short, cancel)
