@@ -1,7 +1,13 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Look
@@ -19,7 +25,8 @@ internal class RegularDockState(
     val isStandalone: Boolean,
     val showHistogram: Boolean,
     val creativeTool: CreativeToolState,
-    val cropSize: Pair<Int, Int>?
+    val cropSize: Pair<Int, Int>?,
+    val lookSource: Uri? = null
 )
 
 internal class RegularDockActions(
@@ -45,13 +52,20 @@ internal class RegularDockActions(
     val onEditText: () -> Unit,
     val onHistogram: () -> Unit,
     val onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit,
-    val onAddSticker: () -> Unit = {}
+    val onAddSticker: () -> Unit = {},
+    val onSavedLooksChanged: () -> Unit = {}
 )
 
 @Composable
 internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActions) {
     val (cropWidth, cropHeight) = state.cropSize ?: (1 to 1)
     val histogram = actions.onHistogram.takeIf { state.showHistogram }
+    val context = LocalContext.current
+    var showLookFiles by remember(context, state.lookSource) { mutableStateOf(false) }
+    if (showLookFiles && state.tab == EditTab.LOOKS) {
+        RegularLookFilesDialog(state.savedLooks, state.lookSource, onLibraryChanged = actions.onSavedLooksChanged,
+            onClose = { showLookFiles = false })
+    }
     EditorDock(
         tab = state.tab,
         onTab = actions.onTab,
@@ -87,6 +101,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         cropImageHeight = cropHeight,
         onHistogram = histogram,
         onCommitAndSelect = actions.onCommitAndSelect,
-        onAddSticker = actions.onAddSticker
+        onAddSticker = actions.onAddSticker,
+        onSavedLookFiles = { showLookFiles = true }
     )
 }

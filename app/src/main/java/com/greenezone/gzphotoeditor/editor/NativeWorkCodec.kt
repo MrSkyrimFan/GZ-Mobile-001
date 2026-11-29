@@ -28,6 +28,8 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.HDR_FLOAT -> HDR_FLOAT_VERSION
             RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_FLOAT_VERSION
             RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_FLOAT_VERSION
+            RegularPrecisionFormat.NIKON_D1H_NEF -> NIKON_D1H_NEF_VERSION
+            RegularPrecisionFormat.NIKON_D2H_NEF -> NIKON_D2H_NEF_VERSION
         }
         state.regular?.let(::validateWorkingProfileUse)
         if (version != VERSION) {
@@ -85,6 +87,12 @@ internal class NativeWorkCodec(
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.PANORAMA_FLOAT.name &&
                         state.getString("mode") == NativeWorkMode.REGULAR.name &&
                         !state.has("pro") && !state.has("link"))
+                    NIKON_D1H_NEF_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.NIKON_D1H_NEF.name &&
+                        !state.has("link"))
+                    NIKON_D2H_NEF_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.NIKON_D2H_NEF.name &&
+                        !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -98,6 +106,8 @@ internal class NativeWorkCodec(
             HDR_FLOAT_VERSION -> RegularPrecisionFormat.HDR_FLOAT
             FOCUS_FLOAT_VERSION -> RegularPrecisionFormat.FOCUS_FLOAT
             PANORAMA_FLOAT_VERSION -> RegularPrecisionFormat.PANORAMA_FLOAT
+            NIKON_D1H_NEF_VERSION -> RegularPrecisionFormat.NIKON_D1H_NEF
+            NIKON_D2H_NEF_VERSION -> RegularPrecisionFormat.NIKON_D2H_NEF
             else -> RegularPrecisionFormat.PNG16
         }
         val state = NativeWorkState(
@@ -208,6 +218,9 @@ internal class NativeWorkCodec(
                 identity.width.toLong() * identity.height <= RegularPanoramaSource.MAX_PIXELS) {
                 "The native panorama identity is invalid."
             }
+        }
+        RegularRawCameraCapability.forFormat(state.precisionFormat)?.let { camera ->
+            require(camera.acceptsIdentity(requireNotNull(state.precision))) { "Invalid ${camera.camera} sensor identity." }
         }
         if (state.precisionFormat == RegularPrecisionFormat.DNG) {
             val identity = requireNotNull(state.precision)
@@ -475,6 +488,8 @@ internal class NativeWorkCodec(
         private const val HDR_FLOAT_VERSION = 5
         private const val FOCUS_FLOAT_VERSION = 6
         private const val PANORAMA_FLOAT_VERSION = 7
+        private const val NIKON_D1H_NEF_VERSION = 8
+        private const val NIKON_D2H_NEF_VERSION = 9
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200

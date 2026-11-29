@@ -60,6 +60,7 @@ internal class RegularCustomStickerStore(private val context: Context) {
         val local = original(digest)
         if (isFile(local)) yield(local)
         yieldAll(EmbeddedCollageFile.packagedArtworkCandidates(context, digest))
+        yieldAll(EmbeddedProSources.packagedArtworkCandidates(context, digest))
     }
 
     private fun matches(file: File, digest: String, checkActive: () -> Unit): Boolean = try {

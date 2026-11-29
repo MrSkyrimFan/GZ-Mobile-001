@@ -16,7 +16,7 @@ data class ProLinkedFinishRef(
 
 internal enum class NativeWorkMode { REGULAR, PRO }
 
-internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT }
+internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT, NIKON_D1H_NEF, NIKON_D2H_NEF }
 
 internal data class NativeWorkRef(val id: String, val revision: Long)
 
@@ -49,6 +49,9 @@ internal data class NativeRegularState(
     init {
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
             "A typed native state requires a verified precision source."
+        }
+        require(precision == null || precision.matchesFormat(precisionFormat)) {
+            "The verified precision source does not match this format."
         }
         require((sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence())
             .mapNotNull { it.precisionLens.calibrationProfile }

@@ -5,9 +5,9 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 
 internal enum class ProLiquifyMode(val label: String) {
-    PUSH("Push"), EXPAND("Expand"), SHRINK("Shrink"), FREEZE("Freeze"), THAW("Thaw");
+    PUSH("Push"), EXPAND("Expand"), SHRINK("Shrink"), FREEZE("Freeze"), THAW("Thaw"), PULL("Pull");
 
-    val usesSinglePoint: Boolean get() = this != PUSH
+    val usesSinglePoint: Boolean get() = this != PUSH && this != PULL
     val paintsProtection: Boolean get() = this == FREEZE || this == THAW
 }
 
@@ -17,13 +17,14 @@ class ProLiquifyStroke internal constructor(
     val radius: Float,
     val strength: Int,
     points: List<ProMaskPoint>,
-    internal val mode: ProLiquifyMode = ProLiquifyMode.PUSH
+    internal val mode: ProLiquifyMode = ProLiquifyMode.PUSH,
+    internal val region: ProLiquifyRegion? = null
 ) {
     init {
         require(ProMath.validId(id) && radius in MIN_RADIUS..MAX_RADIUS && strength in 1..100)
         val minimum = if (mode.usesSinglePoint) 1 else 2
         require(points.size in minimum..MAX_POINTS && points.zipWithNext().all { (first, second) -> first != second })
-        require(!mode.paintsProtection || strength == 100)
+        require(!mode.paintsProtection || (strength == 100 && region == null))
     }
 
     val points: List<ProMaskPoint> = Collections.unmodifiableList(ArrayList(points))
@@ -38,10 +39,14 @@ class ProLiquifyStroke internal constructor(
     }
 
     override fun equals(other: Any?): Boolean = other is ProLiquifyStroke && id == other.id &&
-        radius == other.radius && strength == other.strength && points == other.points && mode == other.mode
+        radius == other.radius && strength == other.strength && points == other.points && mode == other.mode &&
+        region == other.region
 
-    override fun hashCode(): Int =
-        31 * (31 * (31 * (31 * id.hashCode() + radius.hashCode()) + strength) + points.hashCode()) + mode.hashCode()
+    override fun hashCode(): Int {
+        val legacy = 31 * (31 * (31 * (31 * id.hashCode() + radius.hashCode()) + strength) +
+            points.hashCode()) + mode.hashCode()
+        return region?.let { 31 * legacy + it.hashCode() } ?: legacy
+    }
 
     companion object {
         internal const val MIN_RADIUS = .035f
@@ -64,19 +69,31 @@ class ProLiquifyRecord internal constructor(
         require(supportsSize(source.size) && strokes.size <= MAX_STROKES && (strokes.isNotEmpty() || material != null))
         require(material == null || material.coverage.strokes.firstOrNull()?.target == 255)
         require(strokes.map { it.id }.toSet().size == strokes.size)
+        require(strokes.all { it.region?.fits(source.size) != false })
         require(strokes.sumOf { it.points.size } <= MAX_POINTS && strokes.sumOf { it.stepCount(source.size) } <= MAX_STEPS)
     }
 
     val strokes: List<ProLiquifyStroke> = Collections.unmodifiableList(ArrayList(strokes))
     internal val usesShapeModes: Boolean get() = strokes.any { it.mode != ProLiquifyMode.PUSH }
+    internal val usesPull: Boolean get() = strokes.any { it.mode == ProLiquifyMode.PULL }
+    internal val usesRegions: Boolean get() = strokes.any { it.region != null }
     internal val hasProtection: Boolean get() = strokes.any { it.mode.paintsProtection }
+
+    internal fun withoutStroke(stroke: ProLiquifyStroke): ProLiquifyRecord? {
+        require(strokes.any { it === stroke })
+        val retained = strokes.filterNot { it === stroke }
+        return if (retained.isEmpty() && material == null) null
+        else ProLiquifyRecord(layerId, placementId, source, retained, material)
+    }
 
     internal fun belongsTo(layer: ProLayer): Boolean = supports(layer) && layer.layerId == layerId &&
         layer.nativePlacementId == placementId && layer.sourceSize == source.size
 
     internal fun reowned(layer: ProLayer): ProLiquifyRecord = ProLiquifyRecord(
         requireNotNull(layer.layerId), requireNotNull(layer.nativePlacementId), source,
-        strokes.map { ProLiquifyStroke(java.util.UUID.randomUUID().toString(), it.radius, it.strength, it.points, it.mode) },
+        strokes.map {
+            ProLiquifyStroke(java.util.UUID.randomUUID().toString(), it.radius, it.strength, it.points, it.mode, it.region)
+        },
         material
     )
 
@@ -105,7 +122,7 @@ class ProLiquifyRecord internal constructor(
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect || !supportsSize(size) ||
                 layer.mask != null || layer.paintedMask != null || layer.compoundMask != null ||
                 layer.retouches.isNotEmpty() || layer.authoredClone != null || layer.authoredHeal != null ||
-                layer.effectMaskSource() != null || layer.localTone != null) return false
+                layer.effectMaskSource() != null) return false
             val geometry = PhotoGeometry.from(layer.edits)
             return geometry.quarterTurns == 0 && !geometry.mirrored && !geometry.flipVertical &&
                 geometry.straightenDegrees == 0f && geometry.crop == CropRatio.ORIGINAL && geometry.cropFrame == null

@@ -36,3 +36,19 @@ internal fun ProCubicSegment.splitHalf(): Pair<ProCubicSegment, ProCubicSegment>
     val pivot = midpoint(d, e)
     return ProCubicSegment(start, a, d, pivot) to ProCubicSegment(pivot, e, c, end)
 }
+
+/** Reverse a closed contour without changing its start, anchors or cubic geometry. */
+internal fun ProCubicPath.reverseClosedContour(contourId: String): ProCubicPath? {
+    val index = contours.indexOfFirst { it.id == contourId }
+    val contour = contours.getOrNull(index)?.takeIf { it.closed } ?: return null
+    val reversed = (listOf(contour.nodes.first()) + contour.nodes.drop(1).asReversed()).map {
+        it.copy(incoming = it.outgoing, outgoing = it.incoming)
+    }
+    return try {
+        val amended = contours.toMutableList()
+        amended[index] = ProCubicContour(contour.id, true, reversed)
+        ProCubicPath(id, layerId, referenceSize, amended, style)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}

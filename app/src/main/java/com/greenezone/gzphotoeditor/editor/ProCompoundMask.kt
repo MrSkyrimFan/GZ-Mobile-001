@@ -154,6 +154,7 @@ private fun layerFrame(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): Pr
         layer.x !in 0f..1f || layer.y !in 0f..1f || layer.scale !in .1f..2f ||
         layer.rotationDegrees !in -180f..180f || !ProMath.validSourceAspect(layer.aspect)) return null
     if (layer.advancedPrecision != null) {
+        if (layer.advancedPrecision.hasPerspective) return null
         if (layer.kind == ProLayerKind.IMAGE && !hasNeutralImageFrame(layer)) return null
         val projection = ProLayerPrecision.projection(layer, canvasWidth, canvasHeight) ?: return null
         val affine = projection.localToArtboard.matrixValues()

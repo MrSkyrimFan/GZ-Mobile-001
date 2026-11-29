@@ -1,0 +1,86 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProCloneOperation
+import com.greenezone.gzphotoeditor.editor.canResampleFixedDonor
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProCloneDonorReviewPanel(
+    name: String,
+    operations: List<ProCloneOperation>,
+    selected: ProCloneOperation?,
+    comparing: Boolean,
+    after: Boolean,
+    ready: Boolean,
+    working: Boolean,
+    enabled: Boolean,
+    issue: String?,
+    onChoose: (ProCloneOperation) -> Unit,
+    onCompare: (Boolean) -> Unit,
+    onPickAgain: () -> Unit,
+    onApply: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-clone-donor-review"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Captured donors · $name", color = EditorWhite, fontSize = 15.sp)
+        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)
+            .testTag("pro-clone-resample-back")) {
+            Text(if (selected == null) "Back to Clone" else "Keep existing donor")
+        }
+        issue?.let { Text(it, color = EditorMuted, fontSize = 13.sp) }
+        if (selected == null) {
+            Text("Choose a fixed donor repair to change its sample from the original photo.",
+                color = EditorMuted, fontSize = 13.sp)
+            operations.forEachIndexed { index, op ->
+                if (op.canResampleFixedDonor) {
+                    TextButton(enabled = enabled, onClick = { onChoose(op) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-row-${op.id}")) {
+                        Text("Repair ${index + 1} · fixed donor")
+                    }
+                }
+            }
+        } else {
+            val status = when {
+                working -> "Verifying the original photo…"
+                !comparing && ready -> "Tap a replacement donor on the original photo."
+                !comparing -> "Preparing the original photo…"
+                !after -> "Showing the existing repair."
+                ready -> "Previewing the replacement donor."
+                else -> "Rendering the repair preview…"
+            }
+            Text(status, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-resample-status"))
+            if (comparing) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !after, enabled = enabled && !working, onClick = { onCompare(false) },
+                    label = { Text("Existing repair") }, modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("pro-clone-resample-before"))
+                FilterChip(selected = after, enabled = enabled && !working, onClick = { onCompare(true) },
+                    label = { Text("Replacement") }, modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("pro-clone-resample-after"))
+                TextButton(enabled = enabled && !working, onClick = onPickAgain,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-pick-again")) {
+                    Text("Pick another donor")
+                }
+                TextButton(enabled = enabled && ready && after && !working, onClick = onApply,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-apply")) {
+                    Text("Apply new donor")
+                }
+            }
+        }
+    }
+}

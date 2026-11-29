@@ -8,6 +8,7 @@ import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
 import com.greenezone.gzphotoeditor.editor.ProMaskPoint
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProMaskStroke
+import com.greenezone.gzphotoeditor.editor.ProMaskStrokeCodec
 import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -128,6 +129,54 @@ class AndroidProPaintedMaskCodecTest {
         val oversized = overDocument.toString()
         assertTrue(oversized.toByteArray(Charsets.UTF_8).size < 3_000_000)
         assertNull("individually valid masks exceed the document point budget", ProStore.decode(oversized))
+    }
+
+    @Test fun v48PhotoStrokeOpacityIsStrictAndUnaffectedV9BytesStillRoundTrip() {
+        val legacyText = fixture().toString()
+        val legacy = requireNotNull(ProStore.decode(legacyText))
+        assertEquals(legacyText, ProStore.encode(legacy))
+        assertEquals(9, JSONObject(legacyText).getInt("version"))
+        assertFalse(stroke(JSONObject(legacyText)).has("strokeOpacity"))
+
+        val weighted = ProMaskStroke(exampleStroke.points, exampleStroke.radius, exampleStroke.target,
+            exampleStroke.hardness, opacityPercent = 50)
+        val document = legacy.copy(layers = listOf(
+            layer(1, ProMaskCoverage(listOf(exampleStroke, weighted))), legacy.layers[1]
+        ))
+        val text = ProStore.encode(document)
+        val root = JSONObject(text)
+        assertEquals(48, root.getInt("version"))
+        assertFalse(stroke(root).has("strokeOpacity"))
+        assertEquals(50, mask(root).getJSONArray("strokes").getJSONObject(1).getInt("strokeOpacity"))
+        assertEquals(document, ProStore.decode(text))
+        assertEquals(text, ProStore.encode(requireNotNull(ProStore.decode(text))))
+        val retired = requireNotNull(ProStore.decodeProject(
+            ProStore.encodeProject(legacy, document).toString(Charsets.UTF_8)
+        ))
+        assertEquals(document, retired.resetDocument)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProMaskStrokeCodec.decode(mask(root).getJSONArray("strokes"), strictFields = true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProMaskStrokeCodec.encode(ProMaskCoverage(listOf(weighted)))
+        }
+
+        fun rejected(alter: (JSONObject, JSONObject) -> Unit) {
+            val json = JSONObject(text)
+            alter(json, mask(json).getJSONArray("strokes").getJSONObject(1))
+            assertNull(ProStore.decode(json.toString()))
+        }
+        rejected { json, _ -> json.put("version", 47) }
+        rejected { _, stroke -> stroke.remove("strokeOpacity") }
+        rejected { _, stroke -> stroke.put("strokeOpacity", 100) }
+        rejected { _, stroke -> stroke.put("strokeOpacity", 0) }
+        rejected { _, stroke -> stroke.put("strokeOpacity", 50.25) }
+        rejected { _, stroke -> stroke.put("strokeOpacity", "50") }
+        rejected { _, stroke -> stroke.put("undocumented", 1) }
+        val duplicate = text.replace("\"strokeOpacity\":50", "\"strokeOpacity\":34,\"strokeOpacity\":50")
+        assertNotEquals(text, duplicate)
+        assertNull(ProStore.decode(duplicate))
+        assertNull(ProStore.decode(text + "{}"))
     }
 
     private fun rejects(description: String, edit: (JSONObject) -> Unit) {

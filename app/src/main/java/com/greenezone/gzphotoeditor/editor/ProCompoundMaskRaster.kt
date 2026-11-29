@@ -8,6 +8,7 @@ import android.graphics.Rect
 
 /** Straight coverage is applied once inside the selected layer's isolated contribution. */
 internal object ProCompoundMaskRaster {
+    private enum class Presentation { APPLY, SELECTION, MASK_ONLY, MASK_OVERLAY }
     fun apply(
         canvas: Canvas, width: Int, height: Int, projection: ProSelectionProjection,
         selection: ProCompoundSelection, cancel: (() -> Unit)?
@@ -15,7 +16,7 @@ internal object ProCompoundMaskRaster {
         val bounds = canvas.clipBounds
         if (!bounds.intersect(0, 0, width, height)) return
         val sampler = selection.coverageSampler(projection)
-        draw(canvas, bounds, forMask = true, cancel = cancel, fill = sampler)
+        draw(canvas, bounds, Presentation.APPLY, cancel, sampler)
     }
 
     fun applyGroup(canvas: Canvas, width: Int, height: Int, mask: ProGroupMask, cancel: (() -> Unit)?) {
@@ -24,7 +25,7 @@ internal object ProCompoundMaskRaster {
         val bounds = canvas.clipBounds
         if (!bounds.intersect(0, 0, width, height)) return
         val sampler = requireNotNull(mask.samplerFor(mask.groupId, ProPixelSize(width, height), cancel ?: {}))
-        draw(canvas, bounds, forMask = true, cancel = cancel, fill = sampler::fill)
+        draw(canvas, bounds, Presentation.APPLY, cancel, sampler::fill)
     }
 
     fun selectionPreview(
@@ -33,7 +34,7 @@ internal object ProCompoundMaskRaster {
         val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val sampler = selection.coverageSampler(ProSelectionProjection.canvas(width, height))
-            draw(Canvas(overlay), Rect(0, 0, width, height), forMask = false, cancel = checkActive, fill = sampler)
+            draw(Canvas(overlay), Rect(0, 0, width, height), Presentation.SELECTION, checkActive, sampler)
             return overlay
         } catch (failure: Throwable) {
             overlay.recycle()
@@ -41,8 +42,24 @@ internal object ProCompoundMaskRaster {
         }
     }
 
+    /** The artboard-space mask plane is drawn independently of composition opacity or layer pixels. */
+    fun groupMaskPreview(
+        mask: ProGroupMask, width: Int, height: Int, overlay: Boolean, checkActive: () -> Unit
+    ): Bitmap {
+        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val sampler = requireNotNull(mask.samplerFor(mask.groupId, ProPixelSize(width, height), checkActive))
+            val view = if (overlay) Presentation.MASK_OVERLAY else Presentation.MASK_ONLY
+            draw(Canvas(result), Rect(0, 0, width, height), view, checkActive, sampler::fill)
+            return result
+        } catch (failure: Throwable) {
+            result.recycle()
+            throw failure
+        }
+    }
+
     private fun draw(
-        canvas: Canvas, bounds: Rect, forMask: Boolean, cancel: (() -> Unit)?,
+        canvas: Canvas, bounds: Rect, view: Presentation, cancel: (() -> Unit)?,
         fill: (ProSelectionTile, ByteArray, () -> Unit) -> Unit
     ) {
         val checkActive = cancel ?: {}
@@ -54,7 +71,7 @@ internal object ProCompoundMaskRaster {
         val source = Rect()
         val destination = Rect()
         val paint = Paint().apply {
-            blendMode = if (forMask) BlendMode.DST_IN else BlendMode.SRC_OVER
+            blendMode = if (view == Presentation.APPLY) BlendMode.DST_IN else BlendMode.SRC_OVER
         }
         try {
             for (y in bounds.top until bounds.bottom step tileHeight) {
@@ -67,12 +84,23 @@ internal object ProCompoundMaskRaster {
                     var visible = false
                     for (index in 0 until tile.size) {
                         val alpha = coverage[index].toInt() and 255
-                        argb[index] = if (forMask) {
-                            visible = visible || alpha != 255
-                            (alpha shl 24) or 0x00ffffff
-                        } else {
-                            visible = visible || alpha != 0
-                            ((alpha * 78 / 255) shl 24) or 0x0096e5c2
+                        argb[index] = when (view) {
+                            Presentation.APPLY -> {
+                                visible = visible || alpha != 255
+                                (alpha shl 24) or 0x00ffffff
+                            }
+                            Presentation.SELECTION -> {
+                                visible = visible || alpha != 0
+                                ((alpha * 78 / 255) shl 24) or 0x0096e5c2
+                            }
+                            Presentation.MASK_ONLY -> {
+                                visible = true
+                                0xff000000.toInt() or (alpha shl 16) or (alpha shl 8) or alpha
+                            }
+                            Presentation.MASK_OVERLAY -> {
+                                visible = visible || alpha != 255
+                                (((255 - alpha) * 140 / 255) shl 24) or 0x00fc393e
+                            }
                         }
                     }
                     if (visible) {

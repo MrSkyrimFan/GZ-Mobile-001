@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
+import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import java.io.File
@@ -85,7 +87,7 @@ private const val HDR_STORAGE_LIMIT = 128L * 1024 * 1024
 private const val HDR_DISK_RESERVE = 64L * 1024 * 1024
 
 private suspend fun prepareHdr(
-    context: Context, selected: List<Pair<Uri, Double>>, reference: Int
+    context: Context, selected: List<Pair<Uri, Double>>, reference: Int, motionProtection: MotionProtection
 ): PreparedHdrMerge {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
@@ -127,7 +129,7 @@ private suspend fun prepareHdr(
                     require(total <= RegularHdrSource.MAX_TOTAL_INPUT_BYTES) { "The bracket is too large." }
                     RegularHdrDevelop.Bracket(uri.toString(), stops, source)
                 }
-                val prepared = RegularHdrDevelop.prepare(sources, reference, ::ensureActive)
+                val prepared = RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzhdr")
                 var ownsFinal = false
@@ -173,6 +175,7 @@ internal fun RegularHdrMergePanel(
     val scope = rememberCoroutineScope()
     var bracket by remember { mutableStateOf(emptyList<ChosenBracket>()) }
     var reference by remember { mutableStateOf(0) }
+    var protection by remember { mutableStateOf(MotionProtection.BALANCED) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -228,76 +231,104 @@ internal fun RegularHdrMergePanel(
 
     BackHandler(onBack = ::cancel)
     Surface(modifier.fillMaxSize().testTag("regular-hdr-merge-panel")) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Merge HDR", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = ::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
-            }
-            Text("Use two to five matching, opaque RGB 16-bit sRGB PNG photos from an exposure bracket.")
-            Text("Enter exposure relative to your bracket. A brighter photo has a higher stop value. Choose the reference for motion fallback.")
-            Text("Small translations are aligned automatically. The merge crops to common coverage and rejects unreliable alignment.")
-            TextButton(enabled = !working && !pickPending, onClick = {
-                pickPending = true
-                pick.launch(arrayOf("image/png"))
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose bracket photos…") }
-
-            bracket.forEachIndexed { index, photo ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                    selected = reference == index, enabled = !working, role = Role.RadioButton,
-                    onClick = { reference = index }
-                ), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = reference == index, onClick = null, enabled = !working)
-                    Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = ::cancel,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-hdr-merge-cancel")) {
+                    Text("Cancel")
                 }
-                OutlinedTextField(
-                    value = photo.stops,
-                    onValueChange = { value ->
-                        if (value.length <= 16) {
-                            bracket = bracket.toMutableList().also { it[index] = photo.copy(stops = value) }
-                        }
-                    },
-                    enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Exposure stops for photo " + (index + 1)) }
-                )
             }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Use two to five matching, opaque RGB 16-bit sRGB PNG photos from an exposure bracket.")
+                Text("Enter exposure relative to your bracket. A brighter photo has a higher stop value. Choose the reference for motion fallback.")
+                Text("Small translations are aligned automatically. The merge crops to common coverage and rejects unreliable alignment.")
+                TextButton(enabled = !working && !pickPending, onClick = {
+                    if (working || pickPending) return@TextButton
+                    pickPending = true
+                    pick.launch(arrayOf("image/png"))
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose bracket photos…") }
 
-            val values = bracket.map { it.stops.trim().toDoubleOrNull()?.takeIf { ev -> ev.isFinite() && ev in -12.0..12.0 } }
-            Button(
-                enabled = !working && !pickPending && bracket.size >= 2 && values.all { it != null },
-                onClick = {
-                    val owner = selection ?: return@Button
-                    val inputs = bracket.zip(values).map { (photo, value) -> photo.uri to requireNotNull(value) }
-                    val anchor = reference
-                    working = true
-                    status = "Aligning and merging…"
-                    work = scope.launch {
-                        var staged: PreparedHdrMerge? = null
-                        try {
-                            val candidate = prepareHdr(context, inputs, anchor)
-                            staged = candidate
-                            if (selection == owner && onPrepared(candidate)) staged = null
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            if (selection == owner) status = error.message ?: "The bracket could not be merged."
-                        } catch (_: OutOfMemoryError) {
-                            if (selection == owner) status = "There is not enough memory to merge this bracket."
-                        } finally {
-                            staged?.discard()
-                            if (selection == owner) {
-                                work = null
-                                working = false
+                bracket.forEachIndexed { index, photo ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                        selected = reference == index, enabled = !working, role = Role.RadioButton,
+                        onClick = { if (!working && !pickPending && bracket.getOrNull(index)?.uri == photo.uri) reference = index }
+                    ), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = reference == index, onClick = null, enabled = !working)
+                        Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedTextField(
+                        value = photo.stops,
+                        onValueChange = { value ->
+                            val live = bracket.getOrNull(index) ?: return@OutlinedTextField
+                            if (!working && !pickPending && live.uri == photo.uri && value.length <= 16) {
+                                bracket = bracket.toMutableList().also { it[index] = live.copy(stops = value) }
+                            }
+                        },
+                        enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Exposure stops for photo " + (index + 1)) }
+                    )
+                }
+
+                if (bracket.isNotEmpty()) {
+                    Text("Motion protection")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (policy in MotionProtection.entries) {
+                            DockChip(if (policy == MotionProtection.BALANCED) "Balanced" else "Strong",
+                                protection == policy, enabled = !working && !pickPending) {
+                                if (!working && !pickPending) protection = policy
                             }
                         }
                     }
-                },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-hdr-merge-submit")
-            ) { Text("Merge and open") }
-            status?.let {
-                Text(it, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+                    Text("Strong favors the reference sooner where exposures disagree.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+
+                val values = bracket.map { parseBracketStops(it.stops) }
+                Button(
+                    enabled = !working && !pickPending && bracket.size >= 2 && values.all { it != null },
+                    onClick = {
+                        if (working || pickPending || bracket.size < 2 || reference !in bracket.indices) return@Button
+                        val owner = selection ?: return@Button
+                        val approved = bracket
+                        val inputs = approved.map { it.uri to (parseBracketStops(it.stops) ?: return@Button) }
+                        val anchor = reference
+                        val policy = protection
+                        working = true
+                        status = "Aligning and merging…"
+                        work = scope.launch {
+                            var staged: PreparedHdrMerge? = null
+                            try {
+                                val candidate = prepareHdr(context, inputs, anchor, policy)
+                                staged = candidate
+                                if (selection == owner && bracket === approved && reference == anchor &&
+                                    protection == policy && onPrepared(candidate)) staged = null
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                if (selection == owner) status = error.message ?: "The bracket could not be merged."
+                            } catch (_: OutOfMemoryError) {
+                                if (selection == owner) status = "There is not enough memory to merge this bracket."
+                            } finally {
+                                staged?.discard()
+                                if (selection == owner) {
+                                    work = null
+                                    working = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-hdr-merge-submit")
+                ) { Text("Merge and open") }
+                status?.let {
+                    Text(it, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
         }
     }
 }
+
+private fun parseBracketStops(text: String): Double? =
+    text.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it in -12.0..12.0 }

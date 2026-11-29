@@ -14,6 +14,7 @@ data class ProPaintedEffectMask(
     init {
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
+        require(coverage.strokes.all { it.opacityPercent == 100 })
     }
 
     internal fun belongsTo(layer: ProLayer, effect: ProEffectInstance): Boolean =
@@ -29,7 +30,14 @@ internal fun ProLayer.insetBevelSource(): ProMaskSourceRef? =
 
 internal fun ProLayer.boundPhotoSource(): ProMaskSourceRef? =
     paintedMask?.source ?: authoredClone?.source ?: authoredHeal?.source ?: effectMaskSource() ?: liquify?.source
-        ?: insetBevelSource() ?: localTone?.source
+        ?: insetBevelSource() ?: localTone?.source ?: originalIdentity
+
+internal fun ProLayer.declaredPhotoSources(): List<ProMaskSourceRef> = buildList {
+    addAll(listOfNotNull(paintedMask?.source, authoredClone?.source, authoredHeal?.source, liquify?.source, localTone?.source))
+    for (effect in effectStack?.effects.orEmpty()) {
+        addAll(listOfNotNull(effect.paintedMask?.source, effect.insetBevel?.source))
+    }
+}
 
 internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     val stack = effectStack ?: return this

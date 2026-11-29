@@ -85,6 +85,7 @@ internal fun ProHierarchyPanel(
     onSetGroupLocked: (ProHierarchyTarget.Group, Boolean) -> Unit,
     onUngroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupCompositing: (ProHierarchyTarget.Group, ProGroupCompositing) -> Unit,
+    onGroupMove: (ProHierarchyTarget.Group, Int) -> Unit,
     onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
     groupOpacityDraft: Float? = null,
     thumbnail: (@Composable (ProLayer) -> Unit)? = null,
@@ -139,16 +140,23 @@ internal fun ProHierarchyPanel(
         if (selectedGroup != null && selectedRow != null) {
             val group = selectedRow.node as ProLayerNode.Group
             val ungroupable = remember(tree, selectedGroup) { tree?.ungroup(selectedGroup.id) != null }
+            val moves = remember(tree, selectedGroup) {
+                (tree?.moveGroupStack(selectedGroup.id, -1) != null) to
+                    (tree?.moveGroupStack(selectedGroup.id, 1) != null)
+            }
             ProGroupProperties(
                 group, selectedRow.lockedByGroup, enabled, ungroupable,
                 canPassThrough = tree?.canPassThrough(group.id) == true,
+                canMoveBackward = groupOpacityDraft == null && moves.first,
+                canMoveForward = groupOpacityDraft == null && moves.second,
                 opacity = groupOpacityDraft ?: group.opacity,
                 onRename = { onRenameGroup(selectedGroup) },
                 onOpacity = { onGroupOpacity(selectedGroup, it) },
                 onOpacityFinished = { onGroupOpacityFinished(selectedGroup) },
                 onLock = { onSetGroupLocked(selectedGroup, !group.locked) },
                 onUngroup = { onUngroup(selectedGroup) },
-                onCompositing = { onGroupCompositing(selectedGroup, it) }
+                onCompositing = { onGroupCompositing(selectedGroup, it) },
+                onMove = { onGroupMove(selectedGroup, it) }
             )
         }
 
@@ -158,6 +166,7 @@ internal fun ProHierarchyPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProGroupProperties(
     group: ProLayerNode.Group,
@@ -165,13 +174,16 @@ private fun ProGroupProperties(
     enabled: Boolean,
     ungroupable: Boolean,
     canPassThrough: Boolean,
+    canMoveBackward: Boolean,
+    canMoveForward: Boolean,
     opacity: Float,
     onRename: () -> Unit,
     onOpacity: (Float) -> Unit,
     onOpacityFinished: () -> Unit,
     onLock: () -> Unit,
     onUngroup: () -> Unit,
-    onCompositing: (ProGroupCompositing) -> Unit
+    onCompositing: (ProGroupCompositing) -> Unit,
+    onMove: (Int) -> Unit
 ) {
     val editable = enabled && !lockedByGroup && !group.locked
     val value = "${(opacity * 100).roundToInt()}%"
@@ -216,6 +228,16 @@ private fun ProGroupProperties(
                 .semantics { contentDescription = "Group opacity"; stateDescription = value },
             colors = SliderDefaults.colors(thumbColor = EditorMint, activeTrackColor = EditorMint)
         )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { onMove(1) }, enabled = editable && canMoveForward,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-forward")) {
+                Text("Bring group forward")
+            }
+            TextButton(onClick = { onMove(-1) }, enabled = editable && canMoveBackward,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-backward")) {
+                Text("Send group backward")
+            }
+        }
         if (lockedByGroup) Text("Locked by parent group", color = EditorMuted, fontSize = 12.sp)
     }
 }

@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.util.zip.Inflater
 
 /** Bounds every nested PSD section before any child reader can access it. */
 internal class ProPsdInput private constructor(
@@ -40,6 +41,13 @@ internal class ProPsdInput private constructor(
         ensure(count)
         data.copyInto(destination, offset, position, position + count)
         position += count
+    }
+
+    fun supplyInflater(inflater: Inflater, offset: Int, limit: Int): Int {
+        ensure(offset)
+        val count = minOf(remaining - offset, limit)
+        if (count > 0) inflater.setInput(data, position + offset, count)
+        return count
     }
 
     fun skip(count: Int) {
@@ -93,6 +101,8 @@ internal class ProPsdInput private constructor(
 internal object ProPsdChannelCodec {
     private const val RAW = 0
     private const val RLE = 1
+    private const val ZIP = 2
+    private const val ZIP_PREDICTION = 3
 
     fun layer(input: ProPsdInput, size: ProPixelSize, id: Int?, checkActive: () -> Unit): ByteArray {
         val compression = input.u16()
@@ -102,6 +112,8 @@ internal object ProPsdChannelCodec {
                 val counts = IntArray(size.height) { input.u16() }
                 unpack(input, size, counts, 0, checkActive)
             }
+            ZIP, ZIP_PREDICTION -> ProPsdZipChannels.read(input, size, 1, compression == ZIP_PREDICTION,
+                id, checkActive).single()
             else -> throw ProPsdRejected("This PSD layer uses unsupported channel compression ($compression).", id)
         }
         input.zeroPadding(1, "layer pixel channel")
@@ -120,6 +132,8 @@ internal object ProPsdChannelCodec {
                     channel to unpack(input, size, counts, index * size.height, checkActive)
                 }.toMap()
             }
+            ZIP, ZIP_PREDICTION -> ids.zip(ProPsdZipChannels.read(input, size, ids.size,
+                compression == ZIP_PREDICTION, null, checkActive)).toMap()
             else -> throw ProPsdRejected("This PSD merged preview uses unsupported compression ($compression).")
         }
         input.zeroPadding(0, "merged pixel data")

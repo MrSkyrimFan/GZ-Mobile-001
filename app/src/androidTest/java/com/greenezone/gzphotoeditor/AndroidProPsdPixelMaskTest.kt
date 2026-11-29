@@ -31,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.util.UUID
+import java.util.zip.DeflaterOutputStream
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -197,6 +198,110 @@ class AndroidProPsdPixelMaskTest {
             assertEquals(1, picker.imports)
         } finally {
             if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ProStore.delete(context, named)
+            nativeFolder?.let(::removeOwnedFolder)
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    @Test
+    fun actualZipPsdPickerKeepsEditableMaskAndRejectsTruncatedOriginalWithoutLosingNamedWork() {
+        val fixture = external(layerCompression = 3, maskCompression = 2, mergedCompression = 3)
+        val broken = fixture.copyOf(fixture.size - 1)
+        val owned = mutableListOf<Uri>()
+        val named = "ZIP mask " + System.nanoTime().toString().takeLast(8)
+        val live = mutableStateOf(ProDocument())
+        val session = mutableStateOf(ProWorkspaceSession())
+        val mounted = mutableStateOf(true)
+        var active = false
+        var nativeFolder: String? = null
+        try {
+            val source = download("zip-mask.psd", ProPsdCodec.MIME, fixture).also(owned::add)
+            val invalid = download("broken-zip-mask.psd", ProPsdCodec.MIME, broken).also(owned::add)
+            val output = download("zip-mask.png", "image/png", byteArrayOf(13, 17, 19)).also(owned::add)
+            val picker = FixturePicker(source, output)
+            rule.setContent {
+                if (mounted.value) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            active = true
+            option("Import PSD…")
+            waitText("PSD import details")
+            waitText("The separate PSD pixel mask remains editable", substring = true)
+            tapText("Done")
+            val imported = rule.runOnIdle { live.value }
+            val layer = imported.layers.single()
+            val uri = Uri.parse(layer.uri)
+            assertTrue(ProOraSourceStore.requireSource(context, uri))
+            nativeFolder = uri.pathSegments[1]
+            val protected = read(uri)
+            val mask = requireNotNull(layer.paintedMask)
+            assertTrue(mask.enabled)
+            assertArrayEquals(expectedMask(), requireNotNull(mask.importedPixelMask).copySamples())
+            assertEquals(NativeWorkFiles.digest(protected), mask.source.sha256)
+            val samples = ProPsdPng.decode(ProOraPngCodec.inspect(protected, checkActive = {}), checkActive = {})
+            assertEquals(0x00070b0d, packed(samples, 0, 0))
+            assertEquals(0xc0d74710.toInt(), packed(samples, 0, 1))
+            assertEquals(96, alpha(imported, 16, 16))
+            assertEquals(0, alpha(imported, 9, 16))
+            assertEquals(192, alpha(imported, 21, 16))
+
+            rule.openProTool("Mask")
+            waitText("Imported PSD pixel mask")
+            tapTag("pro-mask-toggle")
+            rule.waitUntil(15_000) { live.value.layers.single().paintedMask?.enabled == false }
+            assertEquals(192, alpha(live.value, 16, 16))
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { live.value == imported }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(named)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == named }
+            val saved = requireNotNull(ProStore.loadNamed(context, named))
+            assertEquals(imported, saved.content.document)
+            val beforeRefusal = rule.runOnIdle {
+                picker.psd = invalid
+                session.value
+            }
+            option("Import PSD…")
+            waitText("ZIP channel data is truncated. Current work kept.", substring = true)
+            rule.runOnIdle {
+                assertEquals(imported, live.value)
+                assertEquals(beforeRefusal.history, session.value.history)
+                assertEquals(beforeRefusal.contentRevision, session.value.contentRevision)
+                assertEquals(beforeRefusal.sourceRevision, session.value.sourceRevision)
+                assertEquals(beforeRefusal.saveTarget, session.value.saveTarget)
+            }
+
+            option("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            waitText("Exported 32 × 32.", substring = true)
+            val png = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
+            try {
+                assertEquals(96, Color.alpha(png.getPixel(16, 16)))
+                assertEquals(0, Color.alpha(png.getPixel(9, 16)))
+                assertEquals(192, Color.alpha(png.getPixel(21, 16)))
+            } finally { png.recycle() }
+            assertEquals(2, picker.imports)
+            assertArrayEquals(fixture, read(source))
+            assertArrayEquals(broken, read(invalid))
+            assertArrayEquals(protected, read(uri))
+            assertEquals(saved, ProStore.loadNamed(context, named))
+        } finally {
+            if (active) {
                 rule.runOnIdle { mounted.value = false }
                 rule.waitForIdle()
             }
@@ -380,7 +485,10 @@ class AndroidProPsdPixelMaskTest {
         flags: Int = 0,
         maskLeft: Int = 8,
         maskChannel: Int = -2,
-        extraMaskBytes: Int = 0
+        extraMaskBytes: Int = 0,
+        layerCompression: Int = 0,
+        maskCompression: Int = 0,
+        mergedCompression: Int = 0
     ): ByteArray = data {
         fun sourceColor(x: Int, y: Int): Int =
             if (x == 0 && y == 0) 0x00070b0d else 0xc0d74710.toInt()
@@ -389,8 +497,9 @@ class AndroidProPsdPixelMaskTest {
         val channelIds = listOf(0, 1, 2, -1)
         val channels = shifts.map { shift ->
             data {
-                writeShort(0)
-                for (y in 0 until 16) for (x in 0 until 16) writeByte(sourceColor(x, y) ushr shift)
+                val samples = ByteArray(256) { index -> (sourceColor(index % 16, index / 16) ushr shift).toByte() }
+                writeShort(layerCompression)
+                write(psdFixturePlane(samples, 16, layerCompression))
             }
         } + listOf(data {
             if (packedMask) {
@@ -398,8 +507,8 @@ class AndroidProPsdPixelMaskTest {
                 repeat(16) { writeShort(6) }
                 repeat(16) { write(byteArrayOf(-3, 0, -7, 128.toByte(), -3, -1)) }
             } else {
-                writeShort(0)
-                write(maskSamples)
+                writeShort(maskCompression)
+                write(psdFixturePlane(maskSamples, 16, maskCompression))
             }
         })
         val extra = data {
@@ -456,13 +565,26 @@ class AndroidProPsdPixelMaskTest {
         writeInt(layer.size)
         write(layer)
         writeInt(0)
-        writeShort(0)
-        for (shift in shifts) for (y in 0 until 32) for (x in 0 until 32) {
+        writeShort(mergedCompression)
+        val preview = ByteArray(32 * 32 * shifts.size) { index ->
+            val shift = shifts[index / (32 * 32)]
+            val y = index / 32 % 32
+            val x = index % 32
             val color = if (x in 8..23 && y in 8..23) sourceColor(x - 8, y - 8) else 0
             val mask = if (flags and 2 != 0 || x !in 8..23) 255 else maskSamples[x - 8].toInt() and 255
-            val value = if (shift == 24) ((color ushr 24) * mask + 127) / 255 else color ushr shift
-            writeByte(value)
+            (if (shift == 24) ((color ushr 24) * mask + 127) / 255 else color ushr shift).toByte()
         }
+        write(psdFixturePlane(preview, 32, mergedCompression))
+    }
+
+    private fun psdFixturePlane(samples: ByteArray, row: Int, compression: Int): ByteArray {
+        if (compression == 0) return samples
+        val input = if (compression == 2) samples else ByteArray(samples.size) { index ->
+            if (index % row == 0) samples[index] else (samples[index] - samples[index - 1]).toByte()
+        }
+        return ByteArrayOutputStream().also { output ->
+            DeflaterOutputStream(output).use { it.write(input) }
+        }.toByteArray()
     }
 
     private fun data(write: DataOutputStream.() -> Unit): ByteArray =
@@ -526,7 +648,7 @@ class AndroidProPsdPixelMaskTest {
     }
 
     private inner class FixturePicker(
-        private val psd: Uri,
+        var psd: Uri,
         private val png: Uri,
         var psdDestination: Uri? = null
     ) : ActivityResultRegistryOwner {

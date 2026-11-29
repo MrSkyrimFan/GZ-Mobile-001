@@ -8,6 +8,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 
 class ProPsdCodecTest {
     private val topId = 702
@@ -126,7 +128,7 @@ class ProPsdCodecTest {
         expect(external(unsupportedTag = "TySh"), "TySh", topId)
         expect(external(unsupportedTag = "lsct"), "group", topId)
         expect(external(userMask = true), "user mask", topId)
-        expect(external(compression = 3), "compression", topId)
+        expect(external(compression = 9), "compression", topId)
         expect(external(brokenRow = true), "PackBits", topId)
         expect(external(duplicateIds = true), "identities")
         expect(external().copyOf(27), "truncated")
@@ -154,6 +156,66 @@ class ProPsdCodecTest {
         }.isFailure)
     }
 
+    @Test
+    fun adobeZipStreamsPreserveEveryStraightChannelAndIndependentMergedRows() {
+        val known = read(external())
+        for (code in 2..3) {
+            val document = read(external(compression = code, previewCompression = code))
+            assertEquals(known.layers, document.layers)
+            assertEquals(known.selectedIds, document.selectedIds)
+            assertEquals(known.composite, document.composite)
+            assertArrayEquals(upper, unpack(document.layers.last().pixels))
+            assertArrayEquals(merged, unpack(document.composite))
+            assertEquals(0x00112233, unpack(document.layers.last().pixels).first())
+            assertEquals(0x11bb00aa, unpack(document.layers.last().pixels).last())
+        }
+    }
+
+    @Test
+    fun exactZipStreamRejectsWrongSamplesAndEndsWithoutAffectingLegacySectionPadding() {
+        val size = ProPixelSize(3, 2)
+        val bytes = byteArrayOf(-6, 12, 3, -24, 65, 9)
+        val valid = zlib(bytes)
+        fun input(body: ByteArray) = ProPsdInput.read(ByteArrayInputStream(byteArrayOf(0, 2) + body)) {}
+        fun layer(body: ByteArray) = ProPsdChannelCodec.layer(input(body), size, topId) {}
+        assertArrayEquals(bytes, layer(valid))
+        assertArrayEquals(bytes, layer(valid + 0.toByte()))
+        fun reject(body: ByteArray, reason: String) {
+            val failure = assertThrows(ProPsdRejected::class.java) { layer(body) }
+            assertEquals(topId.takeUnless { reason == "trailing bytes" || reason == "Invalid padding" }, failure.layerId)
+            assertTrue("Expected $reason, got $failure", failure.message.orEmpty().contains(reason, ignoreCase = true))
+        }
+        reject(valid.copyOf(valid.size - 1), "truncated")
+        reject(valid.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }, "checksum")
+        reject(zlib(bytes.copyOf(bytes.size - 1)), "fewer samples")
+        reject(zlib(bytes + 7.toByte()), "exceeds")
+        reject(zlib(bytes, byteArrayOf(11, 12, 13)), "preset dictionary")
+        reject(valid + valid, "trailing bytes")
+        reject(valid + 9.toByte(), "Invalid padding")
+        val merged = zlib(bytes + bytes + bytes)
+        assertEquals(size, ProPsdChannelCodec.composite(input(merged), size, listOf(0, 1, 2)) {}.size)
+        assertThrows(ProPsdRejected::class.java) {
+            ProPsdChannelCodec.composite(input(merged + 0.toByte()), size, listOf(0, 1, 2)) {}
+        }
+    }
+
+    @Test
+    fun cancellationInterruptsRealMultiChunkZipBeforeItReturnsAPlane() {
+        val size = ProPixelSize(301, 301)
+        val inputBytes = ByteArray(size.pixelCount.toInt()).also { java.util.Random(72).nextBytes(it) }
+        val data = byteArrayOf(0, 2) + zlib(inputBytes)
+        assertTrue(data.size > 64 * 1024)
+        var checks = 0
+        val result = runCatching {
+            val input = ProPsdInput.read(ByteArrayInputStream(data)) {}
+            ProPsdChannelCodec.layer(input, size, topId) {
+                if (++checks == 2) throw CancellationException("stop in ZIP decode")
+            }
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        assertEquals(2, checks)
+    }
+
     private fun expect(source: ByteArray, reason: String, layer: Int? = null) {
         val error = runCatching { read(source) }.exceptionOrNull()
         assertTrue("Expected $reason, got $error", error is ProPsdRejected)
@@ -176,7 +238,8 @@ class ProPsdCodecTest {
     /** An independent fixture authored from the Adobe PSD wire table. */
     private fun external(
         blend: String = "mul ", clipping: Int = 0, unsupportedTag: String? = null,
-        userMask: Boolean = false, compression: Int = 1, brokenRow: Boolean = false, duplicateIds: Boolean = false
+        userMask: Boolean = false, compression: Int = 1, brokenRow: Boolean = false, duplicateIds: Boolean = false,
+        previewCompression: Int = 1
     ): ByteArray = data {
         writeBytes("8BPS")
         writeShort(1)
@@ -227,14 +290,13 @@ class ProPsdCodecTest {
             withSize(padded)
             writeInt(0)
         })
-        writeShort(1)
-        val previewRows = listOf(16, 8, 0, 24).flatMap { shift ->
-            merged.map { (it ushr shift).toByte() }.chunked(3).map { row ->
-                byteArrayOf(2) + row.toByteArray()
-            }
-        }
-        previewRows.forEach { writeShort(it.size) }
-        previewRows.forEach { write(it) }
+        writeShort(previewCompression)
+        val samples = listOf(16, 8, 0, 24).flatMap { shift -> merged.map { (it ushr shift).toByte() } }.toByteArray()
+        if (previewCompression == 1) {
+            val previewRows = samples.asList().chunked(3).map { row -> byteArrayOf(2) + row.toByteArray() }
+            previewRows.forEach { writeShort(it.size) }
+            previewRows.forEach { write(it) }
+        } else write(zlib(if (previewCompression == 3) deltaRows(samples, 3) else samples))
     }
 
     private fun channelData(
@@ -255,6 +317,24 @@ class ProPsdCodecTest {
                 runs.forEach { writeShort(it.size) }
                 runs.forEach { write(it) }
             }
+            2 -> write(zlib(samples.toByteArray()))
+            3 -> write(zlib(deltaRows(samples.toByteArray(), width)))
+        }
+    }
+
+    private fun deltaRows(samples: ByteArray, width: Int) = ByteArray(samples.size) { index ->
+        if (index % width == 0) samples[index] else (samples[index] - samples[index - 1]).toByte()
+    }
+
+    private fun zlib(samples: ByteArray, dictionary: ByteArray? = null): ByteArray {
+        val deflater = Deflater()
+        return try {
+            dictionary?.let { deflater.setDictionary(it) }
+            ByteArrayOutputStream().also { bytes ->
+                DeflaterOutputStream(bytes, deflater).use { it.write(samples) }
+            }.toByteArray()
+        } finally {
+            deflater.end()
         }
     }
 

@@ -37,11 +37,12 @@ internal fun ProBackdropGradientEditor(
     original: ProBackdropGradient?,
     enabled: Boolean,
     onApply: (ProBackdropGradient) -> Unit,
-    onCancel: (() -> Unit)? = null
+    onCancel: (() -> Unit)? = null,
+    initial: ProBackdropGradient = original ?: ProBackdropGradient()
 ) {
-    var draft by remember(original) { mutableStateOf(original ?: ProBackdropGradient()) }
-    var start by remember(original) { mutableStateOf(true) }
-    var showColors by remember(original) { mutableStateOf(false) }
+    var draft by remember(original, initial) { mutableStateOf(initial) }
+    var start by remember(original, initial) { mutableStateOf(true) }
+    var showColors by remember(original, initial) { mutableStateOf(false) }
     val stop = if (start) draft.startArgb else draft.endArgb
     fun updateStop(color: Int) {
         draft = if (start) draft.copy(startArgb = color) else draft.copy(endArgb = color)

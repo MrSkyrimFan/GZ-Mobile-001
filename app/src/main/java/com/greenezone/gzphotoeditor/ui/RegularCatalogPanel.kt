@@ -257,7 +257,13 @@ internal fun RegularCatalogPanel(
                                 RegularCatalogPanelTags.collection(collection.id), {
                                     collectionChooser = false
                                     actions.onSelectCollection(collection.id)
-                                }, if (collection.rule != null) "Smart collection" else null)
+                                }, collection.rule?.let {
+                                    buildList {
+                                        add("Smart collection")
+                                        if (it.favoritesOnly) add("Favorites only")
+                                        it.colorLabel?.let { color -> add(color.label + " label") }
+                                    }.joinToString(" · ")
+                                })
                         }
                     }
                 }
@@ -280,8 +286,13 @@ internal fun RegularCatalogPanel(
                 }
                 actions.onFilterChange?.let { update ->
                     item(key = "metadata-filters") {
-                        CatalogAction(if (filters.active) "Filters active" else "Filter photos…",
-                            "regular-catalog-metadata-filter", !busy, { editFilters = !editFilters })
+                        val filterLabel = when {
+                            filters.favoritesOnly && filters.colorLabel == null -> "Favorites only"
+                            filters.colorLabel != null -> filters.colorLabel.label + " label filter"
+                            filters.active -> "Filters active"
+                            else -> "Filter photos…"
+                        }
+                        CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy, { editFilters = !editFilters })
                         if (editFilters) {
                             RegularCatalogFilterForm(filters, !busy, { editFilters = false }) {
                                 editFilters = false
@@ -444,6 +455,8 @@ private fun CatalogItem(
         add(provenance)
         if (item.metadata.rating > 0) add(ratingLabel(item.metadata.rating))
         if (item.metadata.flag != RegularCatalog.Flag.UNFLAGGED) add(flagLabel(item.metadata.flag))
+        if (item.metadata.favorite) add("Favorite")
+        item.metadata.colorLabel?.let { add(it.label + " label") }
     }.joinToString(" · ")
     Column(Modifier.fillMaxWidth()) {
         CatalogSelectable(item.metadata.name, selected, !busy, RegularCatalogPanelTags.item(item.id),

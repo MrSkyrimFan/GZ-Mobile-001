@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
+import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectMaskReader
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -175,6 +177,56 @@ class AndroidProEffectStackRasterTest {
         assertArrayEquals(intArrayOf(
             0xffffffff.toInt(), 0xffffffff.toInt(), 0xffffffff.toInt(), 0xffffffff.toInt(), 0x12345678
         ), out)
+    }
+
+    @Test
+    fun conditionUsesThePreviousStraightPixelAndMultipliesExistingCoverageOnce() {
+        val conditional = invert.copy(id = id(8), strength = 128, maskId = id(9),
+            brightnessRange = ProEffectBrightnessRange(96, 160, 32))
+        val stack = ProEffectStack(owner, listOf(invert, conditional))
+        fun gray(value: Int, alpha: Int = 255) = (alpha shl 24) or (value shl 16) or (value shl 8) or value
+        val original = intArrayOf(gray(175, 64), gray(96), gray(32), gray(175, 0))
+        val read = ProEffectMaskReader { actualOwner, effect, mask, _, output ->
+            assertEquals(owner, actualOwner)
+            assertEquals(conditional.id, effect)
+            assertEquals(conditional.maskId, mask)
+            output.fill(128)
+            true
+        }
+        val tile = ProEffectTile(0, 0, 4, 1)
+        val result = render(stack, original, tile, read)
+        // 175 is inverted to 80. The range contributes 128/255, mask is 128/255,
+        // and strength is 128/255, so the second invert adds 12 to straight gray 80.
+        assertArrayEquals(intArrayOf(gray(92, 64), gray(143), gray(223), gray(175, 0)), result)
+        val reordered = requireNotNull(stack.moveBefore(conditional.id, invert.id))
+        assertEquals(gray(93, 64), render(reordered, original, tile, read)[0])
+        assertEquals(gray(175, 64), original[0])
+    }
+
+    @Test
+    fun selectedRedChannelUsesOrderedStraightInputAndExistingPaintedCoverageExactlyOnce() {
+        val red = 0xffc80000.toInt()
+        val green = 0xff003c00.toInt()
+        val partialRed = 0x80c80000.toInt()
+        val transparentRed = 0x00c80000
+        val conditional = invert.copy(id = id(8), strength = 128, maskId = id(9),
+            brightnessRange = ProEffectBrightnessRange(160, 255, channel = ProEffectRangeChannel.RED))
+        val stack = ProEffectStack(owner, listOf(invert, conditional))
+        val reader = ProEffectMaskReader { actualOwner, effect, mask, _, alpha ->
+            assertEquals(owner, actualOwner)
+            assertEquals(conditional.id, effect)
+            assertEquals(conditional.maskId, mask)
+            alpha.fill(128)
+            true
+        }
+        val tile = ProEffectTile(0, 0, 4, 1)
+        val source = intArrayOf(red, green, partialRed, transparentRed)
+        val originalOrder = render(stack, source, tile, reader)
+        assertArrayEquals(intArrayOf(0xff37ffff.toInt(), 0xffbfa1bf.toInt(), 0x8037ffff.toInt(), transparentRed),
+            originalOrder)
+        val changed = render(requireNotNull(stack.moveBefore(conditional.id, invert.id)), source, tile, reader)
+        assertArrayEquals(intArrayOf(0xff5cbfbf.toInt(), 0xffffc3ff.toInt(), 0x805cbfbf.toInt(), transparentRed),
+            changed)
     }
 
     private fun sampler(stack: ProEffectStack): ProEffectStackSampler = checkNotNull(stack.samplerFor(owner))

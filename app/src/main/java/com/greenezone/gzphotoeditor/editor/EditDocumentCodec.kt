@@ -24,6 +24,8 @@ object EditDocumentCodec {
     private const val PRECISION_HORIZONTAL_VERSION = "11"
     private const val JUSTIFIED_TEXT_VERSION = "12"
     private const val CALIBRATED_LENS_VERSION = "13"
+    private const val BUNDLED_TEXT_FONT_VERSION = "14"
+    private const val TEXT_BACKDROP_VERSION = "15"
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
@@ -32,6 +34,8 @@ object EditDocumentCodec {
     private const val TEXT_PREFIX = "creative.text."
     private const val TEXT_ARC_SUFFIX = ".arc"
     private const val TEXT_PARAGRAPH_SUFFIX = ".paragraph"
+    private const val TEXT_FONT_SUFFIX = ".font"
+    private const val TEXT_BACKDROP_SUFFIX = ".backdrop"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -85,7 +89,12 @@ object EditDocumentCodec {
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
         val stickers = document.creative.stickers
         require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
-        val styledText = document.creative.text.filter { it.arc != null || it.paragraph != null }
+        val styledText = document.creative.text.filter {
+            it.arc != null || it.paragraph != null || it.backdrop != null ||
+                it.font == TextFont.NOTO_NASKH_ARABIC_2_021
+        }
+        val hasBackdrop = styledText.any { it.backdrop != null }
+        val hasBundledFont = styledText.any { it.font == TextFont.NOTO_NASKH_ARABIC_2_021 }
         val hasParagraph = styledText.any { it.paragraph != null }
         val hasJustifiedText = styledText.any { it.paragraph?.justified == true }
         val photoFrame = document.creative.frame
@@ -96,9 +105,12 @@ object EditDocumentCodec {
                     document.precisionLens.isNeutral && document.precisionPerspective.isNeutral &&
                     styledText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
-                        it.arc != null || it.paragraph != null
+                        it.arc != null || it.paragraph != null || it.backdrop != null ||
+                            it.font == TextFont.NOTO_NASKH_ARABIC_2_021
                     }) { "Invalid creative layer recipe." }
                 when {
+                    hasBackdrop -> TEXT_BACKDROP_VERSION
+                    hasBundledFont -> BUNDLED_TEXT_FONT_VERSION
                     hasJustifiedText -> JUSTIFIED_TEXT_VERSION
                     photoFrame != null -> FRAME_VERSION
                     hasParagraph -> TEXT_PARAGRAPH_VERSION
@@ -237,6 +249,7 @@ object EditDocumentCodec {
             fields[pre + "spacing"] = layer.letterSpacing.toString()
             layer.arc?.let { fields[pre + "arc"] = it.wire() }
             layer.paragraph?.let { fields[pre + "paragraph"] = it.wire() }
+            layer.backdrop?.let { fields[pre + "backdrop"] = it.wire() }
         }
         photoFrame?.let { fields[FRAME_KEY] = it.wire() }
         if (stickers.isNotEmpty()) {
@@ -436,9 +449,24 @@ object EditDocumentCodec {
         val frameVersion = version == FRAME_VERSION
         val paragraphVersion = version == TEXT_PARAGRAPH_VERSION
         val justificationVersion = version == JUSTIFIED_TEXT_VERSION
-        if (justificationVersion &&
+        val bundledFontVersion = version == BUNDLED_TEXT_FONT_VERSION
+        val backdropVersion = version == TEXT_BACKDROP_VERSION
+        val backdropKeys = fields.keys.filter {
+            it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_BACKDROP_SUFFIX)
+        }.toSet()
+        if (backdropVersion != backdropKeys.isNotEmpty()) return null
+        val exactFonts = bundledFontVersion || backdropVersion
+        val fontKeys = fields.keys.filter {
+            it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_FONT_SUFFIX)
+        }.toSet()
+        val bundledFontCount = fontKeys.count { fields[it] == TextFont.NOTO_NASKH_ARABIC_2_021.name }
+        if ((bundledFontVersion && bundledFontCount == 0) ||
+            (!exactFonts && bundledFontCount > 0)) return null
+        if ((justificationVersion || exactFonts) &&
             countKeys(setOf("version")) != 1) return null
-        val extendedCreative = frameVersion || paragraphVersion || justificationVersion
+        if (exactFonts &&
+            countKeys(fontKeys) != fontKeys.size) return null
+        val extendedCreative = frameVersion || paragraphVersion || justificationVersion || exactFonts
         if (((paragraphVersion || justificationVersion) && paragraphKeys.isEmpty()) ||
             (!extendedCreative && paragraphKeys.isNotEmpty())) return null
         if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
@@ -447,12 +475,12 @@ object EditDocumentCodec {
         }
         if (fields.keys.any { it.startsWith("$FRAME_KEY.") }) return null
         val frameWire = fields[FRAME_KEY]
-        if (!justificationVersion && frameVersion != (frameWire != null)) return null
+        if (!justificationVersion && !exactFonts && frameVersion != (frameWire != null)) return null
         val photoFrame = if (frameWire == null) null else {
             if (countKeys(setOf(FRAME_KEY)) != 1) return null
             RegularFrame.read(frameWire) ?: return null
         }
-        val styleKeys = arcKeys + paragraphKeys
+        val styleKeys = arcKeys + paragraphKeys + backdropKeys
         if (styleKeys.isNotEmpty() &&
             countKeys(styleKeys) != styleKeys.size) return null
         val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
@@ -507,7 +535,8 @@ object EditDocumentCodec {
         }
         val manualLens = when (version) {
             LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
-            TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION -> {
+            TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION, BUNDLED_TEXT_FONT_VERSION,
+            TEXT_BACKDROP_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -637,7 +666,12 @@ object EditDocumentCodec {
         var loadedArcs = 0
         var loadedParagraphs = 0
         var loadedJustifiedText = false
-        for (i in 0 until count("creative.text.count", CreativeRaster.MAX_TEXT)) {
+        var loadedBundledFonts = 0
+        var loadedBackdrops = 0
+        val textCount = count("creative.text.count", CreativeRaster.MAX_TEXT)
+        if (exactFonts &&
+            fontKeys != (0 until textCount).map { "$TEXT_PREFIX$it$TEXT_FONT_SUFFIX" }.toSet()) return null
+        for (i in 0 until textCount) {
             val pre = "creative.text." + i + "."
             val title = try {
                 String(Base64.getUrlDecoder().decode(fields[pre + "content"] ?: ""),
@@ -645,18 +679,24 @@ object EditDocumentCodec {
             } catch (_: IllegalArgumentException) { "" }
             val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
             val paragraph = fields[pre + "paragraph"]?.let {
-                TextParagraph.read(it, allowJustification = justificationVersion) ?: return null
+                TextParagraph.read(it, allowJustification = justificationVersion || exactFonts) ?: return null
             }
+            val backdrop = fields[pre + "backdrop"]?.let { TextBackdrop.read(it) ?: return null }
+            val font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] }
             if (title.isBlank()) {
-                if (arc != null || paragraph != null) return null
+                if (arc != null || paragraph != null || backdrop != null ||
+                    font == TextFont.NOTO_NASKH_ARABIC_2_021) return null
                 continue
             }
+            if (exactFonts && font == null) return null
+            if (font == TextFont.NOTO_NASKH_ARABIC_2_021) loadedBundledFonts++
+            if (backdrop != null) loadedBackdrops++
             if (arc != null) loadedArcs++
             if (paragraph != null) loadedParagraphs++
             if (paragraph?.justified == true) loadedJustifiedText = true
             texts.add(TextOverlay(
                 content = title,
-                font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] } ?: TextFont.SANS,
+                font = font ?: TextFont.SANS,
                 align = TextAlignment.entries.firstOrNull { it.name == fields[pre + "align"] } ?: TextAlignment.CENTER,
                 x = numeric(pre + "x", .5f, 0f, 1f),
                 y = numeric(pre + "y", .5f, 0f, 1f),
@@ -673,11 +713,13 @@ object EditDocumentCodec {
                 shadow = numeric(pre + "shadow", 0f, 0f, 1f),
                 letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f),
                 arc = arc,
-                paragraph = paragraph
+                paragraph = paragraph,
+                backdrop = backdrop
             ))
         }
         if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size ||
-            justificationVersion != loadedJustifiedText) return null
+            loadedBundledFonts != bundledFontCount || loadedBackdrops != backdropKeys.size ||
+            (!exactFonts && justificationVersion != loadedJustifiedText)) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."

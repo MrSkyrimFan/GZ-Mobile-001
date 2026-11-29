@@ -61,11 +61,12 @@ internal data class ProEditableMaskBrush(
     val mode: ProEditableMaskBrushMode = ProEditableMaskBrushMode.CONCEAL,
     val partialCoverage: Int = 128,
     val radius: Float = .05f,
-    val softness: Float = .25f
+    val softness: Float = .25f,
+    val opacityPercent: Int = 100
 ) {
     init {
         require(partialCoverage in 1..254)
-        require(radius in MIN_MASK_BRUSH_RADIUS..1f && softness in 0f..1f)
+        require(radius in MIN_MASK_BRUSH_RADIUS..1f && softness in 0f..1f && opacityPercent in 1..100)
     }
 
     val coverage: Int get() = when (mode) {
@@ -77,7 +78,7 @@ internal data class ProEditableMaskBrush(
 }
 
 private enum class ProMaskBrushAdjustment(val label: String) {
-    SIZE("Size"), SOFTNESS("Softness"), COVERAGE("Coverage")
+    SIZE("Size"), SOFTNESS("Softness"), COVERAGE("Coverage"), OPACITY("Opacity")
 }
 
 /** Inline controls for exactly the image layer supplied by the workspace owner. */
@@ -96,7 +97,8 @@ internal fun ProEditableMaskPanel(
     onSetMaskEnabled: (Boolean) -> Unit,
     paintingUnavailable: String? = null,
     onSetLinked: ((Boolean) -> Unit)? = null,
-    onResetPlacement: (() -> Unit)? = null
+    onResetPlacement: (() -> Unit)? = null,
+    onEditCorrections: (() -> Unit)? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -198,9 +200,19 @@ internal fun ProEditableMaskPanel(
                     "Mask coverage", percent.format(brush.partialCoverage / 255f), "pro-mask-brush-coverage",
                     brush.partialCoverage.toFloat(), 1f..254f, canPaint
                 ) { onBrush(brush.copy(partialCoverage = it.roundToInt().coerceIn(1, 254))) }
+                ProMaskBrushAdjustment.OPACITY -> MaskAdjustment(
+                    "Brush opacity", percent.format(brush.opacityPercent / 100f), "pro-mask-brush-opacity",
+                    brush.opacityPercent.toFloat(), 1f..100f, canPaint
+                ) { onBrush(brush.copy(opacityPercent = it.roundToInt().coerceIn(1, 100))) }
             }
         }
 
+        if (onEditCorrections != null) {
+            TextButton(enabled = enabled && reason == null, onClick = onEditCorrections,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-corrections-open")) {
+                Text("Edit mask corrections…")
+            }
+        }
         if (onSetLinked != null) {
             val linked = mask.isLinkedToPhoto
             Text(if (linked) "Mask follows photo" else "Mask fixed on canvas",
