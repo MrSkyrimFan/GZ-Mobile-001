@@ -340,7 +340,7 @@ class AndroidGifDepartureContractTest {
         val exactGif = export(originalOutput, 1)
         assertEquals(listOf(23, 47), readGifDelays(exactGif))
 
-        rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
+        rule.onNode(hasText("Photos", substring = false) and hasClickAction()).performScrollTo().performClick()
         rule.onNodeWithText("Verify original photo", substring = false).performScrollTo().performClick()
         rule.waitUntil(15_000) { current.photoTrack?.frames?.first()?.sourceIdentity != null }
         val bound = current
