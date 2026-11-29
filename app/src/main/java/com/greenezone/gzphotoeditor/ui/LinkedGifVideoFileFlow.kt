@@ -20,13 +20,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.LinkedGifPhotosFile
 import com.greenezone.gzphotoeditor.editor.LinkedGifVideoFile
+import com.greenezone.gzphotoeditor.editor.WorkspaceOperationToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+
+internal data class LinkedGifFileTransfer(val token: WorkspaceOperationToken, val action: LinkedGifVideoAction)
 
 internal sealed interface LinkedGifVideoAction {
     data object Open : LinkedGifVideoAction
@@ -45,7 +49,9 @@ internal fun LinkedGifVideoFileFlow(
     val current by rememberUpdatedState(owns)
     val finish by rememberUpdatedState(onFinish)
     val adopt by rememberUpdatedState(onOpen)
-    var capture by remember { mutableStateOf<LinkedGifVideoFile.Prepared?>(null) }
+    var capture by remember { mutableStateOf<((Context, Uri, () -> Unit) -> Unit)?>(null) }
+    var photos by remember { mutableStateOf<LinkedGifPhotosFile.Opened?>(null) }
+    var matchingPhotos by remember { mutableStateOf<Map<String, Uri>>(emptyMap()) }
     var opened by remember { mutableStateOf<GifDocument?>(null) }
     var matching by remember { mutableStateOf<GifDocument?>(null) }
     var findingMedia by remember { mutableStateOf(false) }
@@ -60,12 +66,18 @@ internal fun LinkedGifVideoFileFlow(
         } else scope.launch {
             status = "Reading the linked GIF timeline…"
             try {
-                val recipe = withContext(Dispatchers.IO) {
+                val (videoRecipe, photoRecipe) = withContext(Dispatchers.IO) {
                     val input = context.contentResolver.openInputStream(uri)
                         ?: throw IOException("The linked file could not be opened.")
-                    input.use { LinkedGifVideoFile.open(it) { ensureActive() } }
+                    input.buffered().use {
+                        if (LinkedGifPhotosFile.hasPhotoHeader(it)) null to LinkedGifPhotosFile.open(it) { ensureActive() }
+                        else LinkedGifVideoFile.open(it) { ensureActive() } to null
+                    }
                 }
-                if (current()) opened = recipe
+                if (current()) {
+                    opened = videoRecipe
+                    photos = photoRecipe
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -97,6 +109,30 @@ internal fun LinkedGifVideoFileFlow(
             }
         }
     }
+    val choosePhotos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
+        val archive = photos
+        findingMedia = false
+        if (selected.isEmpty() || archive == null || !current()) return@rememberLauncherForActivityResult
+        scope.launch {
+            status = "Checking the original photos…"
+            issue = null
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    LinkedGifPhotosFile.match(context, archive, selected) { ensureActive() }
+                }
+                if (current()) {
+                    matchingPhotos = matchingPhotos + found
+                    if (found.isEmpty()) issue = "No selected photos match the original bytes."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (current()) issue = failure.message ?: "The originals could not be checked."
+            } finally {
+                status = null
+            }
+        }
+    }
     val destination = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LinkedGifVideoFile.MIME)) { uri ->
         if (!current()) return@rememberLauncherForActivityResult
         val file = capture
@@ -107,7 +143,7 @@ internal fun LinkedGifVideoFileFlow(
             status = "Writing the linked GIF project…"
             try {
                 if (uri.toString() == saved.document.video?.uri) throw IOException("Choose a file outside the original media.")
-                withContext(Dispatchers.IO) { file.copyTo(context, uri) { ensureActive() } }
+                withContext(Dispatchers.IO) { file(context, uri) { ensureActive() } }
                 if (current()) finish("Linked GIF project saved")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -127,7 +163,12 @@ internal fun LinkedGifVideoFileFlow(
                 is LinkedGifVideoAction.Save -> {
                     status = "Verifying the original source…"
                     capture = withContext(Dispatchers.IO) {
-                        LinkedGifVideoFile.create(context, action.document) { ensureActive() }
+                        val captured: (Context, Uri, () -> Unit) -> Unit = if (action.document.video == null) {
+                            LinkedGifPhotosFile.create(context, action.document) { ensureActive() }::write
+                        } else {
+                            LinkedGifVideoFile.create(context, action.document) { ensureActive() }::copyTo
+                        }
+                        captured
                     }
                     status = null
                     if (current()) destination.launch("GZEditorPro_GIF.gzgiflink")
@@ -143,7 +184,38 @@ internal fun LinkedGifVideoFileFlow(
     }
 
     val archivedClip = opened?.video
-    if (archivedClip != null) {
+    val photoRecipe = photos
+    if (photoRecipe != null) {
+        LinkedGifPhotosRelinkDialog(photoRecipe.originals.size, matchingPhotos.size, findingMedia, status, issue,
+            onChoose = {
+                findingMedia = true
+                issue = null
+                try {
+                    choosePhotos.launch(arrayOf("image/*"))
+                } catch (_: Exception) {
+                    findingMedia = false
+                    issue = "Could not open the original photos picker."
+                }
+            }, onOpen = {
+                val selected = matchingPhotos
+                scope.launch {
+                    status = "Verifying the matched photos…"
+                    issue = null
+                    try {
+                        val authorized = withContext(Dispatchers.IO) {
+                            LinkedGifPhotosFile.resolve(context, photoRecipe, selected) { ensureActive() }
+                        }
+                        if (current()) adopt(authorized)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (current()) issue = "An original photo changed. Choose the matching photos again."
+                    } finally {
+                        status = null
+                    }
+                }
+            }, onCancel = { finish(null) })
+    } else if (archivedClip != null) {
         AlertDialog(
             onDismissRequest = { if (!findingMedia) finish(null) },
             title = { Text("Relink original media") },
@@ -177,4 +249,29 @@ internal fun LinkedGifVideoFileFlow(
                 confirmButton = { if (!writing) TextButton(onClick = { finish(null) }) { Text("Cancel") } })
         }
     }
+}
+
+@Composable
+private fun LinkedGifPhotosRelinkDialog(
+    total: Int, matched: Int, choosing: Boolean, status: String?, issue: String?,
+    onChoose: () -> Unit, onOpen: () -> Unit, onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!choosing) onCancel() },
+        title = { Text("Relink original photos") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Select the original photos in any order. Repeated frames share one source.")
+                Text("$matched of $total originals matched")
+                TextButton(enabled = status == null && !choosing, onClick = onChoose) { Text("Choose original photos…") }
+                status?.let { Text(it) }
+                issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = matched == total && status == null && !choosing, onClick = onOpen) {
+                Text("Open linked GIF project")
+            }
+        },
+        dismissButton = { TextButton(enabled = !choosing, onClick = onCancel) { Text("Cancel") } })
 }
