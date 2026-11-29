@@ -90,7 +90,12 @@ class AndroidRegularFocusRouteTest {
     @Test fun correctedDarkFocusPhotoRetainsBothFocalPlanesAndExactNamedSource() =
         verifyStack(useManualRegion = false, correctDarkExposure = true)
 
-    @Test fun portableFocusStackRetainsTheFocalPlanesAndExactExportWithoutTheProviders() {
+    @Test fun portableFocusStackRetainsTheFocalPlanesAndExactExportWithoutTheProviders() = verifyPortableFocusPackage(linked = false)
+
+    @Test fun linkedFocusPackageRebindsSeparatelyNamedOriginalsAndKeepsTheWinnerMap() = verifyPortableFocusPackage(linked = true)
+
+    private fun verifyPortableFocusPackage(linked: Boolean) {
+        val projectTitle = if (linked) "Linked native focus stack" else "Portable native focus stack"
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         var native: Uri? = null
         var imported: Uri? = null
@@ -118,14 +123,20 @@ class AndroidRegularFocusRouteTest {
                     editor.sendExport(beforeExport) {}
                     editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · 16-bit PNG",
                             substring = true)
-                    editor.sendPhotoPackage(archive)
+                    editor.sendPhotoPackage(archive, withOriginal = !linked)
                     editor.waitText("Photo package saved")
                     assertArrayEquals(firstBytes, sender.read(first))
                     assertArrayEquals(secondBytes, sender.read(second))
                 }
                 val bytes = sender.read(archive)
-                val magic = "GZREGULAR-PHOTO-5\n".toByteArray(Charsets.US_ASCII)
+                val magic = (if (linked) "GZREGULAR-PHOTO-7\n" else "GZREGULAR-PHOTO-5\n").toByteArray(Charsets.US_ASCII)
                 assertArrayEquals(magic, bytes.copyOfRange(0, magic.size))
+                if (linked) {
+                    val wire = bytes.toString(Charsets.ISO_8859_1)
+                    for (originalBytes in listOf(firstBytes, secondBytes)) {
+                        org.junit.Assert.assertFalse(wire.contains(originalBytes.toString(Charsets.ISO_8859_1)))
+                    }
+                }
                 for (old in listOf(first, second, requireNotNull(native))) {
                     org.junit.Assert.assertFalse(bytes.toString(Charsets.UTF_8).contains(old.toString()))
                 }
@@ -134,9 +145,17 @@ class AndroidRegularFocusRouteTest {
                 sender.removeOwned(second)
                 RegularDngWorkspace(target).use { receiver ->
                     val destination = receiver.png("focus-package-after", byteArrayOf(4, 49, 18))
+                    val candidates = if (linked) listOf(
+                        receiver.png("supplied-second-photo", secondBytes),
+                        receiver.png("supplied-first-photo", firstBytes)
+                    ) else emptyList()
                     lateinit var mounted: NativeRegularState
                     receiver.withEditor(compose) { editor ->
                         editor.openPhotoPackage(archive)
+                        if (linked) {
+                            editor.waitText("Original photos needed")
+                            editor.choosePackageOriginals(candidates)
+                        }
                         editor.waitText("Photo package opened")
                         mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT &&
                             it.document == captured.document }
@@ -148,12 +167,13 @@ class AndroidRegularFocusRouteTest {
                         editor.exposureValue("+0.00")
                         editor.redo()
                         editor.exposureValue("-0.50")
-                        editor.saveProject("Portable native focus stack")
+                        candidates.forEach(receiver::removeOwned)
+                        editor.saveProject(projectTitle)
                     }
                     receiver.withEditor(compose) { editor ->
-                        editor.openProject("Portable native focus stack")
+                        editor.openProject(projectTitle)
                         val saved = editor.awaitRegular { it.ownerId != mounted.ownerId &&
-                            it.savedRef?.name == "Portable native focus stack" && it.document == captured.document }
+                            it.savedRef?.name == projectTitle && it.document == captured.document }
                         assertEquals(mounted.uri, saved.uri)
                         assertEquals(mounted.precision, saved.precision)
                         val restored = receiver.read(saved.uri).inputStream().use { RegularFocusSource.open(it, saved.precision) }
