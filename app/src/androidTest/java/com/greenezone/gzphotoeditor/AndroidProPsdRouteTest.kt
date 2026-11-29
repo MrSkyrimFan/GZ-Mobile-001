@@ -184,6 +184,144 @@ class AndroidProPsdRouteTest {
         }
     }
 
+    @Test
+    fun independentPsdSectionsKeepNestedFoldersAndRejectUnsupportedGroupSemantics() {
+        val fixture = AndroidProPsdGroupFixture.entries()
+        val input = AndroidProPsdGroupFixture.bytes(fixture)
+        val parsed = ProPsdCodec.read(ByteArrayInputStream(input))
+        assertEquals(listOf(11, 12, 13), parsed.layers.map { it.id })
+        val folder = parsed.roots[1] as ProPsdFolder
+        assertEquals(21, folder.id)
+        assertTrue(folder.expanded)
+        val inner = folder.children[1] as ProPsdFolder
+        assertEquals(22, inner.id)
+        assertFalse(inner.expanded)
+        assertEquals(13, inner.children.single().id)
+        assertEquals(Color.argb(128, 0, 0, 255), psdPixel(parsed.layers.last().pixels, 5, 7))
+        val bytes = ByteArrayOutputStream().also { ProPsdCodec.write(parsed, it) }.toByteArray()
+        assertEquals(listOf(0, 3, 0, 3, 0, 2, 1), AndroidProPsdGroupFixture.rawSectionTypes(bytes))
+        val reopened = ProPsdCodec.read(ByteArrayInputStream(bytes))
+        assertEquals(parsed.roots, reopened.roots)
+        assertEquals(parsed.layers, reopened.layers)
+        assertEquals(parsed.composite, reopened.composite)
+        val legacy = ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(
+            listOf(fixture.first().copy(neutralDualTags = true))
+        )))
+        assertEquals(listOf(11), legacy.layers.map { it.id })
+        assertEquals(legacy.layers, legacy.roots)
+
+        fun reject(entries: List<AndroidProPsdGroupFixture.Entry>, word: String) {
+            val error = assertThrows(ProPsdRejected::class.java) {
+                ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(entries)))
+            }
+            assertTrue(error.message.orEmpty(), error.message.orEmpty().contains(word))
+        }
+        reject(fixture.dropLast(1), "boundary")
+        reject(fixture.filterNot { it.id == 13 }, "children")
+        reject(fixture.dropLast(1) + fixture.last().copy(sectionBlend = "pass"), "compositing")
+        reject(fixture.dropLast(1) + fixture.last().copy(opacity = 120), "opacity")
+        reject(fixture.dropLast(1) + fixture.last().copy(flags = 0x1a), "visibility")
+        reject(fixture.dropLast(1) + fixture.last().copy(id = 11), "identities")
+    }
+
+    @Test
+    fun actualPsdPickerKeepsIndependentRgbaInsideEditableNamedFolders() {
+        val work = Work(ProDocument(), ProDocument())
+        val owned = mutableListOf<Uri>()
+        val adoptedFolders = mutableSetOf<String>()
+        val journal = PendingExportJournal(context.filesDir)
+        var adopted: ProDocument? = null
+        var mounted = false
+        try {
+            assertNull(journal.read(ExportWorkspace.PRO))
+            val original = AndroidProPsdGroupFixture.bytes()
+            val importedFile = download(owned, "isolated-folders.psd", ProPsdCodec.MIME, original)
+            val destination = download(owned, "exported-folders.psd", "application/octet-stream", byteArrayOf(17, 19, 23))
+            work.importUri = importedFile
+            work.destinationUri = destination
+            mount(work)
+            mounted = true
+            option("Import PSD…")
+            waitText("PSD import details")
+            waitText("Folder expansion state remains in the original PSD.", substring = true)
+            touch("Done")
+            val document = rule.runOnIdle { work.document.value }
+            adopted = document
+            assertEquals(listOf("Red base", "Half green", "Half blue"), document.layers.map { it.name })
+            val tree = requireNotNull(document.layerTree)
+            val ids = document.layers.map { requireNotNull(it.layerId) }
+            val folder = tree.roots[1] as ProLayerNode.Group
+            val inner = folder.children[1] as ProLayerNode.Group
+            assertEquals("Outer folder", folder.name)
+            assertEquals("Inner folder", inner.name)
+            assertEquals(ProGroupCompositing.ISOLATED, folder.compositing)
+            assertEquals(ProGroupCompositing.ISOLATED, inner.compositing)
+            assertEquals(ProLayerNode.Layer(ids[0]), tree.roots[0])
+            assertEquals(ProLayerNode.Layer(ids[1]), folder.children[0])
+            assertEquals(ProLayerNode.Layer(ids[2]), inner.children.single())
+            assertEquals(ids, tree.paintOrder)
+
+            val sources = document.layers.map { Uri.parse(it.uri) }
+            sources.forEach { uri ->
+                assertTrue(ProOraSourceStore.requireSource(context, uri))
+                adoptedFolders += uri.pathSegments[1]
+            }
+            val originalLayers = sources.map(::bytes)
+            val rendered = ProRaster.renderOutput(context, document, size, preview = false)
+            try {
+                assertEquals(Color.RED, rendered.getPixel(4, 16))
+                val onRed = rendered.getPixel(12, 16)
+                assertEquals(255, Color.alpha(onRed))
+                assertTrue(Color.red(onRed) in 126..128)
+                assertTrue(Color.green(onRed) in 127..129)
+                assertEquals(0, Color.blue(onRed))
+                val onTransparent = rendered.getPixel(20, 16)
+                assertTrue(Color.alpha(onTransparent) in 191..193)
+                assertEquals(0, Color.red(onTransparent))
+                assertTrue(Color.green(onTransparent) in 83..87)
+                assertTrue(Color.blue(onTransparent) in 168..172)
+                assertEquals(Color.argb(128, 0, 0, 255), rendered.getPixel(28, 16))
+                assertEquals(0, rendered.getPixel(28, 2))
+            } finally { rendered.recycle() }
+
+            option("Export PSD…")
+            waitText("Export PSD")
+            touch("Choose destination…")
+            waitText("PSD document exported.", substring = true)
+            assertNull(journal.read(ExportWorkspace.PRO))
+            val transferredBytes = bytes(destination)
+            assertEquals(listOf(0, 3, 0, 3, 0, 1, 1), AndroidProPsdGroupFixture.rawSectionTypes(transferredBytes))
+            val exported = ProPsdCodec.read(ByteArrayInputStream(transferredBytes))
+            val outer = exported.roots[1] as ProPsdFolder
+            val nested = outer.children[1] as ProPsdFolder
+            assertEquals(folder.id, outer.nativeId)
+            assertEquals(inner.id, nested.nativeId)
+            assertEquals(ids, exported.layers.map { it.nativeId })
+            assertEquals(listOf(Color.RED, Color.argb(128, 0, 255, 0), Color.argb(128, 0, 0, 255)),
+                exported.layers.map { psdPixel(it.pixels, 5, 7) })
+            assertTrue(Color.alpha(psdPixel(exported.composite, 20, 16)) in 191..193)
+            assertArrayEquals(original, bytes(importedFile))
+            sources.forEachIndexed { index, uri -> assertArrayEquals(originalLayers[index], bytes(uri)) }
+            assertEquals(1, rule.runOnIdle { work.opens })
+            assertEquals(1, rule.runOnIdle { work.destinations })
+        } finally {
+            if (mounted) {
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            val outstanding = journal.read(ExportWorkspace.PRO)
+            if (outstanding != null && adopted != null && PendingProExportRecipe.recoverProject(outstanding)?.document == adopted) {
+                journal.discard(outstanding)
+                ProOraPreparedExport.decode(outstanding)?.stage?.let(ProOraExportTransfer(context)::discard)
+            }
+            adoptedFolders.forEach(::deleteOwnedSources)
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private fun psdPixel(pixels: ProPsdPixels, x: Int, y: Int): Int =
+        IntArray(pixels.size.width).also { pixels.copyArgbRow(y, it) }[x]
+
     private fun mount(work: Work) {
         val registryOwner = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {

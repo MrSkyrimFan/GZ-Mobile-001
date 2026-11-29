@@ -7,20 +7,23 @@ import java.io.OutputStream
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
 
-/** Adobe PSD v1, flat 8-bit RGB[A] plus aligned user masks with raw and PackBits input. */
+/** Adobe PSD v1, independent 8-bit RGB[A], aligned user masks and a bounded isolated folder subset. */
 internal object ProPsdCodec {
     const val MIME = "image/vnd.adobe.photoshop"
 
     private const val USER_MASK_CHANNEL = -2
     private const val USER_MASK_DISABLED = 2
+    private const val GROUP_OPEN = 1
+    private const val GROUP_CLOSED = 2
+    private const val GROUP_BOUNDARY = 3
 
     private data class Channel(val id: Int, val bytes: Int)
     private data class UserMaskHeader(val outside: Int, val enabled: Boolean)
     private data class Record(
-        val id: Int?, val name: String, val x: Int, val y: Int, val size: ProPixelSize,
+        val id: Int?, val name: String, val x: Int, val y: Int, val size: ProPixelSize?,
         val channels: List<Channel>, val opacity: Int, val visible: Boolean,
         val blend: ProBlend, val protection: Int, val nativeId: String?, val extraNotes: List<String>,
-        val userMask: UserMaskHeader?
+        val userMask: UserMaskHeader?, val section: Int
     )
 
     fun read(input: InputStream, checkActive: () -> Unit = {}): ProPsdDocument {
@@ -41,31 +44,48 @@ internal object ProPsdCodec {
             val layerSection = maskSection.slice(maskSection.count(ProPsdLimits.MAX_FILE_BYTES, "layer info"))
             val signedCount = layerSection.i16()
             val layerCount = abs(signedCount)
-            requirePsd(layerCount in 1..ProPsdLimits.MAX_LAYERS, "This PSD has no supported separate raster layers or exceeds their limit.")
+            requirePsd(layerCount in 1..ProPsdLimits.MAX_LAYER_RECORDS,
+                "This PSD has no supported separate raster layers or exceeds their limit.")
             requirePsd((signedCount < 0) == (channelCount == 4),
                 "This PSD contains unsupported extra alpha or spot-channel data.")
             var reservedBytes = size.pixelCount * channelCount
             var maskSamples = 0L
+            var leafCount = 0
             val records = List(layerCount) { index ->
                 checkActive()
                 record(layerSection, index).also { layer ->
-                    reservedBytes += layer.size.pixelCount * layer.channels.size
-                    requirePsd(reservedBytes <= ProPsdLimits.MAX_DECODED_BYTES, "The PSD decoded raster budget was exceeded.", layer.id)
-                    if (layer.userMask != null) {
-                        maskSamples += layer.size.pixelCount
-                        requirePsd(maskSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES,
-                            "The PSD exceeds Pro’s total editable mask size.", layer.id)
+                    val leaf = layer.size
+                    if (leaf != null) {
+                        requirePsd(++leafCount <= ProPsdLimits.MAX_LAYERS, "The PSD raster layer limit was exceeded.")
+                        reservedBytes += leaf.pixelCount * layer.channels.size
+                        requirePsd(reservedBytes <= ProPsdLimits.MAX_DECODED_BYTES, "The PSD decoded raster budget was exceeded.", layer.id)
+                        if (layer.userMask != null) {
+                            maskSamples += leaf.pixelCount
+                            requirePsd(maskSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES,
+                                "The PSD exceeds Pro’s total editable mask size.", layer.id)
+                        }
                     }
                 }
             }
-            val declared = records.mapNotNull { it.id }
-            val nativeIds = records.mapNotNull { it.nativeId }
+            requirePsd(leafCount > 0, "This PSD has no supported separate raster layers.")
+            validateFolderOrder(records)
+            val namedRecords = records.filter { it.section != GROUP_BOUNDARY }
+            val declared = namedRecords.mapNotNull { it.id }
+            val nativeIds = namedRecords.mapNotNull { it.nativeId }
             requirePsd(declared.size == declared.toSet().size && nativeIds.size == nativeIds.toSet().size,
                 "The PSD layer identities are ambiguous.")
             val used = declared.toMutableSet()
             var fallback = 1
             val notes = mutableListOf<ProPsdNote>()
-            val decoded = records.map { record ->
+            val decoded = ArrayList<ProPsdLayer>(leafCount)
+            val stacks = mutableListOf(mutableListOf<ProPsdNode>())
+            for (record in records) {
+                checkActive()
+                if (record.section == GROUP_BOUNDARY) {
+                    skipMarkerChannels(layerSection, record.channels)
+                    stacks.add(mutableListOf())
+                    continue
+                }
                 val id = record.id ?: run {
                     while (fallback in used) fallback++
                     fallback.also {
@@ -73,31 +93,41 @@ internal object ProPsdCodec {
                         notes += ProPsdNote(record.name, "The PSD layer had no ID. A deterministic local ID was assigned.", it)
                     }
                 }
+                record.extraNotes.forEach { notes += ProPsdNote(record.name, it, id) }
+                if (record.section != 0) {
+                    skipMarkerChannels(layerSection, record.channels)
+                    val children = stacks.removeAt(stacks.lastIndex)
+                    stacks.last() += ProPsdFolder(id, record.name, children, record.nativeId, record.section == GROUP_OPEN)
+                    continue
+                }
+                val leaf = requireNotNull(record.size)
                 val planes = record.channels.associate { channel ->
                     checkActive()
                     val part = layerSection.slice(channel.bytes)
                     channel.id to try {
-                        ProPsdChannelCodec.layer(part, record.size, id, checkActive)
+                        ProPsdChannelCodec.layer(part, leaf, id, checkActive)
                     } catch (failure: ProPsdRejected) {
                         throw ProPsdRejected("Layer ${record.name}: ${failure.message}", id)
                     }
                 }
-                record.extraNotes.forEach { notes += ProPsdNote(record.name, it, id) }
                 val userMask = record.userMask?.let { header ->
-                    ProPsdUserMask(ProImportedPixelMask(record.size, header.outside, planes.getValue(USER_MASK_CHANNEL)),
+                    ProPsdUserMask(ProImportedPixelMask(leaf, header.outside, planes.getValue(USER_MASK_CHANNEL)),
                         header.enabled)
                 }
-                ProPsdLayer(id, record.name, record.x, record.y,
-                    ProPsdPixels.takeOwned(record.size, planes - USER_MASK_CHANNEL),
+                val layer = ProPsdLayer(id, record.name, record.x, record.y,
+                    ProPsdPixels.takeOwned(leaf, planes - USER_MASK_CHANNEL),
                     record.opacity, record.visible, record.blend, record.protection, record.nativeId, userMask)
+                decoded += layer
+                stacks.last() += layer
             }
             layerSection.zeroPadding(3, "layer section")
             requirePsd(maskSection.count(0, "global mask") == 0, "This PSD has an unsupported global mask.")
             requirePsd(maskSection.remaining == 0, "This PSD has unsupported global layer records.")
-            requirePsd(selectedIds.all { it in used }, "A PSD selection references an unknown layer.")
+            val leafIds = decoded.mapTo(mutableSetOf()) { it.id }
+            requirePsd(selectedIds.all { it in leafIds }, "A PSD selection references an unknown layer or unsupported folder.")
             val compositeIds = if (channelCount == 4) ProPsdPixels.rgbaIds else ProPsdPixels.rgbIds
             val composite = ProPsdChannelCodec.composite(data, size, compositeIds, checkActive)
-            return ProPsdDocument(size, decoded, composite, selectedIds, resources, notes)
+            return ProPsdDocument(size, decoded, composite, selectedIds, resources, notes, roots = stacks.single())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (unsupported: ProPsdRejected) {
@@ -109,26 +139,51 @@ internal object ProPsdCodec {
         }
     }
 
+    private fun validateFolderOrder(records: List<Record>) {
+        // PSD records are in paint order. A type-3 boundary opens collection;
+        // the following named type-1/2 marker completes that folder.
+        val childCounts = mutableListOf(0)
+        var folders = 0
+        for (record in records) when (record.section) {
+            GROUP_BOUNDARY -> {
+                requirePsd(childCounts.size <= ProLayerTree.MAX_GROUP_DEPTH && ++folders <= ProLayerTree.MAX_GROUPS,
+                    "The PSD group count or nesting limit was exceeded.")
+                childCounts += 0
+            }
+            GROUP_OPEN, GROUP_CLOSED -> {
+                requirePsd(childCounts.size > 1 && childCounts.last() > 0,
+                    "PSD group ${record.name} has no matching boundary or children.", record.id)
+                childCounts.removeAt(childCounts.lastIndex)
+                childCounts[childCounts.lastIndex]++
+            }
+            else -> childCounts[childCounts.lastIndex]++
+        }
+        requirePsd(childCounts.size == 1, "A PSD group boundary has no matching folder.")
+    }
+
+    private fun skipMarkerChannels(section: ProPsdInput, channels: List<Channel>) {
+        for (channel in channels) if (channel.bytes != 0) {
+            val empty = section.slice(channel.bytes)
+            requirePsd(empty.u16() in 0..1 && empty.remaining == 0, "A PSD group marker contains pixel data.")
+        }
+    }
+
     private fun record(input: ProPsdInput, index: Int): Record {
         val top = input.i32()
         val left = input.i32()
         val bottom = input.i32()
         val right = input.i32()
-        val size = size(right.toLong() - left, bottom.toLong() - top, "layer rectangle")
         requirePsd(left in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET &&
             top in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET, "A PSD layer position is outside its bounds.")
         val count = input.u16()
-        requirePsd(count in 3..5, "A PSD layer uses unsupported masks or channel counts.")
+        requirePsd(count in 0..5, "A PSD layer uses unsupported masks or channel counts.")
         val channels = List(count) {
             val id = input.i16()
             val bytes = input.count(ProPsdLimits.MAX_FILE_BYTES, "layer channel")
-            requirePsd(bytes >= 2, "A PSD layer pixel channel is incomplete.")
             Channel(id, bytes)
         }
         val ids = channels.map { it.id }.toSet()
         val colorIds = ids - USER_MASK_CHANNEL
-        requirePsd(ids.size == count && (colorIds == ProPsdPixels.rgbIds.toSet() ||
-            colorIds == ProPsdPixels.rgbaIds.toSet()), "A PSD layer uses unsupported or ambiguous pixel channels.")
         requirePsd(input.code() == "8BIM", "A PSD layer blend signature is invalid.")
         val blendCode = input.code()
         val opacity = input.u8()
@@ -151,14 +206,33 @@ internal object ProPsdCodec {
         }
         val name = rawName.ifBlank { "Layer " + (index + 1) }
         requirePsd(ProPsdLimits.validName(name), "A PSD layer name is invalid.", id)
+        val section = fields["lsct"]?.let { readSection(it, name, id) } ?: 0
+        requirePsd(section == 0 || !fields.containsKey("lsdk"),
+            "Layer $name contains ambiguous PSD group markers.", id)
+        val size = if (section == 0) {
+            requirePsd(count in 3..5, "A PSD layer uses unsupported masks or channel counts.", id)
+            requirePsd(channels.all { it.bytes >= 2 }, "A PSD layer pixel channel is incomplete.", id)
+            requirePsd(ids.size == count && (colorIds == ProPsdPixels.rgbIds.toSet() ||
+                colorIds == ProPsdPixels.rgbaIds.toSet()), "A PSD layer uses unsupported or ambiguous pixel channels.", id)
+            size(right.toLong() - left, bottom.toLong() - top, "layer rectangle")
+        } else {
+            requirePsd(left == 0 && top == 0 && right == 0 && bottom == 0 &&
+                ids.size == count && ids.all { it in ProPsdPixels.rgbaIds } &&
+                channels.all { it.bytes == 0 || it.bytes == 2 },
+                "PSD group $name contains unsupported group pixel or mask data.", id)
+            requirePsd(opacity == 255 && (section == GROUP_BOUNDARY || flags and 2 == 0),
+                "PSD group $name has unsupported opacity or visibility.", id)
+            null
+        }
         val userMask = if (USER_MASK_CHANNEL in ids) {
-            readUserMask(mask, name, id, left, top, right, bottom, size)
+            readUserMask(mask, name, id, left, top, right, bottom, requireNotNull(size))
         } else {
             requirePsd(mask.remaining == 0, "Layer $name has unsupported user mask metadata without its pixel channel.", id)
             null
         }
         requirePsd(clipping == 0, "Layer $name has unsupported clipping.", id)
-        requirePsd(flags and 0xc0 == 0 && (flags and 0x18 != 0x18), "Layer $name has unsupported pixel participation flags.", id)
+        requirePsd(flags and 0xc0 == 0 && (section != 0 || flags and 0x18 != 0x18),
+            "Layer $name has unsupported pixel participation flags.", id)
         if (ranges.remaining != 0) {
             requirePsd(ranges.remaining % 8 == 0 && ranges.remaining <= 40,
                 "Layer $name has unsupported blend ranges.", id)
@@ -182,9 +256,9 @@ internal object ProPsdCodec {
                 requirePsd(ProMath.validId(value), "Layer $name has an invalid native identity.", id)
                 nativeId = value
             }
-            "lsct", "lsdk" -> {
-                requirePsd(tag.i32() == 0 && tag.remaining == 0, "Layer $name belongs to an unsupported PSD group.", id)
-            }
+            "lsct" -> Unit
+            "lsdk" -> requirePsd(tag.i32() == 0 && tag.remaining == 0,
+                "Layer $name belongs to an unsupported PSD group.", id)
             "lclr", "lnsr", "lyvr" -> {
                 val bytes = if (key == "lclr") 8 else 4
                 requirePsd(tag.remaining == bytes, "Layer $name has invalid $key metadata.", id)
@@ -202,8 +276,23 @@ internal object ProPsdCodec {
             }
             else -> throw ProPsdRejected("Layer $name contains unsupported PSD record $key.", id)
         }
+        if (section != 0) requirePsd(blend == ProBlend.NORMAL && protection == 0,
+            "PSD group $name has unsupported blend or protection.", id)
         return Record(id, name, left, top, size, channels, opacity, flags and 2 == 0, blend, protection, nativeId,
-            notes, userMask)
+            notes, userMask, section)
+    }
+
+    private fun readSection(tag: ProPsdInput, name: String, id: Int?): Int {
+        val type = tag.i32()
+        requirePsd(type in 0..GROUP_BOUNDARY, "Layer $name belongs to an unsupported PSD group.", id)
+        if (type == 0) {
+            requirePsd(tag.remaining == 0, "Layer $name has unsupported PSD section metadata.", id)
+        } else if (tag.remaining > 0) {
+            requirePsd(tag.remaining in setOf(8, 12) && tag.code() == "8BIM" && tag.code() == "norm",
+                "PSD group $name uses unsupported compositing.", id)
+            if (tag.remaining != 0) requirePsd(tag.i32() == 0, "PSD group $name has an unsupported subtype.", id)
+        }
+        return type
     }
 
     private fun readUserMask(
@@ -284,12 +373,24 @@ internal object ProPsdCodec {
         return ProPixelSize(width.toInt(), height.toInt())
     }
 
+    private data class WriteRecord(val header: ByteArray, val layer: ProPsdLayer? = null)
+
     fun write(project: ProPsdDocument, output: OutputStream, checkActive: () -> Unit = {}) {
-        val paintOrder = project.layers
-        val records = paintOrder.map { layer ->
-            checkActive()
-            encoded { writeRecord(layer) }
+        val records = ArrayList<WriteRecord>()
+        fun writeNodes(nodes: List<ProPsdNode>) {
+            for (node in nodes) {
+                checkActive()
+                when (node) {
+                    is ProPsdLayer -> records += WriteRecord(encoded { writeRecord(node) }, node)
+                    is ProPsdFolder -> {
+                        records += WriteRecord(encoded { writeFolder(null) })
+                        writeNodes(node.children)
+                        records += WriteRecord(encoded { writeFolder(node) })
+                    }
+                }
+            }
         }
+        writeNodes(project.roots)
         val resourceBytes = encoded {
             for (resource in project.resources) {
                 checkActive()
@@ -302,8 +403,11 @@ internal object ProPsdCodec {
                 })
             }
         }
-        val layerBytes = 2L + records.sumOf { it.size.toLong() } + paintOrder.sumOf {
-            it.pixels.byteCount + (it.userMask?.plane?.size?.pixelCount ?: 0L) + layerChannelIds(it).size * 2L
+        val layerBytes = 2L + records.sumOf { entry ->
+            val layer = entry.layer
+            entry.header.size.toLong() + if (layer == null) ProPsdPixels.rgbaIds.size * 2L else {
+                layer.pixels.byteCount + (layer.userMask?.plane?.size?.pixelCount ?: 0L) + layerChannelIds(layer).size * 2L
+            }
         }
         val paddedLayerBytes = layerBytes + layerBytes % 2
         val fullBytes = 26L + 4 + 4 + resourceBytes.size + 4 + 4 + paddedLayerBytes + 4 + 2 + project.composite.byteCount
@@ -322,13 +426,21 @@ internal object ProPsdCodec {
         data.write(resourceBytes)
         data.writeInt((paddedLayerBytes + 8).toInt())
         data.writeInt(paddedLayerBytes.toInt())
-        data.writeShort(if (project.composite.hasAlpha) -paintOrder.size else paintOrder.size)
-        records.forEach { data.write(it) }
-        for (layer in paintOrder) for (channel in layerChannelIds(layer)) {
+        data.writeShort(if (project.composite.hasAlpha) -records.size else records.size)
+        records.forEach { data.write(it.header) }
+        for (entry in records) {
             checkActive()
-            data.writeShort(0)
-            if (channel == USER_MASK_CHANNEL) data.write(requireNotNull(layer.userMask).plane.copySamples())
-            else layer.pixels.writePlane(channel, data, checkActive)
+            val layer = entry.layer
+            if (layer == null) {
+                repeat(ProPsdPixels.rgbaIds.size) { data.writeShort(0) }
+                continue
+            }
+            for (channel in layerChannelIds(layer)) {
+                checkActive()
+                data.writeShort(0)
+                if (channel == USER_MASK_CHANNEL) data.write(requireNotNull(layer.userMask).plane.copySamples())
+                else layer.pixels.writePlane(channel, data, checkActive)
+            }
         }
         if (layerBytes % 2 != 0L) data.writeByte(0)
         data.writeInt(0)
@@ -385,6 +497,47 @@ internal object ProPsdCodec {
                 writeInt(if (layer.protection == 7) Int.MIN_VALUE or 7 else layer.protection)
             })
             layer.nativeId?.let { writeTag("GZid", it.toByteArray(Charsets.US_ASCII)) }
+        }
+        writeInt(extra.size)
+        write(extra)
+    }
+
+    private fun DataOutputStream.writeFolder(folder: ProPsdFolder?) {
+        repeat(4) { writeInt(0) }
+        writeShort(ProPsdPixels.rgbaIds.size)
+        for (channel in ProPsdPixels.rgbaIds) {
+            writeShort(channel)
+            writeInt(2)
+        }
+        writeBytes("8BIM")
+        writeBytes("norm")
+        writeByte(255)
+        writeByte(0)
+        writeByte(if (folder == null) 0x1a else 0x18)
+        writeByte(0)
+        val extra = encoded {
+            writeInt(0)
+            writeInt(0)
+            val name = folder?.name ?: "</Layer group>"
+            writePascal(name.map { if (it.code in 32..126) it else '?' }.joinToString("").toByteArray(Charsets.US_ASCII), 4)
+            writeTag("luni", encoded {
+                writeInt(name.length + 1)
+                write(name.toByteArray(Charsets.UTF_16BE))
+                writeShort(0)
+            })
+            folder?.let {
+                writeTag("lyid", encoded { writeInt(it.id) })
+                it.nativeId?.let { id -> writeTag("GZid", id.toByteArray(Charsets.US_ASCII)) }
+            }
+            writeTag("lsct", encoded {
+                writeInt(when {
+                    folder == null -> GROUP_BOUNDARY
+                    folder.expanded -> GROUP_OPEN
+                    else -> GROUP_CLOSED
+                })
+                writeBytes("8BIM")
+                writeBytes("norm")
+            })
         }
         writeInt(extra.size)
         write(extra)
