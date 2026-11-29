@@ -16,7 +16,7 @@ import java.time.format.ResolverStyle
 import java.util.Locale
 import org.json.JSONObject
 
-/** An explicit, small EXIF allowlist for a freshly rendered JPEG. */
+/** Explicit EXIF and IPTC Core credit/rights fields for a freshly rendered JPEG. */
 internal object RegularJpegMetadata {
     const val MAX_SOURCE_BYTES = 56L * 1024 * 1024
     const val DATE_PATTERN = "YYYY:MM:DD HH:MM:SS"
@@ -49,11 +49,12 @@ internal object RegularJpegMetadata {
         }
     }
 
-    class Selection(val source: Source, values: Map<Field, String>) {
+    class Selection(val source: Source, values: Map<Field, String>, val rights: RegularJpegRights? = null) {
         val values: Map<Field, String> = java.util.Collections.unmodifiableMap(LinkedHashMap(values))
 
         init {
-            require(this.values.isNotEmpty() && this.values.all { (field, value) -> field.valid(value) }) {
+            require((this.values.isNotEmpty() || rights != null) &&
+                this.values.all { (field, value) -> field.valid(value) }) {
                 "Invalid JPEG metadata selection."
             }
         }
@@ -63,11 +64,18 @@ internal object RegularJpegMetadata {
             .put("bytes", source.bytes)
             .put("fields", JSONObject().apply {
                 for (field in Field.entries) values[field]?.let { put(field.key, it) }
-            })
+            }).apply {
+                rights?.let { selected ->
+                    put("rights", JSONObject().apply {
+                        selected.creditLine?.let { put("creditLine", it) }
+                        selected.usageTerms?.let { put("usageTerms", it) }
+                    })
+                }
+            }
 
         companion object {
             fun decode(json: JSONObject): Selection {
-                require(json.length() == 3)
+                require(json.length() == if (json.has("rights")) 4 else 3)
                 val length = when (val value = json.get("bytes")) {
                     is Int -> value.toLong()
                     is Long -> value
@@ -78,12 +86,25 @@ internal object RegularJpegMetadata {
                 val values = Field.entries.filter { fields.has(it.key) }
                     .associateWith { fields.get(it.key) as String }
                 require(fields.length() == values.size)
-                return Selection(source, values)
+                val rights = if (json.has("rights")) {
+                    val packet = json.getJSONObject("rights")
+                    val credit = if (packet.has("creditLine")) packet.get("creditLine") as String else null
+                    val terms = if (packet.has("usageTerms")) packet.get("usageTerms") as String else null
+                    require(packet.length() == listOfNotNull(credit, terms).size)
+                    RegularJpegRights(credit, terms)
+                } else null
+                return Selection(source, values, rights)
             }
         }
     }
 
-    data class Inspection(val source: Source, val orientation: Int, val values: Map<Field, String>) {
+    data class Inspection(
+        val source: Source,
+        val orientation: Int,
+        val values: Map<Field, String>,
+        val rights: RegularJpegRights? = null,
+        val rightsUnavailable: Boolean = false
+    ) {
         val orientationText: String
             get() = when (orientation) {
                 ExifInterface.ORIENTATION_NORMAL -> "Normal"
@@ -110,8 +131,15 @@ internal object RegularJpegMetadata {
             val display = raw.take(field.max + 1).map { if (it.isISOControl()) ' ' else it }.joinToString("")
             if (display.isEmpty()) null else field to display
         }.toMap()
+        val (rights, rightsUnavailable) = try {
+            val packet = snapshot.file.inputStream().buffered().use { RegularJpegXmp.read(it, checkActive) }
+            packet?.let { RegularCatalogXmp.readJpegRights(it.inputStream(), checkActive) } to false
+        } catch (_: IOException) {
+            // Malformed or extended XMP cannot be copied. The old explicit EXIF fields remain usable.
+            null to true
+        }
         checkActive()
-        Inspection(snapshot.source, orientation, visible)
+        Inspection(snapshot.source, orientation, visible, rights, rightsUnavailable)
     }
 
     /** Decode the same, hash-verified bytes that were inspected before the picker opened. */
@@ -135,23 +163,47 @@ internal object RegularJpegMetadata {
     ) {
         require(settings.format == ImageExportFormat.JPEG)
         val file = File.createTempFile("regular-metadata-output-", ".jpg", directory)
+        var augmented: File? = null
         try {
             checkActive()
             val complete = file.outputStream().buffered().use { ImageExportWriter.write(bitmap, settings, it) }
             if (!complete) throw IOException("JPEG encoder returned no complete image.")
             checkActive()
-            val exif = ExifInterface(file.path)
-            exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            for ((field, value) in selection.values) exif.setAttribute(field.tag, value)
-            exif.saveAttributes()
-            val verified = ExifInterface(file.path)
-            if (verified.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) != ExifInterface.ORIENTATION_NORMAL ||
-                Field.entries.any { verified.getAttribute(it.tag) != selection.values[it] }) {
+            if (selection.values.isNotEmpty()) {
+                val exif = ExifInterface(file.path)
+                exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                for ((field, value) in selection.values) exif.setAttribute(field.tag, value)
+                exif.saveAttributes()
+            }
+            val selectedRights = selection.rights
+            val staged = if (selectedRights == null) file else {
+                val packet = RegularCatalogXmp.writeJpegRights(selectedRights)
+                val result = File.createTempFile("regular-xmp-output-", ".jpg", directory)
+                augmented = result
+                file.inputStream().buffered().use { input ->
+                    result.outputStream().buffered().use { output ->
+                        RegularJpegXmp.write(input, output, packet, checkActive)
+                    }
+                }
+                val readback = result.inputStream().buffered().use { RegularJpegXmp.read(it, checkActive) }
+                if (readback == null || !readback.contentEquals(packet) ||
+                    RegularCatalogXmp.readJpegRights(readback.inputStream(), checkActive) != selectedRights) {
+                    throw IOException("The staged JPEG credit and rights could not be verified.")
+                }
+                result
+            }
+            val verified = ExifInterface(staged.path)
+            val orientation = verified.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
+            val orientationMatches = if (selection.values.isEmpty()) {
+                orientation == ExifInterface.ORIENTATION_UNDEFINED || orientation == ExifInterface.ORIENTATION_NORMAL
+            } else orientation == ExifInterface.ORIENTATION_NORMAL
+            if (!orientationMatches || Field.entries.any { verified.getAttribute(it.tag) != selection.values[it] }) {
                 throw IOException("The staged JPEG metadata could not be verified.")
             }
             checkActive()
-            copyStagedImage(file, openDestination, checkActive)
+            copyStagedImage(staged, openDestination, checkActive)
         } finally {
+            augmented?.delete()
             file.delete()
         }
     }
