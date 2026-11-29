@@ -130,7 +130,8 @@ jobs:
   android-minimum-api29:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    # The 749-method run reached the prior host limit before writing its final report.
+    timeout-minutes: 90
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
       GZ_CI_HEAP_MIB: '256'
