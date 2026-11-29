@@ -1,0 +1,38 @@
+name: Regular optical focus and panorama reference fixtures
+on:
+  push:
+    branches: ["diag/regular-focus-and-panorama-reference"]
+jobs:
+  regular-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Verify exact sources and finite fixtures
+        run: |
+          mkdir regular-focus-and-panorama-reference
+          git rev-parse HEAD > regular-focus-and-panorama-reference/checkout.txt
+          git rev-parse HEAD^ > regular-focus-and-panorama-reference/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' > regular-focus-and-panorama-reference/application-tree.txt
+          grep -Fx '94650cccd824af7fca119d8504dc792882b59baf' regular-focus-and-panorama-reference/application-commit.txt
+          grep -Fx '31af7952e2f1833499dd4c93aff2b697f20f92da' regular-focus-and-panorama-reference/application-tree.txt
+          gradle --no-daemon :app:testDebugUnitTest --tests '*RegularFocusStackTest' --tests '*RegularPanoramaMergeTest'
+          cp app/build/test-results/testDebugUnitTest/TEST-*RegularFocusStackTest.xml app/build/test-results/testDebugUnitTest/TEST-*RegularPanoramaMergeTest.xml regular-focus-and-panorama-reference/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regular-focus-and-panorama-reference
+          path: regular-focus-and-panorama-reference/
+          if-no-files-found: error
