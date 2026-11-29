@@ -270,8 +270,9 @@ class AndroidProPaintedEffectMaskGestureTest {
             val owner = requireNotNull(reordered.layer.effectOwner())
             val portable = ProEffectAction("34579af4-2c45-4dff-bae5-324925fb7920", "Plain inversion",
                 ProEffectActionPattern(owner.scope, listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true))))
-            val capture = ProEffectActions.capture(reordered.document, owner.id)
-            assertTrue(capture is ProActionCapture.Declined && capture.message.contains("brightness range"))
+            val capture = ProEffectActions.capture(reordered.document, owner.id) as ProActionCapture.Ready
+            assertEquals(listOf(range, null), capture.pattern.effects.map { it.brightnessRange })
+            assertEquals(reordered.effects.map(ProPortableEffect::from), capture.pattern.effects)
             val replacement = ProEffectActions.preflight(reordered.document, setOf(owner.id), portable)
             assertTrue(replacement is ProActionPreflight.Declined && replacement.message.contains("brightness range"))
             val append = ProEffectActions.preflight(reordered.document, setOf(owner.id), portable, ProEffectActionMode.APPEND)

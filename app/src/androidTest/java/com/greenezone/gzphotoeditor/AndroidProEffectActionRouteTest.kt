@@ -373,13 +373,14 @@ class AndroidProEffectActionRouteTest {
             history("Redo")
             rule.waitUntil(15_000) { work.document.value == applied }
             val resultName = "Applied red-band contrast"
-            option("Save project")
-            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(resultName)
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
             rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
                 .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             waitText("Editable Pro project saved")
             val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
             assertEquals(applied, saved.content.document)
+            assertEquals(destination, ProStore.loadNamed(storage, targetName)?.content?.document)
             rule.runOnIdle { work.mounted.value = false }
             rule.waitForIdle()
             rule.runOnIdle {
