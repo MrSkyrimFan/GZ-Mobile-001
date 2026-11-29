@@ -94,7 +94,8 @@ class AndroidEmbeddedGifProjectTest {
                             if (document.value.frames.isNotEmpty() && document.value.video == null) {
                                 GifMakerScreen(document.value, { document.value = it }, {}, {})
                             } else {
-                                VideoGifScreen(document.value, { document.value = it }, {}, {}, {})
+                                VideoGifScreen(document.value, { document.value = it }, {}, {},
+                                    { photos -> document.value = photos })
                             }
                         }
                     }
@@ -120,13 +121,15 @@ class AndroidEmbeddedGifProjectTest {
             await("The GIF package or its originals could not be verified.", substring = true)
             rule.runOnIdle { assertEquals(initial, document.value) }
 
-            assertEquals(1, resolver.delete(red, null, null))
-            assertEquals(1, resolver.delete(blue, null, null))
+            removeFixtureOriginal(owned, red)
+            removeFixtureOriginal(owned, blue)
+            Log.i("GzGifPackageProcess", "external originals removed; opening the package through video workspace routing")
             rule.runOnIdle { document.value = GifDocument(); epoch.intValue++ }
             option("Open GIF package…")
             deliver(picker, 4, archive)
             rule.waitUntil(45_000) { document.value.photoTrack?.frames?.map { it.id } == ids }
             val adopted = rule.runOnIdle { document.value }
+            Log.i("GzGifPackageProcess", "received photo route with frame count=" + adopted.frames.size)
             managed = adopted.frames.map(Uri::parse).distinct()
             assertEquals(2, managed.size)
             assertTrue(managed.all { it.authority == context.packageName + ".nativework" })
@@ -200,7 +203,7 @@ class AndroidEmbeddedGifProjectTest {
                 assertThrows(IOException::class.java) {
                     EmbeddedGifFile.open(context, (archive + 0.toByte()).inputStream()) {}
                 }
-                assertEquals(1, resolver.delete(uri, null, null))
+                removeFixtureOriginal(owned, uri)
                 EmbeddedGifFile.open(context, archive.inputStream()) {}.use { stage ->
                     val restored = stage.publish(context) {}
                     try {
@@ -236,7 +239,8 @@ class AndroidEmbeddedGifProjectTest {
                         if (document.value.frames.isNotEmpty() && document.value.video == null) {
                             GifMakerScreen(document.value, { document.value = it }, {}, {})
                         } else {
-                            VideoGifScreen(document.value, { document.value = it }, {}, {}, {})
+                            VideoGifScreen(document.value, { document.value = it }, {}, {},
+                                    { photos -> document.value = photos })
                         }
                     }
                 }
@@ -303,6 +307,19 @@ class AndroidEmbeddedGifProjectTest {
             }
             assertTrue(folder.delete())
         }
+    }
+
+    private fun removeFixtureOriginal(owned: MutableList<Uri>, uri: Uri) {
+        assertEquals(1, resolver.delete(uri, null, null))
+        assertTrue(owned.remove(uri))
+        val readable = try {
+            resolver.openInputStream(uri)?.use { it.read() != -1 } ?: false
+        } catch (_: java.io.FileNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+        assertFalse("The deleted fixture original must be unavailable", readable)
     }
 
     private fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
