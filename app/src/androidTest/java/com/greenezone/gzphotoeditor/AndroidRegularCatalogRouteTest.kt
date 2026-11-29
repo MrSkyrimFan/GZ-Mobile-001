@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -58,6 +60,7 @@ import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -69,8 +72,10 @@ class AndroidRegularCatalogRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Test fun catalogPreservesDirtyWorkAndReopensItsCopyAndOriginalThroughTheEditor() {
+        routePhase("dirty-copy:fixture-start")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
+            routePhase("dirty-copy:source-preparation")
             val bytes = png(8, 32)
             val source = fixture.createMedia(bytes)
             val precision = fixture.createMedia(png(16, 32))
@@ -79,26 +84,37 @@ class AndroidRegularCatalogRouteTest {
             lateinit var copy: RegularCatalog.Item
             lateinit var openedCopy: NativeRegularState
 
+            routePhase("dirty-copy:primary-launch")
             ActivityScenario.launch(MainActivity::class.java).use { host ->
+                routePhase("dirty-copy:primary-mount")
                 mount(host, fixture, pickers)
+                routePhase("dirty-copy:primary-open-command")
                 tap("Options")
                 tap("New Photo")
                 deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, source)
+                routePhase("dirty-copy:await-initial-native")
                 val blank = awaitNative(fixture) { it.uri == source }
                 assertEquals(EditDocument(), blank.document)
+                routePhase("dirty-copy:apply-look")
                 tap("Golden")
+                routePhase("dirty-copy:await-dirty-native")
                 edited = awaitNative(fixture) { it.ownerId == blank.ownerId && it.document != blank.document }
 
+                routePhase("dirty-copy:catalog-open-empty")
                 openCatalog()
                 awaitText("No photos in the catalog.")
+                routePhase("dirty-copy:reject-precision-import")
                 panelAction(Tags.IMPORT)
                 deliver(pickers, ActivityResultContracts.OpenDocument::class.java, precision)
                 awaitText("Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular.")
+                routePhase("dirty-copy:verify-rejected-import")
                 assertTrue(fixture.catalog().query().isEmpty())
                 assertEquals(edited, fixture.native())
 
+                routePhase("dirty-copy:add-current")
                 panelAction(Tags.ADD_CURRENT)
                 awaitText("Photo added to the catalog.")
+                routePhase("dirty-copy:read-current-provenance")
                 val sourceItem = fixture.catalog().query().single()
                 val asset = requireNotNull(fixture.catalog().sourceAsset(sourceItem.sourceAssetId))
                 assertEquals(RegularCatalog.ItemOrigin.Original, sourceItem.origin)
@@ -108,10 +124,12 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(sha256(bytes), asset.sha256)
                 assertEquals(edited, fixture.native())
 
+                routePhase("dirty-copy:create-virtual-copy")
                 panelAction(Tags.COPY)
                 compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement("Catalog edit copy")
                 panelAction(Tags.SUBMIT_NAME)
                 awaitText("Virtual copy created.")
+                routePhase("dirty-copy:read-copy-provenance")
                 copy = fixture.catalog().query().single { it.id != sourceItem.id }
                 assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(sourceItem.id), copy.origin)
                 assertEquals(sourceItem.sourceAssetId, copy.sourceAssetId)
@@ -119,6 +137,7 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(edited.document, copy.head.document())
                 assertEquals(edited, fixture.native())
 
+                routePhase("dirty-copy:open-and-cancel")
                 select(copy.id)
                 panelAction(Tags.OPEN_EDITS)
                 awaitText("Save this photo project, discard the unsaved changes, or cancel.")
@@ -127,27 +146,38 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(Tags.item(copy.id)).assertIsSelected()
                 assertEquals(edited, fixture.native())
 
+                routePhase("dirty-copy:open-and-discard")
                 panelAction(Tags.OPEN_EDITS)
                 awaitText("Save this photo project, discard the unsaved changes, or cancel.")
                 compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                routePhase("dirty-copy:await-copy-native")
                 openedCopy = awaitNative(fixture) { it.ownerId != edited.ownerId && it.document == edited.document }
+                routePhase("dirty-copy:verify-copy-editor")
                 compose.onNodeWithTag(Tags.PANEL).assertDoesNotExist()
                 assertEquals("regular-catalog:" + asset.id, openedCopy.sourceId)
                 assertEquals(source, openedCopy.uri)
                 assertEquals(edited.document, openedCopy.clean)
                 assertNull(openedCopy.precision)
                 assertArrayEquals(bytes, fixture.read(source))
+                routePhase("dirty-copy:primary-close")
             }
 
+            routePhase("dirty-copy:fresh-launch")
             ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                routePhase("dirty-copy:fresh-mount")
                 mount(fresh, fixture, PickerResults())
+                routePhase("dirty-copy:await-fresh-editor")
                 awaitText("Options")
                 compose.onNodeWithTag("photo-tools").assertIsDisplayed()
+                routePhase("dirty-copy:read-fresh-native")
                 assertEquals(openedCopy, fixture.native())
+                routePhase("dirty-copy:open-restored-catalog")
                 openCatalog()
                 awaitText("Catalog edit copy")
                 select(copy.id)
+                routePhase("dirty-copy:open-original")
                 panelAction(Tags.OPEN_ORIGINAL)
+                routePhase("dirty-copy:await-original-native")
                 val reopenedOriginal = awaitNative(fixture) {
                     it.ownerId != openedCopy.ownerId && it.document == EditDocument()
                 }
@@ -158,15 +188,20 @@ class AndroidRegularCatalogRouteTest {
 
                 // A valid replacement with the same dimensions and encoding cannot
                 // claim the previous asset identity or replace the current work.
+                routePhase("dirty-copy:replace-provider-bytes")
                 fixture.replace(source, png(8, 67))
                 openCatalog()
                 select(copy.id)
                 panelAction(Tags.OPEN_EDITS)
+                routePhase("dirty-copy:await-rejection")
                 awaitText("The catalog source has changed.")
                 assertEquals(reopenedOriginal, fixture.native())
                 assertEquals(edited.document, fixture.catalog().item(copy.id)?.head?.document())
+                routePhase("dirty-copy:fresh-close")
             }
+            routePhase("dirty-copy:fixture-close")
         }
+        routePhase("dirty-copy:finished")
     }
 
     @Test fun catalogPickerRegistersOrdinaryMediaWithoutOpeningIt() {
@@ -388,6 +423,15 @@ class AndroidRegularCatalogRouteTest {
         assertNull(requireNotNull(PhotoExportRequest.decode(record.copy(recipe = legacyWire))).catalogIdentity)
     }
 
+    private fun routePhase(phase: String) {
+        if (InstrumentationRegistry.getArguments().getString("catalogRouteTrace") != "true") return
+        val status = Bundle().apply {
+            putString("gz_catalog_phase", phase)
+            putLong("gz_catalog_elapsed_ms", SystemClock.elapsedRealtime())
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, status)
+    }
+
     private fun mount(
         host: ActivityScenario<MainActivity>,
         fixture: Fixture,
@@ -532,9 +576,9 @@ class AndroidRegularCatalogRouteTest {
 
         fun pendingExport(): PendingExport? = PendingExportJournal(storage.filesDir).read(ExportWorkspace.PHOTO)
 
-        fun catalog(): RegularCatalog = runBlocking { catalogSnapshot().catalog }
+        fun catalog(): RegularCatalog = durableCall { catalogSnapshot().catalog }
 
-        fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = runBlocking {
+        fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = durableCall {
             val current = catalogSnapshot()
             val next = change(current.catalog) as RegularCatalog.Update.Accepted
             val result = RegularCatalogStore(storage).commit(current.identity, next.catalog)
@@ -546,16 +590,16 @@ class AndroidRegularCatalogRouteTest {
             return (result as? RegularCatalogStore.Result.Ok)?.value ?: error("Catalog read failed: " + result)
         }
 
-        fun nativeRef(): NativeWorkRef? = runBlocking {
+        fun nativeRef(): NativeWorkRef? = durableCall {
             val current = nativeStore.recover()
             val catalog = (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
             catalog.active?.ref
         }
 
-        fun native(): NativeRegularState? = runBlocking {
+        fun native(): NativeRegularState? = durableCall {
             val current = nativeStore.recover()
             val catalog = (current as? NativeWorkResult.Ok)?.value ?: error("Native read failed: " + current)
-            val ref = catalog.active?.ref ?: return@runBlocking null
+            val ref = catalog.active?.ref ?: return@durableCall null
             when (val loaded = nativeStore.load(ref)) {
                 is NativeWorkResult.Ok -> loaded.value.state.regular
                 is NativeWorkResult.Failed -> {
@@ -563,6 +607,10 @@ class AndroidRegularCatalogRouteTest {
                     null
                 }
             }
+        }
+
+        private fun <T> durableCall(block: suspend () -> T): T = runBlocking {
+            withTimeout(15_000L) { block() }
         }
 
         override fun close() {
