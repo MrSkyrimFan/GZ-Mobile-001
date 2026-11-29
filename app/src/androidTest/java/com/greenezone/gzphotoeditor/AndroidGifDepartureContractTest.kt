@@ -105,6 +105,102 @@ class AndroidGifDepartureContractTest {
         assertTrue(GifStore.names(context).isEmpty())
     }
 
+    @Test fun rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-remember-video.mp4", "video/mp4") { out ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4").use {
+                it.copyTo(out)
+            }
+        }
+        val sourceBytes = bytes(source)
+        val recoveredSource = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-recovered-video.mp4", "video/mp4") {
+            it.write(sourceBytes)
+        }
+        val differentBytes = byteArrayOf(7, 22, 51, 55)
+        val wrong = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-wrong-video.mp4", "video/mp4") {
+            it.write(differentBytes)
+        }
+        val sentinel = byteArrayOf(14, 21, 40)
+        val firstOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-video-before.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val secondOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-video-after.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val initial = VideoGifSource.document(context, source)
+        val clip = requireNotNull(initial.video)
+        val edited = initial.copy(video = clip.copy(reverse = true), size = GifSize.SMALL)
+        val picker = DelayedPicker()
+        mount(context.filesDir, edited, picker)
+        val journal = PendingExportJournal(context.filesDir)
+        fun export(uri: Uri, ordinal: Int): ByteArray {
+            option("Export GIF…")
+            rule.waitUntil(30_000) { picker.exportCodes.size == ordinal }
+            assertArrayEquals(sentinel, bytes(uri))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.last(), uri) }
+            rule.waitUntil(30_000) { bytes(uri).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
+            return bytes(uri)
+        }
+        val expectedGif = export(firstOutput, 1)
+
+        option("Remember this source…")
+        rule.waitUntil(15_000) { current.video?.fingerprint != null }
+        val bound = current
+        val fingerprint = requireNotNull(bound.video?.fingerprint)
+        assertEquals(sourceBytes.size.toLong(), fingerprint.bytes)
+        assertEquals(edited, bound.copy(video = bound.video?.copy(fingerprint = null)))
+        val wire = GifStore.encode(bound)
+        assertTrue(wire.startsWith("{\"version\":11,"))
+        assertEquals(bound, GifStore.decode(wire))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":11", "\"version\":8")))
+        assertNull(GifStore.decode(wire.replaceFirst(fingerprint.sha256, "invalid")))
+
+        requireNotNull(resolver.openOutputStream(source, "wt")).use { it.write(differentBytes) }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == bound }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("The remembered source is unavailable. Relink it from Options.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val owner = requireNotNull(retained.identity).ownerId
+
+        option("Relink original media…")
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), wrong) }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("This file differs from the remembered source. Your edits are unchanged.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(bound, current)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertArrayEquals(sentinel, bytes(secondOutput))
+
+        option("Relink original media…")
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 2 }
+        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), recoveredSource) }
+        val recovered = bound.copy(video = requireNotNull(bound.video).copy(uri = recoveredSource.toString()))
+        rule.waitUntil(15_000) { current == recovered }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == bound }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == recovered }
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput("Remembered video")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, "Remembered video")?.content == recovered &&
+                retained.identity?.project?.name == "Remembered video"
+        }
+        option("Open project…")
+        rule.onNodeWithText("Remembered video", substring = false).performClick()
+        rule.waitUntil(15_000) { retained.identity?.ownerId != owner && current == recovered }
+        assertArrayEquals(expectedGif, export(secondOutput, 2))
+        assertArrayEquals(differentBytes, bytes(source))
+        assertArrayEquals(differentBytes, bytes(wrong))
+        assertArrayEquals(sourceBytes, bytes(recoveredSource))
+    }
+
     @Test fun dirtyVideoBackSavesCapturedRecipeBeforeOneDeparture() = isolated { context ->
         val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-departure-video.mp4", "video/mp4") { output ->

@@ -23,6 +23,7 @@ import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifPhotoSource
+import com.greenezone.gzphotoeditor.editor.GifVerifiedVideo
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
@@ -572,30 +573,41 @@ internal class GifExportOperation(
         withContext(Dispatchers.IO) {
             val encode = currentCoroutineContext()
             stages.prepare(pending, timing) { file ->
-                if (document.video != null) {
-                    val quota = GifExportGuard.maxTemporaryBytes(context.cacheDir.usableSpace)
-                    if (quota < GifExportGuard.MIN_EXPORT_BYTES) {
-                        throw IOException("Not enough free storage to safely create a GIF. Free at least 72 MB.")
+                val video = document.video
+                if (video != null) {
+                    val source = video.fingerprint?.let {
+                        GifVerifiedVideo.snapshot(context, Uri.parse(video.uri), video.isGif, it) { encode.ensureActive() }
                     }
-                    val waiting = System.nanoTime()
-                    recoveredVideoReaderOwner.withLock {
-                        timing?.add("mutexWait", System.nanoTime() - waiting)
-                        val fileStream = file.outputStream()
-                        val measured = timing?.wrap(fileStream, "stage") ?: fileStream
-                        val writingAt = System.nanoTime()
-                        GifExportGuard.limit(measured, quota).buffered(65_536).use { stream ->
-                            VideoGifSource.write(context, document, stream, cancel = { encode.ensureActive() },
-                                onProgress = { index, count ->
-                                    if (index == count || index % 8 == 0) {
-                                        scope.launch {
-                                            if (request?.id == pending.id && active && !committing && !cancellationRequested) {
-                                                progress = "Writing frame $index of $count…"
+                    try {
+                        val resolved = source?.let {
+                            document.copy(video = video.copy(uri = it.uri.toString(), fingerprint = null))
+                        } ?: document
+                        val quota = GifExportGuard.maxTemporaryBytes(context.cacheDir.usableSpace)
+                        if (quota < GifExportGuard.MIN_EXPORT_BYTES) {
+                            throw IOException("Not enough free storage to safely create a GIF. Free at least 72 MB.")
+                        }
+                        val waiting = System.nanoTime()
+                        recoveredVideoReaderOwner.withLock {
+                            timing?.add("mutexWait", System.nanoTime() - waiting)
+                            val fileStream = file.outputStream()
+                            val measured = timing?.wrap(fileStream, "stage") ?: fileStream
+                            val writingAt = System.nanoTime()
+                            GifExportGuard.limit(measured, quota).buffered(65_536).use { stream ->
+                                VideoGifSource.write(context, resolved, stream, cancel = { encode.ensureActive() },
+                                    onProgress = { index, count ->
+                                        if (index == count || index % 8 == 0) {
+                                            scope.launch {
+                                                if (request?.id == pending.id && active && !committing && !cancellationRequested) {
+                                                    progress = "Writing frame $index of $count…"
+                                                }
                                             }
                                         }
-                                    }
-                                })
+                                    })
+                            }
+                            timing?.add("pipelineTotal", System.nanoTime() - writingAt)
                         }
-                        timing?.add("pipelineTotal", System.nanoTime() - writingAt)
+                    } finally {
+                        source?.close()
                     }
                 } else {
                     val fileStream = file.outputStream()

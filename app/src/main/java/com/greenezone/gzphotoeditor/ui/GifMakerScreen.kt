@@ -288,7 +288,7 @@ internal class GifDepartureGate(private val custody: GifDocumentCustody) {
     }
 }
 
-internal enum class GifMediaPickKind { VIDEO, GIF, PHOTOS, NEW_PHOTO_SEQUENCE, RELINK_PHOTO }
+internal enum class GifMediaPickKind { VIDEO, GIF, PHOTOS, NEW_PHOTO_SEQUENCE, RELINK_PHOTO, RELINK_VIDEO, RELINK_GIF }
 internal data class GifMediaPickRequest(
     val token: WorkspaceOperationToken, val kind: GifMediaPickKind, val photoId: String? = null
 )
@@ -337,7 +337,8 @@ internal fun GifMediaPicker(request: GifMediaPickRequest?, onResult: (GifMediaPi
             try {
                 when (request.kind) {
                     GifMediaPickKind.VIDEO -> video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    GifMediaPickKind.GIF -> gif.launch(arrayOf("image/gif"))
+                    GifMediaPickKind.GIF, GifMediaPickKind.RELINK_GIF -> gif.launch(arrayOf("image/gif"))
+                    GifMediaPickKind.RELINK_VIDEO -> gif.launch(arrayOf("video/*"))
                     GifMediaPickKind.RELINK_PHOTO -> gif.launch(arrayOf("image/*"))
                     GifMediaPickKind.PHOTOS, GifMediaPickKind.NEW_PHOTO_SEQUENCE -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
@@ -1207,6 +1208,7 @@ internal fun GifMakerScreenContent(
                 expected.kind == GifMediaPickKind.RELINK_PHOTO -> selected.singleOrNull()?.let {
                     checkPhotoSource(expected.token, it, expected.photoId)
                 }
+                expected.kind == GifMediaPickKind.RELINK_VIDEO || expected.kind == GifMediaPickKind.RELINK_GIF -> Unit
                 selected.isEmpty() -> departure.cancel()
                 expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE -> openPhotoSequence(selected)
                 else -> openSource(selected.first())

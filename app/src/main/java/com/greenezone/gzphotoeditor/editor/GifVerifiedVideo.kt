@@ -55,7 +55,8 @@ internal object GifVerifiedVideo {
         checkActive: () -> Unit
     ): Snapshot {
         require(uri.scheme == "content")
-        val root = File(context.cacheDir, DIRECTORY)
+        val app = context.applicationContext
+        val root = File(app.cacheDir, DIRECTORY)
         if (!root.isDirectory && !root.mkdirs() && !root.isDirectory) throw IOException("Cannot prepare source storage.")
         removeOldCopies(root)
         val available = root.usableSpace - RESERVE_BYTES
@@ -94,7 +95,7 @@ internal object GifVerifiedVideo {
                 "%02x".format(it.toInt() and 255)
             }, total)
             if (expected != null && expected != actual) throw Changed()
-            val resolved = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+            val resolved = FileProvider.getUriForFile(app, app.packageName + ".nativework", file)
             return Snapshot(file, resolved, actual)
         } catch (failure: Throwable) {
             file.delete()

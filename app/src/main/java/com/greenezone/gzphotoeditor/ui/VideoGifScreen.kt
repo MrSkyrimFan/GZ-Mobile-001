@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -107,6 +109,11 @@ internal fun VideoGifScreenContent(
     var seek by remember { mutableIntStateOf(session.videoSeek) }
     var position by remember { mutableIntStateOf(session.videoPosition) }
     var busy by remember { mutableStateOf(false) }
+    var sourceCheck by remember { mutableStateOf<Job?>(null) }
+    var verifiedPreview by remember(clip?.uri, clip?.fingerprint) {
+        mutableStateOf<GifVerifiedVideo.Snapshot?>(null)
+    }
+    var verificationVisible by remember(clip?.uri, clip?.fingerprint) { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var lastExport by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -129,6 +136,34 @@ internal fun VideoGifScreenContent(
     }
     val exporting = gifExport.active
     val committingExport = gifExport.committing
+    val sourceFingerprint = clip?.fingerprint
+    LaunchedEffect(clip?.uri, sourceFingerprint, exporting) {
+        val source = clip ?: return@LaunchedEffect
+        val fingerprint = sourceFingerprint ?: return@LaunchedEffect
+        if (exporting) return@LaunchedEffect
+        verificationVisible = true
+        var owned: GifVerifiedVideo.Snapshot? = null
+        try {
+            val prepared = withContext(Dispatchers.IO) {
+                val loading = coroutineContext
+                GifVerifiedVideo.snapshot(context, Uri.parse(source.uri), source.isGif, fingerprint) {
+                    loading.ensureActive()
+                }.also { owned = it }
+            }
+            verifiedPreview = prepared
+            verificationVisible = false
+            awaitCancellation()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            playing = false
+            notice = "The remembered source is unavailable. Relink it from Options."
+        } finally {
+            if (verifiedPreview === owned) verifiedPreview = null
+            owned?.close()
+            verificationVisible = false
+        }
+    }
     val custody = remember { GifDocumentCustody(document, session) }
     val departure = remember { GifDepartureGate(custody) }
     val deletion = remember(custody, gifExport) { GifWorkDeletion(custody, gifExport) }
@@ -264,10 +299,16 @@ internal fun VideoGifScreenContent(
                 val prepared = withContext(Dispatchers.IO) {
                     val operation = coroutineContext
                     videoReaderOwner.withLock {
-                        val corrected = inspectLegacyGifFraming(context, captured) ?: return@withLock null
-                        val images = previewGifFraming(context, captured, corrected, frame) { operation.ensureActive() }
+                        val originalVideo = captured.video ?: return@withLock null
+                        val input = if (originalVideo.fingerprint == null) captured else {
+                            val lease = verifiedPreview ?: return@withLock null
+                            captured.copy(video = originalVideo.copy(uri = lease.uri.toString(), fingerprint = null))
+                        }
+                        val corrected = inspectLegacyGifFraming(context, input) ?: return@withLock null
+                        val images = previewGifFraming(context, input, corrected, frame) { operation.ensureActive() }
                         pendingImages = images
-                        GifFramingOffer(token, captured, corrected, images)
+                        GifFramingOffer(token, captured, corrected.copy(video = corrected.video?.copy(
+                            uri = originalVideo.uri, fingerprint = originalVideo.fingerprint)), images)
                     }
                 }
                 if (custody.matches(token)) {
@@ -351,6 +392,62 @@ internal fun VideoGifScreenContent(
             } finally { busy = false; departure.cancel() }
         }
     }
+    fun checkRememberedSource(request: WorkspaceOperationToken, uri: Uri, relink: Boolean) {
+        val captured = custody.current
+        val source = captured.video ?: return
+        val fingerprint = source.fingerprint
+        if (!custody.matches(request) || sourceCheck != null || (relink != (fingerprint != null)) ||
+            (!relink && uri.toString() != source.uri)) return
+        pauseAt(position)
+        finishSlide()
+        busy = true
+        notice = if (relink) "Checking the replacement source…" else "Remembering the current source…"
+        sourceCheck = scope.launch {
+            try {
+                val identity = withContext(Dispatchers.IO) {
+                    val loading = coroutineContext
+                    GifVerifiedVideo.retainReadGrant(context, uri)
+                    GifVerifiedVideo.snapshot(context, uri, source.isGif, fingerprint) { loading.ensureActive() }.use {
+                        if (!relink) {
+                            val inspected = VideoGifSource.inspect(context, it.uri)
+                            check(inspected.isGif == source.isGif && inspected.width == source.width &&
+                                inspected.height == source.height && inspected.durationMs == source.durationMs &&
+                                inspected.sourceTimesMs == source.sourceTimesMs) {
+                                "The source timing or geometry changed since this edit was opened."
+                            }
+                        }
+                        it.fingerprint
+                    }
+                }
+                if (!custody.matches(request) || custody.current !== captured) return@launch
+                val next = source.copy(uri = uri.toString(), fingerprint = identity)
+                if (next != source) commit(captured.copy(video = next), position)
+                notice = if (relink) "Original source relinked. Timing and edits are kept."
+                    else "Current source remembered. Save the project to keep its fingerprint."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: GifVerifiedVideo.Changed) {
+                notice = "This file differs from the remembered source. Your edits are unchanged."
+            } catch (failure: Exception) {
+                notice = (failure.message ?: "Could not verify the file.") + " Your edits are unchanged."
+            } catch (_: OutOfMemoryError) {
+                notice = "There is not enough memory to check the source. Your edits are unchanged."
+            } finally {
+                busy = false
+                sourceCheck = null
+            }
+        }
+    }
+
+    fun chooseRememberedSource() {
+        val source = custody.current.video ?: return
+        if (!enabled) return
+        val request = custody.token()
+        if (source.fingerprint == null) checkRememberedSource(request, Uri.parse(source.uri), relink = false)
+        else mediaPick = GifMediaPickRequest(request,
+            if (source.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO)
+    }
+
     fun choosePhotoSequence() {
         mediaPick = GifMediaPickRequest(departure.saveToken(), GifMediaPickKind.NEW_PHOTO_SEQUENCE)
     }
@@ -445,6 +542,7 @@ internal fun VideoGifScreenContent(
         }
         if (committingExport) { notice = "Saving GIF; keep this workspace open until copying finishes."; return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
+        sourceCheck?.let { it.cancel(); notice = "Source check canceled."; return }
         if (busy) { notice = "Wait for the source to finish opening."; return }
         requestCommand { leave(onBack) }
     }
@@ -476,6 +574,9 @@ internal fun VideoGifScreenContent(
                         WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open GIF…", enabled) { requestCommand(::chooseGif) },
                     WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT, "Open project…", enabled,
                         if (enabled) null else "Finish the current operation first") { openProjects() },
+                    if (clip != null) WorkspaceCommand(WorkspaceCommandId.VERIFY_GIF_SOURCE,
+                        if (clip.fingerprint == null) "Remember this source…" else "Relink original media…",
+                        enabled, onInvoke = ::chooseRememberedSource) else null,
                     if (savedName != null && clip != null && !clip.isGif && !clip.hasCorrectedGeometry &&
                         clip.sourceTimesMs.isNotEmpty()) {
                         WorkspaceCommand(WorkspaceCommandId.REVIEW_FRAMING, "Compare display framing…", enabled,
@@ -529,13 +630,16 @@ internal fun VideoGifScreenContent(
                     Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
                 }
             } else {
-                if (busy || exporting || deletion.working) {
+                if (busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
                     // Suspend decoding, frame caches and thumbnail bitmaps while
                     // replacing the source or encoding output, particularly on
                     // low-memory Android 10 devices.
                     Box(Modifier.weight(1f).fillMaxWidth())
                 } else {
-                    GifFramePreview(document, diagnosticOperation, playing, seek,
+                    val exactPreview = verifiedPreview?.let { lease ->
+                        document.copy(video = clip.copy(uri = lease.uri.toString(), fingerprint = null))
+                    } ?: document
+                    GifFramePreview(exactPreview, diagnosticOperation, playing, seek,
                         editedCodecFailed = editedCodecFailed, readerOwner = videoReaderOwner,
                         inspectedCaptionTick = inspectedCaptionTick,
                         onFrame = { position = it },
@@ -558,7 +662,7 @@ internal fun VideoGifScreenContent(
                         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = enabled && count > 1, onClick = {
+                            TextButton(enabled = enabled && count > 1 && (sourceFingerprint == null || verifiedPreview != null), onClick = {
                                 if (playing) pauseAt(position) else {
                                     seek = if (activeFrame == count - 1) 0 else activeFrame
                                     playing = true
@@ -711,10 +815,19 @@ internal fun VideoGifScreenContent(
                 }
             }
         })
-        if (busy || exporting) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
+        if (busy || exporting || verificationVisible) Column(Modifier.align(Alignment.Center).background(EditorSurface).padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = EditorMint)
-            Text(if (exporting) gifExport.progress else "Opening source…", color = EditorWhite)
+            Text(when {
+                exporting -> gifExport.progress
+                sourceCheck != null || verificationVisible -> "Checking source…"
+                else -> "Opening source…"
+            }, color = EditorWhite)
+            sourceCheck?.let { checking ->
+                TextButton(onClick = { checking.cancel(); notice = "Source check canceled." }) {
+                    Text("Cancel source check", color = EditorMint)
+                }
+            }
             if (exporting) {
                 TextButton(enabled = gifExport.canCancel, onClick = gifExport::cancel) {
                     Text("Cancel export", color = if (gifExport.canCancel) EditorMint else EditorMuted)
@@ -727,6 +840,8 @@ internal fun VideoGifScreenContent(
             mediaPick = null
             when {
                 expected.kind == GifMediaPickKind.RELINK_PHOTO -> Unit
+                expected.kind == GifMediaPickKind.RELINK_GIF || expected.kind == GifMediaPickKind.RELINK_VIDEO ->
+                    selected.singleOrNull()?.let { checkRememberedSource(expected.token, it, relink = true) }
                 selected.isEmpty() -> departure.cancel()
                 expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE -> openPhotoSequence(selected)
                 else -> openSource(selected.first())
