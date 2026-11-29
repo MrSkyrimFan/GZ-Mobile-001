@@ -81,7 +81,8 @@ data class ProLayer(
     val compoundMask: ProCompoundMask? = null,
     val effectStack: ProEffectStack? = null,
     val cubicPath: ProCubicPath? = null,
-    val authoredClone: ProAuthoredClone? = null
+    val authoredClone: ProAuthoredClone? = null,
+    val advancedPrecision: ProPrecisionTransform? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -149,7 +150,7 @@ internal fun ProLayer.cubicFrame(canvasWidth: Int, canvasHeight: Int): ProPrecis
 }
 
 internal fun ProLayer.cubicProjection(width: Int, height: Int): ProPrecisionProjection? =
-    cubicFrame(width, height)?.let { ProPrecisionProjection.create(it) }
+    cubicFrame(width, height)?.let { ProPrecisionProjection.create(it, advancedPrecision ?: ProLayerPrecision.neutral) }
 
 internal fun ProDocument.indexOfLayerId(id: String): Int =
     layers.withIndex().singleOrNull { it.value.layerId == id }?.index ?: -1
@@ -382,7 +383,8 @@ object ProMath {
                         item.edits.creative.strokes.all { it.points.size <= ProStrokeSampling.MAX_POINTS }
                     ProLayerKind.ADJUSTMENT -> item.uri.isEmpty()
                 }
-                sourceValid && (item.sourceSize == null || item.kind == ProLayerKind.IMAGE) &&
+                sourceValid && ProLayerPrecision.validLayer(item) &&
+                    (item.sourceSize == null || item.kind == ProLayerKind.IMAGE) &&
                     (item.sourcePlacement == null ||
                         (item.kind == ProLayerKind.IMAGE && item.sourcePlacement.valid())) &&
                     item.name.isNotBlank() && item.name.length <= 42 &&
@@ -479,6 +481,13 @@ object ProMath {
         if (layer.kind != ProLayerKind.IMAGE || canvasWidth <= 0 || canvasHeight <= 0 ||
             !validSourceAspect(layer.aspect))
             return null
+        val advanced = layer.advancedPrecision
+        if (advanced != null) {
+            val projection = ProLayerPrecision.projection(layer, canvasWidth, canvasHeight) ?: return null
+            val local = projection.hit(ProGeometryPoint((canvasPoint.x * canvasWidth).toDouble(),
+                (canvasPoint.y * canvasHeight).toDouble())) ?: return null
+            return BrushPoint(local.x.toFloat(), local.y.toFloat())
+        }
         val rect = bounds(layer, canvasWidth, canvasHeight)
         val centerX = layer.x * canvasWidth
         val centerY = layer.y * canvasHeight

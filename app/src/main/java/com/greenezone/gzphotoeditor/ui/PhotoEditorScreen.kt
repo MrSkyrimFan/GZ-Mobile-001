@@ -105,6 +105,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
+import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -170,7 +171,8 @@ private data class PhotoReplacement(
     val projectRef: NamedProjectRef? = null,
     val precisionFormat: RegularPrecisionFormat? = null,
     val catalogOpen: CatalogPhotoOpen? = null,
-    val hdrMerge: PreparedHdrMerge? = null
+    val hdrMerge: PreparedHdrMerge? = null,
+    val focusStack: PreparedFocusStack? = null
 )
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -323,7 +325,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, OPEN_PROJECT, REPLACE_PHOTO
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, OPEN_PROJECT, REPLACE_PHOTO
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -487,6 +489,8 @@ fun PhotoEditorScreen(
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
     var photoPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrMergeToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var focusStackToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
@@ -698,7 +702,7 @@ fun PhotoEditorScreen(
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
-                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.OPEN_PROJECT,
+                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
                         // an unrelated later Save.
@@ -790,6 +794,8 @@ fun PhotoEditorScreen(
         showPhotoDelete = false
         photoPickerToken = null
         hdrMergeToken = null
+        focusStackToken = null
+        focusMapToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1164,6 +1170,8 @@ fun PhotoEditorScreen(
         pendingDeparture = null
         photoPickerToken = null
         hdrMergeToken = null
+        focusStackToken = null
+        focusMapToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1246,9 +1254,14 @@ fun PhotoEditorScreen(
 
     fun openPreparedPhoto(candidate: PhotoReplacement) {
         val hdrMerge = candidate.hdrMerge
-        val pending = pendingDeparture ?: run { hdrMerge?.discard(); return }
-        if (!departureOwned(pending)) {
+        val focusStack = candidate.focusStack
+        fun discardUnsubmittedComposite() {
             hdrMerge?.discard()
+            focusStack?.discard()
+        }
+        val pending = pendingDeparture ?: run { discardUnsubmittedComposite(); return }
+        if (!departureOwned(pending)) {
+            discardUnsubmittedComposite()
             cancelDeparture()
             return
         }
@@ -1278,7 +1291,7 @@ fun PhotoEditorScreen(
                 return
             }
             if (candidate.precisionFormat != null) {
-                hdrMerge?.discard()
+                discardUnsubmittedComposite()
                 cancelDeparture()
                 notice = "Open precision photos from the standalone Regular workspace."
                 return
@@ -1294,15 +1307,15 @@ fun PhotoEditorScreen(
 
         val owner = UUID.randomUUID().toString()
         val initialDocument = candidate.edits ?: EditDocument()
-        var hdrPublicationSubmitted = false
+        var compositePublicationSubmitted = false
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            expectedPrecision = hdrMerge?.identity,
+            expectedPrecision = hdrMerge?.identity ?: focusStack?.identity,
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
             onCatalogFailure = { catalogStatus = it },
-            onLoadFinished = { if (!hdrPublicationSubmitted) hdrMerge?.discard() },
+            onLoadFinished = { if (!compositePublicationSubmitted) discardUnsubmittedComposite() },
             publish = publication@{ photo, loadIsCurrent, install ->
                 val regular = NativeRegularState(
                     ownerId = owner,
@@ -1338,7 +1351,7 @@ fun PhotoEditorScreen(
                                 if (outgoing != null && !suppressStandalonePhotoRestore(pending.token.ownerId))
                                     NativeWorkResult.Failed(NativeWorkFailure.STORAGE)
                                 else {
-                                    if (hdrMerge != null) hdrPublicationSubmitted = true
+                                    if (hdrMerge != null || focusStack != null) compositePublicationSubmitted = true
                                     nativeStore.acknowledge(catalog.revision, staged)
                                 }
                             } else {
@@ -2158,6 +2171,7 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
+            PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
@@ -2729,6 +2743,27 @@ fun PhotoEditorScreen(
         return
     }
 
+    focusStackToken?.let { launchToken ->
+        RegularFocusStackPanel(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            onCancel = { if (focusStackToken == launchToken) cancelDeparture() },
+            onPrepared = { stack ->
+                val pending = pendingDeparture
+                if (focusStackToken != launchToken || pending == null || pending.token != launchToken ||
+                    pending.kind != PhotoDepartureKind.STACK_FOCUS || !departureOwned(pending) ||
+                    workspaceNavigation.current != WorkspaceMode.PHOTO) {
+                    false
+                } else {
+                    focusStackToken = null
+                    openPreparedPhoto(PhotoReplacement(stack.uri,
+                        precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stack))
+                    true
+                }
+            }
+        )
+        return
+    }
+
     if (showCatalog && pendingDeparture == null) {
         val operationInProgress = catalogBusy || catalogPickerRequest != null
         BackHandler {
@@ -3015,6 +3050,7 @@ fun PhotoEditorScreen(
                 ))) {
                 val hasPhoto = original != null && sourceUri != null
                 val isHdrMerge = precisionSource is RegularHdrSource
+                val isFocusStack = precisionSource is RegularFocusSource
                 val photoReason = "Open a photo first."
                 val child = onDoneCollagePhoto != null
                 EditorWorkspaceHeader(
@@ -3034,12 +3070,22 @@ fun PhotoEditorScreen(
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_HDR, "Merge HDR…") {
                                 requestDeparture(PhotoDepartureKind.MERGE_HDR, null, null)
                             })
+                            add(WorkspaceCommand(WorkspaceCommandId.OPEN_FOCUS, "Focus stack…") {
+                                requestDeparture(PhotoDepartureKind.STACK_FOCUS, null, null)
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_PROJECT,
                             if (child) "Open photo project…" else "Open project…", onInvoke = ::openProjects))
                         if (!child && recoverStandaloneRegular) {
                             add(WorkspaceCommand(WorkspaceCommandId.OPEN_CATALOG, "Catalog…",
                                 onInvoke = ::refreshRegularCatalog))
+                        }
+                        if (isFocusStack) {
+                            add(WorkspaceCommand(WorkspaceCommandId.FOCUS_MAP, "Focus source map") {
+                                if (!busy && !exporting && !cancelDraft()) {
+                                    focusMapToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                                }
+                            })
                         }
                         add(WorkspaceCommand(WorkspaceCommandId.SAVE,
                             if (child) "Save photo project" else "Save project", hasPhoto,
@@ -3098,6 +3144,8 @@ fun PhotoEditorScreen(
                     workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
                 )
                 if (isHdrMerge) Text("Scene-linear HDR · SDR preview", color = EditorWhite,
+                    fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
                     fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
@@ -3230,6 +3278,12 @@ fun PhotoEditorScreen(
     if (onDoneCollagePhoto == null) {
         PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
     }
+    if (focusMapToken == WorkspaceOperationToken(photoOwnerId, contentRevision)) {
+        (precisionSource as? RegularFocusSource)?.let { source ->
+            RegularFocusMapDialog(source) { focusMapToken = null }
+        }
+    }
+
     tiffExportToken?.let { token ->
         Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, onProfile = { colorSpace ->
             if (tiffExportToken == token) {

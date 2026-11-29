@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -320,6 +322,7 @@ fun ProWorkspaceScreen(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProWorkspaceScreenContent(
     document: ProDocument,
@@ -422,6 +425,7 @@ internal fun ProWorkspaceScreenContent(
     var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
     var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
+    var advancedTransformOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var dragStart by remember { mutableStateOf<ProHistoryEntry?>(null) }
     var activeStroke by remember { mutableStateOf<ProBrushDraft?>(null) }
     var nextBrushId by remember { mutableLongStateOf(0L) }
@@ -558,8 +562,15 @@ internal fun ProWorkspaceScreenContent(
         showContinuousClone = false
     }
 
+    fun closeAdvancedTransform() {
+        val owner = advancedTransformOwner ?: return
+        advancedTransformOwner = null
+        if (layerEditDraft?.owner === owner) layerEditDraft = null
+    }
+
     fun clearToolDrafts() {
         clearCloneTool()
+        closeAdvancedTransform()
         cubicEditing = null
         cubicGesture = null
         closeRefinement()
@@ -609,6 +620,7 @@ internal fun ProWorkspaceScreenContent(
             clearSubjectDraft()
             closeRefinement()
             clearCloneTool()
+            closeAdvancedTransform()
             cubicEditing = null
             cubicGesture = null
             canvasSizeEdit = null
@@ -671,7 +683,8 @@ internal fun ProWorkspaceScreenContent(
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
-                it.effectStack != null || it.cubicPath != null || it.authoredClone != null }) &&
+                it.effectStack != null || it.cubicPath != null || it.authoredClone != null ||
+                    it.advancedPrecision != null || it.mask?.anchor?.precision != null }) &&
             !ProMath.valid(next)) return false
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, selected, nextTarget))
         resetDocument = nextReset
@@ -1313,6 +1326,7 @@ internal fun ProWorkspaceScreenContent(
             cloneGesture != null || cloneCapture != null || layerEditDraft != null ||
             before != null || activeStroke != null || selectionStart != null
         if (!hadDraft) return false
+        closeAdvancedTransform()
         pendingEffectSlider = null
         cubicGesture = null
         cloneGesture = null
@@ -1631,6 +1645,7 @@ internal fun ProWorkspaceScreenContent(
             }
             showContinuousClone -> clearCloneTool()
             grouping != null -> grouping = null
+            advancedTransformOwner != null -> closeAdvancedTransform()
             preciseTarget != null -> preciseTarget = null
             confirmDelete -> confirmDelete = false
             pendingSavedDelete != null -> pendingSavedDelete = null
@@ -3187,7 +3202,8 @@ internal fun ProWorkspaceScreenContent(
                                         selectionBeforeDrag = null
                                     },
                                     changeView = { viewport = it },
-                                    beginObject = if (composedCubicEditing == null) ::beginObjectEdit else null,
+                                    beginObject = if (composedCubicEditing == null && advancedTransformOwner == null)
+                                        ::beginObjectEdit else null,
                                     tapTool = { point ->
                                         if (section == ProSection.RETOUCH && showContinuousClone) {
                                             setCloneDonor(active, point, canvasW, canvasH)
@@ -3431,9 +3447,9 @@ internal fun ProWorkspaceScreenContent(
                                                     if (actionsOwner != null && ownsActiveDeck() && !showAdd &&
                                                         ownsLayerEdit(actionsOwner)) action(actionsOwner)
                                                 }
-                                                val actionsScroll = rememberScrollState()
                                                 key(sliderControl) {
-                                                    Row(Modifier.horizontalScroll(actionsScroll).padding(horizontal = 8.dp),
+                                                    // Keep every action reachable through the deck's vertical scroll.
+                                                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                                         TextButton(enabled = available, onClick = {
                                                             withListTarget { rename = it to it.layer.name }
@@ -3559,7 +3575,41 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                     if (active != null && canEditLayer(selected)) when (section) {
                                     ProSection.MOVE -> {
-                                        if (active.kind == ProLayerKind.DRAWING ||
+                                        val owner = advancedTransformOwner?.takeIf { ownsLayerEdit(it) }
+                                        val advancedDraft = layerEditDraft?.takeIf { it.owner === owner }
+                                        if (owner != null) {
+                                            val draftLayer = advancedDraft?.layer ?: owner.layer
+                                            ProAdvancedTransformPanel(
+                                                name = owner.layer.name,
+                                                pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral,
+                                                enabled = available,
+                                                changed = draftLayer != owner.layer,
+                                                onPose = { pose ->
+                                                    if (ownsDocumentDeck() && advancedTransformOwner === owner &&
+                                                        ownsLayerEdit(owner) && ProLayerPrecision.valid(pose)) {
+                                                        layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
+                                                            advancedPrecision = ProLayerPrecision.canonical(pose)
+                                                        ))
+                                                    }
+                                                },
+                                                onApply = {
+                                                    if (ownsDocumentDeck() && advancedTransformOwner === owner &&
+                                                        ownsLayerEdit(owner)) {
+                                                        val edit = layerEditDraft?.takeIf { it.owner === owner }
+                                                        if (edit != null && edit.layer != owner.layer &&
+                                                            commit(withEditedLayer(owner, edit.layer))) {
+                                                            closeAdvancedTransform()
+                                                            notice = "Advanced transform applied."
+                                                        }
+                                                    }
+                                                },
+                                                onCancel = {
+                                                    if (ownsDocumentDeck() && advancedTransformOwner === owner) {
+                                                        closeAdvancedTransform()
+                                                    }
+                                                }
+                                            )
+                                        } else if (active.kind == ProLayerKind.DRAWING ||
                                             active.kind == ProLayerKind.ADJUSTMENT) {
                                             Text("Use Transform on image or shape layers. Paint directly on a paint layer.",
                                                 color = EditorMuted, fontSize = 12.sp,
@@ -3621,6 +3671,20 @@ internal fun ProWorkspaceScreenContent(
                                             TextButton(enabled = available && active.opacity > 0f, onClick = {
                                                 preciseTarget = layerEditOwner(active)
                                             }) { Text("Precise transform") }
+                                            if (ProLayerPrecision.supports(active)) {
+                                                TextButton(
+                                                    enabled = available && active.opacity > 0f && canEditLayer(selected),
+                                                    onClick = {
+                                                        if (ownsDocumentDeck()) {
+                                                            cancelDeckSlider()
+                                                            advancedTransformOwner = layerEditOwner(active)
+                                                            notice = ""
+                                                        }
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                        .testTag("pro-advanced-transform-open")
+                                                ) { Text("Advanced transform") }
+                                            }
                                         }
                                     }
                                     ProSection.STYLE -> {

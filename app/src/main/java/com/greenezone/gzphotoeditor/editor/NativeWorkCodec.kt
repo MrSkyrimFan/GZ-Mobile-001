@@ -26,10 +26,13 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
             RegularPrecisionFormat.TIFF16 -> TIFF_PRECISION_VERSION
             RegularPrecisionFormat.HDR_FLOAT -> HDR_FLOAT_VERSION
+            RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_FLOAT_VERSION
         }
         if (version != VERSION) {
             require(state.link == null)
-            if (version == HDR_FLOAT_VERSION) require(state.mode == NativeWorkMode.REGULAR && state.pro == null && state.link == null)
+            if (version == HDR_FLOAT_VERSION || version == FOCUS_FLOAT_VERSION) {
+                require(state.mode == NativeWorkMode.REGULAR && state.pro == null)
+            }
             validatePrecisionRegular(requireNotNull(state.regular))
         }
         val regularState = state.regular?.let(::encodeRegularState)
@@ -72,6 +75,10 @@ internal class NativeWorkCodec(
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.HDR_FLOAT.name &&
                         state.getString("mode") == NativeWorkMode.REGULAR.name &&
                         !state.has("pro") && !state.has("link"))
+                    FOCUS_FLOAT_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.FOCUS_FLOAT.name &&
+                        state.getString("mode") == NativeWorkMode.REGULAR.name &&
+                        !state.has("pro") && !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -83,6 +90,7 @@ internal class NativeWorkCodec(
             DNG_PRECISION_VERSION -> RegularPrecisionFormat.DNG
             TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
             HDR_FLOAT_VERSION -> RegularPrecisionFormat.HDR_FLOAT
+            FOCUS_FLOAT_VERSION -> RegularPrecisionFormat.FOCUS_FLOAT
             else -> RegularPrecisionFormat.PNG16
         }
         val state = NativeWorkState(
@@ -160,6 +168,15 @@ internal class NativeWorkCodec(
                 identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularHdrSource.MAX_EDGE &&
                 identity.width.toLong() * identity.height <= RegularHdrSource.MAX_PIXELS) {
                 "The native HDR source identity is invalid."
+            }
+        }
+        if (state.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT) {
+            val identity = requireNotNull(state.precision)
+            require(files.ownsFocusSourceUri(state.uri) &&
+                identity.width in RegularHdrAlignment.MIN_EDGE / 2..RegularFocusSource.MAX_EDGE &&
+                identity.height in RegularHdrAlignment.MIN_EDGE / 2..RegularFocusSource.MAX_EDGE &&
+                identity.width.toLong() * identity.height <= RegularFocusSource.MAX_PIXELS) {
+                "The native focus source identity is invalid."
             }
         }
         if (state.precisionFormat == RegularPrecisionFormat.DNG) {
@@ -428,6 +445,7 @@ internal class NativeWorkCodec(
         private const val DNG_PRECISION_VERSION = 3
         private const val TIFF_PRECISION_VERSION = 4
         private const val HDR_FLOAT_VERSION = 5
+        private const val FOCUS_FLOAT_VERSION = 6
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200

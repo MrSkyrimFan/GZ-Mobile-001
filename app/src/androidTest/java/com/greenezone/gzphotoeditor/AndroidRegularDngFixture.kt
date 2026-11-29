@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -223,6 +224,14 @@ internal class RegularDngEditor(
 
     fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
 
+    fun chooseHdrBracket(photos: List<Uri>) {
+        option("Merge HDR…")
+        compose.onNodeWithText("Choose bracket photos…", substring = false)
+            .performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(15_000) { pickers.bracketReady }
+        compose.runOnIdle { pickers.deliverBracket(photos) }
+    }
+
     private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
         option(command)
         compose.waitUntil(15_000) { pickers.inputReady }
@@ -330,6 +339,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
 
     @Volatile private var input: PendingInput? = null
     @Volatile private var destinationCode: Int? = null
+    @Volatile private var bracketCode: Int? = null
+    val bracketReady get() = bracketCode != null
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
@@ -362,6 +373,11 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     }
                     this@RegularDngPickers.input = PendingInput(requestCode, kind)
                 }
+                is ActivityResultContracts.OpenMultipleDocuments -> {
+                    check(bracketCode == null)
+                    assertEquals(listOf("image/png"), (input as Array<*>).toList())
+                    bracketCode = requestCode
+                }
                 is ActivityResultContracts.PickVisualMedia -> {
                     check(this@RegularDngPickers.input == null)
                     ordinaryLaunches++
@@ -392,6 +408,15 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         val result = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
         val data = uri?.let { Intent().setData(it).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         activityResultRegistry.dispatchResult(launch.code, result, data)
+    }
+
+    fun deliverBracket(photos: List<Uri>) {
+        val code = requireNotNull(bracketCode)
+        bracketCode = null
+        val clip = ClipData.newRawUri("Exposure bracket", photos.first())
+        photos.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK,
+            Intent().setClipData(clip).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
     fun deliverDestination(uri: Uri) {

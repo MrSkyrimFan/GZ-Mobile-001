@@ -5,6 +5,9 @@ import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProMath
+import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
+import com.greenezone.gzphotoeditor.editor.ProLayerPrecision
+import com.greenezone.gzphotoeditor.editor.ProPrecisionProjection
 import com.greenezone.gzphotoeditor.editor.cubicFrame
 import kotlin.math.PI
 import kotlin.math.abs
@@ -39,10 +42,11 @@ internal class ProObjectGeometry private constructor(
     private val layer: ProLayer,
     private val halfWidth: Float,
     private val halfHeight: Float,
-    private val touchRadius: Float
+    private val touchRadius: Float,
+    private val advanced: ProPrecisionProjection?
 ) {
     val center = frame.screen(layer.x * frame.imageWidth, layer.y * frame.imageHeight)
-    val corners = listOf(
+    val corners = advanced?.corners?.map { frame.screen(it.x.toFloat(), it.y.toFloat()) } ?: listOf(
         Offset(-halfWidth, -halfHeight), Offset(halfWidth, -halfHeight),
         Offset(halfWidth, halfHeight), Offset(-halfWidth, halfHeight)
     ).map { center + it.rotated(layer.rotationDegrees) }
@@ -93,6 +97,12 @@ internal class ProObjectGeometry private constructor(
             return ProObjectRole.RESIZE
         val point = frame.point(position)
         if (point.x !in 0f..1f || point.y !in 0f..1f) return null
+        if (advanced != null) {
+            return ProObjectRole.MOVE.takeIf {
+                advanced.hit(ProGeometryPoint((point.x * frame.imageWidth).toDouble(),
+                    (point.y * frame.imageHeight).toDouble())) != null
+            }
+        }
         val local = (position - center).rotated(-layer.rotationDegrees)
         return ProObjectRole.MOVE.takeIf { abs(local.x) <= halfWidth && abs(local.y) <= halfHeight }
     }
@@ -148,7 +158,11 @@ internal class ProObjectGeometry private constructor(
                 }
                 else -> return null
             }
-            return ProObjectGeometry(frame, layer, width * frame.scale / 2f, height * frame.scale / 2f, touchRadius)
+            val advanced = layer.advancedPrecision?.let {
+                ProLayerPrecision.projection(layer, frame.imageWidth, frame.imageHeight) ?: return null
+            }
+            return ProObjectGeometry(frame, layer, width * frame.scale / 2f, height * frame.scale / 2f,
+                touchRadius, advanced)
         }
     }
 }

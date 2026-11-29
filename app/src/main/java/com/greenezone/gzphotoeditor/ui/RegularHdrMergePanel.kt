@@ -96,7 +96,8 @@ private suspend fun prepareHdr(
                 fun ensureActive() = job.ensureActive()
                 require(selected.size in 2..RegularHdrSource.MAX_INPUTS && reference in selected.indices)
                 require(selected.map { it.first }.distinct().size == selected.size)
-                val directory = File(context.filesDir, HDR_DIRECTORY)
+                val appContext = context.applicationContext
+                val directory = File(appContext.filesDir, HDR_DIRECTORY)
                 NativeWorkFiles.mkdir(directory)
                 val files = directory.listFiles() ?: throw IOException("The native HDR folder could not be read.")
                 for (file in files) {
@@ -138,12 +139,12 @@ private suspend fun prepareHdr(
                     val identity = stage.inputStream().buffered().use { RegularHdrSource.open(it, checkActive = ::ensureActive) }
                         .identity
                     ensureActive()
-                    NativeWorkFiles.syncDirectory(context.filesDir)
+                    NativeWorkFiles.syncDirectory(appContext.filesDir)
                     Files.move(stage.toPath(), final.toPath(), StandardCopyOption.ATOMIC_MOVE)
                     ownsFinal = true
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
-                    val uri = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", final)
+                    val uri = FileProvider.getUriForFile(appContext, appContext.packageName + ".hdrmerge", final)
                     PreparedHdrMerge(uri, identity, final).also {
                         unsubmitted = it
                         ownsFinal = false

@@ -153,6 +153,12 @@ private fun layerFrame(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): Pr
     if (canvasWidth <= 0 || canvasHeight <= 0 ||
         layer.x !in 0f..1f || layer.y !in 0f..1f || layer.scale !in .1f..2f ||
         layer.rotationDegrees !in -180f..180f || !ProMath.validSourceAspect(layer.aspect)) return null
+    if (layer.advancedPrecision != null) {
+        if (layer.kind == ProLayerKind.IMAGE && !hasNeutralImageFrame(layer)) return null
+        val projection = ProLayerPrecision.projection(layer, canvasWidth, canvasHeight) ?: return null
+        val affine = projection.localToArtboard.matrixValues()
+        return ProCompoundMaskAffine(affine[2], affine[5], affine[0], affine[3], affine[1], affine[4])
+    }
     val centerX = (layer.x * canvasWidth).toDouble()
     val centerY = (layer.y * canvasHeight).toDouble()
     val (left, top, width, height) = when (layer.kind) {

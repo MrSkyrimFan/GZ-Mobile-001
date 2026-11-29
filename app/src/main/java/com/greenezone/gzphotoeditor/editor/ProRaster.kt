@@ -669,10 +669,18 @@ object ProRaster {
     ) {
         val transform = canvas.save()
         try {
-            if (layer.rotationDegrees != 0f) {
-                canvas.rotate(layer.rotationDegrees, layer.x * width, layer.y * height)
+            if (layer.advancedPrecision != null) {
+                val placement = requireNotNull(ProLayerPrecision.projection(layer, width, height))
+                canvas.concat(ProLayerPrecision.androidMatrix(
+                    placement.localToArtboard, image.width.toDouble(), image.height.toDouble()
+                ))
+                canvas.drawBitmap(image, null, RectF(0f, 0f, image.width.toFloat(), image.height.toFloat()), paint)
+            } else {
+                if (layer.rotationDegrees != 0f) {
+                    canvas.rotate(layer.rotationDegrees, layer.x * width, layer.y * height)
+                }
+                canvas.drawBitmap(image, null, RectF(frame.left, frame.top, frame.right, frame.bottom), paint)
             }
-            canvas.drawBitmap(image, null, RectF(frame.left, frame.top, frame.right, frame.bottom), paint)
         } finally { canvas.restoreToCount(transform) }
     }
 
@@ -692,9 +700,14 @@ object ProRaster {
             val orientedHeight = if (turned) original.width else original.height
             maxOf(1.0, orientedWidth.toDouble() / editedDimensions.width, orientedHeight.toDouble() / editedDimensions.height)
         } else 1.0
-        val edge = (maxOf(width, height) * layer.scale.coerceIn(.1f, 2f) * 1.3 * cropFactor)
+        val magnification = layer.advancedPrecision?.let { pose ->
+            maxOf(1.0, pose.scaleX * (1.0 + kotlin.math.abs(pose.skewY)),
+                pose.scaleY * (1.0 + kotlin.math.abs(pose.skewX)))
+        } ?: 1.0
+        val edge = (maxOf(width, height) * layer.scale.coerceIn(.1f, 2f) * 1.3 * cropFactor * magnification)
             .roundToInt().coerceIn(96, if (preview) 2048 else 5600)
-        val pixels = (width.toDouble() * height * 2 * cropFactor * cropFactor).toLong()
+        val pixels = (width.toDouble() * height * 2 * cropFactor * cropFactor * magnification * magnification)
+            .toLong()
             .coerceIn(250_000L, if (preview) 3_000_000L else 12_000_000L)
         return edge to pixels
     }

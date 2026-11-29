@@ -1,0 +1,263 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.util.Collections
+import kotlin.math.abs
+
+/** Row-bounded focus stacking over an aligned, consistently developed linear image grid. */
+internal object RegularFocusStack {
+    const val MAX_SIDE = 8_192
+    const val MAX_PIXELS = 12_000_000L
+    const val MAX_SOURCES = 7
+
+    private const val RGB_LIMIT = 64f
+    private const val ALPHA_TOLERANCE = 1f / 256f
+    private const val MIN_VISIBLE_ALPHA = 1f / 16f
+    private const val MIN_FOCUS = 0.02f
+    private const val FOCUS_MARGIN = 0.12f
+    private const val CONTENT_ABSOLUTE = 0.06f
+    private const val CONTENT_RELATIVE = 0.15f
+
+    enum class Space(internal val redY: Float, internal val greenY: Float, internal val blueY: Float) {
+        LINEAR_SRGB(.2126f, .7152f, .0722f),
+        LINEAR_DISPLAY_P3(.22897456f, .69173852f, .07928691f)
+    }
+
+    data class Grid(val width: Int, val height: Int, val space: Space) {
+        init {
+            require(width in 1..MAX_SIDE && height in 1..MAX_SIDE && width.toLong() * height <= MAX_PIXELS) {
+                "The aligned focus stack exceeds its image bounds."
+            }
+        }
+    }
+
+    /** Maps oriented source pixel centers to aligned output pixel centers, in pixels. */
+    data class Alignment(
+        val xx: Double, val xy: Double, val tx: Double,
+        val yx: Double, val yy: Double, val ty: Double
+    ) {
+        init {
+            require(listOf(xx, xy, yx, yy).all { it.isFinite() && abs(it) <= 1_024.0 } &&
+                listOf(tx, ty).all { it.isFinite() && abs(it) <= 1_000_000.0 } &&
+                abs(xx * yy - xy * yx) > 1e-12) { "The focus source alignment is invalid." }
+        }
+
+        companion object {
+            val IDENTITY = Alignment(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+        }
+    }
+
+    /** Identity of the exact original bytes. Adapters verify this before supplying aligned reads. */
+    data class SourceIdentity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
+        init {
+            require(sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' } &&
+                byteLength > 0L && width > 0 && height > 0) { "The focus source identity is invalid." }
+        }
+    }
+
+    data class Source(val identity: SourceIdentity, val sourceToGrid: Alignment)
+
+    /**
+     * Fill every RGBA sample in the borrowed row from the verified source.
+     * RGB is straight, signed linear working-space data. Coverage alpha is in [0,1].
+     * The source adapter supplies resampling and consistent exposure/white balance.
+     */
+    fun interface Rows {
+        fun read(y: Int, rgba: FloatArray, checkActive: () -> Unit)
+    }
+
+    data class Image(val source: Source, val grid: Grid, val rows: Rows)
+
+    enum class Decision {
+        SHARPEST,
+        LOW_TEXTURE_REFERENCE,
+        AMBIGUOUS_REFERENCE,
+        COVERAGE_CONFLICT_REFERENCE,
+        CONTENT_CONFLICT_REFERENCE
+    }
+
+    class Lineage internal constructor(val grid: Grid, sources: List<Source>, val referenceIndex: Int) {
+        val sources: List<Source> = Collections.unmodifiableList(sources.toList())
+    }
+
+    class Summary internal constructor(val lineage: Lineage, private val counts: IntArray) {
+        fun count(decision: Decision): Int = counts[decision.ordinal]
+    }
+
+    /**
+     * Each output pixel copies all four straight channels from one source. Decisions and indices
+     * refer to that same pixel. The sink must copy borrowed rows if it needs to retain them and
+     * publish its stage only after mergeRows returns successfully.
+     */
+    class Plan internal constructor(val lineage: Lineage, private val images: List<Image>) {
+        fun mergeRows(
+            checkActive: () -> Unit = {},
+            writeRow: (y: Int, rgba: FloatArray, decisions: Array<Decision>, sourceIndices: IntArray) -> Unit
+        ): Summary {
+            checkActive()
+            val (width, height) = lineage.grid
+            val frames = images.map(::Frame)
+            val reference = lineage.referenceIndex
+            val output = FloatArray(width * 4)
+            val decisions = Array(width) { Decision.LOW_TEXTURE_REFERENCE }
+            val indices = IntArray(width)
+            val counts = IntArray(Decision.entries.size)
+            for (y in 0 until height) {
+                for (frame in frames) frame.prepare(y, checkActive)
+                for (x in 0 until width) {
+                    if (x % 128 == 0) checkActive()
+                    val decision = choose(frames, reference, x, y, indices)
+                    val offset = x * 4
+                    frames[indices[x]].pixels(y).copyInto(output, offset, offset, offset + 4)
+                    decisions[x] = decision
+                    counts[decision.ordinal]++
+                }
+                checkActive()
+                writeRow(y, output, decisions, indices)
+            }
+            checkActive()
+            return Summary(lineage, counts)
+        }
+    }
+
+    fun plan(images: List<Image>, referenceSha256: String): Plan {
+        require(images.size in 2..MAX_SOURCES) { "Use two to seven focus sources." }
+        val grid = images.first().grid
+        require(images.all { it.grid == grid }) { "Focus sources must share a grid and linear color space." }
+        val ordered = images.sortedBy { it.source.identity.sha256 }
+        val hashes = ordered.map { it.source.identity.sha256 }.toSet()
+        require(hashes.size == images.size && referenceSha256 in hashes) { "Focus sources or reference are invalid." }
+        val referenceIndex = ordered.indexOfFirst { it.source.identity.sha256 == referenceSha256 }
+        return Plan(Lineage(grid, ordered.map(Image::source), referenceIndex), ordered)
+    }
+
+    private fun choose(frames: List<Frame>, reference: Int, x: Int, y: Int, selected: IntArray): Decision {
+        selected[x] = reference
+        var lowestAlpha = 1f
+        var highestAlpha = 0f
+        var highestScore = -1f
+        var secondScore = -1f
+        var sharpest = -1
+        for (i in frames.indices) {
+            val frame = frames[i]
+            val alpha = frame.pixels(y)[x * 4 + 3]
+            lowestAlpha = minOf(lowestAlpha, alpha)
+            highestAlpha = maxOf(highestAlpha, alpha)
+            val focus = frame.score(x, y)
+            if (focus > highestScore) {
+                secondScore = highestScore
+                highestScore = focus
+                sharpest = i
+            } else if (focus > secondScore) {
+                secondScore = focus
+            }
+        }
+        if (highestAlpha - lowestAlpha > ALPHA_TOLERANCE) return Decision.COVERAGE_CONFLICT_REFERENCE
+        if (highestScore < MIN_FOCUS) return Decision.LOW_TEXTURE_REFERENCE
+        if (secondScore < 0f) return Decision.COVERAGE_CONFLICT_REFERENCE
+        if (highestScore - secondScore <= maxOf(MIN_FOCUS, highestScore * FOCUS_MARGIN)) {
+            return Decision.AMBIGUOUS_REFERENCE
+        }
+        if (sharpest != reference) {
+            if (frames[reference].score(x, y).isNaN()) return Decision.COVERAGE_CONFLICT_REFERENCE
+            val candidate = frames[sharpest].meanLuma(x, y)
+            val baseline = frames[reference].meanLuma(x, y)
+            if (abs(candidate - baseline) > CONTENT_ABSOLUTE + CONTENT_RELATIVE * maxOf(abs(candidate), abs(baseline))) {
+                return Decision.CONTENT_CONFLICT_REFERENCE
+            }
+        }
+        selected[x] = sharpest
+        return Decision.SHARPEST
+    }
+
+    private class Scanline(width: Int) {
+        val rgba = FloatArray(width * 4)
+        val luma = FloatArray(width)
+        val smooth = FloatArray(width)
+    }
+
+    private class Frame(private val image: Image) {
+        private val width = image.grid.width
+        private val height = image.grid.height
+        private val pixels = Array(5) { Scanline(width) }
+        private val horizontalScores = Array(3) { FloatArray(width) }
+        private val response = FloatArray(width)
+        private var loadedThrough = -1
+        private var scoredThrough = -1
+
+        fun pixels(y: Int): FloatArray = row(y).rgba
+
+        fun prepare(y: Int, checkActive: () -> Unit) {
+            while (loadedThrough < minOf(y + 2, height - 1)) {
+                load(++loadedThrough, checkActive)
+            }
+            while (scoredThrough < minOf(y + 1, height - 1)) {
+                measure(++scoredThrough, checkActive)
+            }
+        }
+
+        fun meanLuma(x: Int, y: Int): Float =
+            (row(y - 1).smooth[x] + 2f * row(y).smooth[x] + row(y + 1).smooth[x]) * .25f
+
+        fun score(x: Int, y: Int): Float =
+            (scores(y - 1)[x] + scores(y)[x] + scores(y + 1)[x]) / 9f
+
+        private fun row(y: Int) = pixels[y.coerceIn(0, height - 1) % pixels.size]
+        private fun scores(y: Int) = horizontalScores[y.coerceIn(0, height - 1) % horizontalScores.size]
+
+        private fun load(y: Int, checkActive: () -> Unit) {
+            checkActive()
+            val line = row(y)
+            val samples = line.rgba
+            val space = image.grid.space
+            samples.fill(Float.NaN)
+            image.rows.read(y, samples, checkActive)
+            for (x in 0 until width) {
+                if (x % 128 == 0) checkActive()
+                val i = x * 4
+                require(samples[i] in -RGB_LIMIT..RGB_LIMIT && samples[i + 1] in -RGB_LIMIT..RGB_LIMIT &&
+                    samples[i + 2] in -RGB_LIMIT..RGB_LIMIT && samples[i + 3] in 0f..1f) {
+                    "A linear focus sample is missing or invalid."
+                }
+                line.luma[x] = samples[i] * space.redY + samples[i + 1] * space.greenY +
+                    samples[i + 2] * space.blueY
+            }
+            for (x in 0 until width) {
+                if (x % 128 == 0) checkActive()
+                val left = maxOf(x - 1, 0)
+                val right = minOf(x + 1, width - 1)
+                line.smooth[x] = (line.luma[left] + 2f * line.luma[x] + line.luma[right]) * .25f
+            }
+        }
+
+        /** Nayar–Nakagawa modified Laplacian, accumulated over a centered 3×3 window. */
+        private fun measure(y: Int, checkActive: () -> Unit) {
+            val top = row(y - 1)
+            val center = row(y)
+            val bottom = row(y + 1)
+            for (x in 0 until width) {
+                if (x % 128 == 0) checkActive()
+                val left = maxOf(x - 1, 0)
+                val right = minOf(x + 1, width - 1)
+                val index = x * 4 + 3
+                val a = top.rgba[index]
+                val b = center.rgba[index]
+                val c = bottom.rgba[index]
+                val d = center.rgba[left * 4 + 3]
+                val e = center.rgba[right * 4 + 3]
+                val low = minOf(minOf(a, c), minOf(b, minOf(d, e)))
+                val high = maxOf(maxOf(a, c), maxOf(b, maxOf(d, e)))
+                // Coverage edges and hidden RGB must never look like image sharpness.
+                response[x] = if (low < MIN_VISIBLE_ALPHA || high - low > ALPHA_TOLERANCE) Float.NaN else {
+                    val twiceCenter = 2f * center.luma[x]
+                    abs(twiceCenter - center.luma[left] - center.luma[right]) +
+                        abs(twiceCenter - top.luma[x] - bottom.luma[x])
+                }
+            }
+            val output = scores(y)
+            for (x in 0 until width) {
+                if (x % 128 == 0) checkActive()
+                output[x] = response[maxOf(x - 1, 0)] + response[x] + response[minOf(x + 1, width - 1)]
+            }
+        }
+    }
+}

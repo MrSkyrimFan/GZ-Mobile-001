@@ -36,6 +36,7 @@ object ProStore {
     private const val AUTHORED_REFINEMENT_VERSION = 17
     private const val CUBIC_PATH_VERSION = 18
     private const val AUTHORED_CLONE_VERSION = 19
+    private const val ADVANCED_PRECISION_VERSION = 20
     private const val EFFECT_RECORD_VERSION = 1
     private const val EFFECT_STACK = "effectStack"
     private const val SAVED_SELECTIONS = "savedSelections"
@@ -234,7 +235,7 @@ object ProStore {
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(ProAuthoredCloneCodec.FIELD)) continue
-            require(version == AUTHORED_CLONE_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
+            require(version >= AUTHORED_CLONE_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
             val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(ProAuthoredCloneCodec.FIELD))
             require(record.target.layerId == layer.get(LAYER_ID) &&
                 record.target.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
@@ -376,6 +377,7 @@ object ProStore {
                 layer.effectStack?.let { put(EFFECT_STACK, it.toNativeJson()) }
                 layer.cubicPath?.let { put(ProCubicPathCodec.FIELD, ProCubicPathCodec.encode(it)) }
                 layer.authoredClone?.let { put(ProAuthoredCloneCodec.FIELD, ProAuthoredCloneCodec.encode(it)) }
+                layer.advancedPrecision?.let { put(ProLayerPrecisionCodec.FIELD, ProLayerPrecisionCodec.encode(it)) }
                 layer.mask?.let { mask ->
                     val obj = JSONObject().apply {
                         put("kind", mask.kind.name)
@@ -391,6 +393,7 @@ object ProStore {
                                 put("rotation", anchor.rotation.toDouble())
                                 put("canvasAspect", anchor.canvasAspect.toDouble())
                                 put("imageAspect", anchor.imageAspect.toDouble())
+                                anchor.precision?.let { put(ProLayerPrecisionCodec.FIELD, ProLayerPrecisionCodec.encode(it)) }
                             })
                         }
                         put("points", JSONArray().also { arr ->
@@ -436,6 +439,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.hasAdvancedPrecision() -> ADVANCED_PRECISION_VERSION
                 document.layers.any { it.authoredClone != null } -> AUTHORED_CLONE_VERSION
                 document.layers.any { it.cubicPath != null } -> CUBIC_PATH_VERSION
                 document.hasAuthoredRefinement() -> AUTHORED_REFINEMENT_VERSION
@@ -487,6 +491,15 @@ object ProStore {
         } catch (_: Exception) { null }
     }
 
+    private fun ProDocument.hasAdvancedPrecision(): Boolean =
+        layers.any { it.advancedPrecision != null || it.mask?.anchor?.precision != null }
+
+    private fun JSONObject.readAdvancedPrecision(version: Int): ProPrecisionTransform? {
+        if (!has(ProLayerPrecisionCodec.FIELD)) return null
+        require(version >= ADVANCED_PRECISION_VERSION)
+        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD))
+    }
+
     private fun ProDocument.hasAuthoredRefinement(): Boolean =
         layers.any { it.compoundMask?.selection?.refinement != null } ||
             layerTree?.groupMasks?.any { it.selection?.refinement != null } == true ||
@@ -516,7 +529,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..AUTHORED_CLONE_VERSION) return null
+            if (version !in 1..ADVANCED_PRECISION_VERSION) return null
             val array = obj.optJSONArray("layers") ?: return null
             if (version == SIZED_CANVAS_VERSION) return readSizedCanvas(obj, array)
             if (array.length() !in 1..ProMath.MAX_LAYERS) return null
@@ -577,7 +590,8 @@ object ProStore {
                                 unit(anchor, "scale", Double.NaN, .1f, 2f),
                                 unit(anchor, "rotation", Double.NaN, -180f, 180f),
                                 unit(anchor, "canvasAspect", Double.NaN, aspectMin, aspectMax),
-                                unit(anchor, "imageAspect", Double.NaN, aspectMin, aspectMax)
+                                unit(anchor, "imageAspect", Double.NaN, aspectMin, aspectMax),
+                                anchor.readAdvancedPrecision(version)
                             )
                         } else null
                     ).takeIf(ProToolMath::valid) ?: return null
@@ -634,7 +648,8 @@ object ProStore {
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
                         ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)))
                     } else null,
-                    authoredClone = authoredClones[idx]?.decode()
+                    authoredClone = authoredClones[idx]?.decode(),
+                    advancedPrecision = o.readAdvancedPrecision(version)
                 )
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
@@ -663,7 +678,8 @@ object ProStore {
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
                 }.orEmpty(), tree, savedSelections)
                 .takeIf { ProMath.valid(it) &&
-                    (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) }
+                    (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) &&
+                    (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) }
         } catch (_: Exception) { null }
     }
 
@@ -715,7 +731,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredCloneWire()) return null
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredCloneWire() || it.usesAdvancedPrecisionWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -728,7 +744,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredCloneWire()
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredCloneWire() || it.usesAdvancedPrecisionWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -1037,11 +1053,23 @@ object ProStore {
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProAuthoredCloneCodec.FIELD) == true }
     }
 
+    private fun JSONObject.usesAdvancedPrecisionWire(): Boolean {
+        if (optInt("version", -1) == ADVANCED_PRECISION_VERSION) return true
+        val layers = optJSONArray("layers") ?: return false
+        return (0 until layers.length()).any { index ->
+            val layer = layers.optJSONObject(index)
+            layer?.has(ProLayerPrecisionCodec.FIELD) == true ||
+                layer?.optJSONObject("mask")?.optJSONObject("imageAnchor")
+                    ?.has(ProLayerPrecisionCodec.FIELD) == true
+        }
+    }
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredCloneWire() ||
+            usesAdvancedPrecisionWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null

@@ -30,11 +30,13 @@ data class ProSelection(
 /** Artboard and image pose when an image mask was drawn. Absent on artboard-fixed masks. */
 data class ProMaskAnchor(
     val x: Float, val y: Float, val scale: Float, val rotation: Float,
-    val canvasAspect: Float, val imageAspect: Float
+    val canvasAspect: Float, val imageAspect: Float,
+    val precision: ProPrecisionTransform? = null
 ) {
     fun valid() = x in 0f..1f && y in 0f..1f && scale in .1f..2f &&
         rotation in -180f..180f && ProMath.validSourceAspect(canvasAspect) &&
-        ProMath.validSourceAspect(imageAspect)
+        ProMath.validSourceAspect(imageAspect) &&
+        (precision?.let { ProLayerPrecision.valid(it) && ProLayerPrecision.canonical(it) == it } != false)
 }
 
 enum class ProRetouchKind(val label: String) {
@@ -101,13 +103,17 @@ object ProToolMath {
 
     fun applySelection(selection: ProSelection, layer: ProLayer, canvasAspect: Float): ProSelection {
         val anchor = if (layer.kind == ProLayerKind.IMAGE)
-            ProMaskAnchor(layer.x, layer.y, layer.scale, layer.rotationDegrees, canvasAspect, layer.aspect)
+            ProMaskAnchor(layer.x, layer.y, layer.scale, layer.rotationDegrees, canvasAspect, layer.aspect,
+                layer.advancedPrecision)
         else null
         return selection.copy(anchor = anchor)
     }
 
     /** Maps the normalized mask's reference artboard (drawn at width × height) to the current image. */
     fun maskTransform(anchor: ProMaskAnchor, layer: ProLayer, width: Int, height: Int): Matrix {
+        if (anchor.precision != null || layer.advancedPrecision != null) {
+            return ProLayerPrecision.analyticMaskMatrix(anchor, layer, width, height)
+        }
         val referenceWidth = height * anchor.canvasAspect
         val oldImageW = min(referenceWidth, height * anchor.imageAspect) * anchor.scale
         val newImageW = min(width.toFloat(), height * layer.aspect) * layer.scale

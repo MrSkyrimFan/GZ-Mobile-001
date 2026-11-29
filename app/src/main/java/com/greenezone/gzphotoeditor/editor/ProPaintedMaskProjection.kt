@@ -26,7 +26,12 @@ internal class ProPaintedMaskProjection(
     init {
         require(layer.kind == ProLayerKind.IMAGE)
         val frame = ProMath.bounds(layer, canvasWidth, canvasHeight)
-        val editedToCanvas = Matrix().apply {
+        val precision = layer.advancedPrecision?.let {
+            requireNotNull(ProLayerPrecision.projection(layer, canvasWidth, canvasHeight))
+        }
+        val editedToCanvas = if (precision != null) ProLayerPrecision.androidMatrix(
+            precision.localToArtboard, edited.width.toDouble(), edited.height.toDouble()
+        ) else Matrix().apply {
             setScale((frame.right - frame.left) / edited.width, (frame.bottom - frame.top) / edited.height)
             postTranslate(frame.left, frame.top)
             postRotate(layer.rotationDegrees, layer.x * canvasWidth, layer.y * canvasHeight)

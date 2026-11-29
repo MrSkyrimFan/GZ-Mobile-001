@@ -25,6 +25,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/regular_hdr_paths" />
         </provider>
+        <provider
+            android:name=".ui.RegularFocusFileProvider"
+            android:authorities="${applicationId}.focusstack"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/regular_focus_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"
