@@ -1,12 +1,14 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -46,22 +48,32 @@ internal fun RegularCatalogMetadataForm(
     var flag by remember(initial) { mutableStateOf(initial.flag) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     val parsed = checkedCatalogTags(tags)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CatalogChoice("Rating", rating, (0..5).toList(), ::ratingLabel, enabled,
-                "regular-catalog-rating", { rating = it }, Modifier.weight(1f))
-            CatalogChoice("Flag", flag, RegularCatalog.Flag.entries, ::flagLabel, enabled,
-                "regular-catalog-flag", { flag = it }, Modifier.weight(1f))
-        }
-        CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-tags") { tags = it }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.weight(1f)) { Text("Cancel") }
-            TextButton(onClick = { parsed?.let { onSave(initial.copy(rating = rating, flag = flag, tags = it)) } },
-                enabled = enabled && parsed != null, modifier = Modifier.weight(1f).testTag("regular-catalog-save-details")) {
-                Text("Save details")
+    AlertDialog(
+        onDismissRequest = { if (enabled) onCancel() },
+        title = { Text("Photo details") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CatalogChoice("Rating", rating, (0..5).toList(), ::ratingLabel, enabled,
+                        "regular-catalog-rating", { rating = it }, Modifier.weight(1f))
+                    CatalogChoice("Flag", flag, RegularCatalog.Flag.entries, ::flagLabel, enabled,
+                        "regular-catalog-flag", { flag = it }, Modifier.weight(1f))
+                }
+                CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-tags") { tags = it }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { parsed?.let { onSave(initial.copy(rating = rating, flag = flag, tags = it)) } },
+                enabled = enabled && parsed != null,
+                modifier = Modifier.testTag("regular-catalog-save-details")
+            ) { Text("Save details") }
+        },
+        dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
+    )
 }
 
 @Composable
@@ -75,24 +87,36 @@ internal fun RegularCatalogFilterForm(
     var flag by remember(initial) { mutableStateOf(initial.flag) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     val parsed = checkedCatalogTags(tags)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CatalogChoice("Minimum", minimum, (0..5).toList(), { if (it == 0) "Any rating" else ratingLabel(it) },
-                enabled, "regular-catalog-minimum", { minimum = it }, Modifier.weight(1f))
-            CatalogChoice("Flag", flag, listOf<RegularCatalog.Flag?>(null) + RegularCatalog.Flag.entries, { it?.let(::flagLabel) ?: "Any flag" },
-                enabled, "regular-catalog-filter-flag", { flag = it }, Modifier.weight(1f))
-        }
-        CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-filter-tags") { tags = it }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") }
-            TextButton(onClick = { onApply(RegularCatalogFilters()) }, enabled = enabled,
-                modifier = Modifier.testTag("regular-catalog-reset-filters")) { Text("Clear") }
-            TextButton(onClick = { parsed?.let { onApply(RegularCatalogFilters(minimum, flag, it)) } },
-                enabled = enabled && parsed != null, modifier = Modifier.testTag("regular-catalog-apply-filters")) {
-                Text("Apply filters")
+    AlertDialog(
+        onDismissRequest = { if (enabled) onCancel() },
+        title = { Text("Filter photos") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CatalogChoice("Minimum", minimum, (0..5).toList(),
+                        { if (it == 0) "Any rating" else ratingLabel(it) },
+                        enabled, "regular-catalog-minimum", { minimum = it }, Modifier.weight(1f))
+                    CatalogChoice("Flag", flag, listOf<RegularCatalog.Flag?>(null) + RegularCatalog.Flag.entries,
+                        { it?.let(::flagLabel) ?: "Any flag" },
+                        enabled, "regular-catalog-filter-flag", { flag = it }, Modifier.weight(1f))
+                }
+                CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-filter-tags") { tags = it }
+                TextButton(onClick = { onApply(RegularCatalogFilters()) }, enabled = enabled,
+                    modifier = Modifier.testTag("regular-catalog-reset-filters")) { Text("Clear filters") }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { parsed?.let { onApply(RegularCatalogFilters(minimum, flag, it)) } },
+                enabled = enabled && parsed != null,
+                modifier = Modifier.testTag("regular-catalog-apply-filters")
+            ) { Text("Apply filters") }
+        },
+        dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
+    )
 }
 
 @Composable

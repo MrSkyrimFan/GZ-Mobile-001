@@ -582,7 +582,9 @@ class AndroidRegularCatalogRouteTest {
     }
 
     private fun panelAction(tag: String) {
-        compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        val action = compose.onNodeWithTag(tag)
+        if (!action.isDisplayed()) action.performScrollTo()
+        action.assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun select(item: UUID) {
