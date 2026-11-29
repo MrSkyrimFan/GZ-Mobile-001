@@ -674,7 +674,7 @@ fun PhotoEditorScreen(
                 val prepared = when {
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     precisionFormat != null ->
-                        preparePrecisionPhoto(resolver, uri, restored, expectedPrecision, precisionFormat)
+                        preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
                     else -> prepareRegularPhoto(resolver, uri, restored,
                         verifiedContext = context.takeIf { expectedCollageSource != null || captureCollageSource },
                         expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context))
@@ -1705,7 +1705,7 @@ fun PhotoEditorScreen(
         val regular = state.regular ?: return null
         val expected = regular.precision
         if (expected != null) return preparePrecisionPhoto(
-            resolver, regular.uri, regular.document, expected, regular.precisionFormat
+            context, regular.uri, regular.document, expected, regular.precisionFormat
         )
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
             val id = UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX))
