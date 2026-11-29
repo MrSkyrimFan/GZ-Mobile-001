@@ -248,7 +248,9 @@ internal class RegularDngEditor(
     fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) {
         compose.runOnIdle { pickers.expectTiffDestination = true }
         option("Export 16-bit TIFF…")
-        tap(profile)
+        val choice = hasText(profile, substring = false) and hasClickAction() and hasAnyAncestor(isDialog())
+        compose.waitUntil(15_000) { compose.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(choice).assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }

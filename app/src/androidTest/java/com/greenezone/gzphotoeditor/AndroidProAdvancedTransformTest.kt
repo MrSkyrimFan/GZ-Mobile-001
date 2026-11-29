@@ -47,6 +47,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -134,10 +136,13 @@ class AndroidProAdvancedTransformTest {
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == advanced.document && canvasPixel(.63f, .69f) == RED }
         option("Save project")
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        val nameField = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        nameField.performTextReplacement(work.name)
+        nameField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(work.name)))
         rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         waitText("Editable Pro project saved")
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
         assertEquals(advanced.document, saved.content.document)
         val wire = JSONObject(ProStore.encode(saved.content.document))
@@ -293,7 +298,7 @@ class AndroidProAdvancedTransformTest {
                     bitmap.recycle()
                 }
             }.also { owned += it }
-            val current = Work(context, photo, "Advanced transform " + System.nanoTime().toString().takeLast(10))
+            val current = Work(context, photo, "Affine pose " + System.nanoTime().toString().takeLast(10))
             val picker = picker(current)
             fixture = current
             rule.setContent {

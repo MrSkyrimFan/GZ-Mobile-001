@@ -151,8 +151,7 @@ class AndroidRegularFocusRouteTest {
                 assertEquals(scene(46, 22) + .07f, row[46 * 3], .0002f)
                 assertEquals(EditDocument(), state.document)
 
-                option("Focus source map")
-                compose.onNodeWithTag("regular-focus-map").assertIsDisplayed()
+                openInspection()
                 compose.onNodeWithContentDescription("Color-coded source selection for each stack pixel")
                     .assertIsDisplayed()
                 tap("Close")
@@ -182,8 +181,7 @@ class AndroidRegularFocusRouteTest {
                 assertEquals(firstOpen.uri, reopened.uri)
                 assertEquals(firstOpen.precision, reopened.precision)
                 assertEquals(RegularPrecisionFormat.FOCUS_FLOAT, reopened.precisionFormat)
-                option("Focus source map")
-                compose.onNodeWithTag("regular-focus-map").assertIsDisplayed()
+                openInspection()
                 compose.onNodeWithContentDescription("Color-coded source selection for each stack pixel")
                     .assertIsDisplayed()
                 tap("Close")
@@ -220,6 +218,16 @@ class AndroidRegularFocusRouteTest {
     private fun tap(label: String) {
         waitText(label)
         compose.onNodeWithText(label, substring = false).assertIsDisplayed().performClick()
+    }
+
+    private fun openInspection() {
+        tap("Options")
+        val available = hasTestTag("workspace-command-focus_map") and isEnabled()
+        compose.waitUntil(15_000) { compose.onAllNodes(available).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(available).assertIsDisplayed().performClick()
+        val dialog = hasTestTag("regular-focus-map") and hasAnyAncestor(isDialog())
+        compose.waitUntil(15_000) { compose.onAllNodes(dialog).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(dialog).assertIsDisplayed()
     }
 
     private fun option(label: String) {

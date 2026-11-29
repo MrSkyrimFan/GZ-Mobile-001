@@ -22,6 +22,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -163,8 +165,7 @@ class AndroidRegularPanoramaRouteTest {
                 }
                 assertEquals(EditDocument(), state.document)
 
-                option("Panorama placement")
-                compose.onNodeWithTag("regular-panorama-placement").assertIsDisplayed()
+                openInspection()
                 compose.onNodeWithText("Horizontal planar stitch · 114 × 63 px").assertIsDisplayed()
                 tap("Close")
                 compose.onNodeWithContentDescription("Adjust Exposure")
@@ -210,8 +211,7 @@ class AndroidRegularPanoramaRouteTest {
                 assertEquals(firstOpen.uri, reopened.uri)
                 assertEquals(firstOpen.precision, reopened.precision)
                 assertEquals(RegularPrecisionFormat.PANORAMA_FLOAT, reopened.precisionFormat)
-                option("Panorama placement")
-                compose.onNodeWithTag("regular-panorama-placement").assertIsDisplayed()
+                openInspection()
                 compose.onNodeWithText("Horizontal planar stitch · 114 × 63 px").assertIsDisplayed()
                 tap("Close")
             }
@@ -247,6 +247,16 @@ class AndroidRegularPanoramaRouteTest {
     private fun tap(label: String) {
         waitText(label)
         compose.onNodeWithText(label, substring = false).assertIsDisplayed().performClick()
+    }
+
+    private fun openInspection() {
+        tap("Options")
+        val available = hasTestTag("workspace-command-panorama_placement") and isEnabled()
+        compose.waitUntil(15_000) { compose.onAllNodes(available).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(available).assertIsDisplayed().performClick()
+        val dialog = hasTestTag("regular-panorama-placement") and hasAnyAncestor(isDialog())
+        compose.waitUntil(15_000) { compose.onAllNodes(dialog).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(dialog).assertIsDisplayed()
     }
 
     private fun option(label: String) {
