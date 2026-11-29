@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -13,8 +14,10 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +44,9 @@ internal data class ProViewport(val zoom: Float = 1f, val x: Float = .5f, val y:
 internal val ProViewportSemanticsKey =
     SemanticsPropertyKey<ProViewport>("ProViewport")
 private var SemanticsPropertyReceiver.proViewportForTesting by ProViewportSemanticsKey
+
+internal val ProGuideMatchSemanticsKey = SemanticsPropertyKey<ProGuideMatch>("ProGuideMatch")
+private var SemanticsPropertyReceiver.proGuideMatch by ProGuideMatchSemanticsKey
 
 internal data class ProObjectDrag(
     val update: (ProObjectTransform) -> Unit,
@@ -79,7 +85,8 @@ internal fun ProCanvasSurface(
     subjectGuides: List<ProVisibleSubjectGuide> = emptyList(),
     cubicEditing: ProCubicEditing? = null,
     liquifyProtection: Bitmap? = null,
-    captureStylusTilt: Boolean = false
+    captureStylusTilt: Boolean = false,
+    moveGuides: Boolean = false
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -87,6 +94,7 @@ internal fun ProCanvasSurface(
     val currentLayer by rememberUpdatedState(layer)
     val stylusTilt by rememberUpdatedState(captureStylusTilt)
     val bitmapPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
+    var matchedGuides by remember { mutableStateOf(ProGuideMatch()) }
     val toggleLabel = if (controlsVisible) "Hide controls" else "Show controls"
     val (width, height) = artboardSize
     val displayedLayer = draftLayer ?: layer
@@ -94,13 +102,14 @@ internal fun ProCanvasSurface(
     Canvas(modifier.testTag("pro-canvas").semantics {
         contentDescription = if (enabled) "Pro editable composition" else "Pro composition preview"
         proViewportForTesting = view
+        if (moveGuides) proGuideMatch = matchedGuides
         if (cubicEditing != null && displayedLayer != null) {
             stateDescription = "Selected ${displayedLayer.name}, editing ${cubicEditing.part.label}"
         } else if (objectContext && displayedLayer != null) {
             stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
         }
         if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
-    }.pointerInput(section, enabled, toolGestureOwner) {
+    }.pointerInput(section, enabled, toolGestureOwner, moveGuides) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown()
@@ -123,12 +132,16 @@ internal fun ProCanvasSurface(
             } else null
             val role = target?.hit(down.position)
             var objectDrag = if (role != null && selected != null) beginObject?.invoke(selected) else null
+            val snapMove = moveGuides && section == ProSection.MOVE && role == ProObjectRole.MOVE
+            val acquire = 8.dp.toPx()
+            val release = 12.dp.toPx()
             var navigating = false
             var dragging = false
             var toolDrag = false
             fun finishObject(cancel: Boolean) {
                 val claimed = objectDrag ?: return
                 objectDrag = null
+                if (snapMove) matchedGuides = ProGuideMatch()
                 claimed.finish(cancel)
             }
             fun finishToolDrag(cancel: Boolean) {
@@ -176,7 +189,16 @@ internal fun ProCanvasSurface(
                         if (dragging) {
                             val claimed = objectDrag
                             if (claimed != null && target != null && role != null) {
-                                target.transform(role, down.position, change.position)?.let(claimed.update)
+                                target.transform(role, down.position, change.position)?.let { pose ->
+                                    if (snapMove && selected != null) {
+                                        val horizontal = ProArtboardGuides.snapAxis(pose.x, selected.x, initial.w,
+                                            matchedGuides.x, acquire, release)
+                                        val vertical = ProArtboardGuides.snapAxis(pose.y, selected.y, initial.h,
+                                            matchedGuides.y, acquire, release)
+                                        matchedGuides = ProGuideMatch(horizontal, vertical)
+                                        claimed.update(pose.copy(x = horizontal ?: pose.x, y = vertical ?: pose.y))
+                                    } else claimed.update(pose)
+                                }
                             } else if (toolDrag) {
                                 val point = initial.point(change.position)
                                 events.drag(start, BrushPoint(point.x.coerceIn(0f, 1f),
@@ -222,6 +244,9 @@ internal fun ProCanvasSurface(
             compoundCoverage?.let { coverage ->
                 canvas.drawBitmap(coverage, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), bitmapPaint)
             }
+            if (moveGuides && frame.scale > 0f) {
+                drawArtboardGuides(canvas, width.toFloat(), height.toFloat(), 1.dp.toPx() / frame.scale, matchedGuides)
+            }
             if (section == ProSection.SUBJECT && layer?.sourceSize != null && subjectGuides.isNotEmpty()) {
                 drawSubjectGuides(canvas, layer, width, height, subjectGuides)
             }
@@ -266,6 +291,21 @@ internal fun ProCanvasSurface(
                 } finally { canvas.restoreToCount(overlay) }
             }
         }
+    }
+}
+
+private fun drawArtboardGuides(canvas: Canvas, width: Float, height: Float, unit: Float, matched: ProGuideMatch) {
+    val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val dashed = DashPathEffect(floatArrayOf(5 * unit, 4 * unit), 0f)
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, active: Boolean) {
+        guidePaint.color = if (active) 0xFFFAE082.toInt() else 0x9A56D6C0.toInt()
+        guidePaint.strokeWidth = if (active) 2 * unit else unit
+        guidePaint.pathEffect = if (active) null else dashed
+        canvas.drawLine(x1, y1, x2, y2, guidePaint)
+    }
+    for (position in ProArtboardGuides.positions) {
+        line(position * width, 0f, position * width, height, position == matched.x)
+        line(0f, position * height, width, position * height, position == matched.y)
     }
 }
 
