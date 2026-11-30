@@ -90,6 +90,158 @@ printf '%s\n' "$heap" | tee "$receipts/heap.txt"
 adb install -r "$apk" 2>&1 | tee "$receipts/app-install.txt"
 adb install -r "$test_apk" 2>&1 | tee "$receipts/test-install.txt"
 adb shell pm clear "$app_id" | grep -Fx Success
+# The failed original launch returned 255 with no protocol after both installs.
+# Establish that package and activity services answer before starting any tests.
+{
+  timeout 30s adb wait-for-device
+  test "$(timeout 15s adb get-state)" = device
+  test "$(guest_prop sys.boot_completed)" = 1
+  timeout 15s adb shell pm path "$app_id" | tr -d '\r' | grep -E '^package:.+\.apkadb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
+logcat_pid=$!
+stop_logcat() {
+  if [[ -n "$logcat_pid" ]]; then
+    kill "$logcat_pid" 2>/dev/null || true
+    wait "$logcat_pid" 2>/dev/null || true
+    logcat_pid=
+  fi
+}
+trap stop_logcat EXIT
+
+# AndroidJUnitRunner can exit normally even when a testcase is red. Preserve
+# the raw Android protocol and independently retain the adb and capture codes.
+set +e
+adb shell -T am instrument -w -r -e class "$class_csv" "$runner" \
+  2> "$receipts/ordinary.launch.stderr.txt" | tee "$receipts/ordinary.instrumentation.txt"
+pipeline_status=("${PIPESTATUS[@]}")
+set -e
+stop_logcat
+adb_status="${pipeline_status[0]}"
+capture_status="${pipeline_status[1]}"
+printf '%s\n' "$adb_status" > "$receipts/ordinary.exit-code.txt"
+printf '%s\n' "$capture_status" > "$receipts/ordinary.capture-exit-code.txt"
+ordinary_status=1
+if [[ "$adb_status" == 0 && "$capture_status" == 0 ]] &&
+   awk '
+     { sub(/\r$/, "") }
+     /^OK \([1-9][0-9]* tests?\)$/ { passed = 1 }
+     /^INSTRUMENTATION_CODE: -1$/ { finished = 1 }
+     END { exit !(passed && finished) }
+   ' "$receipts/ordinary.instrumentation.txt"; then
+  ordinary_status=0
+fi
+
+# A red ordinary run must not discard independent recovery. The helper starts
+# from the same already installed APKs and retains its own force-stop receipts.
+recovery_status=not-requested
+if [[ "$with_recovery" == true ]]; then
+  if bash "$script_dir/android-process-recovery.sh" "$app_id" "$test_id" "$receipts/recovery" \
+      2>&1 | tee "$receipts/recovery.console.txt"; then
+    recovery_status=0
+  else
+    recovery_status=1
+  fi
+fi
+printf 'ordinary=%s\nrecovery=%s\n' "$ordinary_status" "$recovery_status" | tee "$receipts/runner-status.txt"
+[[ "$ordinary_status" == 0 && "$recovery_status" != 1 ]]
+
+  timeout 15s adb shell pm path "$test_id" | tr -d '\r' | grep -E '^package:.+\.apkadb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
+logcat_pid=$!
+stop_logcat() {
+  if [[ -n "$logcat_pid" ]]; then
+    kill "$logcat_pid" 2>/dev/null || true
+    wait "$logcat_pid" 2>/dev/null || true
+    logcat_pid=
+  fi
+}
+trap stop_logcat EXIT
+
+# AndroidJUnitRunner can exit normally even when a testcase is red. Preserve
+# the raw Android protocol and independently retain the adb and capture codes.
+set +e
+adb shell am instrument -w -r -e class "$class_csv" "$runner" \
+  2>&1 | tee "$receipts/ordinary.instrumentation.txt"
+pipeline_status=("${PIPESTATUS[@]}")
+set -e
+stop_logcat
+adb_status="${pipeline_status[0]}"
+capture_status="${pipeline_status[1]}"
+printf '%s\n' "$adb_status" > "$receipts/ordinary.exit-code.txt"
+printf '%s\n' "$capture_status" > "$receipts/ordinary.capture-exit-code.txt"
+ordinary_status=1
+if [[ "$adb_status" == 0 && "$capture_status" == 0 ]] &&
+   awk '
+     { sub(/\r$/, "") }
+     /^OK \([1-9][0-9]* tests?\)$/ { passed = 1 }
+     /^INSTRUMENTATION_CODE: -1$/ { finished = 1 }
+     END { exit !(passed && finished) }
+   ' "$receipts/ordinary.instrumentation.txt"; then
+  ordinary_status=0
+fi
+
+# A red ordinary run must not discard independent recovery. The helper starts
+# from the same already installed APKs and retains its own force-stop receipts.
+recovery_status=not-requested
+if [[ "$with_recovery" == true ]]; then
+  if bash "$script_dir/android-process-recovery.sh" "$app_id" "$test_id" "$receipts/recovery" \
+      2>&1 | tee "$receipts/recovery.console.txt"; then
+    recovery_status=0
+  else
+    recovery_status=1
+  fi
+fi
+printf 'ordinary=%s\nrecovery=%s\n' "$ordinary_status" "$recovery_status" | tee "$receipts/runner-status.txt"
+[[ "$ordinary_status" == 0 && "$recovery_status" != 1 ]]
+
+  timeout 15s adb shell cmd activity get-current-user | tr -d '\r' | grep -E '^[0-9]+adb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
+logcat_pid=$!
+stop_logcat() {
+  if [[ -n "$logcat_pid" ]]; then
+    kill "$logcat_pid" 2>/dev/null || true
+    wait "$logcat_pid" 2>/dev/null || true
+    logcat_pid=
+  fi
+}
+trap stop_logcat EXIT
+
+# AndroidJUnitRunner can exit normally even when a testcase is red. Preserve
+# the raw Android protocol and independently retain the adb and capture codes.
+set +e
+adb shell am instrument -w -r -e class "$class_csv" "$runner" \
+  2>&1 | tee "$receipts/ordinary.instrumentation.txt"
+pipeline_status=("${PIPESTATUS[@]}")
+set -e
+stop_logcat
+adb_status="${pipeline_status[0]}"
+capture_status="${pipeline_status[1]}"
+printf '%s\n' "$adb_status" > "$receipts/ordinary.exit-code.txt"
+printf '%s\n' "$capture_status" > "$receipts/ordinary.capture-exit-code.txt"
+ordinary_status=1
+if [[ "$adb_status" == 0 && "$capture_status" == 0 ]] &&
+   awk '
+     { sub(/\r$/, "") }
+     /^OK \([1-9][0-9]* tests?\)$/ { passed = 1 }
+     /^INSTRUMENTATION_CODE: -1$/ { finished = 1 }
+     END { exit !(passed && finished) }
+   ' "$receipts/ordinary.instrumentation.txt"; then
+  ordinary_status=0
+fi
+
+# A red ordinary run must not discard independent recovery. The helper starts
+# from the same already installed APKs and retains its own force-stop receipts.
+recovery_status=not-requested
+if [[ "$with_recovery" == true ]]; then
+  if bash "$script_dir/android-process-recovery.sh" "$app_id" "$test_id" "$receipts/recovery" \
+      2>&1 | tee "$receipts/recovery.console.txt"; then
+    recovery_status=0
+  else
+    recovery_status=1
+  fi
+fi
+printf 'ordinary=%s\nrecovery=%s\n' "$ordinary_status" "$recovery_status" | tee "$receipts/runner-status.txt"
+[[ "$ordinary_status" == 0 && "$recovery_status" != 1 ]]
+
+  timeout 15s adb shell pm list instrumentation "$app_id" | tr -d '\r' | grep -F "$runner"
+} 2>&1 | tee "$receipts/launch-readiness.txt"
 adb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
 logcat_pid=$!
 stop_logcat() {

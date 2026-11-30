@@ -1,0 +1,86 @@
+name: Recover the unstarted Android 15 qualification shard
+
+on:
+  push:
+    branches: ["diag/prevideo-789-api35-launch"]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  android35-shard1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      GZ_SHARD_API: "35"
+      PILOT_SHARD: "1"
+      EXACT_APP: 77874a970b109de08e35b9513f3b13f8c2b37832
+      EXACT_APP_TREE: 7d36dff757c9897889b73905af7709bf63882fa1
+      ORIGINAL_CI: aa0e339376199ba268521fd037563431e7c4a307
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+          run-id: "46374964113"
+          github-token: ${{ github.token }}
+      - name: Verify that the original signed pair and exact assignment are reused
+        run: |
+          mkdir -p pilot-receipts
+          test "$(git rev-parse HEAD^)" = "$ORIGINAL_CI"
+          test "$(git rev-parse HEAD^^)" = "$EXACT_APP"
+          test "$(git rev-parse "$EXACT_APP^{tree}")" = "$EXACT_APP_TREE"
+          git diff --exit-code "$EXACT_APP" HEAD -- . ':(exclude).github/**'
+          grep -Fx "$ORIGINAL_CI" pilot-input/pilot-checkout.txt
+          grep -Fx "$EXACT_APP_TREE" pilot-input/application-tree.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+          cp pilot-input/pilot-checkout.txt pilot-receipts/attempt1-checkout.txt
+          git rev-parse HEAD > pilot-receipts/checkout.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact assigned Android classes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --classes "pilot-input/plan-$GZ_SHARD_API/shard-$PILOT_SHARD.classes"
+            --receipts pilot-receipts
+            --with-recovery "false"
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-api35-shard1-recovery
+          path: pilot-receipts/
+          if-no-files-found: error
