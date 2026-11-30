@@ -150,15 +150,17 @@ class AndroidRegularCanon30DCr2RouteTest {
     }
 
     private fun waitForOutput(label: String, journal: PendingExportJournal) {
+        val failurePrefix = "Export failed:"
+        val notice = hasText(label, substring = true) or hasText(failurePrefix, substring = true)
+        val savedNotice = if (label.startsWith("Saved ")) "$label • Original unchanged" else label
         compose.waitUntil(75_000) {
-            if (compose.onAllNodesWithText(label, substring = true).fetchSemanticsNodes().isNotEmpty()) {
-                return@waitUntil true
-            }
-            val failed = compose.onAllNodesWithText("Export failed:", substring = true).fetchSemanticsNodes()
-            if (failed.isNotEmpty()) {
+            val mountedNotices = compose.onAllNodes(notice).fetchSemanticsNodes()
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }.distinct()
+            val firstLines = mountedNotices.map { it.lineSequence().first() }
+            if (label in firstLines || savedNotice in firstLines) return@waitUntil true
+            if (firstLines.any { it.startsWith(failurePrefix) }) {
                 val phase = journal.read(ExportWorkspace.PHOTO)?.phase
-                val mountedNotices = failed.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-                    .map { it.text }.distinct()
                 throw AssertionError("Expected $label. Export phase is $phase. Displayed notices: $mountedNotices")
             }
             false

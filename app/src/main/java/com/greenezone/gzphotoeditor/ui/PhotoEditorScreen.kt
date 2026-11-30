@@ -2174,7 +2174,7 @@ fun PhotoEditorScreen(
         if (switchOwned(request)) return false
         if (switchRequest === request) {
             clearSwitchRequest()
-            notice = "The work changed. Start the workspace switch again."
+            notice = nativeWorkMessage(NativeWorkFailure.STALE)
         }
         return true
     }

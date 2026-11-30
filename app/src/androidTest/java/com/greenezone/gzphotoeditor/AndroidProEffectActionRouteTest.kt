@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -404,6 +405,178 @@ class AndroidProEffectActionRouteTest {
             }
             owned.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun savedIsolatedGroupActionKeepsOrderedPixelsMaskAndChildrenThroughOneUndo() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-group-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val library = ProActionLibrary(folder)
+        val providerRoot = File(context.filesDir, "collage-package-sources-v1")
+        check(providerRoot.isDirectory || providerRoot.mkdirs())
+        val pngFolder = Files.createTempDirectory(providerRoot.toPath(), "group-action-").toFile()
+        fun ownedPhoto(name: String, color: Int): Uri {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".nativework", File(pngFolder, "$name.png"))
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(color)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use {
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally { bitmap.recycle() }
+            return uri
+        }
+        var route: Work? = null
+        try {
+            val midGray = Color.rgb(128, 128, 128)
+            val darkGray = Color.rgb(17, 17, 17)
+            val donorUri = ownedPhoto("donor", Color.rgb(76, 62, 90))
+            val midUri = ownedPhoto("midtones", midGray)
+            val darkUri = ownedPhoto("shadows", darkGray)
+            val originals = listOf(donorUri, midUri, darkUri).associateWith(::bytes)
+            val artboard = ProPixelSize(64, 64)
+            val donorGroupId = id(210)
+            val donor = image(201, "Donor child", donorUri, .5f, .8f)
+            val invert = ProEffectInstance(id(211), ProPixelEffect.INVERT)
+            val threshold = ProEffectInstance(id(212), ProPixelEffect.THRESHOLD, .75f,
+                brightnessRange = ProEffectBrightnessRange(96, 245, 0, ProEffectRangeChannel.RED))
+            val donorGroup = ProLayerNode.Group(donorGroupId, "Contrast donor",
+                listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, donorGroupId),
+                    listOf(invert, threshold)))
+            val donorDocument = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(donorGroup)))
+
+            val groupId = id(220)
+            val mid = image(202, "Midtones", midUri, .25f, .375f)
+            val dark = image(203, "Shadows", darkUri, .75f, .375f)
+            val mask = ProGroupMask(id(221), groupId, artboard, ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, .5, 1.0, 1.0)))))
+            val group = ProLayerNode.Group(groupId, "Independent group",
+                listOf(ProLayerNode.Layer(requireNotNull(mid.layerId)), ProLayerNode.Layer(requireNotNull(dark.layerId))),
+                mask = mask)
+            val protectedId = id(230)
+            val hidden = image(204, "Protected child", donorUri, .5f, .5f).copy(visible = false)
+            val bevel = ProEffectInstance(id(231), ProPixelEffect.NONE, enabled = false, groupInsetBevel = true)
+            val protectedGroup = ProLayerNode.Group(protectedId, "Beveled group",
+                listOf(ProLayerNode.Layer(requireNotNull(hidden.layerId))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, protectedId), listOf(bevel)))
+            val marker = ProLayer("", kind = ProLayerKind.SHAPE, name = "Unselected marker", layerId = id(205),
+                x = .5f, y = .15f, scale = .5f, edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(width = .25f, height = .25f, color = Color.BLUE, filled = true)))))
+            val destination = ProDocument(listOf(mid, dark, hidden, marker), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(group, protectedGroup, ProLayerNode.Layer(id(205)))))
+            val targetName = "Independent group action target"
+            assertTrue(ProStore.save(storage, targetName, destination))
+            val work = Work(donorDocument)
+            route = work
+            mount(work, storage)
+
+            fun openGroupActions(groupId: String) {
+                rule.openProTool("Layers")
+                tag("pro-group-$groupId")
+                rule.openProTool("Effects")
+                tag("pro-effect-actions-open")
+                waitText("Saved actions")
+            }
+            fun verifyPixels(document: ProDocument, midColor: Int, darkColor: Int) {
+                assertEquals(listOf(midColor, darkColor, Color.BLUE), samples(storage, document))
+                val rendered = ProRaster.renderBoundSources(storage, document, 64, 64, preview = false)
+                try { assertEquals(Color.TRANSPARENT, rendered.getPixel(16, 28)) }
+                finally { rendered.recycle() }
+            }
+            openGroupActions(donorGroupId)
+            waitText("Group · Contrast donor")
+            tag("pro-effect-action-save-open")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Group contrast")
+            touch("Save action")
+            waitText("This group already uses these ordered effects.")
+            val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            assertEquals(ProEffectScope.GROUP_OUTPUT, action.pattern.scope)
+            assertEquals(listOf(ProPortableEffect.from(invert), ProPortableEffect.from(threshold)), action.pattern.effects)
+            val actionFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val savedAction = actionFile.readText(Charsets.UTF_8)
+            val wire = JSONObject(savedAction)
+            assertEquals(3, wire.getInt("version"))
+            assertEquals(savedAction, ProActionCodec.encode(ProActionCodec.decode(wire, action.id)).toString())
+            assertFalse(savedAction.contains(donorGroupId) || savedAction.contains(donorUri.toString()) ||
+                savedAction.contains(invert.id) || savedAction.contains(threshold.id))
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(savedAction).put("version", 2), action.id) }.isFailure)
+            val foreignScope = JSONObject(savedAction)
+            foreignScope.getJSONArray("steps").getJSONObject(0).put("scope", ProEffectScope.LAYER_CONTENT.name)
+            assertTrue(runCatching { ProActionCodec.decode(foreignScope, action.id) }.isFailure)
+            val maskedEffect = JSONObject(savedAction)
+            maskedEffect.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0)
+                .put("maskId", mask.id)
+            assertTrue(runCatching { ProActionCodec.decode(maskedEffect, action.id) }.isFailure)
+            val unsupportedEffect = JSONObject(savedAction)
+            unsupportedEffect.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0)
+                .put("kind", ProPixelEffect.NONE.name)
+            assertTrue(runCatching { ProActionCodec.decode(unsupportedEffect, action.id) }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch(targetName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == destination }
+            verifyPixels(destination, midGray, darkGray)
+
+            openGroupActions(protectedId)
+            val beforeRefusal = rule.runOnIdle { work.document.value to work.session.value.history }
+            tag("pro-effect-action-${action.id}")
+            waitText("Beveled group has a spatial or masked effect that cannot be replaced by a saved action.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            assertEquals(beforeRefusal, rule.runOnIdle { work.document.value to work.session.value.history })
+            touch("Close")
+
+            val plan = (ProEffectActions.preflight(destination, setOf(groupId), action) as ProActionPreflight.Ready).plan
+            assertTrue(ProEffectActions.preflight(destination, setOf(groupId, protectedId), action) is ProActionPreflight.Declined)
+            assertTrue(ProEffectActions.apply(plan, destination.copy()) is ProActionApplication.Declined)
+            var requests = 0
+            val collision = ProEffectActions.apply(plan, destination) { if (requests++ == 0) id(299) else bevel.id }
+            assertTrue(collision is ProActionApplication.Declined)
+            assertEquals(2, requests)
+            assertEquals(destination, rule.runOnIdle { work.document.value })
+
+            openGroupActions(groupId)
+            val before = rule.runOnIdle { work.document.value to work.session.value.history }
+            tag("pro-effect-action-${action.id}")
+            waitText("Replace ordered effects on the selected group.")
+            waitText("Independent group · 0 → 2 effects")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to Independent group.")
+            val applied = rule.runOnIdle { work.document.value to work.session.value.history }
+            assertEquals(before.second.undo.size + 1, applied.second.undo.size)
+            assertEquals(before.first, applied.second.undo.last().document)
+            assertEquals(destination.layers, applied.first.layers)
+            val selected = requireNotNull(applied.first.layerTree).node(groupId) as ProLayerNode.Group
+            assertEquals(group, selected.copy(effectStack = null))
+            assertSame((before.first.layerTree?.node(groupId) as ProLayerNode.Group).mask, selected.mask)
+            assertEquals(protectedGroup, applied.first.layerTree?.node(protectedId))
+            val effects = requireNotNull(selected.effectStack).effects
+            assertEquals(action.pattern.effects, effects.map(ProPortableEffect::from))
+            assertEquals(2, effects.map { it.id }.distinct().size)
+            assertTrue(effects.none { it.id in setOf(invert.id, threshold.id, bevel.id) })
+            // Invert makes 128 become 127 and 17 become 238. Both hit the red range
+            // and the threshold sends those tones to black and white, respectively.
+            verifyPixels(applied.first, Color.BLACK, Color.WHITE)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            verifyPixels(work.document.value, midGray, darkGray)
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied.first }
+            verifyPixels(work.document.value, Color.BLACK, Color.WHITE)
+            assertEquals(destination, ProStore.loadNamed(storage, targetName)?.content?.document)
+            originals.forEach { (uri, content) -> assertArrayEquals(content, bytes(uri)) }
+        } finally {
+            route?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            check(pngFolder.deleteRecursively())
+            check(folder.deleteRecursively())
         }
     }
 

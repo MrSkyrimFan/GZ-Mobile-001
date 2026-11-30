@@ -722,8 +722,7 @@ internal class PhotoExportController(
                 val sourceAuthority = request.source.authority
                 val privateSource = sourceAuthority == context.packageName + ".focusstack" ||
                     sourceAuthority == context.packageName + ".panoramastitch"
-                if (privateSource && !request.displayP3Png &&
-                    output.authority?.substringAfterLast('@').equals(sourceAuthority, ignoreCase = true)) {
+                if (privateSource && output.authority?.substringAfterLast('@').equals(sourceAuthority, ignoreCase = true)) {
                     throw IOException(aliasMessage)
                 }
                 val descriptor = resolver.openAssetFileDescriptor(request.source, "r")
