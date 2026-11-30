@@ -1384,6 +1384,9 @@ class AndroidRegularCatalogRouteTest {
             val out = fixture.createMedia(byteArrayOf())
             val sentinel = "Existing sidecar".toByteArray()
             val occupied = fixture.createMedia(sentinel)
+            val localDescription = "Catalog note\nCafé by the pier"
+            val sidecarDescription = "  Market & <morning> 山\nCafé by the quay  "
+            val descriptionTag = "regular-catalog-description"
             val good = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
                 <a:xmpmeta xmlns:a="adobe:ns:meta/">
                 <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -1392,6 +1395,8 @@ class AndroidRegularCatalogRouteTest {
                     xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" m:Rating="4.0">
                     <d:title><r:Alt><r:li xml:lang="x-default">Café &amp; 山</r:li>
                         <r:li xml:lang="es">Título alternativo</r:li></r:Alt></d:title>
+                    <d:description><r:Alt><r:li xml:lang="x-default">  Market &amp; &lt;morning&gt; 山&#10;Café by the quay  </r:li>
+                        <r:li xml:lang="es">Descripción alternativa</r:li></r:Alt></d:description>
                     <d:subject><r:Bag><r:li>Niño</r:li><r:li>東京</r:li></r:Bag></d:subject>
                     <ex:GPSLatitude>0</ex:GPSLatitude><crs:CropTop>0.9</crs:CropTop>
                 </r:Description></r:RDF></a:xmpmeta><?xpacket end="w"?>""".trimIndent().toByteArray()
@@ -1415,7 +1420,7 @@ class AndroidRegularCatalogRouteTest {
                 current.updateItem(targetId, 1,
                     RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old")))
             }
-            val original = requireNotNull(fixture.catalog().item(targetId))
+            val seed = requireNotNull(fixture.catalog().item(targetId))
             val untouched = requireNotNull(fixture.catalog().item(otherId))
             val pickers = PickerResults(expectedXmpName = "Café & 山.xmp")
 
@@ -1430,6 +1435,16 @@ class AndroidRegularCatalogRouteTest {
                 val dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
                 openCatalog()
                 select(targetId)
+                panelAction("regular-catalog-edit-details")
+                compose.onNodeWithTag(descriptionTag).performScrollTo().performTextReplacement(localDescription)
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                val original = requireNotNull(fixture.catalog().item(targetId))
+                assertEquals(seed.copy(version = seed.version + 1, metadata = seed.metadata.copy(description = localDescription)),
+                    original)
+                assertEquals(untouched, fixture.catalog().item(otherId))
+                assertEquals(dirty, fixture.native())
+                select(targetId)
 
                 fun openXmp() = panelAction(Tags.XMP_SIDECAR)
                 fun importXmp(uri: Uri?) {
@@ -1440,6 +1455,7 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("Title · Café & 山")
                     awaitText("Rating · 4 stars")
                     awaitText("Keywords · niño, 東京")
+                    awaitText("Description · $sidecarDescription")
                 }
 
                 openXmp()
@@ -1472,8 +1488,8 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.APPLY)
                 awaitText("XMP metadata imported.")
                 val imported = requireNotNull(fixture.catalog().item(targetId))
-                assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京")),
-                    imported.metadata)
+                assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京"),
+                    description = sidecarDescription), imported.metadata)
                 assertEquals(external.version + 1, imported.version)
                 assertEquals(external.copy(version = imported.version, metadata = imported.metadata), imported)
                 assertEquals(untouched, fixture.catalog().item(otherId))
@@ -1498,6 +1514,12 @@ class AndroidRegularCatalogRouteTest {
                 val dc = "http://purl.org/dc/elements/1.1/"
                 assertEquals("4", document.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/", "Rating").item(0).textContent)
                 assertEquals("Café & 山", document.getElementsByTagNameNS(dc, "title").item(0).textContent.trim())
+                val description = document.getElementsByTagNameNS(dc, "description").item(0) as org.w3c.dom.Element
+                val alternatives = description.getElementsByTagNameNS(rdf, "li")
+                assertEquals(1, alternatives.length)
+                val default = alternatives.item(0) as org.w3c.dom.Element
+                assertEquals("x-default", default.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang"))
+                assertEquals(sidecarDescription, default.textContent)
                 val subjects = document.getElementsByTagNameNS(dc, "subject").item(0) as org.w3c.dom.Element
                 val tags = subjects.getElementsByTagNameNS(rdf, "li")
                 assertEquals(listOf("niño", "東京"), (0 until tags.length).map { tags.item(it).textContent })
@@ -1510,6 +1532,18 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(invalid, fixture.read(unsafeSidecar))
                 assertArrayEquals(sentinel, fixture.read(occupied))
                 assertEquals(imported, fixture.catalog().item(targetId))
+                assertEquals(dirty, fixture.native())
+
+                host.recreate()
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(targetId)
+                panelAction("regular-catalog-edit-details")
+                val reopenedDescription = compose.onNodeWithTag(descriptionTag).performScrollTo()
+                assertEquals(sidecarDescription,
+                    reopenedDescription.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                assertEquals(imported, fixture.catalog().item(targetId))
+                assertEquals(untouched, fixture.catalog().item(otherId))
                 assertEquals(dirty, fixture.native())
             }
         }

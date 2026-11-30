@@ -22,7 +22,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val flag: Flag = Flag.UNFLAGGED,
         val tags: Set<String> = emptySet(),
         val favorite: Boolean = false,
-        val colorLabel: ColorLabel? = null
+        val colorLabel: ColorLabel? = null,
+        val description: String = ""
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -390,6 +391,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         const val MAX_RECIPE_BYTES = 32L * 1024 * 1024
         const val MAX_ALLOCATED_IDS = 32_768
         const val MAX_NAME_CHARS = 120
+        const val MAX_DESCRIPTION_CHARS = 2_048
         const val MAX_TAG_CHARS = 48
         const val MAX_URI_CHARS = 4096
         private val sha256Pattern = Regex("[a-f0-9]{64}")
@@ -514,13 +516,24 @@ internal class RegularCatalog private constructor(private val state: State) {
             if (metadata.rating !in 0..5) return null
             val name = normalizeLabel(metadata.name, MAX_NAME_CHARS) ?: return null
             val tags = normalizeTags(metadata.tags) ?: return null
-            return metadata.copy(name = name, tags = tags)
+            val description = normalizeDescription(metadata.description) ?: return null
+            return metadata.copy(name = name, tags = tags, description = description)
         }
 
         private fun normalizedRule(rule: SmartRule): SmartRule? {
             if (rule.minimumRating !in 0..5) return null
             val tags = normalizeTags(rule.requiredTags) ?: return null
             return rule.copy(requiredTags = tags)
+        }
+
+        internal fun normalizeDescription(raw: String): String? {
+            if (raw.length > MAX_DESCRIPTION_CHARS) return null
+            val text = raw.replace("\r\n", "\n").replace('\r', '\n')
+            return text.takeIf {
+                it.none { char ->
+                    (char.isISOControl() && char != '\n' && char != '\t') || char == '\uFFFE' || char == '\uFFFF'
+                } && Charsets.UTF_8.newEncoder().canEncode(it)
+            }
         }
 
         internal fun normalizeTags(tags: Set<String>): Set<String>? {

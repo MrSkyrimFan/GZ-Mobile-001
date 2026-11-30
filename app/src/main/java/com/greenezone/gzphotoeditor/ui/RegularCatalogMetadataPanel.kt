@@ -59,7 +59,9 @@ internal fun RegularCatalogMetadataForm(
     var favorite by remember(initial) { mutableStateOf(initial.favorite) }
     var label by remember(initial) { mutableStateOf(initial.colorLabel) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
+    var description by remember(initial) { mutableStateOf(initial.description) }
     val parsed = checkedCatalogTags(tags)
+    val parsedDescription = RegularCatalog.normalizeDescription(description)
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Photo details") },
@@ -77,16 +79,30 @@ internal fun RegularCatalogMetadataForm(
                 CatalogFavoriteChoice("Favorite", favorite, enabled, "regular-catalog-favorite") { favorite = it }
                 CatalogColorChoice(label, "No label", enabled, "regular-catalog-item-color") { label = it }
                 CatalogTagsInput(tags, enabled, parsed == null, "regular-catalog-tags") { tags = it }
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    enabled = enabled,
+                    label = { Text("Description") },
+                    isError = parsedDescription == null,
+                    supportingText = if (parsedDescription == null) {
+                        { Text("Use up to 2,048 characters without unsupported control characters.") }
+                    } else null,
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-catalog-description")
+                )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    parsed?.let {
-                        onSave(initial.copy(rating = rating, flag = flag, tags = it, favorite = favorite, colorLabel = label))
+                    if (parsed != null && parsedDescription != null) {
+                        onSave(initial.copy(rating = rating, flag = flag, tags = parsed, favorite = favorite,
+                            colorLabel = label, description = parsedDescription))
                     }
                 },
-                enabled = enabled && parsed != null,
+                enabled = enabled && parsed != null && parsedDescription != null,
                 modifier = Modifier.testTag("regular-catalog-save-details")
             ) { Text("Save details") }
         },
