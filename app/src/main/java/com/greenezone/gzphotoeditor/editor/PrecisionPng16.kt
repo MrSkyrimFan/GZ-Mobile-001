@@ -30,6 +30,7 @@ internal object PrecisionPng16 {
     private const val RGBA = 6
     private const val IHDR = 0x49484452
     private const val SRGB = 0x73524742
+    private const val CICP = 0x63494350
     private const val ICCP = 0x69434350
     private const val MAX_ICCP_BYTES = PrecisionTiff16.MAX_PROFILE_BYTES + 1024
     private const val GAMA = 0x67414D41
@@ -250,6 +251,23 @@ internal object PrecisionPng16 {
             }
         }
         return info
+    }
+
+    internal fun writeRec2020Pq(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        cancelCheck: () -> Unit, fillRow: (Int, ShortArray) -> Unit
+    ) {
+        require(supportsStandardDimensions(width, height))
+        val channels = if (hasAlpha) 4 else 3
+        val samples = ShortArray(width * channels)
+        encode(Info(width, height, hasAlpha, renderingIntent = 0), destination, cancelCheck, rec2020Pq = true) { y, row ->
+            fillRow(y, samples)
+            for (index in samples.indices) {
+                val sample = samples[index].toInt() and MAX_SAMPLE
+                row[1 + index * 2] = (sample ushr 8).toByte()
+                row[2 + index * 2] = sample.toByte()
+            }
+        }
     }
 
     private fun requireExposure(exposureEv: Float) {
@@ -526,6 +544,7 @@ internal object PrecisionPng16 {
         info: Info,
         destination: OutputStream,
         cancelCheck: () -> Unit,
+        rec2020Pq: Boolean = false,
         fillRow: (Int, ByteArray) -> Unit
     ) {
         val output = DataOutputStream(destination)
@@ -534,8 +553,13 @@ internal object PrecisionPng16 {
         val header = ByteBuffer.allocate(13).putInt(info.width).putInt(info.height)
             .put(16).put(colorType.toByte()).put(0).put(0).put(0).array()
         writeChunk(output, IHDR, header)
-        writeChunk(output, SRGB, byteArrayOf(info.renderingIntent.toByte()))
-        writeChunk(output, GAMA, ByteBuffer.allocate(4).putInt(SRGB_GAMMA).array())
+        if (rec2020Pq) {
+            // PNG Third Edition cICP: BT.2020 primaries, PQ transfer, RGB, full range.
+            writeChunk(output, CICP, byteArrayOf(9, 16, 0, 1))
+        } else {
+            writeChunk(output, SRGB, byteArrayOf(info.renderingIntent.toByte()))
+            writeChunk(output, GAMA, ByteBuffer.allocate(4).putInt(SRGB_GAMMA).array())
+        }
 
         val channels = if (info.hasAlpha) 4 else 3
         val row = ByteArray(1 + info.width * channels * 2)

@@ -106,6 +106,8 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.inputWorkingProfile
+import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
+import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
@@ -529,6 +531,7 @@ fun PhotoEditorScreen(
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrPqExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrMotionToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
@@ -858,6 +861,7 @@ fun PhotoEditorScreen(
         panoramaPlacementToken = null
         dngPreviewToken = null
         hdrSdrExportToken = null
+        hdrPqExportToken = null
         hdrMotionToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
@@ -1350,6 +1354,7 @@ fun PhotoEditorScreen(
         panoramaPlacementToken = null
         dngPreviewToken = null
         hdrSdrExportToken = null
+        hdrPqExportToken = null
         hdrMotionToken = null
         showRegularExit = false
         showSaveProject = false
@@ -3771,6 +3776,13 @@ fun PhotoEditorScreen(
                             }
                         })
                     }
+                    if (hasPhoto && !child && isHdrMerge) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_HDR_PQ_PNG, "Export HDR PQ PNG…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && !cancelDraft()) {
+                                hdrPqExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
                     add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                         if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
                     add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
@@ -4102,6 +4114,35 @@ fun PhotoEditorScreen(
                             }
                         }
                     }
+                }
+            }
+            hdrPqExportToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                (precisionSource as? RegularHdrSource)?.let { source ->
+                    val captured = document
+                    val dismiss: () -> Unit = { if (hdrPqExportToken == token) hdrPqExportToken = null }
+                    AlertDialog(
+                        onDismissRequest = dismiss,
+                        title = { Text("Export HDR PQ PNG") },
+                        text = {
+                            Text("16-bit Rec.2020 PQ for HDR viewers. Reference white: $HDR_PQ_REFERENCE_WHITE nits " +
+                                "at scene-linear 1 after exposure. Peak: $HDR_PQ_PEAK nits. Brighter components " +
+                                "are clipped. The editor preview remains SDR.")
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                if (hdrPqExportToken == token && token.ownerId == photoOwnerId &&
+                                    token.contentRevision == contentRevision && document == captured &&
+                                    precisionSource === source && !busy && !exporting && pendingDeparture == null &&
+                                    switchRequest == null && gestureStart == null) {
+                                    hdrPqExportToken = null
+                                    photoExport.requestHdrPqPng(sourceUri, source.identity, captured, token.ownerId)
+                                }
+                            }, modifier = Modifier.testTag("regular-hdr-pq-export")) { Text("Export HDR PNG") }
+                        },
+                        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
+                    )
                 }
             }
             tiffExportToken?.let { token ->
