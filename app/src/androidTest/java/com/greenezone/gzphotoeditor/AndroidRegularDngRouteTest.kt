@@ -110,6 +110,18 @@ class AndroidRegularDngRouteTest {
         verifyCalibratedDngRoute(source, identity, malformedReplacement = whiteChromaticityDng(9, 10, 1, 2))
     }
 
+    @Test fun actualLinearRawDngDevelopsEachPlaneAndKeepsTheSourceAcrossNamedReopen() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.linearRaw(),
+            RegularDngTestBytes.linearRawIdentity,
+            // Captured unit-Y XYZ white is [2, 1, .5]. The active sample is .25 of it,
+            // so D65 adaptation yields linear RGB .25. Minus one EV gives .125,
+            // which the sRGB transfer function encodes as 25465 in 16 bits.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.invalidLinearRawPlane(),
+            reexportNamed = true
+        )
+
     private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
         RegularDngTestBytes.supported().apply {
             val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
