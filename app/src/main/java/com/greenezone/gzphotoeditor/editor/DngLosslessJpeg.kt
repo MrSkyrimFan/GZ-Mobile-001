@@ -38,8 +38,7 @@ internal object DngLosslessJpeg {
         expectedLayout: ScanLayout? = null,
         checkActive: () -> Unit = {}
     ): ShortArray {
-        valid(offset >= 0 && byteCount >= 4 && byteCount <= source.size && offset <= source.size - byteCount,
-            "Invalid lossless JPEG strip range.")
+        validateRange(source, offset, byteCount)
         val supportedGeometry = if (expectedLayout == null) {
             width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE &&
                 width.toLong() * rows <= DngSensor.MAX_PIXELS
@@ -51,10 +50,33 @@ internal object DngLosslessJpeg {
         }
         supported(byteCount <= DngSensor.MAX_SOURCE_BYTES && supportedGeometry && bitsPerSample in 8..16,
             "Lossless JPEG exceeds the supported source strip range.")
+        return decodeBlock(source, offset, byteCount, width * rows, bitsPerSample, expectedLayout, checkActive)
+    }
+
+    /** Registered LinearRaw: the JPEG frame matches each interleaved TIFF block exactly. */
+    fun decodeLinearRawBlock(
+        source: ByteArray, offset: Int, byteCount: Int, width: Int, rows: Int, checkActive: () -> Unit
+    ): ShortArray {
+        validateRange(source, offset, byteCount)
+        supported(byteCount <= DngSensor.MAX_SOURCE_BYTES &&
+            width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE &&
+            width.toLong() * rows <= DngSensor.MAX_PIXELS, "Lossless JPEG exceeds the supported LinearRaw block range.")
+        val layout = ScanLayout(width, rows, components = 3, precision = 16, predictor = 1, pointTransform = 0)
+        return decodeBlock(source, offset, byteCount, width * rows * layout.components, layout.precision, layout, checkActive)
+    }
+
+    private fun validateRange(source: ByteArray, offset: Int, byteCount: Int) {
+        valid(offset >= 0 && byteCount >= 4 && byteCount <= source.size && offset <= source.size - byteCount,
+            "Invalid lossless JPEG strip range.")
+    }
+
+    private fun decodeBlock(
+        source: ByteArray, offset: Int, byteCount: Int, count: Int, bitsPerSample: Int,
+        expectedLayout: ScanLayout?, checkActive: () -> Unit
+    ): ShortArray {
         checkActive()
         val input = StripReader(source, offset, offset + byteCount, checkActive)
         valid(input.byte() == 0xff && input.byte() == 0xd8, "Missing lossless JPEG SOI.")
-        val count = width * rows
         val scan = readScan(input, count, bitsPerSample, expectedLayout, checkActive)
         expectedLayout?.let { exact ->
             supported(scan.predictor == exact.predictor && scan.pointTransform == exact.pointTransform,

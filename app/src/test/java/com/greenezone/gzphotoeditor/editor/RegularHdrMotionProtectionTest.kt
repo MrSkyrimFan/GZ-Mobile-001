@@ -45,6 +45,17 @@ class RegularHdrMotionProtectionTest {
         assertThrows(IllegalArgumentException::class.java) { wire(strong, plan(balanced)) }
         val unknownPolicy = v2.copyOf().apply { this[6] = 2 }
         assertThrows(IllegalArgumentException::class.java) { RegularHdrSource.open(unknownPolicy.inputStream()) }
+
+        val off = RegularHdrMerge.MotionProtection.OFF
+        val v3 = wire(off, plan(off))
+        assertEquals(3, ByteBuffer.wrap(v3).getShort(4).toInt())
+        val unprotected = RegularHdrSource.open(v3.inputStream())
+        assertEquals(off, unprotected.recipe.motionProtection)
+        assertEquals(0, unprotected.count(RegularHdrMerge.Decision.MOTION_REFERENCE))
+        val row = FloatArray(edge * 3)
+        unprotected.readLinearRow(0, row)
+        assertEquals(.42f, row[0], .000001f)
+        assertEquals(.30f, row[3], .000001f)
     }
 
     private val edge = RegularHdrAlignment.MIN_EDGE

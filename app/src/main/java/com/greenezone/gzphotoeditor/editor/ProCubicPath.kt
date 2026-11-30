@@ -106,7 +106,7 @@ data class ProVectorStyle(
     internal val hasFill: Boolean get() = fillArgb != null || gradientFill != null
 }
 
-enum class ProCubicBooleanKind { DIFFERENCE, UNION }
+enum class ProCubicBooleanKind { DIFFERENCE, UNION, INTERSECT, XOR }
 
 /** References the editable source contours in operation order. */
 data class ProCubicBoolean(
@@ -137,7 +137,7 @@ class ProCubicPath(
                 contours.sumOf { it.nodes.size } <= MAX_BOOLEAN_NODES)
             require(contours.any { it.id == booleanOperation.firstContourId } &&
                 contours.any { it.id == booleanOperation.secondContourId })
-            if (booleanOperation.kind == ProCubicBooleanKind.UNION) {
+            if (booleanOperation.kind != ProCubicBooleanKind.DIFFERENCE) {
                 require(contours[0].id == booleanOperation.firstContourId &&
                     contours[1].id == booleanOperation.secondContourId)
             }
@@ -215,7 +215,8 @@ class ProCubicPath(
                 if (operands.none { it.id == keepContourId }) return null
                 ProCubicBoolean(kind, keepContourId, operands.first { it.id != keepContourId }.id)
             }
-            ProCubicBooleanKind.UNION -> ProCubicBoolean(kind, operands[0].id, operands[1].id)
+            ProCubicBooleanKind.UNION, ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR ->
+                ProCubicBoolean(kind, operands[0].id, operands[1].id)
         }
         return construct(operands, style, operation)
     }

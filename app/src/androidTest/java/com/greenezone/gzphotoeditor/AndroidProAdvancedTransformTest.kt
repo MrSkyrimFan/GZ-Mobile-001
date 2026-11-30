@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
@@ -73,7 +74,9 @@ class AndroidProAdvancedTransformTest {
     private val canvas get() = rule.onNodeWithTag("pro-canvas")
     private val resolver get() = rule.activity.contentResolver
 
-    private class Work(val context: Context, val photo: Uri, val name: String, val pendingDownloads: Boolean) {
+    private class Work(
+        val context: Context, val photo: Uri, val name: String, val ownedPhotos: File?, val pendingDownloads: Boolean
+    ) {
         val mounted = mutableStateOf(true)
         val generation = mutableIntStateOf(0)
         val document = mutableStateOf(ProDocument())
@@ -386,6 +389,102 @@ class AndroidProAdvancedTransformTest {
             assertArrayEquals(originalBytes, bytes(work.photo))
         }
 
+    @Test fun movingARotatedPhotoSnapsItsProjectedEdgeAndReopensTheExactPng() =
+        withOwnedTransformPhotos { folder ->
+            val sourceSize = ProPixelSize(48, 24)
+            withWork(sourceSize = sourceSize, ownedPhotos = folder) { work, owned ->
+                val original = bytes(work.photo)
+                val layer = ProImageGeometry.recordImport(
+                    ProLayer(work.photo.toString(), name = "Rotated photo", scale = .5f,
+                        rotationDegrees = 90f).withNewLayerId(),
+                    sourceSize
+                )
+                val baseline = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT,
+                    canvasSize = ProPixelSize(EDGE, EDGE))
+                assertTrue(ProStore.save(work.context, work.name, baseline))
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) { work.document.value == baseline }
+                waitForEditableCanvas()
+                val initial = snapshot(work)
+                rule.openProTool("Transform")
+                tag("pro-transform-guide-snap")
+                rule.onNodeWithTag("pro-transform-guide-snap").assertIsSelected()
+
+                // The fitted 64×32 photo at scale .5 is 32×16, or 16×32 after rotation.
+                // An opaque left edge at x=0 therefore puts its center at x=8/64.
+                val edgeCenter = .125f
+                fun match() = canvas.fetchSemanticsNode().config[ProGuideMatchSemanticsKey]
+                fun TouchInjectionScope.nearLeftEdge(): Offset {
+                    val edge = minOf(width, height).toFloat()
+                    return center + Offset((edgeCenter - .5f) * edge + 4.dp.toPx(), 0f)
+                }
+
+                canvas.performTouchInput {
+                    down(center)
+                    moveTo(nearLeftEdge())
+                }
+                rule.waitUntil(15_000) { match().x == 0f && match().y == null }
+                assertEquals(initial.document, snapshot(work).document)
+                assertEquals(initial.session.history, snapshot(work).session.history)
+                canvas.performTouchInput { cancel() }
+                rule.waitUntil(15_000) { match().x == null }
+                assertEquals(initial.document, snapshot(work).document)
+                assertEquals(initial.session.history, snapshot(work).session.history)
+
+                canvas.performTouchInput {
+                    down(center)
+                    moveTo(nearLeftEdge())
+                }
+                rule.waitUntil(15_000) { match().x == 0f && match().y == null }
+                canvas.performTouchInput { up() }
+                rule.waitUntil(15_000) {
+                    kotlin.math.abs(work.document.value.layers.single().x - edgeCenter) < .0001f && match().x == null
+                }
+                val snapped = snapshot(work)
+                assertEquals(edgeCenter, snapped.layer.x, .0001f)
+                assertEquals(initial.layer, snapped.layer.copy(x = initial.layer.x))
+                assertEquals(initial.session.history.undo.size + 1, snapped.session.history.undo.size)
+                assertEquals(initial.document, snapped.session.history.undo.last().document)
+                assertEquals(initial.session.contentRevision + 1, snapped.session.contentRevision)
+                assertEquals(initial.session.sourceRevision, snapped.session.sourceRevision)
+
+                val png = exportPng(work, owned, chooseFormat = true)
+                assertEquals(RED, png[24 * EDGE])
+                assertEquals(RED, png[24 * EDGE + 15])
+                assertEquals(BLUE, png[40 * EDGE + 4])
+                assertEquals(Color.TRANSPARENT, png[24 * EDGE + 16])
+                assertEquals(Color.TRANSPARENT, png[14 * EDGE + 4])
+                assertTrue(png.all { Color.green(it) == 0 })
+                assertArrayEquals(original, bytes(work.photo))
+
+                history("Undo")
+                rule.waitUntil(15_000) { work.document.value == initial.document }
+                history("Redo")
+                rule.waitUntil(15_000) { work.document.value == snapped.document }
+                option("Save project")
+                waitText("Editable Pro project saved")
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(snapped.document, saved.content.document)
+                assertEquals(JSONObject(ProStore.encode(initial.document)).getInt("version"),
+                    JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+                }
+                waitForEditableCanvas()
+                assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+                assertArrayEquals(original, bytes(work.photo))
+            }
+        }
+
     @Test fun actualRulersFollowTheZoomedCanvasAndStayOutOfTheExport() = withWork { work, owned ->
         val original = bytes(work.photo)
         option("New Photo")
@@ -641,7 +740,10 @@ class AndroidProAdvancedTransformTest {
     private fun exportPng(
         work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, expectedSize: ProPixelSize = ProPixelSize(EDGE, EDGE)
     ): IntArray {
-        val output = media("output", work.pendingDownloads) { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
+        val output = media("output", work.ownedPhotos, pendingDownload = work.pendingDownloads) {
+            it.write(byteArrayOf(31, 47, 59, 71))
+        }
+            .also { if (work.ownedPhotos == null) owned += it }
         rule.runOnIdle { work.output = output }
         option("Export image…")
         if (chooseFormat) {
@@ -667,7 +769,19 @@ class AndroidProAdvancedTransformTest {
         }
     }
 
-    private fun withWork(pendingDownloads: Boolean = false, test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withOwnedTransformPhotos(test: (File) -> Unit) {
+        val root = File(rule.activity.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val folder = Files.createTempDirectory(root.toPath(), "pro-photo-edge-snap-").toFile()
+        Closeable { check(folder.deleteRecursively()) }.use { test(folder) }
+    }
+
+    private fun withWork(
+        sourceSize: ProPixelSize = ProPixelSize(EDGE, EDGE),
+        ownedPhotos: File? = null,
+        pendingDownloads: Boolean = false,
+        test: (Work, MutableList<Uri>) -> Unit
+    ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-advanced-transform-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -687,17 +801,19 @@ class AndroidProAdvancedTransformTest {
             folder.deleteRecursively()
         }
         cleanup.use {
-            val photo = media("source", pendingDownloads) { out ->
-                val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
+            val photo = media("source", pendingDownload = ownedPhotos != null || pendingDownloads) { out ->
+                val (width, height) = sourceSize
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
-                    val pixels = IntArray(EDGE * EDGE) { index -> if (index % EDGE < EDGE / 2) RED else BLUE }
-                    bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
+                    val pixels = IntArray(width * height) { index -> if (index % width < width / 2) RED else BLUE }
+                    bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {
                     bitmap.recycle()
                 }
             }.also { owned += it }
-            val current = Work(context, photo, "Affine pose " + System.nanoTime().toString().takeLast(10), pendingDownloads)
+            val current = Work(context, photo, "Affine pose " + System.nanoTime().toString().takeLast(10),
+                ownedPhotos, pendingDownloads)
             val picker = picker(current)
             fixture = current
             rule.setContent {
@@ -717,8 +833,18 @@ class AndroidProAdvancedTransformTest {
         }
     }
 
-    private fun media(role: String, pendingDownloads: Boolean = false, write: (OutputStream) -> Unit): Uri {
-        val collection = if (pendingDownloads) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+    private fun media(
+        role: String, ownedPhotos: File? = null, pendingDownload: Boolean = false,
+        write: (OutputStream) -> Unit
+    ): Uri {
+        if (ownedPhotos != null) {
+            val file = File.createTempFile("gz-edge-snap-$role-", ".png", ownedPhotos)
+            val activity = rule.activity
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
+            return uri
+        }
+        val collection = if (pendingDownload) MediaStore.Downloads.EXTERNAL_CONTENT_URI
             else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "gz-advanced-transform-$role-${System.nanoTime()}.png")
@@ -727,7 +853,7 @@ class AndroidProAdvancedTransformTest {
         }))
         try {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
-            if (!pendingDownloads) {
+            if (!pendingDownload) {
                 assertEquals(1, resolver.update(uri, ContentValues().apply {
                     put(MediaStore.Images.Media.IS_PENDING, 0)
                 }, null, null))

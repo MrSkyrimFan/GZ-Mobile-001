@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1545,6 +1546,147 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(imported, fixture.catalog().item(targetId))
                 assertEquals(untouched, fixture.catalog().item(otherId))
                 assertEquals(dirty, fixture.native())
+            }
+        }
+    }
+
+    @Test fun catalogCreditEditsReopenAndRoundTripAsKeepReplaceOrClearWithoutChangingThePhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val providerRoot = File(context.filesDir, "collage-package-sources-v1")
+            check(providerRoot.mkdirs() || providerRoot.isDirectory)
+            val folder = Files.createTempDirectory(providerRoot.toPath(), "gz-catalog-credit-").toFile()
+            fun owned(name: String, bytes: ByteArray): Uri =
+                FileProvider.getUriForFile(context, "${context.packageName}.nativework",
+                    File(folder, name).apply { writeBytes(bytes) })
+
+            try {
+                val title = "Credit target"
+                val creditTag = "regular-catalog-credit"
+                val authored = "Café & Co. 山"
+                val imported = "Studio & <press> 山"
+                val photoshop = "http://ns.adobe.com/photoshop/1.0/"
+                fun packet(attributes: String = "", body: String = "") = """
+                    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                        xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:ps="$photoshop">
+                        <rdf:Description rdf:about="" $attributes>$body</rdf:Description>
+                    </rdf:RDF>
+                """.trimIndent().toByteArray()
+
+                val sourceBytes = png(8, 46)
+                val source = fixture.createCatalogDownload("credit-source", sourceBytes)
+                val keepBytes = packet(attributes = "xmp:Rating=\"3\"")
+                val replaceBytes = packet(body = "<ps:Credit>Studio &amp; &lt;press&gt; 山</ps:Credit>")
+                val clearBytes = packet(attributes = "ps:Credit=\"\"")
+                val keep = owned("keep.xmp", keepBytes)
+                val replace = owned("replace.xmp", replaceBytes)
+                val clear = owned("clear.xmp", clearBytes)
+                val presentOutput = owned("export-credit.xmp", byteArrayOf())
+                val clearOutput = owned("export-clear.xmp", byteArrayOf())
+                val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
+                    sha256(sourceBytes), sourceBytes.size.toLong())
+                val itemId = UUID.randomUUID()
+                val edits = EditDocument(grade = Grade(exposure = -.25f))
+                fixture.changeCatalog { it.importOriginal(asset, itemId, UUID.randomUUID(), title, edits) }
+                val initial = requireNotNull(fixture.catalog().item(itemId))
+                assertNull(initial.metadata.creditLine)
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, fixture, PickerResults())
+                    openCatalog()
+                    select(itemId)
+                    panelAction(Tags.OPEN_EDITS)
+                    val working = awaitNative(fixture) {
+                        it.uri == source && it.document == edits && it.sourceId == "regular-catalog:" + asset.id
+                    }
+                    openCatalog()
+                    select(itemId)
+                    panelAction("regular-catalog-edit-details")
+                    compose.onNodeWithTag(creditTag).performScrollTo().performTextReplacement(authored)
+                    panelAction("regular-catalog-save-details")
+                    awaitText("Photo details saved.")
+                    val authoredItem = initial.copy(version = initial.version + 1,
+                        metadata = initial.metadata.copy(creditLine = authored))
+                    assertEquals(authoredItem, fixture.catalog().item(itemId))
+                    assertEquals(working, fixture.native())
+
+                    host.recreate()
+                    val pickers = PickerResults(expectedXmpName = "$title.xmp")
+                    mount(host, fixture, pickers)
+                    openCatalog()
+                    select(itemId)
+                    panelAction("regular-catalog-edit-details")
+                    val reopened = compose.onNodeWithTag(creditTag).performScrollTo()
+                    assertEquals(authored, reopened.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                    compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+
+                    fun openXmp() {
+                        select(itemId)
+                        panelAction(Tags.XMP_SIDECAR)
+                    }
+                    fun importXmp(uri: Uri) {
+                        panelAction(CatalogXmpTags.IMPORT)
+                        deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
+                    }
+                    fun applyXmp() {
+                        panelAction(CatalogXmpTags.APPLY)
+                        awaitText("XMP metadata imported.")
+                    }
+                    fun exportCredit(destination: Uri, expected: String) {
+                        panelAction(CatalogXmpTags.EXPORT)
+                        deliver(pickers, ActivityResultContracts.CreateDocument::class.java, destination)
+                        awaitText("XMP sidecar verified.")
+                        val bytes = fixture.read(destination)
+                        val packet = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                            .newDocumentBuilder().parse(bytes.inputStream())
+                        val credit = packet.getElementsByTagNameNS(photoshop, "Credit")
+                        assertEquals(1, credit.length)
+                        assertEquals(expected, credit.item(0).textContent)
+                        assertEquals(expected, RegularCatalogXmp.read(bytes.inputStream()).creditLine)
+                    }
+
+                    openXmp()
+                    importXmp(keep)
+                    awaitText("Rating · 3 stars")
+                    compose.onNodeWithText("Clear credit").assertDoesNotExist()
+                    assertEquals(authoredItem, fixture.catalog().item(itemId))
+                    applyXmp()
+                    val keptItem = authoredItem.copy(version = authoredItem.version + 1,
+                        metadata = authoredItem.metadata.copy(rating = 3))
+                    assertEquals(keptItem, fixture.catalog().item(itemId))
+
+                    openXmp()
+                    importXmp(replace)
+                    awaitText("Credit · $imported")
+                    assertEquals(keptItem, fixture.catalog().item(itemId))
+                    applyXmp()
+                    val importedItem = keptItem.copy(version = keptItem.version + 1,
+                        metadata = keptItem.metadata.copy(creditLine = imported))
+                    assertEquals(importedItem, fixture.catalog().item(itemId))
+
+                    openXmp()
+                    exportCredit(presentOutput, imported)
+                    importXmp(clear)
+                    awaitText("Clear credit")
+                    panelAction(CatalogXmpTags.CANCEL)
+                    assertEquals(importedItem, fixture.catalog().item(itemId))
+                    importXmp(clear)
+                    awaitText("Clear credit")
+                    applyXmp()
+                    val clearedItem = importedItem.copy(version = importedItem.version + 1,
+                        metadata = importedItem.metadata.copy(creditLine = ""))
+                    assertEquals(clearedItem, fixture.catalog().item(itemId))
+                    openXmp()
+                    exportCredit(clearOutput, "")
+                    assertEquals(clearedItem, fixture.catalog().item(itemId))
+                    assertEquals(working, fixture.native())
+                    assertArrayEquals(sourceBytes, fixture.read(source))
+                    assertArrayEquals(keepBytes, fixture.read(keep))
+                    assertArrayEquals(replaceBytes, fixture.read(replace))
+                    assertArrayEquals(clearBytes, fixture.read(clear))
+                }
+            } finally {
+                folder.deleteRecursively()
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -737,31 +739,33 @@ class DngSensorTest {
     }
 
     @Test fun linearRawNormalizesEachNativePlaneAcrossCropStripsTilesAndEndianness() {
-        for ((order, tiled, preview) in listOf(
-            Triple(ByteOrder.LITTLE_ENDIAN, false, false),
-            Triple(ByteOrder.BIG_ENDIAN, true, true)
-        )) {
-            val frame = DngSensor.decode(linearRawFixture(order, tiled, preview).bytes)
-            assertEquals(null, frame.metadata.bayer)
-            assertEquals(DngSensor.ActiveArea(1, 14, 6, 18), frame.metadata.activeArea)
-            assertEquals(DngSensor.DefaultCrop(1, 1, 3, 4), frame.metadata.defaultCrop)
-            assertEquals(listOf(1_000.0, 2_000.0, 3_000.0), frame.metadata.blackLevels)
-            assertEquals(listOf(41_000, 52_000, 63_000), frame.metadata.whiteLevels)
-            assertArrayEquals(intArrayOf(21_000, 14_500, 10_500), IntArray(3) { frame.rawSample(1, 1, it) })
-            assertArrayEquals(floatArrayOf(.5f, .25f, .125f), FloatArray(3) { frame.linearSample(1, 1, it) }, 0f)
+        for (lossless in listOf(false, true)) {
+            for ((order, tiled, preview) in listOf(
+                Triple(ByteOrder.LITTLE_ENDIAN, false, false),
+                Triple(ByteOrder.BIG_ENDIAN, true, true)
+            )) {
+                val frame = DngSensor.decode(linearRawFixture(order, tiled, preview, lossless = lossless).bytes)
+                assertEquals(null, frame.metadata.bayer)
+                assertEquals(DngSensor.ActiveArea(1, 14, 6, 18), frame.metadata.activeArea)
+                assertEquals(DngSensor.DefaultCrop(1, 1, 3, 4), frame.metadata.defaultCrop)
+                assertEquals(listOf(1_000.0, 2_000.0, 3_000.0), frame.metadata.blackLevels)
+                assertEquals(listOf(41_000, 52_000, 63_000), frame.metadata.whiteLevels)
+                assertArrayEquals(intArrayOf(21_000, 14_500, 10_500), IntArray(3) { frame.rawSample(1, 1, it) })
+                assertArrayEquals(floatArrayOf(.5f, .25f, .125f), FloatArray(3) { frame.linearSample(1, 1, it) }, 0f)
 
-            val row = FloatArray(9)
-            frame.writeCameraRgbSpan(1, 1, 3, row)
-            // Exact normalized sensor values for first pixel are [.5, .25, .125].
-            // Captured neutral [1, .5, .25] then applies gains [.5, 1, 2].
-            assertArrayEquals(floatArrayOf(.25f, .25f, .25f, .125f, .5f, .5f, -.00625f, 1f, 2f), row, 1e-7f)
+                val row = FloatArray(9)
+                frame.writeCameraRgbSpan(1, 1, 3, row)
+                // Exact normalized sensor values for first pixel are [.5, .25, .125].
+                // Captured neutral [1, .5, .25] then applies gains [.5, 1, 2].
+                assertArrayEquals(floatArrayOf(.25f, .25f, .25f, .125f, .5f, .5f, -.00625f, 1f, 2f), row, 1e-7f)
 
-            val working = DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB)
-            working.writeLinearRgbRow(0, row)
-            // The identity ColorMatrix maps the first pixel to XYZ [.5, .25, .125],
-            // exactly .25 times its captured unit-Y white [2, 1, .5].
-            // White adaptation maps that white to D65 and the RGB matrix maps D65 to [1, 1, 1].
-            assertArrayEquals(floatArrayOf(.25f, .25f, .25f), row.copyOf(3), 1e-6f)
+                val working = DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB)
+                working.writeLinearRgbRow(0, row)
+                // The identity ColorMatrix maps the first pixel to XYZ [.5, .25, .125],
+                // exactly .25 times its captured unit-Y white [2, 1, .5].
+                // White adaptation maps that white to D65 and the RGB matrix maps D65 to [1, 1, 1].
+                assertArrayEquals(floatArrayOf(.25f, .25f, .25f), row.copyOf(3), 1e-6f)
+            }
         }
     }
 
@@ -901,7 +905,8 @@ class DngSensorTest {
         tiled: Boolean,
         preview: Boolean,
         extraRaw: List<Entry> = emptyList(),
-        extraCalibration: List<Entry> = emptyList()
+        extraCalibration: List<Entry> = emptyList(),
+        lossless: Boolean = false
     ): Fixture {
         val width = 18
         val height = 7
@@ -923,11 +928,16 @@ class DngSensorTest {
                 }.array()
             }
         }
-        val storage = if (tiled) listOf(longs(322, 16), longs(323, 16), longs(325, *blocks.map { it.size }.toIntArray()))
-            else listOf(longs(278, 3), longs(279, *blocks.map { it.size }.toIntArray()))
+        val stored = if (!lossless) blocks else blocks.mapIndexed { index, block ->
+            if (tiled) losslessLinearBlock(block, order, 16, 16)
+            else losslessLinearBlock(block, order, width, minOf(3, height - index * 3))
+        }
+        val lengths = stored.map { it.size }.toIntArray()
+        val storage = if (tiled) listOf(longs(322, 16), longs(323, 16), longs(325, *lengths))
+            else listOf(longs(278, 3), longs(279, *lengths))
         val raw = listOf(
             longs(254, 0), longs(256, width), longs(257, height), shorts(258, 16, 16, 16),
-            shorts(259, 1), shorts(262, 34_892), shorts(274, 1), shorts(277, 3), shorts(284, 1),
+            shorts(259, if (lossless) 7 else 1), shorts(262, 34_892), shorts(274, 1), shorts(277, 3), shorts(284, 1),
             longs(offsetTag, *IntArray(blocks.size)), shorts(339, 1, 1, 1),
             shorts(50_713, 1, 1), shorts(50_714, 1_000, 2_000, 3_000),
             longs(50_717, 41_000, 52_000, 63_000), longs(50_719, 1, 1), longs(50_720, 3, 4),
@@ -935,11 +945,65 @@ class DngSensorTest {
         ) + storage + extraRaw
         val calibration = listOf(
             datum(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)),
-            datum(50_707, 1, 4, byteArrayOf(1, 0, 0, 0)),
+            datum(50_707, 1, 4, byteArrayOf(1, (if (lossless) 1 else 0).toByte(), 0, 0)),
             datum(50_708, 2, 22, "Independent LinearRaw\u0000".toByteArray(Charsets.US_ASCII)),
             identityMatrix(50_721), fractions(50_728, 5, 1, 1, 1, 2, 1, 4), shorts(50_778, 21)
         ) + extraCalibration
-        return writeFixture(order, raw, calibration, if (preview) byteArrayOf(22, 45, 69) else null, offsetTag, blocks)
+        return writeFixture(order, raw, calibration, if (preview) byteArrayOf(22, 45, 69) else null, offsetTag, stored)
+    }
+
+    private fun losslessLinearBlock(
+        bytes: ByteArray, order: ByteOrder, width: Int, rows: Int
+    ): ByteArray {
+        val samples = ByteBuffer.wrap(bytes).order(order)
+        fun sample(index: Int): Int = samples.getShort(index * 2).toInt() and 65_535
+        val buffer = ByteArrayOutputStream()
+        val jpeg = DataOutputStream(buffer)
+        jpeg.writeShort(0xffd8)
+        // A simple canonical DC table: categories 0–16 use five-bit codes 0–16.
+        jpeg.writeShort(0xffc4)
+        jpeg.writeShort(36)
+        jpeg.writeByte(0)
+        repeat(16) { jpeg.writeByte(if (it == 4) 17 else 0) }
+        repeat(17) { jpeg.writeByte(it) }
+        jpeg.writeShort(0xffc3)
+        jpeg.writeShort(17)
+        jpeg.writeByte(16)
+        jpeg.writeShort(rows)
+        jpeg.writeShort(width)
+        jpeg.write(byteArrayOf(3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0))
+        jpeg.writeShort(0xffda)
+        jpeg.writeShort(12)
+        jpeg.write(byteArrayOf(3, 1, 0, 2, 0, 3, 0, 1, 0, 0))
+
+        var packed = 0
+        var used = 0
+        fun writeBits(value: Int, count: Int) {
+            for (shift in count - 1 downTo 0) {
+                packed = (packed shl 1) or ((value ushr shift) and 1)
+                if (++used == 8) {
+                    jpeg.writeByte(packed)
+                    if (packed == 0xff) jpeg.writeByte(0)
+                    packed = 0
+                    used = 0
+                }
+            }
+        }
+        for (y in 0 until rows) for (x in 0 until width) for (plane in 0 until 3) {
+            val index = (y * width + x) * 3 + plane
+            val predictor = when {
+                x > 0 -> sample(index - 3)
+                y > 0 -> sample(index - width * 3)
+                else -> 32_768
+            }
+            val delta = ((sample(index) - predictor + 32_768) and 65_535) - 32_768
+            val category = 32 - Integer.numberOfLeadingZeros(kotlin.math.abs(delta))
+            writeBits(category, 5)
+            if (category in 1..15) writeBits(if (delta < 0) delta + (1 shl category) - 1 else delta, category)
+        }
+        if (used != 0) writeBits((1 shl (8 - used)) - 1, 8 - used)
+        jpeg.writeShort(0xffd9)
+        return buffer.toByteArray()
     }
 
     private fun linearFixturePixel(x: Int, y: Int): IntArray {

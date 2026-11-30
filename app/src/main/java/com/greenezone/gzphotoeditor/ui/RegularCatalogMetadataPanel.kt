@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import java.util.UUID
 
 internal data class RegularCatalogFilters(
@@ -60,8 +61,10 @@ internal fun RegularCatalogMetadataForm(
     var label by remember(initial) { mutableStateOf(initial.colorLabel) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var description by remember(initial) { mutableStateOf(initial.description) }
+    var creditLine by remember(initial) { mutableStateOf(initial.creditLine.orEmpty()) }
     val parsed = checkedCatalogTags(tags)
     val parsedDescription = RegularCatalog.normalizeDescription(description)
+    val parsedCredit = RegularCatalog.normalizeCreditLine(creditLine)
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Photo details") },
@@ -92,17 +95,30 @@ internal fun RegularCatalogMetadataForm(
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth().testTag("regular-catalog-description")
                 )
+                OutlinedTextField(
+                    value = creditLine,
+                    onValueChange = { creditLine = it },
+                    enabled = enabled,
+                    label = { Text("Credit line") },
+                    singleLine = true,
+                    isError = parsedCredit == null,
+                    supportingText = if (parsedCredit == null) {
+                        { Text("Use up to ${RegularJpegRights.MAX_CREDIT} characters on one line.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-catalog-credit")
+                )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (parsed != null && parsedDescription != null) {
+                    if (parsed != null && parsedDescription != null && parsedCredit != null) {
+                        val credit = parsedCredit.takeIf { it.isNotEmpty() || initial.creditLine != null }
                         onSave(initial.copy(rating = rating, flag = flag, tags = parsed, favorite = favorite,
-                            colorLabel = label, description = parsedDescription))
+                            colorLabel = label, description = parsedDescription, creditLine = credit))
                     }
                 },
-                enabled = enabled && parsed != null && parsedDescription != null,
+                enabled = enabled && parsed != null && parsedDescription != null && parsedCredit != null,
                 modifier = Modifier.testTag("regular-catalog-save-details")
             ) { Text("Save details") }
         },

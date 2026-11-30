@@ -135,9 +135,21 @@ internal fun ProCubicPathPanel(
                 CubicChoice("Union", "boolean-union", booleanDraft.kind == ProCubicBooleanKind.UNION, enabled) {
                     onChooseBoolean(booleanDraft, ProCubicBooleanKind.UNION)
                 }
+                CubicChoice("Intersect", "boolean-intersect", booleanDraft.kind == ProCubicBooleanKind.INTERSECT, enabled) {
+                    onChooseBoolean(booleanDraft, ProCubicBooleanKind.INTERSECT)
+                }
+                CubicChoice("Exclude overlap", "boolean-xor", booleanDraft.kind == ProCubicBooleanKind.XOR, enabled) {
+                    onChooseBoolean(booleanDraft, ProCubicBooleanKind.XOR)
+                }
             }
+            val instruction = when (booleanDraft.kind) {
+                ProCubicBooleanKind.DIFFERENCE -> "Choose the outline to keep. The other cuts away the overlap."
+                ProCubicBooleanKind.UNION -> "Keep the areas covered by either outline."
+                ProCubicBooleanKind.INTERSECT -> "Keep only the overlap. This layer is transparent when there is no overlap."
+                ProCubicBooleanKind.XOR -> "Keep the areas covered by exactly one outline."
+            }
+            Text(instruction, color = EditorMuted, fontSize = 12.sp)
             if (booleanDraft.kind == ProCubicBooleanKind.DIFFERENCE) {
-                Text("Choose the outline to keep. The other cuts away the overlap.", color = EditorMuted, fontSize = 12.sp)
                 CubicChoiceRow {
                     booleanDraft.operands.forEachIndexed { index, operand ->
                         val label = if (operand === booleanDraft.added) "Keep new outline" else "Keep contour ${index + 1}"
@@ -146,8 +158,6 @@ internal fun ProCubicPathPanel(
                         }
                     }
                 }
-            } else {
-                Text("Keep the areas covered by either outline.", color = EditorMuted, fontSize = 12.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = { onCancelBoolean(booleanDraft) },
@@ -178,13 +188,19 @@ internal fun ProCubicPathPanel(
                     Text(when (path.booleanOperation?.kind) {
                         ProCubicBooleanKind.DIFFERENCE -> "Edit cutout…"
                         ProCubicBooleanKind.UNION -> "Edit union…"
+                        ProCubicBooleanKind.INTERSECT -> "Edit intersection…"
+                        ProCubicBooleanKind.XOR -> "Edit excluded overlap…"
                         null -> if (path.contours.size == 1) "Add outline to combine…" else "Combine outlines…"
                     })
                 }
                 if (path.booleanOperation != null) {
                     TextButton(enabled = enabled, onClick = onClearBoolean,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-clear")) {
-                        Text(if (path.booleanOperation.kind == ProCubicBooleanKind.UNION) "Clear union" else "Clear cutout")
+                        Text(when (path.booleanOperation.kind) {
+                            ProCubicBooleanKind.DIFFERENCE -> "Clear cutout"
+                            ProCubicBooleanKind.UNION -> "Clear union"
+                            ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR -> "Clear operation"
+                        })
                     }
                 }
             }

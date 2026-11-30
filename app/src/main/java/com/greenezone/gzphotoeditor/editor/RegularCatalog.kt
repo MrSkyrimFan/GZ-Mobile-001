@@ -23,7 +23,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val tags: Set<String> = emptySet(),
         val favorite: Boolean = false,
         val colorLabel: ColorLabel? = null,
-        val description: String = ""
+        val description: String = "",
+        val creditLine: String? = null
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -517,7 +518,8 @@ internal class RegularCatalog private constructor(private val state: State) {
             val name = normalizeLabel(metadata.name, MAX_NAME_CHARS) ?: return null
             val tags = normalizeTags(metadata.tags) ?: return null
             val description = normalizeDescription(metadata.description) ?: return null
-            return metadata.copy(name = name, tags = tags, description = description)
+            val creditLine = metadata.creditLine?.let { normalizeCreditLine(it) ?: return null }
+            return metadata.copy(name = name, tags = tags, description = description, creditLine = creditLine)
         }
 
         private fun normalizedRule(rule: SmartRule): SmartRule? {
@@ -535,6 +537,9 @@ internal class RegularCatalog private constructor(private val state: State) {
                 } && Charsets.UTF_8.newEncoder().canEncode(it)
             }
         }
+
+        internal fun normalizeCreditLine(raw: String): String? =
+            raw.trim().takeIf { it.isEmpty() || RegularJpegRights.validCredit(it) }
 
         internal fun normalizeTags(tags: Set<String>): Set<String>? {
             if (tags.size > MAX_TAGS_PER_ITEM) return null
