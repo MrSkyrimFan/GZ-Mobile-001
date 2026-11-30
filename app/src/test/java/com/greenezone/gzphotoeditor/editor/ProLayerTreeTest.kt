@@ -252,6 +252,26 @@ class ProLayerTreeTest {
         assertEquals(id(3), released.adjacentClipBase(id(4)))
     }
 
+    @Test fun isolatedInvertCannotEscapeItsGroupOrBeDiscardedByTopologyEdits() {
+        val child = ProLayerNode.Group(id(20), "Edited", listOf(layer(1)))
+        val neighbor = ProLayerNode.Group(id(21), "Neighbor", listOf(layer(2)))
+        val parent = ProLayerNode.Group(id(22), "Parent", listOf(child, neighbor))
+        val tree = ProLayerTree(listOf(parent, layer(3)))
+        val invert = ProEffectInstance(id(23), ProPixelEffect.INVERT, enabled = false)
+        val stack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, child.id), listOf(invert))
+        assertNull(tree.groupEffectStack(neighbor.id, stack))
+        assertNull(tree.lock(parent.id, true)?.groupEffectStack(child.id, stack))
+        val revised = requireNotNull(tree.groupEffectStack(child.id, stack))
+        assertEquals(neighbor, revised.node(neighbor.id))
+        assertEquals(stack, (revised.node(child.id) as ProLayerNode.Group).effectStack)
+        assertFalse(revised.canPassThrough(child.id))
+        assertNull(revised.groupCompositing(child.id, ProGroupCompositing.PASS_THROUGH))
+        assertNull(revised.ungroup(child.id))
+        val restored = requireNotNull(revised.groupEffectStack(child.id, null))
+        assertEquals(tree, restored)
+        assertTrue(restored.canPassThrough(child.id))
+    }
+
     @Test fun rejectsInvalidIdentityAndExcessNestingBeforePublishingTree() {
         assertThrows(IllegalArgumentException::class.java) {
             ProLayerTree(listOf(layer(1), ProLayerNode.Group(id(1), "Duplicate", listOf(layer(2)))))
