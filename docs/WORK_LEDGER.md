@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Current direction — November 30, 2026.** PR #80 at `dec941e810ce` remains the latest fully engineering-qualified merge. The exact 800-method candidate PR #85 remained red. The 810-method integration carries the next bounded Pro, Regular, Collage and GIF improvements and requires complete candidate and actual-merge qualification. Owner handset evidence stays scoped to PR #68 v28. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion) · [Child evidence](PRE_VIDEO_CHILD_EVIDENCE.md).
+> **Current direction — November 30, 2026.** PR #80 at `dec941e810ce` remains the latest fully engineering-qualified merge. The first exact 810-method candidate ran on both APIs and remained red on inherited fixture/readiness checks. The next 825-method integration combines those scoped corrections with independently proved Pro, Regular and Collage advances. It requires exact candidate and actual-merge qualification. Owner handset evidence remains scoped to PR #68 v28. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion) · [Child evidence](PRE_VIDEO_CHILD_EVIDENCE.md).
 
 
 <a id="current-engineering-qualification"></a>
@@ -58,7 +58,28 @@ API 29 seed/reopen PIDs were U1 10722 → 10796, R1.2 10908 → 10975 and Pro 11
 
 The first fixture-correction candidate `fb27ec2c4d31db1bd216d34a90d2c6aea105d720` stopped before any Android execution. Both Java/Kotlin build jobs found the delayed-export test's new resolver read used a helper name that was local to another method. The existing fixture now reads its exact source bytes with a local resolver helper in its own scope. No test selection, assertion, engine or APK-delivery rule changed. [Default compilation failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46409808623) · [Qualification input compilation failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46409856638).
 
-### Current 810-method candidate
+## Current 825-method integration
+
+### Latest full 810-method disposition
+
+The exact app `d46b645035cb5b031bfdd16e8b0b2e84bbd3d395`, tree `d640045ea52c7f3ab44ba268ec9fd84fa6e2d9f2` and CI wrapper `93ca3efe46141e091d3eaf1ef8441d4547f48670` passed default Verify and all seven affected methods on both APIs. The complete four-shard runs per API exercised every one of the 810 identities with sorted digest `f2aa08f5e73b6225e3c3e3cf3ece32d1163773a23ab6e887553e3517ff8081cd`. API 29 passed 809/810 and API 35 passed 808/810. Both APIs passed all six independent external recovery phases. The exact candidate remains unqualified. [Default Verify](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410859203) · [Exact Android run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263).
+
+| API | Shard | Ordinary pass / executed | Rehashed ZIP |
+| --- | --- | --- | --- |
+| 29 | 0 | 181/181 | [15377645413](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15377645413) · `1a29b456a4750cf7681dab27e93b5fe06971b1c7ba32c5a6fe1817d40aed68be` |
+| 29 | 1 | 204/204 | [15376895509](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15376895509) · `c34b94233a42bf21d85cd7b01bf023245af764bf081bfee45e871c43517b301c` |
+| 29 | 2 | 241/242 | [15377050916](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15377050916) · `375ae78d53b6d1982d6c475caf46ef88c9ec63cd89716afec08ea34b5bf75635` |
+| 29 | 3 | 183/183 | [15375389264](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15375389264) · `d93884a40c8fdba8fd00a45f0665e1a449a74bcb0dcde3908e4158fa49378697` |
+| 35 | 0 | 149/150 | [15375488977](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15375488977) · `33aba931ed977c0288697e78cd1e87e42cab72566eb2b74e3c808f9162e04c14` |
+| 35 | 1 | 185/185 | [15376129787](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15376129787) · `927585f06b072fa8d0d7abac422e67d8a71507382d4e7a4ea40a08981cadde40` |
+| 35 | 2 | 258/258 | [15376351878](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15376351878) · `bf2ddb7af15951070f430347e7458930d4df0e123066472fa681731bbdbe0ceb` |
+| 35 | 3 | 216/217 | [15376801272](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/artifacts/15376801272) · `c1ddcb59de886c9deb3af96aa72c6e9bdd342138f1999e40bec98bcb3b97cd0b` |
+
+The API 29 sole failure was `AndroidRegularTextBackdropRouteTest#actualCaptionBackgroundIsEditableAndExportsAfterNamedReopen`. It tried to scroll the Text tool when the mounted child tool strip had not been found. API 35 failed twice in synthetic MediaStore removal. The GIF aspect case lost access to a video at fixture cleanup. The embedded animated GIF case lost access to an image at fixture cleanup. Both cleanup exceptions can mask an earlier body failure. The next candidate waits for the real published Regular photo state and owns the affected synthetic GIF video or package files through stable resolver URIs. Real geometry, name, source bytes, replay, and decoded-pixel checks remain required. [Regular caption failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/job/141826168511) · [GIF aspect failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/job/141826168486) · [Embedded GIF failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46410855263/job/141826168663).
+
+The next integration preserves these corrected tests and adds the exact independently scoped feature files. The additive Android inventory is 15 methods over the 810-method app. One signed pair must pass the affected mounted prechecks, then all 825 distinct ordinary methods on each API and six separate recovery phases. The actual merged source requires its own complete qualification. The two exact application gates remain separate.
+
+### Historical 810-method candidate
 
 The scoped integration adds editable Pro Union and ordered isolated-group Inset bevel, Regular DNG LinearRaw, supported Canon EOS 40D development and XMP Description, all seven Collage layouts with real Exif and PNG alpha, and editable GIF frame holds. The [child evidence](PRE_VIDEO_CHILD_EVIDENCE.md) describes the mounted workflows and supported bounds.
 
@@ -1269,7 +1290,7 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Qualify the seven directly affected methods on both Android APIs, then qualify the complete 810-method integration on four balanced whole-class shards per API using the same signed application and test pair. Verify both exact sorted inventories, all independent recovery phases and default JVM, build and signing. Repeat the complete qualification on the actual merged application. Continue the remaining required Pro, Regular, GIF, Collage and shared work under the completion blueprint. Physical GIF responsiveness, handset testing and the four formal workspace approvals retain their own gates.
+Qualify the directly affected mounted methods on both Android APIs, then qualify the complete 825-method integration on four balanced whole-class shards per API using the same signed application and test pair. Verify both exact sorted inventories, all independent recovery phases and default JVM, build and signing. Repeat the complete qualification on the actual merged application. Continue the remaining required Pro, Regular, GIF, Collage and shared work under the completion blueprint. Physical GIF responsiveness, handset testing and the four formal workspace approvals retain their own gates.
 
 The frozen PR #81 candidate `719a1fff7aff95c0f6f487461228cfee74f88bf6` preserves all 749 inherited Android method identities and adds 28, for 777 expected ordinary methods. Sorted identity SHA-256 is `ce3c91782fd59d998dca69f18a5bf01e5cd31a80a370c9097d4acf2563e2c231`. [Exact full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46303770678) The qualified main remains PR #80. The corrected intermediate run and both earlier red archives remain in [Current 749-method integration](#current-749-method-integration).
 

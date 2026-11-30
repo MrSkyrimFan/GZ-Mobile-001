@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EmbeddedGifFile
@@ -43,9 +44,11 @@ import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreen
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Rule
@@ -184,7 +187,7 @@ class AndroidEmbeddedGifProjectTest {
     }
 
     @Test fun videoPackageReopensInVideoWorkspaceAndExportsAfterExternalOriginalRemoval() {
-        openPackagedVideo("gif_sample_2sec_h264.mp4", "video/mp4") { clip, output, digest ->
+        openPackagedVideo("gif_sample_2sec_h264.mp4") { clip, output, digest ->
             assertEquals(digest, NativeWorkFiles.digest(bytes(Uri.parse(clip.uri))))
             assertEquals((0 until 16).map { it * 125L }, clip.sourceTimesMs)
             val metadata = GifSourceMetadata.read(output.inputStream(), clip.uri)
@@ -228,7 +231,7 @@ class AndroidEmbeddedGifProjectTest {
     }
 
     @Test fun animatedGifPackageReopensInVideoWorkspaceAndRetainsReverseTimingAndColors() {
-        openPackagedVideo("gif_source_timing.gif", "image/gif") { clip, output, digest ->
+        openPackagedVideo("gif_source_timing.gif") { clip, output, digest ->
             assertEquals(digest, NativeWorkFiles.digest(bytes(Uri.parse(clip.uri))))
             val metadata = GifSourceMetadata.read(output.inputStream(), clip.uri)
             assertEquals(18 to 12, metadata.width to metadata.height)
@@ -250,23 +253,40 @@ class AndroidEmbeddedGifProjectTest {
     }
 
     private fun openPackagedVideo(
-        asset: String, mime: String, verify: (GifVideoClip, ByteArray, String) -> Unit
+        asset: String, verify: (GifVideoClip, ByteArray, String) -> Unit
     ) {
-        val owned = mutableListOf<Uri>()
         val mounted = mutableStateOf(true)
         val epoch = mutableIntStateOf(0)
         val name = "Packed video " + UUID.randomUUID().toString().take(8)
         var managed = emptyList<Uri>()
-        try {
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val directory = Files.createTempDirectory(providerRoot.toPath(), "gz-embedded-gif-").toFile()
+        fun fixtureDocument(fileName: String): Uri {
+            val file = File(directory, fileName)
+            check(file.createNewFile())
+            return FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file)
+        }
+        val cleanup = Closeable {
+            Closeable { check(directory.deleteRecursively()) }.use {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+                GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
+                releaseManaged(managed)
+            }
+        }
+        cleanup.use {
             val original = instrument.context.assets.open(asset).use { it.readBytes() }
             val originalDigest = NativeWorkFiles.digest(original)
-            val external = media(owned, asset, mime, original)
+            val external = fixtureDocument(asset)
+            requireNotNull(resolver.openOutputStream(external, "wt")).use { it.write(original) }
             val source = VideoGifSource.document(context, external)
             val clip = requireNotNull(source.video).copy(reverse = true,
                 fingerprint = GifVideoFingerprint(originalDigest, original.size.toLong()))
             val authored = source.copy(video = clip)
-            val archive = media(owned, "saved-video.gzgifpack", EmbeddedGifFile.MIME)
-            val target = media(owned, "saved-from-package.gif", "image/gif")
+            val archive = fixtureDocument("saved-video.gzgifpack")
+            val target = fixtureDocument("saved-from-package.gif")
+            assertEquals(3, setOf(external, archive, target).size)
             val picker = Picker()
             val document = mutableStateOf(authored)
             rule.setContent {
@@ -286,7 +306,8 @@ class AndroidEmbeddedGifProjectTest {
             assertTrue(exactArchive.isNotEmpty())
             assertFalse(exactArchive.toString(Charsets.UTF_8).contains(external.toString()))
             assertArrayEquals(original, bytes(external))
-            removeFixtureOriginal(owned, external)
+            assertEquals(1, resolver.delete(external, null, null))
+            assertFixtureOriginalUnavailable(external)
             rule.runOnIdle { document.value = GifDocument(); epoch.intValue++ }
             option("Open GIF package…")
             deliver(picker, 2, archive)
@@ -295,6 +316,7 @@ class AndroidEmbeddedGifProjectTest {
             val restored = requireNotNull(adopted.video)
             val restoredUri = Uri.parse(restored.uri)
             managed = listOf(restoredUri)
+            assertNotEquals(external, restoredUri)
             assertEquals(context.packageName + ".nativework", restoredUri.authority)
             assertEquals(authored.copy(video = clip.copy(uri = restored.uri)), adopted)
             assertArrayEquals(original, bytes(restoredUri))
@@ -313,12 +335,6 @@ class AndroidEmbeddedGifProjectTest {
             verify(restored, bytes(target), originalDigest)
             assertArrayEquals(exactArchive, bytes(archive))
             assertArrayEquals(original, bytes(restoredUri))
-        } finally {
-            rule.runOnIdle { mounted.value = false }
-            rule.waitForIdle()
-            GifStore.loadNamed(context, name)?.project?.let { GifStore.deleteNamed(context, it) }
-            releaseManaged(managed)
-            owned.forEach { resolver.delete(it, null, null) }
         }
     }
 
@@ -453,6 +469,10 @@ class AndroidEmbeddedGifProjectTest {
     private fun removeFixtureOriginal(owned: MutableList<Uri>, uri: Uri) {
         assertEquals(1, resolver.delete(uri, null, null))
         assertTrue(owned.remove(uri))
+        assertFixtureOriginalUnavailable(uri)
+    }
+
+    private fun assertFixtureOriginalUnavailable(uri: Uri) {
         val readable = try {
             resolver.openInputStream(uri)?.use { it.read() != -1 } ?: false
         } catch (_: java.io.FileNotFoundException) {

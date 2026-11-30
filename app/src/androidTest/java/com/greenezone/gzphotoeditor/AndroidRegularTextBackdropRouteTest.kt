@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -235,7 +236,10 @@ class AndroidRegularTextBackdropRouteTest {
     }
 
     private fun textDeck() {
-        compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text", substring = false))
+        val tools = compose.onNodeWithTag("photo-tools")
+        // The native photo can be readable before the tools finish mounting.
+        compose.waitUntil(15_000) { tools.isDisplayed() }
+        tools.performScrollToNode(hasText("Text", substring = false))
         tap("Text")
     }
 
