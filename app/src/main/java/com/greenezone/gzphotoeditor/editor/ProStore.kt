@@ -90,6 +90,7 @@ object ProStore {
     private const val PAINTED_STROKE_FLOW_VERSION = 71
     private const val GROUP_FILTER_STROKE_FLOW_VERSION = 72
     private const val GROUP_BEVEL_LIGHT_VERSION = 73
+    private const val MATERIAL_REGION_VERSION = 74
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -621,7 +622,8 @@ object ProStore {
             val record = ProLiquifyCodec.decode(layer.getJSONObject(ProLiquifyCodec.FIELD), remaining,
                 allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial,
                 allowPull = version >= LIQUIFY_PULL_VERSION,
-                allowRegion = version >= LIQUIFY_REGION_VERSION)
+                allowRegion = version >= LIQUIFY_REGION_VERSION,
+                allowMaterialRegion = version >= MATERIAL_REGION_VERSION)
             remainingMaterial -= record.material?.pointCount ?: 0
             require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
@@ -636,6 +638,7 @@ object ProStore {
         if (version == MATERIAL_RETEXTURE_VERSION) require(records.values.any { it.material != null })
         if (version == LIQUIFY_PULL_VERSION) require(records.values.any { it.usesPull })
         if (version == LIQUIFY_REGION_VERSION) require(records.values.any { it.usesRegions })
+        if (version == MATERIAL_REGION_VERSION) require(records.values.any { it.material?.baseRegion != null })
         return records
     }
 
@@ -1016,6 +1019,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.liquify?.material?.baseRegion != null } -> MATERIAL_REGION_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelLight } == true -> GROUP_BEVEL_LIGHT_VERSION
                 document.layerTree?.groupMasks?.any { it.hasFlow } == true || document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.paintedMask?.hasFlow == true } == true
@@ -1212,7 +1216,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_BEVEL_LIGHT_VERSION) return null
+            if (version !in 1..MATERIAL_REGION_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1895,7 +1899,7 @@ object ProStore {
     private fun JSONObject.usesLiquifyWire(): Boolean {
         if (optInt("version", -1) in setOf(
                 LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION,
-                LIQUIFY_REGION_VERSION
+                LIQUIFY_REGION_VERSION, MATERIAL_REGION_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }

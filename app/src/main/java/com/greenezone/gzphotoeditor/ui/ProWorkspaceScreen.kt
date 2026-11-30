@@ -211,7 +211,7 @@ private data class ProRetextureEdit(
     val owner: ProLayerEditOwner, val binding: ProLiquifyBinding, val material: ProMaterialRetexture,
     val paints: Boolean = true, val radius: Float = .14f, val before: Boolean = false
 ) {
-    val retainedMaterial get() = material.takeIf { it.coverage.strokes.isNotEmpty() }
+    val retainedMaterial get() = material.takeIf { it.hasCoverage }
     val changed get() = retainedMaterial != owner.layer.liquify?.material
 }
 
@@ -5159,7 +5159,7 @@ internal fun ProWorkspaceScreenContent(
     fun beginRetexture(point: BrushPoint, width: Int, height: Int): Boolean {
         val edit = retextureEdit?.takeIf(::ownsRetexture) ?: return false
         if (edit.before || retextureApplying != null || retextureGesture != null) return false
-        if (!edit.paints && edit.material.coverage.strokes.isEmpty()) {
+        if (!edit.paints && !edit.material.hasCoverage) {
             retextureMessage = "Paint an area before using the texture eraser."
             return false
         }
@@ -5212,11 +5212,18 @@ internal fun ProWorkspaceScreenContent(
 
     fun onRetextureAction(edit: ProRetextureEdit, action: ProRetextureAction) {
         if (!ownsDocumentDeck() || !ownsRetexture(edit) || retextureApplying != null) return
+        if (retextureGesture != null && action != ProRetextureAction.CANCEL) return
         when (action) {
             ProRetextureAction.CANCEL -> closeRetexture()
             ProRetextureAction.COMPARE -> stageRetexture(edit, edit.copy(before = !edit.before))
             ProRetextureAction.CLEAR -> stageRetexture(edit, edit.copy(before = false,
-                material = edit.material.copy(coverage = ProMaskCoverage())))
+                material = edit.material.copy(coverage = ProMaskCoverage(), baseRegion = null)))
+            ProRetextureAction.FILL_AREA -> {
+                val area = liquifyArea?.takeIf { it.first === edit.binding }?.second
+                if (area != null && !edit.before) {
+                    stageRetexture(edit, edit.copy(material = edit.material.copy(baseRegion = area)))
+                }
+            }
             ProRetextureAction.APPLY -> {
                 val ready = layerEditDraft?.takeIf { it.owner === edit.owner && layerEditFrame?.draft === it }
                 if (!edit.before && ready != null) retextureApplying = ProRetextureApplication(edit, ready)
@@ -7731,6 +7738,7 @@ internal fun ProWorkspaceScreenContent(
                                         previewReady = readyRetexture != null,
                                         working = retextureApplying != null,
                                         editable = available && retextureGesture == null,
+                                        areaAvailable = liquifyArea?.first === renderedRetexture.binding,
                                         message = retextureMessage,
                                         onAction = { onRetextureAction(renderedRetexture, it) },
                                         onBrush = { paints, radius ->
