@@ -50,8 +50,8 @@ class AndroidRegularHdrMotionRouteTest {
                 RegularDngWorkspace(context).use { protected ->
                     val referenceBytes = bracket(false)
                     val shortBytes = bracket(true)
-                    val reference = baseline.png("motion-reference", referenceBytes)
-                    val short = baseline.png("motion-short", shortBytes)
+                    val reference = baseline.pngInDownloads("motion-reference", referenceBytes)
+                    val short = baseline.pngInDownloads("motion-short", shortBytes)
                     val selection = listOf(reference, short)
                     var first: RegularHdrSource? = null
                     baseline.withEditor(compose) { editor ->
@@ -136,8 +136,8 @@ class AndroidRegularHdrMotionRouteTest {
         workspace.use {
             val referenceBytes = bracket(false)
             val shortBytes = bracket(true, shortMotion = .54f)
-            val reference = workspace.png("revision-reference", referenceBytes)
-            val short = workspace.png("revision-short", shortBytes)
+            val reference = workspace.pngInDownloads("revision-reference", referenceBytes)
+            val short = workspace.pngInDownloads("revision-short", shortBytes)
             val initialFiles = stages()
             var original: NativeRegularState? = null
 
