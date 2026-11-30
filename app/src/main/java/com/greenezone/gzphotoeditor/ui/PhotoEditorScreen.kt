@@ -225,7 +225,7 @@ private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sh
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
 private const val CATALOG_ORDINARY_MEDIA_NOTICE =
-    "Choose an 8-bit JPEG or PNG, or a 16-bit sRGB PNG. Use Import Bayer DNG for raw photos."
+    "Choose an 8-bit JPEG or PNG, or a 16-bit sRGB PNG. Use Import Bayer DNG for supported Bayer DNG originals."
 
 private fun catalogPngDepth(input: RandomAccessFile): Int? {
     if (input.length() < 33 || input.readLong() != -8552249625308161526L ||

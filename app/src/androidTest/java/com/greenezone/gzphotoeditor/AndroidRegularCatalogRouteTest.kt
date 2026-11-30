@@ -75,6 +75,7 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
@@ -134,7 +135,7 @@ class AndroidRegularCatalogRouteTest {
                 routePhase("dirty-copy:reject-precision-import")
                 panelAction(Tags.IMPORT)
                 deliver(pickers, ActivityResultContracts.OpenDocument::class.java, precision)
-                awaitText("Choose an 8-bit JPEG or PNG, or a 16-bit sRGB PNG. Use Import Bayer DNG for raw photos.")
+                awaitText("Choose an 8-bit JPEG or PNG, or a 16-bit sRGB PNG. Use Import Bayer DNG for supported Bayer DNG originals.")
                 routePhase("dirty-copy:verify-rejected-import")
                 assertTrue(fixture.catalog().query().isEmpty())
                 assertEquals(edited, fixture.native())
@@ -1418,6 +1419,25 @@ class AndroidRegularCatalogRouteTest {
                             DataInputStream(written.inputStream()).use { it.readInt(); it.readUnsignedShort() })
                         assertEquals(original.catalog().dehydrate(),
                             RegularCatalogCodec.read(written.inputStream()).catalog.dehydrate())
+                        if (bayerDng) {
+                            val forged = bayerBackupWithWrongCrop(written)
+                            val decoded = RegularCatalogCodec.read(forged.inputStream()).catalog
+                            assertEquals(asset.copy(bayerDng = RegularCatalog.BayerDng(2, 2)), decoded.sourceAsset(asset.id))
+                            val before = original.catalog().dehydrate()
+                            panelAction(CatalogBackupTags.READ)
+                            deliver(sender, ActivityResultContracts.OpenDocument::class.java,
+                                document("wrong crop.gzrc", forged))
+                            // The archived original still exists and matches the archive's exact digest and length.
+                            // Its independently decoded 3 × 2 crop must nevertheless leave the source unresolved.
+                            awaitText("One original photo needs relinking.")
+                            val link = CatalogBackupTags.link(asset.id)
+                            compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                            panelAction(link)
+                            deliver(sender, ActivityResultContracts.OpenDocument::class.java, linked)
+                            awaitText("The selected photo does not match the backup source.")
+                            compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                            assertEquals(before, original.catalog().dehydrate())
+                        }
                     }
 
                     val sourceFile = File(folder, "$originalName.$extension")
@@ -1461,6 +1481,23 @@ class AndroidRegularCatalogRouteTest {
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    private fun bayerBackupWithWrongCrop(bytes: ByteArray): ByteArray = bytes.copyOf().apply {
+        val wire = ByteBuffer.wrap(this)
+        assertEquals(0x475A5243, wire.int)
+        assertEquals(10, wire.short.toInt())
+        assertEquals(1, wire.int)
+        wire.position(wire.position() + 16)
+        val uriByteLength = wire.int
+        wire.position(wire.position() + uriByteLength + 8 + 32)
+        assertEquals(2, wire.get().toInt())
+        val widthOffset = wire.position()
+        assertEquals(3, wire.int)
+        assertEquals(2, wire.int)
+        wire.putInt(widthOffset, 2)
+        val footer = size - 32
+        MessageDigest.getInstance("SHA-256").digest(copyOfRange(0, footer)).copyInto(this, footer)
     }
 
     private fun catalogSrgbPng16(firstRed: Int): ByteArray = ByteArrayOutputStream().also { result ->
