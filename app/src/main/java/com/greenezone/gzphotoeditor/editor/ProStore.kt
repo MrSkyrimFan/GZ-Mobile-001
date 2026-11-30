@@ -81,6 +81,7 @@ object ProStore {
     private const val DISPLACEMENT_VERSION = 62
     private const val GROUP_EFFECT_VERSION = 63
     private const val GROUP_POINT_EFFECT_VERSION = 64
+    private const val GROUP_POINT_RANGE_VERSION = 65
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -345,12 +346,7 @@ object ProStore {
             for (effect in effects) {
                 encoded.put(effect.toNativeEffectHeader().apply {
                         effect.paintedMask?.let { put(FILTER_MASK, it.toNativeJson()) }
-                        effect.brightnessRange?.let {
-                            put(BRIGHTNESS_RANGE, JSONObject().put("minimum", it.minimum)
-                                .put("maximum", it.maximum).put("softness", it.softness).apply {
-                                    if (it.channel != ProEffectRangeChannel.BRIGHTNESS) put(RANGE_CHANNEL, it.channel.name)
-                                })
-                        }
+                        effect.brightnessRange?.let { put(BRIGHTNESS_RANGE, it.toNativeJson()) }
                         effect.insetBevel?.let { put(BEVEL_SOURCE, spatialEffectSource(it.placementId, it.source)) }
                         effect.displacement?.let { put(DISPLACEMENT_SOURCE, spatialEffectSource(it.placementId, it.source)) }
                     })
@@ -365,8 +361,15 @@ object ProStore {
         })
         .put("amountBits", amount.toBits()).put("strength", strength).put("enabled", enabled)
 
+    private fun ProEffectBrightnessRange.toNativeJson(): JSONObject =
+        JSONObject().put("minimum", minimum).put("maximum", maximum).put("softness", softness).apply {
+            if (channel != ProEffectRangeChannel.BRIGHTNESS) put(RANGE_CHANNEL, channel.name)
+        }
+
+    private val ProEffectStack.hasPointRange: Boolean get() = effects.any { it.brightnessRange != null }
+
     private fun ProEffectStack.legacyGroupInvert(): ProEffectInstance? = effects.singleOrNull()?.takeIf {
-        it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255
+        it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255 && it.brightnessRange == null
     }
 
     private fun spatialEffectSource(placement: String, source: ProMaskSourceRef): JSONObject = JSONObject()
@@ -725,7 +728,11 @@ object ProStore {
                                     .put("enabled", legacy.enabled))
                             } else {
                                 val instances = JSONArray()
-                                stack.effects.forEach { instances.put(it.toNativeEffectHeader()) }
+                                stack.effects.forEach { effect ->
+                                    instances.put(effect.toNativeEffectHeader().apply {
+                                        effect.brightnessRange?.let { put(BRIGHTNESS_RANGE, it.toNativeJson()) }
+                                    })
+                                }
                                 put(GROUP_POINT_EFFECT_STACK, JSONObject()
                                     .put("owner", stack.owner.id).put("instances", instances))
                             }
@@ -745,7 +752,7 @@ object ProStore {
     }
 
     private fun JSONObject.readGroupPointEffects(
-        groupId: String, effectIds: MutableSet<String>
+        groupId: String, effectIds: MutableSet<String>, allowBrightnessRange: Boolean
     ): ProEffectStack {
         require(length() == 2 && readHierarchyId(get("owner")) == groupId)
         val encoded = getJSONArray("instances")
@@ -753,13 +760,18 @@ object ProStore {
             effectIds.size + encoded.length() <= ProMath.MAX_EFFECT_INSTANCES)
         val effects = List(encoded.length()) { index ->
             val item = encoded.getJSONObject(index)
-            require(item.length() == 5)
+            val hasRange = item.has(BRIGHTNESS_RANGE)
+            require(item.length() == if (hasRange) 6 else 5)
+            require(!hasRange || allowBrightnessRange)
             val effectId = readHierarchyId(item.get("id"))
             require(effectIds.add(effectId))
             val kind = ProPixelEffect.valueOf(item.get("kind") as String)
             require(kind.supportsIsolatedGroupOutput())
+            val range = if (hasRange) item.getJSONObject(BRIGHTNESS_RANGE).readBrightnessRange(allowChannel = false)
+                else null
             ProEffectInstance(effectId, kind, effectAmount(item),
-                exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean)
+                exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
+                brightnessRange = range)
         }
         return ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), effects)
             .also { require(it.legacyGroupInvert() == null) }
@@ -834,7 +846,7 @@ object ProStore {
                                 ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id), listOf(instance))
                             }
                             hasGroupPointStack -> node.getJSONObject(GROUP_POINT_EFFECT_STACK)
-                                .readGroupPointEffects(id, effectIds)
+                                .readGroupPointEffects(id, effectIds, version >= GROUP_POINT_RANGE_VERSION)
                             else -> null
                         }
                         ProLayerNode.Group(id, name, children, locked, opacity, mask, compositing,
@@ -947,6 +959,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasPointRange } == true -> GROUP_POINT_RANGE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.legacyGroupInvert() == null } == true ->
                     GROUP_POINT_EFFECT_VERSION
                 document.layerTree?.groupEffectStacks?.isNotEmpty() == true -> GROUP_EFFECT_VERSION
@@ -1127,7 +1140,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_POINT_EFFECT_VERSION) return null
+            if (version !in 1..GROUP_POINT_RANGE_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1169,6 +1182,8 @@ object ProStore {
             if (version == GROUP_EFFECT_VERSION && tree?.groupEffectStacks.isNullOrEmpty()) return null
             if (version == GROUP_POINT_EFFECT_VERSION &&
                 tree?.groupEffectStacks?.any { it.legacyGroupInvert() == null } != true) return null
+            if (version == GROUP_POINT_RANGE_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasPointRange } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
@@ -1680,7 +1695,7 @@ object ProStore {
     private fun JSONObject.usesLayerHierarchy(): Boolean =
         has(LAYER_TREE) || optInt("version", -1) in setOf(
             LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION, GROUP_STROKE_PRESSURE_VERSION,
-            GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION)
+            GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

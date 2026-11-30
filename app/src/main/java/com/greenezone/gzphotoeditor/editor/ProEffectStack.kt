@@ -56,9 +56,8 @@ data class ProEffectInstance(
 class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance> = emptyList()) {
     init {
         require(effects.size <= MAX_EFFECTS)
-        require(owner.scope == ProEffectScope.LAYER_CONTENT || effects.none { it.spatialSource != null })
+        require(effects.all(::supportsOwner))
         require(effects.count { it.displacement != null } <= 1)
-        require(owner.scope != ProEffectScope.GROUP_OUTPUT || effects.none { it.brightnessRange != null })
         val ids = effects.flatMap { listOfNotNull(it.id, it.maskId) }
         require(ids.size == ids.toSet().size)
     }
@@ -66,10 +65,8 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
     val effects: List<ProEffectInstance> = Collections.unmodifiableList(ArrayList(effects))
 
     fun append(effect: ProEffectInstance): ProEffectStack? {
-        if (effects.size == MAX_EFFECTS || !available(effect) ||
-            (effect.spatialSource != null && owner.scope != ProEffectScope.LAYER_CONTENT) ||
-            (effect.displacement != null && effects.any { it.displacement != null }) ||
-            (effect.brightnessRange != null && owner.scope == ProEffectScope.GROUP_OUTPUT)) return null
+        if (effects.size == MAX_EFFECTS || !available(effect) || !supportsOwner(effect) ||
+            (effect.displacement != null && effects.any { it.displacement != null })) return null
         return ProEffectStack(owner, effects + effect)
     }
 
@@ -78,8 +75,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
         val index = effects.indexOfFirst { it.id == effect.id }
         if (index < 0 || effects[index].kind != effect.kind || effects[index].insetBevel != effect.insetBevel ||
             effects[index].displacement != effect.displacement ||
-            (effect.brightnessRange != null && owner.scope == ProEffectScope.GROUP_OUTPUT) ||
-            !available(effect, effect.id)) return null
+            !supportsOwner(effect) || !available(effect, effect.id)) return null
         if (effects[index] == effect) return this
         val next = effects.toMutableList()
         next[index] = effect
@@ -105,6 +101,11 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
 
     fun samplerFor(expectedOwner: ProEffectOwner): ProEffectStackSampler? =
         if (expectedOwner == owner) ProEffectStackSampler(this) else null
+
+    private fun supportsOwner(effect: ProEffectInstance): Boolean =
+        (effect.spatialSource == null || owner.scope == ProEffectScope.LAYER_CONTENT) &&
+            (owner.scope != ProEffectScope.GROUP_OUTPUT ||
+                effect.brightnessRange?.channel?.let { it == ProEffectRangeChannel.BRIGHTNESS } != false)
 
     private fun available(effect: ProEffectInstance, replacingId: String? = null): Boolean =
         effects.none { prior ->

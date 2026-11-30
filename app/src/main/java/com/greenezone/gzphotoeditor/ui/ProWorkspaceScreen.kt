@@ -6847,6 +6847,9 @@ internal fun ProWorkspaceScreenContent(
                                                 strength in 0..255 && amount in 0f..1f &&
                                                     updateGroupEffect(request) { it.copy(strength = strength, amount = amount) }
                                             },
+                                            onBrightnessRange = { request, range ->
+                                                updateGroupEffect(request) { it.copy(brightnessRange = range) }
+                                            },
                                             onMoveBefore = { request, peer ->
                                                 if (selectedGroupEffect() == request.effectId) {
                                                     changeGroupStack(request.layer) { it.moveBefore(request.effectId, peer) }
