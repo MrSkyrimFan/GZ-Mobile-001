@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.util.Log
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -744,6 +745,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     fun deliverDestination(uri: Uri) {
         val code = requireNotNull(destinationCode)
         destinationCode = null
-        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri))
+        val dispatched = activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri))
+        Log.i("GzCanon350DExportTrace", "fixture-picker-dispatched=$dispatched")
     }
 }

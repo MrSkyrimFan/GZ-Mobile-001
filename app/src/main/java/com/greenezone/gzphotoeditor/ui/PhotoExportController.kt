@@ -10,6 +10,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructStat
+import android.util.Log
 import androidx.activity.result.ActivityResult
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -587,6 +588,15 @@ internal class PhotoExportController(
     }
 
     private fun write(output: Uri, request: PhotoExportRequest, record: PendingExport) {
+        val traceStart = System.nanoTime()
+        val observe: (String) -> Unit = { phase ->
+            if (request.precisionFormat == RegularPrecisionFormat.CANON_350D_CR2) {
+                val format = request.tiffColorSpace?.name ?: "PNG16"
+                Log.i("GzCanon350DExportTrace",
+                    "format=$format step=$phase elapsedMs=" + (System.nanoTime() - traceStart) / 1_000_000)
+            }
+        }
+        observe("destination-result")
         val privateProvider = context.packageName + ".nativework"
         if (request.source == output || output.authority?.substringAfterLast('@').equals(privateProvider, ignoreCase = true)) {
             retainForRetry(record, "Export destination cannot overwrite the original.")
@@ -599,21 +609,28 @@ internal class PhotoExportController(
             report("Exporting image…")
             try {
                 val dimensions = if (request.precision == null) export(output, request, record)
-                    else exportPrecision(output, request, record)
-                if (journal.discard(record) && pending?.id == record.id) {
+                    else exportPrecision(output, request, record, observe)
+                observe("output-copied")
+                val cleared = journal.discard(record)
+                observe(if (cleared) "journal-discarded" else "journal-retained")
+                if (cleared && pending?.id == record.id) {
+                    observe("publishing-saved")
                     pending = null
                     report("Saved " + dimensions + " • Original unchanged")
                 }
             } catch (cancelled: CancellationException) {
                 // Keep the recorded phase so a new host can offer a new destination.
+                observe("cancelled")
                 throw cancelled
             } catch (_: OutOfMemoryError) {
+                observe("out-of-memory")
                 retainForRetry(record, if (request.precision == null) {
                     "Not enough memory to export. Choose a smaller size."
                 } else {
                     "Export failed: not enough memory for this 16-bit image."
                 })
             } catch (error: Exception) {
+                observe("failed-" + error.javaClass.simpleName)
                 retainForRetry(record, "Export failed: " + (error.message ?: "unknown error"))
             } finally {
                 running.value = false
@@ -621,8 +638,10 @@ internal class PhotoExportController(
         }
     }
 
-    private suspend fun exportPrecision(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
-        withContext(Dispatchers.IO) {
+    private suspend fun exportPrecision(
+        output: Uri, request: PhotoExportRequest, record: PendingExport, observe: (String) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+            observe("source-open")
             val identity = requireNotNull(request.precision)
             val white = request.hdrWhitePoint
             var sourceStat: StructStat? = null
@@ -671,13 +690,16 @@ internal class PhotoExportController(
                     RegularDevelopSource.open(it, request.precisionFormat, identity) { ensureActive() }
                 }
             }
+            observe("source-verified")
             writeStagedImage(context.cacheDir,
                 openDestination = {
+                    observe("encoded-before-provider")
                     sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
                     journal.copying(record)
                     resolver.openOutputStream(output, "wt")
                 },
                 checkActive = { ensureActive() }) { stream ->
+                observe("encoding")
                 val space = request.tiffColorSpace
                 when {
                     white != null -> (source as RegularHdrSource).writeToneMappedSdrPng(

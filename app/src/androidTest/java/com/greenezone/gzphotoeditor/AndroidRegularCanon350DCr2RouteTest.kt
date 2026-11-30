@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.util.Log
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -112,8 +114,20 @@ class AndroidRegularCanon350DCr2RouteTest {
                     assertEquals(identity, request.precision)
                     assertEquals(reopened.document, request.edits)
                     assertArrayEquals(sentinel, fixture.read(png))
+                    Log.i("GzCanon350DExportTrace", "fixture-before-result journal=" + pending.phase)
                 }
-                waitForOutput("Saved 3456 × 2304 · 16-bit PNG")
+                try {
+                    waitForOutput("Saved 3456 × 2304 · 16-bit PNG")
+                } catch (timeout: ComposeTimeoutException) {
+                    val status = listOf("Exporting image…", "Export failed", "Not enough memory",
+                        "Export destination cannot overwrite the original", "Saved 3456 × 2304").filter { text ->
+                        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val phase = journal.read(ExportWorkspace.PHOTO)?.phase
+                    val length = resolver.openFileDescriptor(png, "r")?.use { it.statSize }
+                    Log.e("GzCanon350DExportTrace", "fixture-expiry journal=$phase providerBytes=$length visible=$status")
+                    throw timeout
+                }
                 assertPng(resolver, png, fixture.storage.cacheDir, anchors)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 editor.sendTiff("Display P3", tiff) { assertArrayEquals(sentinel, fixture.read(tiff)) }
