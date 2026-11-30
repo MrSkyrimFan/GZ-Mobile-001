@@ -391,13 +391,14 @@ class AndroidExportRecoveryTest {
         }
         try {
             val source = document("recovery-source.png")
+            fun readSource(): ByteArray = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
             val destination = document("recovery-export.png")
             val duplicate = document("recovery-unrelated.png")
             val original = Bitmap.createBitmap(IntArray(256 * 128) { index ->
                 if (index % 256 < 128) Color.RED else Color.BLUE
             }, 256, 128, Bitmap.Config.ARGB_8888)
             writeSource(source, original, publishMedia = directory == null)
-            val originalBytes = if (appOwnedDocuments) read(source) else null
+            val originalBytes = if (appOwnedDocuments) readSource() else null
             listOf(destination, duplicate).forEach { uri ->
                 resolver.openOutputStream(uri)!!.use { it.write(SENTINEL) }
             }
@@ -421,12 +422,12 @@ class AndroidExportRecoveryTest {
             val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
             assertEquals(PendingExportPhase.PICKING, pending.phase)
 
-            originalBytes?.let { assertArrayEquals(it, read(source)) }
+            originalBytes?.let { assertArrayEquals(it, readSource()) }
             val restoredPicker = recreateWithPendingPicker(registry, source)
-            originalBytes?.let { assertArrayEquals(it, read(source)) }
+            originalBytes?.let { assertArrayEquals(it, readSource()) }
             assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
             test(restoredPicker, source, destination, duplicate)
-            originalBytes?.let { assertArrayEquals(it, read(source)) }
+            originalBytes?.let { assertArrayEquals(it, readSource()) }
         } finally {
             journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
             media.forEach { resolver.delete(it, null, null) }
