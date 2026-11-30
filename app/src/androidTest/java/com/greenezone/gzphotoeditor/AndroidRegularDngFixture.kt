@@ -11,6 +11,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
+import android.view.Window
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -295,19 +297,56 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     fun withEditor(compose: ComposeTestRule, test: (RegularDngEditor) -> Unit) {
         val pickers = RegularDngPickers()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { mountEditor(it, pickers) }
+            test(RegularDngEditor(compose, pickers, store))
+        }
+    }
+
+    fun withRecreatedEditor(
+        compose: ComposeTestRule,
+        beforeRecreate: (RegularDngEditor) -> Unit,
+        afterRecreate: (RegularDngEditor) -> Unit
+    ) {
+        val firstPickers = RegularDngPickers()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var firstActivity: MainActivity
+            lateinit var firstWindow: Window
+            var taskId = -1
             scenario.onActivity { activity ->
-                activity.setContent {
-                    CompositionLocalProvider(
-                        LocalContext provides contextFor(activity),
-                        LocalActivityResultRegistryOwner provides pickers
-                    ) {
-                        MaterialTheme(colorScheme = darkColorScheme()) {
-                            PhotoEditorScreen(recoverStandaloneRegular = true)
-                        }
-                    }
+                firstActivity = activity
+                firstWindow = activity.window
+                taskId = activity.taskId
+                mountEditor(activity, firstPickers)
+            }
+            assertTrue("The editor must belong to an Android task", taskId >= 0)
+            beforeRecreate(RegularDngEditor(compose, firstPickers, store))
+
+            // Recreate the editor in its existing task without taking the launcher through resume.
+            scenario.recreate()
+            val reopenedPickers = RegularDngPickers()
+            scenario.onActivity { activity ->
+                assertNotSame("Recreate must construct a fresh editor Activity", firstActivity, activity)
+                assertNotSame("Recreate must construct a fresh editor window", firstWindow, activity.window)
+                assertEquals("Recreate must retain the editor task", taskId, activity.taskId)
+                Log.i("GzRegularRecreatedEditor", "task=$taskId " +
+                    "activity=${System.identityHashCode(firstActivity)}->${System.identityHashCode(activity)} " +
+                    "window=${System.identityHashCode(firstWindow)}->${System.identityHashCode(activity.window)}")
+                mountEditor(activity, reopenedPickers)
+            }
+            afterRecreate(RegularDngEditor(compose, reopenedPickers, store))
+        }
+    }
+
+    private fun mountEditor(activity: MainActivity, pickers: RegularDngPickers) {
+        activity.setContent {
+            CompositionLocalProvider(
+                LocalContext provides contextFor(activity),
+                LocalActivityResultRegistryOwner provides pickers
+            ) {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    PhotoEditorScreen(recoverStandaloneRegular = true)
                 }
             }
-            test(RegularDngEditor(compose, pickers, store))
         }
     }
 
