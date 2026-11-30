@@ -104,7 +104,7 @@ class AndroidProPsdNativeBridgeTest {
         val groupFailure = runCatching { ProPsdNativeBridge.prepareExport(context, locked, "Group") }.exceptionOrNull()
         assertTrue(groupFailure is ProPsdRejected &&
             groupFailure.message.orEmpty().contains("Group proof") &&
-            groupFailure.message.orEmpty().contains("no lock"))
+            groupFailure.message.orEmpty().contains("no group lock"))
         val profiled = ProPsdDocument(archive.size, archive.layers, archive.composite,
             resources = listOf(ProPsdImageResource(1039, byteArrayOf(), byteArrayOf(1, 2, 3))))
         val profileFailure = runCatching { ProPsdNativeBridge.prepareImport(profiled, "Profiled") }.exceptionOrNull()
