@@ -97,8 +97,13 @@ class AndroidBackNavigationTest {
     }
 
     private fun command(label: String) {
-        rule.onNodeWithText("Options").performClick()
-        rule.onNodeWithText(label).performClick()
+        val options = rule.onNodeWithTag("workspace-options", useUnmergedTree = true)
+        rule.waitUntil(15_000) {
+            options.isDisplayed() && runCatching { options.assertIsEnabled() }.isSuccess
+        }
+        options.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
     }
 
     // Save the actual working snapshot before testing retained workspace history.
