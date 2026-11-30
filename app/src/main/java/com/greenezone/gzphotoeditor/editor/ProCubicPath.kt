@@ -106,18 +106,33 @@ data class ProVectorStyle(
     internal val hasFill: Boolean get() = fillArgb != null || gradientFill != null
 }
 
+/** References the two editable source contours rather than storing the derived outline. */
+data class ProCubicDifference(val keepContourId: String, val cutContourId: String) {
+    init {
+        require(validVectorId(keepContourId) && validVectorId(cutContourId) && keepContourId != cutContourId)
+    }
+}
+
 /** One immutable layer-owned path. Geometry, node identities and style remain separately editable. */
 class ProCubicPath(
     val id: String,
     val layerId: String,
     val referenceSize: ProPixelSize,
     contours: List<ProCubicContour>,
-    val style: ProVectorStyle
+    val style: ProVectorStyle,
+    val difference: ProCubicDifference? = null
 ) {
     init {
         require(validVectorId(id) && validVectorId(layerId) && id != layerId)
         require(referenceSize.edge <= MAX_REFERENCE_EDGE)
         require(contours.size in 1..MAX_CONTOURS && contours.sumOf { it.nodes.size } <= MAX_NODES)
+        if (difference != null) {
+            require(contours.size == 2 && contours.all { it.closed } &&
+                contours.sumOf { it.nodes.size } <= MAX_DIFFERENCE_NODES)
+            require(contours.any { it.id == difference.keepContourId } &&
+                contours.any { it.id == difference.cutContourId })
+            require(style.gradientFill == null && style.stroke?.dash == null)
+        }
         val seen = mutableSetOf(id, layerId)
         for (contour in contours) {
             require(seen.add(contour.id) && contour.nodes.all { seen.add(it.id) })
@@ -182,6 +197,15 @@ class ProCubicPath(
 
     fun withStyle(style: ProVectorStyle): ProCubicPath? = construct(contours, style)
 
+    internal fun withDifference(keepContourId: String, added: ProCubicContour?): ProCubicPath? {
+        val operands = if (added == null) contours else contours + added
+        if (operands.size != 2 || operands.none { it.id == keepContourId }) return null
+        val cut = operands.first { it.id != keepContourId }
+        return construct(operands, style, ProCubicDifference(keepContourId, cut.id))
+    }
+
+    internal fun clearDifference(): ProCubicPath? = construct(contours, style, difference = null)
+
     private inline fun editNode(target: ProCubicNodeTarget, edit: (MutableList<ProCubicNode>, Int) -> Unit): ProCubicPath? {
         if (target.pathId != id || target.layerId != layerId) return null
         return editContour(target.contourId) { contour ->
@@ -205,26 +229,33 @@ class ProCubicPath(
         }
     }
 
-    private fun construct(contours: List<ProCubicContour>, style: ProVectorStyle): ProCubicPath? = try {
-        ProCubicPath(id, layerId, referenceSize, contours, style).let { if (it == this) this else it }
+    private fun construct(
+        contours: List<ProCubicContour>,
+        style: ProVectorStyle,
+        difference: ProCubicDifference? = this.difference
+    ): ProCubicPath? = try {
+        ProCubicPath(id, layerId, referenceSize, contours, style, difference).let { if (it == this) this else it }
     } catch (_: IllegalArgumentException) {
         null
     }
 
     override fun equals(other: Any?): Boolean = other is ProCubicPath && id == other.id && layerId == other.layerId &&
-        referenceSize == other.referenceSize && contours == other.contours && style == other.style
+        referenceSize == other.referenceSize && contours == other.contours && style == other.style &&
+        difference == other.difference
 
     override fun hashCode(): Int {
         var result = id.hashCode()
         result = 31 * result + layerId.hashCode()
         result = 31 * result + referenceSize.hashCode()
         result = 31 * result + contours.hashCode()
-        return 31 * result + style.hashCode()
+        result = 31 * result + style.hashCode()
+        return if (difference == null) result else 31 * result + difference.hashCode()
     }
 
     companion object {
         const val MAX_CONTOURS = 8
         const val MAX_NODES = 256
+        const val MAX_DIFFERENCE_NODES = 32
         const val MAX_REFERENCE_EDGE = 16_384
         const val MAX_CONTROL_POLYGON_PIXELS = 262_144.0
         const val MAX_DASH_PIECES = 16_384

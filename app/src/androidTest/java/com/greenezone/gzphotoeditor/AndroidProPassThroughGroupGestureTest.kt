@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import com.greenezone.gzphotoeditor.editor.EmbeddedProSources
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProDocument
@@ -763,7 +764,8 @@ class AndroidProPassThroughGroupGestureTest {
         var fixture: Work? = null
         var testFailure: Throwable? = null
         try {
-            val fixtureRoot = File(activity.filesDir, "pro-package-sources-v1")
+            // These are ordinary picker fixtures. The Pro package root requires canonical original fingerprints.
+            val fixtureRoot = File(activity.filesDir, "collage-package-sources-v1")
             check(fixtureRoot.isDirectory || fixtureRoot.mkdirs())
             val mediaFolder = Files.createTempDirectory(fixtureRoot.toPath(), "gesture-test-").toFile()
             outputFolder = mediaFolder
@@ -780,6 +782,9 @@ class AndroidProPassThroughGroupGestureTest {
                 } finally {
                     bitmap.recycle()
                 }
+            }
+            check(EmbeddedProSources.proof(context, photo) == null) {
+                "The fixture must enter Pro as an ordinary resolver source."
             }
             val current = Work(context, photo, "Pass through group " + System.nanoTime().toString().takeLast(10))
             val picker = picker(current)
