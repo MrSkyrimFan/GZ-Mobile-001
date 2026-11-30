@@ -1274,7 +1274,9 @@ class AndroidRegularCatalogRouteTest {
                     lateinit var originalItem: RegularCatalog.Item
                     lateinit var copy: RegularCatalog.Item
 
-                    val sender = PickerResults(allowCatalogBackup = true)
+                    val sender = PickerResults(
+                        allowCatalogBackup = true, expectedPhotoExportTitle = "GZEditorPro_16bit.png"
+                    )
                     ActivityScenario.launch(MainActivity::class.java).use { host ->
                         mount(host, original, sender)
                         openCatalog()
@@ -2212,7 +2214,8 @@ class AndroidRegularCatalogRouteTest {
 
     private class PickerResults(
         private val allowCatalogBackup: Boolean = false,
-        private val expectedXmpName: String? = null
+        private val expectedXmpName: String? = null,
+        private val expectedPhotoExportTitle: String = "GZEditorPro_Edit.png"
     ) : ActivityResultRegistryOwner {
         @Volatile var pendingContract: Class<*>? = null
             private set
@@ -2252,7 +2255,7 @@ class AndroidRegularCatalogRouteTest {
                         val intent = input as Intent
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
                         assertEquals("image/png", intent.type)
-                        assertEquals("GZEditorPro_Edit.png", intent.getStringExtra(Intent.EXTRA_TITLE))
+                        assertEquals(expectedPhotoExportTitle, intent.getStringExtra(Intent.EXTRA_TITLE))
                     }
                     else -> error("Unexpected picker " + contract.javaClass.name)
                 }
