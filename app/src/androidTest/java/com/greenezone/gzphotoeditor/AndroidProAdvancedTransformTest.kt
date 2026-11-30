@@ -312,6 +312,19 @@ class AndroidProAdvancedTransformTest {
             assertEquals(initial.document, snapshot(work).document)
             assertEquals(initial.session.history, snapshot(work).session.history)
 
+            canvas.performTouchInput { cancel() }
+            rule.waitUntil(15_000) { match().x == null }
+            val cancelled = snapshot(work)
+            assertEquals(initial.document, cancelled.document)
+            assertEquals(initial.session.history, cancelled.session.history)
+            assertEquals(initial.session.contentRevision, cancelled.session.contentRevision)
+            assertEquals(initial.session.sourceRevision, cancelled.session.sourceRevision)
+
+            canvas.performTouchInput {
+                down(center)
+                moveTo(nearGuide(6))
+            }
+            rule.waitUntil(15_000) { match().x == guide && match().y == null }
             canvas.performTouchInput { moveTo(nearGuide(10)) }
             rule.waitUntil(15_000) { match().x == guide }
             canvas.performTouchInput { moveTo(nearGuide(15)) }
