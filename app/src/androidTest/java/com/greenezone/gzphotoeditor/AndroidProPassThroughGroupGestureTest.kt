@@ -58,6 +58,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
@@ -393,6 +394,111 @@ class AndroidProPassThroughGroupGestureTest {
         }
         waitForEditableCanvas()
         assertArrayEquals(appliedPixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
+    @Test fun groupBrightnessRangeUsesThePreviousEffectAndRestoresTheExactOutput() = withWork(
+        sourcePixel = { index ->
+            when (index % EDGE) {
+                in 0..15 -> Color.rgb(100, 100, 100)
+                in 16..27 -> Color.rgb(180, 180, 180)
+                in 28..39 -> Color.rgb(24, 24, 24)
+                in 40..51 -> Color.rgb(221, 221, 221)
+                else -> Color.TRANSPARENT
+            }
+        }
+    ) { work, owned ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Range reference").withNewLayerId(), size
+        )
+        val groupId = UUID.randomUUID().toString()
+        val threshold = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.THRESHOLD)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val stack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), listOf(threshold, invert))
+        val group = ProLayerNode.Group(groupId, "Conditional gray",
+            listOf(ProLayerNode.Layer(requireNotNull(child.layerId))), effectStack = stack)
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(group)))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+        rule.waitUntil(15_000) { canvasPixel(.125f, .5f) == Color.WHITE }
+
+        fun openInvertRangeDeck() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("${group.name} · Effects")
+            tag("pro-effect-instance-${invert.id}")
+        }
+        fun currentEffects() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun assertStripePixels(pixels: IntArray, first: Int, second: Int) {
+            val row = EDGE / 2 * EDGE
+            assertEquals(first, pixels[row + 8])
+            assertEquals(second, pixels[row + 22])
+            assertEquals(Color.BLACK, pixels[row + 33])
+            assertEquals(Color.WHITE, pixels[row + 45])
+            assertEquals(Color.TRANSPARENT, pixels[row + 58])
+        }
+
+        openInvertRangeDeck()
+        val initial = snapshot(work)
+        val moveBeforeRangeDraft = requireNotNull(rule.onNodeWithTag("pro-effects-move-up")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tag("pro-effects-brightness-open")
+        tag("pro-effects-brightness-cancel")
+        assertEquals(initial, snapshot(work))
+
+        tag("pro-effects-brightness-open")
+        rule.onNodeWithTag("pro-effects-brightness-apply").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.runOnIdle { moveBeforeRangeDraft() }
+        assertEquals(initial, snapshot(work))
+        tag("pro-effects-brightness-apply")
+        val range = ProEffectBrightnessRange(64, 191)
+        rule.waitUntil(15_000) {
+            currentEffects() == listOf(threshold, invert.copy(brightnessRange = range)) &&
+                canvasPixel(.125f, .5f) == Color.BLACK
+        }
+        val restricted = snapshot(work)
+        assertEquals(initial.document, restricted.session.history.undo.last().document)
+        assertEquals(initial.session.contentRevision + 1L, restricted.session.contentRevision)
+        assertEquals(initial.session.sourceRevision, restricted.session.sourceRevision)
+        assertStripePixels(exportPng(work, owned, chooseFormat = true), Color.BLACK, Color.WHITE)
+
+        openInvertRangeDeck()
+        tag("pro-effects-move-up")
+        rule.waitUntil(15_000) {
+            currentEffects() == listOf(invert.copy(brightnessRange = range), threshold) &&
+                canvasPixel(.125f, .5f) == Color.WHITE
+        }
+        val reordered = snapshot(work)
+        assertEquals(restricted.document, reordered.session.history.undo.last().document)
+        assertEquals(baseline.layers, reordered.document.layers)
+        val reorderedPixels = exportPng(work, owned, chooseFormat = false)
+        assertStripePixels(reorderedPixels, Color.WHITE, Color.BLACK)
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(reordered.document, named.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(reorderedPixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 

@@ -7,6 +7,7 @@ import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProSourcePlacement
+import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
@@ -292,6 +293,41 @@ class AndroidProGroupMaskCodecTest {
             record(it).put("instances", JSONArray().put(oldInvert))
         }
         assertNull(ProStore.decode(redundantExtended.toString()))
+    }
+
+    @Test fun groupLuminanceRestrictionRequiresItsOwnVersionAndKeepsTheOldResetWire() {
+        val size = ProPixelSize(64, 64)
+        val photo = ProLayer("content://test/restricted-original", name = "Original",
+            layerId = "30000000-0000-0000-0000-000000000001")
+        val invert = ProEffectInstance("40000000-0000-0000-0000-000000000001", ProPixelEffect.INVERT)
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, GROUP_ID)
+        val group = ProLayerNode.Group(GROUP_ID, "Conditional group",
+            listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))),
+            effectStack = ProEffectStack(owner, listOf(invert)))
+        val original = ProDocument(listOf(photo), canvasSize = size, layerTree = ProLayerTree(listOf(group)))
+        val range = ProEffectBrightnessRange(64, 191, softness = 8)
+        val restricted = original.copy(layerTree = ProLayerTree(listOf(
+            group.copy(effectStack = ProEffectStack(owner, listOf(invert.copy(brightnessRange = range))))
+        )))
+        val old = ProStore.encode(original)
+        val wire = ProStore.encode(restricted)
+        fun point(document: JSONObject) = document.getJSONArray("layerTree").getJSONObject(0)
+            .getJSONObject("groupEffectStack").getJSONArray("instances").getJSONObject(0)
+        assertEquals(63, JSONObject(old).getInt("version"))
+        assertEquals(65, JSONObject(wire).getInt("version"))
+        assertEquals(restricted, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 64).toString()))
+        assertNull(ProStore.decode(JSONObject(old).put("version", 65).toString()))
+        val noRange = JSONObject(wire).also { point(it).remove("brightnessRange") }
+        assertNull(ProStore.decode(noRange.toString()))
+        val channel = JSONObject(wire).also { point(it).getJSONObject("brightnessRange").put("channel", "RED") }
+        assertNull(ProStore.decode(channel.toString()))
+        val reversed = JSONObject(wire).also { point(it).getJSONObject("brightnessRange").put("minimum", 192) }
+        assertNull(ProStore.decode(reversed.toString()))
+        val project = requireNotNull(ProStore.decodeProject(ProStore.encodeProject(restricted, original).toString(Charsets.UTF_8)))
+        assertEquals(restricted, project.document)
+        assertEquals(old, ProStore.encode(project.resetDocument))
     }
 
     @Test fun nativeGroupPressureRequiresItsOwnWireAndPreservesLegacyPhotoAndReset() {
