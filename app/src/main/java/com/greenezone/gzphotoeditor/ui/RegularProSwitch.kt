@@ -128,6 +128,7 @@ internal suspend fun preparePrecisionPhoto(
                     ImagePipeline.PREVIEW_MAX_EDGE, recipe.grade.exposure
                 ) { job.ensureActive() }
                 original = untouched.previewBitmap()
+                job.ensureActive()
                 preview = adjusted.previewBitmap()
             } else {
                 original = precisionDisplay(source, 0f) { job.ensureActive() }

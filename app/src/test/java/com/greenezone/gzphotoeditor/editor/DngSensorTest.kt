@@ -56,12 +56,16 @@ class DngSensorTest {
                     }
                 }
                 val defect = good + ((2 to 2) to 1_023)
-                val clean = DngSensor.decode(fixture(order, pattern, overrides = good).bytes)
+                val table = shorts(50_712, *IntArray(1_024) { if (it < 512) it / 2 else it - 256 })
+                val clean = DngSensor.decode(fixture(order, pattern, overrides = good, extraRaw = table).bytes)
                 // This fixture's ActiveArea begins at (1, 1), shifting both stored CFA parity axes.
                 val rawPhase = listOf(3, 2, 1, 0)[phase]
-                val repaired = DngSensor.decode(fixture(order, pattern, overrides = defect, extraRaw = opcode(rawPhase)).bytes)
+                val repaired = DngSensor.decode(fixture(order, pattern, overrides = defect,
+                    extraRaw = opcode(rawPhase), additionalRaw = listOf(table)).bytes)
                 assertEquals(1_023, repaired.rawSample(2, 2))
-                assertEquals((codes.getValue(pattern[0]) - 64) / 960f, repaired.linearSample(2, 2), 0.000_001f)
+                val mapped = mapOf('R' to 160, 'G' to 256, 'B' to 448).getValue(pattern[0])
+                // White is 1024 and the largest of the four black levels is 256.
+                assertEquals((mapped - 64) / 768f, repaired.linearSample(2, 2), 0.000_001f)
                 for (y in 0 until 5) for (x in 0 until 5) {
                     assertEquals(clean.linearSample(x, y), repaired.linearSample(x, y), 0f)
                 }
