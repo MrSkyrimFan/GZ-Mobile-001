@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.util.UUID
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -253,7 +254,11 @@ object CollageMath {
         val scale = minOf(1.0, sqrt(maxPixels.toDouble() / (width * height)))
         width *= scale
         height *= scale
-        return width.roundToInt().coerceAtLeast(1) to height.roundToInt().coerceAtLeast(1)
+        val roundedWidth = width.roundToInt().coerceAtLeast(1)
+        val roundedHeight = height.roundToInt().coerceAtLeast(1)
+        if (roundedWidth.toLong() * roundedHeight <= maxPixels) return roundedWidth to roundedHeight
+        // Rounding both axes can exceed a cap the continuous size already meets.
+        return floor(width).toInt().coerceAtLeast(1) to floor(height).toInt().coerceAtLeast(1)
     }
 
     fun move(photos: List<CollagePhoto>, from: Int, to: Int): List<CollagePhoto> {

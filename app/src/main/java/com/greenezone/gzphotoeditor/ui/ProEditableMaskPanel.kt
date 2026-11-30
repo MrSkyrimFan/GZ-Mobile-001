@@ -208,21 +208,7 @@ internal fun ProEditableMaskPanel(
                     "Brush opacity", percent.format(brush.opacityPercent / 100f), "pro-mask-brush-opacity",
                     brush.opacityPercent.toFloat(), 1f..100f, canPaint
                 ) { onBrush(brush.copy(opacityPercent = it.roundToInt().coerceIn(1, 100))) }
-                ProMaskBrushAdjustment.FLOW -> {
-                    val flow = brush.flowPercent
-                    MaskChoiceRow {
-                        MaskChoice("Continuous", "pro-mask-flow-continuous", selected = flow == null, enabled = canPaint) {
-                            onBrush(brush.copy(flowPercent = null))
-                        }
-                        MaskChoice("Build up", "pro-mask-flow-build-up", selected = flow != null, enabled = canPaint) {
-                            if (flow == null) onBrush(brush.copy(flowPercent = 50))
-                        }
-                    }
-                    if (flow != null) MaskAdjustment(
-                        "Brush flow", percent.format(flow / 100f), "pro-mask-brush-flow",
-                        flow.toFloat(), 1f..100f, canPaint
-                    ) { onBrush(brush.copy(flowPercent = it.roundToInt().coerceIn(1, 100))) }
-                }
+                ProMaskBrushAdjustment.FLOW -> ProMaskFlowControls(brush, canPaint, onBrush)
             }
         }
 
@@ -261,6 +247,33 @@ internal fun ProEditableMaskPanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ProMaskFlowControls(
+    brush: ProEditableMaskBrush,
+    enabled: Boolean,
+    onBrush: (ProEditableMaskBrush) -> Unit,
+    showHeading: Boolean = false
+) {
+    val flow = brush.flowPercent
+    if (showHeading && flow == null) {
+        Text("Brush flow", color = EditorWhite, fontSize = 13.sp)
+    }
+    MaskChoiceRow {
+        MaskChoice("Continuous", "pro-mask-flow-continuous", selected = flow == null, enabled = enabled) {
+            onBrush(brush.copy(flowPercent = null))
+        }
+        MaskChoice("Build up", "pro-mask-flow-build-up", selected = flow != null, enabled = enabled) {
+            if (flow == null) onBrush(brush.copy(flowPercent = 50))
+        }
+    }
+    if (flow != null) {
+        val percent = remember { NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 } }
+        MaskAdjustment("Brush flow", percent.format(flow / 100f), "pro-mask-brush-flow",
+            flow.toFloat(), 1f..100f, enabled
+        ) { onBrush(brush.copy(flowPercent = it.roundToInt().coerceIn(1, 100))) }
     }
 }
 

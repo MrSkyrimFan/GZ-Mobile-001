@@ -559,6 +559,83 @@ class AndroidProAdvancedTransformTest {
         assertEquals(zoomed.session.history, snapshot(work).session.history)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun rulerCornerSwitchesUnitsAndRetainsThirdsSnappingWithoutChangingExport() =
+        withOwnedTransformPhotos { folder ->
+            val artboard = ProPixelSize(96, 64)
+            withWork(sourceSize = artboard, ownedPhotos = folder, ownedSource = true) { work, owned ->
+                val original = bytes(work.photo)
+                option("New Photo")
+                rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+                waitForEditableCanvas()
+                val originalPng = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+                rule.openProTool("Transform")
+                tag("pro-transform-artboard-rulers")
+                tag("pro-transform-guide-snap")
+                val baseline = snapshot(work)
+
+                fun rulerDescription() = canvas.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+                fun artboardSpan(width: Int, height: Int): Offset {
+                    val scale = minOf(width.toFloat() / artboard.width, height.toFloat() / artboard.height)
+                    return Offset(artboard.width * scale, artboard.height * scale)
+                }
+                fun rulerCornerPixels(): List<Int> {
+                    val image = canvas.captureToImage()
+                    val span = artboardSpan(image.width, image.height)
+                    val left = (image.width - span.x) / 2f
+                    val top = (image.height - span.y) / 2f
+                    val density = rule.activity.resources.displayMetrics.density
+                    val pixels = image.toPixelMap()
+                    return (3..19).flatMap { y ->
+                        (3..30).map { x -> pixels[(left + x * density).toInt(), (top + y * density).toInt()].toArgb() }
+                    }
+                }
+
+                assertTrue(rulerDescription().endsWith("Artboard rulers, 96 by 64 pixels"))
+                val pixelCorner = rulerCornerPixels()
+                assertTrue(Color.rgb(37, 46, 59) in pixelCorner)
+                canvas.performTouchInput {
+                    val span = artboardSpan(width, height)
+                    click(center - span / 2f + Offset(12.dp.toPx(), 12.dp.toPx()))
+                }
+                rule.waitUntil(15_000) { rulerDescription().endsWith("Artboard rulers, 0 to 100 percent on each axis") }
+                rule.waitUntil(15_000) { rulerCornerPixels() != pixelCorner }
+
+                val third = 1f / 3f
+                fun match() = canvas.fetchSemanticsNode().config[ProGuideMatchSemanticsKey]
+                canvas.performTouchInput {
+                    val target = center + Offset(-artboardSpan(width, height).x / 6f + 6.dp.toPx(), 0f)
+                    down(center)
+                    moveTo(target)
+                }
+                rule.waitUntil(15_000) { match().x == third && match().y == null }
+                canvas.performTouchInput { cancel() }
+                rule.waitUntil(15_000) { match().x == null && match().y == null }
+                assertEquals(baseline.document, snapshot(work).document)
+                assertEquals(baseline.session.history, snapshot(work).session.history)
+                assertEquals(baseline.session.contentRevision, snapshot(work).session.contentRevision)
+
+                canvas.performTouchInput {
+                    val reach = Offset(minOf(width, height) * .12f, 0f)
+                    down(0, center - reach)
+                    down(1, center + reach)
+                    updatePointerTo(0, center - reach * 2f)
+                    updatePointerTo(1, center + reach * 2f)
+                    move()
+                    up(0)
+                    up(1)
+                }
+                rule.waitUntil(15_000) { canvas.fetchSemanticsNode().config[ProViewportSemanticsKey].zoom in 1.9f..2.1f }
+                assertTrue(rulerDescription().endsWith("Artboard rulers, 0 to 100 percent on each axis"))
+                canvas.performCustomAccessibilityActionWithLabel("Show pixel rulers")
+                assertTrue(rulerDescription().endsWith("Artboard rulers, 96 by 64 pixels"))
+                rule.onNodeWithTag("pro-transform-guide-snap").assertIsSelected()
+                assertEquals(baseline.session.history, snapshot(work).session.history)
+                assertArrayEquals(originalPng, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+                assertArrayEquals(original, bytes(work.photo))
+            }
+        }
+
     @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() = withWork { work, owned ->
         val mainSource = bytes(work.photo)
         val smallSource = media("extent-neighbor") { output ->
@@ -782,6 +859,7 @@ class AndroidProAdvancedTransformTest {
     private fun withWork(
         sourceSize: ProPixelSize = ProPixelSize(EDGE, EDGE),
         ownedPhotos: File? = null,
+        ownedSource: Boolean = false,
         test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
@@ -803,7 +881,8 @@ class AndroidProAdvancedTransformTest {
             folder.deleteRecursively()
         }
         cleanup.use {
-            val photo = media("source", pendingDownload = ownedPhotos != null) { out ->
+            val sourceFolder = ownedPhotos.takeIf { ownedSource }
+            val photo = media("source", ownedPhotos = sourceFolder, pendingDownload = ownedPhotos != null) { out ->
                 val (width, height) = sourceSize
                 val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
@@ -813,7 +892,7 @@ class AndroidProAdvancedTransformTest {
                 } finally {
                     bitmap.recycle()
                 }
-            }.also { owned += it }
+            }.also { if (sourceFolder == null) owned += it }
             val current = Work(context, photo, "Affine pose " + System.nanoTime().toString().takeLast(10), ownedPhotos)
             val picker = picker(current)
             fixture = current
