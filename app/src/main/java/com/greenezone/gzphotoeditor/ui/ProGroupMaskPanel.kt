@@ -104,6 +104,10 @@ internal fun ProGroupMaskPanel(
                     onReset = { onBrushChange(brush.copy(radius = .05f)) },
                     onChange = { onBrushChange(brush.copy(radius = it / 100)) },
                     onFinished = {}, valueSuffix = "%")
+                SingleAdjustment("Brush softness", brush.softness * 100f, 0f, 100f, available && canPaint,
+                    onReset = { onBrushChange(brush.copy(softness = 0f)) },
+                    onChange = { onBrushChange(brush.copy(softness = it / 100f)) },
+                    onFinished = {}, valueSuffix = "%")
                 if (brush.mode == ProEditableMaskBrushMode.PARTIAL) {
                     SingleAdjustment("Brush coverage", brush.partialCoverage * 100f / 255f, 1f, 99f, available && canPaint,
                         onReset = { onBrushChange(brush.copy(partialCoverage = 128)) },

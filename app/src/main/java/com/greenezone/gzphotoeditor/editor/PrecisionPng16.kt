@@ -372,9 +372,7 @@ internal object PrecisionPng16 {
                     } else {
                         require(value.isFinite()) { "The linear source did not supply a complete finite RGB row." }
                         val clipped = (value * factor).coerceIn(0.0, 1.0)
-                        val encoded = if (clipped <= .0031308) clipped * 12.92
-                            else 1.055 * clipped.pow(1.0 / 2.4) - .055
-                        (encoded * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
+                        (encodeSdr(clipped) * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
                     }
                     row[offset++] = (sample ushr 8).toByte()
                     row[offset++] = sample.toByte()
@@ -383,6 +381,43 @@ internal object PrecisionPng16 {
         }
         return info
     }
+
+    /** Converts a finished 8-bit SDR sRGB raster to an ICC-tagged 8-bit Display P3 delivery. */
+    internal fun writeDisplayP3Sdr8(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        cancelCheck: () -> Unit, readSrgbArgbRow: (Int, IntArray) -> Unit
+    ) {
+        require(width in 1..ImagePipeline.EXPORT_MAX_EDGE && height in 1..ImagePipeline.EXPORT_MAX_EDGE &&
+            width.toLong() * height <= ExportPixelSize.MAX_PIXELS)
+        val source = IntArray(width)
+        val linear = FloatArray(width * 3)
+        val transfer = FloatArray(256) { code ->
+            val encoded = code / 255.0
+            (if (encoded <= .04045) encoded / 12.92 else ((encoded + .055) / 1.055).pow(2.4)).toFloat()
+        }
+        val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
+            readSrgbArgbRow(y, source)
+            for (x in 0 until width) {
+                val pixel = source[x]
+                linear[x * 3] = transfer[(pixel ushr 16) and 255]
+                linear[x * 3 + 1] = transfer[(pixel ushr 8) and 255]
+                linear[x * 3 + 2] = transfer[pixel and 255]
+            }
+            convertLinearWorkingRgbRow(linear, 3, PrecisionTiff16.ColorSpace.SRGB, info.colorSpace, cancelCheck)
+            var offset = 1
+            for (x in 0 until width) {
+                for (channel in 0..2) {
+                    val value = linear[x * 3 + channel].toDouble().coerceIn(0.0, 1.0)
+                    row[offset++] = (encodeSdr(value) * 255).roundToInt().toByte()
+                }
+                if (hasAlpha) row[offset++] = (source[x] ushr 24).toByte()
+            }
+        }
+    }
+
+    private fun encodeSdr(linear: Double): Double =
+        if (linear <= .0031308) linear * 12.92 else 1.055 * linear.pow(1.0 / 2.4) - .055
 
     internal fun writeRec2020Pq(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
@@ -702,13 +737,14 @@ internal object PrecisionPng16 {
         destination: OutputStream,
         cancelCheck: () -> Unit,
         rec2020Pq: Boolean = false,
+        bitDepth: Int = 16,
         fillRow: (Int, ByteArray) -> Unit
     ) {
         val output = DataOutputStream(destination)
         output.write(signature)
         val colorType = if (info.hasAlpha) RGBA else RGB
         val header = ByteBuffer.allocate(13).putInt(info.width).putInt(info.height)
-            .put(16).put(colorType.toByte()).put(0).put(0).put(0).array()
+            .put(bitDepth.toByte()).put(colorType.toByte()).put(0).put(0).put(0).array()
         writeChunk(output, IHDR, header)
         if (rec2020Pq) {
             // PNG Third Edition cICP: BT.2020 primaries, PQ transfer, RGB, full range.
@@ -726,7 +762,7 @@ internal object PrecisionPng16 {
         }
 
         val channels = if (info.hasAlpha) 4 else 3
-        val row = ByteArray(1 + info.width * channels * 2)
+        val row = ByteArray(1 + info.width * channels * (bitDepth / 8))
         val compressed = ByteArray(BUFFER_BYTES)
         val compressor = Deflater()
         var compressedUsed = 0

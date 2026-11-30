@@ -11,6 +11,7 @@ import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Attempt
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Bytes
@@ -87,7 +88,8 @@ internal class RegularBatchRunner(
         tree: Uri,
         settings: List<ExportSettings>,
         numberedNames: RegularBatchNumberedNames? = null,
-        embedCatalogCredit: Boolean = false
+        embedCatalogCredit: Boolean = false,
+        displayP3Png: Boolean = false
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -97,6 +99,7 @@ internal class RegularBatchRunner(
             selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
             "Choose PNG, JPEG, or both formats."
         }
+        require(!displayP3Png || ImageExportFormat.PNG in selectedFormats) { "Display P3 batch output requires PNG." }
         require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
             "Choose supported batch delivery options."
         }
@@ -120,7 +123,8 @@ internal class RegularBatchRunner(
                     val requests = selectedSettings.map { options ->
                         RegularBatchExport.Request(
                             UUID.randomUUID(), stem, tree.toString(), options,
-                            embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG
+                            embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG,
+                            displayP3Png = displayP3Png && options.format == ImageExportFormat.PNG
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -278,7 +282,13 @@ internal class RegularBatchRunner(
             val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
             files.createStage(format, expectedSize, { coroutine.ensureActive() }) { stream ->
                 val credit = output.plan.jpegCreditLine
-                if (credit == null) {
+                if (output.plan.displayP3Png) {
+                    PrecisionPng16.writeDisplayP3Sdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
+                        { coroutine.ensureActive() }) { y, row ->
+                        laidOut.getPixels(row, 0, laidOut.width, 0, y, laidOut.width, 1)
+                    }
+                    true
+                } else if (credit == null) {
                     ImageExportWriter.write(laidOut, output.plan.settings, stream)
                 } else {
                     val selection = RegularJpegMetadata.Selection(

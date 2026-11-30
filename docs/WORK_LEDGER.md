@@ -107,6 +107,12 @@ The separate Android 15 Back witness opened the correct Pro owner after GIF, res
 
 The fixture-corrected candidate passed Verify and signed preparation. Both Android versions passed the isolated Back route, including initial and returned no-dialog assertions, viewport and history recovery, and both actual Back actions. The DNG fixture decoded and reached the actual saved-project reopen on both. Its sole failure occurred while the slider showed the expected −1 EV and was still disabled during asynchronous adoption. The test now waits for the new named owner and an enabled exposure control before applying the same numerical, history, original-byte and PNG16 assertions. [Corrected prechecks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46461278525) · [Android 10 job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46461278525/job/142002229526) · [Android 15 job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46461278525/job/142002229502)
 
+### Verified Pro and Batch follow-up integrated before the first full run
+
+The focused candidate `4682cd8f4d1774d4e324f14145e8ef6ef08b5514`, tree `56c6fc9d9f7150ef7d31d2ba78b461333d7bad54`, passed three mounted methods on each Android API and 33 JVM checks. The Group Mask case exercises physical controls at 320 dp and 200% font scale, selected-group stroke ownership, cancellation, history and decoded alpha after named reopen. Batch preserves the explicitly converted 8-bit Display P3 PNG profile and image samples across cold retry while the existing JPEG credit retains its frozen value. The earlier softness fixture stopped at the offscreen Conceal command and the earlier Batch test stopped at a missing test import. The corrections preserve the pixel and history assertions. [Passed scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46461705734) · [Initial softness run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46458621419) · [Initial Batch compile](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46460070261/job/141993547416)
+
+Integrating those two now-proven methods advances the expected ordinary inventory from 858 to 860 before any full matrix starts. The named DNG readiness fixture is the only targeted precheck. All 858 earlier method identities, canonical verification and independent recovery phases remain required.
+
 ## Historical 825-method integration
 
 ### Rejected exact 825-method qualification
