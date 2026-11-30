@@ -589,7 +589,31 @@ class AndroidRegularCatalogRouteTest {
                 panelAction("regular-catalog-filter-flag")
                 // Any flag, Unflagged, Picked, Rejected.
                 compose.onNodeWithTag("regular-catalog-filter-flag-2").assertIsDisplayed().performClick()
+                val searchTag = "regular-catalog-search"
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("  ArChItEcT  ")
                 compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo().performTextReplacement("NIGHT")
+                panelAction("regular-catalog-apply-filters")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(searchTag).performScrollTo().assertTextContains("ArChItEcT")
+                    .performTextReplacement("Does not occur")
+                tap("Cancel")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(searchTag).performScrollTo().assertTextContains("ArChItEcT")
+                    .performTextReplacement("Does not occur")
+                panelAction("regular-catalog-apply-filters")
+                awaitText("No photos match these filters.")
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("")
                 panelAction("regular-catalog-apply-filters")
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
                 compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()

@@ -669,6 +669,207 @@ class AndroidProPsdRouteTest {
         }
     }
 
+    @Test
+    fun independentPsdClippingBytesRejectUnsupportedLayerAndStackSemantics() {
+        val records = clippedFolderEntries()
+        val fixture = AndroidProPsdGroupFixture.bytes(records)
+        val accepted = ProPsdCodec.read(ByteArrayInputStream(fixture))
+        assertEquals(listOf(null, 12), accepted.layers.map { it.clippingBase })
+        val rewritten = ByteArrayOutputStream().also { ProPsdCodec.write(accepted, it) }.toByteArray()
+        assertEquals(listOf(0, 0, 1, 0), AndroidProPsdGroupFixture.rawLayerHeaders(rewritten).map { it.clipping })
+        assertEquals(accepted.roots, ProPsdCodec.read(ByteArrayInputStream(rewritten)).roots)
+
+        fun reject(entries: List<AndroidProPsdGroupFixture.Entry>, layer: String, reason: String) {
+            val error = assertThrows(ProPsdRejected::class.java) {
+                ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(entries)))
+            }
+            val message = error.message.orEmpty()
+            assertTrue(message, layer in message && reason in message)
+        }
+        fun replacing(index: Int, entry: AndroidProPsdGroupFixture.Entry) =
+            records.mapIndexed { at, original -> if (at == index) entry else original }
+
+        reject(replacing(2, records[2].copy(clipping = 2)), "Blue clip", "clipping flag")
+        reject(replacing(3, records[3].copy(clipping = 1)), "Clipped folder", "clipped folder")
+        reject(records.filterNot { it.id == 12 }, "Blue clip", "adjacent raster")
+        reject(replacing(1, records[1].copy(color = Color.argb(128, 255, 0, 0))), "Red base", "partial alpha")
+        reject(replacing(2, records[2].copy(opacity = 128)), "Blue clip", "full opacity")
+        reject(replacing(1, records[1].copy(blendClipsAsGroup = 0)), "Blue clip", "independent clipping")
+        reject(replacing(2, records[2].copy(left = -1)), "Blue clip", "inside the canvas")
+    }
+
+    @Test
+    fun psdClippingAdmitsTwoCanvasPlanesAndRejectsTheThirdInsideAnIsolatedFolder() {
+        val canvasEdge = 2048
+        val leafWidth = 256
+        val leafHeight = 32
+        val canvasPlane = canvasEdge.toLong() * canvasEdge * 4
+        assertEquals(32L * 1024 * 1024, 2 * canvasPlane)
+        assertEquals(48L * 1024 * 1024, 3 * canvasPlane)
+        assertTrue(canvasPlane + 2L * leafWidth * leafHeight * 4 < 32L * 1024 * 1024)
+
+        val folder = clippedFolderEntries().map { entry ->
+            if (entry.type == 0) entry.copy(width = leafWidth, height = leafHeight) else entry
+        }
+        val direct = folder.filter { it.type == 0 }
+        val directWire = AndroidProPsdGroupFixture.bytes(direct, canvasEdge, canvasEdge, zipComposite = true)
+        val folderWire = AndroidProPsdGroupFixture.bytes(folder, canvasEdge, canvasEdge, zipComposite = true)
+        assertTrue(directWire.size < 128 * 1024 && folderWire.size < 128 * 1024)
+        val accepted = ProPsdCodec.read(ByteArrayInputStream(directWire))
+        assertEquals(ProPixelSize(canvasEdge, canvasEdge), accepted.size)
+        assertEquals(listOf(null, 12), accepted.layers.map { it.clippingBase })
+        assertEquals(2, ProPsdNativeBridge.prepareImport(accepted, "Direct clipping at budget").assets.size)
+
+        val rejected = assertThrows(ProPsdRejected::class.java) {
+            ProPsdCodec.read(ByteArrayInputStream(folderWire))
+        }
+        assertEquals(13, rejected.layerId)
+        assertTrue(rejected.message.orEmpty().contains("Blue clip exceeds the native clipping scratch budget"))
+    }
+
+    @Test
+    fun actualPsdClippingRetainsEditableBaseAndIndependentPixelsThroughNamedReopen() {
+        val work = Work(ProDocument(), ProDocument())
+        val named = "PSD clipping " + System.nanoTime().toString().takeLast(10)
+        val owned = mutableListOf<Uri>()
+        val sourceFolders = mutableSetOf<String>()
+        val journal = PendingExportJournal(context.filesDir)
+        var editedDocument: ProDocument? = null
+        var mounted = false
+        try {
+            assertNull(journal.read(ExportWorkspace.PRO))
+            val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries())
+            val source = download(owned, "clipping-source.psd", ProPsdCodec.MIME, fixture)
+            val sentinel = byteArrayOf(19, 46, 73)
+            val destination = download(owned, "clipping-export.psd", ProPsdCodec.MIME, sentinel)
+            work.importUri = source
+            work.destinationUri = destination
+            mount(work)
+            mounted = true
+            option("Import PSD…")
+            waitText("PSD import details")
+            touch("Done")
+            rule.waitUntil(18_000) { work.document.value.layerTree != null && work.document.value.layers.size == 2 }
+
+            fun folder(document: ProDocument) = requireNotNull(document.layerTree).roots.single() as ProLayerNode.Group
+            fun assertClipping(document: ProDocument, alpha: Int) {
+                val group = folder(document)
+                val base = group.children[0] as ProLayerNode.Layer
+                val overlay = group.children[1] as ProLayerNode.Layer
+                assertEquals(document.layers.map { it.layerId }, listOf(base.id, overlay.id))
+                assertNull(base.clippingBase)
+                assertEquals(base.id, overlay.clippingBase)
+                val rendered = ProRaster.renderOutput(context, document, size, preview = false)
+                try {
+                    // The clip cannot paint outside the base rectangle or its
+                    // alpha hole. The surviving run gets folder opacity once.
+                    assertEquals(Color.TRANSPARENT, rendered.getPixel(5, 16))
+                    assertEquals(Color.TRANSPARENT, rendered.getPixel(7, 16))
+                    assertEquals(Color.argb(alpha, 0, 0, 255), rendered.getPixel(10, 16))
+                    assertEquals(Color.argb(alpha, 255, 0, 0), rendered.getPixel(20, 16))
+                } finally { rendered.recycle() }
+            }
+
+            val imported = rule.runOnIdle { work.document.value to work.session.value }
+            val group = folder(imported.first)
+            val sourceUris = imported.first.layers.map { Uri.parse(it.uri) }
+            val sourceCopies = sourceUris.map { uri ->
+                assertTrue(ProOraSourceStore.requireSource(context, uri))
+                sourceFolders += uri.pathSegments[1]
+                bytes(uri)
+            }
+            assertTrue(imported.first.layers.all { it.originalIdentity != null })
+            assertClipping(imported.first, 96)
+            val oraError = assertThrows(ProOraRejected::class.java) {
+                ProOraInterop.prepareExport(context, imported.first, "Unsupported ORA clipping")
+            }
+            assertTrue(oraError.message.orEmpty().contains("clipping"))
+
+            rule.openProTool("Layers")
+            rule.onNodeWithTag("pro-group-${group.id}").performScrollTo().assertIsDisplayed()
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.onNodeWithTag("pro-group-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.5f)) }
+            rule.waitUntil(18_000) {
+                folder(work.document.value).opacity == .5f &&
+                    work.session.value.history.undo.size == imported.second.history.undo.size + 1
+            }
+            val edited = rule.runOnIdle { work.document.value to work.session.value }
+            editedDocument = edited.first
+            assertEquals(imported.first, edited.second.history.undo.last().document)
+            assertEquals(group.children, folder(edited.first).children)
+            assertEquals(imported.first.layers, edited.first.layers)
+            assertClipping(edited.first, 128)
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(named)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(18_000) { work.session.value.saveTarget.savedRef?.name == named }
+            val saved = requireNotNull(ProStore.loadNamed(context, named))
+            assertEquals(edited.first, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(named, scroll = true)
+            rule.waitUntil(18_000) {
+                work.document.value == edited.first && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertClipping(work.document.value, 128)
+
+            option("Export PSD…")
+            waitText("Export PSD")
+            assertArrayEquals(sentinel, bytes(destination))
+            touch("Choose destination…")
+            waitText("PSD document exported.", substring = true)
+            val transferred = bytes(destination)
+            assertEquals(listOf(0, 0, 1, 0), AndroidProPsdGroupFixture.rawLayerHeaders(transferred).map { it.clipping })
+            val exported = ProPsdCodec.read(ByteArrayInputStream(transferred))
+            val exportedFolder = exported.roots.single() as ProPsdFolder
+            assertEquals(group.id, exportedFolder.nativeId)
+            assertEquals(128, exportedFolder.opacity)
+            assertEquals(edited.first.layers.map { it.layerId }, exported.layers.map { it.nativeId })
+            assertEquals(listOf(null, exported.layers.first().id), exported.layers.map { it.clippingBase })
+            val originalPixels = ProPsdCodec.read(ByteArrayInputStream(fixture)).layers
+            assertEquals(originalPixels.map { it.pixels }, exported.layers.map { it.pixels })
+            assertEquals(listOf(6, 4), exported.layers.map { it.x })
+            assertEquals(Color.argb(0, 255, 255, 255), psdPixel(exported.composite, 7, 16))
+            assertEquals(Color.argb(128, 127, 127, 255), psdPixel(exported.composite, 10, 16))
+            assertEquals(Color.argb(128, 255, 127, 127), psdPixel(exported.composite, 20, 16))
+            assertEquals(saved, ProStore.loadNamed(context, named))
+            assertArrayEquals(fixture, bytes(source))
+            sourceUris.forEachIndexed { index, uri -> assertArrayEquals(sourceCopies[index], bytes(uri)) }
+            assertNull(journal.read(ExportWorkspace.PRO))
+        } finally {
+            if (mounted) {
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            val outstanding = journal.read(ExportWorkspace.PRO)
+            if (outstanding != null && editedDocument != null &&
+                PendingProExportRecipe.recoverProject(outstanding)?.document == editedDocument) {
+                journal.discard(outstanding)
+                ProOraPreparedExport.decode(outstanding)?.stage?.let(ProOraExportTransfer(context)::discard)
+            }
+            ProStore.delete(context, named)
+            sourceFolders.forEach(::deleteOwnedSources)
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private fun clippedFolderEntries(): List<AndroidProPsdGroupFixture.Entry> = listOf(
+        AndroidProPsdGroupFixture.Entry(21, "</Layer group>", 3),
+        AndroidProPsdGroupFixture.Entry(12, "Red base", 0, left = 6, color = Color.RED,
+            blendClipsAsGroup = 1, transparentLeftColumns = 3),
+        AndroidProPsdGroupFixture.Entry(13, "Blue clip", 0, left = 4, color = Color.BLUE,
+            clipping = 1, transparentLeftColumns = 1),
+        AndroidProPsdGroupFixture.Entry(21, "Clipped folder", 1, opacity = 96)
+    )
+
     private fun scalePsdByte(value: Int, opacity: Int): Int = (value * opacity + 127) / 255
 
     private fun assertPsdColor(expected: Int, actual: Int) {
