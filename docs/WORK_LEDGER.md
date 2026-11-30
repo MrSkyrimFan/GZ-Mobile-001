@@ -55,6 +55,9 @@ API 29's sole failure is the inherited HDR SDR white-point method's merged-seman
 
 API 29 seed/reopen PIDs were U1 10722 → 10796, R1.2 10908 → 10975 and Pro 11074 → 11189. API 35 PIDs were U1 7315 → 7352, R1.2 7470 → 7534 and Pro 7624 → 7750. The visible Pro host was independently stopped from PID 11132 on API 29 and 7700 on API 35. Both receipts report the stopped host absent before reopen.
 
+
+The first fixture-correction candidate `fb27ec2c4d31db1bd216d34a90d2c6aea105d720` stopped before any Android execution. Both Java/Kotlin build jobs found the delayed-export test's new resolver read used a helper name that was local to another method. The existing fixture now reads its exact source bytes with a local resolver helper in its own scope. No test selection, assertion, engine or APK-delivery rule changed. [Default compilation failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46409808623) · [Qualification input compilation failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46409856638).
+
 ### Current 810-method candidate
 
 The scoped integration adds editable Pro Union and ordered isolated-group Inset bevel, Regular DNG LinearRaw, supported Canon EOS 40D development and XMP Description, all seven Collage layouts with real Exif and PNG alpha, and editable GIF frame holds. The [child evidence](PRE_VIDEO_CHILD_EVIDENCE.md) describes the mounted workflows and supported bounds.
