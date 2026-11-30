@@ -348,7 +348,7 @@ class AndroidGifVideoProjectRecoveryTest {
             trim.performScrollTo().assertIsDisplayed().performTouchInput {
                 down(Offset(width * .96f, center.y))
                 // RangeSlider captures the thumb on the slop-crossing move; later moves drag it.
-                for (fraction in listOf(.84f, .72f, .60f, .48f, .37f, .26f)) {
+                for (fraction in listOf(.84f, .70f, .56f, .42f, .28f, .14f)) {
                     moveTo(Offset(width * fraction, center.y), delayMillis = 75)
                 }
             }
@@ -358,7 +358,7 @@ class AndroidGifVideoProjectRecoveryTest {
             assertEquals(authored, displayed.value)
 
             trim.performScrollTo().assertIsDisplayed().performTouchInput {
-                swipe(Offset(width * .96f, center.y), Offset(width * .26f, center.y), 450)
+                swipe(Offset(width * .96f, center.y), Offset(width * .14f, center.y), 450)
             }
             awaitTrimCrossing("Released")
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
