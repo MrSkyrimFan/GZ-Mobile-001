@@ -42,6 +42,7 @@ internal object RegularBatchExportCodec {
     private const val NATIVE_PNG16_VERSION = 6
     private const val NATIVE_DISPLAY_P3_PNG16_VERSION = 7
     private const val BAYER_DNG_PNG16_VERSION = 8
+    private const val DISPLAY_P3_INPUT_PNG16_VERSION = 9
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -73,7 +74,9 @@ internal object RegularBatchExportCodec {
         val hasDisplayP3 = snapshot.items.any { item -> item.outputs.any { it.plan.displayP3Png } }
         val nativePng16 = snapshot.items.first().source.precisionFormat != null
         val bayerDng = snapshot.items.first().source.bayerDng != null
+        val p3Input = snapshot.items.first().source.png16DisplayP3 != null
         val version = when {
+            p3Input -> DISPLAY_P3_INPUT_PNG16_VERSION
             bayerDng -> BAYER_DNG_PNG16_VERSION
             nativePng16 && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
             nativePng16 -> NATIVE_PNG16_VERSION
@@ -119,7 +122,8 @@ internal object RegularBatchExportCodec {
             out.writeInt(item.outputs.size)
             for (output in item.outputs) {
                 checkActive()
-                out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, version == DISPLAY_P3_PNG_VERSION)
+                out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION,
+                    version == DISPLAY_P3_PNG_VERSION || p3Input)
             }
         }
         checkActive()
@@ -144,10 +148,11 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..BAYER_DNG_PNG16_VERSION) { "Unsupported batch journal." }
+        require(version in LEGACY_NAMES_VERSION..DISPLAY_P3_INPUT_PNG16_VERSION) { "Unsupported batch journal." }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
-        val hasDisplayP3 = version == DISPLAY_P3_PNG_VERSION
+        val p3Input = version == DISPLAY_P3_INPUT_PNG16_VERSION
+        val hasDisplayP3Flag = version == DISPLAY_P3_PNG_VERSION || p3Input
         val nativePng16 = version >= NATIVE_PNG16_VERSION
         val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
         val bayerDng = version == BAYER_DNG_PNG16_VERSION
@@ -178,6 +183,8 @@ internal object RegularBatchExportCodec {
             val sourceSha = input.sha()
             val sourceLength = input.readLong()
             val asset = when {
+                p3Input -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                    png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                 bayerDng -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     bayerDng = RegularCatalog.BayerDng(input.readInt(), input.readInt()))
                 nativePng16 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
@@ -191,7 +198,7 @@ internal object RegularBatchExportCodec {
             val recipe = decodeText(encodedRecipe)
             val outputs = List(input.boundedInt(1, RegularBatchExport.MAX_OUTPUTS_PER_ITEM)) {
                 checkActive()
-                input.output(numbered, hasSizes, hasCredit, hasDisplayP3, nativePng16, nativeDisplayP3)
+                input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -207,7 +214,7 @@ internal object RegularBatchExportCodec {
         require(version != JPEG_CREDIT_VERSION || items.any { item -> item.outputs.any { it.plan.jpegCreditLine != null } }) {
             "The batch journal has no frozen JPEG credit."
         }
-        require(!hasDisplayP3 || items.any { item -> item.outputs.any { it.plan.displayP3Png } }) {
+        require(version != DISPLAY_P3_PNG_VERSION || items.any { item -> item.outputs.any { it.plan.displayP3Png } }) {
             "The batch journal has no frozen Display P3 PNG output."
         }
         val identity = Identity(checksum.hex(), counter.count)

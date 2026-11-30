@@ -319,6 +319,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
             val precisionFormat = snapshot.items.first().source.precisionFormat
+            val sourcePngProfile = snapshot.items.first().source.png16Profile
             val nativePng16 = precisionFormat != null
             val nativeDisplayP3 = nativePng16 &&
                 snapshot.items.first().outputs.firstOrNull()?.plan?.displayP3Png == true
@@ -334,7 +335,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 itemIndex[item.id] = item
                 val source = item.source
                 require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
-                    canonicalUri(source.uri) == source.uri && source.precisionFormat == precisionFormat) {
+                    canonicalUri(source.uri) == source.uri && source.precisionFormat == precisionFormat &&
+                    source.png16Profile == sourcePngProfile) {
                     "Invalid or unsupported catalog owner or source in batch."
                 }
                 val prior = sources.putIfAbsent(source.id, source)

@@ -113,6 +113,10 @@ internal class RegularPrecisionSource private constructor(
             source: InputStream, expected: Identity?, cancelCheck: () -> Unit
         ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readManaged)
 
+        internal fun openCatalog(
+            source: InputStream, expected: Identity? = null, cancelCheck: () -> Unit = {}
+        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readCatalog)
+
         private fun openDecoded(
             source: InputStream, expected: Identity?, cancelCheck: () -> Unit,
             decode: (InputStream, () -> Unit) -> PrecisionPng16.Frame

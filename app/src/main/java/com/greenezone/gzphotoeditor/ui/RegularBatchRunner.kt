@@ -13,6 +13,7 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Attempt
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Bytes
@@ -349,11 +350,19 @@ internal class RegularBatchRunner(
                 ?: throw java.io.FileNotFoundException("The native Catalog source is unavailable.")
             val identity = requireNotNull(item.source.precisionIdentity())
             val source: RegularDevelopSource = input.use {
-                if (item.source.bayerDng != null) {
-                    RegularDngSource.open(it, identity) { active.ensureActive() }.also { raw ->
-                        if (raw.metadata.bayer == null) throw IOException("Choose a supported RGB Bayer DNG original.")
-                    }
-                } else RegularPrecisionSource.open(it, identity) { active.ensureActive() }
+                when {
+                    item.source.bayerDng != null ->
+                        RegularDngSource.open(it, identity) { active.ensureActive() }.also { raw ->
+                            if (raw.metadata.bayer == null) throw IOException("Choose a supported RGB Bayer DNG original.")
+                        }
+                    item.source.png16DisplayP3 != null ->
+                        RegularPrecisionSource.openCatalog(it, identity) { active.ensureActive() }.also { png ->
+                            if (png.colorSpace != PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+                                throw IOException("The Catalog Display P3 original has a different profile.")
+                            }
+                        }
+                    else -> RegularPrecisionSource.open(it, identity) { active.ensureActive() }
+                }
             }
             var writtenSize: StagePixelSize? = null
             files.createStage(ImageExportFormat.PNG, { requireNotNull(writtenSize) }, { active.ensureActive() },
