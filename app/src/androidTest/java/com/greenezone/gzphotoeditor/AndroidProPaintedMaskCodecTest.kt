@@ -179,6 +179,43 @@ class AndroidProPaintedMaskCodecTest {
         assertNull(ProStore.decode(text + "{}"))
     }
 
+    @Test fun v71PhotoFlowIsExplicitAndKeepsTheLegacyRecordAndForeignOwnersClosed() {
+        val old = fixture().toString()
+        val legacy = requireNotNull(ProStore.decode(old))
+        val flowStroke = ProMaskStroke(exampleStroke.points, exampleStroke.radius, exampleStroke.target,
+            exampleStroke.hardness, opacityPercent = 50, flowPercent = 100)
+        val document = legacy.copy(layers = listOf(
+            layer(1, ProMaskCoverage(listOf(exampleStroke, flowStroke))), legacy.layers[1]))
+        val wire = ProStore.encode(document)
+        val encoded = JSONObject(wire)
+        val strokes = mask(encoded).getJSONArray("strokes")
+        assertEquals(71, encoded.getInt("version"))
+        assertEquals(stroke(JSONObject(old)).toString(), strokes.getJSONObject(0).toString())
+        assertEquals(100, strokes.getJSONObject(1).getInt("strokeFlow"))
+        assertEquals(document, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertEquals(old, ProStore.encode(legacy))
+        assertEquals(document, requireNotNull(ProStore.decodeProject(
+            ProStore.encodeProject(legacy, document).toString(Charsets.UTF_8))).resetDocument)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProMaskStrokeCodec.decode(strokes, strictFields = true, allowOpacity = true, allowPressure = true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProMaskStrokeCodec.encode(ProMaskCoverage(listOf(flowStroke)), allowOpacity = true)
+        }
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 70).toString()))
+        assertNull(ProStore.decode(JSONObject(old).put("version", 71).toString()))
+        val duplicate = wire.replace("\"strokeFlow\":100", "\"strokeFlow\":30,\"strokeFlow\":100")
+        assertNotEquals(wire, duplicate)
+        assertNull(ProStore.decode(duplicate))
+        assertNull(ProStore.decode(wire + "{}"))
+        for (invalid in listOf(0, 101, 50.5, "50", JSONObject.NULL)) {
+            val malformed = JSONObject(wire)
+            mask(malformed).getJSONArray("strokes").getJSONObject(1).put("strokeFlow", invalid)
+            assertNull(ProStore.decode(malformed.toString()))
+        }
+    }
+
     private fun rejects(description: String, edit: (JSONObject) -> Unit) {
         val root = fixture()
         edit(root)

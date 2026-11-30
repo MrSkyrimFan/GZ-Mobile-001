@@ -20,7 +20,8 @@ data class ProGroupMask(
         require(version == VERSION && id != groupId && validGroupMaskId(id) && validGroupMaskId(groupId))
         require(ProMath.validSourceAspect(artboard.aspect) && density in 0..255)
         require(coverage.strokes.all {
-            it.opacityPercent == 100 && it.reservedPressureDabs(artboard) <= ProMaskPressureReplay.MAX_DABS
+            it.opacityPercent == 100 && it.flowPercent == null &&
+                it.reservedDabs(artboard) <= ProMaskPressureReplay.MAX_DABS
         })
     }
 
