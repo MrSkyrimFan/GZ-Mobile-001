@@ -297,6 +297,46 @@ class AndroidProCubicPathRasterTest {
         }
     }
 
+    @Test
+    fun cubicIntersectAndXorHaveIndependentOverlapAndDisjointPixels() {
+        val first = rectangle(3, 16, 68)
+        val overlapping = rectangle(4, 48, 96)
+        val disjoint = rectangle(4, 80, 96)
+        val style = ProVectorStyle(Color.RED, ProVectorFillRule.NONZERO, ProVectorStroke(Color.GREEN, 4.0))
+
+        fun check(kind: ProCubicBooleanKind, second: ProCubicContour, verify: (Bitmap) -> Unit) {
+            val contours = listOf(first, second)
+            val formed = requireNotNull(path(contours, style).withBoolean(kind, first.id, added = null))
+            assertEquals(contours, formed.contours)
+            assertEquals(style, formed.style)
+            assertTrue(ProCubicPathRaster.canBuildOutline(formed))
+            val bitmap = render(formed)
+            try { verify(bitmap) } finally { bitmap.recycle() }
+        }
+
+        // The overlapping squares share [48, 68] on both axes.
+        check(ProCubicBooleanKind.INTERSECT, overlapping) {
+            assertEquals(Color.RED, it.getPixel(58, 58))
+            assertEquals(Color.GREEN, it.getPixel(48, 58))
+            assertEquals(0, it.getPixel(24, 24))
+            assertEquals(0, it.getPixel(82, 82))
+        }
+        check(ProCubicBooleanKind.XOR, overlapping) {
+            assertEquals(Color.RED, it.getPixel(24, 24))
+            assertEquals(Color.RED, it.getPixel(82, 82))
+            assertEquals(0, it.getPixel(58, 58))
+            assertEquals(Color.GREEN, it.getPixel(48, 58))
+        }
+        check(ProCubicBooleanKind.INTERSECT, disjoint) {
+            assertTrue(pixels(it).all { argb -> argb == 0 })
+        }
+        check(ProCubicBooleanKind.XOR, disjoint) {
+            assertEquals(Color.RED, it.getPixel(24, 24))
+            assertEquals(Color.RED, it.getPixel(88, 88))
+            assertEquals(0, it.getPixel(74, 74))
+        }
+    }
+
     private fun path(contours: List<ProCubicContour>, style: ProVectorStyle) =
         ProCubicPath(id(1), id(2), size, contours, style)
 

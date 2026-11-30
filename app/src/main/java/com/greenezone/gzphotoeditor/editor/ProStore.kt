@@ -86,6 +86,7 @@ object ProStore {
     private const val CUBIC_DIFFERENCE_VERSION = 67
     private const val CUBIC_UNION_VERSION = 68
     private const val GROUP_INSET_BEVEL_VERSION = 69
+    private const val CUBIC_OVERLAP_VERSION = 70
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -527,6 +528,7 @@ object ProStore {
         var nodes = 0
         var hasDifference = false
         var hasUnion = false
+        var hasOverlap = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(ProCubicPathCodec.FIELD)) continue
@@ -535,9 +537,11 @@ object ProStore {
             val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner,
                 allowGradientFill = version >= CUBIC_GRADIENT_VERSION,
                 allowDifference = version >= CUBIC_DIFFERENCE_VERSION,
-                allowUnion = version >= CUBIC_UNION_VERSION)
+                allowUnion = version >= CUBIC_UNION_VERSION,
+                allowOverlap = version >= CUBIC_OVERLAP_VERSION)
             hasDifference = hasDifference || budget.hasDifference
             hasUnion = hasUnion || budget.hasUnion
+            hasOverlap = hasOverlap || budget.hasOverlap
             require(ids.add(budget.pathId))
             contours += budget.contourCount
             nodes += budget.nodeCount
@@ -546,6 +550,7 @@ object ProStore {
         if (version == CUBIC_PATH_VERSION) require(ids.isNotEmpty())
         if (version == CUBIC_DIFFERENCE_VERSION) require(hasDifference)
         if (version == CUBIC_UNION_VERSION) require(hasUnion)
+        if (version == CUBIC_OVERLAP_VERSION) require(hasOverlap)
     }
 
     private fun prepareAuthoredRepairs(
@@ -978,6 +983,10 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any {
+                    val kind = it.cubicPath?.booleanOperation?.kind
+                    kind == ProCubicBooleanKind.INTERSECT || kind == ProCubicBooleanKind.XOR
+                } -> CUBIC_OVERLAP_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupInsetBevel } == true -> GROUP_INSET_BEVEL_VERSION
                 document.layers.any { it.cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.UNION } -> CUBIC_UNION_VERSION
                 document.layers.any { it.cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.DIFFERENCE } -> CUBIC_DIFFERENCE_VERSION
@@ -1163,7 +1172,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_INSET_BEVEL_VERSION) return null
+            if (version !in 1..CUBIC_OVERLAP_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1320,7 +1329,8 @@ object ProStore {
                         ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)),
                             allowGradientFill = version >= CUBIC_GRADIENT_VERSION,
                             allowDifference = version >= CUBIC_DIFFERENCE_VERSION,
-                            allowUnion = version >= CUBIC_UNION_VERSION)
+                            allowUnion = version >= CUBIC_UNION_VERSION,
+                            allowOverlap = version >= CUBIC_OVERLAP_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
                     advancedPrecision = o.readAdvancedPrecision(version, layerPose = true),
@@ -1752,7 +1762,8 @@ object ProStore {
     }
 
     private fun JSONObject.usesCubicWire(): Boolean {
-        if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION, CUBIC_DIFFERENCE_VERSION, CUBIC_UNION_VERSION)) return true
+        if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION, CUBIC_DIFFERENCE_VERSION,
+                CUBIC_UNION_VERSION, CUBIC_OVERLAP_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProCubicPathCodec.FIELD) == true }
     }
