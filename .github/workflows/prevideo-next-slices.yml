@@ -1,0 +1,73 @@
+name: Android 15 sealed replay for nested PSD Pass Through
+
+on:
+  push:
+    branches: ["diag/prevideo-psd-nested-api35-sealed"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  EXACT_APP: bd8945e14a15f2db6357ccae0697bd052210cff0
+  EXACT_TREE: b76dfbe40d19f0091e5a8118a0767c5fe0bf1dde
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: focused-signed-inputs
+          path: focus-input
+          run-id: 46492329606
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Verify the original signed pair and exact mounted selector
+        run: |
+          test "$(git rev-parse HEAD^)" = "$EXACT_APP"
+          test "$(git rev-parse 'HEAD^^{tree}')" = "$EXACT_TREE"
+          grep -Fx 'com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry' focus-input/methods.txt
+          test "$(wc -l < focus-input/methods.txt)" -eq 1
+          (cd focus-input && printf '%s  app.apk\n%s  test.apk\n' '1c4bd24c83b6532bfa172663464ae1388da97f7c2e33babdabb050f554dc39b6' 'd4d3f079cd8957ffdaa870f72fa179c541270f717bd418cbc7aa11923ce9bdb5' | sha256sum --check --strict)
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact affected Android methods
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/prevideo-next-slices.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-slices-android-api-${{ matrix.api }}
+          path: next-slices-receipts/
+          if-no-files-found: error
