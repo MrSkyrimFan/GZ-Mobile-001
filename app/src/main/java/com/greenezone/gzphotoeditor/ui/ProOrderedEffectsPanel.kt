@@ -159,8 +159,10 @@ internal fun ProOrderedEffectsPanel(
             }
             if (onAddInsetBevel != null) {
                 EffectAction("Inset bevel", "add-inset-bevel", true) {
-                    choosing = false
-                    onAddInsetBevel(target)
+                    if (canChangeStack()) {
+                        choosing = false
+                        onAddInsetBevel(target)
+                    }
                 }
             }
             if (!groupOutput && onAddDisplacement != null) {

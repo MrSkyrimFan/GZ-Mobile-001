@@ -675,8 +675,16 @@ class AndroidProPassThroughGroupGestureTest {
         rule.waitUntil(15_000) { effects().map { it.id } == listOf(bevel.id, invert.id) }
         val moved = snapshot(work)
         assertEquals(added.document, moved.session.history.undo.last().document)
+        tag("pro-effects-add")
+        val addBevelBeforeDraft = requireNotNull(rule.onNodeWithTag("pro-effects-add-inset-bevel").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tag("pro-effects-add")
         rule.onNodeWithTag("pro-effects-amount").performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(Offset(width * .75f, center.y)) }
+        rule.onNodeWithTag("pro-effects-apply-setting").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.runOnIdle { addBevelBeforeDraft() }
+        assertEquals(moved, snapshot(work))
+        rule.onNodeWithTag("pro-effects-apply-setting").assertIsEnabled()
         tag("pro-effects-apply-setting")
         rule.waitUntil(15_000) { effects().first().amount in .70f..0.80f }
         val styled = snapshot(work)
