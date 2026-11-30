@@ -617,6 +617,7 @@ internal fun ProWorkspaceScreenContent(
     var canvasSizeEdit by remember { mutableStateOf<ProCanvasSizeEdit?>(null) }
     var cubicEditing by remember { mutableStateOf<ProCubicEditing?>(null) }
     var cubicGesture by remember { mutableStateOf<ProCubicGesture?>(null) }
+    var cubicDifferenceDraft by remember { mutableStateOf<ProCubicDifferenceDraft?>(null) }
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
@@ -962,6 +963,7 @@ internal fun ProWorkspaceScreenContent(
         closeAdvancedTransform()
         cubicEditing = null
         cubicGesture = null
+        cubicDifferenceDraft = null
         closeColorRange()
         closeRefinement()
         canvasSizeEdit = null
@@ -1028,6 +1030,7 @@ internal fun ProWorkspaceScreenContent(
             closeAdvancedTransform()
             cubicEditing = null
             cubicGesture = null
+            cubicDifferenceDraft = null
             canvasSizeEdit = null
             showOrderedEffects = false
             closeEffectMask()
@@ -1237,6 +1240,11 @@ internal fun ProWorkspaceScreenContent(
             latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision &&
             owner.document === latestDocument && owner.history === history && owner.index == selected &&
             latestDocument.layers.getOrNull(owner.index) === owner.layer
+
+    fun ownsCubicDifference(draft: ProCubicDifferenceDraft): Boolean =
+        cubicDifferenceDraft === draft && section == ProSection.STYLE && ownsLayerEdit(draft.owner)
+
+    val composedCubicDifference = cubicDifferenceDraft?.takeIf(::ownsCubicDifference)
 
     fun withEditedLayer(owner: ProLayerEditOwner, updated: ProLayer): ProDocument =
         owner.document.copy(layers = owner.document.layers.toMutableList().also { it[owner.index] = updated })
@@ -2452,7 +2460,7 @@ internal fun ProWorkspaceScreenContent(
         val layer = active ?: return false
         val path = layer.cubicPath ?: return false
         if (section != ProSection.STYLE || cubicEditing != editing || editing.node(path) == null ||
-            layerEditDraft != null || preciseTarget != null || !layer.visible || layer.opacity <= 0f) return false
+            cubicDifferenceDraft?.let(::ownsCubicDifference) == true || layerEditDraft != null || preciseTarget != null || !layer.visible || layer.opacity <= 0f) return false
         val owner = layerEditOwner(layer) ?: return false
         val projection = layer.cubicProjection(width, height) ?: return false
         cubicGesture = ProCubicGesture(owner, editing, projection.artboardToLocal, width, height)
@@ -2469,20 +2477,49 @@ internal fun ProWorkspaceScreenContent(
             notice = if (gesture.editing.part == ProCubicPointPart.ANCHOR) "Place the anchor inside the path frame."
                 else "Place the handle closer to the path."
         }
-        finishLayerEdit(draft, cancel || !gesture.accepted || cubicEditing != gesture.editing)
+        val unsupported = !cancel && gesture.accepted && ownsLayerEdit(gesture.owner) &&
+            draft.layer.cubicPath?.let { !ProCubicPathRaster.canBuildOutline(it) } == true
+        if (unsupported) notice = "This cutout could not be redrawn."
+        finishLayerEdit(draft, cancel || unsupported || !gesture.accepted || cubicEditing != gesture.editing)
     }
 
     fun updateCubicStyle(path: ProCubicPath, update: (ProCubicPath) -> ProCubicPath?) {
-        if (!ownsDocumentDeck() || section != ProSection.STYLE || active?.cubicPath !== path) return
+        if (!ownsDocumentDeck() || section != ProSection.STYLE || active?.cubicPath !== path ||
+            cubicDifferenceDraft?.let(::ownsCubicDifference) == true) return
         if (cubicGesture != null) cancelGesture()
         val revised = update(path)
         if (revised == null) notice = "This edit exceeds the path's geometry limits."
+        else if (!ProCubicPathRaster.canBuildOutline(revised)) notice = "This cutout could not be redrawn."
         else changeLayer { it.copy(cubicPath = revised) }
+    }
+
+    fun beginCubicDifference(layer: ProLayer, path: ProCubicPath, selectedContourId: String) {
+        if (!ownsDocumentDeck() || section != ProSection.STYLE || layer.cubicPath !== path ||
+            cubicGesture != null || cubicDifferenceDraft?.let(::ownsCubicDifference) == true) return
+        val owner = layerEditOwner(layer) ?: return
+        val keepId = path.difference?.keepContourId ?: selectedContourId
+        val added = if (path.contours.size == 1) path.newCutoutOutline() ?: return else null
+        if (path.withDifference(keepId, added) == null) return
+        cubicDifferenceDraft = ProCubicDifferenceDraft(owner, path, added, keepId)
+    }
+
+    fun applyCubicDifference(draft: ProCubicDifferenceDraft) {
+        if (!ownsDocumentDeck() || !ownsCubicDifference(draft)) return
+        val revised = draft.source.withDifference(draft.keepId, draft.added)
+        if (revised == null || !ProCubicPathRaster.canBuildOutline(revised)) {
+            notice = "This cutout could not be redrawn."
+            return
+        }
+        if (revised !== draft.source && !commit(withEditedLayer(draft.owner, draft.owner.layer.copy(cubicPath = revised)))) {
+            notice = "This cutout exceeds the project limits."
+            return
+        }
+        cubicDifferenceDraft = null
     }
 
     fun editCubicTopology(path: ProCubicPath, editing: ProCubicEditing, split: Boolean) {
         if (!ownsDocumentDeck() || cubicEditing != editing || editing.part != ProCubicPointPart.ANCHOR ||
-            cubicGesture != null) return
+            cubicDifferenceDraft?.let(::ownsCubicDifference) == true || cubicGesture != null) return
         val layer = active?.takeIf { it.cubicPath === path } ?: return
         val owner = layerEditOwner(layer) ?: return
         val contour = path.contours.firstOrNull { it.id == editing.target.contourId } ?: return
@@ -2492,7 +2529,8 @@ internal fun ProWorkspaceScreenContent(
             else contour.nodes.getOrNull(currentIndex + 1)?.id ?: contour.nodes[currentIndex - 1].id
         val revised = if (split) path.splitAfter(editing.target, nextId)
             else path.removeNode(editing.target)
-        if (revised == null || !commit(withEditedLayer(owner, layer.copy(cubicPath = revised)))) {
+        if (revised == null || !ProCubicPathRaster.canBuildOutline(revised) ||
+            !commit(withEditedLayer(owner, layer.copy(cubicPath = revised)))) {
             notice = "This node edit exceeds the path or project limits."
             return
         }
@@ -3345,6 +3383,7 @@ internal fun ProWorkspaceScreenContent(
             showProjects -> showProjects = false
             showExport -> showExport = false
             showExportRecovery -> showExportRecovery = false
+            composedCubicDifference != null -> cubicDifferenceDraft = null
             !chrome -> chrome = true
             cancelGesture() -> notice = "Unfinished gesture canceled."
             draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true ||
@@ -6031,6 +6070,7 @@ internal fun ProWorkspaceScreenContent(
                 val canEditTarget = if (activeGroup == null) canEditLayer(selected)
                     else section == ProSection.MASK && document.layerTree?.canEdit(activeGroup.id) == true
                 val canEdit = available && grouping == null && !showingFinishedOutput &&
+                    composedCubicDifference == null &&
                     (section == ProSection.LAYERS || canEditTarget || ProMath.sizedBlankCanvas(document)) &&
                     (pristine || bitmap != null || document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
                 val displaySize = if (showingFinishedOutput && bitmap != null) {
@@ -7040,14 +7080,17 @@ internal fun ProWorkspaceScreenContent(
                                         enabled = available && active.visible && active.opacity > 0f,
                                         styleOwner = styleOwner,
                                         onBeginStyle = {
-                                            if (!ownsDocumentDeck() || active.cubicPath !== vector) false else {
+                                            if (!ownsDocumentDeck() || active.cubicPath !== vector ||
+                                                cubicDifferenceDraft?.let(::ownsCubicDifference) == true) false else {
                                                 cancelGesture()
                                                 cubicEditing = null
                                                 true
                                             }
                                         },
                                         onStroke = { stroke ->
-                                            updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                            if (vector.difference != null && stroke?.dash != null) {
+                                                if (ownsDocumentDeck()) notice = "Clear the cutout before adding a dashed stroke."
+                                            } else updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
                                         },
                                         onGradient = { gradient ->
                                             updateCubicStyle(vector) {
@@ -7055,7 +7098,8 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onEditing = { next ->
-                                            if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
+                                            if (ownsDocumentDeck() && cubicDifferenceDraft?.let(::ownsCubicDifference) != true &&
+                                                (next == null || next.node(vector) != null)) {
                                                 cancelGesture()
                                                 cubicEditing = next
                                             }
@@ -7092,7 +7136,17 @@ internal fun ProWorkspaceScreenContent(
                                                     it.withStyle(it.style.copy(fillRule = rule))
                                                 } else it
                                             }
-                                        })
+                                        },
+                                        differenceDraft = composedCubicDifference,
+                                        onBeginDifference = { beginCubicDifference(active, vector, it) },
+                                        onChooseDifferenceKeep = { draft, contourId ->
+                                            if (ownsCubicDifference(draft) && draft.operands.any { it.id == contourId }) {
+                                                cubicDifferenceDraft = draft.copy(keepId = contourId)
+                                            }
+                                        },
+                                        onApplyDifference = ::applyCubicDifference,
+                                        onCancelDifference = { if (ownsCubicDifference(it)) cubicDifferenceDraft = null },
+                                        onClearDifference = { updateCubicStyle(vector) { it.clearDifference() } })
                                 } else if (backdropGradient != null) {
                                     key(document, ownerId, saveTarget.workId, composedContentRevision,
                                         session.contentRevision, active.layerId) {

@@ -229,6 +229,81 @@ class AndroidProCubicPathCodecTest {
         assertEquals(older, ProStore.encode(requireNotNull(ProStore.decode(older))))
     }
 
+    @Test
+    fun differenceWireKeepsExactOperandsAndRejectsInvalidVersionsAndBudgets() {
+        fun literal() = golden().put("version", 3).apply {
+            contour(this, 1).put("closed", true)
+            stroke(this).remove("dash")
+            put("difference", JSONObject().put("keep", id(3)).put("cut", id(4)))
+        }
+        val raw = literal()
+        val difference = ProCubicDifference(id(3), id(4))
+        val path = ProCubicPathCodec.decode(raw, id(2), allowDifference = true)
+        assertEquals(difference, path.difference)
+        assertEquals(ProCubicPathWireBudget(id(1), 2, 4, hasDifference = true),
+            ProCubicPathCodec.validateBudget(raw, id(2), allowDifference = true))
+        assertEquals(raw.toString(), ProCubicPathCodec.encode(path).toString())
+        assertEquals(path.contours, requireNotNull(path.clearDifference()).contours)
+        val copied = requireNotNull(ProLayer("", kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = path)
+            .withNewLayerId().cubicPath)
+        assertNotEquals(path.layerId, copied.layerId)
+        assertNotEquals(path.id, copied.id)
+        assertNotEquals(path.contours.map { it.id }, copied.contours.map { it.id })
+        assertEquals(ProCubicDifference(copied.contours[0].id, copied.contours[1].id), copied.difference)
+
+        assertInvalid { ProCubicPathCodec.decode(raw, id(2), allowGradientFill = true) }
+        fun reject(change: (JSONObject) -> Unit) {
+            val mutated = literal().also(change)
+            assertInvalid { ProCubicPathCodec.validateBudget(mutated, id(2), allowDifference = true) }
+            assertInvalid { ProCubicPathCodec.decode(mutated, id(2), allowDifference = true) }
+        }
+        reject { it.put("version", 1) }
+        reject { it.put("version", 4) }
+        reject { it.remove("difference") }
+        reject { it.getJSONObject("difference").put("cut", id(3)) }
+        reject { it.getJSONObject("difference").put("cut", id(999)) }
+        reject { it.getJSONObject("difference").put("other", id(4)) }
+        reject { contour(it, 1).put("closed", false) }
+        reject { stroke(it).put("dash", stroke(golden()).getJSONObject("dash")) }
+        reject { style(it).put("gradient", JSONObject().put("startArgb", -1).put("endArgb", 0).put("angle", 0)) }
+        val maximum = ProCubicPath.MAX_DIFFERENCE_NODES
+        fun operands(count: Int) = JSONArray()
+            .put(rawContour(3, 100, count - 2).put("closed", true))
+            .put(rawContour(4, 200, 2).put("closed", true))
+        assertEquals(maximum, ProCubicPathCodec.validateBudget(
+            literal().put("contours", operands(maximum)), id(2), allowDifference = true).nodeCount)
+        reject { it.put("contours", operands(maximum + 1)) }
+    }
+
+    @Test
+    fun nativeDifferenceVersionKeepsExactLowerVersionGroupAndCubicRecords() {
+        val plain = ProCubicPathCodec.decode(golden(), id(2))
+        val closed = requireNotNull(plain.setClosed(id(4), true))
+        val operands = requireNotNull(closed.withStyle(closed.style.copy(stroke = null)))
+        val cutout = requireNotNull(operands.withDifference(id(3), added = null))
+        val shape = ProLayer("", name = "Vector", kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = operands)
+        val groupId = id(102)
+        val ranged = ProEffectInstance(id(103), ProPixelEffect.INVERT,
+            brightnessRange = ProEffectBrightnessRange(16, 200, channel = ProEffectRangeChannel.GREEN))
+        val stack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), listOf(ranged))
+        val group = ProLayerNode.Group(groupId, "Channel range", listOf(ProLayerNode.Layer(id(2))), effectStack = stack)
+        val old = ProDocument(listOf(shape), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64),
+            layerTree = ProLayerTree(listOf(group)))
+        val existingWire = ProStore.encode(old)
+        assertEquals(66, JSONObject(existingWire).getInt("version"))
+        assertEquals(old, ProStore.decode(existingWire))
+        assertEquals(existingWire, ProStore.encode(requireNotNull(ProStore.decode(existingWire))))
+        assertNull(ProStore.decode(JSONObject(existingWire).put("version", 67).toString()))
+
+        val project = old.copy(layers = listOf(shape.copy(cubicPath = cutout)))
+        val wire = ProStore.encode(project)
+        assertEquals(67, JSONObject(wire).getInt("version"))
+        val decoded = requireNotNull(ProStore.decode(wire))
+        assertEquals(project, decoded)
+        assertEquals(wire, ProStore.encode(decoded))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 66).toString()))
+    }
+
     private fun rawPath(width: Int, contours: List<JSONObject>): JSONObject =
         JSONObject().put("version", 1).put("id", id(1)).put("layer", id(2))
             .put("reference", JSONObject().put("width", width).put("height", 128))

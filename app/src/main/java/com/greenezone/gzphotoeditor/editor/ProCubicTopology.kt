@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.util.UUID
+
 /** Split a selected outgoing segment without changing its cubic geometry. */
 internal fun ProCubicPath.splitAfter(target: ProCubicNodeTarget, newId: String): ProCubicPath? {
     if (target.pathId != id || target.layerId != layerId || !ProMath.validId(newId)) return null
@@ -21,7 +23,7 @@ internal fun ProCubicPath.splitAfter(target: ProCubicNodeTarget, newId: String):
             right.firstControl.takeUnless { it == right.start }))
         val amended = contours.toMutableList()
         amended[contourIndex] = ProCubicContour(contour.id, contour.closed, nodes)
-        ProCubicPath(id, layerId, referenceSize, amended, style)
+        ProCubicPath(id, layerId, referenceSize, amended, style, difference)
     } catch (_: IllegalArgumentException) { null }
 }
 
@@ -47,8 +49,34 @@ internal fun ProCubicPath.reverseClosedContour(contourId: String): ProCubicPath?
     return try {
         val amended = contours.toMutableList()
         amended[index] = ProCubicContour(contour.id, true, reversed)
-        ProCubicPath(id, layerId, referenceSize, amended, style)
+        ProCubicPath(id, layerId, referenceSize, amended, style, difference)
     } catch (_: IllegalArgumentException) {
         null
     }
+}
+
+/** Seed one editable cutout by fitting an oval inside the source anchor box. */
+internal fun ProCubicPath.newCutoutOutline(): ProCubicContour? {
+    val original = contours.singleOrNull()?.takeIf { it.closed } ?: return null
+    if (original.nodes.size + 4 > ProCubicPath.MAX_DIFFERENCE_NODES) return null
+    val left = original.nodes.minOf { it.anchor.x }
+    val right = original.nodes.maxOf { it.anchor.x }
+    val top = original.nodes.minOf { it.anchor.y }
+    val bottom = original.nodes.maxOf { it.anchor.y }
+    val rx = ((right - left) / 4.0).coerceIn(.03, .25)
+    val ry = ((bottom - top) / 4.0).coerceIn(.03, .25)
+    val cx = ((left + right) / 2.0).coerceIn(rx, 1.0 - rx)
+    val cy = ((top + bottom) / 2.0).coerceIn(ry, 1.0 - ry)
+    // Tangent length for a cubic approximation of each quarter of an ellipse.
+    val tx = .5522847498307936 * rx
+    val ty = .5522847498307936 * ry
+    fun node(x: Double, y: Double, inX: Double, inY: Double, outX: Double, outY: Double) =
+        ProCubicNode(UUID.randomUUID().toString(), ProGeometryPoint(x, y),
+            ProGeometryPoint(x + inX, y + inY), ProGeometryPoint(x + outX, y + outY))
+    return ProCubicContour(UUID.randomUUID().toString(), true, listOf(
+        node(cx + rx, cy, 0.0, -ty, 0.0, ty),
+        node(cx, cy + ry, tx, 0.0, -tx, 0.0),
+        node(cx - rx, cy, 0.0, ty, 0.0, -ty),
+        node(cx, cy - ry, -tx, 0.0, tx, 0.0)
+    ))
 }
