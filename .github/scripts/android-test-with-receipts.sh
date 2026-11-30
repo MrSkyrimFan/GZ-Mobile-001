@@ -32,7 +32,23 @@ if [[ -n "${GZ_CI_HEAP_MIB:-}" ]]; then
     exit 1
   }
 
-  adb_ci root
+  if ! adb_ci root; then
+    echo "ADB root lost its transport. Checking guest readiness before one eligible reconnect."
+    root_deadline=$((SECONDS + 30))
+    root_uid=""
+    until [[ "$(adb_ci get-state 2>/dev/null)" == "device" ]] &&
+        root_uid="$(adb_ci shell id -u 2>/dev/null | tr -d '\r')" &&
+        [[ "$root_uid" =~ ^[0-9]+$ ]]; do
+      (( SECONDS < root_deadline )) || {
+        echo "ADB could not verify guest identity after the root transport closed." >&2
+        exit 1
+      }
+      sleep 1
+    done
+    if [[ "$root_uid" != 0 ]]; then
+      adb_ci root
+    fi
+  fi
   adb_ci wait-for-device
   [[ "$(adb_ci shell id -u | tr -d '\r')" == "0" ]] || {
     echo "The CI image must allow adb root to set its heap properties." >&2
