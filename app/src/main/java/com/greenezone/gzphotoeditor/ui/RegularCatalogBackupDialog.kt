@@ -255,7 +255,8 @@ internal fun RegularCatalogBackupDialog(
                         TextButton(onClick = {
                             relinkRequest = CatalogRelinkRequest(candidate, link)
                             status = null
-                            relinkPicker.launch(arrayOf("image/jpeg", "image/png"))
+                            relinkPicker.launch(if (link.source.bayerDng != null) regularDngPickerMimeTypes()
+                                else arrayOf("image/jpeg", "image/png"))
                         }, enabled = !busy,
                             modifier = Modifier.testTag(CatalogBackupTags.link(link.source.id)).heightIn(min = 48.dp)) {
                             Text("Choose original for “${link.name}”")

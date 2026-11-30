@@ -237,7 +237,7 @@ class AndroidRegularDngDefaultCropTest {
     }
 
     @Test fun actualListedStageOneBadPixelRepairsTheNamedDngAndNativePng16() {
-        val bytes = Base64.getDecoder().decode(LISTED_REPAIR)
+        val bytes = listedPointBayerDngBytes()
         val identity = RegularPrecisionSource.Identity(
             "343bd869c5c0e05879084575fd44ea200ae7769a743c868041164c26566d9ee5", 650, 3, 2
         )
@@ -365,20 +365,6 @@ class AndroidRegularDngDefaultCropTest {
     }
 
     private companion object {
-        // Independently packed II TIFF. The packed (3,3) sample is 1023, the surrounding
-        // red sites are 320, and a big-endian Stage 1 opcode lists only that stored point.
-        const val LISTED_REPAIR =
-            "SUkqAAgAAAAbAP4ABAABAAAAAAAAAAABBAABAAAABwAAAAEBBAABAAAABwAAAAIBAwABAAAADAAAAAMBAwABAAAAAQAAAAYB" +
-            "AwABAAAAI4AAAAoBAwABAAAAAQAAABEBBAADAAAAUgEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAwAAABcB" +
-            "BAADAAAAXgEAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQMAABTGAgAYAAAAagEAABnG" +
-            "AwACAAAAAgACABrGAwAEAAAAggEAAB3GBAABAAAAAAQAAB/GBQACAAAAigEAACDGBAACAAAAmgEAACHGCgAJAAAAogEAACjG" +
-            "BQADAAAA6gEAAFrGAwABAAAAFQAAAI3GBAAEAAAAAgIAAEDHBwAoAAAAYgIAAAAAAAASAgAANAIAAFYCAAAhAAAAIQAAAAsA" +
-            "AABJbmRlcGVuZGVudCBJbnNldCBCYXllcgAQABgAIAAoAAMAAAADAAAABQAAAAUAAAADAAAAAgAAAB8yAAB3DwAAt/7//9YA" +
-            "AABK+P//dw8AALsA8//aaA0A6ycZANpoDQCnjgAA2mgNAMECAACBMQAA5/X//4ExAADBAgAAmwIAAAEAAAABAAAAAQAAAAEA" +
-            "AAABAAAAAQAAAAEAAAABAAAABgAAAAYAAADqfqfqfqfqfqfqf+pxQBJRQBUxQOp/6nE1H0FfIqGh6n8A6nFAFjP/GhFA6n/q" +
-            "cX8kYbkowgvqf+pxQByRQCFxQOp/AOp+p+p+p+p+p+p/AAAAAAEAAAAFAQMAAAAAAAAAAAAUAAAAAwAAAAEAAAAAAAAAAwAA" +
-            "AAM="
-
         // The known logical lattice below, independently packed by listing physical row fields
         // [0,3,6,1,4,2,5] and column fields [0,2,4,6,1,3,5] across three TIFF strips.
         const val INTERLEAVED =
@@ -410,3 +396,17 @@ class AndroidRegularDngDefaultCropTest {
             "FxyRWSFxs+p/AOp+p+p+p+p+p+p/"
     }
 }
+
+/** Independently packed II TIFF with one listed Stage 1 defect and eight constant red donor sites. */
+internal fun listedPointBayerDngBytes(): ByteArray = Base64.getDecoder().decode(
+    "SUkqAAgAAAAbAP4ABAABAAAAAAAAAAABBAABAAAABwAAAAEBBAABAAAABwAAAAIBAwABAAAADAAAAAMBAwABAAAAAQAAAAYB" +
+    "AwABAAAAI4AAAAoBAwABAAAAAQAAABEBBAADAAAAUgEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAwAAABcB" +
+    "BAADAAAAXgEAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQMAABTGAgAYAAAAagEAABnG" +
+    "AwACAAAAAgACABrGAwAEAAAAggEAAB3GBAABAAAAAAQAAB/GBQACAAAAigEAACDGBAACAAAAmgEAACHGCgAJAAAAogEAACjG" +
+    "BQADAAAA6gEAAFrGAwABAAAAFQAAAI3GBAAEAAAAAgIAAEDHBwAoAAAAYgIAAAAAAAASAgAANAIAAFYCAAAhAAAAIQAAAAsA" +
+    "AABJbmRlcGVuZGVudCBJbnNldCBCYXllcgAQABgAIAAoAAMAAAADAAAABQAAAAUAAAADAAAAAgAAAB8yAAB3DwAAt/7//9YA" +
+    "AABK+P//dw8AALsA8//aaA0A6ycZANpoDQCnjgAA2mgNAMECAACBMQAA5/X//4ExAADBAgAAmwIAAAEAAAABAAAAAQAAAAEA" +
+    "AAABAAAAAQAAAAEAAAABAAAABgAAAAYAAADqfqfqfqfqfqfqf+pxQBJRQBUxQOp/6nE1H0FfIqGh6n8A6nFAFjP/GhFA6n/q" +
+    "cX8kYbkowgvqf+pxQByRQCFxQOp/AOp+p+p+p+p+p+p/AAAAAAEAAAAFAQMAAAAAAAAAAAAUAAAAAwAAAAEAAAAAAAAAAwAA" +
+    "AAM="
+)

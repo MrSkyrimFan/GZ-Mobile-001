@@ -28,6 +28,7 @@ internal object RegularCatalogCodec {
     private const val DESCRIPTION_VERSION = 7
     private const val CREDIT_VERSION = 8
     private const val PNG16_SOURCE_VERSION = 9
+    private const val BAYER_DNG_SOURCE_VERSION = 10
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -54,6 +55,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.sources.any { it.bayerDng != null } -> BAYER_DNG_SOURCE_VERSION
             snapshot.sources.any { it.png16Srgb != null } -> PNG16_SOURCE_VERSION
             snapshot.items.any { it.metadata.creditLine != null } -> CREDIT_VERSION
             snapshot.items.any { it.metadata.description.isNotEmpty() } -> DESCRIPTION_VERSION
@@ -77,11 +79,20 @@ internal object RegularCatalogCodec {
             output.writeLong(source.byteLength)
             output.write(source.sha256.fromHex())
             if (version >= PNG16_SOURCE_VERSION) {
-                val native = source.png16Srgb
-                output.writeByte(if (native == null) 0 else 1)
-                native?.let {
-                    output.writeInt(it.width)
-                    output.writeInt(it.height)
+                val png = source.png16Srgb
+                val raw = source.bayerDng
+                when {
+                    png != null -> {
+                        output.writeByte(1)
+                        output.writeInt(png.width)
+                        output.writeInt(png.height)
+                    }
+                    raw != null -> {
+                        output.writeByte(2)
+                        output.writeInt(raw.width)
+                        output.writeInt(raw.height)
+                    }
+                    else -> output.writeByte(0)
                 }
             }
         }
@@ -192,7 +203,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..PNG16_SOURCE_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..BAYER_DNG_SOURCE_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -233,15 +244,24 @@ internal object RegularCatalogCodec {
                 val byteLength = input.readLong()
                 require(byteLength > 0) { "Invalid catalog source length." }
                 val sha256 = ByteArray(SHA_BYTES).also(input::readFully).hex()
-                val native = if (version < PNG16_SOURCE_VERSION) null else when (input.readUnsignedByte()) {
-                    0 -> null
-                    1 -> RegularCatalog.Png16Srgb(input.readInt(), input.readInt())
+                val type = if (version >= PNG16_SOURCE_VERSION) input.readUnsignedByte() else 0
+                when (type) {
+                    0 -> RegularCatalog.SourceAsset(id, uri, sha256, byteLength)
+                    1 -> RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
+                        png16Srgb = RegularCatalog.Png16Srgb(input.readInt(), input.readInt()))
+                    2 -> {
+                        require(version == BAYER_DNG_SOURCE_VERSION) { "Invalid Catalog source type." }
+                        RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
+                            bayerDng = RegularCatalog.BayerDng(input.readInt(), input.readInt()))
+                    }
                     else -> throw Malformed("Invalid Catalog source type.")
                 }
-                RegularCatalog.SourceAsset(id, uri, sha256, byteLength, native)
             }
             require(version != PNG16_SOURCE_VERSION || sources.any { it.png16Srgb != null }) {
                 "The Catalog contains no typed PNG16 source."
+            }
+            require(version != BAYER_DNG_SOURCE_VERSION || sources.any { it.bayerDng != null }) {
+                "The Catalog contains no typed Bayer DNG source."
             }
             val items = List(count(RegularCatalog.MAX_ITEMS)) { item() }
             val collections = List(count(RegularCatalog.MAX_COLLECTIONS)) { collection() }

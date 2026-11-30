@@ -111,8 +111,9 @@ internal fun RegularBatchCatalogPanel(
     val selectedItems = visible.filter { it.id in selected }
     val selectedShown = selectedItems.size
     val precisionCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
+    val includesDng = selectedItems.any { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
     val nativePng16 = format.nativePng16
-    val compatible = if (nativePng16) precisionCount == selectedShown else precisionCount == 0
+    val compatible = !includesDng && (if (nativePng16) precisionCount == selectedShown else precisionCount == 0)
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -308,7 +309,9 @@ internal fun RegularBatchCatalogPanel(
                         Text("Output sizes…")
                     }
                 }
-                if (!compatible) {
+                if (includesDng) {
+                    Text("Open Bayer DNG photos in Regular to export.")
+                } else if (!compatible) {
                     Text(if (nativePng16) "Select only 16-bit Catalog photos for this format."
                         else "Choose a 16-bit PNG profile for native Catalog photos.")
                 }

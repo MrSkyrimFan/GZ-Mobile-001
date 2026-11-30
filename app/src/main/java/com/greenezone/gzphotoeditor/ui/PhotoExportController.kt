@@ -91,7 +91,7 @@ import java.io.OutputStream
 private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
-private const val PROTECTED_CATALOG_PNG16_FIELD = "protectCatalogOriginal"
+private const val PROTECTED_CATALOG_PRECISION_FIELD = "protectCatalogOriginal"
 private const val DISPLAY_P3_PNG_SCHEMA = "display-p3-png16-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val NIKON_D1H_NEF_SCHEMA = "nikon-d1h-nef-to-srgb-png16-v1"
@@ -154,8 +154,9 @@ internal data class PhotoExportRequest(
             tiffColorSpace == null && !hdrConversion && !sharpenPngOutput)) {
             "Display P3 PNG export requires a supported managed PNG or TIFF source."
         }
-        require(!protectCatalogOriginal || (precision != null && precisionFormat == RegularPrecisionFormat.PNG16)) {
-            "Catalog PNG16 protection requires a verified native PNG source."
+        require(!protectCatalogOriginal || (precision != null &&
+            (precisionFormat == RegularPrecisionFormat.PNG16 || precisionFormat == RegularPrecisionFormat.DNG))) {
+            "Catalog precision protection requires a verified native PNG16 or DNG source."
         }
         require(precision == null || precision.matchesFormat(precisionFormat)) {
             "The verified precision source does not match this format."
@@ -238,7 +239,7 @@ internal data class PhotoExportRequest(
             })
             hdrWhitePoint?.let { put("hdrWhitePoint", it.multiplier) }
             if (sharpenPngOutput) put(OUTPUT_SHARPENING_FIELD, LINEAR_LUMA_SHARPENING)
-            if (protectCatalogOriginal) put(PROTECTED_CATALOG_PNG16_FIELD, true)
+            if (protectCatalogOriginal) put(PROTECTED_CATALOG_PRECISION_FIELD, true)
             if (tiffColorSpace != null || displayP3Png) put("sourceFormat", precisionFormat.name)
             tiffColorSpace?.let { put("workingSpace", it.name) }
             put("precisionSource", JSONObject().apply {
@@ -331,8 +332,8 @@ internal data class PhotoExportRequest(
                 RegularHdrWhitePoint.fromWire(photo.get("hdrWhitePoint")) ?: return null
             } else null
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
-            val protectCatalogOriginal = photo.has(PROTECTED_CATALOG_PNG16_FIELD)
-            if (protectCatalogOriginal && photo.get(PROTECTED_CATALOG_PNG16_FIELD) != true) return null
+            val protectCatalogOriginal = photo.has(PROTECTED_CATALOG_PRECISION_FIELD)
+            if (protectCatalogOriginal && photo.get(PROTECTED_CATALOG_PRECISION_FIELD) != true) return null
             if (sharpenPngOutput && (isTiff || hdrWhitePoint != null || hdrPqOutput || displayP3Png ||
                 photo.get(OUTPUT_SHARPENING_FIELD) != LINEAR_LUMA_SHARPENING)) return null
             val lens = if (photo.has("lens")) {
@@ -745,7 +746,7 @@ internal class PhotoExportController(
                         throw IOException("The original Canon EOS 30D CR2 must be a readable regular document for export.")
                     }
                     if (request.protectCatalogOriginal && sourceStat == null) {
-                        throw IOException("The original Catalog PNG16 must be a readable regular document for protected export.")
+                        throw IOException("The native Catalog original must be a readable regular document for protected export.")
                     }
                     if (request.displayP3Png && sourceStat == null) {
                         throw IOException("The original must be a readable regular document for a protected Display P3 PNG export.")
