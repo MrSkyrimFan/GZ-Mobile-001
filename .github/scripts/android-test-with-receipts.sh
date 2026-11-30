@@ -18,33 +18,67 @@ if [[ -n "${GZ_CI_HEAP_MIB:-}" ]]; then
   root_request=0
   adb_ci root 2>&1 || root_request=$?
   root_deadline=$((SECONDS + 40))
-  until [[ "$(adb_ci shell -T id -u 2>/dev/null | tr -d '\r' || true)" == 0 ]]; do
-    (( SECONDS < root_deadline )) || die "No confirmed root transport after adb root (exit $root_request)."
-    sleep 1
+  snapshot_command='
+    set -e
+    printf "phase=identity\n"
+    id -u | sed "s/^/root_uid=/"
+    printf "phase=properties\n"
+    printf "mode=%s\n" "$(getprop ro.zygote)"
+    printf "primary_state=%s\n" "$(getprop init.svc.zygote)"
+    printf "secondary_state=%s\n" "$(getprop init.svc.zygote_secondary)"
+    printf "heap=%s\n" "$(getprop dalvik.vm.heapsize)"
+    printf "growth=%s\n" "$(getprop dalvik.vm.heapgrowthlimit)"
+    printf "phase=processes\n"
+    ps -A -o PID,PPID,NAME
+    printf "phase=activity\n"
+    service check activity
+    printf "phase=complete\n"
+  '
+  initial_ready=false
+  attempt=0
+  while (( SECONDS < root_deadline )); do
+    attempt=$((attempt + 1))
+    remaining=$((root_deadline - SECONDS))
+    if (( remaining > 10 )); then remaining=10; fi
+    snapshot_result=0
+    snapshot="$(timeout "$remaining"s adb -s emulator-5554 shell -T "$snapshot_command" 2>&1)" ||
+      snapshot_result=$?
+    snapshot="$(tr -d '\r' <<< "$snapshot")"
+    printf 'initial observation %d: adb root exit=%d snapshot exit=%d\n' \
+      "$attempt" "$root_request" "$snapshot_result"
+    awk '/^(phase|root_uid|mode|primary_state|secondary_state|heap|growth)=|^Service activity:|^adb:|^error:/' <<< "$snapshot"
+    mode="$(sed -n 's/^mode=//p' <<< "$snapshot")"
+    old_zygote="$(primary_pid <<< "$snapshot")"
+    old_system="$(system_pid "$old_zygote" <<< "$snapshot")"
+    old_secondary=""
+    if [[ "$mode" == zygote64_32 ]]; then
+      old_secondary="$(secondary_pid <<< "$snapshot")"
+    fi
+    if [[ "$snapshot_result" == 0 && "$old_zygote" =~ ^[0-9]+$ && "$old_system" =~ ^[0-9]+$ ]] &&
+       grep -Fxq root_uid=0 <<< "$snapshot" &&
+       grep -Fxq primary_state=running <<< "$snapshot" &&
+       grep -Fxq 'Service activity: found' <<< "$snapshot" &&
+       grep -Fxq phase=complete <<< "$snapshot"; then
+      case "$mode" in
+        zygote64)
+          restart_service=zygote
+          initial_ready=true
+          ;;
+        zygote64_32)
+          # Android 10 init.zygote64_32.rc restarts the primary on secondary restart.
+          if [[ "$old_secondary" =~ ^[0-9]+$ ]] &&
+             grep -Fxq secondary_state=running <<< "$snapshot"; then
+            restart_service=zygote_secondary
+            initial_ready=true
+          fi
+          ;;
+      esac
+    fi
+    if [[ "$initial_ready" == true ]]; then break; fi
+    if (( SECONDS < root_deadline )); then sleep 1; fi
   done
-  log "root uid=0; adb root exit=$root_request"
-
-  mode="$(guest_prop ro.zygote)"
-  old_ps="$(guest_ps)"
-  old_zygote="$(primary_pid <<< "$old_ps")"
-  old_system="$(system_pid "$old_zygote" <<< "$old_ps")"
-  old_secondary=""
-  case "$mode" in
-    zygote64) restart_service=zygote ;;
-    zygote64_32)
-      old_secondary="$(secondary_pid <<< "$old_ps")"
-      [[ "$old_secondary" =~ ^[0-9]+$ && "$(guest_prop init.svc.zygote_secondary)" == running ]] ||
-        die "Could not identify the original secondary zygote."
-      # Android 10 init.zygote64_32.rc explicitly restarts the primary on secondary restart.
-      restart_service=zygote_secondary
-      ;;
-    *) die "Unexpected emulator ro.zygote=$mode." ;;
-  esac
-  [[ "$old_zygote" =~ ^[0-9]+$ && "$old_system" =~ ^[0-9]+$ &&
-      "$(guest_prop init.svc.zygote)" == running ]] || die "Could not identify the original framework."
-  log "before ro.zygote=$mode primary=$old_zygote secondary=${old_secondary:-none} system_server=$old_system primary_state=$(guest_prop init.svc.zygote) secondary_state=$(guest_prop init.svc.zygote_secondary) heap=$(guest_prop dalvik.vm.heapsize) growth=$(guest_prop dalvik.vm.heapgrowthlimit)"
-  [[ "$(adb_ci shell -T service check activity | tr -d '\r')" == 'Service activity: found' ]] ||
-    die "The initial Android ActivityManager service is unavailable."
+  [[ "$initial_ready" == true ]] || die "No complete initial root/zygote/ActivityManager snapshot within 40 seconds."
+  log "before ro.zygote=$mode primary=$old_zygote secondary=$old_secondary system_server=$old_system"
 
   adb_ci shell -T setprop dalvik.vm.heapsize 256m
   adb_ci shell -T setprop dalvik.vm.heapgrowthlimit 256m

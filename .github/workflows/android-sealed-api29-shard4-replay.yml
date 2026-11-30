@@ -1,0 +1,140 @@
+name: Replay Android 10 sealed shard 4
+on:
+  push:
+    branches: ["diag/prevideo-860-sealed-api29-shard4-replay"]
+permissions:
+  actions: read
+  contents: read
+env:
+  APP: 940d8ed8b84a564a169f112fd0143d02d5d79a2e
+  TREE: fd8ffac67c084d5048a6f815f3445b05be27fb79
+  SEALED_WRAPPER: 1f78c7a5f3b20f7cda715a8cec2185af9ec3e79d
+  ORIGINAL_INPUT_WRAPPER: 7a6494d5eaf42b9bacc34492e1426c54e1864b09
+  ORIGINAL_RUN: "46465310301"
+  ORIGINAL_INPUT: "15401226057"
+  ORIGINAL_INPUT_SHA: ea04e142c7278717466d9e95371bfb3598cd5a642f567d11d3a160662ad65d0a
+  ORIGINAL_APP_SHA: 88bfb7aaff72c96331e8c08db0486e5c1a51d4a298913f707c5623f4f4dd7812
+  ORIGINAL_TEST_SHA: cb1b678ec8fd204f4b59df8e4bf52422e247825004743852c956e0aa608628a1
+  INVENTORY_SHA: a25e1a7840b041c563bb1a9b9ec280db765077a14bf74a955047e30f13b5e74c
+  SELECTOR_SHA: 46fcfcf62632f7d15dee9cf20ff549986bd532f669e766f93c89a5dd09176ea2
+  GZ_SHARD_API: "29"
+  GZ_CI_HEAP_MIB: "256"
+jobs:
+  android10-shard4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify exact source and sealed input provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-input pilot-receipts
+          test "$(git rev-parse HEAD^)" = "$SEALED_WRAPPER"
+          test "$(git rev-parse HEAD^^)" = "$APP"
+          test "$(git rev-parse "$APP^{tree}")" = "$TREE"
+          git diff --exit-code "$APP" HEAD -- . ':(exclude).github/**'
+          bash -n .github/scripts/android-test-with-receipts.sh
+          bash -n .github/scripts/android-shard-runner.sh
+          git rev-parse HEAD > pilot-receipts/checkout.txt
+          printf '%s\n' "$APP" > pilot-receipts/application-commit.txt
+          printf 'run=%s artifact=%s old-shard=46468969823/job/142028125504 old-raw=15402798245\n' "$ORIGINAL_RUN" "$ORIGINAL_INPUT" > pilot-receipts/original-signed-inputs.txt
+          archive="$RUNNER_TEMP/sealed-android-input.zip"
+          curl -fsSL --max-time 90 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ORIGINAL_INPUT/zip" -o "$archive"
+          printf '%s  %s\n' "$ORIGINAL_INPUT_SHA" "$archive" | sha256sum -c -
+          sha256sum "$archive" >> pilot-receipts/original-signed-inputs.txt
+          unzip -q "$archive" -d pilot-input
+          grep -Fx "$ORIGINAL_INPUT_WRAPPER" pilot-input/pilot-checkout.txt
+          grep -Fx "$TREE" pilot-input/application-tree.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          printf '%s  %s\n%s  %s\n' "$ORIGINAL_APP_SHA" pilot-input/app.apk "$ORIGINAL_TEST_SHA" pilot-input/test.apk | sha256sum -c -
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt
+          printf '%s  %s\n' "$SELECTOR_SHA" pilot-input/plan-29/shard-4.classes | sha256sum -c -
+          cp pilot-input/application-tree.txt pilot-receipts/
+          python3 - <<'PY'
+          import json
+          import os
+          import runpy
+          from pathlib import Path
+
+          directory = Path("pilot-input/plan-29")
+          plan = json.loads((directory / "manifest.json").read_text())
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          full, shards = inventory["validate_plan"](plan)
+          assert len(shards) == 6 and len(full) == 860
+          assert plan["full"]["sha256"] == os.environ["INVENTORY_SHA"]
+          assert (directory / "shard-4.classes").read_text() == ",".join(plan["shards"][4]["classes"]) + "\n"
+          print(f"Exact shard 4 holds {len(shards[4])} Android 10 methods.")
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the original assigned Android 10 classes once
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=256\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --classes pilot-input/plan-29/shard-4.classes
+            --receipts pilot-receipts
+            --with-recovery false
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert raw runner activity into JUnit
+        if: always()
+        run: |
+          if [[ -f pilot-receipts/ordinary.instrumentation.txt ]]; then
+            python3 .github/scripts/android-instrumentation-receipt.py \
+              --raw pilot-receipts/ordinary.instrumentation.txt \
+              --output pilot-receipts/ordinary/TEST-android-shard.xml
+          fi
+      - name: Verify the complete exact replacement receipt
+        run: |
+          set -euo pipefail
+          grep -Fx 29 pilot-receipts/api-level.txt
+          grep -Fx 256m pilot-receipts/heap.txt
+          grep -Fx 0 pilot-receipts/ordinary.exit-code.txt
+          grep -Fx 0 pilot-receipts/ordinary.capture-exit-code.txt
+          grep -Fx 0 pilot-receipts/ordinary.guest-exit-proof.txt
+          cmp pilot-input/plan-29/shard-4.classes pilot-receipts/classes.csv
+          test ! -e pilot-receipts/recovery
+          python3 - <<'PY'
+          import json
+          import runpy
+          from pathlib import Path
+
+          plan = json.loads(Path("pilot-input/plan-29/manifest.json").read_text())
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          _, shards = inventory["validate_plan"](plan)
+          results = set(inventory["read_reports"](Path("pilot-receipts/ordinary"), require_passed=True))
+          inventory["describe_difference"](shards[4], results, "Android 10 shard 4 replacement")
+          receipt = {"count": len(results), "sha256": inventory["digest"](results), "api": 29, "shard": 4, "recovery": "not-requested"}
+          Path("pilot-receipts/shard-verification.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-api-29-shard-4-replacement
+          path: pilot-receipts/
+          if-no-files-found: error
