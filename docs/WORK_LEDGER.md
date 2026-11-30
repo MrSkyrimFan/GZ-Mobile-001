@@ -113,6 +113,8 @@ The focused candidate `4682cd8f4d1774d4e324f14145e8ef6ef08b5514`, tree `56c6fc9d
 
 Integrating those two now-proven methods advances the expected ordinary inventory from 858 to 860 before any full matrix starts. The named DNG readiness fixture is the only targeted precheck. All 858 earlier method identities, canonical verification and independent recovery phases remain required.
 
+The first exact 860-method plan matched its digest on both APIs. Its input job stopped during Android test compilation before either precheck. The named DNG readiness assertion needed three explicit Compose test imports. The correction changes those imports only in test source. [Compile receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46463938597/job/142007353393)
+
 ## Historical 825-method integration
 
 ### Rejected exact 825-method qualification
