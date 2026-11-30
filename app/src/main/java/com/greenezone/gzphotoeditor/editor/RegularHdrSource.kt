@@ -22,7 +22,7 @@ internal class RegularHdrSource private constructor(
     val recipe: Recipe,
     private val samples: FloatArray,
     private val counts: IntArray
-) : RegularDevelopSource {
+) : RegularHdrLinearSource {
     override val format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT
 
     data class Input(

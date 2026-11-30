@@ -536,7 +536,7 @@ internal class RegularDngWorkspace(
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
+internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -572,9 +572,14 @@ internal class RegularDngEditor(
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
-    fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
+    fun openOrdinary(uri: Uri, scrollToCommand: Boolean = false) =
+        openInput("New Photo", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
 
-    fun openPrecisionPng(uri: Uri) = openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY)
+    fun openPrecisionPng(uri: Uri, scrollToCommand: Boolean = false) =
+        openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
+
+    fun openHdrPq(uri: Uri) =
+        openInput("Open HDR PQ PNG…", uri, RegularFixtureInput.HDR_PQ, scrollToCommand = true)
 
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
@@ -598,8 +603,21 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverBracket(photos) }
     }
 
-    private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
-        option(command)
+    private fun openInput(
+        command: String,
+        uri: Uri?,
+        kind: RegularFixtureInput,
+        scrollToCommand: Boolean = false
+    ) {
+        if (scrollToCommand) {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            waitText(command)
+            compose.onNodeWithText(command, substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        } else {
+            option(command)
+        }
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }
@@ -805,6 +823,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val kind = if (com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME in mimeTypes) {
                         assertEquals(listOf(com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME), mimeTypes.toList())
                         RegularFixtureInput.PHOTO_PACKAGE
+                    } else if (mimeTypes.toList() == listOf("image/png")) {
+                        RegularFixtureInput.HDR_PQ
                     } else if (mimeTypes.toList() == listOf("image/*", "application/octet-stream")) {
                         RegularFixtureInput.PACKAGE_ORIGINAL
                     } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {

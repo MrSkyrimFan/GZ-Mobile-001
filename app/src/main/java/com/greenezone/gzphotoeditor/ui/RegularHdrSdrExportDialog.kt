@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
@@ -39,7 +40,7 @@ private data class HdrSdrProof(val whitePoint: RegularHdrWhitePoint, val image: 
 
 @Composable
 internal fun RegularHdrSdrExportDialog(
-    source: RegularHdrSource, document: EditDocument, onDismiss: () -> Unit, onExport: (RegularHdrWhitePoint) -> Unit
+    source: RegularHdrLinearSource, document: EditDocument, onDismiss: () -> Unit, onExport: (RegularHdrWhitePoint) -> Unit
 ) {
     val context = LocalContext.current
     var whitePoint by remember(source.identity, document) { mutableStateOf(RegularHdrWhitePoint.FOUR) }
@@ -79,7 +80,8 @@ internal fun RegularHdrSdrExportDialog(
         text = {
             Column(Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("16-bit sRGB PNG. Your scene-linear HDR project stays editable.")
+                val sourceDescription = if (source is RegularHdrSource) "scene-linear HDR project" else "HDR PQ project"
+                Text("16-bit sRGB PNG. Your $sourceDescription stays editable.")
                 Text("Highlight white point")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RegularHdrWhitePoint.entries.forEach { value ->

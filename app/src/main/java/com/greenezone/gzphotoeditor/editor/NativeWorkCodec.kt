@@ -34,11 +34,12 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.CANON_450D_CR2 -> CANON_450D_CR2_VERSION
             RegularPrecisionFormat.CANON_400D_CR2 -> CANON_400D_CR2_VERSION
             RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_VERSION
+            RegularPrecisionFormat.REC2020_PQ_PNG16 -> REC2020_PQ_PNG16_VERSION
         }
         state.regular?.let(::validateWorkingProfileUse)
         if (version != VERSION) {
             require(state.link == null)
-            if (version in HDR_FLOAT_VERSION..PANORAMA_FLOAT_VERSION) {
+            if (version in HDR_FLOAT_VERSION..PANORAMA_FLOAT_VERSION || version == REC2020_PQ_PNG16_VERSION) {
                 require(state.mode == NativeWorkMode.REGULAR && state.pro == null)
             }
             validatePrecisionRegular(requireNotNull(state.regular))
@@ -109,6 +110,10 @@ internal class NativeWorkCodec(
                     CANON_40D_CR2_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.CANON_40D_CR2.name &&
                         !state.has("link"))
+                    REC2020_PQ_PNG16_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.REC2020_PQ_PNG16.name &&
+                        state.getString("mode") == NativeWorkMode.REGULAR.name &&
+                        !state.has("pro") && !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -128,6 +133,7 @@ internal class NativeWorkCodec(
             CANON_450D_CR2_VERSION -> RegularPrecisionFormat.CANON_450D_CR2
             CANON_400D_CR2_VERSION -> RegularPrecisionFormat.CANON_400D_CR2
             CANON_40D_CR2_VERSION -> RegularPrecisionFormat.CANON_40D_CR2
+            REC2020_PQ_PNG16_VERSION -> RegularPrecisionFormat.REC2020_PQ_PNG16
             else -> RegularPrecisionFormat.PNG16
         }
         val state = NativeWorkState(
@@ -237,6 +243,11 @@ internal class NativeWorkCodec(
                 identity.height in RegularPanoramaDevelop.MIN_EDGE..RegularPanoramaSource.MAX_EDGE &&
                 identity.width.toLong() * identity.height <= RegularPanoramaSource.MAX_PIXELS) {
                 "The native panorama identity is invalid."
+            }
+        }
+        if (state.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16) {
+            require(requireNotNull(state.precision).matchesFormat(state.precisionFormat)) {
+                "The native HDR PQ source identity is invalid."
             }
         }
         RegularRawCameraCapability.forFormat(state.precisionFormat)?.let { camera ->
@@ -514,6 +525,7 @@ internal class NativeWorkCodec(
         private const val CANON_450D_CR2_VERSION = 11
         private const val CANON_400D_CR2_VERSION = 12
         private const val CANON_40D_CR2_VERSION = 13
+        private const val REC2020_PQ_PNG16_VERSION = 14
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200

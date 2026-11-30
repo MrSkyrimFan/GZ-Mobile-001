@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -14,16 +15,22 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.DataInputStream
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.Base64
+import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
 import kotlin.math.min
 import kotlin.math.pow
@@ -501,6 +508,283 @@ class AndroidRegularHdrRouteTest {
         } finally {
             ownedNative?.delete()
         }
+    }
+
+    @Test fun hdrPqPngExportsEncodedHighlightAndRetainsItsRequestAcrossColdRetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val hdrRoot = File(context.filesDir, "regular-hdr-v1")
+        val focusRoot = File(context.filesDir, "regular-focus-v1")
+        check(hdrRoot.mkdirs() || hdrRoot.isDirectory)
+        check(focusRoot.mkdirs() || focusRoot.isDirectory)
+        val originals = Files.createTempDirectory(hdrRoot.toPath(), "hdr-pq-originals-").toFile()
+        Closeable { check(originals.deleteRecursively()) }.use {
+            val outputs = Files.createTempDirectory(focusRoot.toPath(), "hdr-pq-output-").toFile()
+            Closeable { check(outputs.deleteRecursively()) }.use {
+                fun document(folder: File, name: String, authority: String, bytes: ByteArray): Uri {
+                    val file = File(folder, name).apply { check(createNewFile()) }
+                    val uri = FileProvider.getUriForFile(context, context.packageName + authority, file)
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                    return uri
+                }
+                val referenceBytes = bracket(0.0, 0, 0)
+                val shortBytes = bracket(-1.0, 3, -2)
+                val reference = document(originals, "reference.png", ".hdrmerge", referenceBytes)
+                val short = document(originals, "short.png", ".hdrmerge", shortBytes)
+                val sentinel = byteArrayOf(71, 88, 39, 41)
+                val destination = document(outputs, "pq-export.png", ".focusstack", sentinel)
+                val projectName = "Named HDR PQ fixture"
+                var ownedNative: File? = null
+                try {
+                    RegularDngWorkspace(context).use { workspace ->
+                        val journal = PendingExportJournal(workspace.storage.filesDir)
+                        lateinit var opened: NativeRegularState
+                        lateinit var exact: ByteArray
+                        lateinit var retryRecipe: String
+                        workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                            editor.chooseHdrBracket(listOf(reference, short))
+                            editor.waitText("Exposure stops for photo 2")
+                            compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 1"))
+                                .performScrollTo().performTextReplacement("0")
+                            compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 2"))
+                                .performScrollTo().performTextReplacement("-1")
+                            compose.onNodeWithTag("regular-hdr-merge-submit").performScrollTo()
+                                .assertIsEnabled().performClick()
+                            val state = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                            val name = requireNotNull(state.uri.lastPathSegment)
+                            assertTrue(name.matches(Regex("[0-9a-f-]{36}\\.gzhdr")))
+                            ownedNative = File(hdrRoot, name)
+                            exact = workspace.read(state.uri)
+                            assertHdrHighlight(exact)
+                            editor.waitText("Scene-linear HDR · SDR preview")
+                            editor.exposureValue("+0.00")
+                            val exposure = compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                            compose.waitUntil(15_000) { exposure.isDisplayed() }
+                            editor.setExposure(1f, "+1.00")
+                            editor.awaitRegular { it.ownerId == state.ownerId && it.document.grade.exposure == 1f }
+                            editor.saveProject(projectName)
+                            val saved = editor.awaitRegular { it.ownerId == state.ownerId && it.savedRef != null &&
+                                it.clean.grade.exposure == 1f }
+                            editor.openProject(projectName)
+                            opened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                                it.precision == saved.precision && it.document == saved.document }
+                            compose.waitForIdle()
+                            compose.onNodeWithText("Options").assertIsDisplayed().performClick()
+                            compose.onNodeWithTag("workspace-command-export_hdr_pq_png").performScrollTo()
+                                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                            editor.waitText("203 nits", substring = true)
+                            editor.waitText("1000 nits", substring = true)
+                            editor.waitText("preview remains SDR", substring = true)
+                            compose.onNodeWithTag("regular-hdr-pq-export").assertIsDisplayed()
+                                .assertIsEnabled().performTouchInput { click(center) }
+                            val alias = opened.uri.buildUpon().encodedQuery("same-source=1").build()
+                            assertNotEquals(opened.uri, alias)
+                            assertArrayEquals(exact, workspace.read(alias))
+                            editor.deliverPngExport(alias) {
+                                val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                                val request = requireNotNull(PhotoExportRequest.decode(record))
+                                assertTrue(request.hdrPqOutput)
+                                assertNull(request.hdrWhitePoint)
+                                assertEquals(opened.ownerId, record.nativeOwnerId)
+                                assertEquals(opened.precision, request.precision)
+                                assertEquals(opened.document, request.edits)
+                                assertEquals(record.recipe, request.encode())
+                            }
+                            editor.waitText("Choose a destination outside the native HDR source vault.", substring = true)
+                            val blocked = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                            assertEquals(PendingExportPhase.RETRY, blocked.phase)
+                            retryRecipe = blocked.recipe
+                            assertArrayEquals(exact, workspace.read(opened.uri))
+                        }, afterRecreate = { editor ->
+                            assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                            editor.waitText("Resume export")
+                            compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
+                            editor.deliverPngExport(destination) {
+                                val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                                assertEquals(retryRecipe, record.recipe)
+                                assertTrue(requireNotNull(PhotoExportRequest.decode(record)).hdrPqOutput)
+                                assertArrayEquals(sentinel, workspace.read(destination))
+                            }
+                            editor.waitText("Saved 61 × 62 · HDR PQ · 16-bit PNG", substring = true)
+                            assertNull(journal.read(ExportWorkspace.PHOTO))
+                            val exported = workspace.read(destination)
+                            val actual = readOpaqueHdrPqPixel(exported, 31, 26)
+                            // Derived from D65 primaries and the PQ inverse EOTF at +1 EV.
+                            val expected = intArrayOf(43_990, 43_370, 42_113)
+                            for (channel in actual.indices) {
+                                assertEquals(expected[channel].toDouble(), actual[channel].toDouble(), 3.0)
+                            }
+                            editor.openPrecisionPng(destination, scrollToCommand = true)
+                            editor.waitText("HDR PNG cannot be opened in 16-bit mode.", substring = true)
+                            assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                            editor.openOrdinary(destination, scrollToCommand = true)
+                            editor.waitText("HDR PNG cannot be opened as a Regular photo.", substring = true)
+                            assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                            assertArrayEquals(exported, workspace.read(destination))
+                            assertArrayEquals(exact, workspace.read(opened.uri))
+                            assertEquals(opened.savedRef, ProjectStore.loadNamed(workspace.storage, projectName)?.project)
+                        })
+                        assertArrayEquals(referenceBytes, workspace.read(reference))
+                        assertArrayEquals(shortBytes, workspace.read(short))
+                    }
+                } finally {
+                    ownedNative?.delete()
+                }
+            }
+        }
+    }
+
+    @Test fun rec2020PqPngImportsEditsReopensAndExportsWithoutChangingTheOriginal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.filesDir, "regular-focus-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val originals = Files.createTempDirectory(root.toPath(), "pq-import-route-").toFile()
+        Closeable { check(originals.deleteRecursively()) }.use {
+            fun document(name: String, bytes: ByteArray): Uri {
+                val local = File(originals, name).apply { check(createNewFile()) }
+                val uri = FileProvider.getUriForFile(context, context.packageName + ".focusstack", local)
+                requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                return uri
+            }
+            // Independently assembled RGB16 PNG scanlines contain black, code-32768 neutral,
+            // a Rec.2020 red at code 38055, and a code-49271 neutral highlight.
+            val originalBytes = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACEAIAAACgWjZ3AAAABGNJQ1AJEAABTSMj/gAAABhJREFUeJxjYACDBjCcshzEPlAOggy4JAAGOQzBkxUioAAAAABJRU5ErkJggg=="
+            )
+            val hlgBytes = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACEAIAAACgWjZ3AAAABGNJQ1AJEgABTqf3kAAAABhJREFUeJxjYACDBjCcshzEPlAOggy4JAAGOQzBkxUioAAAAABJRU5ErkJggg=="
+            )
+            val original = document("source.png", originalBytes)
+            val hlg = document("unsupported-hlg.png", hlgBytes)
+            val sentinel = byteArrayOf(17, 33, 65, 97)
+            val output = document("delivery.png", sentinel)
+            val name = "Named imported HDR PQ"
+            RegularDngWorkspace(context).use { workspace ->
+                val journal = PendingExportJournal(workspace.storage.filesDir)
+                lateinit var saved: NativeRegularState
+                val identity = RegularPrecisionSource.Identity(
+                    sha(originalBytes), originalBytes.size.toLong(), 4, 2
+                )
+                workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    editor.openHdrPq(original)
+                    val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 }
+                    assertEquals(identity, opened.precision)
+                    assertEquals(original, opened.uri)
+                    editor.waitText("HDR PQ source · SDR preview")
+                    editor.openHdrPq(hlg)
+                    editor.waitText("Expected one full-range Rec.2020 PQ RGB color declaration", substring = true)
+                    assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                    editor.exposureValue("+0.00")
+                    val exposure = compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                    compose.waitUntil(15_000) { exposure.isDisplayed() }
+                    editor.setExposure(1f, "+1.00")
+                    editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == 1f }
+                    editor.saveProject(name)
+                    saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef != null &&
+                        it.clean.grade.exposure == 1f }
+                }, afterRecreate = { editor ->
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                    editor.openProject(name)
+                    val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
+                    assertEquals(saved.document, reopened.document)
+                    assertEquals(saved.history, reopened.history)
+                    assertEquals(identity, reopened.precision)
+                    assertEquals(RegularPrecisionFormat.REC2020_PQ_PNG16, reopened.precisionFormat)
+                    assertEquals(original, reopened.uri)
+                    editor.waitText("HDR PQ source · SDR preview")
+                    compose.onNodeWithTag("workspace-options").assertIsDisplayed().performTouchInput { click(center) }
+                    compose.onNodeWithTag("workspace-command-export_hdr_pq_png").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("at linear-light 1 after exposure", substring = true)
+                    compose.onNodeWithTag("regular-hdr-pq-export").assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    val alias = original.buildUpon().encodedQuery("same-original=1").build()
+                    assertNotEquals(original, alias)
+                    assertArrayEquals(originalBytes, workspace.read(alias))
+                    editor.deliverPngExport(alias) {
+                        val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                        val request = requireNotNull(PhotoExportRequest.decode(record))
+                        assertEquals(record.recipe, request.encode())
+                        assertEquals(reopened.ownerId, record.nativeOwnerId)
+                        assertEquals(RegularPrecisionFormat.REC2020_PQ_PNG16, request.precisionFormat)
+                        assertTrue(request.hdrPqOutput)
+                        assertEquals(identity, request.precision)
+                        assertEquals(reopened.document, request.edits)
+                    }
+                    editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                    assertArrayEquals(originalBytes, workspace.read(original))
+                    val rejected = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.RETRY, rejected.phase)
+                    compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
+                    editor.deliverPngExport(output) {
+                        assertEquals(rejected.recipe, requireNotNull(journal.read(ExportWorkspace.PHOTO)).recipe)
+                        assertArrayEquals(sentinel, workspace.read(output))
+                    }
+                    editor.waitText("Saved 4 × 2 · HDR PQ · 16-bit PNG", substring = true)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    val exported = workspace.read(output)
+                    // BT.2100 inverse EOTF at twice the source nits, with the declared 1,000-nit
+                    // delivery cap. The red witness preserves negative working RGB excursions.
+                    val expectedPixels = arrayOf(intArrayOf(37_403, 37_403, 37_403), intArrayOf(42_871, 0, 0),
+                        intArrayOf(49_271, 49_271, 49_271))
+                    expectedPixels.forEachIndexed { x, expected ->
+                        val actual = readOpaqueHdrPqPixel(exported, x + 1, 1, width = 4, height = 2)
+                        for (channel in actual.indices) {
+                            assertEquals(expected[channel].toDouble(), actual[channel].toDouble(), 1.0)
+                        }
+                    }
+                    assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                    assertEquals(reopened.savedRef, ProjectStore.loadNamed(workspace.storage, name)?.project)
+                })
+                assertArrayEquals(originalBytes, workspace.read(original))
+                assertArrayEquals(hlgBytes, workspace.read(hlg))
+            }
+        }
+    }
+
+    private fun readOpaqueHdrPqPixel(
+        bytes: ByteArray, x: Int, y: Int, width: Int = 61, height: Int = 62
+    ): IntArray {
+        val image = ByteArrayOutputStream()
+        val names = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504e470d0a1a0aUL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                assertTrue(size in 0..bytes.size)
+                val type = ByteArray(4).also(png::readFully)
+                val payload = ByteArray(size).also(png::readFully)
+                val checksum = CRC32().apply { update(type); update(payload) }
+                assertEquals(checksum.value.toInt(), png.readInt())
+                val name = type.toString(Charsets.US_ASCII)
+                names += name
+                when (name) {
+                    "IHDR" -> DataInputStream(payload.inputStream()).use {
+                        assertEquals(width, it.readInt())
+                        assertEquals(height, it.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
+                    }
+                    "cICP" -> assertArrayEquals(byteArrayOf(9, 16, 0, 1), payload)
+                    "IDAT" -> image.write(payload)
+                    "IEND" -> {
+                        assertEquals(0, size)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected HDR PNG chunk $name")
+                }
+            }
+        }
+        assertEquals(1, names.count { it == "cICP" })
+        assertEquals(listOf("IHDR", "cICP", "IDAT", "IEND"), names.distinct())
+        val stride = 1 + width * 6
+        val rows = ByteArray(stride * height)
+        DataInputStream(InflaterInputStream(image.toByteArray().inputStream())).use {
+            it.readFully(rows)
+            assertEquals(-1, it.read())
+        }
+        repeat(height) { assertEquals(0, rows[it * stride].toInt()) }
+        val samples = ByteBuffer.wrap(rows)
+        return IntArray(3) { samples.getShort(y * stride + 1 + x * 6 + it * 2).toInt() and 65_535 }
     }
 
     private fun openToneDialog(editor: RegularDngEditor) {
