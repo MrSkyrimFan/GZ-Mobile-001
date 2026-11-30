@@ -105,14 +105,14 @@ internal fun ProCubicStrokePanel(
                 fun updateIntervals(intervals: List<Double>) {
                     draft = draft.copy(dash = ProVectorDash(intervals, dash.phasePx % intervals.sum()))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = enabled && dash.intervalsPx.size < 8,
                         onClick = { updateIntervals(dash.intervalsPx + dash.intervalsPx.takeLast(2)) },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-stroke-add-dash-pair")
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-stroke-add-dash-pair")
                     ) { Text("Add dash and gap") }
                     TextButton(enabled = enabled && dash.intervalsPx.size > 2,
                         onClick = { updateIntervals(dash.intervalsPx.dropLast(2)) },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-stroke-remove-dash-pair")
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-stroke-remove-dash-pair")
                     ) { Text("Remove last pair") }
                 }
                 for ((index, length) in dash.intervalsPx.withIndex()) {
