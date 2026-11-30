@@ -1379,12 +1379,12 @@ class AndroidRegularCatalogRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
             val originalBytes = png(8, 38)
-            val source = fixture.createMedia(originalBytes)
+            val source = fixture.createCatalogDownload("description-source", originalBytes)
             val otherBytes = png(8, 85)
-            val other = fixture.createMedia(otherBytes)
-            val out = fixture.createMedia(byteArrayOf())
+            val other = fixture.createCatalogDownload("description-other", otherBytes)
+            val out = fixture.createCatalogDownload("description-export", byteArrayOf(), xmp = true)
             val sentinel = "Existing sidecar".toByteArray()
-            val occupied = fixture.createMedia(sentinel)
+            val occupied = fixture.createCatalogDownload("description-occupied", sentinel, xmp = true)
             val localDescription = "Catalog note\nCafé by the pier"
             val sidecarDescription = "  Market & <morning> 山\nCafé by the quay  "
             val descriptionTag = "regular-catalog-description"
@@ -1403,8 +1403,8 @@ class AndroidRegularCatalogRouteTest {
                 </r:Description></r:RDF></a:xmpmeta><?xpacket end="w"?>""".trimIndent().toByteArray()
             val invalid = ("<!DOCTYPE a:xmpmeta SYSTEM \"urn:gz:test:blocked\">\n" + good.toString(Charsets.UTF_8))
                 .toByteArray()
-            val sidecar = fixture.createMedia(good)
-            val unsafeSidecar = fixture.createMedia(invalid)
+            val sidecar = fixture.createCatalogDownload("description-import", good, xmp = true)
+            val unsafeSidecar = fixture.createCatalogDownload("description-unsafe", invalid, xmp = true)
             val targetAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
                 sha256(originalBytes), originalBytes.size.toLong())
             val otherAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), other.toString(),
@@ -1574,7 +1574,7 @@ class AndroidRegularCatalogRouteTest {
                 """.trimIndent().toByteArray()
 
                 val sourceBytes = png(8, 46)
-                val source = owned("source.png", sourceBytes)
+                val source = fixture.createCatalogDownload("credit-source", sourceBytes)
                 val keepBytes = packet(attributes = "xmp:Rating=\"3\"")
                 val replaceBytes = packet(body = "<ps:Credit>Studio &amp; &lt;press&gt; 山</ps:Credit>")
                 val clearBytes = packet(attributes = "ps:Credit=\"\"")
@@ -1596,7 +1596,9 @@ class AndroidRegularCatalogRouteTest {
                     openCatalog()
                     select(itemId)
                     panelAction(Tags.OPEN_EDITS)
-                    val working = awaitNative(fixture) { it.uri == source && it.document == edits }
+                    val working = awaitNative(fixture) {
+                        it.uri == source && it.document == edits && it.sourceId == "regular-catalog:" + asset.id
+                    }
                     openCatalog()
                     select(itemId)
                     panelAction("regular-catalog-edit-details")
@@ -2034,6 +2036,20 @@ class AndroidRegularCatalogRouteTest {
                     put(MediaStore.Images.Media.DISPLAY_NAME, "gz-catalog-" + UUID.randomUUID() + ".png")
                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
+                }))
+            owned += uri
+            replace(uri, bytes)
+            return uri
+        }
+
+        fun createCatalogDownload(role: String, bytes: ByteArray, xmp: Boolean = false): Uri {
+            val extension = if (xmp) "xmp" else "png"
+            val mime = if (xmp) "application/rdf+xml" else "image/png"
+            val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-catalog-$role-${UUID.randomUUID()}.$extension")
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }))
             owned += uri
             replace(uri, bytes)
