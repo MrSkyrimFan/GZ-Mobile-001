@@ -1,13 +1,11 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -126,24 +124,15 @@ class AndroidBackNavigationTest {
     private val resolver get() = instrumentation.targetContext.contentResolver
 
     private fun createPhoto(
+        ownedFolder: File,
         label: String,
         width: Int = 96,
         height: Int = 64,
-        colorAt: ((Int, Int) -> Int)? = null,
-        ownedFolder: File? = null
+        colorAt: ((Int, Int) -> Int)? = null
     ): Uri {
-        val owned = ownedFolder?.let { File(it, "$label.png") }
+        val owned = File(ownedFolder, "$label.png")
         val app = instrumentation.targetContext
-        val uri = if (owned != null) {
-            FileProvider.getUriForFile(app, app.packageName + ".nativework", owned)
-        } else requireNotNull(resolver.insert(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "$label.png")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        ))
+        val uri = FileProvider.getUriForFile(app, app.packageName + ".nativework", owned)
         val pixels = IntArray(width * height) { index ->
             val x = index % width
             val y = index / width
@@ -152,25 +141,33 @@ class AndroidBackNavigationTest {
         }
         val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         try {
-            resolver.openOutputStream(uri, "wt")!!.use {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
-            if (owned == null) {
-                resolver.update(uri, ContentValues().apply {
-                    put(MediaStore.Images.Media.IS_PENDING, 0)
-                }, null, null)
-            } else {
-                val length = requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }
-                check(length == owned.length() && length > 0L)
-            }
+            val length = requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }
+            check(length == owned.length() && length > 0L)
             return uri
-        } catch (failure: Throwable) {
-            if (owned == null) resolver.delete(uri, null, null)
-            throw failure
         } finally {
             bitmap.recycle()
         }
     }
+
+    private fun withOwnedPhotoFolder(test: (File) -> Unit) {
+        val root = File(instrumentation.targetContext.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), "back-navigation-test-").toFile()
+        Closeable {
+            check(folder.deleteRecursively()) { "Could not remove the owned Back-navigation photo fixture." }
+        }.use { test(folder) }
+    }
+
+    private fun withOwnedPhoto(
+        label: String,
+        width: Int = 96,
+        height: Int = 64,
+        colorAt: ((Int, Int) -> Int)? = null,
+        test: (Uri) -> Unit
+    ) = withOwnedPhotoFolder { folder -> test(createPhoto(folder, label, width, height, colorAt)) }
 
     private class VideoFixture(val uri: Uri, private val file: File) : Closeable {
         override fun close() {
@@ -255,11 +252,15 @@ class AndroidBackNavigationTest {
         colorAt: ((Int, Int) -> Int)? = null,
         exportDestination: Uri? = null,
         test: (Uri, ByteArray) -> Unit
-    ) {
-        val uri = createPhoto("gz-back-regular-" + System.nanoTime(), width, height, colorAt)
+    ) = withOwnedPhoto("gz-back-regular-" + System.nanoTime(), width, height, colorAt) { uri ->
         val mounted = mutableStateOf(true)
         var contentSet = false
-        try {
+        Closeable {
+            if (contentSet) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+        }.use {
             val original = resolver.openInputStream(uri)!!.use { it.readBytes() }
             val picker = singlePhotoPicker(uri, exportDestination)
             rule.setContent {
@@ -275,12 +276,6 @@ class AndroidBackNavigationTest {
                 rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
             }
             test(uri, original)
-        } finally {
-            if (contentSet) {
-                rule.runOnIdle { mounted.value = false }
-                rule.waitForIdle()
-            }
-            resolver.delete(uri, null, null)
         }
     }
 
@@ -397,16 +392,11 @@ class AndroidBackNavigationTest {
         }
     }
 
-    private fun withCollageFixtures(test: (Uri, Uri, Uri) -> Unit) {
-        val root = File(instrumentation.targetContext.filesDir, "collage-package-sources-v1")
-        check(root.isDirectory || root.mkdirs())
-        val folder = Files.createTempDirectory(root.toPath(), "back-navigation-test-").toFile()
-        Closeable { check(folder.deleteRecursively()) }.use {
-            val entry = createPhoto("entry", ownedFolder = folder)
-            val neighbor = createPhoto("neighbor", ownedFolder = folder)
-            val replacement = createPhoto("replacement", ownedFolder = folder)
-            test(entry, neighbor, replacement)
-        }
+    private fun withCollageFixtures(test: (Uri, Uri, Uri) -> Unit) = withOwnedPhotoFolder { folder ->
+        val entry = createPhoto(folder, "entry")
+        val neighbor = createPhoto(folder, "neighbor")
+        val replacement = createPhoto(folder, "replacement")
+        test(entry, neighbor, replacement)
     }
 
     @Test fun loadedRegularProGifBackRestoresProThenLoadedRegular() = withLoadedRegular { _, _ ->
@@ -719,45 +709,44 @@ class AndroidBackNavigationTest {
             }
         }
 
-    @Test fun emptyProVisitWithoutRegularPhotoDoesNotSuppressLaterHandoff() {
-        val uri = createPhoto("gz-back-pro-seed-" + System.nanoTime())
-        val picker = singlePhotoPicker(uri)
-        val mounted = mutableStateOf(true)
-        var contentSet = false
-        try {
-            rule.setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
-                    MaterialTheme(colorScheme = darkColorScheme()) {
-                        if (mounted.value) PhotoEditorScreen()
+    @Test fun emptyProVisitWithoutRegularPhotoDoesNotSuppressLaterHandoff() =
+        withOwnedPhoto("gz-back-pro-seed-" + System.nanoTime()) { uri ->
+            val picker = singlePhotoPicker(uri)
+            val mounted = mutableStateOf(true)
+            var contentSet = false
+            Closeable {
+                if (contentSet) {
+                    rule.runOnIdle { mounted.value = false }
+                    rule.waitForIdle()
+                }
+            }.use {
+                rule.setContent {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            if (mounted.value) PhotoEditorScreen()
+                        }
                     }
                 }
-            }
-            contentSet = true
+                contentSet = true
 
-            rule.onNodeWithContentDescription("Choose editing workspace").performClick()
-            rule.onNodeWithText("Photo editing Pro").performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Open a photo or create a canvas from Options.").fetchSemanticsNodes().isNotEmpty()
-            }
-            pressBackThroughDispatcher()
-            rule.onNodeWithText("Photo ▾").assertIsDisplayed()
+                rule.onNodeWithContentDescription("Choose editing workspace").performClick()
+                rule.onNodeWithText("Photo editing Pro").performClick()
+                rule.waitUntil(15_000) {
+                    rule.onAllNodesWithText("Open a photo or create a canvas from Options.").fetchSemanticsNodes().isNotEmpty()
+                }
+                pressBackThroughDispatcher()
+                rule.onNodeWithText("Photo ▾").assertIsDisplayed()
 
-            command("New Photo")
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                command("New Photo")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                }
+                requestProHandoff()
+                acceptProHandoff()
+                rule.onNode(hasText("Original photo · Image", substring = true) and
+                    hasAnyAncestor(hasTestTag("workspace-tools-bar"))).assertIsDisplayed()
             }
-            requestProHandoff()
-            acceptProHandoff()
-            rule.onNode(hasText("Original photo · Image", substring = true) and
-                hasAnyAncestor(hasTestTag("workspace-tools-bar"))).assertIsDisplayed()
-        } finally {
-            if (contentSet) {
-                rule.runOnIdle { mounted.value = false }
-                rule.waitForIdle()
-            }
-            resolver.delete(uri, null, null)
         }
-    }
 
     @Test fun declinedHandoffOpensBlankProAndExplicitRegularSwitchRestoresTheDraft() =
         withLoadedRegular { uri, original ->
@@ -820,14 +809,10 @@ class AndroidBackNavigationTest {
         assertArrayEquals(original, resolver.openInputStream(uri)!!.use { it.readBytes() })
     }
 
-    @Test fun offCenterCropAndLookSurviveRegularProHandoffAndProjectSave() {
-        val output = createPhoto("gz-pro-exact-export-" + System.nanoTime(), 1, 1)
-        try {
+    @Test fun offCenterCropAndLookSurviveRegularProHandoffAndProjectSave() =
+        withOwnedPhoto("gz-pro-exact-export-" + System.nanoTime(), width = 1, height = 1) { output ->
             verifyExactHandoffExport(output)
-        } finally {
-            resolver.delete(output, null, null)
         }
-    }
 
     private fun verifyExactHandoffExport(output: Uri) =
         withLoadedRegular(width = 120, height = 80, exportDestination = output, colorAt = { x, y ->
@@ -1054,11 +1039,10 @@ class AndroidBackNavigationTest {
             assertArrayEquals(original, resolver.openInputStream(uri)!!.use { it.readBytes() })
         }
 
-    @Test fun cleanTileBackCancelsWithoutApplying() {
-        val uri = createPhoto("gz-back-clean-tile-" + System.nanoTime())
-        var doneCount = 0
-        var cancelCount = 0
-        try {
+    @Test fun cleanTileBackCancelsWithoutApplying() =
+        withOwnedPhoto("gz-back-clean-tile-" + System.nanoTime()) { uri ->
+            var doneCount = 0
+            var cancelCount = 0
             mountTile(uri, onDone = { doneCount++ }, onCancel = { cancelCount++ })
             pressBackThroughDispatcher()
             rule.onNodeWithText("Tile host").assertIsDisplayed()
@@ -1066,16 +1050,12 @@ class AndroidBackNavigationTest {
                 assertEquals(0, doneCount)
                 assertEquals(1, cancelCount)
             }
-        } finally {
-            resolver.delete(uri, null, null)
         }
-    }
 
-    @Test fun dirtyTileBackDiscardsWithoutApplying() {
-        val uri = createPhoto("gz-back-discard-tile-" + System.nanoTime())
-        var doneCount = 0
-        var cancelCount = 0
-        try {
+    @Test fun dirtyTileBackDiscardsWithoutApplying() =
+        withOwnedPhoto("gz-back-discard-tile-" + System.nanoTime()) { uri ->
+            var doneCount = 0
+            var cancelCount = 0
             mountTile(uri, onDone = { doneCount++ }, onCancel = { cancelCount++ })
             rule.onNodeWithText("Golden").performClick()
             pressBackThroughDispatcher()
@@ -1086,17 +1066,13 @@ class AndroidBackNavigationTest {
                 assertEquals(0, doneCount)
                 assertEquals(1, cancelCount)
             }
-        } finally {
-            resolver.delete(uri, null, null)
         }
-    }
 
-    @Test fun dirtyTileBackAppliesExactlyOnce() {
-        val uri = createPhoto("gz-back-apply-tile-" + System.nanoTime())
-        var applied: CollagePhoto? = null
-        var doneCount = 0
-        var cancelCount = 0
-        try {
+    @Test fun dirtyTileBackAppliesExactlyOnce() =
+        withOwnedPhoto("gz-back-apply-tile-" + System.nanoTime()) { uri ->
+            var applied: CollagePhoto? = null
+            var doneCount = 0
+            var cancelCount = 0
             mountTile(uri, onDone = {
                 doneCount++
                 applied = it
@@ -1111,10 +1087,7 @@ class AndroidBackNavigationTest {
                 assertNotNull(applied)
                 assertNotEquals(EditDocument(), applied!!.edits)
             }
-        } finally {
-            resolver.delete(uri, null, null)
         }
-    }
 
     @Test fun savingStandaloneProjectDoesNotCleanActualTileDraft() =
         withCollageFixtures { entry, neighbor, _ ->
@@ -1251,15 +1224,14 @@ class AndroidBackNavigationTest {
             }
         }
 
-    @Test fun verifiedChildReplacementKeepsTheSiblingAndCommitsTheReplacementIdentity() {
-        val uris = mutableListOf<Uri>()
-        fun photo(label: String, color: Int): Uri =
-            createPhoto("gz-child-binding-$label-${System.nanoTime()}", colorAt = { _, _ -> color }).also { uris += it }
-        try {
+    @Test fun verifiedChildReplacementKeepsTheSiblingAndCommitsTheReplacementIdentity() =
+        withOwnedPhotoFolder { folder ->
+            fun photo(label: String, color: Int): Uri =
+                createPhoto(folder, "gz-child-binding-$label-${System.nanoTime()}", colorAt = { _, _ -> color })
             val first = photo("first", Color.RED)
             val selected = photo("selected", Color.GREEN)
             val replacement = photo("replacement", Color.BLUE)
-            val sourceBytes = uris.associateWith { uri ->
+            val sourceBytes = listOf(first, selected, replacement).associateWith { uri ->
                 requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
             }
             fun identity(uri: Uri): ProMaskSourceRef {
@@ -1301,10 +1273,7 @@ class AndroidBackNavigationTest {
             sourceBytes.forEach { (uri, saved) ->
                 assertArrayEquals(saved, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
-        } finally {
-            uris.forEach { resolver.delete(it, null, null) }
         }
-    }
 
 }
 

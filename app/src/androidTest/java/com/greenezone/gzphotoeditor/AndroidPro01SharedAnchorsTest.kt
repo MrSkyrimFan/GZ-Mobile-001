@@ -18,7 +18,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.os.ParcelFileDescriptor
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -39,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -59,6 +59,7 @@ import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
+import java.io.Closeable
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
@@ -529,25 +530,20 @@ class AndroidPro01SharedAnchorsTest {
     }
 
     private fun withVideo(context: Context, block: (Uri) -> Unit) {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "pro01-anchors-" + System.nanoTime() + ".mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val file = File.createTempFile("pro01-anchors-", ".mp4", root)
+        val cleanup = Closeable {
+            check(!file.exists() || file.delete()) { "Could not remove the owned anchor test video." }
         }
-        val uri = requireNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
-        try {
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use { output ->
-                InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4").use {
-                    it.copyTo(output)
+        cleanup.use {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
+            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4").use { input ->
+                    input.copyTo(output)
                 }
             }
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
-                put(MediaStore.Video.Media.IS_PENDING, 0)
-            }, null, null))
             block(uri)
-        } finally {
-            resolver.delete(uri, null, null)
         }
     }
 }
