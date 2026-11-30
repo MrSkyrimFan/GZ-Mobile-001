@@ -1,0 +1,98 @@
+name: Verify exact merged Android 10 after package verification completes
+
+on:
+  push:
+    branches: ["diag/prevideo-839-merge-api29-dex-verification"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 6869be84b078d26cf21a2de169a6b451ad644d87
+  EXPECTED_APPLICATION_TREE: cde13ac83a05366dc7abf067ab9c71e7f98b9e1f
+  PREVIOUS_RUN: "46435738688"
+  PREVIOUS_PROOF_COMMIT: 6d892da82c91de0082962011f4c2788a982180fa
+  EXPECTED_APP_SHA: 114b1429eb964b6c25479cf7e9d717d28f0bf3bcc7bd1883a094b42f2c508331
+  EXPECTED_TEST_SHA: c60a738fe25509e57f2e11231d07a31f677f0597c1dbe3a628b55f6d825ebc6e
+
+jobs:
+  shards:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.api == 29 && 105 || 110 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29]
+        shard: [4]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      PILOT_SHARD: ${{ matrix.shard }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+          run-id: ${{ env.PREVIOUS_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the exact shared app and test APK bytes
+        run: |
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse HEAD^^{tree})" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+          grep -Fx "$PREVIOUS_PROOF_COMMIT" pilot-input/pilot-checkout.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          grep -Fx "$EXPECTED_APP_SHA  app.apk" pilot-input/apks.sha256
+          grep -Fx "$EXPECTED_TEST_SHA  test.apk" pilot-input/apks.sha256
+          (cd pilot-input && sha256sum -c apks.sha256)
+          bash -n .github/scripts/android-shard-runner.sh
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact assigned Android classes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --classes "pilot-input/plan-$GZ_SHARD_API/shard-$PILOT_SHARD.classes"
+            --receipts pilot-receipts
+            --with-recovery "${{ matrix.shard == 0 && 'true' || 'false' }}"
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-repaired-api-${{ matrix.api }}-shard-${{ matrix.shard }}
+          path: pilot-receipts/
+          if-no-files-found: error
