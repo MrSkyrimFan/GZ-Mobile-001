@@ -1,0 +1,91 @@
+name: Replay exact signed Android 15 named DNG precheck
+on:
+  push:
+    branches: ["diag/named-dng-api35-exact-input-replay"]
+permissions:
+  actions: read
+  contents: read
+env:
+  EXACT_APP: 940d8ed8b84a564a169f112fd0143d02d5d79a2e
+  EXACT_TREE: fd8ffac67c084d5048a6f815f3445b05be27fb79
+  ORIGINAL_CHECKOUT: 7a6494d5eaf42b9bacc34492e1426c54e1864b09
+  INPUT_RUN: "46465310301"
+  INPUT_ARTIFACT: "15401226057"
+  INPUT_ZIP_SHA: ea04e142c7278717466d9e95371bfb3598cd5a642f567d11d3a160662ad65d0a
+  APP_SHA: 88bfb7aaff72c96331e8c08db0486e5c1a51d4a298913f707c5623f4f4dd7812
+  TEST_SHA: cb1b678ec8fd204f4b59df8e4bf52422e247825004743852c956e0aa608628a1
+  DNG_METHOD: "com.greenezone.gzphotoeditor.AndroidRegularDngDefaultCropTest#actualListedStageOneBadPixelRepairsTheNamedDngAndNativePng16"
+
+jobs:
+  android35:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify exact source and fetch the existing signed pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          receipt=pilot-receipts
+          mkdir -p "$receipt" pilot-input
+          test "$(git rev-parse HEAD^)" = "$EXACT_APP"
+          test "$(git rev-parse HEAD^^{tree})" = "$EXACT_TREE"
+          git diff --exit-code "$EXACT_APP" HEAD -- . ':(exclude).github/**'
+          bash -n .github/scripts/named-dng-api35-replay.sh
+          git rev-parse HEAD > "$receipt/checkout.txt"
+          printf '%s\n' "$EXACT_APP" > "$receipt/application-commit.txt"
+          printf '%s\n' "$EXACT_TREE" > "$receipt/application-tree.txt"
+          printf '%s\n' "$ORIGINAL_CHECKOUT" > "$receipt/original-checkout.txt"
+          printf 'run=%s artifact=%s original-api35-red=15402125096\n' "$INPUT_RUN" "$INPUT_ARTIFACT" > "$receipt/original-signed-inputs.txt"
+          archive="$RUNNER_TEMP/named-dng-original-input.zip"
+          curl -fsSL --max-time 90 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$INPUT_ARTIFACT/zip" -o "$archive"
+          printf '%s  %s\n' "$INPUT_ZIP_SHA" "$archive" | sha256sum -c -
+          sha256sum "$archive" >> "$receipt/original-signed-inputs.txt"
+          unzip -q "$archive" -d pilot-input
+          cmp pilot-input/pilot-checkout.txt "$receipt/original-checkout.txt"
+          cmp pilot-input/application-tree.txt "$receipt/application-tree.txt"
+          cmp pilot-input/precheck-methods.csv <(printf '%s\n' "$DNG_METHOD")
+          (cd pilot-input && sha256sum -c apks.sha256)
+          printf '%s  %s\n%s  %s\n' "$APP_SHA" pilot-input/app.apk "$TEST_SHA" pilot-input/test.apk | sha256sum -c -
+          sha256sum pilot-input/app.apk pilot-input/test.apk > "$receipt/apks.sha256"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Verify both original APK signatures
+        run: |
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" verify --verbose --print-certs --min-sdk-version 29 pilot-input/app.apk > pilot-receipts/app-signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-receipts/app-signature.txt
+          "$signer" verify --verbose --print-certs pilot-input/test.apk > pilot-receipts/test-signature.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify the guest and launch the exact named DNG method once
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/named-dng-api35-replay.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: named-dng-api35-exact-input-replay
+          path: pilot-receipts/
+          if-no-files-found: error
