@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsEnabled
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -533,11 +535,115 @@ class AndroidRegularPanoramaRouteTest {
                     compose.onAllNodesWithTag("regular-panorama-move-up-1").fetchSemanticsNodes().isNotEmpty()
                 }
             }
+            val submitTag = "regular-panorama-stitch-submit"
+            val submit = compose.onNodeWithTag(submitTag)
+            data class FirstSubmitUi(
+                val id: Int?, val ready: Boolean, val feedback: String?, val label: String?, val details: String
+            )
+            fun firstSubmitUi(): FirstSubmitUi? = runCatching {
+                val node = compose.onAllNodesWithTag(submitTag).fetchSemanticsNodes().singleOrNull()
+                val feedback = compose.onAllNodesWithTag("regular-panorama-status").fetchSemanticsNodes()
+                    .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                val label = node?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                val shown = node != null && submit.isDisplayed()
+                val enabled = node != null && !node.config.contains(SemanticsProperties.Disabled)
+                val window = compose.runOnIdle {
+                    val decor = mountedActivity.window.decorView
+                    val frame = Rect().also(decor::getWindowVisibleDisplayFrame)
+                    val insets = ViewCompat.getRootWindowInsets(decor)
+                    val ime = WindowInsetsCompat.Type.ime()
+                    "window=${decor.width}x${decor.height}, frame=${frame.toShortString()}, " +
+                        "focus=${decor.hasWindowFocus()}, IME=${insets?.isVisible(ime)}/${insets?.getInsets(ime)?.bottom}"
+                }
+                val visibleNotices = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+                    .fetchSemanticsNodes().asSequence()
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().asSequence() }
+                    .map { it.text }
+                    .filter { it.contains("panorama", ignoreCase = true) || it.contains("source", ignoreCase = true) ||
+                        it.contains("could not", ignoreCase = true) || it.contains("unavailable", ignoreCase = true) }
+                    .distinct().take(6).map { it.take(110) }.toList()
+                FirstSubmitUi(node?.id, shown && enabled, feedback, label,
+                    "shown=$shown enabled=$enabled bounds=${node?.boundsInWindow} $window notices=$visibleNotices")
+            }.getOrNull()
+            fun firstSubmitStageFiles(): List<String>? = runCatching {
+                if (!directory.exists()) emptyList()
+                else checkNotNull(directory.listFiles())
+                    .filter { it.name.endsWith(".gzpano") || (it.name.startsWith("stage-") && it.name.endsWith(".part")) }
+                    .map { "${it.name}:${it.length()}:${it.lastModified()}" }.sorted()
+            }.getOrNull()
+            fun firstSubmitOwner(): Pair<String, NativeRegularState?>? = runCatching {
+                runBlocking {
+                    val catalog = (store.recover() as? NativeWorkResult.Ok)?.value ?: return@runBlocking null
+                    val active = catalog.active?.ref
+                    val owner = if (active == null) null else {
+                        (store.load(active) as? NativeWorkResult.Ok)?.value?.state?.regular ?: return@runBlocking null
+                    }
+                    "rev=${catalog.revision} active=${active?.id} owner=${owner?.ownerId} " +
+                        "contentRev=${owner?.contentRevision} format=${owner?.precisionFormat} " +
+                        "sourceSha=${owner?.precision?.sha256}" to owner
+                }
+            }.getOrNull()
+            fun originalWitness(uri: Uri, expected: ByteArray): Pair<Boolean, String> = runCatching {
+                DataInputStream(requireNotNull(resolver.openInputStream(uri))).use { input ->
+                    val actual = ByteArray(expected.size)
+                    input.readFully(actual)
+                    val exact = input.read() == -1 && expected.contentEquals(actual)
+                    exact to "${actual.size} bytes, SHA256=${sha(actual)}, exact=$exact"
+                }
+            }.getOrElse { false to (it.javaClass.simpleName + ": " + it.message.orEmpty().take(120)) }
+            fun firstSubmitSources() = listOf(originalWitness(first, firstBytes), originalWitness(second, secondBytes))
+
             var result: NativeRegularState? = null
             withEditor(pickers) {
                 choose()
-                touch("regular-panorama-stitch-submit")
-                val prior = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                val before = firstSubmitUi()
+                val beforeStages = firstSubmitStageFiles()
+                val beforeOwner = firstSubmitOwner()
+                val beforeSources = firstSubmitSources()
+                Log.i("PanoramaFirstStitch", "before physical submit: ui=$before owner=${beforeOwner?.first} " +
+                    "stages=${beforeStages?.take(8)} sources=$beforeSources")
+                touch(submitTag)
+                val prior = try {
+                    awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                } catch (failure: ComposeTimeoutException) {
+                    val after = firstSubmitUi()
+                    val afterStages = firstSubmitStageFiles()
+                    val afterOwner = firstSubmitOwner()
+                    val afterSources = firstSubmitSources()
+                    val noStartObserved = listOf(before, after).all {
+                        it?.ready == true && it.feedback == null && it.label == "Stitch and open"
+                    } && before?.id != null && before.id == after?.id &&
+                        beforeStages != null && beforeStages == afterStages &&
+                        beforeOwner != null && beforeOwner == afterOwner &&
+                        beforeSources == afterSources && afterSources.all { it.first }
+                    val diagnostic = if (noStartObserved) runCatching {
+                        // This second, semantic route diagnoses delivery only. The physical submit still failed.
+                        Log.i("PanoramaFirstStitch", "diagnostic-only semantic submit after the physical timeout")
+                        submit.assertIsDisplayed().assertIsEnabled().performClick()
+                        compose.waitUntil(5_000) {
+                            val phase = firstSubmitUi()
+                            (phase?.feedback != null && phase.feedback != "Aligning and stitching…") ||
+                                (phase != null && phase.label == null &&
+                                    firstSubmitOwner()?.second?.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT)
+                        }
+                        "settled"
+                    }.getOrElse { "no settled semantic result: ${it.javaClass.simpleName}" }
+                    else "semantic submit skipped after a visible transition or unverified observations"
+                    val semanticOwner = if (noStartObserved) firstSubmitOwner() else null
+                    listOfNotNull(afterOwner?.second, semanticOwner?.second).forEach {
+                        if (it.ownerId != beforeOwner?.second?.ownerId &&
+                            it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT) nativeFiles += it.uri
+                    }
+                    val message = "physical timeout: after=$after owner=${afterOwner?.first} " +
+                        "stages=${afterStages?.take(8)} sources=$afterSources noStart=$noStartObserved " +
+                        "diagnostic=$diagnostic semanticUi=${if (noStartObserved) firstSubmitUi() else null} " +
+                        "semanticOwner=${semanticOwner?.first} semanticStages=${if (noStartObserved) firstSubmitStageFiles()?.take(8) else null}"
+                    Log.i("PanoramaFirstStitch", message)
+                    failure.addSuppressed(AssertionError(message))
+                    throw failure
+                }
+                Log.i("PanoramaFirstStitch", "physical submit opened: ui=${firstSubmitUi()} owner=${prior.ownerId} " +
+                    "sourceSha=${prior.precision?.sha256} stages=${firstSubmitStageFiles()?.take(8)}")
                 nativeFiles += prior.uri
                 val retained = stages()
                 assertEquals(1, (retained - otherStages).size)
