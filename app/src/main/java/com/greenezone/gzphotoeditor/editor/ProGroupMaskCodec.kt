@@ -8,6 +8,11 @@ import org.json.JSONObject
 internal object ProMaskStrokeCodec {
     private const val OPACITY = "strokeOpacity"
     private const val PRESSURE = "pressure"
+    private const val FLOW = "strokeFlow"
+
+    fun hasFlow(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
+        strokes.optJSONObject(index)?.has(FLOW) == true
+    }
 
     fun hasPressure(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
         strokes.optJSONObject(index)?.has(PRESSURE) == true
@@ -18,7 +23,8 @@ internal object ProMaskStrokeCodec {
     }
 
     fun encode(
-        coverage: ProMaskCoverage, allowOpacity: Boolean = false, allowPressure: Boolean = false
+        coverage: ProMaskCoverage, allowOpacity: Boolean = false, allowPressure: Boolean = false,
+        allowFlow: Boolean = false
     ): JSONArray = JSONArray().also { strokes ->
         coverage.strokes.forEach { stroke ->
             strokes.put(JSONObject().put("radius", stroke.radius.toDouble()).put("target", stroke.target)
@@ -35,13 +41,18 @@ internal object ProMaskStrokeCodec {
                         require(allowPressure)
                         put(PRESSURE, Base64.encodeToString(ByteArray(pressure.size) { pressure[it].toByte() }, Base64.NO_WRAP))
                     }
+                    stroke.flowPercent?.let {
+                        require(allowFlow)
+                        put(FLOW, it)
+                    }
                 })
         }
     }
 
     /** Counts validated raw stroke lists before allocating any typed strokes or points. */
     fun validateBudget(
-        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false, allowPressure: Boolean = false
+        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false,
+        allowPressure: Boolean = false, allowFlow: Boolean = false
     ): Int {
         require(strokes.length() <= ProMaskCoverage.MAX_STROKES)
         var total = 0
@@ -53,8 +64,14 @@ internal object ProMaskStrokeCodec {
                 exactInteger(stroke.field(OPACITY), 1L..99L)
             }
             val hasPressure = stroke.has(PRESSURE)
-            if (strictFields || hasOpacity || hasPressure) {
-                require(stroke.length() == 4 + (if (hasOpacity) 1 else 0) + (if (hasPressure) 1 else 0))
+            val hasFlow = stroke.has(FLOW)
+            if (hasFlow) {
+                require(allowFlow)
+                exactInteger(stroke.field(FLOW), 1L..100L)
+            }
+            if (strictFields || hasOpacity || hasPressure || hasFlow) {
+                val fields = 4 + (if (hasOpacity) 1 else 0) + (if (hasPressure) 1 else 0) + (if (hasFlow) 1 else 0)
+                require(stroke.length() == fields)
             }
             val count = stroke.field<JSONArray>("points").length()
             require(count in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
@@ -69,9 +86,10 @@ internal object ProMaskStrokeCodec {
     }
 
     fun decode(
-        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false, allowPressure: Boolean = false
+        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false,
+        allowPressure: Boolean = false, allowFlow: Boolean = false
     ): ProMaskCoverage {
-        validateBudget(strokes, strictFields, allowOpacity, allowPressure)
+        validateBudget(strokes, strictFields, allowOpacity, allowPressure, allowFlow)
         return ProMaskCoverage(List(strokes.length()) { index ->
             val stroke = strokes.item<JSONObject>(index)
             val encodedPoints = stroke.field<JSONArray>("points")
@@ -84,7 +102,8 @@ internal object ProMaskStrokeCodec {
                 exactInteger(stroke.field("target"), 0L..255L).toInt(), unitFraction(stroke.field("hardness")),
                 if (stroke.has(OPACITY)) exactInteger(stroke.field(OPACITY), 1L..99L).toInt() else 100,
                 if (stroke.has(PRESSURE)) readPressure(stroke.field(PRESSURE), points.size).map { it.toInt() and 255 }
-                else null)
+                else null,
+                flowPercent = if (stroke.has(FLOW)) exactInteger(stroke.field(FLOW), 1L..100L).toInt() else null)
         })
     }
 
@@ -107,19 +126,21 @@ internal object ProMaskStrokeCodec {
 internal object ProGroupMaskCodec {
     private const val REFINED_WIRE_VERSION = 2
     private const val PRESSURED_WIRE_VERSION = 3
+    private const val FLOW_WIRE_VERSION = 4
 
-    private fun wireVersion(refined: Boolean, pressured: Boolean): Int = when {
+    private fun wireVersion(refined: Boolean, pressured: Boolean, flow: Boolean): Int = when {
+        flow -> FLOW_WIRE_VERSION
         pressured -> PRESSURED_WIRE_VERSION
         refined -> REFINED_WIRE_VERSION
         else -> ProGroupMask.VERSION
     }
 
     fun encode(mask: ProGroupMask): JSONObject = JSONObject()
-        .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure))
+        .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure, mask.hasFlow))
         .put("id", mask.id).put("group", mask.groupId)
         .put("artboard", JSONObject().put("width", mask.artboard.width).put("height", mask.artboard.height))
         .put("enabled", mask.enabled).put("density", mask.density).put("inverted", mask.inverted)
-        .put("strokes", ProMaskStrokeCodec.encode(mask.coverage, allowPressure = mask.hasPressure))
+        .put("strokes", ProMaskStrokeCodec.encode(mask.coverage, allowPressure = mask.hasPressure, allowFlow = mask.hasFlow))
         .apply {
             mask.selection?.let { selection ->
                 put("operations", ProCompoundMaskCodec.encodeOperations(selection))
@@ -129,7 +150,7 @@ internal object ProGroupMaskCodec {
 
     fun decode(
         json: JSONObject, expectedGroupId: String? = null, allowRefinement: Boolean = false,
-        allowPressure: Boolean = false
+        allowPressure: Boolean = false, allowFlow: Boolean = false
     ): ProGroupMask {
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val hasOperations = json.has("operations")
@@ -137,8 +158,9 @@ internal object ProGroupMaskCodec {
         require(json.length() == 8 + (if (hasOperations) 1 else 0) + (if (refinement != null) 1 else 0))
         val strokes = json.field<JSONArray>("strokes")
         val pressured = ProMaskStrokeCodec.hasPressure(strokes)
-        require(!pressured || allowPressure)
-        val version = wireVersion(refinement != null, pressured).toLong()
+        val flow = ProMaskStrokeCodec.hasFlow(strokes)
+        require((!pressured || allowPressure) && (!flow || allowFlow))
+        val version = wireVersion(refinement != null, pressured, flow).toLong()
         exactInteger(json.field("version"), version..version)
         val owner = json.field<String>("group")
         require(expectedGroupId == null || expectedGroupId == owner) { "Group-mask owner does not match" }
@@ -155,11 +177,11 @@ internal object ProGroupMaskCodec {
         )
 
         val operations = if (json.has("operations")) json.field<JSONArray>("operations") else null
-        ProMaskStrokeCodec.validateBudget(strokes, strictFields = true, allowPressure = pressured)
+        ProMaskStrokeCodec.validateBudget(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow)
         operations?.let(ProCompoundMaskCodec::validateOperationBudget)
         return metadata.copy(
             selection = operations?.let { ProCompoundMaskCodec.decodeOperations(it, refinement) },
-            coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowPressure = pressured)
+            coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow)
         )
     }
 }

@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
 import com.greenezone.gzphotoeditor.editor.recommendAutoTone
@@ -340,7 +341,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -528,6 +529,7 @@ fun PhotoEditorScreen(
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrMotionToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -740,6 +742,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.CANON_350D_CR2 -> "Canon EOS 350D CR2"
                         RegularPrecisionFormat.CANON_400D_CR2 -> "Canon EOS 400D CR2"
                         RegularPrecisionFormat.CANON_450D_CR2 -> "Canon EOS 450D CR2"
+                        RegularPrecisionFormat.CANON_40D_CR2 -> "Canon EOS 40D CR2"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
@@ -755,7 +758,7 @@ fun PhotoEditorScreen(
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
                             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
                             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
-                            PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
+                            PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
                         // Decode failure must not leave a continuation waiting for
@@ -855,6 +858,7 @@ fun PhotoEditorScreen(
         panoramaPlacementToken = null
         dngPreviewToken = null
         hdrSdrExportToken = null
+        hdrMotionToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1346,6 +1350,7 @@ fun PhotoEditorScreen(
         panoramaPlacementToken = null
         dngPreviewToken = null
         hdrSdrExportToken = null
+        hdrMotionToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1446,12 +1451,19 @@ fun PhotoEditorScreen(
         fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending)
         val catalogOpen = candidate.catalogOpen
         val reblendPrior = candidate.reblendPrior
+        val hdrMotionRevision = hdrMerge?.revisedRecipe != null
+        val focusRegionRevision = focusStack?.revisedRecipe != null
+        val compositeRevision = hdrMotionRevision || focusRegionRevision || panorama?.reblendInputs != null
         fun finishOpen() {
             pendingDeparture = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
-            if (reblendPrior != null) notice = "Revised panorama opened. Previous panorama kept in working drafts."
+            if (reblendPrior != null) notice = when {
+                hdrMotionRevision -> "Revised HDR copy opened. Previous HDR merge kept in working drafts."
+                focusRegionRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
+                else -> "Revised panorama opened. Previous panorama kept in working drafts."
+            }
         }
         fun reportOpenFailure(message: String) {
             if (catalogOpen != null) catalogStatus = message else nativeOpenError = message
@@ -1461,10 +1473,14 @@ fun PhotoEditorScreen(
         if (reblendPrior != null && (outgoing?.ref?.id != reblendPrior.id ||
             reblendPrior.regular?.ownerId != pending.token.ownerId ||
             reblendPrior.regular?.contentRevision != pending.token.contentRevision ||
-            reblendPrior.regular?.document != candidate.edits || panorama?.reblendInputs == null)) {
+            reblendPrior.regular?.document != candidate.edits || !compositeRevision)) {
             discardUnsubmittedComposite()
             cancelDeparture()
-            reportOpenFailure("This panorama changed. Reopen placement before reblending.")
+            reportOpenFailure(when {
+                hdrMotionRevision -> "This HDR merge changed. Open Motion protection again."
+                focusRegionRevision -> "This focus stack changed. Open its source map again."
+                else -> "This panorama changed. Reopen placement before reblending."
+            })
             return
         }
         val legacyExportOwner = sourceUri != null && photoExport.initialRecoveryId != null &&
@@ -1568,11 +1584,19 @@ fun PhotoEditorScreen(
                     if (parked != null) {
                         if (!stillOwned()) return@publication
                         try {
-                            verifyPanoramaReblend(context, requireNotNull(panorama))
+                            when {
+                                hdrMotionRevision -> verifyHdrMotionRevision(context, requireNotNull(hdrMerge))
+                                focusRegionRevision -> verifyFocusRegionRevision(context, requireNotNull(focusStack))
+                                else -> verifyPanoramaReblend(context, requireNotNull(panorama))
+                            }
                         } catch (canceled: CancellationException) {
                             throw canceled
                         } catch (_: Exception) {
-                            if (stillOwned()) reportOpenFailure("A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
+                            if (stillOwned()) reportOpenFailure(when {
+                                hdrMotionRevision -> "A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged."
+                                focusRegionRevision -> "A retained focus photo changed or became unavailable. Your focus stack is unchanged."
+                                else -> "A retained panorama shot changed or became unavailable. Your panorama is unchanged."
+                            })
                             return@publication
                         }
                     }
@@ -1660,7 +1684,11 @@ fun PhotoEditorScreen(
                         })
                     if (failed != null && stillOwned()) {
                         reportOpenFailure(when {
-                            reblendExportHeld -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            reblendExportHeld -> when {
+                                hdrMotionRevision -> "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
+                                focusRegionRevision -> "Finish or dismiss the previous export before revising the focus region. Your focus stack is unchanged."
+                                else -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            }
                             catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
                             else -> nativeWorkMessage(failed)
                         })
@@ -2614,8 +2642,8 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
-            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D ->
-                photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
+            PhotoDepartureKind.PICK_CANON_40D -> photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
             PhotoDepartureKind.STITCH_PANORAMA -> panoramaToken = pending.token
@@ -2917,6 +2945,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_CANON_350D -> RegularPrecisionFormat.CANON_350D_CR2
                     PhotoDepartureKind.PICK_CANON_400D -> RegularPrecisionFormat.CANON_400D_CR2
                     PhotoDepartureKind.PICK_CANON_450D -> RegularPrecisionFormat.CANON_450D_CR2
+                    PhotoDepartureKind.PICK_CANON_40D -> RegularPrecisionFormat.CANON_40D_CR2
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
@@ -2927,7 +2956,7 @@ fun PhotoEditorScreen(
             if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
                 kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
                 kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
-                kind == PhotoDepartureKind.PICK_CANON_450D) {
+                kind == PhotoDepartureKind.PICK_CANON_450D || kind == PhotoDepartureKind.PICK_CANON_40D) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
@@ -2935,7 +2964,8 @@ fun PhotoEditorScreen(
                             arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
                         PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
                             arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
-                        PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D ->
+                        PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
+                        PhotoDepartureKind.PICK_CANON_450D, PhotoDepartureKind.PICK_CANON_40D ->
                             arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
                         else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
                     }
@@ -3650,6 +3680,9 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_450D_RAW, "Open Canon EOS 450D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_450D, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_40D_RAW, "Open Canon EOS 40D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_40D, null, null)
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                         })
@@ -3721,6 +3754,20 @@ fun PhotoEditorScreen(
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
                                 photoPackageTransfer == null && !cancelDraft()) {
                                 photoPackageChoice = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    val sharpenablePng = precisionSource?.identity?.let {
+                        PrecisionPng16.supportsStandardDimensions(it.width, it.height)
+                    } == true
+                    if (hasPhoto && !child && !isHdrMerge && sharpenablePng) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_SHARPENED_PNG, "Export sharpened 16-bit PNG…") {
+                            val precision = precisionSource
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                gestureStart == null && precision != null && precision !is RegularHdrSource &&
+                                !cancelDraft()) {
+                                photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
+                                    precision.format, sharpenPngOutput = true)
                             }
                         })
                     }
@@ -3798,6 +3845,13 @@ fun PhotoEditorScreen(
                         widePreviewReady = widePreviewReady,
                         widePreviewBefore = wideBefore,
                         onWidePreviewChange = { if (ownsDevelopInput()) widePreviewRequested = it },
+                        onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
+                            {
+                                if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
+                                    hdrMotionToken = WorkspaceOperationToken(developOwner, developRevision)
+                                }
+                            }
+                        } else null,
                         lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
                             RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
                                 ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
@@ -3931,9 +3985,38 @@ fun PhotoEditorScreen(
                 }
             }
 
-            if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
+            focusMapToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
                 (precisionSource as? RegularFocusSource)?.let { source ->
-                    RegularFocusMapDialog(source) { focusMapToken = null }
+                    val onRevise: ((PreparedFocusStack) -> Boolean)? = if (standaloneRegularRoot() == null) null
+                    else adopt@{ stage ->
+                        if (focusMapToken != token || photoOwnerId != token.ownerId ||
+                            contentRevision != token.contentRevision || precisionSource !== source || busy || exporting ||
+                            pendingDeparture != null || switchRequest != null || gestureStart != null ||
+                            workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                        val root = standaloneRegularRoot() ?: return@adopt false
+                        val prior = captureNativeWork(NativeWorkMode.REGULAR)
+                        val old = prior.regular ?: return@adopt false
+                        val revised = stage.revisedRecipe ?: return@adopt false
+                        val retained = source.recipe
+                        val previous = retained.manualRegion ?: return@adopt false
+                        if (prior.id != root.ref.id || old.precision != source.identity ||
+                            revised.inputs != retained.inputs || revised.crop != retained.crop ||
+                            revised.referenceSha256 != retained.referenceSha256 || revised.manualRegion == previous ||
+                            (revised.manualRegion != null && revised.manualRegion.region != previous.region)) return@adopt false
+                        val candidate = PhotoReplacement(stage.uri, edits = old.document,
+                            precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stage, reblendPrior = prior)
+                        focusMapToken = null
+                        pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
+                        openPreparedPhoto(candidate)
+                        true
+                    }
+                    key(token.operationId) {
+                        RegularFocusMapDialog(source, onAdoptRevision = onRevise) {
+                            if (focusMapToken == token) focusMapToken = null
+                        }
+                    }
                 }
             }
 
@@ -3966,6 +4049,38 @@ fun PhotoEditorScreen(
                         true
                     }
                     RegularPanoramaPlacementDialog(source, onReblended = onReblend) { panoramaPlacementToken = null }
+                }
+            }
+
+            hdrMotionToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                (precisionSource as? RegularHdrSource)?.let { source ->
+                    key(token.operationId) {
+                        RegularHdrMotionDialog(source, onCancel = {
+                            if (hdrMotionToken == token) hdrMotionToken = null
+                        }, onAdopt = adopt@{ stage ->
+                            if (hdrMotionToken != token || photoOwnerId != token.ownerId ||
+                                contentRevision != token.contentRevision || precisionSource !== source ||
+                                busy || exporting || pendingDeparture != null || switchRequest != null ||
+                                gestureStart != null || workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                            val root = standaloneRegularRoot() ?: return@adopt false
+                            val prior = captureNativeWork(NativeWorkMode.REGULAR)
+                            val old = prior.regular ?: return@adopt false
+                            val revised = stage.revisedRecipe ?: return@adopt false
+                            val retained = source.recipe
+                            if (prior.id != root.ref.id || old.precision != source.identity ||
+                                revised.inputs != retained.inputs || revised.crop != retained.crop ||
+                                revised.referenceSha256 != retained.referenceSha256 ||
+                                revised.motionProtection == retained.motionProtection) return@adopt false
+                            val candidate = PhotoReplacement(stage.uri, edits = old.document,
+                                precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = stage, reblendPrior = prior)
+                            hdrMotionToken = null
+                            pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
+                            openPreparedPhoto(candidate)
+                            true
+                        })
+                    }
                 }
             }
 

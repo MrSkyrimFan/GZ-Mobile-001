@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -57,6 +58,8 @@ import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
+import java.io.File
+import java.nio.file.Files
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,7 +113,9 @@ class AndroidExportRecoveryTest {
     }
 
     @Test fun delayedDestinationWritesTheMirroredPhotoAfterActivityRecreationOnlyOnce() {
+        val taskId = rule.activity.taskId
         withDelayedExport { registry, _, destination, duplicateDestination ->
+            assertEquals(taskId, rule.activity.taskId)
             rule.runOnIdle {
                 registry.deliver(Activity.RESULT_OK, destination)
                 registry.deliver(Activity.RESULT_OK, duplicateDestination)
@@ -367,18 +372,26 @@ class AndroidExportRecoveryTest {
         }
     }
 
-    private fun withDelayedExport(
-        test: (DelayedPicker, Uri, Uri, Uri) -> Unit
-    ) {
+    private fun withDelayedExport(test: (DelayedPicker, Uri, Uri, Uri) -> Unit) {
         journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
-        val source = createMedia("recovery-source.png")
-        val destination = createMedia("recovery-export.png")
-        val duplicate = createMedia("recovery-unrelated.png")
+        // These Regular PNG documents need stable resolver reads after Activity recreation.
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val directory = Files.createTempDirectory(providerRoot.toPath(), "gz-delayed-export-").toFile()
+        fun document(name: String): Uri {
+            val file = File(directory, name).apply { check(createNewFile()) }
+            return FileProvider.getUriForFile(context, "${context.packageName}.hdrmerge", file)
+        }
         try {
+            val source = document("recovery-source.png")
+            fun readSource(): ByteArray = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val destination = document("recovery-export.png")
+            val duplicate = document("recovery-unrelated.png")
             val original = Bitmap.createBitmap(IntArray(256 * 128) { index ->
                 if (index % 256 < 128) Color.RED else Color.BLUE
             }, 256, 128, Bitmap.Config.ARGB_8888)
-            writeSource(source, original)
+            writeSource(source, original, publishMedia = false)
+            val originalBytes = readSource()
             listOf(destination, duplicate).forEach { uri ->
                 resolver.openOutputStream(uri)!!.use { it.write(SENTINEL) }
             }
@@ -402,12 +415,15 @@ class AndroidExportRecoveryTest {
             val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
             assertEquals(PendingExportPhase.PICKING, pending.phase)
 
+            assertArrayEquals(originalBytes, readSource())
             val restoredPicker = recreateWithPendingPicker(registry, source)
+            assertArrayEquals(originalBytes, readSource())
             assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
             test(restoredPicker, source, destination, duplicate)
+            assertArrayEquals(originalBytes, readSource())
         } finally {
             journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
-            listOf(source, destination, duplicate).forEach { resolver.delete(it, null, null) }
+            check(directory.deleteRecursively())
         }
     }
 
@@ -430,13 +446,15 @@ class AndroidExportRecoveryTest {
         return restoredPicker
     }
 
-    private fun writeSource(uri: Uri, bitmap: Bitmap) {
+    private fun writeSource(uri: Uri, bitmap: Bitmap, publishMedia: Boolean = true) {
         try {
             resolver.openOutputStream(uri)!!.use {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         } finally { bitmap.recycle() }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        if (publishMedia) {
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        }
     }
 
     private fun createMedia(name: String): Uri = requireNotNull(

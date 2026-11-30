@@ -110,6 +110,7 @@ internal fun ProGroupMaskPanel(
                         onChange = { onBrushChange(brush.copy(partialCoverage = (it * 255 / 100).roundToInt())) },
                         onFinished = {}, valueSuffix = "%")
                 }
+                ProMaskFlowControls(brush, available && canPaint, onBrushChange, showHeading = true)
                 val pressureEnabled = available && canPaint
                 Text(
                     if (brush.penPressure) "Pen pressure · On" else "Pen pressure · Off",

@@ -1,0 +1,14 @@
+# Ordered isolated-group Effects focused evidence
+
+November 29, 2026. This staged group work follows the active isolated-group Invert candidate. It supports Black & White, Invert, Threshold and Posterize on a selected isolated group, with ordered instances and independent amount, strength and enabled values. Group settings are staged until Apply. Cancel and a stale stack action during a draft retain the prior document. This scope preserves native v63 and uses strict v64 for a stack the compact format cannot represent.
+
+The original exact focused application `24966242270a6fee73821c75462360643412f25e` ran 24 Android methods and 18 JVM methods on each API. Both passed 22 Android and 18 JVM, including the strict mixed v63/v64 codec. The same two mounted failures were preserved on each Android version. The new fixture shared a native placement between two same-source layers and was refused before mounting. The inherited Invert route reached its edited pixels and then stopped on the changed Disable label. [Original focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46346446512) · [Android 10 raw](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46346446512/artifacts/15344213439) · [Android 15 raw](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46346446512/artifacts/15344382141).
+
+The corrected scoped input `b84024de4e0966874775a2896502e170fe633229`, tree `355da8e6482fc19a0a00e6bec8b2b87eaede8a30`, gives the fixture layers independent native placements while preserving the exact original URI and restores the Invert action wording. The wrapper `551685e6b5b1f5b1a83768bc472daa5d4d3067da` ran only the two affected mounted methods, 2/2 on each API. The ordered method verifies both orders against decoded opaque and transparent PNG pixels. It guards a captured Move action during settings, verifies Cancel and one Apply history checkpoint, and reproduces the exact decoded PNG pixels after named reopen. The existing Invert method retains its original source, history, named and pixel assertions.
+
+| API | Corrected raw archive | Recomputed SHA-256 |
+| --- | --- | --- |
+| Android 10 | [15345057218](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46347683624/artifacts/15345057218) | `422957f0766ec47829146c579ae489012d6c872f2cadcb0da77e7aeb1eda0f63` |
+| Android 15 | [15345133570](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46347683624/artifacts/15345133570) | `3c081f1eaca69e10acf6844925d0d6099cc70a603bcc63c8e7ab0f4c09220365` |
+
+The initial JVM and unaffected Android results retain their original application identity. Group effect masks, spatial effects, pass-through processing and effect-bearing editable interchange retain their own scope. The integrated candidate, handset delivery, workspace approvals and release remain pending.

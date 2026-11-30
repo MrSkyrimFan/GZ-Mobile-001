@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CancellationException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal data class ProPsdPreparedExport(val document: ProPsdDocument, val review: List<ProOraRecordNote>)
@@ -13,7 +15,8 @@ internal data class ProPsdImportedMask(val assetPath: String, val mask: ProPsdUs
 internal class ProPsdPreparedImport internal constructor(
     private val delegate: ProOraImportPlan,
     review: List<ProOraRecordNote>,
-    private val masks: Map<String, ProPsdImportedMask> = emptyMap()
+    private val masks: Map<String, ProPsdImportedMask> = emptyMap(),
+    private val clippingBases: Map<String, String> = emptyMap()
 ) {
     val assets: List<ProOraImportAsset> get() = delegate.assets
     val selectedLayerId: String? get() = delegate.selectedLayerId
@@ -23,50 +26,80 @@ internal class ProPsdPreparedImport internal constructor(
     fun materialize(context: Context, sources: Map<String, Uri>, checkActive: () -> Unit = {}): ProDocument {
         val original = try { delegate.materialize(context, sources, checkActive) }
         catch (failure: ProOraRejected) { throw ProPsdRejected(bridgeMessage(failure)) }
-        if (masks.isEmpty()) return original
+        if (masks.isEmpty() && clippingBases.isEmpty()) return original
         val byPath = assets.associateBy { it.path }
+        val pathsByUri = sources.entries.associate { (path, uri) -> uri.toString() to path }
+        val clipParticipants = clippingBases.keys + clippingBases.values
         val layers = original.layers.map { layer ->
             checkActive()
             val layerId = layer.layerId ?: return@map layer
-            val imported = masks[layerId] ?: return@map layer
-            val asset = byPath.getValue(imported.assetPath)
-            requirePsd(layer.uri == sources.getValue(imported.assetPath).toString() &&
+            val imported = masks[layerId]
+            if (imported == null && layerId !in clipParticipants) return@map layer
+            val path = imported?.assetPath ?: pathsByUri.getValue(layer.uri)
+            val asset = byPath.getValue(path)
+            requirePsd(layer.uri == sources.getValue(path).toString() &&
                 layer.sourceSize == asset.source.size && layer.nativePlacementId != null,
-                "A verified PSD mask has no matching native source layer.")
-            val maskId = UUID.nameUUIDFromBytes(("psd-user-mask:" + layerId).toByteArray(Charsets.UTF_8)).toString()
-            layer.copy(paintedMask = ProPaintedMask(maskId, layerId, requireNotNull(layer.nativePlacementId),
-                asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane))
+                "The editable PSD record on ${layer.name} has no matching verified native source layer.")
+            if (imported == null) layer.copy(originalIdentity = asset.source)
+            else {
+                val maskId = UUID.nameUUIDFromBytes(("psd-user-mask:" + layerId).toByteArray(Charsets.UTF_8)).toString()
+                layer.copy(paintedMask = ProPaintedMask(maskId, layerId, requireNotNull(layer.nativePlacementId),
+                    asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane))
+            }
         }
-        val result = original.copy(layers = layers)
-        requirePsd(layers.count { it.paintedMask?.importedPixelMask != null } == masks.size && ProMath.valid(result),
-            "The verified PSD pixel masks cannot form a valid native project.")
+        fun withClipping(nodes: List<ProLayerNode>): List<ProLayerNode> = nodes.map { node ->
+            when (node) {
+                is ProLayerNode.Layer -> node.copy(clippingBase = clippingBases[node.id])
+                is ProLayerNode.Group -> node.copy(children = withClipping(node.children))
+            }
+        }
+        val tree = if (clippingBases.isEmpty()) original.layerTree else {
+            val roots = original.layerTree?.roots ?: layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }
+            ProLayerTree(withClipping(roots))
+        }
+        val result = original.copy(layers = layers, layerTree = tree)
+        requirePsd(layers.count { it.paintedMask?.importedPixelMask != null } == masks.size &&
+            ProMath.valid(result), "The verified PSD records cannot form a valid native project.")
         checkActive()
         try { ProStore.encode(result) }
-        catch (_: ProStore.ProjectTooLarge) { throw ProPsdRejected("The editable PSD masks exceed the native save budget.") }
+        catch (_: ProStore.ProjectTooLarge) { throw ProPsdRejected("The editable PSD records exceed the native save budget.") }
         return result
     }
 }
 
 internal object ProPsdNativeBridge {
+    // Published ICC sRGB2014 display reference, February 2015 revision.
+    private const val ICC_SRGB_2014_SIZE = 3_024
+    private const val ICC_SRGB_2014_SHA256 =
+        "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a"
+
     fun prepareExport(
         context: Context, document: ProDocument, name: String, selectedLayerId: String? = null,
         checkActive: () -> Unit = {}
     ): ProPsdPreparedExport {
-        fun verifyGroups(nodes: List<ProLayerNode>) {
-            for (node in nodes) if (node is ProLayerNode.Group) {
-                requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked && node.mask == null,
-                    "PSD group ${node.name} requires isolated Normal blending, no lock and no group mask.")
-                verifyGroups(node.children)
+        val clippingBases = linkedMapOf<String, String>()
+        fun verifyNodes(nodes: List<ProLayerNode>) {
+            for (node in nodes) when (node) {
+                is ProLayerNode.Layer -> node.clippingBase?.let { clippingBases[node.id] = it }
+                is ProLayerNode.Group -> {
+                    requirePsd(node.effectStack == null,
+                        "PSD cannot keep the editable Invert effect on group ${node.name}. Save native work or export PNG.")
+                    requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked && node.mask == null,
+                        "PSD group ${node.name} requires isolated Normal blending, no lock and no group mask.")
+                    verifyNodes(node.children)
+                }
             }
         }
-        document.layerTree?.roots?.let(::verifyGroups)
+        document.layerTree?.roots?.let(::verifyNodes)
         document.layers.firstOrNull { it.blend == ProBlend.EXCLUSION }?.let { layer ->
             throw ProPsdRejected("The shared Pro raster snapshot cannot export the Exclusion layer ${layer.name} yet.")
         }
+        val clipping = prepareClippingLeaves(context, document, clippingBases, checkActive)
         val editableMasks = ProPsdEditableMaskExport.prepare(context, document, checkActive)
         val isolatedSnapshots = try {
             ProOraInterop.prepareExport(context, document, name, selectedLayerId,
-                editableMasks.mapValues { it.value.sourceLayer }, checkActive)
+                editableMasks.mapValues { it.value.sourceLayer } + clipping.mapValues { it.value.original },
+                clippingBases, checkActive)
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure))
         }
@@ -95,7 +128,7 @@ internal object ProPsdNativeBridge {
             val recordName = node.name.ifBlank { "Layer" }
             requirePsd(ProPsdLimits.validName(recordName), "An exported PSD layer name is outside its bounds.", ids.getValue(node.id))
             val image = isolatedSnapshots.images.getValue(node.source)
-            val pixels = ProPsdPng.decode(image, checkActive = checkActive)
+            val pixels = clipping[node.id]?.pixels ?: ProPsdPng.decode(image, checkActive = checkActive)
             val editable = editableMasks[node.id]
             if (editable != null) {
                 review += ProOraRecordNote(node.id, node.name, if (editable.hasNativePaint) {
@@ -104,7 +137,7 @@ internal object ProPsdNativeBridge {
             }
             ProPsdLayer(ids.getValue(node.id), recordName, node.x, node.y,
                 pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id,
-                userMask = editable?.mask)
+                userMask = editable?.mask, clippingBase = clippingBases[node.id]?.let(ids::getValue))
         }
         val byId = layers.associateBy { it.id }
         fun encodeNodes(items: List<ProOraNode>): List<ProPsdNode> = items.map { item ->
@@ -121,15 +154,26 @@ internal object ProPsdNativeBridge {
         }
         val composite = ProPsdPng.decode(isolatedSnapshots.merged, matteComposite = true, checkActive = checkActive)
         val selected = leaves.filter { it.selected }.map { ids.getValue(it.id) }
+        val profile = ProPsdImageResource(ProPsdLimits.ICC_RESOURCE, byteArrayOf(),
+            PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB))
         return ProPsdPreparedExport(ProPsdDocument(isolatedSnapshots.size, layers, composite, selected,
-            roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
+            resources = listOf(profile), roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
     }
 
     fun prepareImport(
         source: ProPsdDocument, name: String, checkActive: () -> Unit = {}
     ): ProPsdPreparedImport {
-        requirePsd(source.resources.none { it.id == ProPsdLimits.ICC_RESOURCE },
-            "This PSD has an embedded color profile. Native color-managed PSD import is unavailable.")
+        source.validateClipping(checkActive)
+        val profile = source.resources.firstOrNull { it.id == ProPsdLimits.ICC_RESOURCE }
+        if (profile != null) {
+            val untagged = source.resources.firstOrNull { it.id == ProPsdLimits.ICC_UNTAGGED_RESOURCE }
+            requirePsd(untagged == null || untagged.dataBytes().contentEquals(byteArrayOf(0)),
+                "This PSD declares an embedded profile and an incompatible untagged setting.")
+            val encoded = profile.dataBytes()
+            val recognized = encoded.contentEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB)) ||
+                (encoded.size == ICC_SRGB_2014_SIZE && NamedProjectIdentity.version(encoded) == ICC_SRGB_2014_SHA256)
+            requirePsd(recognized, "This PSD uses an embedded color profile outside the supported sRGB profiles.")
+        }
         requirePsd(source.layers.size <= ProMath.MAX_LAYERS,
             "This PSD exceeds the native editor's layer count.")
         val nodes = mutableListOf<ProPsdNode>()
@@ -152,9 +196,13 @@ internal object ProPsdNativeBridge {
             throw ProPsdRejected("Layer ${layer.name} uses partial protection that cannot be kept by the native editor.", layer.id)
         }
         val notes = source.notes.map { note -> ProOraRecordNote(note.layerId?.let(ids::get), note.recordName, note.detail) }.toMutableList()
-        notes += ProOraRecordNote(null, name, "The native project treats unprofiled RGB samples as sRGB.")
-        if (source.resources.isNotEmpty()) notes += ProOraRecordNote(null, name,
-            "The document resources remain with the source PSD.")
+        notes += ProOraRecordNote(null, name, if (profile == null) {
+            "The native project treats unprofiled RGB samples as sRGB."
+        } else {
+            "The embedded sRGB profile is recognized. The native project keeps its sRGB samples."
+        })
+        if (source.resources.any { it.id != ProPsdLimits.ICC_RESOURCE }) notes += ProOraRecordNote(null, name,
+            "The additional document resources remain with the source PSD.")
         val assets = linkedMapOf<String, ProOraPng>()
         val masks = linkedMapOf<String, ProPsdImportedMask>()
         val leaves = source.layers.map { node ->
@@ -192,8 +240,74 @@ internal object ProPsdNativeBridge {
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure), failure.recordId?.let(reverse::get))
         }
+        val clippingBases = source.layers.mapNotNull { leaf ->
+            leaf.clippingBase?.let { ids.getValue(leaf.id) to ids.getValue(it) }
+        }.toMap()
         return ProPsdPreparedImport(prepared,
-            prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) }, masks.toMap())
+            prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) }, masks.toMap(), clippingBases)
+    }
+
+    private data class ClippingLeaf(val original: ProOraSourceLeaf, val pixels: ProPsdPixels)
+
+    private fun prepareClippingLeaves(
+        context: Context, document: ProDocument, clippingBases: Map<String, String>, checkActive: () -> Unit
+    ): Map<String, ClippingLeaf> {
+        if (clippingBases.isEmpty()) return emptyMap()
+        for ((id, base) in clippingBases) {
+            val clip = document.layers.getOrNull(document.indexOfLayerId(id))
+                ?: throw ProPsdRejected("A PSD clipping target has no matching editable raster.")
+            requirePsd(document.indexOfLayerId(base) >= 0, "Layer ${clip.name} uses a folder as its clipping base.")
+        }
+        val canvas = ProMath.intendedCanvasSize(document)
+        requirePsd(ProPsdLimits.supports(canvas), "The clipping canvas exceeds the PSD pixel budget.")
+        var reserved = canvas.pixelCount * 4
+        val bases = clippingBases.values.toSet()
+        return (clippingBases.keys + bases).associateWith { id ->
+            checkActive()
+            val layer = document.layers[document.indexOfLayerId(id)]
+            val source = layer.originalIdentity
+                ?: throw ProPsdRejected("Layer ${layer.name} needs a verified original PNG for editable PSD clipping.")
+            val supported = layer.kind == ProLayerKind.IMAGE && layer.sourceSize == source.size &&
+                layer.nativePlacementId != null && layer.visible && layer.blend == ProBlend.NORMAL && layer.opacity == 1f &&
+                layer.edits == EditDocument() && layer.rotationDegrees == 0f && layer.advancedPrecision == null &&
+                layer.mask == null && layer.paintedMask == null && layer.compoundMask == null &&
+                layer.retouches.isEmpty() && layer.authoredClone == null && layer.authoredHeal == null &&
+                layer.liquify == null && layer.localTone == null && layer.effectStack == null &&
+                layer.effect == ProPixelEffect.NONE
+            requirePsd(supported,
+                "Layer ${layer.name} needs an unedited, visible Normal raster with full opacity for editable PSD clipping.")
+            val size = source.size
+            requirePsd(ProPsdLimits.supports(size), "Layer ${layer.name} exceeds the PSD clipping raster limit.")
+            reserved += size.pixelCount * 4
+            requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The clipping layers exceed the PSD pixel budget.")
+            val bounds = ProMath.bounds(layer, canvas.width, canvas.height)
+            val x = bounds.left.roundToInt()
+            val y = bounds.top.roundToInt()
+            val centerX = ((x + size.width / 2.0) / canvas.width).toFloat()
+            val centerY = ((y + size.height / 2.0) / canvas.height).toFloat()
+            val scale = maxOf(size.width.toDouble() / canvas.width, size.height.toDouble() / canvas.height).toFloat()
+            requirePsd(layer.x == centerX && layer.y == centerY && layer.scale == scale &&
+                abs(bounds.left - x) <= .001f && abs(bounds.top - y) <= .001f &&
+                abs(bounds.right - (x + size.width)) <= .001f && abs(bounds.bottom - (y + size.height)) <= .001f &&
+                x >= 0 && y >= 0 && x + size.width <= canvas.width && y + size.height <= canvas.height,
+                "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas at its original size.")
+            val png = try {
+                ProMaskSource.snapshot(context, Uri.parse(layer.uri), source, checkActive).use {
+                    ProOraPngCodec.inspect(it.readEncoded(ProOraLimits.MAX_ENTRY_BYTES, checkActive), checkActive)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw ProPsdRejected("The original PNG for clipping layer ${layer.name} could not be verified.")
+            }
+            requirePsd(png.size == size && png.bitDepth == 8 && !png.hasEncodedOrientation && !png.hasExternalColor,
+                "The original PNG for clipping layer ${layer.name} has an unsupported source format.")
+            val pixels = ProPsdPng.decode(png, checkActive = checkActive)
+            if (id in bases) {
+                requirePsd(pixels.hasBinaryAlpha(checkActive), "Layer ${layer.name} has partial alpha as a clipping base.")
+            }
+            ClippingLeaf(ProOraSourceLeaf(x, y, png, source), pixels)
+        }
     }
 
     private fun stablePsdIds(ids: List<String>): Map<String, Int> {

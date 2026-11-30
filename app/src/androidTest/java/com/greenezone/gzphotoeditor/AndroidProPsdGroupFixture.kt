@@ -4,6 +4,7 @@ import android.graphics.Color
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
+import java.util.zip.DeflaterOutputStream
 import kotlin.math.abs
 
 /** Photoshop section placement built independently of the production PSD writer. */
@@ -17,7 +18,12 @@ internal object AndroidProPsdGroupFixture {
         val opacity: Int = 255,
         val flags: Int = if (type == 0) 8 else 0x18,
         val sectionBlend: String = "norm",
-        val neutralDualTags: Boolean = false
+        val neutralDualTags: Boolean = false,
+        val clipping: Int = 0,
+        val blendClipsAsGroup: Int? = null,
+        val transparentLeftColumns: Int = 0,
+        val width: Int = 16,
+        val height: Int = 16
     )
 
     fun entries(): List<Entry> = listOf(
@@ -38,23 +44,26 @@ internal object AndroidProPsdGroupFixture {
         }
     }
 
-    fun bytes(entries: List<Entry> = entries()): ByteArray {
+    fun bytes(
+        entries: List<Entry> = entries(), canvasWidth: Int = 32, canvasHeight: Int = 32,
+        zipComposite: Boolean = false, resources: Map<Int, ByteArray> = emptyMap()
+    ): ByteArray {
         val info = build {
             writeShort(-entries.size)
             for (entry in entries) {
                 val leaf = entry.type == 0
                 writeInt(if (leaf) 8 else 0)
                 writeInt(entry.left)
-                writeInt(if (leaf) 24 else 0)
-                writeInt(if (leaf) entry.left + 16 else 0)
+                writeInt(if (leaf) 8 + entry.height else 0)
+                writeInt(if (leaf) entry.left + entry.width else 0)
                 writeShort(4)
                 for (id in listOf(-1, 0, 1, 2)) {
                     writeShort(id)
-                    writeInt(if (leaf) 258 else 2)
+                    writeInt(if (leaf) entry.width * entry.height + 2 else 2)
                 }
                 writeBytes("8BIMnorm")
                 writeByte(entry.opacity)
-                writeByte(0)
+                writeByte(entry.clipping)
                 writeByte(entry.flags)
                 writeByte(0)
                 val name = entry.name.toByteArray(Charsets.US_ASCII)
@@ -67,6 +76,12 @@ internal object AndroidProPsdGroupFixture {
                     writeBytes("8BIMlyid")
                     writeInt(4)
                     writeInt(entry.id)
+                    entry.blendClipsAsGroup?.let { value ->
+                        writeBytes("8BIMclbl")
+                        writeInt(4)
+                        writeByte(value)
+                        write(ByteArray(3))
+                    }
                     if (leaf && entry.neutralDualTags) {
                         for (key in listOf("lsct", "lsdk")) {
                             writeBytes("8BIM$key")
@@ -87,32 +102,60 @@ internal object AndroidProPsdGroupFixture {
             for (entry in entries) for (shift in listOf(24, 16, 8, 0)) {
                 writeShort(0)
                 if (entry.type == 0) {
-                    write(ByteArray(16 * 16) { (entry.color ushr shift).toByte() })
+                    write(ByteArray(entry.width * entry.height) { index ->
+                        if (index % entry.width < entry.transparentLeftColumns) 0.toByte()
+                        else (entry.color ushr shift).toByte()
+                    })
                 }
             }
         }
         val layerInfo = if (info.size % 2 == 0) info else info + 0.toByte()
+        val imageResources = build {
+            resources.forEach { (id, bytes) ->
+                writeBytes("8BIM")
+                writeShort(id)
+                writeShort(0)
+                writeInt(bytes.size)
+                write(bytes)
+                if (bytes.size % 2 != 0) writeByte(0)
+            }
+        }
         return build {
             writeBytes("8BPS")
             writeShort(1)
             write(ByteArray(6))
             writeShort(4)
-            writeInt(32)
-            writeInt(32)
+            writeInt(canvasHeight)
+            writeInt(canvasWidth)
             writeShort(8)
             writeShort(3)
             writeInt(0)
-            writeInt(0)
+            writeInt(imageResources.size)
+            write(imageResources)
             writeInt(layerInfo.size + 8)
             writeInt(layerInfo.size)
             write(layerInfo)
             writeInt(0)
-            writeShort(0)
-            write(ByteArray(4 * 32 * 32))
+            writeShort(if (zipComposite) 2 else 0)
+            val samples = 4 * canvasWidth * canvasHeight
+            if (!zipComposite) write(ByteArray(samples))
+            else {
+                val packed = ByteArrayOutputStream()
+                DeflaterOutputStream(packed).use { deflate ->
+                    val zeros = ByteArray(4096)
+                    var remaining = samples
+                    while (remaining > 0) {
+                        val count = minOf(remaining, zeros.size)
+                        deflate.write(zeros, 0, count)
+                        remaining -= count
+                    }
+                }
+                packed.writeTo(this)
+            }
         }
     }
 
-    data class LayerHeader(val sectionType: Int, val opacity: Int, val flags: Int)
+    data class LayerHeader(val sectionType: Int, val opacity: Int, val flags: Int, val clipping: Int = 0)
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
 
@@ -132,7 +175,7 @@ internal object AndroidProPsdGroupFixture {
             val channels = data.short.toInt()
             skip(channels * 6 + 8)
             val opacity = data.get().toInt() and 255
-            skip(1)
+            val clipping = data.get().toInt() and 255
             val flags = data.get().toInt() and 255
             skip(1)
             val extra = data.int
@@ -154,7 +197,7 @@ internal object AndroidProPsdGroupFixture {
                 } else skip(bytesInTag)
                 if (bytesInTag % 2 != 0) skip(1)
             }
-            LayerHeader(type, opacity, flags)
+            LayerHeader(type, opacity, flags, clipping)
         }
     }
 

@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageAspect
@@ -65,6 +66,8 @@ class AndroidCollageRootRecoveryTest {
         val displayed = mutableStateOf(CollageDocument())
         val sessionView = mutableStateOf(CollageWorkspaceSession())
         var source: Uri? = null
+        var ownedSourceFile: File? = null
+        var failure: Throwable? = null
         try {
             rule.setContent {
                 if (mounted.value) key(epoch.intValue) {
@@ -84,16 +87,27 @@ class AndroidCollageRootRecoveryTest {
 
             val originalBytes = raster(Color.rgb(42, 130, 195))
             if (phase != "resume") {
-                val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, "gz-collage-root-" + UUID.randomUUID() + ".png")
-                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
-                    })).also { source = it }
+                val uri = if (phase == "full") {
+                    val root = File(activity.filesDir, "collage-package-sources-v1")
+                    check(root.mkdirs() || root.isDirectory)
+                    val file = File.createTempFile("gz-collage-root-", ".png", root).also { ownedSourceFile = it }
+                    FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file).also { source = it }
+                } else {
+                    requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-collage-root-" + UUID.randomUUID() + ".png")
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        })).also { source = it }
+                }
                 requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalBytes) }
-                assertEquals(1, resolver.update(uri, ContentValues().apply {
-                    put(MediaStore.Images.Media.IS_PENDING, 0)
-                }, null, null))
+                if (phase == "full") {
+                    assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+                } else {
+                    assertEquals(1, resolver.update(uri, ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }, null, null))
+                }
                 val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
                     originalBytes.size.toLong(), ProPixelSize(48, 48))
                 val original = CollageDocument(List(2) { CollagePhoto(uri.toString(), sourceIdentity = identity) })
@@ -130,7 +144,10 @@ class AndroidCollageRootRecoveryTest {
             }
             val checkpoint = recovery.read(storage)
             val expected = requireNotNull(checkpoint.draft)
-            val uri = Uri.parse(expected.document.photos.first().uri).also { source = it }
+            val uri = Uri.parse(expected.document.photos.first().uri).also {
+                if (phase == "full") assertEquals(requireNotNull(source), it)
+                source = it
+            }
             if (phase == "resume") {
                 val seed = marker.readLines()
                 assertNotEquals(seed.first().toInt(), Process.myPid())
@@ -148,7 +165,13 @@ class AndroidCollageRootRecoveryTest {
             assertEquals(CollageAspect.PORTRAIT, expected.session.history.redo.single().layout.aspect)
             rule.onNodeWithText("Use Options to add photos or open a saved project.").assertIsDisplayed()
 
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(raster(Color.RED)) }
+            val changedBytes = raster(Color.RED)
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(changedBytes) }
+            if (phase == "full") {
+                val changed = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+                assertArrayEquals(changedBytes, changed)
+                assertNotEquals(NamedProjectIdentity.version(originalBytes), NamedProjectIdentity.version(changed))
+            }
             command("Recover collage…")
             waitText("Work preserved")
             dialogAction("Keep editing")
@@ -156,6 +179,9 @@ class AndroidCollageRootRecoveryTest {
             assertEquals(checkpoint, recovery.read(storage))
 
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalBytes) }
+            if (phase == "full") {
+                assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
             command("Recover collage…")
             waitText("Collage recovered")
             rule.runOnIdle {
@@ -176,13 +202,37 @@ class AndroidCollageRootRecoveryTest {
             assertNull(recovery.read(storage).draft)
             assertEquals(named, CollageStore.loadNamed(storage, "Root proof original"))
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } catch (error: Throwable) {
+            failure = error
+            throw error
         } finally {
-            rule.runOnIdle { mounted.value = false }
-            rule.waitForIdle()
-            if (phase != "seed" || !marker.isFile) {
-                source?.let { resolver.delete(it, null, null) }
-                folder.deleteRecursively()
+            val bodyFailed = failure != null
+            fun cleanup(step: () -> Unit) {
+                try {
+                    step()
+                } catch (error: Throwable) {
+                    val original = failure
+                    if (original == null) failure = error
+                    else if (original !== error) original.addSuppressed(error)
+                }
             }
+            cleanup { rule.runOnIdle { mounted.value = false } }
+            cleanup { rule.waitForIdle() }
+            if (phase != "seed" || !marker.isFile) {
+                if (phase == "full") {
+                    cleanup {
+                        ownedSourceFile?.let {
+                            check(!it.exists() || it.delete()) { "Could not remove the owned Collage source fixture." }
+                        }
+                    }
+                } else {
+                    cleanup { source?.let { resolver.delete(it, null, null) } }
+                }
+                cleanup {
+                    check(!folder.exists() || folder.deleteRecursively()) { "Could not remove the Collage test storage." }
+                }
+            }
+            if (!bodyFailed) failure?.let { throw it }
         }
     }
 

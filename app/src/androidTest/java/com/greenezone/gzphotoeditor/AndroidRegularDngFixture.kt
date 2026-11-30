@@ -45,6 +45,9 @@ import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import android.util.Log
+import android.view.Window
+import java.lang.ref.WeakReference
 
 internal object RegularDngTestBytes {
     val identity = RegularPrecisionSource.Identity(
@@ -71,10 +74,102 @@ internal object RegularDngTestBytes {
     val packedFourteenIdentity = RegularPrecisionSource.Identity(
         "2dc66eaa7c8822ac2f24eb2f925c1e5d08910bb5aa5daf90bd18bda20ac6be8e", 894, 3, 4
     )
+    val subTileIdentity = RegularPrecisionSource.Identity(
+        "2c5cd8c8135b388e4ed3a44a7ef82dd81550665bf67318f846f2ce7242cd480d", 984L, 3, 4
+    )
+    val linearRawIdentity = RegularPrecisionSource.Identity(
+        "15b761972a32752d119bc1564b4988f59c1cac3067cce9852fcd354540298024", 694L, 3, 4
+    )
+    val losslessLinearRawIdentity = RegularPrecisionSource.Identity(
+        "675f3d62ec6c76336187bbe11edfd038698df2e8da2c4d25db89e648f09cea6c", 856L, 3, 4
+    )
+
+    // Independently written 5 × 6 classic TIFF in three strips, with a 3 × 4 ActiveArea.
+    // Each active input is [21000, 14500, 10500] over per-plane black/white levels.
+    private val linearRawFixture = """
+        SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAOgEAAAMBAwABAAAAAQAAAAYB
+        AwABAAAATIgAABEBBAADAAAAQAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAADAAAATAEAABwB
+        AwABAAAAAQAAAFMBAwADAAAAWAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgASAAAAXgEAABnGAwACAAAAAQABABrG
+        AwADAAAAcAEAAB3GBAADAAAAdgEAAB/GBAACAAAAggEAACDGBAACAAAAigEAACHGCgAJAAAAkgEAACjGBQADAAAA2gEAAFrG
+        AwABAAAAFQAAAI3GBAAEAAAA8gEAAAAAAAAQABAAEAACAgAAPgIAAHoCAAA8AAAAPAAAADwAAAABAAEAAQBMaW5lYXJSYXcg
+        Zml4dHVyZQDoA9AHuAsooAAAIMsAABj2AAAAAAAAAAAAAAMAAAAEAAAAAQAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEA
+        AAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAgAAAAEAAAAEAAAAAQAAAAEA
+        AAAFAAAABAAAAGDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnAhSpDgEKQhSpDgEKQhSpDgEKWDquIhAnGDq
+        uIhAnAhSpDgEKQhSpDgEKQhSpDgEKWDquIhAnGDquIhAnAhSpDgEKQhSpDgEKQhSpDgEKWDquIhAnGDquIhAnAhSpDgEKQhS
+        pDgEKQhSpDgEKWDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnA==
+    """.trimIndent()
+
+    fun linearRaw(): ByteArray = Base64.decode(linearRawFixture, Base64.DEFAULT)
+
+    fun invalidLinearRawPlane(): ByteArray = linearRaw().apply {
+        // The independently written green WhiteLevel must be greater than its black level.
+        ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(378, 2_000)
+    }
+
+    // The same independently specified calibrated planes, encoded as three complete 5 × 2 SOF3 scans.
+    private val losslessLinearRawFixture = """
+        SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAOgEAAAMBAwABAAAABwAA
+        AAYBAwABAAAATIgAABEBBAADAAAAQAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAADAAAA
+        TAEAABwBAwABAAAAAQAAAFMBAwADAAAAWAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgASAAAAXgEAABnGAwAC
+        AAAAAQABABrGAwADAAAAcAEAAB3GBAADAAAAdgEAAB/GBAACAAAAggEAACDGBAACAAAAigEAACHGCgAJAAAAkgEAACjG
+        BQADAAAA2gEAAFrGAwABAAAAFQAAAI3GBAAEAAAA8gEAAAAAAAAQABAAEAACAgAAcAIAAOoCAABuAAAAegAAAG4AAAAB
+        AAEAAQBMaW5lYXJSYXcgZml4dHVyZQDoA9AHuAsooAAAIMsAABj2AAAAAAAAAAAAAAMAAAAEAAAAAQAAAAEAAAAAAAAA
+        AQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAB
+        AAAAAgAAAAEAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP/Y/8QAJAAAAAAAEQAAAAAAAAAAAAAAAAECAwQFBgcICQoLDA0O
+        DxD/wwAREAACAAUDAREAAhEAAxEA/9oADAMBAAIAAwABAAB+pgZFw3iAAAAAAAAAAAAAH56h6/reMwwAAAAHmFd9AUfz
+        PP/Z/9j/xAAkAAAAAAARAAAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DABEQAAIABQMBEQACEQADEQD/2gAMAwEA
+        AgADAAEAAH6mBkXDeID89Q9f1vGYYAAAADzCu+gKP5ngAAfnqHr+t4zDAAAAAeYV30BR/M8//9n/2P/EACQAAAAAABEA
+        AAAAAAAAAAAAAAABAgMEBQYHCAkKCwwNDg8Q/8MAERAAAgAFAwERAAIRAAMRAP/aAAwDAQACAAMAAQAAfqYGRcN4gPz1
+        D1/W8ZhgAAAAPMK76Ao/meAAAAAAAAAAAAD/2Q==
+    """.trimIndent()
+
+    fun losslessLinearRaw(): ByteArray = Base64.decode(losslessLinearRawFixture, Base64.DEFAULT)
+
+    fun mismatchedLosslessLinearRawBlock(): ByteArray = losslessLinearRaw().apply {
+        // The first JPEG frame still declares 30 samples, but reshapes the registered 5 × 2 block to 10 × 1.
+        val jpeg = ByteBuffer.wrap(this).order(ByteOrder.BIG_ENDIAN)
+        jpeg.putShort(559, 1)
+        jpeg.putShort(561, 10)
+    }
+
+    val predictorFiveLinearRawIdentity = RegularPrecisionSource.Identity(
+        "85855f1db61a00783d4290fc2cec0708fa10a5e51b8f0086b2850ae1196ac063", 886L, 3, 4
+    )
+
+    // Scan selector 5. At the first active pixel, the left RGB codes are 60000/35000/40000
+    // and the above minus diagonal codes are -10001/-14001/-12003. The odd negative
+    // gradients exercise signed prediction; all active samples retain the same calibrated white.
+    private val predictorFiveLinearRawFixture = """
+        SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAOgEAAAMBAwABAAAA
+        BwAAAAYBAwABAAAATIgAABEBBAADAAAAQAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcB
+        BAADAAAATAEAABwBAwABAAAAAQAAAFMBAwADAAAAWAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgASAAAA
+        XgEAABnGAwACAAAAAQABABrGAwADAAAAcAEAAB3GBAADAAAAdgEAAB/GBAACAAAAggEAACDGBAACAAAAigEAACHG
+        CgAJAAAAkgEAACjGBQADAAAA2gEAAFrGAwABAAAAFQAAAI3GBAAEAAAA8gEAAAAAAAAQABAAEAACAgAAhAIAAP0C
+        AACCAAAAeQAAAHkAAAABAAEAAQBMaW5lYXJSYXcgZml4dHVyZQDoA9AHuAsooAAAIMsAABj2AAAAAAAAAAAAAAMA
+        AAAEAAAAAQAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAA
+        AQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAgAAAAEAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP/Y/8QAJAAAAAAAEQAA
+        AAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODxD/wwAREAACAAUDAREAAhEAAxEA/9oADAMBAAIAAwAFAAB/IxbhZdIJ
+        uY7nEpzkRxv0B04g6cQAAAAAWC5gLywWP9mLi0R6Q1YC+1ju1juAAHmFd9AUfzPP/9n/2P/EACQAAAAAABEAAAAA
+        AAAAAAAAAAABAgMEBQYHCAkKCwwNDg8Q/8MAERAAAgAFAwERAAIRAAMRAP/aAAwDAQACAAMABQAAfqYGRcN4gPz1
+        D1/W8ZhgAAAAPMK76Ao/meAAB7PTcv6uGYQAAAAHzCx1AU7me//Z/9j/xAAkAAAAAAARAAAAAAAAAAAAAAAAAQID
+        BAUGBwgJCgsMDQ4PEP/DABEQAAIABQMBEQACEQADEQD/2gAMAwEAAgADAAUAAH6mBkXDeID89Q9f1vGYYAAAADzC
+        u+gKP5ngAAfMLHUBTuZ4AAAAB7PTcv6uGYf/2Q==
+    """.trimIndent()
+
+    fun predictorFiveLinearRaw(): ByteArray = Base64.decode(predictorFiveLinearRawFixture, Base64.DEFAULT)
+
+    fun unsupportedLinearRawPointTransform(): ByteArray = predictorFiveLinearRaw().apply {
+        // The first scan's point transform byte is zero in the independently encoded fixture.
+        check(this[584] == 5.toByte() && this[586] == 0.toByte())
+        this[586] = 1
+    }
+
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
     val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
     fun supported(): ByteArray = Base64.decode(FIXTURE, Base64.DEFAULT)
+
+    fun subTileBlocks(): ByteArray = Base64.decode(SUB_TILE_FIXTURE, Base64.DEFAULT)
 
     fun losslessJpeg(): ByteArray = Base64.decode(LOSSLESS_JPEG_FIXTURE, Base64.DEFAULT)
 
@@ -121,7 +216,7 @@ internal object RegularDngTestBytes {
         }
     }
 
-    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv) {
+    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv, tolerance: Int = 0) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -160,11 +255,36 @@ internal object RegularDngTestBytes {
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
             repeat(4) {
                 assertEquals(0, rows.readUnsignedByte())
-                repeat(3) { assertArrayEquals(expected, IntArray(3) { rows.readUnsignedShort() }) }
+                repeat(3) {
+                    val actual = IntArray(3) { rows.readUnsignedShort() }
+                    if (tolerance == 0) assertArrayEquals(expected, actual)
+                    else for (channel in actual.indices) {
+                        assertTrue("PNG16 channel $channel expected ${expected[channel]}, got ${actual[channel]}",
+                            kotlin.math.abs(expected[channel] - actual[channel]) <= tolerance)
+                    }
+                }
             }
             assertEquals(-1, rows.read())
         }
     }
+
+    // Repack the same verified 5 × 5 Bayer samples into one padded 16 × 16 tile. Its 2 × 4
+    // blocks cross the active rows. Naive tile-row reading changes six of the twelve active samples.
+    private const val SUB_TILE_FIXTURE =
+        "SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABQAAAAIBAwABAAAAEAAAAAMBAwABAAAAAQAAAA" +
+        "YBAwABAAAAI4AAABIBAwABAAAAAQAAABUBAwABAAAAAQAAAEIBBAABAAAAEAAAAEMBBAABAAAAEAAAAEQBBAABAAAA2AEA" +
+        "AEUBBAABAAAAAAIAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQIAABTGAgAOAAAAOg" +
+        "EAAB3GBAABAAAAAAQAACDGBAACAAAASAEAACHGCgAJAAAAUAEAACfGBQADAAAAmAEAACjGBQADAAAAsAEAAFrGAwABAAAA" +
+        "FQAAAI3GBAAEAAAAyAEAAB7HAwACAAAAAgAEAAAAAABBZGFwdGVyIEJheWVyAAMAAAAEAAAAAQAAAAIAAAAAAAAAAQAAAA" +
+        "AAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAABAAAAAQAA" +
+        "AAEAAAABAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP////////////8AAQACAAH//wAAAA" +
+        "AAAP//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//wACAAMAAv//AAEAAgAB//8AAAAAAAD//wAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//8AAgADAAIAAAAAAAAAAP//AAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
     // Independently encoded classic TIFF. Stored Bayer is 5 x 5, ActiveArea is 3 x 4.
     private const val FIXTURE =
@@ -282,7 +402,10 @@ internal object RegularDngTestBytes {
         "CAERAAQAAPf/APg3gO8A3f8Au/m8AN3+3f5vAG8AN3//AP/Z"
 }
 
-internal class RegularDngWorkspace(private val target: Context) : Closeable {
+internal class RegularDngWorkspace(
+    private val target: Context,
+    private val beforeNativeOpenPublication: suspend () -> Unit = {}
+) : Closeable {
     private val root = Files.createTempDirectory(target.cacheDir.toPath(), "r05-dng-route-").toFile()
     private val files = File(root, "files").apply { check(mkdir()) }
     private val cache = File(root, "cache").apply { check(mkdir()) }
@@ -295,19 +418,63 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
     fun withEditor(compose: ComposeTestRule, test: (RegularDngEditor) -> Unit) {
         val pickers = RegularDngPickers()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { mountEditor(it, pickers) }
+            test(RegularDngEditor(compose, pickers, store))
+        }
+    }
+
+    fun withRecreatedEditor(
+        compose: ComposeTestRule,
+        beforeRecreate: (RegularDngEditor) -> Unit,
+        afterRecreate: (RegularDngEditor) -> Unit
+    ) {
+        val firstPickers = RegularDngPickers()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var firstActivity: WeakReference<MainActivity>
+            lateinit var firstWindow: WeakReference<Window>
+            var firstActivityIdentity = 0
+            var firstWindowIdentity = 0
+            var taskId = -1
             scenario.onActivity { activity ->
-                activity.setContent {
-                    CompositionLocalProvider(
-                        LocalContext provides contextFor(activity),
-                        LocalActivityResultRegistryOwner provides pickers
-                    ) {
-                        MaterialTheme(colorScheme = darkColorScheme()) {
-                            PhotoEditorScreen(recoverStandaloneRegular = true)
-                        }
-                    }
+                firstActivity = WeakReference(activity)
+                firstWindow = WeakReference(activity.window)
+                firstActivityIdentity = System.identityHashCode(activity)
+                firstWindowIdentity = System.identityHashCode(activity.window)
+                taskId = activity.taskId
+                mountEditor(activity, firstPickers)
+            }
+            assertTrue("The editor must belong to an Android task", taskId >= 0)
+            beforeRecreate(RegularDngEditor(compose, firstPickers, store))
+
+            // Recreate the editor in its existing task without taking the launcher through resume.
+            scenario.recreate()
+            val reopenedPickers = RegularDngPickers()
+            scenario.onActivity { activity ->
+                assertNotSame("Recreate must construct a fresh editor Activity", firstActivity.get(), activity)
+                assertNotSame("Recreate must construct a fresh editor window", firstWindow.get(), activity.window)
+                assertEquals("Recreate must retain the editor task", taskId, activity.taskId)
+                Log.i("GzRegularRecreatedEditor", "task=$taskId " +
+                    "activity=$firstActivityIdentity->${System.identityHashCode(activity)} " +
+                    "window=$firstWindowIdentity->${System.identityHashCode(activity.window)}")
+                mountEditor(activity, reopenedPickers)
+            }
+            afterRecreate(RegularDngEditor(compose, reopenedPickers, store))
+        }
+    }
+
+    private fun mountEditor(activity: MainActivity, pickers: RegularDngPickers) {
+        activity.setContent {
+            CompositionLocalProvider(
+                LocalContext provides contextFor(activity),
+                LocalActivityResultRegistryOwner provides pickers
+            ) {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    PhotoEditorScreen(
+                        recoverStandaloneRegular = true,
+                        beforeNativeOpenPublication = beforeNativeOpenPublication
+                    )
                 }
             }
-            test(RegularDngEditor(compose, pickers, store))
         }
     }
 
@@ -332,6 +499,9 @@ internal class RegularDngWorkspace(private val target: Context) : Closeable {
 
     fun png(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
+
+    fun pngInDownloads(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
 
     fun tiff(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "tif", "image/tiff", bytes)
@@ -388,6 +558,8 @@ internal class RegularDngEditor(
         openCanonCr2Input(if (eos450d) "Open Canon EOS 450D CR2…" else "Open Canon EOS 350D CR2…", uri)
 
     fun openCanon400dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 400D CR2…", uri)
+
+    fun openCanon40dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 40D CR2…", uri)
 
     private fun openCanonCr2Input(command: String, uri: Uri?) {
         tap("Options")

@@ -43,6 +43,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
@@ -92,8 +93,11 @@ private const val NIKON_D2H_NEF_SCHEMA = "nikon-d2h-nef-to-srgb-png16-v1"
 private const val CANON_350D_CR2_SCHEMA = "canon-350d-cr2-to-srgb-png16-v1"
 private const val CANON_450D_CR2_SCHEMA = "canon-450d-cr2-to-srgb-png16-v1"
 private const val CANON_400D_CR2_SCHEMA = "canon-400d-cr2-to-srgb-png16-v1"
+private const val CANON_40D_CR2_SCHEMA = "canon-40d-cr2-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
+private const val OUTPUT_SHARPENING_FIELD = "outputSharpening"
+private const val LINEAR_LUMA_SHARPENING = "linear-luma-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
 private const val PANORAMA_TO_PNG_SCHEMA = "planar-panorama-to-srgb-rgba16-v1"
@@ -113,7 +117,8 @@ internal data class PhotoExportRequest(
     val catalogIdentity: CatalogMediaIdentity? = null,
     val jpegMetadata: RegularJpegMetadata.Selection? = null,
     val hdrWhitePoint: RegularHdrWhitePoint? = null,
-    val sharpenTiffOutput: Boolean = false
+    val sharpenTiffOutput: Boolean = false,
+    val sharpenPngOutput: Boolean = false
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
@@ -125,6 +130,10 @@ internal data class PhotoExportRequest(
         }
         require(!sharpenTiffOutput || (precision != null && tiffColorSpace != null)) {
             "Output sharpening requires a verified 16-bit TIFF export."
+        }
+        require(!sharpenPngOutput || (precision != null && tiffColorSpace == null && hdrWhitePoint == null &&
+            PrecisionPng16.supportsStandardDimensions(precision.width, precision.height))) {
+            "Output sharpening requires a verified SDR PNG export within the native sharpening size limit."
         }
         require(precision == null || precision.matchesFormat(precisionFormat)) {
             "The verified precision source does not match this format."
@@ -193,12 +202,14 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.CANON_350D_CR2 -> CANON_350D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 -> CANON_450D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_400D_CR2 -> CANON_400D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
                 else -> PRECISION_SCHEMA
             })
             hdrWhitePoint?.let { put("hdrWhitePoint", it.multiplier) }
+            if (sharpenPngOutput) put(OUTPUT_SHARPENING_FIELD, LINEAR_LUMA_SHARPENING)
             if (tiffColorSpace != null) {
                 put("sourceFormat", precisionFormat.name)
                 put("workingSpace", tiffColorSpace.name)
@@ -236,7 +247,7 @@ internal data class PhotoExportRequest(
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
                     photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone") ||
                     photo.has("masterCurve") || photo.has("saturation") || photo.has("componentCurves") ||
-                    photo.has("colorMixer")) {
+                    photo.has("colorMixer") || photo.has(OUTPUT_SHARPENING_FIELD)) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
                     decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
@@ -290,6 +301,9 @@ internal data class PhotoExportRequest(
             val hdrWhitePoint = if (schema == HDR_SDR_PNG_SCHEMA) {
                 RegularHdrWhitePoint.fromWire(photo.get("hdrWhitePoint")) ?: return null
             } else null
+            val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
+            if (sharpenPngOutput && (isTiff || hdrWhitePoint != null ||
+                photo.get(OUTPUT_SHARPENING_FIELD) != LINEAR_LUMA_SHARPENING)) return null
             val lens = if (photo.has("lens")) {
                 RegularLensEdits.read(photo.get("lens") as String) ?: return null
             } else RegularLensEdits()
@@ -333,7 +347,7 @@ internal data class PhotoExportRequest(
                 (if (perspective.isNeutral) 0 else 1) + (if (whiteBalance.isNeutral) 0 else 1) +
                 (if (tone.isNeutral) 0 else 1) + (if (curve.isNeutral) 0 else 1) +
                 (if (saturation.isNeutral) 0 else 1) + (if (componentCurves.isNeutral) 0 else 1) +
-                (if (mixer.isNeutral) 0 else 1)
+                (if (mixer.isNeutral) 0 else 1) + (if (sharpenPngOutput) 1 else 0)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -343,6 +357,7 @@ internal data class PhotoExportRequest(
                 CANON_350D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_350D_CR2
                 CANON_450D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_450D_CR2
                 CANON_400D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_400D_CR2
+                CANON_40D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_40D_CR2
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -378,7 +393,8 @@ internal data class PhotoExportRequest(
                 format,
                 tiffSpace,
                 hdrWhitePoint = hdrWhitePoint,
-                sharpenTiffOutput = sharpenTiffOutput
+                sharpenTiffOutput = sharpenTiffOutput,
+                sharpenPngOutput = sharpenPngOutput
             )
         }
     }
@@ -473,10 +489,11 @@ internal class PhotoExportController(
         nativeOwnerId: String? = null,
         format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
         tiffColorSpace: PrecisionTiff16.ColorSpace? = null,
-        sharpenTiffOutput: Boolean = false
+        sharpenTiffOutput: Boolean = false,
+        sharpenPngOutput: Boolean = false
     ) = requestExport(source, nativeOwnerId) {
         PhotoExportRequest(it, precisionExportSettings, document, identity, format, tiffColorSpace,
-            sharpenTiffOutput = sharpenTiffOutput)
+            sharpenTiffOutput = sharpenTiffOutput, sharpenPngOutput = sharpenPngOutput)
     }
 
     fun requestHdrSdrPng(
@@ -648,7 +665,7 @@ internal class PhotoExportController(
                     sourceStat = stat
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
-            } else if (request.sharpenTiffOutput ||
+            } else if (request.sharpenTiffOutput || request.sharpenPngOutput ||
                 RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
                 val sourceAuthority = request.source.authority
                 val privateSource = sourceAuthority == context.packageName + ".focusstack" ||
@@ -687,7 +704,7 @@ internal class PhotoExportController(
                         stream, space, request.edits, context.cacheDir, request.sharpenTiffOutput
                     ) { ensureActive() }
                     else -> source.writeDevelopedPng(
-                        stream, request.edits, context.cacheDir
+                        stream, request.edits, context.cacheDir, request.sharpenPngOutput
                     ) { ensureActive() }
                 }
                 true

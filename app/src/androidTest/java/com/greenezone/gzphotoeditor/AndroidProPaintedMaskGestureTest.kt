@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
@@ -55,6 +56,7 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.Closeable
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -309,6 +311,95 @@ class AndroidProPaintedMaskGestureTest {
             assertEquals(saved, ProStore.loadNamed(fixture.context, fixture.name))
         }
 
+    @Test fun photoMaskFlowBuildsPartialCoverageThroughCancelUndoAndNamedReopen() {
+        withOwnedMaskFlowFiles("photo-mask-flow-") { pngOutput, _ ->
+            withFixture(ownedOutput = pngOutput) { fixture ->
+                val baseline = createMask(fixture)
+                val original = bytes(fixture.source)
+                val initial = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
+                val initialWire = ProStore.encode(initial.first)
+                setProgress("pro-mask-brush-radius", .125f)
+                tapTag("pro-mask-adjust-softness")
+                setProgress("pro-mask-brush-softness", 0f)
+                tapTag("pro-mask-brush-mode-partial")
+                tapTag("pro-mask-adjust-coverage")
+                setProgress("pro-mask-brush-coverage", 63f)
+                tapTag("pro-mask-adjust-flow")
+                rule.onNodeWithTag("pro-mask-flow-continuous").assertIsSelected()
+                tapTag("pro-mask-flow-build-up")
+                setProgress("pro-mask-brush-flow", 75f)
+                setProgress("pro-mask-brush-flow", 50f)
+
+                awaitCanvasSamples { center, _ -> center == Color.BLUE }
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    down(center)
+                    moveTo(center + Offset(.14f * edge, 0f), delayMillis = 100)
+                }
+                awaitCanvasSamples { center, _ -> center != Color.BLUE }
+                canvas.performTouchInput { cancel() }
+                awaitCanvasSamples { center, _ -> center == Color.BLUE }
+                rule.runOnIdle {
+                    assertEquals(baseline, mask(fixture))
+                    assertEquals(initial.second, fixture.session.value.history)
+                    assertEquals(initialWire, ProStore.encode(fixture.document.value))
+                }
+
+                dab(18f / 64, .5f)
+                val afterTap = rule.runOnIdle { mask(fixture) }
+                assertEquals(50, afterTap.coverage.strokes.single().flowPercent)
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    swipe(center + Offset((38f / 64 - .5f) * edge, 0f),
+                        center + Offset((47f / 64 - .5f) * edge, 0f), durationMillis = 320)
+                }
+                val edited = rule.runOnIdle {
+                    val mask = mask(fixture)
+                    assertEquals(baseline.id, mask.id)
+                    assertEquals(afterTap.coverage.strokes, mask.coverage.strokes.dropLast(1))
+                    assertEquals(listOf(50, 50), mask.coverage.strokes.map { it.flowPercent })
+                    assertEquals(listOf(63, 63), mask.coverage.strokes.map { it.target })
+                    assertEquals(initial.second.undo.size + 2, fixture.session.value.history.undo.size)
+                    fixture.document.value
+                }
+                rule.onNodeWithContentDescription("Undo", substring = false).performTouchInput { click(center) }
+                rule.runOnIdle { assertEquals(afterTap, mask(fixture)) }
+                rule.onNodeWithContentDescription("Redo", substring = false).performTouchInput { click(center) }
+                rule.runOnIdle { assertEquals(edited, fixture.document.value) }
+
+                fun verify(image: Bitmap) {
+                    // Four dabs at x=38,42,46,47 all cover the second sample; each deposits half of the remainder.
+                    assertEquals(159, Color.alpha(image.getPixel(18, 32)))
+                    assertEquals(75, Color.alpha(image.getPixel(42, 32)))
+                    assertEquals(Color.BLUE, image.getPixel(32, 53))
+                }
+                exportPng(fixture, awaitPublication = true, verify = ::verify)
+                option("Save project")
+                rule.onNode(hasSetTextAction()).performTextReplacement(fixture.name)
+                tapText("Save")
+                rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
+                val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+                assertEquals(edited, saved.content.document)
+                assertEquals(71, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+                rule.runOnIdle {
+                    fixture.document.value = ProDocument()
+                    fixture.session.value = ProWorkspaceSession()
+                    fixture.generation.intValue++
+                    fixture.nextOutput = pngOutput()
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                waitText(fixture.name)
+                tapText(fixture.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    fixture.document.value == edited && fixture.session.value.saveTarget.savedRef == saved.project
+                }
+                exportPng(fixture, awaitPublication = true, verify = ::verify)
+                assertArrayEquals(original, bytes(fixture.source))
+            }
+        }
+    }
+
     @Test fun replacePaintedPhotoRejectsDifferentBytesAndRebindsAnExactCopy() = withFixture { fixture ->
         val originalBytes = bytes(fixture.source)
         val changed = media("gz-mask-painted-changed") { stream ->
@@ -539,6 +630,141 @@ class AndroidProPaintedMaskGestureTest {
             assertEquals(authored, mask(fixture).coverage.strokes.first().pressureSamples)
             exportPng(fixture, verify = ::verify)
             assertArrayEquals(original, bytes(fixture.source))
+        }
+
+    @Test fun groupMaskFlowAccumulatesOnTheCompositedGroupAndSurvivesNamedReopen() =
+        withOwnedMaskFlowFiles("group-mask-flow-") { pngOutput, sourcePhoto ->
+            withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE)) { fixture ->
+                val red = sourcePhoto(Color.argb(128, 255, 0, 0))
+                val redBytes = bytes(red)
+                option("New Photo")
+                rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
+                waitForEditableCanvas()
+                rule.runOnIdle { fixture.nextPhoto = red }
+                rule.openProTool("Layers")
+                tapText("+ Add layer", scroll = true)
+                tapText("Add Photo", scroll = true)
+                rule.waitUntil(15_000) { fixture.document.value.layers.size == 2 }
+                waitForEditableCanvas()
+                rule.runOnIdle {
+                    assertEquals(listOf(fixture.source), fixture.chosenPhotos)
+                    assertEquals(listOf(red), fixture.chosenMultiplePhotos)
+                }
+                tapTag("pro-group-select")
+                tapTag("pro-layer-1")
+                tapTag("pro-layer-0")
+                tapTag("pro-group-create")
+                rule.waitUntil(15_000) { fixture.document.value.layerTree?.roots?.singleOrNull() is ProLayerNode.Group }
+                fun group() = requireNotNull(fixture.document.value.layerTree).roots.single() as ProLayerNode.Group
+                fun groupMask() = requireNotNull(group().mask)
+                rule.openProTool("Mask")
+                tapTag("pro-group-mask-create")
+                rule.waitUntil(15_000) { group().mask != null }
+                tapTag("pro-group-mask-paint")
+                rule.onNodeWithContentDescription("Adjust Brush size", substring = false)
+                    .performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { update -> assertTrue(update(12.5f)) }
+                val initial = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
+                val maskId = groupMask().id
+                chooseMaskBuildUp()
+                paintFlowSamples { count ->
+                    groupMask().coverage.strokes.size == count &&
+                        fixture.session.value.history.undo.size == initial.second.undo.size + count
+                }
+                val authored = rule.runOnIdle {
+                    assertEquals(initial.first.layers, fixture.document.value.layers)
+                    assertEquals(maskId, groupMask().id)
+                    assertEquals(listOf(50, 50), groupMask().coverage.strokes.map { it.flowPercent })
+                    assertTrue(groupMask().coverage.strokes.all { it.target == 0 && it.opacityPercent == 100 })
+                    fixture.document.value
+                }
+                val wire = JSONObject(ProStore.encode(authored))
+                assertEquals(72, wire.getInt("version"))
+                val maskWire = wire.getJSONArray("layerTree").getJSONObject(0).getJSONObject("mask")
+                assertEquals(4, maskWire.getInt("version"))
+                assertEquals(authored, ProStore.decode(wire.toString()))
+                maskWire.put("version", 3)
+                assertNull(ProStore.decode(wire.toString()))
+                verifyFlowUndo(fixture, authored) { groupMask().coverage.strokes.size == 1 }
+                verifyFlowNamedExport(fixture, authored, pngOutput) { image ->
+                    // The two source layers compose to opaque purple, then one and four dabs
+                    // leave 255 * .5 and 255 * .5^4 of that composited group's alpha.
+                    assertEquals(128, Color.alpha(image.getPixel(18, 32)))
+                    assertEquals(16, Color.alpha(image.getPixel(42, 32)))
+                    val outside = image.getPixel(32, 53)
+                    assertEquals(255, Color.alpha(outside))
+                    assertTrue(Color.red(outside) in 125..131)
+                    assertEquals(0, Color.green(outside))
+                    assertTrue(Color.blue(outside) in 124..130)
+                }
+                assertArrayEquals(redBytes, bytes(red))
+            }
+        }
+
+    @Test fun filterMaskFlowAccumulatesSelectedEffectCoverageAndSurvivesNamedReopen() =
+        withOwnedMaskFlowFiles("filter-mask-flow-") { pngOutput, sourcePhoto ->
+            withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE)) { fixture ->
+                option("New Photo")
+                rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
+                waitForEditableCanvas()
+                rule.runOnIdle { assertEquals(listOf(fixture.source), fixture.chosenPhotos) }
+                rule.openProTool("Effects")
+                tapTag("pro-ordered-effects-open")
+                tapTag("pro-effects-add")
+                tapTag("pro-effects-add-threshold")
+                setProgress("pro-effects-amount", .75f)
+                fun effect() = requireNotNull(fixture.document.value.layers.single().effectStack).effects.single()
+                rule.waitUntil(15_000) { effect().amount == .75f }
+                tapTag("pro-effect-mask-open")
+                rule.waitUntil(15_000) { effect().paintedMask != null }
+                fun filterMask() = requireNotNull(effect().paintedMask)
+                setProgress("pro-effect-mask-radius", .125f)
+                setProgress("pro-effect-mask-softness", .5f)
+                setProgress("pro-effect-mask-softness", 0f)
+                val initial = rule.runOnIdle { effect() to fixture.session.value.history }
+                chooseMaskBuildUp()
+                paintFlowSamples { count ->
+                    filterMask().coverage.strokes.size == count &&
+                        fixture.session.value.history.undo.size == initial.second.undo.size + count
+                }
+                val authored = rule.runOnIdle {
+                    assertEquals(initial.first, effect().copy(paintedMask = initial.first.paintedMask))
+                    assertEquals(listOf(50, 50), filterMask().coverage.strokes.map { it.flowPercent })
+                    assertTrue(filterMask().coverage.strokes.all { it.target == 0 && it.hardness == 1f && it.radius == .125f })
+                    assertNull(fixture.document.value.layers.single().paintedMask)
+                    fixture.document.value
+                }
+                val wire = JSONObject(ProStore.encode(authored))
+                assertEquals(72, wire.getInt("version"))
+                assertEquals(authored, ProStore.decode(wire.toString()))
+                wire.put("version", 71)
+                assertNull(ProStore.decode(wire.toString()))
+                tapTag("pro-effect-mask-view-mask_only")
+                rule.waitUntil(15_000) {
+                    val image = canvas.captureToImage().asAndroidBitmap()
+                    try {
+                        val edge = minOf(image.width, image.height)
+                        fun gray(x: Int) = image.getPixel(image.width / 2 + (x - 32) * edge / 64, image.height / 2)
+                        gray(18) == Color.rgb(128, 128, 128) &&
+                            gray(42) == Color.rgb(16, 16, 16) && gray(56) == Color.WHITE
+                    } finally {
+                        image.recycle()
+                    }
+                }
+                verifyFlowUndo(fixture, authored) { filterMask().coverage.strokes.size == 1 }
+                verifyFlowNamedExport(fixture, authored, pngOutput) { image ->
+                    // A fully applied threshold is black. The complementary blue values
+                    // show one and four half-strength dabs without altering the source alpha.
+                    for ((x, y, blue) in listOf(Triple(18, 32, 127), Triple(42, 32, 239), Triple(32, 53, 0))) {
+                        val pixel = image.getPixel(x, y)
+                        assertEquals(255, Color.alpha(pixel))
+                        assertEquals(0, Color.red(pixel))
+                        assertEquals(0, Color.green(pixel))
+                        assertTrue("Wrong blue at ($x,$y): expected $blue, got ${Color.blue(pixel)}",
+                            kotlin.math.abs(Color.blue(pixel) - blue) <= 1)
+                    }
+                }
+            }
         }
 
     @Test fun groupPressureUsesOnlyTheGroupMaskAndSurvivesUndoAndNamedOpen() = withFixture { fixture ->
@@ -864,6 +1090,101 @@ class AndroidProPaintedMaskGestureTest {
         dispatch(MotionEvent.ACTION_UP, samples.last())
     }
 
+    private fun withOwnedMaskFlowFiles(prefix: String, test: (() -> Uri, (Int) -> Uri) -> Unit) {
+        val activity = rule.activity
+        val root = File(activity.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val folder = Files.createTempDirectory(root.toPath(), prefix).toFile()
+        fun providerUri(file: File): Uri =
+            FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+
+        fun pngOutput(): Uri {
+            val file = File.createTempFile("gz-flow-output-", ".png", folder)
+            file.writeBytes(byteArrayOf(31, 47, 59, 71))
+            return providerUri(file)
+        }
+
+        fun sourcePhoto(color: Int): Uri {
+            val file = File.createTempFile("gz-flow-source-", ".png", folder)
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(color)
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally {
+                bitmap.recycle()
+            }
+            return providerUri(file)
+        }
+
+        Closeable { check(folder.deleteRecursively()) { "Could not remove owned mask-flow PNG files." } }.use {
+            test(::pngOutput, ::sourcePhoto)
+        }
+    }
+
+    private fun chooseMaskBuildUp() {
+        val buildUp = rule.onNodeWithTag("pro-mask-flow-build-up")
+        // Scroll the deck to the horizontal choice row before scrolling within that row.
+        buildUp.onParent().performScrollTo()
+        rule.onNodeWithTag("pro-mask-flow-continuous").performScrollTo().assertIsDisplayed().assertIsSelected()
+        tapTag("pro-mask-flow-build-up")
+        setProgress("pro-mask-brush-flow", 75f)
+        setProgress("pro-mask-brush-flow", 50f)
+    }
+
+    private fun paintFlowSamples(isCommitted: (Int) -> Boolean) {
+        dab(18f / 64, .5f)
+        rule.waitUntil(15_000) { isCommitted(1) }
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            swipe(center + Offset((38f / 64 - .5f) * edge, 0f),
+                center + Offset((47f / 64 - .5f) * edge, 0f), durationMillis = 320)
+        }
+        rule.waitUntil(15_000) { isCommitted(2) }
+    }
+
+    private fun verifyFlowUndo(fixture: Fixture, edited: ProDocument, isSingleStroke: () -> Boolean) {
+        rule.onNodeWithContentDescription("Undo", substring = false)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { isSingleStroke() && fixture.session.value.history.redo.isNotEmpty() }
+        rule.onNodeWithContentDescription("Redo", substring = false)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { fixture.document.value == edited && fixture.session.value.history.redo.isEmpty() }
+    }
+
+    private fun verifyFlowNamedExport(
+        fixture: Fixture, edited: ProDocument, newOutput: () -> Uri, verify: (Bitmap) -> Unit
+    ) {
+        var firstPixels = IntArray(0)
+        exportPng(fixture, awaitPublication = true) {
+            verify(it)
+            firstPixels = bitmapPixels(it)
+        }
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(fixture.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
+        val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+        assertEquals(edited, saved.content.document)
+        assertEquals(72, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        rule.runOnIdle {
+            fixture.document.value = ProDocument()
+            fixture.session.value = ProWorkspaceSession()
+            fixture.generation.intValue++
+            fixture.nextOutput = newOutput()
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(fixture.name, scroll = true)
+        rule.waitUntil(15_000) {
+            fixture.document.value == edited && fixture.session.value.saveTarget.savedRef == saved.project
+        }
+        exportPng(fixture, awaitPublication = true) {
+            verify(it)
+            assertArrayEquals(firstPixels, bitmapPixels(it))
+        }
+    }
+
     private fun createMask(fixture: Fixture): ProPaintedMask {
         option("New Photo")
         rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
@@ -979,7 +1300,10 @@ class AndroidProPaintedMaskGestureTest {
         }
     }
 
-    private fun withFixture(sourceColor: ((Int) -> Int)? = null, test: (Fixture) -> Unit) {
+    private fun withFixture(
+        sourceColor: ((Int) -> Int)? = null, ownedOutput: (() -> Uri)? = null,
+        ownedSource: Uri? = null, test: (Fixture) -> Unit
+    ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-mask-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -987,7 +1311,7 @@ class AndroidProPaintedMaskGestureTest {
             override fun getFilesDir() = files
             override fun getCacheDir() = folder
         }
-        val source = media("gz-mask-painted-source") { output ->
+        val source = ownedSource ?: media("gz-mask-painted-source", pendingDownload = ownedOutput != null) { output ->
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             try {
                 if (sourceColor == null) bitmap.eraseColor(Color.BLUE)
@@ -1001,8 +1325,8 @@ class AndroidProPaintedMaskGestureTest {
         var fixture: Fixture? = null
         try {
             val originalBytes = bytes(source)
-            val destination = media("gz-mask-painted-output") { it.write(byteArrayOf(31, 47, 59, 71)) }
-            output = destination
+            val destination = ownedOutput?.invoke()
+                ?: media("gz-mask-painted-output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { output = it }
             val current = Fixture(context, source, destination, "Painted mask " + System.nanoTime().toString().takeLast(12))
             val picker = imageRoutes(current)
             fixture = current
@@ -1029,20 +1353,22 @@ class AndroidProPaintedMaskGestureTest {
                 owned.additionalMedia.forEach { resolver.delete(it, null, null) }
             }
             output?.let { resolver.delete(it, null, null) }
-            resolver.delete(source, null, null)
+            if (ownedSource == null) resolver.delete(source, null, null)
             folder.deleteRecursively()
         }
     }
 
-    private fun media(title: String, write: (OutputStream) -> Unit): Uri {
-        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+    private fun media(title: String, pendingDownload: Boolean = false, write: (OutputStream) -> Unit): Uri {
+        val collection = if (pendingDownload) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$title-${System.nanoTime()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }))
         try {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
+            if (!pendingDownload) assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }, null, null))
             return uri

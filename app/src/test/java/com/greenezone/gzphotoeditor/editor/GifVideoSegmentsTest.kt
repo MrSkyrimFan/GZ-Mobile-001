@@ -47,5 +47,105 @@ class GifVideoSegmentsTest {
             segments = GifVideoSegments((1..16).map { GifVideoSegment(id(it), 0, 300_000) }))))
     }
 
+    @Test fun oneHeldFrameStaysLocalAcrossReorderDuplicateAndCoarserSampling() {
+        val before = GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247)))
+        val base = GifVideoClip("content://fixture/video", 247, speedPercent = 200,
+            sourceTimesMs = listOf(0, 55, 116, 190), segments = before)
+        assertEquals(listOf(30, 30, 40, 20), base.schedule.delays)
+        val track = requireNotNull(before.withFrameHold(id(1), 55, 25))
+        val clip = base.copy(segments = track)
+        assertEquals(listOf(0L, 55L, 116L, 190L), clip.schedule.times)
+        assertEquals(listOf(30, 280, 40, 20), clip.schedule.delays)
+        val clock = GifPreviewClock(clip.schedule.delays)
+        assertEquals(1, clock.frameAt(30))
+        assertEquals(1, clock.frameAt(309))
+        assertEquals(2, clock.frameAt(310))
+        assertEquals(listOf(20, 40, 280, 30), clip.copy(reverse = true).schedule.delays)
+        assertEquals(listOf(30, 280, 40, 20, 40, 280), clip.copy(pingPong = true).schedule.delays)
+
+        val split = requireNotNull(track.split(id(1), 55, id(2)))
+        assertNull(split.items[0].frameHolds)
+        assertEquals(listOf(GifVideoFrameHold(55, 25)), split.items[1].frameHolds?.items)
+        assertEquals(clip.schedule.delays, base.copy(segments = split).schedule.delays)
+        val moved = requireNotNull(split.move(id(2), -1))
+        val movedSchedule = base.copy(segments = moved).schedule
+        assertEquals(listOf(55L, 116L, 190L, 0L), movedSchedule.times)
+        assertEquals(listOf(280, 40, 30, 20), movedSchedule.delays)
+
+        val duplicate = requireNotNull(moved.duplicate(id(2), id(3)))
+        val duplicatedClip = base.copy(segments = duplicate)
+        assertEquals(listOf(55L, 116L, 190L, 55L, 116L, 190L, 0L), duplicatedClip.schedule.times)
+        assertEquals(listOf(280, 40, 30, 280, 30, 30, 30), duplicatedClip.schedule.delays)
+        val changedCopy = requireNotNull(duplicate.withFrameHold(id(3), 55, null))
+        assertTrue(changedCopy.hasFrameHolds)
+        assertEquals(listOf(280, 40, 30, 30, 30, 30, 30), base.copy(segments = changedCopy).schedule.delays)
+        assertEquals(moved, duplicate.remove(id(3)))
+
+        val coarse = clip.copy(fps = 4).schedule
+        assertEquals(listOf(0L, 55L), coarse.times)
+        assertEquals(listOf(30, 340), coarse.delays)
+        assertEquals(370, coarse.delays.sum())
+        assertEquals(before, track.withFrameHold(id(1), 55, null))
+    }
+
+    @Test fun nearbyOffGridPinsKeepEveryHoldAndTheTwoTickMinimum() {
+        val segment = GifVideoSegment(id(1), 0, 247, GifVideoFrameHolds(listOf(
+            GifVideoFrameHold(4, 10), GifVideoFrameHold(6, 25)
+        )))
+        val compact = GifVideoClip("content://fixture/video", 247, fps = 4, speedPercent = 200,
+            segments = GifVideoSegments(listOf(segment))).schedule
+        assertEquals(listOf(0L, 4L, 6L), compact.times)
+        assertEquals(listOf(20, 100, 350), compact.delays)
+        assertTrue(compact.delays.all { it >= 20 })
+    }
+
+    @Test fun frameHoldsRespectExistingDurationAndFrameCountLimits() {
+        val duration = GifVideoMath.MAX_CLIP_MS
+        val end = GifVideoSegment(id(1), 0, duration)
+        val full = GifVideoClip("content://fixture/video", duration,
+            sourceTimesMs = listOf(0L), segments = GifVideoSegments(listOf(end)))
+        assertTrue(GifVideoMath.valid(full))
+        val tooLong = end.copy(frameHolds = GifVideoFrameHolds(listOf(GifVideoFrameHold(0, 10))))
+        assertFalse(GifVideoMath.valid(full.copy(segments = GifVideoSegments(listOf(tooLong)))))
+        val sampledEnd = GifVideoMath.MAX_OUTPUT_FRAMES * 1_000L / 30
+        val frames = GifVideoSegment(id(2), 0, sampledEnd)
+        val atCap = GifVideoClip(full.uri, sampledEnd, fps = 30, segments = GifVideoSegments(listOf(frames)))
+        assertTrue(GifVideoMath.valid(atCap))
+        val overflow = frames.copy(frameHolds = GifVideoFrameHolds(listOf(GifVideoFrameHold(0, 10))))
+        assertFalse(GifVideoMath.valid(atCap.copy(segments = GifVideoSegments(listOf(overflow)))))
+    }
+
+    @Test fun plainHoldsKeepTrimAndOnlyLeaveTheCommittedHalfOpenRange() {
+        val plain = GifVideoClip("content://fixture/video", 247, speedPercent = 200,
+            sourceTimesMs = listOf(0, 55, 116, 190))
+        val held = plain.copy(frameHolds = GifVideoFrameHolds(listOf(
+            GifVideoFrameHold(55, 25), GifVideoFrameHold(116, 10)
+        )))
+        assertNull(held.schedule.segments)
+        assertEquals(listOf(30, 280, 140, 20), held.schedule.delays)
+        val endAtPin = GifVideoMath.trimWithinFrameBudget(held, 116, movingEnd = true)
+        assertEquals(listOf(GifVideoFrameHold(55, 25)), endAtPin.frameHolds?.items)
+        assertEquals(listOf(30, 280), endAtPin.schedule.delays)
+        val startAtPin = GifVideoMath.trimWithinFrameBudget(held, 55, movingEnd = false)
+        assertEquals(held.frameHolds, startAtPin.frameHolds)
+
+        val crossed = GifVideoMath.trimWithinFrameBudget(held, 55, movingEnd = true)
+        assertNull(crossed.frameHolds)
+        val draggedBack = GifVideoMath.trimWithinFrameBudget(crossed, 247, movingEnd = true,
+            gestureHolds = held.frameHolds)
+        assertEquals(held, draggedBack)
+        val extendedAfterCommit = GifVideoMath.trimWithinFrameBudget(crossed, 247, movingEnd = true)
+        assertEquals(plain, extendedAfterCommit)
+        assertEquals(listOf(30, 30, 40, 20), extendedAfterCommit.schedule.delays)
+
+        val explicit = GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247, held.frameHolds)))
+        assertFalse(GifVideoMath.valid(held.copy(segments = explicit)))
+        val split = requireNotNull(explicit.split(id(1), 116, id(2)))
+        assertEquals(listOf(GifVideoFrameHold(55, 25)), split.items[0].frameHolds?.items)
+        assertEquals(listOf(GifVideoFrameHold(116, 10)), split.items[1].frameHolds?.items)
+        val cleared = requireNotNull(explicit.withFrameHold(id(1), 55, null)).withFrameHold(id(1), 116, null)
+        assertEquals(GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247))), cleared)
+    }
+
     private fun id(number: Int) = "40000000-0000-4000-8000-" + number.toString().padStart(12, '0')
 }

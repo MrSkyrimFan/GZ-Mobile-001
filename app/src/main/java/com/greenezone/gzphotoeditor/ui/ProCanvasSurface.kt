@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.onClick
@@ -98,6 +100,8 @@ internal fun ProCanvasSurface(
     val currentView by rememberUpdatedState(view)
     val currentLayer by rememberUpdatedState(layer)
     val stylusTilt by rememberUpdatedState(captureStylusTilt)
+    val currentRulerSize by rememberUpdatedState(rulerSize)
+    var rulerUnit by remember { mutableStateOf(ProRulerUnit.PIXELS) }
     val bitmapPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     var matchedGuides by remember { mutableStateOf(ProGuideMatch()) }
     val toggleLabel = if (controlsVisible) "Hide controls" else "Show controls"
@@ -113,7 +117,13 @@ internal fun ProCanvasSurface(
             objectContext && displayedLayer != null -> "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
             else -> null
         }
-        val rulerDescription = rulerSize?.let { "Artboard rulers, ${it.width} by ${it.height} pixels" }
+        val rulerDescription = rulerSize?.let(rulerUnit::description)
+        if (enabled && rulerSize != null) {
+            customActions = listOf(CustomAccessibilityAction(rulerUnit.switchLabel) {
+                rulerUnit = rulerUnit.alternate()
+                true
+            })
+        }
         if (selectionDescription != null && rulerDescription != null) {
             stateDescription = "$selectionDescription. $rulerDescription"
         } else (selectionDescription ?: rulerDescription)?.let { stateDescription = it }
@@ -127,6 +137,8 @@ internal fun ProCanvasSurface(
             val screenH = size.height.toFloat()
             var viewport = currentView
             val initial = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
+            val rulerAtDown = currentRulerSize
+            val unitAtDown = rulerUnit
             val start = initial.point(down.position)
             val captureTilt = section == ProSection.PAINT && stylusTilt
             var initialInput = down.proBrushInput(currentEvent, captureTilt)
@@ -142,6 +154,24 @@ internal fun ProCanvasSurface(
             val role = target?.hit(down.position)
             var objectDrag = if (role != null && selected != null) beginObject?.invoke(selected) else null
             val snapMove = moveGuides && section == ProSection.MOVE && role == ProObjectRole.MOVE
+            // Capture the same projected photo corners as the handles when this gesture takes ownership.
+            val photoCorners = target?.corners?.takeIf { snapMove && selected?.kind == ProLayerKind.IMAGE }
+            val horizontalTargets = if (photoCorners != null && selected != null) {
+                ProArtboardGuides.withPhotoEdges(
+                    selected.x,
+                    (photoCorners.minOf { it.x } - initial.left) / initial.w,
+                    (photoCorners.maxOf { it.x } - initial.left) / initial.w
+                )
+            } else ProArtboardGuides.centerTargets
+            val verticalTargets = if (photoCorners != null && selected != null) {
+                ProArtboardGuides.withPhotoEdges(
+                    selected.y,
+                    (photoCorners.minOf { it.y } - initial.top) / initial.h,
+                    (photoCorners.maxOf { it.y } - initial.top) / initial.h
+                )
+            } else ProArtboardGuides.centerTargets
+            var horizontalSnap: ProGuideAxisSnap? = null
+            var verticalSnap: ProGuideAxisSnap? = null
             val acquire = 8.dp.toPx()
             val release = 12.dp.toPx()
             var navigating = false
@@ -162,6 +192,10 @@ internal fun ProCanvasSurface(
             try {
                 do {
                     val event = awaitPointerEvent()
+                    val terminal = event.changes.singleOrNull()
+                    // Compose dispatches a single-pointer cancellation as an already consumed release.
+                    if (terminal != null && terminal.id == down.id && terminal.previousPressed &&
+                        !terminal.pressed && terminal.isConsumed) return@awaitEachGesture
                     if (event.changes.size > 1) {
                         navigating = true
                         finishObject(true)
@@ -208,12 +242,15 @@ internal fun ProCanvasSurface(
                             if (claimed != null && target != null && role != null) {
                                 target.transform(role, down.position, change.position)?.let { pose ->
                                     if (snapMove && selected != null) {
-                                        val horizontal = ProArtboardGuides.snapAxis(pose.x, selected.x, initial.w,
-                                            matchedGuides.x, acquire, release)
-                                        val vertical = ProArtboardGuides.snapAxis(pose.y, selected.y, initial.h,
-                                            matchedGuides.y, acquire, release)
-                                        matchedGuides = ProGuideMatch(horizontal, vertical)
-                                        claimed.update(pose.copy(x = horizontal ?: pose.x, y = vertical ?: pose.y))
+                                        horizontalSnap = ProArtboardGuides.snapAxis(pose.x, selected.x, initial.w,
+                                            horizontalSnap, acquire, release, horizontalTargets)
+                                        verticalSnap = ProArtboardGuides.snapAxis(pose.y, selected.y, initial.h,
+                                            verticalSnap, acquire, release, verticalTargets)
+                                        matchedGuides = ProGuideMatch(horizontalSnap?.guide, verticalSnap?.guide)
+                                        claimed.update(pose.copy(
+                                            x = horizontalSnap?.layerPosition ?: pose.x,
+                                            y = verticalSnap?.layerPosition ?: pose.y
+                                        ))
                                     } else claimed.update(pose)
                                 }
                             } else if (toolDrag) {
@@ -225,8 +262,15 @@ internal fun ProCanvasSurface(
                             val handleClaimed = objectDrag != null &&
                                 (role == ProObjectRole.RESIZE || role == ProObjectRole.ROTATE)
                             finishObject(true)
-                            if (!handleClaimed) {
-                                if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
+                            val isHold = change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                            val rulerTap = !isHold && change.changedToUp() && rulerAtDown != null &&
+                                rulerAtDown == currentRulerSize && unitAtDown == rulerUnit &&
+                                ProArtboardRulers.hitsUnit(down.position, initial, rulerAtDown, unitAtDown, this) &&
+                                ProArtboardRulers.hitsUnit(change.position, initial, rulerAtDown, unitAtDown, this)
+                            if (rulerTap) {
+                                rulerUnit = rulerUnit.alternate()
+                            } else if (!handleClaimed) {
+                                if (isHold) {
                                     if (startsInside) events.hold(start)
                                 } else {
                                     val handled = startsInside && role == null && change.changedToUp() &&
@@ -302,7 +346,7 @@ internal fun ProCanvasSurface(
                 canvas.drawLine(x, y - r * 1.5f, x, y + r * 1.5f, guide)
             }
         } finally { canvas.restoreToCount(save) }
-        if (rulerSize != null) ProArtboardRulers.draw(canvas, frame, rulerSize, this)
+        if (rulerSize != null) ProArtboardRulers.draw(canvas, frame, rulerSize, rulerUnit, this)
         // Draw interactive controls outside the artboard clip. The viewport
         // still clips the overlay and the same projected targets handle input.
         if (objectContext && displayedLayer != null) {
@@ -331,6 +375,8 @@ private fun drawArtboardGuides(canvas: Canvas, width: Float, height: Float, unit
         line(position * width, 0f, position * width, height, position == matched.x)
         line(0f, position * height, width, position * height, position == matched.y)
     }
+    matched.x?.takeIf { it == 0f || it == 1f }?.let { line(it * width, 0f, it * width, height, true) }
+    matched.y?.takeIf { it == 0f || it == 1f }?.let { line(0f, it * height, width, it * height, true) }
 }
 
 private fun drawSubjectGuides(

@@ -8,10 +8,11 @@ enum class GifPaletteStyle(val label: String) {
 
 data class GifEncodingPalette(
     val style: GifPaletteStyle = GifPaletteStyle.ADAPTIVE,
-    val orderedDither: Boolean = false
+    val orderedDither: Boolean = false,
+    val sharedTable: Boolean = false
 ) {
     init {
-        require(!orderedDither || style == GifPaletteStyle.STABLE_RGB)
+        require((!orderedDither && !sharedTable) || style == GifPaletteStyle.STABLE_RGB)
     }
 
     companion object {

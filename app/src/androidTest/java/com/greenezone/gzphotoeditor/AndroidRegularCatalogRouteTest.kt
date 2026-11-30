@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -589,7 +590,31 @@ class AndroidRegularCatalogRouteTest {
                 panelAction("regular-catalog-filter-flag")
                 // Any flag, Unflagged, Picked, Rejected.
                 compose.onNodeWithTag("regular-catalog-filter-flag-2").assertIsDisplayed().performClick()
+                val searchTag = "regular-catalog-search"
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("  ArChItEcT  ")
                 compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo().performTextReplacement("NIGHT")
+                panelAction("regular-catalog-apply-filters")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(searchTag).performScrollTo().assertTextContains("ArChItEcT")
+                    .performTextReplacement("Does not occur")
+                tap("Cancel")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(searchTag).performScrollTo().assertTextContains("ArChItEcT")
+                    .performTextReplacement("Does not occur")
+                panelAction("regular-catalog-apply-filters")
+                awaitText("No photos match these filters.")
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("")
                 panelAction("regular-catalog-apply-filters")
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
                 compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
@@ -1354,12 +1379,15 @@ class AndroidRegularCatalogRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
             val originalBytes = png(8, 38)
-            val source = fixture.createMedia(originalBytes)
+            val source = fixture.createCatalogDownload("description-source", originalBytes)
             val otherBytes = png(8, 85)
-            val other = fixture.createMedia(otherBytes)
-            val out = fixture.createMedia(byteArrayOf())
+            val other = fixture.createPrivateCatalogDocument("description-other.png", otherBytes)
+            val out = fixture.createPrivateCatalogDocument("description-export.xmp", byteArrayOf())
             val sentinel = "Existing sidecar".toByteArray()
-            val occupied = fixture.createMedia(sentinel)
+            val occupied = fixture.createCatalogDownload("description-occupied", sentinel, xmp = true)
+            val localDescription = "Catalog note\nCafé by the pier"
+            val sidecarDescription = "  Market & <morning> 山\nCafé by the quay  "
+            val descriptionTag = "regular-catalog-description"
             val good = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
                 <a:xmpmeta xmlns:a="adobe:ns:meta/">
                 <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -1368,13 +1396,15 @@ class AndroidRegularCatalogRouteTest {
                     xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" m:Rating="4.0">
                     <d:title><r:Alt><r:li xml:lang="x-default">Café &amp; 山</r:li>
                         <r:li xml:lang="es">Título alternativo</r:li></r:Alt></d:title>
+                    <d:description><r:Alt><r:li xml:lang="x-default">  Market &amp; &lt;morning&gt; 山&#10;Café by the quay  </r:li>
+                        <r:li xml:lang="es">Descripción alternativa</r:li></r:Alt></d:description>
                     <d:subject><r:Bag><r:li>Niño</r:li><r:li>東京</r:li></r:Bag></d:subject>
                     <ex:GPSLatitude>0</ex:GPSLatitude><crs:CropTop>0.9</crs:CropTop>
                 </r:Description></r:RDF></a:xmpmeta><?xpacket end="w"?>""".trimIndent().toByteArray()
             val invalid = ("<!DOCTYPE a:xmpmeta SYSTEM \"urn:gz:test:blocked\">\n" + good.toString(Charsets.UTF_8))
                 .toByteArray()
-            val sidecar = fixture.createMedia(good)
-            val unsafeSidecar = fixture.createMedia(invalid)
+            val sidecar = fixture.createCatalogDownload("description-import", good, xmp = true)
+            val unsafeSidecar = fixture.createCatalogDownload("description-unsafe", invalid, xmp = true)
             val targetAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
                 sha256(originalBytes), originalBytes.size.toLong())
             val otherAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), other.toString(),
@@ -1391,7 +1421,7 @@ class AndroidRegularCatalogRouteTest {
                 current.updateItem(targetId, 1,
                     RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old")))
             }
-            val original = requireNotNull(fixture.catalog().item(targetId))
+            val seed = requireNotNull(fixture.catalog().item(targetId))
             val untouched = requireNotNull(fixture.catalog().item(otherId))
             val pickers = PickerResults(expectedXmpName = "Café & 山.xmp")
 
@@ -1406,6 +1436,16 @@ class AndroidRegularCatalogRouteTest {
                 val dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
                 openCatalog()
                 select(targetId)
+                panelAction("regular-catalog-edit-details")
+                compose.onNodeWithTag(descriptionTag).performScrollTo().performTextReplacement(localDescription)
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                val original = requireNotNull(fixture.catalog().item(targetId))
+                assertEquals(seed.copy(version = seed.version + 1, metadata = seed.metadata.copy(description = localDescription)),
+                    original)
+                assertEquals(untouched, fixture.catalog().item(otherId))
+                assertEquals(dirty, fixture.native())
+                select(targetId)
 
                 fun openXmp() = panelAction(Tags.XMP_SIDECAR)
                 fun importXmp(uri: Uri?) {
@@ -1416,6 +1456,7 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("Title · Café & 山")
                     awaitText("Rating · 4 stars")
                     awaitText("Keywords · niño, 東京")
+                    awaitText("Description · $sidecarDescription")
                 }
 
                 openXmp()
@@ -1448,8 +1489,8 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.APPLY)
                 awaitText("XMP metadata imported.")
                 val imported = requireNotNull(fixture.catalog().item(targetId))
-                assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京")),
-                    imported.metadata)
+                assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京"),
+                    description = sidecarDescription), imported.metadata)
                 assertEquals(external.version + 1, imported.version)
                 assertEquals(external.copy(version = imported.version, metadata = imported.metadata), imported)
                 assertEquals(untouched, fixture.catalog().item(otherId))
@@ -1474,6 +1515,12 @@ class AndroidRegularCatalogRouteTest {
                 val dc = "http://purl.org/dc/elements/1.1/"
                 assertEquals("4", document.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/", "Rating").item(0).textContent)
                 assertEquals("Café & 山", document.getElementsByTagNameNS(dc, "title").item(0).textContent.trim())
+                val description = document.getElementsByTagNameNS(dc, "description").item(0) as org.w3c.dom.Element
+                val alternatives = description.getElementsByTagNameNS(rdf, "li")
+                assertEquals(1, alternatives.length)
+                val default = alternatives.item(0) as org.w3c.dom.Element
+                assertEquals("x-default", default.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang"))
+                assertEquals(sidecarDescription, default.textContent)
                 val subjects = document.getElementsByTagNameNS(dc, "subject").item(0) as org.w3c.dom.Element
                 val tags = subjects.getElementsByTagNameNS(rdf, "li")
                 assertEquals(listOf("niño", "東京"), (0 until tags.length).map { tags.item(it).textContent })
@@ -1487,6 +1534,165 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(sentinel, fixture.read(occupied))
                 assertEquals(imported, fixture.catalog().item(targetId))
                 assertEquals(dirty, fixture.native())
+
+                host.recreate()
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(targetId)
+                panelAction("regular-catalog-edit-details")
+                val reopenedDescription = compose.onNodeWithTag(descriptionTag).performScrollTo()
+                assertEquals(sidecarDescription,
+                    reopenedDescription.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                assertEquals(imported, fixture.catalog().item(targetId))
+                assertEquals(untouched, fixture.catalog().item(otherId))
+                assertEquals(dirty, fixture.native())
+            }
+        }
+    }
+
+    @Test fun catalogCreditEditsReopenAndRoundTripAsKeepReplaceOrClearWithoutChangingThePhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val providerRoot = File(context.filesDir, "collage-package-sources-v1")
+            check(providerRoot.mkdirs() || providerRoot.isDirectory)
+            val folder = Files.createTempDirectory(providerRoot.toPath(), "gz-catalog-credit-").toFile()
+            fun owned(name: String, bytes: ByteArray): Uri =
+                FileProvider.getUriForFile(context, "${context.packageName}.nativework",
+                    File(folder, name).apply { writeBytes(bytes) })
+
+            try {
+                val title = "Credit target"
+                val creditTag = "regular-catalog-credit"
+                val authored = "Café & Co. 山"
+                val imported = "Studio & <press> 山"
+                val photoshop = "http://ns.adobe.com/photoshop/1.0/"
+                fun packet(attributes: String = "", body: String = "") = """
+                    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                        xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:ps="$photoshop">
+                        <rdf:Description rdf:about="" $attributes>$body</rdf:Description>
+                    </rdf:RDF>
+                """.trimIndent().toByteArray()
+
+                val sourceBytes = png(8, 46)
+                val source = fixture.createCatalogDownload("credit-source", sourceBytes)
+                val keepBytes = packet(attributes = "xmp:Rating=\"3\"")
+                val replaceBytes = packet(body = "<ps:Credit>Studio &amp; &lt;press&gt; 山</ps:Credit>")
+                val clearBytes = packet(attributes = "ps:Credit=\"\"")
+                val keep = owned("keep.xmp", keepBytes)
+                val replace = owned("replace.xmp", replaceBytes)
+                val clear = owned("clear.xmp", clearBytes)
+                val presentOutput = owned("export-credit.xmp", byteArrayOf())
+                val clearOutput = owned("export-clear.xmp", byteArrayOf())
+                val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
+                    sha256(sourceBytes), sourceBytes.size.toLong())
+                val itemId = UUID.randomUUID()
+                val edits = EditDocument(grade = Grade(exposure = -.25f))
+                fixture.changeCatalog { it.importOriginal(asset, itemId, UUID.randomUUID(), title, edits) }
+                val initial = requireNotNull(fixture.catalog().item(itemId))
+                assertNull(initial.metadata.creditLine)
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, fixture, PickerResults())
+                    openCatalog()
+                    select(itemId)
+                    panelAction(Tags.OPEN_EDITS)
+                    val working = awaitNative(fixture) {
+                        it.uri == source && it.document == edits && it.sourceId == "regular-catalog:" + asset.id
+                    }
+                    openCatalog()
+                    select(itemId)
+                    panelAction("regular-catalog-edit-details")
+                    compose.onNodeWithTag(creditTag).performScrollTo().performTextReplacement(authored)
+                    panelAction("regular-catalog-save-details")
+                    awaitText("Photo details saved.")
+                    val authoredItem = initial.copy(version = initial.version + 1,
+                        metadata = initial.metadata.copy(creditLine = authored))
+                    assertEquals(authoredItem, fixture.catalog().item(itemId))
+                    assertEquals(working, fixture.native())
+
+                    host.recreate()
+                    val pickers = PickerResults(expectedXmpName = "$title.xmp")
+                    mount(host, fixture, pickers)
+                    val canvas = "Photo editing canvas. Tap to hide or show tools."
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithContentDescription(canvas).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithContentDescription(canvas).assertIsDisplayed()
+                    assertEquals(working, awaitNative(fixture) { it.ownerId == working.ownerId && it.uri == source })
+                    openCatalog()
+                    select(itemId)
+                    panelAction("regular-catalog-edit-details")
+                    val reopened = compose.onNodeWithTag(creditTag).performScrollTo()
+                    assertEquals(authored, reopened.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                    compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+
+                    fun openXmp() {
+                        select(itemId)
+                        panelAction(Tags.XMP_SIDECAR)
+                    }
+                    fun importXmp(uri: Uri) {
+                        panelAction(CatalogXmpTags.IMPORT)
+                        deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
+                    }
+                    fun applyXmp() {
+                        panelAction(CatalogXmpTags.APPLY)
+                        awaitText("XMP metadata imported.")
+                    }
+                    fun exportCredit(destination: Uri, expected: String) {
+                        panelAction(CatalogXmpTags.EXPORT)
+                        deliver(pickers, ActivityResultContracts.CreateDocument::class.java, destination)
+                        awaitText("XMP sidecar verified.")
+                        val bytes = fixture.read(destination)
+                        val packet = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                            .newDocumentBuilder().parse(bytes.inputStream())
+                        val credit = packet.getElementsByTagNameNS(photoshop, "Credit")
+                        assertEquals(1, credit.length)
+                        assertEquals(expected, credit.item(0).textContent)
+                        assertEquals(expected, RegularCatalogXmp.read(bytes.inputStream()).creditLine)
+                    }
+
+                    openXmp()
+                    importXmp(keep)
+                    awaitText("Rating · 3 stars")
+                    compose.onNodeWithText("Clear credit").assertDoesNotExist()
+                    assertEquals(authoredItem, fixture.catalog().item(itemId))
+                    applyXmp()
+                    val keptItem = authoredItem.copy(version = authoredItem.version + 1,
+                        metadata = authoredItem.metadata.copy(rating = 3))
+                    assertEquals(keptItem, fixture.catalog().item(itemId))
+
+                    openXmp()
+                    importXmp(replace)
+                    awaitText("Credit · $imported")
+                    assertEquals(keptItem, fixture.catalog().item(itemId))
+                    applyXmp()
+                    val importedItem = keptItem.copy(version = keptItem.version + 1,
+                        metadata = keptItem.metadata.copy(creditLine = imported))
+                    assertEquals(importedItem, fixture.catalog().item(itemId))
+
+                    openXmp()
+                    exportCredit(presentOutput, imported)
+                    importXmp(clear)
+                    awaitText("Clear credit")
+                    panelAction(CatalogXmpTags.CANCEL)
+                    assertEquals(importedItem, fixture.catalog().item(itemId))
+                    importXmp(clear)
+                    awaitText("Clear credit")
+                    applyXmp()
+                    val clearedItem = importedItem.copy(version = importedItem.version + 1,
+                        metadata = importedItem.metadata.copy(creditLine = ""))
+                    assertEquals(clearedItem, fixture.catalog().item(itemId))
+                    openXmp()
+                    exportCredit(clearOutput, "")
+                    assertEquals(clearedItem, fixture.catalog().item(itemId))
+                    assertEquals(working, fixture.native())
+                    assertArrayEquals(sourceBytes, fixture.read(source))
+                    assertArrayEquals(keepBytes, fixture.read(keep))
+                    assertArrayEquals(replaceBytes, fixture.read(replace))
+                    assertArrayEquals(clearBytes, fixture.read(clear))
+                }
+            } finally {
+                folder.deleteRecursively()
             }
         }
     }
@@ -1708,7 +1914,8 @@ class AndroidRegularCatalogRouteTest {
 
     private fun openCatalog() {
         tap("Options")
-        tap("Catalog…")
+        compose.onNodeWithTag("workspace-command-open_catalog").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag(Tags.PANEL).fetchSemanticsNodes().isNotEmpty()
         }
@@ -1816,6 +2023,7 @@ class AndroidRegularCatalogRouteTest {
         private val cache = File(root, "cache").apply { check(mkdir()) }
         private val preferences = Collections.synchronizedSet(mutableSetOf<String>())
         private val owned = ArrayList<Uri>()
+        private var privateCatalogDocuments: File? = null
         private val resolver = target.contentResolver
         private val storage = contextFor(target)
         private val nativeStore = NativeWorkStore(storage)
@@ -1836,6 +2044,31 @@ class AndroidRegularCatalogRouteTest {
                     put(MediaStore.Images.Media.DISPLAY_NAME, "gz-catalog-" + UUID.randomUUID() + ".png")
                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
+                }))
+            owned += uri
+            replace(uri, bytes)
+            return uri
+        }
+
+        fun createPrivateCatalogDocument(name: String, bytes: ByteArray): Uri {
+            val directory = privateCatalogDocuments ?: run {
+                val providerRoot = File(target.filesDir, "collage-package-sources-v1")
+                check(providerRoot.mkdirs() || providerRoot.isDirectory)
+                Files.createTempDirectory(providerRoot.toPath(), "gz-catalog-description-").toFile()
+                    .also { privateCatalogDocuments = it }
+            }
+            val file = File(directory, name).apply { writeBytes(bytes) }
+            return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
+        }
+
+        fun createCatalogDownload(role: String, bytes: ByteArray, xmp: Boolean = false): Uri {
+            val extension = if (xmp) "xmp" else "png"
+            val mime = if (xmp) "application/rdf+xml" else "image/png"
+            val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-catalog-$role-${UUID.randomUUID()}.$extension")
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }))
             owned += uri
             replace(uri, bytes)
@@ -1894,6 +2127,7 @@ class AndroidRegularCatalogRouteTest {
         }
 
         override fun close() {
+            privateCatalogDocuments?.let { check(it.deleteRecursively()) }
             owned.forEach { resolver.delete(it, null, null) }
             synchronized(preferences) { preferences.forEach { target.deleteSharedPreferences(it) } }
             root.deleteRecursively()

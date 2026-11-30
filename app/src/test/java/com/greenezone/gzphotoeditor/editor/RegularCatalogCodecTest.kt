@@ -189,6 +189,48 @@ class RegularCatalogCodecTest {
         }
     }
 
+    @Test fun descriptionVersionRoundTripsIndependentMultilineWireAndKeepsOldShapes() {
+        val description = "  Café & 山\n\tMorning 🦊  "
+        val wire = handWire(version = 7, favorite = true, itemColor = 4, description = description)
+        val encoded = wire.sealed()
+        val catalog = RegularCatalogCodec.read(encoded.inputStream()).catalog
+        val item = requireNotNull(catalog.item(id(20)))
+        assertEquals(RegularCatalog.Metadata("Fixture", 4, RegularCatalog.Flag.PICKED, setOf("blue", "city"),
+            favorite = true, colorLabel = RegularCatalog.ColorLabel.BLUE, description = description), item.metadata)
+        val output = ByteArrayOutputStream()
+        RegularCatalogCodec.write(catalog, output)
+        assertArrayEquals(encoded, output.toByteArray())
+
+        val oldBytes = handWire(version = 6, favorite = true, itemColor = 4).sealed()
+        val old = RegularCatalogCodec.read(oldBytes.inputStream()).catalog
+        assertEquals("", old.item(item.id)?.metadata?.description)
+        output.reset()
+        RegularCatalogCodec.write(old, output)
+        assertArrayEquals(oldBytes, output.toByteArray())
+
+        val cleared = accept(catalog.updateItem(item.id, item.version, item.metadata.copy(description = "")))
+        output.reset()
+        RegularCatalogCodec.write(cleared, output)
+        assertEquals(6, ByteBuffer.wrap(output.toByteArray()).getShort(4).toInt())
+        assertEquals(cleared.dehydrate(), RegularCatalogCodec.read(output.toByteArray().inputStream()).catalog.dehydrate())
+
+        val lineEndings = accept(old.updateItem(item.id, item.version,
+            item.metadata.copy(description = "First\r\nSecond\rThird")))
+        assertEquals("First\nSecond\nThird", lineEndings.item(item.id)?.metadata?.description)
+        for (malformed in listOf("x".repeat(RegularCatalog.MAX_DESCRIPTION_CHARS + 1), "bad\u0000", "bad\uFFFF")) {
+            assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_METADATA),
+                catalog.updateItem(item.id, item.version, item.metadata.copy(description = malformed)))
+        }
+        for (malformed in listOf(
+            handWire(version = 7).sealed(),
+            handWire(version = 7, description = "Invalid\rline ending").sealed(),
+            wire.sealed { put(wire.at("descriptionPresence"), 2) },
+            wire.sealed { putInt(wire.at("descriptionLength"), 0) }
+        )) {
+            assertThrows(RegularCatalogCodec.Malformed::class.java) { RegularCatalogCodec.read(malformed.inputStream()) }
+        }
+    }
+
     @Test fun independentlyEncodedFavoritesVersionPreservesExistingMetadataAndSavedFilter() {
         val wire = handWire(version = 5, smart = true, favorite = true, favoritesRule = true)
         val input = wire.sealed()
@@ -385,7 +427,7 @@ class RegularCatalogCodecTest {
         name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
         version: Int = 2, copyParent: Long? = null, smart: Boolean = false,
         favorite: Boolean = false, favoritesRule: Boolean = false,
-        itemColor: Int = 0, ruleColor: Int = 0
+        itemColor: Int = 0, ruleColor: Int = 0, description: String = ""
     ): HandWire {
         val buffer = ByteArrayOutputStream()
         val data = DataOutputStream(buffer)
@@ -437,9 +479,17 @@ class RegularCatalogCodecTest {
             mark("favorite")
             data.writeByte(if (favorite) 1 else 0)
         }
-        if (version == 6) {
+        if (version >= 6) {
             mark("itemColor")
             data.writeByte(itemColor)
+        }
+        if (version >= 7) {
+            mark("descriptionPresence")
+            data.writeByte(if (description.isEmpty()) 0 else 1)
+            if (description.isNotEmpty()) {
+                mark("descriptionLength")
+                string(description)
+            }
         }
         data.writeInt(2)
         string("blue")
@@ -479,7 +529,7 @@ class RegularCatalogCodecTest {
                 mark("smartFavorite")
                 data.writeByte(if (favoritesRule) 1 else 0)
             }
-            if (version == 6) {
+            if (version >= 6) {
                 mark("ruleColor")
                 data.writeByte(ruleColor)
             }

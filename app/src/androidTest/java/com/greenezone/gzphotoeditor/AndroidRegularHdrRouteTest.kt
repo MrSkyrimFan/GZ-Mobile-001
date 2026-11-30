@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.net.Uri
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -382,7 +384,18 @@ class AndroidRegularHdrRouteTest {
                     exact = workspace.read(state.uri)
                     assertEquals(state.precision?.sha256, sha(exact))
                     assertHdrHighlight(exact)
-                    editor.setExposure(-1f, "-1.00")
+
+                    // The durable HDR receipt can arrive before the Develop slider is ready.
+                    editor.waitText("Scene-linear HDR · SDR preview")
+                    editor.waitText("+0.00")
+                    val editableExposure = hasContentDescription("Adjust Exposure", substring = false) and
+                        SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and isEnabled()
+                    val exposure = compose.onNode(editableExposure, useUnmergedTree = true)
+                    compose.waitUntil(15_000) { exposure.isDisplayed() }
+                    exposure.assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(-1f)) }
+                    editor.waitText("-1.00")
+                    assertEquals(-1f, exposure.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
                     prior = editor.awaitRegular { it.ownerId == state.ownerId && it.document.grade.exposure == -1f }
                     openToneDialog(editor)
                     selectWhiteProof(editor, 8, intArrayOf(171, 159, 146))

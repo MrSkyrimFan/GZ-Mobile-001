@@ -5,16 +5,31 @@ import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.hypot
 
-internal data class ProCubicPathWireBudget(val pathId: String, val contourCount: Int, val nodeCount: Int)
+internal data class ProCubicPathWireBudget(
+    val pathId: String,
+    val contourCount: Int,
+    val nodeCount: Int,
+    val hasDifference: Boolean = false,
+    val hasUnion: Boolean = false,
+    val hasOverlap: Boolean = false
+)
 
 /** Versioned native vector payload. The enclosing stream reader checks literal duplicate keys. */
 internal object ProCubicPathCodec {
     const val FIELD = "cubicPath"
     private const val VERSION = 1
     private const val GRADIENT_VERSION = 2
+    private const val DIFFERENCE_VERSION = 3
+    private const val UNION_VERSION = 4
+    private const val OVERLAP_VERSION = 5
 
     fun encode(path: ProCubicPath): JSONObject = JSONObject()
-        .put("version", if (path.style.gradientFill == null) VERSION else GRADIENT_VERSION).put("id", path.id).put("layer", path.layerId)
+        .put("version", when (path.booleanOperation?.kind) {
+            ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR -> OVERLAP_VERSION
+            ProCubicBooleanKind.UNION -> UNION_VERSION
+            ProCubicBooleanKind.DIFFERENCE -> DIFFERENCE_VERSION
+            null -> if (path.style.gradientFill != null) GRADIENT_VERSION else VERSION
+        }).put("id", path.id).put("layer", path.layerId)
         .put("reference", JSONObject().put("width", path.referenceSize.width).put("height", path.referenceSize.height))
         .put("contours", JSONArray().also { contours ->
             for (contour in path.contours) {
@@ -29,15 +44,39 @@ internal object ProCubicPathCodec {
                     }))
             }
         })
-        .put("style", encodeStyle(path.style))
+        .put("style", encodeStyle(path.style)).apply {
+            path.booleanOperation?.let {
+                when (it.kind) {
+                    ProCubicBooleanKind.DIFFERENCE ->
+                        put("difference", JSONObject().put("keep", it.firstContourId).put("cut", it.secondContourId))
+                    ProCubicBooleanKind.UNION ->
+                        put("union", JSONObject().put("first", it.firstContourId).put("second", it.secondContourId))
+                    ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR ->
+                        put("overlap", JSONObject().put("kind", it.kind.name)
+                            .put("first", it.firstContourId).put("second", it.secondContourId))
+                }
+            }
+        }
 
     /** Reserve the document's aggregate contour/node limit before constructing any path lists. */
     fun validateBudget(
-        json: JSONObject, expectedLayerId: String, allowGradientFill: Boolean = false
-    ): ProCubicPathWireBudget = preflight(json, expectedLayerId, allowGradientFill).budget
+        json: JSONObject,
+        expectedLayerId: String,
+        allowGradientFill: Boolean = false,
+        allowDifference: Boolean = false,
+        allowUnion: Boolean = false,
+        allowOverlap: Boolean = false
+    ): ProCubicPathWireBudget = preflight(json, expectedLayerId, allowGradientFill, allowDifference, allowUnion, allowOverlap).budget
 
-    fun decode(json: JSONObject, expectedLayerId: String, allowGradientFill: Boolean = false): ProCubicPath {
-        val checked = preflight(json, expectedLayerId, allowGradientFill)
+    fun decode(
+        json: JSONObject,
+        expectedLayerId: String,
+        allowGradientFill: Boolean = false,
+        allowDifference: Boolean = false,
+        allowUnion: Boolean = false,
+        allowOverlap: Boolean = false
+    ): ProCubicPath {
+        val checked = preflight(json, expectedLayerId, allowGradientFill, allowDifference, allowUnion, allowOverlap)
         return ProCubicPath(checked.budget.pathId, expectedLayerId, checked.size,
             List(checked.budget.contourCount) { index ->
                 val contour = checked.contours.item<JSONObject>(index)
@@ -45,19 +84,54 @@ internal object ProCubicPathCodec {
                 ProCubicContour(contour.field("id"), contour.field("closed"), List(nodes.length()) { node ->
                     readNode(nodes.item<JSONObject>(node))
                 })
-            }, checked.style)
+            }, checked.style, checked.booleanOperation)
     }
 
     private data class Checked(
         val budget: ProCubicPathWireBudget,
         val size: ProPixelSize,
         val contours: JSONArray,
-        val style: ProVectorStyle
+        val style: ProVectorStyle,
+        val booleanOperation: ProCubicBoolean?
     )
 
-    private fun preflight(json: JSONObject, expectedLayerId: String, allowGradientFill: Boolean): Checked {
-        require(json.length() == 6)
-        val version = exactInteger(json.field("version"), VERSION..(if (allowGradientFill) GRADIENT_VERSION else VERSION))
+    private fun preflight(
+        json: JSONObject,
+        expectedLayerId: String,
+        allowGradientFill: Boolean,
+        allowDifference: Boolean,
+        allowUnion: Boolean,
+        allowOverlap: Boolean
+    ): Checked {
+        val version = exactInteger(json.field("version"), VERSION..OVERLAP_VERSION)
+        require(version != GRADIENT_VERSION || allowGradientFill)
+        require(version != DIFFERENCE_VERSION || allowDifference)
+        require(version != UNION_VERSION || allowUnion)
+        require(version != OVERLAP_VERSION || allowOverlap)
+        require(json.length() == if (version >= DIFFERENCE_VERSION) 7 else 6)
+        val booleanOperation = when (version) {
+            DIFFERENCE_VERSION -> {
+                val record = json.field<JSONObject>("difference")
+                require(record.length() == 2)
+                ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, wireId(record.field("keep")), wireId(record.field("cut")))
+            }
+            UNION_VERSION -> {
+                val record = json.field<JSONObject>("union")
+                require(record.length() == 2)
+                ProCubicBoolean(ProCubicBooleanKind.UNION, wireId(record.field("first")), wireId(record.field("second")))
+            }
+            OVERLAP_VERSION -> {
+                val record = json.field<JSONObject>("overlap")
+                require(record.length() == 3)
+                val kind = when (record.field<String>("kind")) {
+                    ProCubicBooleanKind.INTERSECT.name -> ProCubicBooleanKind.INTERSECT
+                    ProCubicBooleanKind.XOR.name -> ProCubicBooleanKind.XOR
+                    else -> throw IllegalArgumentException("Unknown cubic overlap operation.")
+                }
+                ProCubicBoolean(kind, wireId(record.field("first")), wireId(record.field("second")))
+            }
+            else -> null
+        }
         val id = wireId(json.field("id"))
         val layer = wireId(json.field("layer"))
         require(layer == expectedLayerId && layer != id)
@@ -79,6 +153,9 @@ internal object ProCubicPathCodec {
             require(count <= ProCubicPath.MAX_NODES)
         }
 
+        if (booleanOperation != null) {
+            require(contours.length() == 2 && count <= ProCubicPath.MAX_BOOLEAN_NODES && style.stroke?.dash == null)
+        }
         val used = mutableSetOf(id, layer)
         var controlLength = 0.0
         fun distance(a: ProGeometryPoint, b: ProGeometryPoint): Double =
@@ -92,8 +169,20 @@ internal object ProCubicPathCodec {
 
         for (index in 0 until contours.length()) {
             val contour = contours.item<JSONObject>(index)
-            require(used.add(wireId(contour.field("id"))))
+            val contourId = wireId(contour.field("id"))
+            require(used.add(contourId))
             val closed = contour.field<Boolean>("closed")
+            if (booleanOperation != null) {
+                require(closed)
+                when (booleanOperation.kind) {
+                    ProCubicBooleanKind.DIFFERENCE ->
+                        require(contourId == booleanOperation.firstContourId || contourId == booleanOperation.secondContourId)
+                    ProCubicBooleanKind.UNION, ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR -> {
+                        val expectedId = if (index == 0) booleanOperation.firstContourId else booleanOperation.secondContourId
+                        require(contourId == expectedId)
+                    }
+                }
+            }
             val nodes = contour.field<JSONArray>("nodes")
             val first = readNode(nodes.item<JSONObject>(0))
             require(used.add(first.id))
@@ -110,7 +199,11 @@ internal object ProCubicPathCodec {
             val periods = ceil(controlLength / dash.period) + 2 * contours.length()
             require(periods * (dash.intervalsPx.size / 2) <= ProCubicPath.MAX_DASH_PIECES)
         }
-        return Checked(ProCubicPathWireBudget(id, contours.length(), count), size, contours, style)
+        val budget = ProCubicPathWireBudget(id, contours.length(), count,
+            hasDifference = booleanOperation?.kind == ProCubicBooleanKind.DIFFERENCE,
+            hasUnion = booleanOperation?.kind == ProCubicBooleanKind.UNION,
+            hasOverlap = version == OVERLAP_VERSION)
+        return Checked(budget, size, contours, style, booleanOperation)
     }
 
     private fun readNode(json: JSONObject): ProCubicNode {

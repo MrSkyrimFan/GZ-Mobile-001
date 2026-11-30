@@ -1,11 +1,14 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ContentValues
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.os.SystemClock
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
@@ -16,16 +19,22 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -34,6 +43,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageAspect
@@ -46,23 +56,34 @@ import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
+import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 @RunWith(AndroidJUnit4::class)
 class CollageExportUiTest {
@@ -445,6 +466,289 @@ class CollageExportUiTest {
             assertArrayEquals(originalBytes[index], requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         }
         assertNull(journal.read(ExportWorkspace.COLLAGE))
+    }
+
+    @Test fun mountedStyleReopensExactFramesAndExportsIndependentFitAndFillPixels() {
+        fun ownedPng(role: String): Uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-collage-style-$role-${UUID.randomUUID()}.png")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            })).also { temporaryMedia += it }
+
+        fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        fun photo(role: String, width: Int, height: Int, color: (column: Int) -> Int): Pair<CollagePhoto, ByteArray> {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val png = try {
+                bitmap.setPixels(IntArray(width * height) { color(it % width) }, 0, width, 0, 0, width, height)
+                ByteArrayOutputStream().use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    it.toByteArray()
+                }
+            } finally { bitmap.recycle() }
+            val uri = ownedPng(role)
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(png) }
+            assertArrayEquals(png, bytes(uri))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(png), png.size.toLong(), ProPixelSize(width, height))
+            return CollagePhoto(uri.toString(), sourceIdentity = identity) to png
+        }
+
+        val striped = photo("stripes", 96, 32) { column ->
+            when (column) {
+                in 0..23 -> Color.RED
+                in 24..71 -> Color.GREEN
+                else -> Color.BLUE
+            }
+        }
+        val solid = photo("solid", 36, 36) { Color.MAGENTA }
+        val originals = listOf(striped, solid)
+        val initial = CollageDocument(originals.map { it.first }, CollageLayout(quality = CollageQuality.STANDARD))
+        val sentinel = byteArrayOf(23, 34, 45)
+        fun destination(role: String): Uri = ownedPng(role).also { uri ->
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(sentinel) }
+            assertArrayEquals(sentinel, bytes(uri))
+        }
+        val fitDestination = destination("fit")
+        val fillDestination = destination("fill")
+        val picker = mutableStateOf(chooseDestination(fitDestination, ImageExportFormat.PNG))
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "collage-style-").toFile()
+        val mounted = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        var observed = initial
+        var contentSet = false
+        Closeable { check(folder.deleteRecursively()) { "Could not remove isolated Collage style work." } }.use {
+            val storage = object : ContextWrapper(context) {
+                private val files = File(folder, "files").apply { check(mkdir()) }
+                override fun getFilesDir() = files
+                override fun getCacheDir() = folder
+            }
+            val exportJournal = PendingExportJournal(storage.filesDir)
+            Closeable {
+                if (contentSet) {
+                    rule.runOnIdle { mounted.value = false }
+                    rule.waitForIdle()
+                }
+            }.use {
+                rule.setContent {
+                    if (mounted.value) key(epoch.intValue) {
+                        var current by remember { mutableStateOf(if (epoch.intValue == 0) initial else CollageDocument()) }
+                        CompositionLocalProvider(LocalContext provides storage,
+                            LocalActivityResultRegistryOwner provides picker.value) {
+                            CollageWorkspaceScreen(current, { current = it; observed = it }, {})
+                        }
+                    }
+                }
+                contentSet = true
+
+                fun choose(tag: String, label: String) {
+                    val match = hasText(label, substring = false)
+                    rule.onNodeWithTag(tag).performScrollToNode(match)
+                    rule.onNode(match and hasAnyAncestor(hasTestTag(tag))).performClick()
+                }
+                fun option(label: String) {
+                    rule.onNodeWithText("Options", substring = false).performClick()
+                    rule.onNodeWithText(label, substring = false).performClick()
+                }
+                fun waitText(label: String) = rule.waitUntil(30_000) {
+                    rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty()
+                }
+                fun export(destination: Uri, chooseFormat: Boolean): Bitmap {
+                    option("Export image…")
+                    if (chooseFormat) {
+                        rule.onNodeWithText("JPEG · JPG  ▾").performClick()
+                        rule.onNodeWithText("PNG · Lossless").performClick()
+                    }
+                    rule.onNodeWithText("Save PNG").performClick()
+                    rule.waitUntil(30_000) {
+                        rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                            exportJournal.read(ExportWorkspace.COLLAGE) == null &&
+                            requireNotNull(resolver.openFileDescriptor(destination, "r")).use { it.statSize } > sentinel.size
+                    }
+                    val png = bytes(destination)
+                    val info = BitmapFactory.Options()
+                    val pixels = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size, info))
+                    assertEquals("image/png", info.outMimeType)
+                    assertEquals(900, pixels.width)
+                    assertEquals(1600, pixels.height)
+                    return pixels
+                }
+
+                choose("collage-layouts", CollageTemplate.SIDE_BY_SIDE.label)
+                choose("collage-sections", "Aspect")
+                choose("collage-aspects", CollageAspect.STORY.label)
+                choose("collage-sections", "Spacing")
+                for (label in listOf("Spacing", "Outside margin", "Corner roundness", "Border width")) {
+                    choose("collage-frame-controls", label)
+                    rule.onNodeWithContentDescription("Adjust $label").performTouchInput {
+                        swipe(Offset(width * .3f, center.y), Offset(width * .75f, center.y))
+                    }
+                }
+                choose("collage-sections", "Style")
+                choose("collage-backgrounds", CollageBackground.TRANSPARENT.label)
+                rule.onNodeWithText(CollageCellMode.FIT.label, substring = false).performClick()
+                val expected = rule.runOnIdle { observed }
+                val layout = expected.layout
+                assertEquals(initial.photos, expected.photos)
+                assertEquals(CollageTemplate.SIDE_BY_SIDE, layout.template)
+                assertEquals(CollageAspect.STORY, layout.aspect)
+                assertEquals(CollageBackground.TRANSPARENT, layout.background)
+                assertEquals(CollageCellMode.FIT, layout.cellMode)
+                assertTrue(layout.gap in 0.045f..0.08f)
+                assertTrue(layout.margin in 0.055f..0.10f)
+                assertTrue(layout.cornerRadius in 0.055f..0.10f)
+                assertTrue(layout.border in 0.014f..0.025f)
+
+                val name = "Exact Collage style"
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                waitText("Collage project saved")
+                val named = requireNotNull(CollageStore.loadNamed(storage, name))
+                assertEquals(expected, named.content)
+
+                rule.runOnIdle { observed = CollageDocument(); epoch.intValue++ }
+                waitText("Use Options to add photos or open a saved project.")
+                option("Open project…")
+                waitText(name)
+                rule.onNodeWithText(name, substring = false).performClick()
+                rule.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                waitText("Saved collage opened")
+                assertEquals(expected, rule.runOnIdle { observed })
+
+                fun verifyFrame(bitmap: Bitmap, fit: Boolean) {
+                    // Equal side-by-side cells keep the seam at x=450. The outer margin begins well past x/y=20.
+                    assertEquals(0, bitmap.getPixel(20, 800))
+                    assertEquals(0, bitmap.getPixel(220, 20))
+                    assertEquals(0, bitmap.getPixel(450, 800))
+                    assertEquals(Color.GREEN, bitmap.getPixel(220, 800))
+                    assertEquals(Color.MAGENTA, bitmap.getPixel(680, 800))
+                    val left = (layout.margin * bitmap.width).toInt()
+                    val top = (layout.margin * bitmap.height).toInt()
+                    assertEquals(0, bitmap.getPixel(left + 4, top + 4))
+                    if (fit) {
+                        assertEquals(128, Color.alpha(bitmap.getPixel(left, 420)))
+                        assertEquals(Color.RED, bitmap.getPixel(115, 800))
+                        assertEquals(Color.BLUE, bitmap.getPixel(380, 800))
+                        assertEquals(0, bitmap.getPixel(220, 420))
+                    } else {
+                        assertEquals(Color.GREEN, bitmap.getPixel(115, 800))
+                        assertEquals(Color.GREEN, bitmap.getPixel(380, 800))
+                        assertEquals(Color.GREEN, bitmap.getPixel(220, 420))
+                    }
+                }
+                val fit = export(fitDestination, chooseFormat = true)
+                try { verifyFrame(fit, fit = true) } finally { fit.recycle() }
+
+                choose("collage-sections", "Style")
+                rule.onNodeWithText(CollageCellMode.FILL.label, substring = false).performClick()
+                assertEquals(expected.copy(layout = layout.copy(cellMode = CollageCellMode.FILL)),
+                    rule.runOnIdle { observed })
+                rule.runOnIdle { picker.value = chooseDestination(fillDestination, ImageExportFormat.PNG) }
+                val fill = export(fillDestination, chooseFormat = false)
+                try { verifyFrame(fill, fit = false) } finally { fill.recycle() }
+                assertEquals(named, CollageStore.loadNamed(storage, name))
+                originals.forEach { (photo, png) -> assertArrayEquals(png, bytes(Uri.parse(photo.uri))) }
+            }
+        }
+    }
+
+    @Test fun ultraPngRespectsTheDevicePixelCapAndKeepsTwentyIndependentTileEdits() {
+        val sourceRoot = File(context.filesDir, "collage-package-sources-v1")
+        check(sourceRoot.isDirectory || sourceRoot.mkdirs())
+        val folder = Files.createTempDirectory(sourceRoot.toPath(), "collage-ultra-test-").toFile()
+        val mounted = mutableStateOf(true)
+        try {
+            val storage = object : ContextWrapper(context) {
+                private val work = File(folder, "work").apply { check(mkdir()) }
+                override fun getFilesDir() = work
+                override fun getCacheDir() = work
+            }
+            fun uri(file: File) =
+                FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+            val originalFile = File(folder, "original.png")
+            val sentinel = byteArrayOf(23, 34, 45)
+            val targetFile = File(folder, "export.png").apply { writeBytes(sentinel) }
+            val original = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            val background = Color.rgb(24, 28, 32)
+            try {
+                original.eraseColor(background)
+                originalFile.outputStream().use { assertTrue(original.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { original.recycle() }
+            val originalBytes = originalFile.readBytes()
+            val sourceUri = uri(originalFile)
+            val outputUri = uri(targetFile)
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
+                originalBytes.size.toLong(), ProPixelSize(512, 512))
+            val colors = List(20) { i -> Color.rgb(31 + i * 9, 79 + i * 4, 216 - i * 6) }
+            val photos = colors.map { color ->
+                CollagePhoto(sourceUri.toString(), EditDocument(creative = CreativeDocument(
+                    shapes = listOf(ShapeOverlay(color = color, filled = true))
+                )), sourceIdentity = identity)
+            }
+            val initial = CollageDocument(photos, CollageLayout(gap = 0f, margin = 0f, cornerRadius = 0f,
+                quality = CollageQuality.STANDARD))
+            val observed = mutableStateOf(initial)
+            val picker = chooseDestination(outputUri, ImageExportFormat.PNG)
+            val exportJournal = PendingExportJournal(storage.filesDir)
+            rule.setContent {
+                if (mounted.value) {
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides picker) {
+                        CollageWorkspaceScreen(observed.value, { observed.value = it }, {})
+                    }
+                }
+            }
+            val quality = hasText("Quality", substring = false)
+            rule.onNodeWithTag("collage-sections").performScrollToNode(quality)
+            rule.onNode(quality).performClick()
+            val ultra = hasText(CollageQuality.ULTRA.label, substring = false)
+            rule.onNodeWithTag("collage-quality-presets").performScrollToNode(ultra)
+            rule.onNode(ultra).performClick()
+            rule.runOnIdle { assertEquals(initial.copy(layout = initial.layout.copy(quality = CollageQuality.ULTRA)),
+                observed.value) }
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Export image…", substring = false).performClick()
+            rule.onNodeWithText("JPEG · JPG  ▾").performClick()
+            rule.onNodeWithText("PNG · Lossless").performClick()
+            assertArrayEquals(sentinel, targetFile.readBytes())
+            val started = SystemClock.elapsedRealtime()
+            rule.onNodeWithText("Save PNG", substring = false).performClick()
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            val elapsed = SystemClock.elapsedRealtime() - started
+            assertNull(exportJournal.read(ExportWorkspace.COLLAGE))
+
+            val memoryClass = requireNotNull(context.getSystemService(ActivityManager::class.java)).memoryClass
+            val cap = GeometryMath.safeExportPixels(memoryClass)
+            val maxWholeEdge = sqrt(cap.toDouble()).toInt().coerceAtMost(4_096)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            requireNotNull(resolver.openInputStream(outputUri)).use { BitmapFactory.decodeStream(it, null, bounds) }
+            assertEquals("image/png", bounds.outMimeType)
+            assertEquals(maxWholeEdge, bounds.outWidth)
+            assertEquals(maxWholeEdge, bounds.outHeight)
+            assertTrue(bounds.outWidth.toLong() * bounds.outHeight <= cap)
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val decoded = requireNotNull(resolver.openInputStream(outputUri)).use {
+                requireNotNull(BitmapFactory.decodeStream(it, null, options))
+            }
+            try {
+                colors.forEachIndexed { index, color ->
+                    val x = ((index % 5 + .5) * decoded.width / 5).toInt()
+                    val y = ((index / 5 + .5) * decoded.height / 4).toInt()
+                    assertEquals("Independent tile ${index + 1}", color, decoded.getPixel(x, y))
+                }
+                assertEquals(background, decoded.getPixel(4, 4))
+            } finally { decoded.recycle() }
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(sourceUri)).use { it.readBytes() })
+            Log.i("GzCollageUltraProof", "tiles=20 source=512x512 memoryClass=$memoryClass cap=$cap " +
+                "png=${bounds.outWidth}x${bounds.outHeight} bytes=${targetFile.length()} mountedSaveMs=$elapsed")
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+        }
     }
 
     @Test fun savePngKeepsTwentyIndependentTilesAndTheSourcePhoto() {

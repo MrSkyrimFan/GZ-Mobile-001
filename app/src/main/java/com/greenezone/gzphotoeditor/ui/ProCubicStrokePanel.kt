@@ -102,12 +102,24 @@ internal fun ProCubicStrokePanel(
                 dashed = !dashed
             }, label = { Text("Dash pattern") }, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-stroke-dashed"))
             if (dashed && dash != null) {
+                fun updateIntervals(intervals: List<Double>) {
+                    draft = draft.copy(dash = ProVectorDash(intervals, dash.phasePx % intervals.sum()))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = enabled && dash.intervalsPx.size < 8,
+                        onClick = { updateIntervals(dash.intervalsPx + dash.intervalsPx.takeLast(2)) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-stroke-add-dash-pair")
+                    ) { Text("Add dash and gap") }
+                    TextButton(enabled = enabled && dash.intervalsPx.size > 2,
+                        onClick = { updateIntervals(dash.intervalsPx.dropLast(2)) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-stroke-remove-dash-pair")
+                    ) { Text("Remove last pair") }
+                }
                 for ((index, length) in dash.intervalsPx.withIndex()) {
                     val kind = if (index % 2 == 0) "Dash" else "Gap"
                     val number = index / 2 + 1
                     StrokeSlider("$kind $number", "${kind.lowercase()}-$number", length, .25f..512f, enabled) { next ->
-                        val intervals = dash.intervalsPx.toMutableList().also { it[index] = next }
-                        draft = draft.copy(dash = ProVectorDash(intervals, dash.phasePx % intervals.sum()))
+                        updateIntervals(dash.intervalsPx.toMutableList().also { it[index] = next })
                     }
                 }
                 StrokeSlider("Dash phase", "phase", dash.phasePx, 0f..Math.nextDown(dash.period.toFloat()), enabled) {

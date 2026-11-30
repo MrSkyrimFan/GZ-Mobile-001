@@ -46,17 +46,26 @@ internal enum class RegularRawCameraCapability(
         CanonCr2Layout.EOS_450D.cropLeft, CanonCr2Layout.EOS_450D.cropTop,
         CanonCr2Layout.EOS_450D.outputWidth, CanonCr2Layout.EOS_450D.outputHeight, 15319, "RGGB",
         "e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a"
+    ),
+    CANON_EOS_40D_LOSSLESS_14(
+        "Canon EOS 40D", "Canon", "Canon EOS 40D", RegularPrecisionFormat.CANON_40D_CR2,
+        CanonCr2Layout.EOS_40D.sensorWidth, CanonCr2Layout.EOS_40D.sensorHeight,
+        CanonCr2Layout.EOS_40D.cropLeft, CanonCr2Layout.EOS_40D.cropTop,
+        CanonCr2Layout.EOS_40D.outputWidth, CanonCr2Layout.EOS_40D.outputHeight, 16_224, "RGGB",
+        "775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be"
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
     val blackLevel: Int get() = when (this) {
         CANON_EOS_350D_LOSSLESS_12, CANON_EOS_400D_LOSSLESS_12 -> 255
+        CANON_EOS_40D_LOSSLESS_14 -> 1021
         else -> 0
     }
     val canonLayout: CanonCr2Layout? get() = when (this) {
         CANON_EOS_350D_LOSSLESS_12 -> CanonCr2Layout.EOS_350D
         CANON_EOS_400D_LOSSLESS_12 -> CanonCr2Layout.EOS_400D
         CANON_EOS_450D_LOSSLESS_14 -> CanonCr2Layout.EOS_450D
+        CANON_EOS_40D_LOSSLESS_14 -> CanonCr2Layout.EOS_40D
         else -> null
     }
     private val colors = LongArray(4) { "RGB".indexOf(mosaic[it]).toLong() }
@@ -69,6 +78,8 @@ internal enum class RegularRawCameraCapability(
 
     fun acceptsIdentity(source: RegularPrecisionSource.Identity): Boolean {
         if (!matchesDimensions(source.width, source.height)) return false
+        // 400D and 40D have the same output crop. Known originals still retain their camera identity.
+        if (entries.any { it != this && it.sampleSha256 == source.sha256 }) return false
         val canon = canonLayout
         val sourceBytes = if (canon != null)
             CanonCr2Sensor.MIN_BYTES.toLong()..canon.sourceLimit.toLong()
@@ -103,6 +114,11 @@ internal enum class RegularRawCameraCapability(
             .5784, -.0262, -.0821,
             -.7539, 1.5064, .2672,
             -.1982, .2681, .7427
+        )
+        CANON_EOS_40D_LOSSLESS_14 -> listOf(
+            .6071, -.0747, -.0856,
+            -.7653, 1.5365, .2441,
+            -.2025, .2553, .7315
         )
     }
 

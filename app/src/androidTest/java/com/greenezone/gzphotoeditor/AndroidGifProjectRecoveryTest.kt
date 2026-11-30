@@ -1,13 +1,11 @@
 package com.greenezone.gzphotoeditor
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Process
-import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.GifDocument
@@ -33,6 +32,7 @@ import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifTool
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -64,24 +64,43 @@ class AndroidGifProjectRecoveryTest {
         val displayed = mutableStateOf(GifDocument())
         val displayedSession = mutableStateOf(GifWorkspaceSession())
         val marker = File(folder, "test-owner-pid")
-        val media = mutableListOf<Uri>()
+        var ownedSources: File? = null
         val redPixels = png(Color.RED)
         val bluePixels = png(Color.BLUE)
-        fun provider(bytes: ByteArray): GifPhotoFrame {
-            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-gif-root-" + UUID.randomUUID() + ".png")
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }))
-            media += uri
+        fun sourceUri(name: String): Uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework",
+            File(requireNotNull(ownedSources), name))
+        fun provider(name: String, bytes: ByteArray, holdMs: Int): GifPhotoFrame {
+            val uri = sourceUri(name)
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }, null, null))
-            return GifPhotoFrame(UUID.randomUUID().toString(), uri.toString(), if (media.size == 1) 270 else 510)
+            assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            return GifPhotoFrame(UUID.randomUUID().toString(), uri.toString(), holdMs)
         }
-        try {
+        Closeable {
+            try {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            } finally {
+                if (mode != "seed" || !marker.isFile) {
+                    try {
+                        ownedSources?.let { check(it.deleteRecursively()) { "Could not remove the owned GIF originals." } }
+                    } finally {
+                        check(folder.deleteRecursively()) { "Could not remove the isolated GIF recovery fixture." }
+                    }
+                }
+            }
+        }.use {
+            val sourceRoot = File(activity.filesDir, "collage-package-sources-v1")
+            check(sourceRoot.mkdirs() || sourceRoot.isDirectory)
+            val prefix = "gz-gif-root-"
+            ownedSources = if (mode == "resume") {
+                val name = marker.readLines()[2]
+                check(name.startsWith(prefix) && name.all { it.isLetterOrDigit() || it == '-' })
+                File(sourceRoot, name).also {
+                    check(it.isDirectory && it.canonicalFile.parentFile == sourceRoot.canonicalFile)
+                }
+            } else {
+                Files.createTempDirectory(sourceRoot.toPath(), prefix).toFile()
+            }
             rule.setContent {
                 if (mounted.value) key(epoch.intValue) {
                     val work = remember { mutableStateOf(GifDocument()) }
@@ -98,7 +117,8 @@ class AndroidGifProjectRecoveryTest {
                 }
             }
             if (mode != "resume") {
-                val track = GifPhotoTrack(listOf(provider(redPixels), provider(bluePixels)))
+                val track = GifPhotoTrack(listOf(
+                    provider("red.png", redPixels, 270), provider("blue.png", bluePixels, 510)))
                 val named = GifDocument(frames = track.frames.map { it.uri }, photoTrack = track)
                 assertTrue(GifStore.save(storage, "Root sequence original", named))
                 option("Open project…")
@@ -142,7 +162,7 @@ class AndroidGifProjectRecoveryTest {
                 }
                 if (mode == "seed") {
                     val receipt = requireNotNull(recovery.read(storage).version)
-                    marker.writeText(Process.myPid().toString() + "\n" + receipt)
+                    marker.writeText(listOf(Process.myPid().toString(), receipt, requireNotNull(ownedSources).name).joinToString("\n"))
                     Log.i("GzGifRootProcess", "seed pid=" + Process.myPid() + " version=" + receipt)
                     return
                 }
@@ -157,9 +177,9 @@ class AndroidGifProjectRecoveryTest {
             val named = requireNotNull(GifStore.loadNamed(storage, "Root sequence original"))
             val red = Uri.parse(named.content.frames[0])
             val blue = Uri.parse(named.content.frames[1])
+            assertEquals(sourceUri("red.png"), red)
+            assertEquals(sourceUri("blue.png"), blue)
             if (mode == "resume") {
-                media += red
-                media += blue
                 val old = marker.readLines()
                 assertNotEquals(old.first().toInt(), Process.myPid())
                 assertEquals(old[1], expected.version)
@@ -200,13 +220,6 @@ class AndroidGifProjectRecoveryTest {
             assertEquals(named, GifStore.loadNamed(storage, "Root sequence original"))
             assertArrayEquals(redPixels, requireNotNull(resolver.openInputStream(red)).use { it.readBytes() })
             assertArrayEquals(bluePixels, requireNotNull(resolver.openInputStream(blue)).use { it.readBytes() })
-        } finally {
-            rule.runOnIdle { mounted.value = false }
-            rule.waitForIdle()
-            if (mode != "seed" || !marker.isFile) {
-                media.distinct().forEach { resolver.delete(it, null, null) }
-                folder.deleteRecursively()
-            }
         }
     }
 

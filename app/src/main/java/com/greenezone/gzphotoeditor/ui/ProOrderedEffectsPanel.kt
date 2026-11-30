@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,12 +46,14 @@ import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
+import com.greenezone.gzphotoeditor.editor.ProGroupBevelLight
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProDisplacement
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
+import com.greenezone.gzphotoeditor.editor.supportsIsolatedGroupOutput
 import kotlin.math.roundToInt
 
 internal data class ProOrderedEffectsTarget(
@@ -65,7 +68,8 @@ internal data class ProOrderedEffectTarget(val layer: ProOrderedEffectsTarget, v
 
 internal enum class ProOrderedEffectSetting { STRENGTH, AMOUNT }
 
-/** Owns only the inline chooser. Stack mutations and slider checkpoints belong to the workspace. */
+/** Owns the inline effect controls. Stack mutations and slider checkpoints belong to the workspace. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProOrderedEffectsPanel(
     target: ProOrderedEffectsTarget?,
@@ -78,21 +82,21 @@ internal fun ProOrderedEffectsPanel(
     onAdd: (ProOrderedEffectsTarget, ProPixelEffect) -> Unit,
     onSelect: (ProOrderedEffectTarget) -> Unit,
     onEnabled: (ProOrderedEffectTarget, Boolean) -> Unit,
-    onStrength: (ProOrderedEffectTarget, Int) -> Unit,
-    onAmount: (ProOrderedEffectTarget, Float) -> Unit,
-    onValueFinished: (ProOrderedEffectTarget, ProOrderedEffectSetting) -> Unit,
+    onStrength: ((ProOrderedEffectTarget, Int) -> Unit)? = null,
+    onAmount: ((ProOrderedEffectTarget, Float) -> Unit)? = null,
+    onValueFinished: ((ProOrderedEffectTarget, ProOrderedEffectSetting) -> Unit)? = null,
     onMoveBefore: (ProOrderedEffectTarget, String?) -> Unit,
     onRemove: (ProOrderedEffectTarget) -> Unit,
     onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
     onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null,
-    onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null
+    onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null,
+    onApplyGroupSettings: ((ProOrderedEffectTarget, Int, Float, ProGroupBevelLight) -> Boolean)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (target == null || target.owner.scope == ProEffectScope.GROUP_OUTPUT ||
-            (stack != null && stack.owner != target.owner)) {
+        if (target == null || (stack != null && stack.owner != target.owner)) {
             Text(unavailable ?: "Choose an image or adjustment layer to edit its effects.",
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-status"))
             return@Column
@@ -101,41 +105,69 @@ internal fun ProOrderedEffectsPanel(
             "$layerName · Effects", color = EditorWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("pro-effects-target")
         )
-        val available = enabled && unavailable == null
+        val groupOutput = target.owner.scope == ProEffectScope.GROUP_OUTPUT
+        val available = enabled && unavailable == null && (!groupOutput || onApplyGroupSettings != null)
         val records = stack?.effects.orEmpty()
-        val mayAdd = available && canAdd && records.size < ProEffectStack.MAX_EFFECTS
+        val selection = records.indexOfFirst { it.id == selectedId }
+        val current = records.getOrNull(selection)
+        // Keep the draft guard shared by callbacks from every effect selection in this deck.
+        // A new owner, revision or locked state retires both the draft and its selection.
+        var groupSettings by remember(target, available) { mutableStateOf<ProEffectInstance?>(null) }
+        var groupSettingsEffectId by remember(target, available) { mutableStateOf(selectedId) }
+        val groupRange = remember(target, available) { mutableStateOf<EffectBrightnessDraft?>(null) }
+        fun canChangeStack(): Boolean = !groupOutput || (groupSettings == null && groupRange.value == null)
+        val stackAvailable = available && canChangeStack()
+        val stackFull = records.size >= ProEffectStack.MAX_EFFECTS
+        val mayAdd = stackAvailable && canAdd && !stackFull
         var choosing by remember(target, available, canAdd) { mutableStateOf(false) }
         if (unavailable != null) {
             Text(unavailable, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-status"))
         }
-        TextButton(
-            onClick = { choosing = !choosing }, enabled = mayAdd,
-            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-add").semantics {
-                stateDescription = if (choosing && mayAdd) "Expanded" else "Collapsed"
+        if (groupOutput && available && (stackFull || !canAdd)) {
+            Text(if (stackFull) "This group has reached its effect limit." else "This project has reached its effect limit.",
+                color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-limit"))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (groupOutput && records.isEmpty() && !choosing) {
+                EffectAction("Add Invert", "add", mayAdd, Modifier.weight(1f), groupTag = true) {
+                    if (canChangeStack()) onAdd(target, ProPixelEffect.INVERT)
+                }
             }
-        ) {
-            Text(if (choosing && mayAdd) "Cancel add effect" else "Add effect",
-                color = if (mayAdd) EditorMint else EditorMuted)
+            TextButton(
+                onClick = { if (canChangeStack()) choosing = !choosing }, enabled = mayAdd,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-add").semantics {
+                    stateDescription = if (choosing && mayAdd) "Expanded" else "Collapsed"
+                }
+            ) {
+                Text(if (choosing && mayAdd) "Cancel add effect" else "Add effect",
+                    color = if (mayAdd) EditorMint else EditorMuted)
+            }
         }
         if (choosing && mayAdd) {
-            val supported = ProPixelEffect.entries.filter { it != ProPixelEffect.NONE }
+            val supported = ProPixelEffect.entries.filter {
+                if (groupOutput) it.supportsIsolatedGroupOutput() else it != ProPixelEffect.NONE
+            }
             for (row in supported.chunked(2)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (kind in row) {
                         EffectAction(kind.label, "add-" + kind.name.lowercase(), true, Modifier.weight(1f)) {
-                            choosing = false
-                            onAdd(target, kind)
+                            if (canChangeStack()) {
+                                choosing = false
+                                onAdd(target, kind)
+                            }
                         }
                     }
                 }
             }
             if (onAddInsetBevel != null) {
                 EffectAction("Inset bevel", "add-inset-bevel", true) {
-                    choosing = false
-                    onAddInsetBevel(target)
+                    if (canChangeStack()) {
+                        choosing = false
+                        onAddInsetBevel(target)
+                    }
                 }
             }
-            if (onAddDisplacement != null) {
+            if (!groupOutput && onAddDisplacement != null) {
                 EffectAction("Displace horizontally", "add-displacement", true) {
                     choosing = false
                     onAddDisplacement(target)
@@ -144,90 +176,166 @@ internal fun ProOrderedEffectsPanel(
         }
         if (records.isEmpty()) return@Column
 
-        val selection = records.indexOfFirst { it.id == selectedId }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
                 .testTag("pro-effects-order"),
             horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             records.forEachIndexed { index, instance ->
-                EffectOrderChoice(instance, index + 1, selected = index == selection, enabled = available) {
-                    choosing = false
-                    onSelect(ProOrderedEffectTarget(target, instance.id))
+                EffectOrderChoice(instance, index + 1, selected = index == selection, enabled = stackAvailable) {
+                    if (canChangeStack()) {
+                        if (groupOutput) groupSettingsEffectId = instance.id
+                        choosing = false
+                        onSelect(ProOrderedEffectTarget(target, instance.id))
+                    }
                 }
             }
         }
-        if (selection < 0 || choosing && mayAdd) return@Column
+        if (current == null || choosing && mayAdd) return@Column
 
-        val current = records[selection]
         val effect = ProOrderedEffectTarget(target, current.id)
+        val displayed = groupSettings ?: current
+        val settingsAvailable = available && groupRange.value == null
+        fun ownsGroupSelection(): Boolean = groupSettingsEffectId == current.id && !choosing
+        fun stageGroupSettings(edit: (ProEffectInstance) -> ProEffectInstance) {
+            if (ownsGroupSelection() && groupRange.value == null) {
+                groupSettings = edit(groupSettings ?: current).takeUnless { it == current }
+            }
+        }
         Text(current.label, color = EditorWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag("pro-effects-selected"))
-        val strength = ((current.strength * 100f / 255f).roundToInt()).toString() + "%"
+        val strength = ((displayed.strength * 100f / 255f).roundToInt()).toString() + "%"
         EffectSlider(
-            "Effect strength", strength, "strength", current.strength.toFloat(), 0f..255f, steps = 0,
-            enabled = available,
+            "Effect strength", strength, "strength", displayed.strength.toFloat(), 0f..255f, steps = 0,
+            enabled = settingsAvailable,
             onChange = { next ->
                 val rounded = next.roundToInt()
-                if (rounded != current.strength) onStrength(effect, rounded)
+                if (groupOutput) {
+                    stageGroupSettings { it.copy(strength = rounded) }
+                } else if (rounded != current.strength) onStrength?.invoke(effect, rounded)
             },
-            onFinished = { onValueFinished(effect, ProOrderedEffectSetting.STRENGTH) }
+            onFinished = { if (!groupOutput) onValueFinished?.invoke(effect, ProOrderedEffectSetting.STRENGTH) }
         )
         if (current.displacement != null) {
             DisplacementDistance(current.amount, "amount", available,
-                onChange = { if (it != current.amount) onAmount(effect, it) },
-                onFinished = { onValueFinished(effect, ProOrderedEffectSetting.AMOUNT) })
+                onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
+                onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
+        } else if (current.groupInsetBevel) {
+            val width = (ProInsetBevel.groupWidthFraction(displayed.amount) * 10_000).roundToInt()
+            val label = "${width / 100}.${(width % 100).toString().padStart(2, '0')}% of canvas"
+            EffectSlider("Bevel width", label, "amount", displayed.amount, 0f..1f, steps = 0,
+                enabled = settingsAvailable,
+                onChange = { next -> stageGroupSettings { it.copy(amount = next) } },
+                onFinished = {})
+            Text("Light direction", color = EditorWhite, fontSize = 13.sp)
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (light in ProGroupBevelLight.entries) {
+                    FilterChip(selected = displayed.groupBevelLight == light, enabled = settingsAvailable,
+                        onClick = { stageGroupSettings { it.copy(groupBevelLight = light) } },
+                        label = { Text(light.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-group-light-${light.name.lowercase()}"))
+                }
+            }
         } else if (current.insetBevel != null) {
             EffectSlider("Bevel width", bevelWidthLabel(current.amount), "amount",
                 current.amount, 0f..1f, steps = 0, enabled = available,
-                onChange = { if (it != current.amount) onAmount(effect, it) },
-                onFinished = { onValueFinished(effect, ProOrderedEffectSetting.AMOUNT) })
+                onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
+                onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
         } else if (current.kind == ProPixelEffect.THRESHOLD || current.kind == ProPixelEffect.POSTERIZE) {
             val threshold = current.kind == ProPixelEffect.THRESHOLD
-            val quantity = if (threshold) (current.amount * 255f).roundToInt().toString()
-                else (2 + current.amount * 6f).roundToInt().toString() + " levels"
+            val quantity = if (threshold) (displayed.amount * 255f).roundToInt().toString()
+                else (2 + displayed.amount * 6f).roundToInt().toString() + " levels"
             EffectSlider(
                 if (threshold) "Threshold amount" else "Posterize amount", quantity, "amount",
-                current.amount, 0f..1f, steps = if (threshold) 0 else 5, enabled = available,
-                onChange = { if (it != current.amount) onAmount(effect, it) },
-                onFinished = { onValueFinished(effect, ProOrderedEffectSetting.AMOUNT) }
+                displayed.amount, 0f..1f, steps = if (threshold) 0 else 5, enabled = settingsAvailable,
+                onChange = {
+                    if (groupOutput) {
+                        stageGroupSettings { draft -> draft.copy(amount = it) }
+                    } else if (it != current.amount) onAmount?.invoke(effect, it)
+                },
+                onFinished = { if (!groupOutput) onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) }
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EffectAction("Move up", "move-up", available && selection > 0, Modifier.weight(1f)) {
-                records.getOrNull(selection - 1)?.let { onMoveBefore(effect, it.id) }
-            }
-            EffectAction("Move down", "move-down", available && selection < records.lastIndex, Modifier.weight(1f)) {
-                onMoveBefore(effect, records.getOrNull(selection + 2)?.id)
+        val pending = groupSettings
+        if (pending != null && onApplyGroupSettings != null) {
+            Text("Apply to update the preview.", color = EditorMuted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                EffectAction("Apply settings", "apply-setting", available, Modifier.weight(1f)) {
+                    if (groupSettings === pending &&
+                        onApplyGroupSettings(effect, pending.strength, pending.amount, pending.groupBevelLight)) {
+                        groupSettings = null
+                    }
+                }
+                EffectAction("Cancel", "cancel-setting", available, Modifier.weight(1f)) {
+                    if (groupSettings === pending) groupSettings = null
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EffectAction(if (current.enabled) "Disable effect" else "Enable effect", "enabled",
-                available, Modifier.weight(1f)) { onEnabled(effect, !current.enabled) }
-            EffectAction("Remove effect", "remove", available, Modifier.weight(1f)) { onRemove(effect) }
+            EffectAction("Move up", "move-up", stackAvailable && selection > 0, Modifier.weight(1f)) {
+                if (canChangeStack()) records.getOrNull(selection - 1)?.let { onMoveBefore(effect, it.id) }
+            }
+            EffectAction("Move down", "move-down", stackAvailable && selection < records.lastIndex, Modifier.weight(1f)) {
+                if (canChangeStack()) onMoveBefore(effect, records.getOrNull(selection + 2)?.id)
+            }
         }
-        if (current.spatialSource == null && onBrightnessRange != null) {
-            EffectBrightnessEditor(effect, current.brightnessRange, available) { onBrightnessRange(effect, it) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val subject = when {
+                !groupOutput -> "effect"
+                current.kind == ProPixelEffect.INVERT -> "Invert"
+                else -> current.label
+            }
+            EffectAction(if (current.enabled) "Disable $subject" else "Enable $subject",
+                if (groupOutput) "toggle" else "enabled", stackAvailable,
+                Modifier.weight(1f), groupTag = groupOutput) {
+                if (canChangeStack()) onEnabled(effect, !current.enabled)
+            }
+            EffectAction("Remove $subject", "remove", stackAvailable, Modifier.weight(1f), groupTag = groupOutput) {
+                if (canChangeStack()) onRemove(effect)
+            }
+        }
+        if (!current.isSpatial && onBrightnessRange != null) {
+            EffectBrightnessEditor(
+                owner = effect,
+                original = current.brightnessRange,
+                enabled = available && groupSettings == null,
+                groupDraft = groupRange.takeIf { groupOutput },
+                ownsGroupSelection = { ownsGroupSelection() && groupSettings == null }
+            ) { onBrightnessRange(effect, it) }
         }
     }
+}
+
+private class EffectBrightnessDraft(initial: ProEffectBrightnessRange) {
+    var range by mutableStateOf(initial)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EffectBrightnessEditor(
-    owner: ProOrderedEffectTarget, original: ProEffectBrightnessRange?, enabled: Boolean,
+    owner: ProOrderedEffectTarget,
+    original: ProEffectBrightnessRange?,
+    enabled: Boolean,
+    groupDraft: MutableState<EffectBrightnessDraft?>?,
+    ownsGroupSelection: () -> Boolean,
     apply: (ProEffectBrightnessRange?) -> Unit
 ) {
-    var draft by remember(owner, original) { mutableStateOf<ProEffectBrightnessRange?>(null) }
+    val localDraft = remember(owner, original) { mutableStateOf<EffectBrightnessDraft?>(null) }
+    var draft by (groupDraft ?: localDraft)
     DisposableEffect(owner, original) {
-        onDispose { draft = null }
+        onDispose { localDraft.value = null }
     }
-    val editing = draft
+    val openedDraft = draft
+    val editing = openedDraft?.range
+    fun ownsOpenDraft(): Boolean =
+        groupDraft == null || (draft === openedDraft && ownsGroupSelection())
     if (editing == null) {
         val label = if (original == null) "Restrict effect range…"
             else "${original.channel.label} range · ${original.minimum}–${original.maximum}"
         EffectAction(label, "brightness-open", enabled) {
-            if (draft == null) draft = original ?: ProEffectBrightnessRange(64, 191)
+            if (draft == null && ownsOpenDraft()) {
+                draft = EffectBrightnessDraft(original ?: ProEffectBrightnessRange(64, 191))
+            }
         }
         return
     }
@@ -235,24 +343,29 @@ private fun EffectBrightnessEditor(
     FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (channel in ProEffectRangeChannel.entries) {
             FilterChip(selected = channel == editing.channel, onClick = {
-                if (draft === editing) draft = editing.copy(channel = channel)
+                if (ownsOpenDraft()) {
+                    draft?.takeIf { it.range === editing }?.let { it.range = editing.copy(channel = channel) }
+                }
             }, label = { Text(channel.label) }, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp)
                     .testTag("pro-effects-range-channel-${channel.name.lowercase()}"))
         }
     }
+    fun changeRange(edit: (ProEffectBrightnessRange) -> ProEffectBrightnessRange) {
+        if (ownsOpenDraft()) draft?.let { it.range = edit(it.range) }
+    }
     Text("Uses the color entering this effect. Both limits are included.", color = EditorMuted, fontSize = 13.sp)
     val channelLabel = editing.channel.label.lowercase()
     EffectSlider("Minimum $channelLabel", editing.minimum.toString(), "brightness-min",
         editing.minimum.toFloat(), 0f..254f, steps = 0, enabled = enabled, onChange = { value ->
-            draft = draft?.let {
+            changeRange {
                 val lowerLimit = if (it.maximum == 255) 1 else 0
                 it.copy(minimum = value.roundToInt().coerceIn(lowerLimit, it.maximum - 1))
             }
         }, onFinished = {})
     EffectSlider("Maximum $channelLabel", editing.maximum.toString(), "brightness-max",
         editing.maximum.toFloat(), 1f..255f, steps = 0, enabled = enabled, onChange = { value ->
-            draft = draft?.let {
+            changeRange {
                 val upperLimit = if (it.minimum == 0) 254 else 255
                 it.copy(maximum = value.roundToInt().coerceIn(it.minimum + 1, upperLimit))
             }
@@ -260,21 +373,21 @@ private fun EffectBrightnessEditor(
     EffectSlider("Soft edge", editing.softness.toString(), "brightness-softness",
         editing.softness.toFloat(), 0f..ProEffectBrightnessRange.MAX_SOFTNESS.toFloat(),
         steps = 0, enabled = enabled, onChange = { value ->
-            draft = draft?.copy(softness = value.roundToInt())
+            changeRange { it.copy(softness = value.roundToInt()) }
         }, onFinished = {})
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         EffectAction("Apply range", "brightness-apply", enabled && editing != original, Modifier.weight(1f)) {
-            if (draft === editing) {
+            if (ownsOpenDraft() && draft?.range === editing) {
                 draft = null
                 apply(editing)
             }
         }
         EffectAction("Cancel", "brightness-cancel", enabled, Modifier.weight(1f)) {
-            if (draft === editing) draft = null
+            if (ownsOpenDraft() && draft?.range === editing) draft = null
         }
     }
     if (original != null) EffectAction("Clear range", "brightness-clear", enabled) {
-        if (draft === editing) {
+        if (ownsOpenDraft() && draft?.range === editing) {
             draft = null
             apply(null)
         }
@@ -309,10 +422,12 @@ private fun EffectOrderChoice(
 
 @Composable
 private fun EffectAction(
-    label: String, tag: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit
+    label: String, tag: String, enabled: Boolean, modifier: Modifier = Modifier,
+    groupTag: Boolean = false, onClick: () -> Unit
 ) {
+    val prefix = if (groupTag) "pro-group-effect" else "pro-effects"
     TextButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp)
-        .widthIn(min = 48.dp).testTag("pro-effects-$tag")) {
+        .widthIn(min = 48.dp).testTag("$prefix-$tag")) {
         Text(label, color = if (enabled) EditorMint else EditorMuted, textAlign = TextAlign.Center)
     }
 }
@@ -355,9 +470,9 @@ internal fun ProInsetBevelDraftPanel(
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("$panel-panel")) {
         Text("$label · $name", color = EditorWhite, fontSize = 15.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EffectAction("Cancel", "$tag-cancel", !working, Modifier.weight(1f), onCancel)
+            EffectAction("Cancel", "$tag-cancel", !working, Modifier.weight(1f), onClick = onCancel)
             EffectAction(if (displacement) "Apply displacement" else "Apply bevel",
-                "$tag-apply", ready && !working, Modifier.weight(1f), onApply)
+                "$tag-apply", ready && !working, Modifier.weight(1f), onClick = onApply)
         }
         Text(error ?: when {
             draft == null || working -> "Verifying the original photo…"

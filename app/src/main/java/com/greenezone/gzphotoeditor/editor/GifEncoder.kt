@@ -55,7 +55,7 @@ internal sealed interface GifFramePixels {
     }
 }
 
-/** Streaming GIF89a writer with per-frame source-adaptive palettes. */
+/** Streaming GIF89a writer with per-frame palettes and an optional fixed shared color table. */
 object GifEncoder {
     private const val MAX_DELAY_TICKS = 65535
     private val neutral = EditDocument()
@@ -256,12 +256,23 @@ object GifEncoder {
             val palette = GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true, options = doc.encodingPalette)
             val pixels = ByteArray(w * h)
             val table = ByteArray(256 * 3)
+            val sharedTable = doc.encodingPalette.sharedTable
+            fun populateTable() {
+                palette.colors.forEachIndexed { index, color ->
+                    table[index * 3] = (color ushr 16).toByte()
+                    table[index * 3 + 1] = (color ushr 8).toByte()
+                    table[index * 3 + 2] = color.toByte()
+                }
+            }
             encodeTiming.measure {
                 stream.ascii("GIF89a")
                 stream.short(w); stream.short(h)
-                // A two-entry global table supplies the logical background for transparent frames.
-                stream.byte(0xf0); stream.byte(0); stream.byte(0)
-                stream.write(ByteArray(6))
+                // Keep the logical background at the same index as the GCE transparency.
+                stream.byte(if (sharedTable) 0xf7 else 0xf0); stream.byte(0); stream.byte(0)
+                if (sharedTable) {
+                    populateTable()
+                    stream.write(table)
+                } else stream.write(ByteArray(6))
                 if (doc.loopCount >= 0) {
                     stream.byte(0x21); stream.byte(0xff); stream.byte(11)
                     stream.ascii("NETSCAPE2.0")
@@ -299,11 +310,7 @@ object GifEncoder {
                                         borrowedArgbFrames++
                                     }
                                 }
-                                palette.colors.forEachIndexed { idx, color ->
-                                    table[idx * 3] = (color ushr 16).toByte()
-                                    table[idx * 3 + 1] = (color ushr 8).toByte()
-                                    table[idx * 3 + 2] = color.toByte()
-                                }
+                                if (!sharedTable) populateTable()
                             }
                             encodeTiming.measure {
                                 var ticks = cue?.delay ?: GifCaptionSchedule.toTicks(delayAt(i))
@@ -315,8 +322,9 @@ object GifEncoder {
                                     stream.byte(if (palette.transparent) 0x09 else 0x04)
                                     stream.short(hold); stream.byte(0); stream.byte(0)
                                     stream.byte(0x2c); stream.short(0); stream.short(0)
-                                    stream.short(w); stream.short(h); stream.byte(0x87)
-                                    stream.write(table); stream.byte(8)
+                                    stream.short(w); stream.short(h); stream.byte(if (sharedTable) 0 else 0x87)
+                                    if (!sharedTable) stream.write(table)
+                                    stream.byte(8)
                                     writer.write(pixels)
                                     ticks -= hold
                                 }

@@ -5,6 +5,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.DngColorTransform
+import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
@@ -31,6 +33,13 @@ class AndroidRegularDngRouteTest {
 
     @Test fun actualLosslessJpegDngOpensExportsExactPng16AndReopensWithItsCompressedIdentity() =
         verifyCalibratedDngRoute(RegularDngTestBytes.losslessJpeg(), RegularDngTestBytes.losslessJpegIdentity)
+
+    @Test fun actualSubTileBlockDngReopensByItsOriginalIdentityAndExportsExactPng16() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.subTileBlocks(),
+            RegularDngTestBytes.subTileIdentity,
+            reexportNamed = true
+        )
 
     @Test fun actualDngUsesCapturedAnalogBalanceAndMatchingIndividualCalibrationThroughNamedReopen() =
         verifyCalibratedDngRoute(
@@ -101,6 +110,40 @@ class AndroidRegularDngRouteTest {
         verifyCalibratedDngRoute(source, identity, malformedReplacement = whiteChromaticityDng(9, 10, 1, 2))
     }
 
+    @Test fun actualLinearRawDngDevelopsEachPlaneAndKeepsTheSourceAcrossNamedReopen() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.linearRaw(),
+            RegularDngTestBytes.linearRawIdentity,
+            // Captured unit-Y XYZ white is [2, 1, .5]. The active sample is .25 of it,
+            // so D65 adaptation yields linear RGB .25. Minus one EV gives .125,
+            // which the sRGB transfer function encodes as 25465 in 16 bits.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.invalidLinearRawPlane(),
+            reexportNamed = true
+        )
+
+    @Test fun actualLosslessLinearRawDngReopensAndReexportsWithoutReshapingItsPlanes() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.losslessLinearRaw(),
+            RegularDngTestBytes.losslessLinearRawIdentity,
+            // Unequal stored planes with per-plane black and white levels are .25 of captured unit-Y white.
+            // Standard D65 adaptation and minus one EV therefore yield sRGB-encoded 25465 per channel.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.mismatchedLosslessLinearRawBlock(),
+            reexportNamed = true
+        )
+
+    @Test fun actualPredictorFiveLinearRawRetainsHighBitPixelsAndNamedSource() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.predictorFiveLinearRaw(),
+            RegularDngTestBytes.predictorFiveLinearRawIdentity,
+            // Predictor 5 reconstructs each active plane as [21000, 14500, 10500].
+            // The calibrated white yields .25 linear RGB and -1 EV gives .125, or 25465 in sRGB16.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.unsupportedLinearRawPointTransform(),
+            reexportNamed = true
+        )
+
     private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
         RegularDngTestBytes.supported().apply {
             val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
@@ -147,11 +190,162 @@ class AndroidRegularDngRouteTest {
         return enlarged
     }
 
+    @Test fun dualIlluminantEndpointsAndInteriorUseIndependentColorAnchors() {
+        data class Anchor(val white: DualCaptureWhite, val reversed: Boolean, val srgb: FloatArray, val p3: FloatArray)
+        // Adobe DNG 1.7.1 chapter 6, ICC.1:2022 Annex E, and sRGB/P3 primary xy.
+        // CIE 1931 1 nm Planck integration gives 2855.481, 4700.010, 6503.471 K
+        // for the two standard illuminants and the interior white. Its cool matrix
+        // weight is 0.699645935 using reciprocal temperatures (0.505628965 in kelvins).
+        // The untouched Bayer codes 256, 512 and 768 yield native RGB .25, .5, .75.
+        val anchors = listOf(
+            Anchor(DualCaptureWhite.WARM_XY, false,
+                floatArrayOf(-.23631103f, .59917977f, 3.26351482f),
+                floatArrayOf(-.08797964f, .57144632f, 3.01083755f)),
+            Anchor(DualCaptureWhite.INTERIOR_XY, true,
+                floatArrayOf(-.23681908f, .67966308f, 1.13715753f),
+                floatArrayOf(-.07410864f, .64924119f, 1.08056497f)),
+            Anchor(DualCaptureWhite.COOL_XY, false,
+                floatArrayOf(-.22396101f, .69196281f, .75744583f),
+                floatArrayOf(-.06134970f, .66155945f, .73594002f))
+        )
+        for ((white, reversed, srgbExpected, p3Expected) in anchors) {
+            val source = DngSensor.decode(dualIlluminantDng(white, reverseSlots = reversed))
+            val srgb = DngColorTransform.fromVerifiedFrame(source, DngColorTransform.Space.LINEAR_SRGB)
+            assertEquals(white.components[0] / 1_000_000.0, srgb.sourceWhite.x, 1e-6)
+            assertEquals(white.components[1] / 1_000_000.0, srgb.sourceWhite.y, 1e-6)
+            assertEquals(3, srgb.width)
+            assertEquals(4, srgb.height)
+            val p3 = srgb.inSpace(DngColorTransform.Space.LINEAR_DISPLAY_P3)
+            // Interior CCT permits the small difference between a fitted and an integrated locus.
+            val tolerance = if (white == DualCaptureWhite.INTERIOR_XY) .002f else 2e-6f
+            for ((frame, expected) in listOf(srgb to srgbExpected, p3 to p3Expected)) {
+                val row = FloatArray(3 * frame.width)
+                val repeated = FloatArray(row.size) { expected[it % 3] }
+                for (y in 0 until frame.height) {
+                    frame.writeLinearRgbRow(y, row)
+                    assertArrayEquals("${white.name} ${frame.space} row $y", repeated, row, tolerance)
+                }
+            }
+        }
+    }
+
+    @Test fun actualDualIlluminantDngRetainsPairedCalibrationThroughNamedReopenAndNativePng() {
+        val original = dualIlluminantDng(DualCaptureWhite.INTERIOR_NEUTRAL, pairedProfile = true)
+        val frame = DngColorTransform.fromVerifiedFrame(DngSensor.decode(original), DngColorTransform.Space.LINEAR_SRGB)
+        assertEquals(.354096, frame.sourceWhite.x, .00015)
+        assertEquals(.358607, frame.sourceWhite.y, .00015)
+        val row = FloatArray(3 * frame.width)
+        frame.writeLinearRgbRow(1, row)
+        val expected = floatArrayOf(.31606043f, .59957917f, .82786750f)
+        assertArrayEquals(FloatArray(row.size) { expected[it % 3] }, row, .002f)
+        val incomplete = dualIlluminantDng(DualCaptureWhite.INTERIOR_NEUTRAL,
+            pairedProfile = true, omitSecondForwardMatrix = true)
+        val rejected = DngSensor.decode(incomplete).metadata.calibrationSupport
+        assertTrue(rejected is DngSensor.CalibrationSupport.Unsupported)
+        assertTrue((rejected as DngSensor.CalibrationSupport.Unsupported).reason.contains("matched ForwardMatrix pair"))
+        // This independently encoded neutral is AB × interpolated CC × CM × XYZ.
+        // Then FM × diag(1 / reference neutral) × inverse(AB × CC), Bradford to
+        // D65 and -1 EV give these PNG16 codes. A linear-Kelvin blend would yield
+        // 24,985 / 39,043 / 44,590; ignoring paired CC and AB would change red to 29,082.
+        verifyCalibratedDngRoute(
+            original,
+            RegularPrecisionSource.Identity(DUAL_PROFILE_SHA256, 1_380L, 3, 4),
+            intArrayOf(28_448, 38_249, 44_271),
+            malformedReplacement = incomplete,
+            channelTolerance = 65,
+            reexportNamed = true
+        )
+    }
+
+    private enum class DualCaptureWhite(val tag: Int, val components: IntArray) {
+        WARM_XY(50_729, intArrayOf(447_580, 407_450)),
+        INTERIOR_XY(50_729, intArrayOf(354_096, 358_607)),
+        COOL_XY(50_729, intArrayOf(312_710, 329_030)),
+        INTERIOR_NEUTRAL(50_728, intArrayOf(857_068, 932_786, 770_160))
+    }
+
+    private data class DngField(val tag: Int, val type: Int, val count: Int, val bytes: ByteArray)
+
+    private fun dualIlluminantDng(
+        white: DualCaptureWhite,
+        reverseSlots: Boolean = false,
+        pairedProfile: Boolean = false,
+        omitSecondForwardMatrix: Boolean = false
+    ): ByteArray {
+        fun rational(tag: Int, type: Int, values: IntArray, denominator: Int) =
+            DngField(tag, type, values.size, ByteBuffer.allocate(values.size * 8).order(ByteOrder.LITTLE_ENDIAN)
+                .apply { values.forEach { putInt(it).putInt(denominator) } }.array())
+
+        fun matrix(tag: Int, values: IntArray) = rational(tag, 10, values, 100_000)
+        val warmColor = intArrayOf(55_000, -4_000, 3_000, 4_000, 100_000, -1_000, 2_000, 4_000, 72_000)
+        val coolColor = intArrayOf(86_000, 3_000, -2_000, -3_000, 95_000, 4_000, 2_000, 2_000, 92_000)
+        val entries = mutableListOf(
+            matrix(50_721, if (reverseSlots) coolColor else warmColor),
+            matrix(50_722, if (reverseSlots) warmColor else coolColor),
+            rational(white.tag, 5, white.components, 1_000_000),
+            DngField(50_778, 3, 1, byteArrayOf((if (reverseSlots) 21 else 17).toByte(), 0)),
+            DngField(50_779, 3, 1, byteArrayOf((if (reverseSlots) 17 else 21).toByte(), 0))
+        )
+        if (pairedProfile) {
+            val warmCamera = intArrayOf(105_000, 2_000, 0, -1_000, 100_000, 0, 0, 1_000, 95_000)
+            val coolCamera = intArrayOf(98_000, 0, 2_000, 1_500, 100_000, 0, 0, -2_000, 104_000)
+            val warmForward = intArrayOf(65_000, 18_000, 13_430, 15_000, 70_000, 15_000, 8_000, 13_000, 61_510)
+            val coolForward = intArrayOf(45_000, 24_000, 27_430, 24_000, 60_000, 16_000, 10_000, 21_000, 51_510)
+            val signature = "gz.dual.cal\u0000".toByteArray(Charsets.US_ASCII)
+            entries += listOf(
+                matrix(50_723, if (reverseSlots) coolCamera else warmCamera),
+                matrix(50_724, if (reverseSlots) warmCamera else coolCamera),
+                rational(50_727, 5, intArrayOf(110, 95, 105), 100),
+                DngField(50_931, 2, signature.size, signature),
+                DngField(50_932, 2, signature.size, signature),
+                matrix(50_964, if (reverseSlots) coolForward else warmForward)
+            )
+            if (!omitSecondForwardMatrix) entries += matrix(50_965, if (reverseSlots) warmForward else coolForward)
+        }
+
+        // Keep the independently encoded Bayer strip and all geometry fields at
+        // their original offsets. Only the appended IFD and calibration tags change.
+        val original = RegularDngTestBytes.supported()
+        val input = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val originalIfd = input.getInt(4)
+        val fields = mutableMapOf<Int, ByteArray>()
+        val replacedTags = entries.mapTo(mutableSetOf(50_728, 50_729)) { it.tag }
+        repeat(input.getShort(originalIfd).toInt()) { index ->
+            val offset = originalIfd + 2 + index * 12
+            val tag = input.getShort(offset).toInt() and 65_535
+            if (tag !in replacedTags) fields[tag] = original.copyOfRange(offset, offset + 12)
+        }
+        val newIfd = original.size
+        val entryCount = fields.size + entries.size
+        var payload = newIfd + 2 + entryCount * 12 + 4
+        val result = original.copyOf(payload + entries.sumOf { if (it.bytes.size > 4) it.bytes.size else 0 })
+        for (entry in entries) {
+            val encoded = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+            encoded.putShort(entry.tag.toShort()).putShort(entry.type.toShort()).putInt(entry.count)
+            if (entry.bytes.size <= 4) encoded.put(entry.bytes) else {
+                encoded.putInt(payload)
+                entry.bytes.copyInto(result, payload)
+                payload += entry.bytes.size
+            }
+            fields[entry.tag] = encoded.array()
+        }
+        check(payload == result.size)
+        ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(4, newIfd).position(newIfd)
+            putShort(entryCount.toShort())
+            fields.toSortedMap().values.forEach { put(it) }
+            putInt(0)
+        }
+        return result
+    }
+
     private fun verifyCalibratedDngRoute(
         sourceBytes: ByteArray,
         identity: RegularPrecisionSource.Identity,
         minusOneEv: IntArray = RegularDngTestBytes.standardMinusOneEv,
-        malformedReplacement: ByteArray? = null
+        malformedReplacement: ByteArray? = null,
+        channelTolerance: Int = 0,
+        reexportNamed: Boolean = false
     ) {
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
@@ -188,7 +382,7 @@ class AndroidRegularDngRouteTest {
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
                 val nativePng = fixture.read(output)
-                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv, channelTolerance)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                 assertArrayEquals(sourceBytes, fixture.read(source))
 
@@ -243,12 +437,25 @@ class AndroidRegularDngRouteTest {
                 assertArrayEquals(sourceBytes, fixture.read(source))
                 assertArrayEquals(ordinaryBytes, fixture.read(ordinary))
                 assertArrayEquals(nativePng, fixture.read(output))
-                editor.assertLaunchCounts(dng = if (malformedReplacement == null) 1 else 2, ordinary = 1, destination = 1)
+                if (reexportNamed) {
+                    val reopenedOutput = fixture.png("reopened-output", sentinel)
+                    editor.sendExport(reopenedOutput) { assertArrayEquals(sentinel, fixture.read(reopenedOutput)) }
+                    editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                    compose.waitUntil(15_000) {
+                        fixture.read(reopenedOutput).contentEquals(nativePng) &&
+                            PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO) == null
+                    }
+                    assertArrayEquals(nativePng, fixture.read(reopenedOutput))
+                    assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                }
+                editor.assertLaunchCounts(dng = if (malformedReplacement == null) 1 else 2, ordinary = 1,
+                    destination = if (reexportNamed) 2 else 1)
             }
         }
     }
 
     private companion object {
         const val PROJECT = "Named calibrated DNG fixture"
+        const val DUAL_PROFILE_SHA256 = "f0ef7dbb04d804355f05facf463507eda357c6a14bf09382492e9a250284be94"
     }
 }

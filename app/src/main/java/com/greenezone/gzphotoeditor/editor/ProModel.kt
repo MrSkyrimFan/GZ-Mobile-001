@@ -61,7 +61,7 @@ data class ProPaintedMask(
             (subject == null && colorRange == null && importedPixelMask.size == source.size))
         require(colorRangeRefinement == null ||
             (colorRange != null && ProColorRangeRefinement.supports(colorRange.size)))
-        require(coverage.strokes.all { it.reservedPressureDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
+        require(coverage.strokes.all { it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
     }
 
     internal val hasRasterCoverage: Boolean get() =
@@ -126,6 +126,10 @@ internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
     return copy(layers = tree.paintOrder.map(byId::getValue), layerTree = tree)
 }
 
+internal fun ProDocument.effectInstanceCount(): Int =
+    layers.sumOf { it.effectStack?.effects?.size ?: 0 } +
+        layerTree?.groupEffectStacks.orEmpty().sumOf { it.effects.size }
+
 internal fun ProLayer.effectOwner(): ProEffectOwner? {
     val id = layerId ?: return null
     val scope = kind.effectScope() ?: return null
@@ -141,11 +145,16 @@ internal fun ProLayerKind.effectScope(): ProEffectScope? = when (this) {
 internal fun ProLayer.withNewLayerId(): ProLayer {
     val id = UUID.randomUUID().toString()
     val copiedPath = cubicPath?.let { path ->
-        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize,
-            path.contours.map { contour ->
-                ProCubicContour(UUID.randomUUID().toString(), contour.closed,
-                    contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
-            }, path.style)
+        val contourIds = path.contours.associate { it.id to UUID.randomUUID().toString() }
+        val contours = path.contours.map { contour ->
+            ProCubicContour(contourIds.getValue(contour.id), contour.closed,
+                contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
+        }
+        val operation = path.booleanOperation?.let {
+            it.copy(firstContourId = contourIds.getValue(it.firstContourId),
+                secondContourId = contourIds.getValue(it.secondContourId))
+        }
+        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize, contours, path.style, operation)
     }
     val withoutEffects = copy(layerId = id, effectStack = null, cubicPath = copiedPath, localTone = null)
     val identified = localTone?.let { withoutEffects.copy(localTone = it.rebound(withoutEffects)) } ?: withoutEffects
@@ -339,20 +348,20 @@ object ProMath {
         return (layerMasks + groupMasks + effectMasks).sumOf { mask -> mask.strokes.sumOf { it.points.size } }
     }
 
-    internal fun pressureDabCount(document: ProDocument): Int {
+    internal fun maskDabCount(document: ProDocument): Int {
         val photoDabs = document.layers.sumOf { layer ->
             val layerMask = layer.paintedMask?.let { mask ->
-                mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
+                mask.coverage.strokes.sumOf { it.reservedDabs(mask.source.size) }
             } ?: 0
             val effectMasks = layer.effectStack?.effects.orEmpty().sumOf { effect ->
                 effect.paintedMask?.let { mask ->
-                    mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.source.size) }
+                    mask.coverage.strokes.sumOf { it.reservedDabs(mask.source.size) }
                 } ?: 0
             }
             layerMask + effectMasks
         }
         val groupDabs = document.layerTree?.groupMasks.orEmpty().sumOf { mask ->
-            mask.coverage.strokes.sumOf { it.reservedPressureDabs(mask.artboard) }
+            mask.coverage.strokes.sumOf { it.reservedDabs(mask.artboard) }
         }
         return photoDabs + groupDabs
     }
@@ -366,7 +375,7 @@ object ProMath {
         if (ids.size != ids.toSet().size || !ids.all(::validId) || paintedPointCount(document) > MAX_PAINTED_POINTS) {
             return false
         }
-        if (pressureDabCount(document) > ProMaskPressureReplay.MAX_DOCUMENT_DABS) return false
+        if (maskDabCount(document) > ProMaskPressureReplay.MAX_DOCUMENT_DABS) return false
         val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
         val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
@@ -399,6 +408,11 @@ object ProMath {
                 if (mask != null && (!mask.belongsTo(layer, effect) || mask.source != expected || !masks.add(mask.id))) {
                     return false
                 }
+            }
+        }
+        for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
+            for (effect in stack.effects) {
+                if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
             }
         }
         return ids.intersect(masks).isEmpty()

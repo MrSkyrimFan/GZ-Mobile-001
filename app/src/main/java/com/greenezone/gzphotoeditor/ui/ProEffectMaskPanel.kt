@@ -103,5 +103,6 @@ internal fun ProEffectMaskPanel(
         Slider(brush.softness, { onBrush(brush.copy(softness = it)) }, enabled = enabled,
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .testTag("pro-effect-mask-softness").semantics { contentDescription = "Effect mask brush softness" })
+        ProMaskFlowControls(brush, enabled, onBrush, showHeading = true)
     }
 }

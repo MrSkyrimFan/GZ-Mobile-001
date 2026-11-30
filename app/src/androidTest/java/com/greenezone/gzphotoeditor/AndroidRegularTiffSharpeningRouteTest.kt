@@ -4,12 +4,21 @@ import android.content.Context
 import android.net.Uri
 import android.system.Os
 import android.system.OsConstants
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -18,16 +27,24 @@ import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -166,6 +183,231 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
+    @Test fun pngOutputSharpeningSurvivesNamedReopenAndColdRetryWithoutChangingTheSource() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = fixturePng(23_000)
+        val legacy = ByteArrayOutputStream().also { output ->
+            PrecisionPng16.read(original.inputStream()).writePng(output, exposureEv = 0f)
+        }.toByteArray()
+        val root = File(context.filesDir, "regular-hdr-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val folder = Files.createTempDirectory(root.toPath(), "gz-sharpened-png-").toFile()
+
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the private PNG export fixtures." } }.use {
+            fun seed(name: String, bytes: ByteArray): Uri {
+                val file = File(folder, name).apply { check(createNewFile()) }
+                return FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file).also {
+                    replace(context, it, bytes)
+                }
+            }
+            val source = seed("source.png", original)
+            val plain = seed("plain.png", SENTINEL)
+            val target = seed("sharpened.png", SENTINEL)
+            val alias = sameProviderFileAlias(context, source)
+
+            RegularDngWorkspace(context).use { fixture ->
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                lateinit var master: NativeRegularState
+                lateinit var failed: PendingExport
+                fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    assertArrayEquals(original, fixture.read(source))
+                    editor.openPrecisionPng(source)
+                    editor.exposureValue("+0.00")
+                    val opened = editor.awaitRegular { it.uri == source && it.precision != null }
+                    editor.saveProject(PNG_PROJECT)
+                    val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PNG_PROJECT))
+                    val saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project }
+                    editor.openProject(PNG_PROJECT)
+                    master = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                        it.uri == source && it.precision == saved.precision && it.document == saved.document }
+
+                    editor.sendExport(plain) {
+                        val pending = read(journal)
+                        val request = requireNotNull(PhotoExportRequest.decode(pending))
+                        assertEquals("srgb-png16-v1", schema(pending))
+                        assertFalse(request.sharpenPngOutput)
+                        assertArrayEquals(SENTINEL, fixture.read(plain))
+                    }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    assertArrayEquals(legacy, fixture.read(plain))
+
+                    compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    compose.onNodeWithText("Export sharpened 16-bit PNG…", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.deliverPngExport(alias) {
+                        val pending = read(journal)
+                        val request = requireNotNull(PhotoExportRequest.decode(pending))
+                        val image = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                        val unknown = JSONObject(image.payload).put("outputSharpening", "unknown")
+                        assertNull(PhotoExportRequest.decode(pending.copy(recipe = image.copy(payload = unknown.toString()).encode())))
+                        assertEquals("srgb-png16-v1", schema(pending))
+                        assertEquals("linear-luma-v1", JSONObject(image.payload).getString("outputSharpening"))
+                        assertTrue(request.sharpenPngOutput)
+                        assertFalse(request.sharpenTiffOutput)
+                        assertNull(request.tiffColorSpace)
+                        assertEquals(master.ownerId, pending.nativeOwnerId)
+                        assertEquals(master.precision, request.precision)
+                        assertEquals(master.document, request.edits)
+                        assertEquals(pending.recipe, request.encode())
+                        assertArrayEquals(original, fixture.read(source))
+                    }
+                    editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                    failed = read(journal)
+                    assertEquals(PendingExportPhase.RETRY, failed.phase)
+                    assertArrayEquals(original, fixture.read(source))
+                }, afterRecreate = { editor ->
+                    assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
+                    editor.waitText("Resume export")
+                    compose.onNodeWithText("Retry export", substring = false).assertIsEnabled().performClick()
+                    editor.deliverPngExport(target) {
+                        val pending = read(journal)
+                        assertNotEquals(failed.id, pending.id)
+                        assertEquals(failed.recipe, pending.recipe)
+                        assertTrue(requireNotNull(PhotoExportRequest.decode(pending)).sharpenPngOutput)
+                        assertEquals(master.ownerId, pending.nativeOwnerId)
+                        assertArrayEquals(SENTINEL, fixture.read(target))
+                    }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
+                    val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PNG_PROJECT))
+                    assertEquals(master.savedRef, named.project)
+                    assertEquals(master.document, named.content.document)
+                })
+
+                val sharpened = DeliveryPng(fixture.read(target))
+                // The alpha-weighted [1 2 1] kernel works in linear light before sRGB16 transfer.
+                sharpened.expect(128, 31, 22_001, 65_535)
+                sharpened.expect(127, 32, 22_070, 65_535)
+                sharpened.expect(128, 32, 46_091, 32_768)
+                sharpened.expect(129, 32, 65_000, 0)
+                sharpened.expect(128, 33, 22_001, 65_535)
+                sharpened.expect(130, 32, 23_000, 65_535)
+                sharpened.expect(128, 30, 23_000, 65_535)
+                for (y in 0 until HEIGHT) for (x in 0 until WIDTH) {
+                    val expected = when {
+                        x == 128 && y == 32 -> 32_768
+                        x == 129 && y == 32 -> 0
+                        else -> 65_535
+                    }
+                    assertEquals(expected, sharpened.channel(x, y, 3))
+                }
+                assertArrayEquals(legacy, fixture.read(plain))
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
+    @Test fun luminanceAndColorDenoiseRetainIndependentLinearSamplesAcrossNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val space = PrecisionTiff16.ColorSpace.SRGB
+        val profile = PrecisionWorkingProfiles.bytes(space)
+        val gray = floatArrayOf(.20f, .20f, .20f, 1f)
+        val lumaImpulse = floatArrayOf(.23f, .23f, .23f, .5f)
+        val chromaImpulse = floatArrayOf(.24f, (.20 - .04 * .212639 / .715169).toFloat(), .20f, .75f)
+        val chart = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, space, profile, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) {
+                    val patch = when {
+                        x == 64 && y == 31 -> lumaImpulse
+                        x == 192 && y == 32 -> chromaImpulse
+                        else -> gray
+                    }
+                    patch.copyInto(row, x * 4)
+                }
+            }
+        }.toByteArray()
+        val original = Tiff(chart)
+        original.expect(64, 31, 33_874, 32_768)
+        assertArrayEquals(intArrayOf(34_544, 30_862, 31_754, 49_151),
+            IntArray(4) { original.channel(192, 32, it) })
+        fun setDenoise(label: String) {
+            compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText(label, substring = false))
+            compose.onNodeWithText(label, substring = false).assertIsEnabled().performClick()
+            compose.onNodeWithContentDescription("Adjust $label", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+        }
+
+        withDenoiseDocuments(context, chart) { fixture, source, destination ->
+            assertNotEquals(source, destination)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            val projectName = "Native dual denoise"
+            var saved: NativeRegularState? = null
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openTiff(source)
+                editor.exposureValue("+0.00")
+                val baseline = editor.awaitRegular { it.uri == source && it.precision != null }
+                val lumaEdit = baseline.document.copy(precisionDetail = RegularDetailEdits(luminanceNoise = 1f))
+                setDenoise("Luminance noise")
+                val luminance = editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == lumaEdit }
+                assertEquals(baseline.history.undo + baseline.document, luminance.history.undo)
+
+                val denoiseEdit = baseline.document.copy(precisionDetail = RegularDetailEdits(luminanceNoise = 1f, colorNoise = 1f))
+                setDenoise("Color noise")
+                val denoised = editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == denoiseEdit }
+                assertEquals(luminance.history.undo + luminance.document, denoised.history.undo)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == lumaEdit }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == denoiseEdit }
+                editor.saveProject(projectName)
+                saved = editor.awaitRegular { it.ownerId == baseline.ownerId && it.savedRef != null && it.clean == denoiseEdit }
+                assertArrayEquals(chart, fixture.read(source))
+            }, afterRecreate = { editor ->
+                assertArrayEquals(chart, fixture.read(source))
+                val named = requireNotNull(saved)
+                editor.exposureValue("+0.00")
+                editor.awaitRegular { it.ownerId == named.ownerId && it.uri == source && it.document == named.document }
+                editor.openProject(projectName)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != named.ownerId && it.uri == source && it.savedRef == named.savedRef && it.document == named.document
+                }
+                assertEquals(named.precision, reopened.precision)
+                editor.sendTiff("sRGB", destination) {
+                    val request = requireNotNull(PhotoExportRequest.decode(requireNotNull(journal.read(ExportWorkspace.PHOTO))))
+                    assertEquals(reopened.precision, request.precision)
+                    assertEquals(reopened.document, request.edits)
+                    assertEquals(space, request.tiffColorSpace)
+                    assertFalse(request.sharpenTiffOutput)
+                    assertArrayEquals(SENTINEL, fixture.read(destination))
+                }
+                editor.waitText("Saved 256 × 35 · 16-bit TIFF · sRGB", substring = true)
+                val result = Tiff(fixture.read(destination))
+                // Each impulse sees 8.8596 total unweighted neighbor coverage
+                // (3.14² − 1). Apply the independent scalar luma/chroma weights to that
+                // constant neighborhood, then encode the remaining linear samples to sRGB16.
+                result.expect(64, 31, 31_964, 32_768)
+                assertArrayEquals(intArrayOf(32_109, 31_647, 31_754, 49_151),
+                    IntArray(4) { result.channel(192, 32, it) })
+                result.expect(128, 32, 31_754, 65_535)
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertArrayEquals(chart, fixture.read(source))
+            })
+        }
+    }
+
+    private fun withDenoiseDocuments(
+        context: Context, chart: ByteArray, test: (RegularDngWorkspace, Uri, Uri) -> Unit
+    ) {
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val directory = Files.createTempDirectory(providerRoot.toPath(), "gz-denoise-tiff-").toFile()
+        try {
+            // The provider can expose these ordinary TIFF files without entering the managed HDR route.
+            fun document(name: String, bytes: ByteArray): Uri =
+                FileProvider.getUriForFile(context, "${context.packageName}.hdrmerge",
+                    File(directory, name).apply { writeBytes(bytes) })
+            val source = document("denoise-source.tif", chart)
+            val destination = document("denoise-result.tif", SENTINEL)
+            RegularDngWorkspace(context).use { workspace -> test(workspace, source, destination) }
+        } finally {
+            check(directory.deleteRecursively())
+        }
+    }
+
     private fun toggleNode(state: String) =
         compose.onNodeWithText("Output sharpening · " + state, substring = false)
 
@@ -189,6 +431,59 @@ class AndroidRegularTiffSharpeningRouteTest {
         assertEquals(original.st_dev, aliased.st_dev)
         assertEquals(original.st_ino, aliased.st_ino)
         return alias
+    }
+
+    private class DeliveryPng(bytes: ByteArray) {
+        private val samples = IntArray(WIDTH * HEIGHT * 4)
+
+        init {
+            val compressed = ByteArrayOutputStream()
+            val chunks = mutableListOf<String>()
+            DataInputStream(bytes.inputStream()).use { png ->
+                assertEquals(0x89504e470d0a1a0auL.toLong(), png.readLong())
+                while (true) {
+                    val size = png.readInt()
+                    assertTrue(size in 0..bytes.size)
+                    val type = ByteArray(4).also(png::readFully)
+                    val payload = ByteArray(size).also(png::readFully)
+                    val crc = CRC32().apply { update(type); update(payload) }
+                    assertEquals(crc.value.toInt(), png.readInt())
+                    val name = type.toString(Charsets.US_ASCII)
+                    chunks += name
+                    when (name) {
+                        "IHDR" -> DataInputStream(payload.inputStream()).use {
+                            assertEquals(WIDTH, it.readInt())
+                            assertEquals(HEIGHT, it.readInt())
+                            assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), it.readBytes())
+                        }
+                        "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
+                        "gAMA" -> assertEquals(45_455, DataInputStream(payload.inputStream()).readInt())
+                        "IDAT" -> compressed.write(payload)
+                        "IEND" -> {
+                            assertEquals(0, size)
+                            assertEquals(-1, png.read())
+                            break
+                        }
+                        else -> error("Unexpected delivered PNG chunk $name")
+                    }
+                }
+            }
+            assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks.distinct())
+            DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+                repeat(HEIGHT) { y ->
+                    assertEquals(0, rows.readUnsignedByte())
+                    repeat(WIDTH * 4) { index -> samples[y * WIDTH * 4 + index] = rows.readUnsignedShort() }
+                }
+                assertEquals(-1, rows.read())
+            }
+        }
+
+        fun channel(x: Int, y: Int, channel: Int): Int = samples[(y * WIDTH + x) * 4 + channel]
+
+        fun expect(x: Int, y: Int, gray: Int, alpha: Int) {
+            assertArrayEquals("PNG16 at ($x, $y)", intArrayOf(gray, gray, gray, alpha),
+                IntArray(4) { channel(x, y, it) })
+        }
     }
 
     private class Tiff(bytes: ByteArray) {
@@ -301,6 +596,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         const val WIDTH = 256
         const val HEIGHT = 35
         const val PROJECT = "TIFF delivery fixture"
+        const val PNG_PROJECT = "PNG delivery fixture"
         val SENTINEL = byteArrayOf(82, 51, 46, 90)
     }
 }

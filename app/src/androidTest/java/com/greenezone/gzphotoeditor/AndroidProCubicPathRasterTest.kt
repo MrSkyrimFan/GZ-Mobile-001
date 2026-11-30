@@ -247,6 +247,96 @@ class AndroidProCubicPathRasterTest {
         } finally { target.recycle() }
     }
 
+    @Test
+    fun cubicUnionKeepsDisjointAlphaAndRemovesInternalOverlapStroke() {
+        fun oval(index: Int, centerX: Double): ProCubicContour {
+            val cx = centerX / 128.0
+            val cy = .5
+            val radius = 22.0 / 128.0
+            val tangent = .5522847498307936 * radius
+            fun point(x: Double, y: Double) = ProGeometryPoint(x, y)
+            val edge = index * 10
+            return ProCubicContour(id(index), true, listOf(
+                ProCubicNode(id(edge), point(cx + radius, cy), point(cx + radius, cy - tangent), point(cx + radius, cy + tangent)),
+                ProCubicNode(id(edge + 1), point(cx, cy + radius), point(cx + tangent, cy + radius), point(cx - tangent, cy + radius)),
+                ProCubicNode(id(edge + 2), point(cx - radius, cy), point(cx - radius, cy + tangent), point(cx - radius, cy - tangent)),
+                ProCubicNode(id(edge + 3), point(cx, cy - radius), point(cx - tangent, cy - radius), point(cx + tangent, cy - radius))
+            ))
+        }
+        val first = oval(3, 34.0)
+        fun union(second: ProCubicContour): Bitmap {
+            val contours = listOf(first, second)
+            val original = path(contours, ProVectorStyle(Color.RED, ProVectorFillRule.EVEN_ODD, ProVectorStroke(Color.GREEN, 4.0)))
+            val formed = requireNotNull(original.withBoolean(ProCubicBooleanKind.UNION, first.id, added = null))
+            assertEquals(contours, formed.contours)
+            assertEquals(original.style, formed.style)
+            return render(formed)
+        }
+
+        val disjoint = union(oval(4, 94.0))
+        val overlap = union(oval(4, 64.0))
+        try {
+            assertEquals(Color.RED, disjoint.getPixel(34, 64))
+            assertEquals(Color.RED, disjoint.getPixel(94, 64))
+            assertEquals(0, disjoint.getPixel(64, 64))
+            assertEquals(Color.GREEN, disjoint.getPixel(12, 64))
+            assertEquals(Color.GREEN, disjoint.getPixel(115, 64))
+
+            // The crossing operand edges are at x=42 and x=56 on the centerline.
+            assertEquals(Color.RED, overlap.getPixel(28, 64))
+            assertEquals(Color.RED, overlap.getPixel(42, 64))
+            assertEquals(Color.RED, overlap.getPixel(49, 64))
+            assertEquals(Color.RED, overlap.getPixel(56, 64))
+            assertEquals(Color.RED, overlap.getPixel(70, 64))
+            assertEquals(Color.GREEN, overlap.getPixel(12, 64))
+            assertEquals(Color.GREEN, overlap.getPixel(85, 64))
+            assertEquals(0, overlap.getPixel(94, 64))
+        } finally {
+            disjoint.recycle()
+            overlap.recycle()
+        }
+    }
+
+    @Test
+    fun cubicIntersectAndXorHaveIndependentOverlapAndDisjointPixels() {
+        val first = rectangle(3, 16, 68)
+        val overlapping = rectangle(4, 48, 96)
+        val disjoint = rectangle(4, 80, 96)
+        val style = ProVectorStyle(Color.RED, ProVectorFillRule.NONZERO, ProVectorStroke(Color.GREEN, 4.0))
+
+        fun check(kind: ProCubicBooleanKind, second: ProCubicContour, verify: (Bitmap) -> Unit) {
+            val contours = listOf(first, second)
+            val formed = requireNotNull(path(contours, style).withBoolean(kind, first.id, added = null))
+            assertEquals(contours, formed.contours)
+            assertEquals(style, formed.style)
+            assertTrue(ProCubicPathRaster.canBuildOutline(formed))
+            val bitmap = render(formed)
+            try { verify(bitmap) } finally { bitmap.recycle() }
+        }
+
+        // The overlapping squares share [48, 68] on both axes.
+        check(ProCubicBooleanKind.INTERSECT, overlapping) {
+            assertEquals(Color.RED, it.getPixel(58, 58))
+            assertEquals(Color.GREEN, it.getPixel(48, 58))
+            assertEquals(0, it.getPixel(24, 24))
+            assertEquals(0, it.getPixel(82, 82))
+        }
+        check(ProCubicBooleanKind.XOR, overlapping) {
+            assertEquals(Color.RED, it.getPixel(24, 24))
+            assertEquals(Color.RED, it.getPixel(82, 82))
+            assertEquals(0, it.getPixel(58, 58))
+            assertEquals(Color.GREEN, it.getPixel(48, 58))
+        }
+        check(ProCubicBooleanKind.INTERSECT, disjoint) {
+            assertTrue(pixels(it).all { argb -> argb == 0 })
+        }
+        check(ProCubicBooleanKind.XOR, disjoint) {
+            assertEquals(Color.RED, it.getPixel(24, 24))
+            assertEquals(Color.RED, it.getPixel(88, 88))
+            assertEquals(0, it.getPixel(74, 74))
+        }
+    }
+
     private fun path(contours: List<ProCubicContour>, style: ProVectorStyle) =
         ProCubicPath(id(1), id(2), size, contours, style)
 

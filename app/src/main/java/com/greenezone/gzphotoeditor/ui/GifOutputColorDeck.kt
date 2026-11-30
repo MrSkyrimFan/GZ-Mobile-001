@@ -27,6 +27,15 @@ internal fun GifOutputColorDeck(
             }
         }
         if (colors.style == GifPaletteStyle.STABLE_RGB) {
+            Text("Color table", color = EditorWhite)
+            GifOptions {
+                DockChip("Per frame", !colors.sharedTable, enabled) {
+                    if (colors.sharedTable) onColors(colors.copy(sharedTable = false))
+                }
+                DockChip("Shared · 256 entries", colors.sharedTable, enabled) {
+                    if (!colors.sharedTable) onColors(colors.copy(sharedTable = true))
+                }
+            }
             Text("Dither", color = EditorWhite)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DockChip("Off", !colors.orderedDither, enabled) {

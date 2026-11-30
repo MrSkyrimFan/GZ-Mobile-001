@@ -341,7 +341,7 @@ private data class ProGroupMaskStroke(
         val pressure = pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
         if (pressure?.all { it == 0 } == true) return null
         return mask.append(ProMaskStroke(
-            points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure
+            points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure, flowPercent = brush.flowPercent
         ))
     }
 }
@@ -617,6 +617,7 @@ internal fun ProWorkspaceScreenContent(
     var canvasSizeEdit by remember { mutableStateOf<ProCanvasSizeEdit?>(null) }
     var cubicEditing by remember { mutableStateOf<ProCubicEditing?>(null) }
     var cubicGesture by remember { mutableStateOf<ProCubicGesture?>(null) }
+    var cubicBooleanDraft by remember { mutableStateOf<ProCubicBooleanDraft?>(null) }
     var showOrderedEffects by remember { mutableStateOf(false) }
     var orderedEffectsEpoch by remember { mutableLongStateOf(0L) }
     var selectedOrderedEffect by remember { mutableStateOf<String?>(null) }
@@ -962,6 +963,7 @@ internal fun ProWorkspaceScreenContent(
         closeAdvancedTransform()
         cubicEditing = null
         cubicGesture = null
+        cubicBooleanDraft = null
         closeColorRange()
         closeRefinement()
         canvasSizeEdit = null
@@ -1028,6 +1030,7 @@ internal fun ProWorkspaceScreenContent(
             closeAdvancedTransform()
             cubicEditing = null
             cubicGesture = null
+            cubicBooleanDraft = null
             canvasSizeEdit = null
             showOrderedEffects = false
             closeEffectMask()
@@ -1037,7 +1040,7 @@ internal fun ProWorkspaceScreenContent(
             showArrangement = false
             arrangementRequest = null
             grouping = null
-            val groupTools = setOf(ProSection.LAYERS, ProSection.MASK)
+            val groupTools = setOf(ProSection.LAYERS, ProSection.MASK, ProSection.PIXEL)
             if (section !in groupTools || tool !in groupTools) activeGroupId = null
             renameGroup = null
             groupOpacityEdit = null
@@ -1237,6 +1240,11 @@ internal fun ProWorkspaceScreenContent(
             latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision &&
             owner.document === latestDocument && owner.history === history && owner.index == selected &&
             latestDocument.layers.getOrNull(owner.index) === owner.layer
+
+    fun ownsCubicBoolean(draft: ProCubicBooleanDraft): Boolean =
+        cubicBooleanDraft === draft && section == ProSection.STYLE && ownsLayerEdit(draft.owner)
+
+    val composedCubicBoolean = cubicBooleanDraft?.takeIf(::ownsCubicBoolean)
 
     fun withEditedLayer(owner: ProLayerEditOwner, updated: ProLayer): ProDocument =
         owner.document.copy(layers = owner.document.layers.toMutableList().also { it[owner.index] = updated })
@@ -1652,7 +1660,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun ownsGroupEdit(target: ProGroupEdit): Boolean =
         canEditDocument() && composedSection == section &&
-            (section == ProSection.LAYERS || section == ProSection.MASK) && !showAdd && !showLayerProperties &&
+            (section == ProSection.LAYERS || section == ProSection.MASK || section == ProSection.PIXEL) &&
+            !showAdd && !showLayerProperties &&
             target.original === latestDocument && target.workId == saveTarget.workId &&
             target.revision == contentRevision && latestSession.ownerId == ownerId &&
             latestSession.contentRevision <= contentRevision && activeGroupId == target.id
@@ -2075,12 +2084,14 @@ internal fun ProWorkspaceScreenContent(
 
     fun publishGroupMaskStroke(draft: ProGroupMaskStroke) {
         val pressure = draft.pressureSamples
-        if (pressure != null && pressure.any { it != 255 } && pressure.any { it != 0 }) {
+        val flow = draft.brush.flowPercent
+        if ((flow != null || pressure?.any { it != 255 } == true) && pressure?.all { it == 0 } != true) {
             val reserve = ProMaskPressureReplay.reserve(draft.points, draft.brush.radius, draft.mask.artboard)
             if (reserve > ProMaskPressureReplay.MAX_DABS ||
-                ProMath.pressureDabCount(draft.owner.original) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
+                ProMath.maskDabCount(draft.owner.original) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
                 groupMaskStroke = null
-                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                notice = if (flow != null) "This stroke exceeds the mask brush limit. Try a shorter stroke."
+                    else "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
                 return
             }
         }
@@ -2451,7 +2462,7 @@ internal fun ProWorkspaceScreenContent(
         val layer = active ?: return false
         val path = layer.cubicPath ?: return false
         if (section != ProSection.STYLE || cubicEditing != editing || editing.node(path) == null ||
-            layerEditDraft != null || preciseTarget != null || !layer.visible || layer.opacity <= 0f) return false
+            cubicBooleanDraft?.let(::ownsCubicBoolean) == true || layerEditDraft != null || preciseTarget != null || !layer.visible || layer.opacity <= 0f) return false
         val owner = layerEditOwner(layer) ?: return false
         val projection = layer.cubicProjection(width, height) ?: return false
         cubicGesture = ProCubicGesture(owner, editing, projection.artboardToLocal, width, height)
@@ -2468,20 +2479,53 @@ internal fun ProWorkspaceScreenContent(
             notice = if (gesture.editing.part == ProCubicPointPart.ANCHOR) "Place the anchor inside the path frame."
                 else "Place the handle closer to the path."
         }
-        finishLayerEdit(draft, cancel || !gesture.accepted || cubicEditing != gesture.editing)
+        val unsupported = !cancel && gesture.accepted && ownsLayerEdit(gesture.owner) &&
+            draft.layer.cubicPath?.let { !ProCubicPathRaster.canBuildOutline(it) } == true
+        if (unsupported) notice = "These outlines could not be combined."
+        finishLayerEdit(draft, cancel || unsupported || !gesture.accepted || cubicEditing != gesture.editing)
     }
 
     fun updateCubicStyle(path: ProCubicPath, update: (ProCubicPath) -> ProCubicPath?) {
-        if (!ownsDocumentDeck() || section != ProSection.STYLE || active?.cubicPath !== path) return
+        if (!ownsDocumentDeck() || section != ProSection.STYLE || active?.cubicPath !== path ||
+            cubicBooleanDraft?.let(::ownsCubicBoolean) == true) return
         if (cubicGesture != null) cancelGesture()
         val revised = update(path)
         if (revised == null) notice = "This edit exceeds the path's geometry limits."
+        else if (!ProCubicPathRaster.canBuildOutline(revised)) notice = "These outlines could not be combined."
         else changeLayer { it.copy(cubicPath = revised) }
+    }
+
+    fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String) {
+        if (!ownsDocumentDeck() || section != ProSection.STYLE || layer.cubicPath !== path ||
+            cubicGesture != null || cubicBooleanDraft?.let(::ownsCubicBoolean) == true) return
+        val owner = layerEditOwner(layer) ?: return
+        val operation = path.booleanOperation
+        val kind = operation?.kind ?: ProCubicBooleanKind.DIFFERENCE
+        val keepId = operation?.takeIf { it.kind == ProCubicBooleanKind.DIFFERENCE }?.firstContourId ?: selectedContourId
+        val added = if (path.contours.size == 1) path.newCutoutOutline() ?: return else null
+        if (path.withBoolean(kind, keepId, added) == null) return
+        cubicBooleanDraft = ProCubicBooleanDraft(owner, path, added, keepId, kind)
+    }
+
+    fun applyCubicBoolean(draft: ProCubicBooleanDraft) {
+        if (!ownsDocumentDeck() || !ownsCubicBoolean(draft)) return
+        val added = if (draft.kind == ProCubicBooleanKind.UNION) draft.added?.let { draft.source.placeUnionOutline(it) }
+            else draft.added
+        val revised = draft.source.withBoolean(draft.kind, draft.keepId, added)
+        if (revised == null || !ProCubicPathRaster.canBuildOutline(revised)) {
+            notice = "These outlines could not be combined."
+            return
+        }
+        if (revised !== draft.source && !commit(withEditedLayer(draft.owner, draft.owner.layer.copy(cubicPath = revised)))) {
+            notice = "This outline operation exceeds the project limits."
+            return
+        }
+        cubicBooleanDraft = null
     }
 
     fun editCubicTopology(path: ProCubicPath, editing: ProCubicEditing, split: Boolean) {
         if (!ownsDocumentDeck() || cubicEditing != editing || editing.part != ProCubicPointPart.ANCHOR ||
-            cubicGesture != null) return
+            cubicBooleanDraft?.let(::ownsCubicBoolean) == true || cubicGesture != null) return
         val layer = active?.takeIf { it.cubicPath === path } ?: return
         val owner = layerEditOwner(layer) ?: return
         val contour = path.contours.firstOrNull { it.id == editing.target.contourId } ?: return
@@ -2491,7 +2535,8 @@ internal fun ProWorkspaceScreenContent(
             else contour.nodes.getOrNull(currentIndex + 1)?.id ?: contour.nodes[currentIndex - 1].id
         val revised = if (split) path.splitAfter(editing.target, nextId)
             else path.removeNode(editing.target)
-        if (revised == null || !commit(withEditedLayer(owner, layer.copy(cubicPath = revised)))) {
+        if (revised == null || !ProCubicPathRaster.canBuildOutline(revised) ||
+            !commit(withEditedLayer(owner, layer.copy(cubicPath = revised)))) {
             notice = "This node edit exceeds the path or project limits."
             return
         }
@@ -2779,15 +2824,15 @@ internal fun ProWorkspaceScreenContent(
         val brush = draft.brush
         val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
         if (pressure?.all { it == 0 } == true) return
-        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness, brush.opacityPercent, pressure)
-        if (pressure != null) {
-            val reserve = stroke.reservedPressureDabs(draft.mask.source.size)
-            if (reserve > ProMaskPressureReplay.MAX_DABS ||
-                ProMath.pressureDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
-                finishMaskStroke(cancel = true)
-                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
-                return
-            }
+        val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness,
+            brush.opacityPercent, pressure, flowPercent = brush.flowPercent)
+        val reserve = stroke.reservedDabs(draft.mask.source.size)
+        if (reserve > 0 && (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.maskDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS)) {
+            finishMaskStroke(cancel = true)
+            notice = if (brush.flowPercent != null) "This stroke exceeds the mask brush limit. Try a shorter stroke."
+                else "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+            return
         }
         val painted = draft.mask.copy(coverage = ProMaskCoverage(draft.mask.coverage.strokes + stroke))
         layerEditDraft = ProLayerEditDraft(draft.owner, draft.owner.layer.copy(paintedMask = painted))
@@ -2969,14 +3014,13 @@ internal fun ProWorkspaceScreenContent(
         val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
         if (pressure?.all { it == 0 } == true) return
         val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness,
-            opacityPercent = brush.opacityPercent, pressureSamples = pressure)
-        if (pressure != null) {
-            val reserve = stroke.reservedPressureDabs(mask.source.size)
-            if (reserve > ProMaskPressureReplay.MAX_DABS ||
-                ProMath.pressureDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
-                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
-                return
-            }
+            opacityPercent = brush.opacityPercent, pressureSamples = pressure, flowPercent = brush.flowPercent)
+        val reserve = stroke.reservedDabs(mask.source.size)
+        if (reserve > 0 && (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.maskDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS)) {
+            notice = if (brush.flowPercent != null) "This stroke exceeds the mask brush limit. Try a shorter stroke."
+                else "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+            return
         }
         val changed = mask.copy(coverage = ProMaskCoverage(mask.coverage.strokes + stroke))
         val stack = requireNotNull(layer.effectStack)
@@ -3344,6 +3388,7 @@ internal fun ProWorkspaceScreenContent(
             showProjects -> showProjects = false
             showExport -> showExport = false
             showExportRecovery -> showExportRecovery = false
+            composedCubicBoolean != null -> cubicBooleanDraft = null
             !chrome -> chrome = true
             cancelGesture() -> notice = "Unfinished gesture canceled."
             draftSelection != null || compoundSelection?.operations?.isNotEmpty() == true ||
@@ -4547,7 +4592,7 @@ internal fun ProWorkspaceScreenContent(
             !ProInsetBevel.supports(layer) || !layer.visible || layer.opacity == 0f ||
             insetBevelOpening != null || insetBevelDraft != null ||
             (displacement && layer.displacementSource() != null) ||
-            latestDocument.layers.sumOf { it.effectStack?.effects?.size ?: 0 } >= ProMath.MAX_EFFECT_INSTANCES ||
+            latestDocument.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES ||
             (layer.effectStack?.effects?.size ?: 0) >= ProEffectStack.MAX_EFFECTS) return
         cancelDeckSlider()
         val owner = layerEditOwner(layer) ?: return
@@ -6030,6 +6075,7 @@ internal fun ProWorkspaceScreenContent(
                 val canEditTarget = if (activeGroup == null) canEditLayer(selected)
                     else section == ProSection.MASK && document.layerTree?.canEdit(activeGroup.id) == true
                 val canEdit = available && grouping == null && !showingFinishedOutput &&
+                    composedCubicBoolean == null &&
                     (section == ProSection.LAYERS || canEditTarget || ProMath.sizedBlankCanvas(document)) &&
                     (pristine || bitmap != null || document.layers.none { it.kind == ProLayerKind.IMAGE && it.visible })
                 val displaySize = if (showingFinishedOutput && bitmap != null) {
@@ -6768,6 +6814,113 @@ internal fun ProWorkspaceScreenContent(
                                     )
                                     if (!unlocked) Text("Unlock this group in Layers to edit its mask.",
                                         color = EditorMuted, modifier = Modifier.padding(horizontal = 12.dp))
+                                } else if (activeGroup != null && section == ProSection.PIXEL) {
+                                    val group = activeGroup
+                                    val groupTarget = ProGroupEdit(document, group.id, saveTarget.workId, contentRevision)
+                                    val effectOwner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, group.id)
+                                    val target = ProOrderedEffectsTarget(ownerId, saveTarget.workId,
+                                        effectOwner, contentRevision, sourceRevision)
+                                    val unavailable = when {
+                                        group.compositing != ProGroupCompositing.ISOLATED ->
+                                            "Set the group to Isolated in Layers to add effects."
+                                        document.layerTree?.canEdit(group.id) != true ->
+                                            "Unlock this group in Layers to edit its effects."
+                                        else -> null
+                                    }
+                                    val effects = group.effectStack?.effects.orEmpty()
+
+                                    fun selectedGroupEffect(): String? = selectedOrderedEffect?.takeIf { id ->
+                                        effects.any { it.id == id }
+                                    } ?: effects.firstOrNull()?.id
+
+                                    fun ownsGroupEffects(request: ProOrderedEffectsTarget): Boolean =
+                                        target == request && unavailable == null && section == ProSection.PIXEL &&
+                                            composedOrderedEffectsEpoch == orderedEffectsEpoch &&
+                                            ownsDocumentDeck() && ownsGroupEdit(groupTarget) &&
+                                            latestDocument.layerTree?.node(group.id) === group
+
+                                    fun changeGroupStack(
+                                        request: ProOrderedEffectsTarget,
+                                        edit: (ProEffectStack) -> ProEffectStack?
+                                    ): Boolean {
+                                        if (!ownsGroupEffects(request)) return false
+                                        val before = group.effectStack ?: ProEffectStack(effectOwner)
+                                        val next = edit(before) ?: return false
+                                        return applyGroupEdit(groupTarget) {
+                                            it.groupEffectStack(group.id, next.takeIf { stack -> stack.effects.isNotEmpty() })
+                                        }
+                                    }
+
+                                    fun addGroupEffect(
+                                        request: ProOrderedEffectsTarget,
+                                        kind: ProPixelEffect,
+                                        bevel: Boolean = false
+                                    ) {
+                                        if (!ownsGroupEffects(request) ||
+                                            latestDocument.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES) return
+                                        val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind,
+                                            groupInsetBevel = bevel)
+                                        if (changeGroupStack(request) { it.append(effect) }) {
+                                            selectedOrderedEffect = effect.id
+                                        }
+                                    }
+
+                                    fun updateGroupEffect(
+                                        request: ProOrderedEffectTarget,
+                                        edit: (ProEffectInstance) -> ProEffectInstance
+                                    ): Boolean {
+                                        if (selectedGroupEffect() != request.effectId) return false
+                                        return changeGroupStack(request.layer) { stack ->
+                                            stack.effects.singleOrNull { it.id == request.effectId }
+                                                ?.let { stack.replace(edit(it)) }
+                                        }
+                                    }
+
+                                    ProToolDeckContent {
+                                        ProOrderedEffectsPanel(
+                                            target = target,
+                                            layerName = group.name,
+                                            stack = group.effectStack,
+                                            selectedId = selectedGroupEffect(),
+                                            enabled = available,
+                                            canAdd = document.effectInstanceCount() < ProMath.MAX_EFFECT_INSTANCES,
+                                            unavailable = unavailable,
+                                            onAdd = { request, kind ->
+                                                if (kind.supportsIsolatedGroupOutput()) addGroupEffect(request, kind)
+                                            },
+                                            onAddInsetBevel = { request ->
+                                                addGroupEffect(request, ProPixelEffect.NONE, bevel = true)
+                                            },
+                                            onSelect = { request ->
+                                                if (ownsGroupEffects(request.layer) && effects.any { it.id == request.effectId }) {
+                                                    selectedOrderedEffect = request.effectId
+                                                }
+                                            },
+                                            onEnabled = { request, enabled ->
+                                                updateGroupEffect(request) { it.copy(enabled = enabled) }
+                                            },
+                                            onApplyGroupSettings = { request, strength, amount, light ->
+                                                strength in 0..255 && amount in 0f..1f &&
+                                                    updateGroupEffect(request) {
+                                                        it.copy(strength = strength, amount = amount, groupBevelLight = light)
+                                                    }
+                                            },
+                                            onBrightnessRange = { request, range ->
+                                                updateGroupEffect(request) { it.copy(brightnessRange = range) }
+                                            },
+                                            onMoveBefore = { request, peer ->
+                                                if (selectedGroupEffect() == request.effectId) {
+                                                    changeGroupStack(request.layer) { it.moveBefore(request.effectId, peer) }
+                                                }
+                                            },
+                                            onRemove = { request ->
+                                                if (selectedGroupEffect() == request.effectId &&
+                                                    changeGroupStack(request.layer) { it.remove(request.effectId) }) {
+                                                    selectedOrderedEffect = null
+                                                }
+                                            }
+                                        )
+                                    }
                                 } else Text("Choose or add a layer in Layers.", color = EditorMuted,
                                     modifier = Modifier.padding(horizontal = 12.dp))
                             }
@@ -6945,14 +7098,17 @@ internal fun ProWorkspaceScreenContent(
                                         enabled = available && active.visible && active.opacity > 0f,
                                         styleOwner = styleOwner,
                                         onBeginStyle = {
-                                            if (!ownsDocumentDeck() || active.cubicPath !== vector) false else {
+                                            if (!ownsDocumentDeck() || active.cubicPath !== vector ||
+                                                cubicBooleanDraft?.let(::ownsCubicBoolean) == true) false else {
                                                 cancelGesture()
                                                 cubicEditing = null
                                                 true
                                             }
                                         },
                                         onStroke = { stroke ->
-                                            updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                            if (vector.booleanOperation != null && stroke?.dash != null) {
+                                                if (ownsDocumentDeck()) notice = "Clear the outline operation before adding a dashed stroke."
+                                            } else updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
                                         },
                                         onGradient = { gradient ->
                                             updateCubicStyle(vector) {
@@ -6960,7 +7116,8 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onEditing = { next ->
-                                            if (ownsDocumentDeck() && (next == null || next.node(vector) != null)) {
+                                            if (ownsDocumentDeck() && cubicBooleanDraft?.let(::ownsCubicBoolean) != true &&
+                                                (next == null || next.node(vector) != null)) {
                                                 cancelGesture()
                                                 cubicEditing = next
                                             }
@@ -6997,7 +7154,23 @@ internal fun ProWorkspaceScreenContent(
                                                     it.withStyle(it.style.copy(fillRule = rule))
                                                 } else it
                                             }
-                                        })
+                                        },
+                                        booleanDraft = composedCubicBoolean,
+                                        onBeginBoolean = { beginCubicBoolean(active, vector, it) },
+                                        onChooseBoolean = { draft, kind ->
+                                            if (ownsCubicBoolean(draft) && draft.kind != kind) {
+                                                cubicBooleanDraft = draft.copy(kind = kind)
+                                            }
+                                        },
+                                        onChooseBooleanKeep = { draft, contourId ->
+                                            if (ownsCubicBoolean(draft) && draft.kind == ProCubicBooleanKind.DIFFERENCE &&
+                                                draft.operands.any { it.id == contourId }) {
+                                                cubicBooleanDraft = draft.copy(keepId = contourId)
+                                            }
+                                        },
+                                        onApplyBoolean = ::applyCubicBoolean,
+                                        onCancelBoolean = { if (ownsCubicBoolean(it)) cubicBooleanDraft = null },
+                                        onClearBoolean = { updateCubicStyle(vector) { it.clearBoolean() } })
                                 } else if (backdropGradient != null) {
                                     key(document, ownerId, saveTarget.workId, composedContentRevision,
                                         session.contentRevision, active.layerId) {
@@ -8051,7 +8224,7 @@ internal fun ProWorkspaceScreenContent(
                                             stack = stack,
                                             selectedId = selection,
                                             enabled = available,
-                                            canAdd = document.layers.sumOf { it.effectStack?.effects?.size ?: 0 } <
+                                            canAdd = document.effectInstanceCount() <
                                                 ProMath.MAX_EFFECT_INSTANCES &&
                                                 (active.effectStack?.effects?.size ?: 0) < ProEffectStack.MAX_EFFECTS,
                                             unavailable = if (target == null) "This layer is unavailable for effects." else null,
@@ -8065,7 +8238,7 @@ internal fun ProWorkspaceScreenContent(
                                             onAdd = { request, kind ->
                                                 if (ownsEffectLayer(request)) {
                                                     cancelDeckSlider()
-                                                    if (document.layers.sumOf { it.effectStack?.effects?.size ?: 0 } <
+                                                    if (document.effectInstanceCount() <
                                                         ProMath.MAX_EFFECT_INSTANCES) {
                                                         val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind)
                                                         val next = (identified.effectStack ?: ProEffectStack(request.owner)).append(effect)
