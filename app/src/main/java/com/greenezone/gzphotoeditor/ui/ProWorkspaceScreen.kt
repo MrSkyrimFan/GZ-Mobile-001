@@ -1274,13 +1274,13 @@ internal fun ProWorkspaceScreenContent(
         }
 
     fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
-        if (section != ProSection.RETOUCH || authoredRepairKind == null ||
-            authoredRepairKind?.needsDonor == false || layer == null || cloneDonorReview != null ||
+        val kind = authoredRepairKind ?: return false
+        if (section != ProSection.RETOUCH || !kind.needsDonor || layer == null || cloneDonorReview != null ||
             !layer.visible || layer.opacity <= 0f) return false
         val owner = layerEditOwner(layer) ?: return false
         val target = ProAuthoredClone.basisFor(layer) ?: return false
-        val sampling = if (authoredRepairKind == ProAuthoredRepairKind.CLONE) cloneSampling else ProCloneSampling.ORIGINAL
-        val stack = ProCloneStackSample.prepare(owner.document, layer, sampling)
+        val sampling = if (kind.samplesStack) cloneSampling else ProCloneSampling.ORIGINAL
+        val stack = ProCloneStackSample.prepare(owner.document, layer, sampling, healing = kind == ProAuthoredRepairKind.HEAL)
         if (sampling != ProCloneSampling.ORIGINAL && stack == null) {
             notice = "This photo stack cannot be sampled at its native pixels. Choose Original photo."
             return true
@@ -1447,7 +1447,8 @@ internal fun ProWorkspaceScreenContent(
         try {
             val record = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                draft.donor?.stack?.let { stack ->
+                val stack = draft.donor?.stack
+                if (stack != null && !heal) {
                     return@withContext captureStackClone(capture, stack) { job.ensureActive() }
                 }
                 val opened = ProMaskSource.open(context, Uri.parse(layer.uri), target.size.edge,
@@ -1491,6 +1492,15 @@ internal fun ProWorkspaceScreenContent(
                             }
                         }
                         harmonic -> ProHarmonicFill.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                        heal && stack != null -> {
+                            val donorBitmap = stack.render(context) { job.ensureActive() }
+                            try {
+                                ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() },
+                                    readTarget = read) { region, pixels -> stack.read(donorBitmap, region, pixels) }
+                            } finally {
+                                donorBitmap.recycle()
+                            }
+                        }
                         heal -> ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                         else -> ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
                     })
@@ -1500,7 +1510,7 @@ internal fun ProWorkspaceScreenContent(
                         else -> ProCloneOperationKind.DONOR
                     }
                     ProAuthoredClone(opened.source, ProCloneRecipe(previous.operations +
-                        ProCloneOperation(capture.id, stroke, patch, kind)))
+                        ProCloneOperation(capture.id, stroke, patch, kind, stack?.sampling ?: ProCloneSampling.ORIGINAL)))
                 } finally {
                     opened.bitmap.recycle()
                 }
@@ -8103,8 +8113,8 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onBack = { returnFromCloneDonor(review) })
                                 } else if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
-                                    val record = if (repairKind == ProAuthoredRepairKind.HEAL) active.authoredHeal
-                                        else active.authoredClone
+                                    val healing = repairKind == ProAuthoredRepairKind.HEAL
+                                    val record = if (healing) active.authoredHeal else active.authoredClone
                                     val maximumRadius = if (repairKind.usesSmallPatch) {
                                         ProHarmonicFill.maxBrushRadius(requireNotNull(active.sourceSize))
                                     } else ProAuthoredClone.MAX_RADIUS
@@ -8135,14 +8145,14 @@ internal fun ProWorkspaceScreenContent(
                                         donorMode = cloneDonorMode,
                                         sampling = cloneSampling,
                                         availableSampling = ProCloneSampling.entries.filter { scope ->
-                                            scope == ProCloneSampling.ORIGINAL ||
-                                                ProCloneStackSample.prepare(document, active, scope) != null
+                                            scope == ProCloneSampling.ORIGINAL || (repairKind.samplesStack &&
+                                                ProCloneStackSample.prepare(document, active, scope, healing) != null)
                                         },
                                         onSampling = { next ->
                                             if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null &&
-                                                authoredRepairKind == ProAuthoredRepairKind.CLONE && cloneSampling != next &&
+                                                authoredRepairKind == repairKind && repairKind.samplesStack && cloneSampling != next &&
                                                 (next == ProCloneSampling.ORIGINAL ||
-                                                    ProCloneStackSample.prepare(latestDocument, active, next) != null)) {
+                                                    ProCloneStackSample.prepare(latestDocument, active, next, healing) != null)) {
                                                 cloneSampling = next
                                                 cloneDonorRequest = null
                                                 cloneDonor = null

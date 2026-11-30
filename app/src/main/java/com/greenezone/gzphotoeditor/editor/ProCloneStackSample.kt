@@ -15,7 +15,8 @@ internal class ProCloneStackSample private constructor(
     val target: ProCloneTarget,
     private val left: Int,
     private val top: Int,
-    val sampling: ProCloneSampling
+    val sampling: ProCloneSampling,
+    private val healing: Boolean
 ) {
     class Declined(message: String) : IOException(message)
 
@@ -27,12 +28,23 @@ internal class ProCloneStackSample private constructor(
         val sampling: ProCloneSampling get() = plan.sampling
 
         fun ownsGraph(current: ProDocument, layer: ProLayer): Boolean {
-            val now = prepare(current, layer, sampling) ?: return false
+            val now = prepare(current, layer, sampling, healing = plan.healing) ?: return false
+            if (plan.healing && !ownsHealPrefix(layer.authoredHeal)) return false
             return plan.target == now.target && plan.left == now.left && plan.top == now.top &&
                 plan.document.canvasSize == now.document.canvasSize && plan.document.background == now.document.background &&
                 // Completed strokes on the selected target leave the armed donor revision intact.
                 plan.document.layers.map { plan.withoutTargetRepairs(it) } ==
                     now.document.layers.map { now.withoutTargetRepairs(it) }
+        }
+
+        private fun ownsHealPrefix(current: ProAuthoredClone?): Boolean {
+            val armed = plan.document.layers.single { it.layerId == plan.target.layerId }.authoredHeal
+            if (current == null) return armed == null
+            if (current.source != targetSource) return false
+            val prefix = armed?.recipe?.operations.orEmpty()
+            val operations = current.recipe.operations
+            return operations.take(prefix.size) == prefix &&
+                operations.drop(prefix.size).all { it.sampling == sampling }
         }
 
         fun verify(context: Context, checkActive: () -> Unit) {
@@ -58,8 +70,11 @@ internal class ProCloneStackSample private constructor(
         }
     }
 
-    private fun withoutTargetRepairs(layer: ProLayer): ProLayer =
-        if (layer.layerId == target.layerId) layer.copy(authoredClone = null) else layer
+    private fun withoutTargetRepairs(layer: ProLayer): ProLayer = when {
+        layer.layerId != target.layerId -> layer
+        healing -> layer.copy(authoredHeal = null)
+        else -> layer.copy(authoredClone = null)
+    }
 
     fun verify(context: Context, checkActive: () -> Unit): Verified {
         val layers = document.layers.map { layer ->
@@ -79,7 +94,9 @@ internal class ProCloneStackSample private constructor(
     companion object {
         private const val MAX_PARTICIPANT_PIXELS = 12_000_000L
 
-        fun prepare(document: ProDocument, layer: ProLayer, sampling: ProCloneSampling): ProCloneStackSample? {
+        fun prepare(
+            document: ProDocument, layer: ProLayer, sampling: ProCloneSampling, healing: Boolean = false
+        ): ProCloneStackSample? {
             val size = document.canvasSize ?: return null
             val target = ProAuthoredClone.basisFor(layer) ?: return null
             if (sampling == ProCloneSampling.ORIGINAL || document.layerTree != null || document.linkedFinishes.isNotEmpty() ||
@@ -87,6 +104,9 @@ internal class ProCloneStackSample private constructor(
                 !layer.visible || layer.opacity != 1f || layer.blend != ProBlend.NORMAL ||
                 layer.mask != null || layer.paintedMask != null || layer.compoundMask != null ||
                 layer.effect != ProPixelEffect.NONE || layer.effectStack != null || layer.localTone != null) return null
+            // Heal replays before the layer's grade and other repairs, using the original target tone.
+            if (healing && (layer.edits != EditDocument() || layer.retouches.isNotEmpty() ||
+                    layer.authoredClone != null)) return null
             val index = document.layers.indexOfFirst { it === layer }
             if (index < 0) return null
             val participants = (if (sampling == ProCloneSampling.CURRENT_AND_BELOW) document.layers.take(index + 1)
@@ -109,7 +129,7 @@ internal class ProCloneStackSample private constructor(
             }
             val (left, top) = bounds[participants.indexOfFirst { it === layer }]
             val scoped = ProDocument(participants, background = document.background, canvasSize = size)
-            return ProCloneStackSample(scoped, target, left, top, sampling)
+            return ProCloneStackSample(scoped, target, left, top, sampling, healing)
         }
     }
 }
