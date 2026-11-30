@@ -236,7 +236,7 @@ class AndroidRegularDngDefaultCropTest {
     @Test fun actualListedStageOneBadPixelRepairsTheNamedDngAndNativePng16() {
         val bytes = Base64.getDecoder().decode(LISTED_REPAIR)
         val identity = RegularPrecisionSource.Identity(
-            "22e06609eeb849ecb5ee6075d47169101fae4e857cfa3ad580af48da340352d2", 649, 3, 2
+            "343bd869c5c0e05879084575fd44ea200ae7769a743c868041164c26566d9ee5", 650, 3, 2
         )
         assertEquals(identity.byteLength, bytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -365,12 +365,12 @@ class AndroidRegularDngDefaultCropTest {
             "AwABAAAAI4AAAAoBAwABAAAAAQAAABEBBAADAAAAUgEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAwAAABcB" +
             "BAADAAAAXgEAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQMAABTGAgAYAAAAagEAABnG" +
             "AwACAAAAAgACABrGAwAEAAAAggEAAB3GBAABAAAAAAQAAB/GBQACAAAAigEAACDGBAACAAAAmgEAACHGCgAJAAAAogEAACjG" +
-            "BQADAAAA6gEAAFrGAwABAAAAFQAAAI3GBAAEAAAAAgIAAEDHBwAoAAAAYQIAAAAAAAASAgAANAIAAFYCAAAhAAAAIQAAAAsA" +
+            "BQADAAAA6gEAAFrGAwABAAAAFQAAAI3GBAAEAAAAAgIAAEDHBwAoAAAAYgIAAAAAAAASAgAANAIAAFYCAAAhAAAAIQAAAAsA" +
             "AABJbmRlcGVuZGVudCBJbnNldCBCYXllcgAQABgAIAAoAAMAAAADAAAABQAAAAUAAAADAAAAAgAAAB8yAAB3DwAAt/7//9YA" +
             "AABK+P//dw8AALsA8//aaA0A6ycZANpoDQCnjgAA2mgNAMECAACBMQAA5/X//4ExAADBAgAAmwIAAAEAAAABAAAAAQAAAAEA" +
             "AAABAAAAAQAAAAEAAAABAAAABgAAAAYAAADqfqfqfqfqfqfqf+pxQBJRQBUxQOp/6nE1H0FfIqGh6n8A6nFAFjP/GhFA6n/q" +
-            "cX8kYbkowgvqf+pxQByRQCFxQOp/AOp+p+p+p+p+p+p/AAAAAQAAAAUBAwAAAAAAAAAAABQAAAADAAAAAQAAAAAAAAADAAAA" +
-            "Aw=="
+            "cX8kYbkowgvqf+pxQByRQCFxQOp/AOp+p+p+p+p+p+p/AAAAAAEAAAAFAQMAAAAAAAAAAAAUAAAAAwAAAAEAAAAAAAAAAwAA" +
+            "AAM="
 
         // The known logical lattice below, independently packed by listing physical row fields
         // [0,3,6,1,4,2,5] and column fields [0,2,4,6,1,3,5] across three TIFF strips.
