@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,7 +112,8 @@ internal fun ProOrderedEffectsPanel(
         // A new owner, revision or locked state retires both the draft and its selection.
         var groupSettings by remember(target, available) { mutableStateOf<ProEffectInstance?>(null) }
         var groupSettingsEffectId by remember(target, available) { mutableStateOf(selectedId) }
-        fun canChangeStack(): Boolean = !groupOutput || groupSettings == null
+        val groupRange = remember(target, available) { mutableStateOf<EffectBrightnessDraft?>(null) }
+        fun canChangeStack(): Boolean = !groupOutput || (groupSettings == null && groupRange.value == null)
         val stackAvailable = available && canChangeStack()
         val stackFull = records.size >= ProEffectStack.MAX_EFFECTS
         val mayAdd = stackAvailable && canAdd && !stackFull
@@ -189,8 +191,10 @@ internal fun ProOrderedEffectsPanel(
 
         val effect = ProOrderedEffectTarget(target, current.id)
         val displayed = groupSettings ?: current
+        val settingsAvailable = available && groupRange.value == null
+        fun ownsGroupSelection(): Boolean = groupSettingsEffectId == current.id && !choosing
         fun stageGroupSettings(edit: (ProEffectInstance) -> ProEffectInstance) {
-            if (groupSettingsEffectId == current.id) {
+            if (ownsGroupSelection() && groupRange.value == null) {
                 groupSettings = edit(groupSettings ?: current).takeUnless { it == current }
             }
         }
@@ -199,7 +203,7 @@ internal fun ProOrderedEffectsPanel(
         val strength = ((displayed.strength * 100f / 255f).roundToInt()).toString() + "%"
         EffectSlider(
             "Effect strength", strength, "strength", displayed.strength.toFloat(), 0f..255f, steps = 0,
-            enabled = available,
+            enabled = settingsAvailable,
             onChange = { next ->
                 val rounded = next.roundToInt()
                 if (groupOutput) {
@@ -223,7 +227,7 @@ internal fun ProOrderedEffectsPanel(
                 else (2 + displayed.amount * 6f).roundToInt().toString() + " levels"
             EffectSlider(
                 if (threshold) "Threshold amount" else "Posterize amount", quantity, "amount",
-                displayed.amount, 0f..1f, steps = if (threshold) 0 else 5, enabled = available,
+                displayed.amount, 0f..1f, steps = if (threshold) 0 else 5, enabled = settingsAvailable,
                 onChange = {
                     if (groupOutput) {
                         stageGroupSettings { draft -> draft.copy(amount = it) }
@@ -269,53 +273,78 @@ internal fun ProOrderedEffectsPanel(
                 if (canChangeStack()) onRemove(effect)
             }
         }
-        if (!groupOutput && current.spatialSource == null && onBrightnessRange != null) {
-            EffectBrightnessEditor(effect, current.brightnessRange, available) { onBrightnessRange(effect, it) }
+        if (current.spatialSource == null && onBrightnessRange != null) {
+            EffectBrightnessEditor(
+                owner = effect,
+                original = current.brightnessRange,
+                enabled = available && groupSettings == null,
+                groupDraft = groupRange.takeIf { groupOutput },
+                ownsGroupSelection = { ownsGroupSelection() && groupSettings == null }
+            ) { onBrightnessRange(effect, it) }
         }
     }
+}
+
+private class EffectBrightnessDraft(initial: ProEffectBrightnessRange) {
+    var range by mutableStateOf(initial)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EffectBrightnessEditor(
-    owner: ProOrderedEffectTarget, original: ProEffectBrightnessRange?, enabled: Boolean,
+    owner: ProOrderedEffectTarget,
+    original: ProEffectBrightnessRange?,
+    enabled: Boolean,
+    groupDraft: MutableState<EffectBrightnessDraft?>?,
+    ownsGroupSelection: () -> Boolean,
     apply: (ProEffectBrightnessRange?) -> Unit
 ) {
-    var draft by remember(owner, original) { mutableStateOf<ProEffectBrightnessRange?>(null) }
+    val localDraft = remember(owner, original) { mutableStateOf<EffectBrightnessDraft?>(null) }
+    var draft by (groupDraft ?: localDraft)
     DisposableEffect(owner, original) {
-        onDispose { draft = null }
+        onDispose { localDraft.value = null }
     }
-    val editing = draft
+    val openedDraft = draft
+    val editing = openedDraft?.range
+    fun ownsOpenDraft(): Boolean =
+        groupDraft == null || (draft === openedDraft && ownsGroupSelection())
     if (editing == null) {
         val label = if (original == null) "Restrict effect range…"
             else "${original.channel.label} range · ${original.minimum}–${original.maximum}"
         EffectAction(label, "brightness-open", enabled) {
-            if (draft == null) draft = original ?: ProEffectBrightnessRange(64, 191)
+            if (draft == null && ownsOpenDraft()) {
+                draft = EffectBrightnessDraft(original ?: ProEffectBrightnessRange(64, 191))
+            }
         }
         return
     }
     Text("Input range", color = EditorWhite, fontSize = 13.sp)
-    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (channel in ProEffectRangeChannel.entries) {
-            FilterChip(selected = channel == editing.channel, onClick = {
-                if (draft === editing) draft = editing.copy(channel = channel)
-            }, label = { Text(channel.label) }, enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp)
-                    .testTag("pro-effects-range-channel-${channel.name.lowercase()}"))
+    if (groupDraft == null) {
+        FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (channel in ProEffectRangeChannel.entries) {
+                FilterChip(selected = channel == editing.channel, onClick = {
+                    draft?.takeIf { it.range === editing }?.let { it.range = editing.copy(channel = channel) }
+                }, label = { Text(channel.label) }, enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("pro-effects-range-channel-${channel.name.lowercase()}"))
+            }
         }
+    }
+    fun changeRange(edit: (ProEffectBrightnessRange) -> ProEffectBrightnessRange) {
+        if (ownsOpenDraft()) draft?.let { it.range = edit(it.range) }
     }
     Text("Uses the color entering this effect. Both limits are included.", color = EditorMuted, fontSize = 13.sp)
     val channelLabel = editing.channel.label.lowercase()
     EffectSlider("Minimum $channelLabel", editing.minimum.toString(), "brightness-min",
         editing.minimum.toFloat(), 0f..254f, steps = 0, enabled = enabled, onChange = { value ->
-            draft = draft?.let {
+            changeRange {
                 val lowerLimit = if (it.maximum == 255) 1 else 0
                 it.copy(minimum = value.roundToInt().coerceIn(lowerLimit, it.maximum - 1))
             }
         }, onFinished = {})
     EffectSlider("Maximum $channelLabel", editing.maximum.toString(), "brightness-max",
         editing.maximum.toFloat(), 1f..255f, steps = 0, enabled = enabled, onChange = { value ->
-            draft = draft?.let {
+            changeRange {
                 val upperLimit = if (it.minimum == 0) 254 else 255
                 it.copy(maximum = value.roundToInt().coerceIn(it.minimum + 1, upperLimit))
             }
@@ -323,21 +352,21 @@ private fun EffectBrightnessEditor(
     EffectSlider("Soft edge", editing.softness.toString(), "brightness-softness",
         editing.softness.toFloat(), 0f..ProEffectBrightnessRange.MAX_SOFTNESS.toFloat(),
         steps = 0, enabled = enabled, onChange = { value ->
-            draft = draft?.copy(softness = value.roundToInt())
+            changeRange { it.copy(softness = value.roundToInt()) }
         }, onFinished = {})
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         EffectAction("Apply range", "brightness-apply", enabled && editing != original, Modifier.weight(1f)) {
-            if (draft === editing) {
+            if (ownsOpenDraft() && draft?.range === editing) {
                 draft = null
                 apply(editing)
             }
         }
         EffectAction("Cancel", "brightness-cancel", enabled, Modifier.weight(1f)) {
-            if (draft === editing) draft = null
+            if (ownsOpenDraft() && draft?.range === editing) draft = null
         }
     }
     if (original != null) EffectAction("Clear range", "brightness-clear", enabled) {
-        if (draft === editing) {
+        if (ownsOpenDraft() && draft?.range === editing) {
             draft = null
             apply(null)
         }
