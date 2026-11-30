@@ -161,7 +161,12 @@ class AndroidProGroupRasterTest {
                 else -> Color.rgb(64, 64, 64)
             }
         }
-        for ((effects, expected) in listOf(listOf(bevel, invert) to 124, listOf(invert, bevel) to 213)) {
+        val cases = listOf(
+            Triple(listOf(bevel, invert), 124, 191),
+            Triple(listOf(invert, bevel), 213, 191),
+            Triple(listOf(bevel.copy(amount = 1f), invert), 124, 141)
+        )
+        for ((effects, expected, nextPixel) in cases) {
             val tree = ProLayerTree(listOf(group.copy(effectStack = ProEffectStack(owner, effects))))
             val rendered = ProRaster.renderWithLoader(document.withLayerTree(tree), width, height, preview = false) { _, _, _ ->
                 Bitmap.createBitmap(source, width, height, Bitmap.Config.ARGB_8888)
@@ -173,6 +178,8 @@ class AndroidProGroupRasterTest {
                 assertEquals(shade, rendered.getPixel(512, 192))
                 assertEquals(Color.TRANSPARENT, rendered.getPixel(510, 64))
                 assertEquals(Color.TRANSPARENT, rendered.getPixel(511, 192))
+                // Three of four opposite taps reach transparency at radius 3, while none do at radius 1.
+                assertEquals(Color.rgb(nextPixel, nextPixel, nextPixel), rendered.getPixel(513, 192))
                 assertEquals(Color.rgb(191, 191, 191), rendered.getPixel(580, 192))
                 assertEquals(128, Color.alpha(rendered.getPixel(620, 192)))
                 assertEquals(Color.TRANSPARENT, rendered.getPixel(900, 192))
