@@ -88,6 +88,8 @@ object ProStore {
     private const val GROUP_INSET_BEVEL_VERSION = 69
     private const val CUBIC_OVERLAP_VERSION = 70
     private const val PAINTED_STROKE_FLOW_VERSION = 71
+    private const val GROUP_FILTER_STROKE_FLOW_VERSION = 72
+    private const val GROUP_BEVEL_LIGHT_VERSION = 73
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -106,6 +108,7 @@ object ProStore {
     private const val RANGE_CHANNEL = "channel"
     private const val INSET_BEVEL = "INSET_BEVEL"
     private const val GROUP_INSET_BEVEL = "GROUP_INSET_BEVEL"
+    private const val GROUP_BEVEL_LIGHT = "bevelLight"
     private const val BEVEL_SOURCE = "bevelSource"
     private const val DISPLACEMENT = "DISPLACEMENT"
     private const val DISPLACEMENT_SOURCE = "displacementSource"
@@ -201,6 +204,7 @@ object ProStore {
         var hasGroupStrokePressure = false
         var hasFilterStrokePressure = false
         var hasFilterStrokeOpacity = false
+        var hasGroupOrFilterFlow = false
         var sampledPixels = 0L
         var hasColorRangeSetOperations = false
         var hasColorRangeRefinement = false
@@ -300,7 +304,9 @@ object ProStore {
                     if (effect.has(FILTER_MASK)) {
                         val strokes = effect.getJSONObject(FILTER_MASK).getJSONArray("strokes")
                         countPaint(strokes, strict = true, allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
-                            allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION)
+                            allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION,
+                            allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION)
+                        hasGroupOrFilterFlow = hasGroupOrFilterFlow || ProMaskStrokeCodec.hasFlow(strokes)
                         hasFilterStrokePressure = hasFilterStrokePressure || ProMaskStrokeCodec.hasPressure(strokes)
                         hasFilterStrokeOpacity = hasFilterStrokeOpacity || ProMaskStrokeCodec.hasOpacity(strokes)
                     }
@@ -332,7 +338,9 @@ object ProStore {
                 if (node.has("mask")) {
                     val mask = node.getJSONObject("mask")
                     val strokes = mask.getJSONArray("strokes")
-                    countPaint(strokes, strict = true, allowPressure = version >= GROUP_STROKE_PRESSURE_VERSION)
+                    countPaint(strokes, strict = true, allowPressure = version >= GROUP_STROKE_PRESSURE_VERSION,
+                        allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION)
+                    hasGroupOrFilterFlow = hasGroupOrFilterFlow || ProMaskStrokeCodec.hasFlow(strokes)
                     hasGroupStrokePressure = hasGroupStrokePressure || ProMaskStrokeCodec.hasPressure(strokes)
                     if (mask.has("operations")) countVector(mask)
                 }
@@ -343,6 +351,7 @@ object ProStore {
         if (version == GROUP_STROKE_PRESSURE_VERSION) require(hasGroupStrokePressure)
         if (version == FILTER_STROKE_PRESSURE_VERSION) require(hasFilterStrokePressure)
         if (version == FILTER_STROKE_OPACITY_VERSION) require(hasFilterStrokeOpacity)
+        if (version == GROUP_FILTER_STROKE_FLOW_VERSION) require(hasGroupOrFilterFlow)
     }
 
     private val ProEffectStack.hasChannelRange: Boolean get() =
@@ -385,6 +394,9 @@ object ProStore {
     private val ProEffectStack.hasPointRange: Boolean get() = effects.any { it.brightnessRange != null }
     private val ProEffectStack.hasGroupInsetBevel: Boolean get() = effects.any { it.groupInsetBevel }
 
+    private val ProEffectStack.hasGroupBevelLight: Boolean get() =
+        effects.any { it.groupBevelLight != ProGroupBevelLight.UPPER_LEFT }
+
     private fun ProEffectStack.legacyGroupInvert(): ProEffectInstance? = effects.singleOrNull()?.takeIf {
         it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255 && it.brightnessRange == null
     }
@@ -396,7 +408,7 @@ object ProStore {
     private fun ProPaintedEffectMask.toNativeJson(): JSONObject = JSONObject()
         .put("id", id).put("effect", effectId).put("layer", layerId).put("placement", placementId)
         .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
-        .put("strokes", ProMaskStrokeCodec.encode(coverage, allowOpacity = true, allowPressure = true))
+        .put("strokes", ProMaskStrokeCodec.encode(coverage, allowOpacity = true, allowPressure = true, allowFlow = true))
 
     private fun effectAmount(record: JSONObject): Float {
         val bits = exactInteger(record.get("amountBits"), Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong())
@@ -652,7 +664,7 @@ object ProStore {
         return records
     }
 
-    private fun JSONObject.readEffectStack(allowOpacity: Boolean, allowPressure: Boolean): ProEffectStack {
+    private fun JSONObject.readEffectStack(allowOpacity: Boolean, allowPressure: Boolean, allowFlow: Boolean): ProEffectStack {
         val owner = ProEffectOwner(ProEffectScope.valueOf(get("scope") as String), get("owner") as String)
         val instances = getJSONArray("instances")
         val allowChannel = getInt("version") >= CHANNEL_EFFECT_RANGE_RECORD_VERSION
@@ -662,7 +674,7 @@ object ProStore {
                 ProPaintedEffectMask(it.getString("id"), it.getString("effect"), it.getString("layer"),
                     it.getString("placement"), it.readPaintedSource(),
                     ProMaskStrokeCodec.decode(it.getJSONArray("strokes"), strictFields = true,
-                        allowOpacity = allowOpacity, allowPressure = allowPressure))
+                        allowOpacity = allowOpacity, allowPressure = allowPressure, allowFlow = allowFlow))
             }
             val kind = item.get("kind") as String
             val bevel = if (kind == INSET_BEVEL) item.getJSONObject(BEVEL_SOURCE).let {
@@ -762,6 +774,9 @@ object ProStore {
                                 stack.effects.forEach { effect ->
                                     instances.put(effect.toNativeEffectHeader().apply {
                                         effect.brightnessRange?.let { put(BRIGHTNESS_RANGE, it.toNativeJson()) }
+                                        if (effect.groupBevelLight != ProGroupBevelLight.UPPER_LEFT) {
+                                            put(GROUP_BEVEL_LIGHT, effect.groupBevelLight.name)
+                                        }
                                     })
                                 }
                                 put(GROUP_POINT_EFFECT_STACK, JSONObject()
@@ -792,21 +807,27 @@ object ProStore {
         val effects = List(encoded.length()) { index ->
             val item = encoded.getJSONObject(index)
             val hasRange = item.has(BRIGHTNESS_RANGE)
-            require(item.length() == if (hasRange) 6 else 5)
+            val hasLight = item.has(GROUP_BEVEL_LIGHT)
+            require(item.length() == 5 + (if (hasRange) 1 else 0) + (if (hasLight) 1 else 0))
             require(!hasRange || version >= GROUP_POINT_RANGE_VERSION)
             val effectId = readHierarchyId(item.get("id"))
             require(effectIds.add(effectId))
             val nativeKind = item.get("kind") as String
             val bevel = nativeKind == GROUP_INSET_BEVEL
+            require(!hasLight || (bevel && version >= GROUP_BEVEL_LIGHT_VERSION))
             val kind = if (bevel) {
                 require(version >= GROUP_INSET_BEVEL_VERSION && !hasRange)
                 ProPixelEffect.NONE
             } else ProPixelEffect.valueOf(nativeKind).also { require(it.supportsIsolatedGroupOutput()) }
             val range = if (hasRange) item.getJSONObject(BRIGHTNESS_RANGE)
                 .readBrightnessRange(allowChannel = version >= GROUP_CHANNEL_RANGE_VERSION) else null
+            val light = if (hasLight) {
+                ProGroupBevelLight.valueOf(item.get(GROUP_BEVEL_LIGHT) as String)
+                    .also { require(it != ProGroupBevelLight.UPPER_LEFT) }
+            } else ProGroupBevelLight.UPPER_LEFT
             ProEffectInstance(effectId, kind, effectAmount(item),
                 exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
-                brightnessRange = range, groupInsetBevel = bevel)
+                brightnessRange = range, groupInsetBevel = bevel, groupBevelLight = light)
         }
         return ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), effects)
             .also { require(it.legacyGroupInvert() == null) }
@@ -868,7 +889,8 @@ object ProStore {
                         val children = readSiblings(node.getJSONArray("children"), depth + 1)
                         clippingBase = id.takeIf { compositing == ProGroupCompositing.ISOLATED }
                         val mask = if (hasMask) ProGroupMaskCodec.decode(
-                            node.getJSONObject("mask"), id, allowRefinement, allowPressure = allowGroupPressure
+                            node.getJSONObject("mask"), id, allowRefinement, allowPressure = allowGroupPressure,
+                            allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -994,6 +1016,10 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelLight } == true -> GROUP_BEVEL_LIGHT_VERSION
+                document.layerTree?.groupMasks?.any { it.hasFlow } == true || document.layers.any { layer ->
+                    layer.effectStack?.effects?.any { it.paintedMask?.hasFlow == true } == true
+                } -> GROUP_FILTER_STROKE_FLOW_VERSION
                 document.layers.any { layer ->
                     layer.paintedMask?.coverage?.strokes?.any { it.flowPercent != null } == true
                 } -> PAINTED_STROKE_FLOW_VERSION
@@ -1186,7 +1212,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PAINTED_STROKE_FLOW_VERSION) return null
+            if (version !in 1..GROUP_BEVEL_LIGHT_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1234,6 +1260,8 @@ object ProStore {
                 tree?.groupEffectStacks?.any { it.hasChannelRange } != true) return null
             if (version == GROUP_INSET_BEVEL_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasGroupInsetBevel } != true) return null
+            if (version == GROUP_BEVEL_LIGHT_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasGroupBevelLight } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
@@ -1337,7 +1365,8 @@ object ProStore {
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack(
                         allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
-                        allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION
+                        allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION,
+                        allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION
                     ) else null,
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
                         ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)),
@@ -1452,7 +1481,7 @@ object ProStore {
                     it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() || it.usesBrushDynamicsWire() ||
                     it.usesBackdropGradientWire() || it.usesImportedPixelMaskWire() ||
                     it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
-                    it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesPaintedStrokeFlowWire()) return null
+                    it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -1468,7 +1497,7 @@ object ProStore {
                     it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() ||
                     it.usesBrushDynamicsWire() || it.usesBackdropGradientWire() ||
                     it.usesImportedPixelMaskWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
-                    it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesPaintedStrokeFlowWire()
+                    it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -1749,7 +1778,7 @@ object ProStore {
         has(LAYER_TREE) || optInt("version", -1) in setOf(
             LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION, GROUP_STROKE_PRESSURE_VERSION,
             GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION, GROUP_CHANNEL_RANGE_VERSION,
-            GROUP_INSET_BEVEL_VERSION)
+            GROUP_INSET_BEVEL_VERSION, GROUP_BEVEL_LIGHT_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
@@ -1831,8 +1860,8 @@ object ProStore {
         }
     }
 
-    private fun JSONObject.usesPaintedStrokeFlowWire(): Boolean {
-        if (optInt("version", -1) == PAINTED_STROKE_FLOW_VERSION) return true
+    private fun JSONObject.usesMaskStrokeFlowWire(): Boolean {
+        if (optInt("version", -1) in PAINTED_STROKE_FLOW_VERSION..GROUP_FILTER_STROKE_FLOW_VERSION) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.optJSONArray("strokes")
@@ -1905,7 +1934,7 @@ object ProStore {
             usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesLocalToneWire() || usesMaskAttachmentWire() || usesBrushDynamicsWire() ||
             usesBackdropGradientWire() || usesImportedPixelMaskWire() || usesPaintedStrokeOpacityWire() ||
             usesOriginalIdentityWire() || usesSavedColorRangesWire() || usesPaintedStrokePressureWire() ||
-            usesPaintedStrokeFlowWire() || optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
+            usesMaskStrokeFlowWire() || optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
         if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null

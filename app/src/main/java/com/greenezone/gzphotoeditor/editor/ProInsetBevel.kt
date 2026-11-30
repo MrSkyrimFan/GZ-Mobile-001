@@ -5,6 +5,13 @@ import android.graphics.Bitmap
 import android.net.Uri
 import kotlin.math.roundToInt
 
+enum class ProGroupBevelLight(val label: String, internal val x: Int, internal val y: Int) {
+    UPPER_LEFT("Upper left", 1, 1),
+    UPPER_RIGHT("Upper right", -1, 1),
+    LOWER_LEFT("Lower left", 1, -1),
+    LOWER_RIGHT("Lower right", -1, -1)
+}
+
 /** The verified Photo source and placement that own an ordered inset bevel. */
 data class ProInsetBevel(val placementId: String, val source: ProMaskSourceRef) {
     init { require(placementId.isNotBlank() && placementId.length <= 80 && supportsSize(source.size)) }
@@ -62,13 +69,14 @@ internal class ProInsetBevelHalo(private val groupOutput: Boolean = false) {
         (minOf(sourceWidth, sourceHeight) * ProInsetBevel.groupWidthFraction(amount)).roundToInt().coerceAtLeast(1)
     } else ProInsetBevel.radius(sourceWidth, sourceHeight, amount)
 
-    fun shade(pixel: Int, x: Int, y: Int, radius: Int): Int {
+    fun shade(pixel: Int, x: Int, y: Int, radius: Int, light: ProGroupBevelLight): Int {
         if (pixel ushr 24 == 0) return pixel
         var difference = 0
-        // The upper-left light and lower-right shade use the same four radii.
         for (step in 1..4) {
             val offset = (radius * step + 3) / 4
-            difference += alpha(x + offset, y + offset) - alpha(x - offset, y - offset)
+            val dx = offset * light.x
+            val dy = offset * light.y
+            difference += alpha(x + dx, y + dy) - alpha(x - dx, y - dy)
         }
         if (difference == 0) return pixel
         val gain = .35 * difference / (4 * 255)

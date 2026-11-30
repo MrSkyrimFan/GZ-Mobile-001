@@ -5,6 +5,7 @@ import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPaintedEffectMask
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProSourcePlacement
 import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
@@ -396,6 +397,54 @@ class AndroidProGroupMaskCodecTest {
         val repeated = workingWire.substring(0, groupPressure) + "\"pressure\":\"gA==\"," +
             workingWire.substring(groupPressure)
         assertNull(ProStore.decode(repeated))
+    }
+
+    @Test fun groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes() {
+        val size = ProPixelSize(64, 64)
+        val stroke = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .125f, 0, flowPercent = 50)
+        val photo = photoWithPressure(size, listOf(stroke))
+        val photoMask = requireNotNull(photo.paintedMask)
+        val effectId = "60000000-0000-0000-0000-000000000001"
+        val filterId = "70000000-0000-0000-0000-000000000001"
+        val filter = ProPaintedEffectMask(filterId, effectId, photoMask.layerId, photoMask.placementId, photoMask.source)
+        val group = ProGroupMask(MASK_ID, GROUP_ID, size)
+        val flowedGroup = requireNotNull(group.append(stroke))
+        fun document(mask: ProGroupMask, effectMask: ProPaintedEffectMask): ProDocument {
+            val effect = ProEffectInstance(effectId, ProPixelEffect.INVERT, maskId = filterId, paintedMask = effectMask)
+            val stack = ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, photoMask.layerId), listOf(effect))
+            return documentWithMask(photo.copy(effectStack = stack), mask)
+        }
+
+        val legacy = document(group, filter)
+        val legacyWire = ProStore.encode(legacy)
+        assertEquals(71, JSONObject(legacyWire).getInt("version"))
+        assertEquals(legacyWire, ProStore.encode(requireNotNull(ProStore.decode(legacyWire))))
+        assertNull(ProStore.decode(JSONObject(legacyWire).put("version", 72).toString()))
+
+        val flowedFilter = filter.copy(coverage = ProMaskCoverage(listOf(stroke)))
+        for (project in listOf(document(flowedGroup, filter), document(group, flowedFilter),
+                document(flowedGroup, flowedFilter))) {
+            val wire = ProStore.encode(project)
+            assertEquals(72, JSONObject(wire).getInt("version"))
+            val decoded = requireNotNull(ProStore.decode(wire))
+            assertEquals(project, decoded)
+            assertEquals(wire, ProStore.encode(decoded))
+            // The photo record still supplies a valid v71 marker. Only the foreign owner prevents a downgrade.
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 71).toString()))
+        }
+
+        val groupWire = ProGroupMaskCodec.encode(flowedGroup)
+        assertEquals(4, groupWire.getInt("version"))
+        assertEquals(flowedGroup, ProGroupMaskCodec.decode(groupWire, GROUP_ID, allowFlow = true))
+        assertThrows(IllegalArgumentException::class.java) { ProGroupMaskCodec.decode(groupWire, GROUP_ID) }
+        val foreign = JSONObject(groupWire.toString()).put("version", 3)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.decode(foreign, GROUP_ID, allowFlow = true)
+        }
+        val unneeded = ProGroupMaskCodec.encode(group).put("version", 4)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.decode(unneeded, GROUP_ID, allowFlow = true)
+        }
     }
 
     @Test fun groupAndPhotoPressureShareOneBoundedReplayBudget() {

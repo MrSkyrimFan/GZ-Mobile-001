@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
 import com.greenezone.gzphotoeditor.editor.recommendAutoTone
@@ -1451,14 +1452,18 @@ fun PhotoEditorScreen(
         val catalogOpen = candidate.catalogOpen
         val reblendPrior = candidate.reblendPrior
         val hdrMotionRevision = hdrMerge?.revisedRecipe != null
+        val focusRegionRevision = focusStack?.revisedRecipe != null
+        val compositeRevision = hdrMotionRevision || focusRegionRevision || panorama?.reblendInputs != null
         fun finishOpen() {
             pendingDeparture = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
-            if (reblendPrior != null) notice = if (hdrMotionRevision) {
-                "Revised HDR copy opened. Previous HDR merge kept in working drafts."
-            } else "Revised panorama opened. Previous panorama kept in working drafts."
+            if (reblendPrior != null) notice = when {
+                hdrMotionRevision -> "Revised HDR copy opened. Previous HDR merge kept in working drafts."
+                focusRegionRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
+                else -> "Revised panorama opened. Previous panorama kept in working drafts."
+            }
         }
         fun reportOpenFailure(message: String) {
             if (catalogOpen != null) catalogStatus = message else nativeOpenError = message
@@ -1468,11 +1473,14 @@ fun PhotoEditorScreen(
         if (reblendPrior != null && (outgoing?.ref?.id != reblendPrior.id ||
             reblendPrior.regular?.ownerId != pending.token.ownerId ||
             reblendPrior.regular?.contentRevision != pending.token.contentRevision ||
-            reblendPrior.regular?.document != candidate.edits || (!hdrMotionRevision && panorama?.reblendInputs == null))) {
+            reblendPrior.regular?.document != candidate.edits || !compositeRevision)) {
             discardUnsubmittedComposite()
             cancelDeparture()
-            reportOpenFailure(if (hdrMotionRevision) "This HDR merge changed. Open Motion protection again."
-                else "This panorama changed. Reopen placement before reblending.")
+            reportOpenFailure(when {
+                hdrMotionRevision -> "This HDR merge changed. Open Motion protection again."
+                focusRegionRevision -> "This focus stack changed. Open its source map again."
+                else -> "This panorama changed. Reopen placement before reblending."
+            })
             return
         }
         val legacyExportOwner = sourceUri != null && photoExport.initialRecoveryId != null &&
@@ -1576,14 +1584,19 @@ fun PhotoEditorScreen(
                     if (parked != null) {
                         if (!stillOwned()) return@publication
                         try {
-                            if (hdrMotionRevision) verifyHdrMotionRevision(context, requireNotNull(hdrMerge))
-                            else verifyPanoramaReblend(context, requireNotNull(panorama))
+                            when {
+                                hdrMotionRevision -> verifyHdrMotionRevision(context, requireNotNull(hdrMerge))
+                                focusRegionRevision -> verifyFocusRegionRevision(context, requireNotNull(focusStack))
+                                else -> verifyPanoramaReblend(context, requireNotNull(panorama))
+                            }
                         } catch (canceled: CancellationException) {
                             throw canceled
                         } catch (_: Exception) {
-                            if (stillOwned()) reportOpenFailure(if (hdrMotionRevision) {
-                                "A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged."
-                            } else "A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
+                            if (stillOwned()) reportOpenFailure(when {
+                                hdrMotionRevision -> "A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged."
+                                focusRegionRevision -> "A retained focus photo changed or became unavailable. Your focus stack is unchanged."
+                                else -> "A retained panorama shot changed or became unavailable. Your panorama is unchanged."
+                            })
                             return@publication
                         }
                     }
@@ -1671,9 +1684,11 @@ fun PhotoEditorScreen(
                         })
                     if (failed != null && stillOwned()) {
                         reportOpenFailure(when {
-                            reblendExportHeld -> if (hdrMotionRevision) {
-                                "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
-                            } else "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            reblendExportHeld -> when {
+                                hdrMotionRevision -> "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
+                                focusRegionRevision -> "Finish or dismiss the previous export before revising the focus region. Your focus stack is unchanged."
+                                else -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            }
                             catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
                             else -> nativeWorkMessage(failed)
                         })
@@ -3742,6 +3757,20 @@ fun PhotoEditorScreen(
                             }
                         })
                     }
+                    val sharpenablePng = precisionSource?.identity?.let {
+                        PrecisionPng16.supportsStandardDimensions(it.width, it.height)
+                    } == true
+                    if (hasPhoto && !child && !isHdrMerge && sharpenablePng) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_SHARPENED_PNG, "Export sharpened 16-bit PNG…") {
+                            val precision = precisionSource
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                gestureStart == null && precision != null && precision !is RegularHdrSource &&
+                                !cancelDraft()) {
+                                photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
+                                    precision.format, sharpenPngOutput = true)
+                            }
+                        })
+                    }
                     add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                         if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
                     add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
@@ -3956,9 +3985,38 @@ fun PhotoEditorScreen(
                 }
             }
 
-            if (focusMapToken?.let { it.ownerId == photoOwnerId && it.contentRevision == contentRevision } == true) {
+            focusMapToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
                 (precisionSource as? RegularFocusSource)?.let { source ->
-                    RegularFocusMapDialog(source) { focusMapToken = null }
+                    val onRevise: ((PreparedFocusStack) -> Boolean)? = if (standaloneRegularRoot() == null) null
+                    else adopt@{ stage ->
+                        if (focusMapToken != token || photoOwnerId != token.ownerId ||
+                            contentRevision != token.contentRevision || precisionSource !== source || busy || exporting ||
+                            pendingDeparture != null || switchRequest != null || gestureStart != null ||
+                            workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                        val root = standaloneRegularRoot() ?: return@adopt false
+                        val prior = captureNativeWork(NativeWorkMode.REGULAR)
+                        val old = prior.regular ?: return@adopt false
+                        val revised = stage.revisedRecipe ?: return@adopt false
+                        val retained = source.recipe
+                        val previous = retained.manualRegion ?: return@adopt false
+                        if (prior.id != root.ref.id || old.precision != source.identity ||
+                            revised.inputs != retained.inputs || revised.crop != retained.crop ||
+                            revised.referenceSha256 != retained.referenceSha256 || revised.manualRegion == previous ||
+                            (revised.manualRegion != null && revised.manualRegion.region != previous.region)) return@adopt false
+                        val candidate = PhotoReplacement(stage.uri, edits = old.document,
+                            precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stage, reblendPrior = prior)
+                        focusMapToken = null
+                        pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
+                        openPreparedPhoto(candidate)
+                        true
+                    }
+                    key(token.operationId) {
+                        RegularFocusMapDialog(source, onAdoptRevision = onRevise) {
+                            if (focusMapToken == token) focusMapToken = null
+                        }
+                    }
                 }
             }
 

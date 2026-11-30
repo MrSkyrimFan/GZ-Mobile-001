@@ -1,0 +1,12 @@
+sRGB2014.icc (February 2015 revision)
+Copyright International Color Consortium, 2015
+
+Source
+https://registry.color.org/rgb-registry/profiles/sRGB2014.icc
+
+Profile description and terms
+https://registry.color.org/rgb-registry/srgbprofiles
+https://registry.color.org/profile-library/
+
+This unmodified 3,024-byte ICC profile is an Android test fixture.
+SHA-256 384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a

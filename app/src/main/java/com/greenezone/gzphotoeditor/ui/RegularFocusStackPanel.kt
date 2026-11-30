@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -51,6 +52,7 @@ import androidx.core.content.FileProvider
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularFocusDevelop
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
+import com.greenezone.gzphotoeditor.editor.RegularFocusStack
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import java.io.File
 import java.io.FileOutputStream
@@ -76,7 +78,8 @@ class RegularFocusFileProvider : FileProvider()
 internal class PreparedFocusStack internal constructor(
     val uri: Uri,
     val identity: RegularPrecisionSource.Identity,
-    private val file: File
+    private val file: File,
+    val revisedRecipe: RegularFocusSource.Recipe? = null
 ) {
     /** Only the preparation owner may discard before submitting native adoption. */
     fun discard() {
@@ -111,7 +114,9 @@ private suspend fun prepareFocus(
     reference: Int,
     manualSelection: RegularFocusDevelop.VerifiedManualSelection?,
     exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
-    previewOnly: Boolean
+    previewOnly: Boolean,
+    storedRecipe: RegularFocusSource.Recipe? = null,
+    revisedSourceSha: String? = null
 ): FocusPreparation {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
@@ -148,7 +153,9 @@ private suspend fun prepareFocus(
                     require(total <= RegularFocusSource.MAX_TOTAL_INPUT_BYTES) { "The focus stack exceeds its source-byte budget." }
                     RegularFocusDevelop.Slice(uri.toString(), source, exposure[uri])
                 }
-                val prepared = RegularFocusDevelop.prepare(sources, reference, manualSelection, ::ensureActive)
+                val prepared = if (storedRecipe == null) {
+                    RegularFocusDevelop.prepare(sources, reference, manualSelection, ::ensureActive)
+                } else RegularFocusDevelop.reviseRegion(storedRecipe, sources, revisedSourceSha, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzfocus")
                 var ownsFinal = false
@@ -168,7 +175,7 @@ private suspend fun prepareFocus(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(custody, custody.packageName + ".focusstack", final)
-                    val staged = PreparedFocusStack(uri, inspected.identity, final)
+                    val staged = PreparedFocusStack(uri, inspected.identity, final, inspected.recipe.takeIf { storedRecipe != null })
                     unsubmitted = staged
                     ownsFinal = false
                     FocusPreparation(staged, proof)
@@ -184,6 +191,16 @@ private suspend fun prepareFocus(
     } finally {
         if (!transferred) unsubmitted?.discard()
     }
+}
+
+private suspend fun prepareFocusRegionRevision(
+    context: Context, source: RegularFocusSource, sourceSha: String?
+): FocusPreparation {
+    val recipe = source.recipe
+    return prepareFocus(context, recipe.inputs.map { Uri.parse(it.uri) },
+        recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 },
+        manualSelection = null, exposure = emptyMap(), previewOnly = true,
+        storedRecipe = recipe, revisedSourceSha = sourceSha)
 }
 
 private fun readFocusPhoto(
@@ -528,7 +545,17 @@ internal fun RegularFocusStackPanel(
 }
 
 @Composable
-internal fun RegularFocusMapDialog(source: RegularFocusSource, onDismiss: () -> Unit) {
+internal fun RegularFocusMapDialog(
+    source: RegularFocusSource,
+    onAdoptRevision: ((PreparedFocusStack) -> Boolean)? = null,
+    onDismiss: () -> Unit
+) {
+    var revising by remember(source) { mutableStateOf(false) }
+    val manualRegion = RegularFocusDevelop.editableRegion(source.recipe)
+    if (revising && manualRegion != null && onAdoptRevision != null) {
+        FocusRegionRevisionDialog(source, manualRegion, onAdoptRevision) { revising = false }
+        return
+    }
     val bitmap = remember(source) {
         val map = source.focusMap(320)
         Bitmap.createBitmap(map.straightArgb, map.width, map.height, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -544,6 +571,11 @@ internal fun RegularFocusMapDialog(source: RegularFocusSource, onDismiss: () -> 
                 modifier = Modifier.testTag("regular-focus-manual-map"))
             Text("Manual region · " + rect.left + ", " + rect.top + " to " + rect.right + ", " + rect.bottom + " px")
         }
+        if (manualRegion != null && onAdoptRevision != null) {
+            TextButton(onClick = { revising = true }, modifier = Modifier.testTag("regular-focus-region-revise")) {
+                Text("Revise focus region…")
+            }
+        }
         source.recipe.inputs.forEachIndexed { index, input ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(12.dp).background(Color(source.focusColor(index))))
@@ -551,6 +583,96 @@ internal fun RegularFocusMapDialog(source: RegularFocusSource, onDismiss: () -> 
                 val correction = if (input.exposureQuarterStops == 0) "" else
                     " · Exposure " + focusExposureLabel(input.exposureQuarterStops)
                 Text("Focus photo " + (index + 1) + " · " + input.identity.sha256.take(8) + reference + correction)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusRegionRevisionDialog(
+    source: RegularFocusSource, original: RegularFocusStack.ManualRegion,
+    onAdopt: (PreparedFocusStack) -> Boolean, onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selected by remember(source) { mutableStateOf<String?>(original.sourceSha256) }
+    var preview by remember(source) { mutableStateOf<FocusPreparation?>(null) }
+    var working by remember(source) { mutableStateOf(false) }
+    var status by remember(source) { mutableStateOf<String?>(null) }
+
+    fun discardPreview() {
+        preview?.staged?.discard()
+        preview = null
+    }
+    DisposableEffect(source) { onDispose { discardPreview() } }
+
+    fun select(next: String?) {
+        if (working || selected == next) return
+        discardPreview()
+        status = null
+        selected = next
+    }
+
+    fun render() {
+        if (working || selected == original.sourceSha256 || preview != null) return
+        val requested = selected
+        status = null
+        working = true
+        scope.launch {
+            var staged: FocusPreparation? = null
+            try {
+                val prepared = prepareFocusRegionRevision(context, source, requested)
+                staged = prepared
+                currentCoroutineContext().ensureActive()
+                if (selected == requested) {
+                    preview = prepared
+                    staged = null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status = "Could not verify the retained focus photos or prepare a copy. Your focus stack is unchanged."
+            } catch (_: OutOfMemoryError) {
+                status = "There is not enough memory to prepare this focus copy."
+            } finally {
+                staged?.staged?.discard()
+                working = false
+            }
+        }
+    }
+
+    val region = original.region
+    RegularCompositeInspectionDialog("Revise focus region", "regular-focus-region-revision", onDismiss) {
+        Text("Region · ${region.left}, ${region.top} to ${region.right}, ${region.bottom} px")
+        Text("Choose which retained photo supplies these pixels, or return the region to automatic selection.")
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(selected = selected == null, onClick = { select(null) }, enabled = !working,
+                label = { Text("Automatic selection") }, modifier = Modifier.testTag("regular-focus-region-revision-auto"))
+            source.recipe.inputs.forEachIndexed { index, input ->
+                val reference = if (input.identity.sha256 == source.recipe.referenceSha256) " · Reference" else ""
+                FilterChip(selected = selected == input.identity.sha256, onClick = { select(input.identity.sha256) },
+                    enabled = !working, label = { Text("Focus photo ${index + 1}" + reference) },
+                    modifier = Modifier.testTag("regular-focus-region-revision-source-$index"))
+            }
+        }
+        if (working) Text("Verifying and stacking retained photos…")
+        status?.let { Text(it, modifier = Modifier.testTag("regular-focus-region-revision-status")) }
+        val rendered = preview
+        if (rendered == null) {
+            Button(onClick = ::render, enabled = !working && selected != original.sourceSha256,
+                modifier = Modifier.testTag("regular-focus-region-revision-preview")) { Text("Preview revised region") }
+        } else {
+            RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), !working, ::discardPreview)
+            Button(onClick = {
+                if (!working && preview === rendered) {
+                    preview = null
+                    if (!onAdopt(rendered.staged)) {
+                        rendered.staged.discard()
+                        status = "This focus stack changed. Open its source map again."
+                    }
+                }
+            }, enabled = !working, modifier = Modifier.testTag("regular-focus-region-revision-adopt")) {
+                Text("Open revised copy")
             }
         }
     }

@@ -247,6 +247,7 @@ internal class ProPsdDocument(
         }.toSet()
         if (participants.isEmpty()) return
         val layersById = layers.associateBy(ProPsdLayer::id)
+        val bases = layers.mapNotNull(ProPsdLayer::clippingBase).toSet()
         // Report an unsupported clipped record before checking its dependent base.
         for (id in participants) {
             checkActive()
@@ -257,8 +258,10 @@ internal class ProPsdDocument(
             requirePsd(layer.x >= 0 && layer.y >= 0 &&
                 layer.x + layer.pixels.size.width <= size.width && layer.y + layer.pixels.size.height <= size.height,
                 "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas.", layer.id)
-            requirePsd(layer.pixels.hasBinaryAlpha(checkActive),
-                "Layer ${layer.name} has partial alpha in a clipping run.", layer.id)
+            if (id in bases) {
+                requirePsd(layer.pixels.hasBinaryAlpha(checkActive),
+                    "Layer ${layer.name} has partial alpha as a clipping base.", layer.id)
+            }
         }
 
         val canvasBytes = size.pixelCount * 4L
@@ -302,6 +305,7 @@ internal object ProPsdLimits {
     const val MAX_LAYER_RECORDS = MAX_LAYERS + ProLayerTree.MAX_GROUPS * 2
     const val SELECTION_RESOURCE = 1069
     const val ICC_RESOURCE = 1039
+    const val ICC_UNTAGGED_RESOURCE = 1041
 
     fun supports(size: ProPixelSize): Boolean = size.width in 1..MAX_EDGE &&
         size.height in 1..MAX_EDGE && size.pixelCount <= MAX_PIXELS

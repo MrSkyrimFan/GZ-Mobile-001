@@ -68,6 +68,11 @@ internal class ProPsdPreparedImport internal constructor(
 }
 
 internal object ProPsdNativeBridge {
+    // Published ICC sRGB2014 display reference, February 2015 revision.
+    private const val ICC_SRGB_2014_SIZE = 3_024
+    private const val ICC_SRGB_2014_SHA256 =
+        "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a"
+
     fun prepareExport(
         context: Context, document: ProDocument, name: String, selectedLayerId: String? = null,
         checkActive: () -> Unit = {}
@@ -149,16 +154,26 @@ internal object ProPsdNativeBridge {
         }
         val composite = ProPsdPng.decode(isolatedSnapshots.merged, matteComposite = true, checkActive = checkActive)
         val selected = leaves.filter { it.selected }.map { ids.getValue(it.id) }
+        val profile = ProPsdImageResource(ProPsdLimits.ICC_RESOURCE, byteArrayOf(),
+            PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB))
         return ProPsdPreparedExport(ProPsdDocument(isolatedSnapshots.size, layers, composite, selected,
-            roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
+            resources = listOf(profile), roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
     }
 
     fun prepareImport(
         source: ProPsdDocument, name: String, checkActive: () -> Unit = {}
     ): ProPsdPreparedImport {
         source.validateClipping(checkActive)
-        requirePsd(source.resources.none { it.id == ProPsdLimits.ICC_RESOURCE },
-            "This PSD has an embedded color profile. Native color-managed PSD import is unavailable.")
+        val profile = source.resources.firstOrNull { it.id == ProPsdLimits.ICC_RESOURCE }
+        if (profile != null) {
+            val untagged = source.resources.firstOrNull { it.id == ProPsdLimits.ICC_UNTAGGED_RESOURCE }
+            requirePsd(untagged == null || untagged.dataBytes().contentEquals(byteArrayOf(0)),
+                "This PSD declares an embedded profile and an incompatible untagged setting.")
+            val encoded = profile.dataBytes()
+            val recognized = encoded.contentEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB)) ||
+                (encoded.size == ICC_SRGB_2014_SIZE && NamedProjectIdentity.version(encoded) == ICC_SRGB_2014_SHA256)
+            requirePsd(recognized, "This PSD uses an embedded color profile outside the supported sRGB profiles.")
+        }
         requirePsd(source.layers.size <= ProMath.MAX_LAYERS,
             "This PSD exceeds the native editor's layer count.")
         val nodes = mutableListOf<ProPsdNode>()
@@ -181,9 +196,13 @@ internal object ProPsdNativeBridge {
             throw ProPsdRejected("Layer ${layer.name} uses partial protection that cannot be kept by the native editor.", layer.id)
         }
         val notes = source.notes.map { note -> ProOraRecordNote(note.layerId?.let(ids::get), note.recordName, note.detail) }.toMutableList()
-        notes += ProOraRecordNote(null, name, "The native project treats unprofiled RGB samples as sRGB.")
-        if (source.resources.isNotEmpty()) notes += ProOraRecordNote(null, name,
-            "The document resources remain with the source PSD.")
+        notes += ProOraRecordNote(null, name, if (profile == null) {
+            "The native project treats unprofiled RGB samples as sRGB."
+        } else {
+            "The embedded sRGB profile is recognized. The native project keeps its sRGB samples."
+        })
+        if (source.resources.any { it.id != ProPsdLimits.ICC_RESOURCE }) notes += ProOraRecordNote(null, name,
+            "The additional document resources remain with the source PSD.")
         val assets = linkedMapOf<String, ProOraPng>()
         val masks = linkedMapOf<String, ProPsdImportedMask>()
         val leaves = source.layers.map { node ->
@@ -242,7 +261,8 @@ internal object ProPsdNativeBridge {
         val canvas = ProMath.intendedCanvasSize(document)
         requirePsd(ProPsdLimits.supports(canvas), "The clipping canvas exceeds the PSD pixel budget.")
         var reserved = canvas.pixelCount * 4
-        return (clippingBases.keys + clippingBases.values).associateWith { id ->
+        val bases = clippingBases.values.toSet()
+        return (clippingBases.keys + bases).associateWith { id ->
             checkActive()
             val layer = document.layers[document.indexOfLayerId(id)]
             val source = layer.originalIdentity
@@ -283,7 +303,9 @@ internal object ProPsdNativeBridge {
             requirePsd(png.size == size && png.bitDepth == 8 && !png.hasEncodedOrientation && !png.hasExternalColor,
                 "The original PNG for clipping layer ${layer.name} has an unsupported source format.")
             val pixels = ProPsdPng.decode(png, checkActive = checkActive)
-            requirePsd(pixels.hasBinaryAlpha(checkActive), "Layer ${layer.name} has partial alpha in a clipping run.")
+            if (id in bases) {
+                requirePsd(pixels.hasBinaryAlpha(checkActive), "Layer ${layer.name} has partial alpha as a clipping base.")
+            }
             ClippingLeaf(ProOraSourceLeaf(x, y, png, source), pixels)
         }
     }

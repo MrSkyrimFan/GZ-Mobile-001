@@ -46,7 +46,7 @@ internal object AndroidProPsdGroupFixture {
 
     fun bytes(
         entries: List<Entry> = entries(), canvasWidth: Int = 32, canvasHeight: Int = 32,
-        zipComposite: Boolean = false
+        zipComposite: Boolean = false, resources: Map<Int, ByteArray> = emptyMap()
     ): ByteArray {
         val info = build {
             writeShort(-entries.size)
@@ -110,6 +110,16 @@ internal object AndroidProPsdGroupFixture {
             }
         }
         val layerInfo = if (info.size % 2 == 0) info else info + 0.toByte()
+        val imageResources = build {
+            resources.forEach { (id, bytes) ->
+                writeBytes("8BIM")
+                writeShort(id)
+                writeShort(0)
+                writeInt(bytes.size)
+                write(bytes)
+                if (bytes.size % 2 != 0) writeByte(0)
+            }
+        }
         return build {
             writeBytes("8BPS")
             writeShort(1)
@@ -120,7 +130,8 @@ internal object AndroidProPsdGroupFixture {
             writeShort(8)
             writeShort(3)
             writeInt(0)
-            writeInt(0)
+            writeInt(imageResources.size)
+            write(imageResources)
             writeInt(layerInfo.size + 8)
             writeInt(layerInfo.size)
             write(layerInfo)

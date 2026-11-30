@@ -22,7 +22,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -33,7 +35,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -729,19 +733,29 @@ class AndroidProPsdRouteTest {
 
     @Test
     fun actualPsdClippingRetainsEditableBaseAndIndependentPixelsThroughNamedReopen() {
+        verifyMountedClipping(clippedAlpha = 255)
+    }
+
+    @Test
+    fun actualPsdClippingPreservesTranslucentOverlayAndBinaryClipBoundary() {
+        verifyMountedClipping(clippedAlpha = 128)
+    }
+
+    private fun verifyMountedClipping(clippedAlpha: Int) = withOwnedPsdDocuments("clipping-") { seed ->
         val work = Work(ProDocument(), ProDocument())
         val named = "PSD clipping " + System.nanoTime().toString().takeLast(10)
-        val owned = mutableListOf<Uri>()
         val sourceFolders = mutableSetOf<String>()
         val journal = PendingExportJournal(context.filesDir)
         var editedDocument: ProDocument? = null
         var mounted = false
         try {
             assertNull(journal.read(ExportWorkspace.PRO))
-            val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries())
-            val source = download(owned, "clipping-source.psd", ProPsdCodec.MIME, fixture)
+            val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries(clippedAlpha))
+            val wireLayers = ProPsdCodec.read(ByteArrayInputStream(fixture)).layers
+            assertEquals(Color.argb(clippedAlpha, 0, 0, 255), psdPixel(wireLayers[1].pixels, 6, 6))
+            val source = seed("source.psd", fixture)
             val sentinel = byteArrayOf(19, 46, 73)
-            val destination = download(owned, "clipping-export.psd", ProPsdCodec.MIME, sentinel)
+            val destination = seed("export", sentinel)
             work.importUri = source
             work.destinationUri = destination
             mount(work)
@@ -765,7 +779,11 @@ class AndroidProPsdRouteTest {
                     // alpha hole. The surviving run gets folder opacity once.
                     assertEquals(Color.TRANSPARENT, rendered.getPixel(5, 16))
                     assertEquals(Color.TRANSPARENT, rendered.getPixel(7, 16))
-                    assertEquals(Color.argb(alpha, 0, 0, 255), rendered.getPixel(10, 16))
+                    val expectedOverlap = Color.argb(alpha, 255 - clippedAlpha, 0, clippedAlpha)
+                    val overlap = rendered.getPixel(10, 16)
+                    assertEquals(alpha, Color.alpha(overlap))
+                    if (clippedAlpha == 255) assertEquals(expectedOverlap, overlap)
+                    else assertPsdColor(expectedOverlap, overlap)
                     assertEquals(Color.argb(alpha, 255, 0, 0), rendered.getPixel(20, 16))
                 } finally { rendered.recycle() }
             }
@@ -834,11 +852,15 @@ class AndroidProPsdRouteTest {
             assertEquals(128, exportedFolder.opacity)
             assertEquals(edited.first.layers.map { it.layerId }, exported.layers.map { it.nativeId })
             assertEquals(listOf(null, exported.layers.first().id), exported.layers.map { it.clippingBase })
-            val originalPixels = ProPsdCodec.read(ByteArrayInputStream(fixture)).layers
-            assertEquals(originalPixels.map { it.pixels }, exported.layers.map { it.pixels })
+            assertEquals(wireLayers.map { it.pixels }, exported.layers.map { it.pixels })
             assertEquals(listOf(6, 4), exported.layers.map { it.x })
             assertEquals(Color.argb(0, 255, 255, 255), psdPixel(exported.composite, 7, 16))
-            assertEquals(Color.argb(128, 127, 127, 255), psdPixel(exported.composite, 10, 16))
+            val overlap = psdPixel(exported.composite, 10, 16)
+            val expectedMatte = Color.argb(128, 127 + scalePsdByte(255 - clippedAlpha, 128), 127,
+                127 + scalePsdByte(clippedAlpha, 128))
+            assertEquals(128, Color.alpha(overlap))
+            if (clippedAlpha == 255) assertEquals(expectedMatte, overlap)
+            else assertPsdColor(expectedMatte, overlap)
             assertEquals(Color.argb(128, 255, 127, 127), psdPixel(exported.composite, 20, 16))
             assertEquals(saved, ProStore.loadNamed(context, named))
             assertArrayEquals(fixture, bytes(source))
@@ -857,16 +879,155 @@ class AndroidProPsdRouteTest {
             }
             ProStore.delete(context, named)
             sourceFolders.forEach(::deleteOwnedSources)
-            owned.forEach { resolver.delete(it, null, null) }
         }
     }
 
-    private fun clippedFolderEntries(): List<AndroidProPsdGroupFixture.Entry> = listOf(
+    @Test
+    fun mountedRecognizedSrgbPsdKeepsEditableSamplesAndTagsTheNewPsd() =
+        withOwnedPsdDocuments("profile-") { seed ->
+            val reference = InstrumentationRegistry.getInstrumentation().context.assets
+                .open("icc/sRGB2014.icc").use { it.readBytes() }
+            assertEquals("384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a",
+                NamedProjectIdentity.version(reference))
+            val paint = Color.rgb(37, 109, 173)
+            val upper = Color.argb(128, 255, 0, 0)
+            val entries = listOf(
+                AndroidProPsdGroupFixture.Entry(11, "Reference paint", 0, left = 2, color = paint),
+                AndroidProPsdGroupFixture.Entry(12, "Separate red", 0, left = 17, color = upper)
+            )
+            val original = AndroidProPsdGroupFixture.bytes(entries, resources = mapOf(1039 to reference))
+            val source = seed("reference.psd", original)
+            val sentinel = byteArrayOf(19, 28, 37)
+            val destination = seed("export", sentinel)
+            fun refused(resources: Map<Int, ByteArray>, reason: String) {
+                val raw = AndroidProPsdGroupFixture.bytes(entries, resources = resources)
+                val parsed = ProPsdCodec.read(ByteArrayInputStream(raw))
+                val rejected = assertThrows(ProPsdRejected::class.java) {
+                    ProPsdNativeBridge.prepareImport(parsed, "Unsupported profile")
+                }
+                assertTrue(rejected.message.orEmpty(), reason in rejected.message.orEmpty())
+            }
+            refused(mapOf(1039 to reference.clone().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }),
+                "outside the supported sRGB profiles")
+            refused(mapOf(1039 to PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)),
+                "outside the supported sRGB profiles")
+            refused(mapOf(1039 to reference, 1041 to byteArrayOf(1)), "incompatible untagged setting")
+
+            val work = Work(ProDocument(), ProDocument())
+            val journal = PendingExportJournal(context.filesDir)
+            val named = "Profiled PSD " + System.nanoTime().toString().takeLast(10)
+            val sourceFolders = mutableSetOf<String>()
+            var imported: ProDocument? = null
+            var mounted = false
+            try {
+                assertNull(journal.read(ExportWorkspace.PRO))
+                work.importUri = source
+                work.destinationUri = destination
+                mount(work)
+                mounted = true
+                option("Import PSD…")
+                waitText("PSD import details")
+                waitText("The embedded sRGB profile is recognized.", substring = true)
+                touch("Done")
+                rule.waitUntil(18_000) { work.document.value.layers.size == 2 }
+                val editable = rule.runOnIdle { work.document.value }.also { imported = it }
+                assertEquals(listOf("Reference paint", "Separate red"), editable.layers.map { it.name })
+                assertEquals(2, editable.layers.map { it.layerId }.toSet().size)
+                val layerUris = editable.layers.map { Uri.parse(it.uri) }
+                val adopted = layerUris.map { uri ->
+                    assertTrue(ProOraSourceStore.requireSource(context, uri))
+                    sourceFolders += uri.pathSegments[1]
+                    bytes(uri)
+                }
+                val rendered = ProRaster.renderOutput(context, editable, size, preview = false)
+                try {
+                    assertEquals(paint, rendered.getPixel(5, 16))
+                    assertEquals(upper, rendered.getPixel(27, 16))
+                    assertEquals(Color.TRANSPARENT, rendered.getPixel(0, 0))
+                } finally { rendered.recycle() }
+
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(named)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(18_000) { work.session.value.saveTarget.savedRef?.name == named }
+                val saved = requireNotNull(ProStore.loadNamed(context, named))
+                assertEquals(editable, saved.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                touch(named, scroll = true)
+                rule.waitUntil(18_000) {
+                    work.document.value == editable && work.session.value.saveTarget.savedRef == saved.project
+                }
+
+                option("Export PSD…")
+                waitText("Export PSD")
+                assertArrayEquals(sentinel, bytes(destination))
+                touch("Choose destination…")
+                waitText("PSD document exported.", substring = true)
+                val exported = ProPsdCodec.read(ByteArrayInputStream(bytes(destination)))
+                val profile = exported.resources.single { it.id == 1039 }
+                assertArrayEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB), profile.dataBytes())
+                assertTrue(ProPsdNativeBridge.prepareImport(exported, "New tagged PSD").review.any {
+                    "The embedded sRGB profile is recognized." in it.detail
+                })
+                assertEquals(editable.layers.map { it.layerId }, exported.layers.map { it.nativeId })
+                assertEquals(listOf("Reference paint", "Separate red"), exported.layers.map { it.name })
+                val exportedLower = exported.layers[0]
+                val exportedUpper = exported.layers[1]
+                assertEquals(paint, psdPixel(exportedLower.pixels, 5 - exportedLower.x, 16 - exportedLower.y))
+                assertEquals(upper, psdPixel(exportedUpper.pixels, 27 - exportedUpper.x, 16 - exportedUpper.y))
+                assertEquals(saved, ProStore.loadNamed(context, named))
+                assertArrayEquals(original, bytes(source))
+                layerUris.forEachIndexed { index, uri -> assertArrayEquals(adopted[index], bytes(uri)) }
+                assertNull(journal.read(ExportWorkspace.PRO))
+            } finally {
+                if (mounted) {
+                    rule.runOnIdle { work.mounted.value = false }
+                    rule.waitForIdle()
+                }
+                val outstanding = journal.read(ExportWorkspace.PRO)
+                if (outstanding != null && imported != null &&
+                    PendingProExportRecipe.recoverProject(outstanding)?.document == imported) {
+                    journal.discard(outstanding)
+                    ProOraPreparedExport.decode(outstanding)?.stage?.let(ProOraExportTransfer(context)::discard)
+                }
+                ProStore.delete(context, named)
+                sourceFolders.forEach(::deleteOwnedSources)
+            }
+        }
+
+    private fun withOwnedPsdDocuments(prefix: String, test: ((String, ByteArray) -> Uri) -> Unit) {
+        val app = context.applicationContext
+        // Layered exports reserve .nativework for internal package custody.
+        // Nested files under the HDR provider are ordinary resolver documents.
+        val root = File(app.filesDir, "regular-hdr-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), prefix).toFile()
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the owned PSD fixtures." } }.use {
+            fun seed(name: String, encoded: ByteArray): Uri {
+                val file = File(folder, name)
+                check(file.createNewFile())
+                val uri = FileProvider.getUriForFile(app, app.packageName + ".hdrmerge", file)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(encoded) }
+                assertArrayEquals(encoded, bytes(uri))
+                return uri
+            }
+            test(::seed)
+        }
+    }
+
+    private fun clippedFolderEntries(clippedAlpha: Int = 255): List<AndroidProPsdGroupFixture.Entry> = listOf(
         AndroidProPsdGroupFixture.Entry(21, "</Layer group>", 3),
         AndroidProPsdGroupFixture.Entry(12, "Red base", 0, left = 6, color = Color.RED,
             blendClipsAsGroup = 1, transparentLeftColumns = 3),
-        AndroidProPsdGroupFixture.Entry(13, "Blue clip", 0, left = 4, color = Color.BLUE,
-            clipping = 1, transparentLeftColumns = 1),
+        AndroidProPsdGroupFixture.Entry(13, "Blue clip", 0, left = 4,
+            color = Color.argb(clippedAlpha, 0, 0, 255), clipping = 1, transparentLeftColumns = 1),
         AndroidProPsdGroupFixture.Entry(21, "Clipped folder", 1, opacity = 96)
     )
 

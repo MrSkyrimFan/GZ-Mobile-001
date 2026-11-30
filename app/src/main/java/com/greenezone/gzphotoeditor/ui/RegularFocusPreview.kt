@@ -65,15 +65,20 @@ internal fun holdFocusReadGrant(context: Context, uri: Uri) {
     }
 }
 
-internal suspend fun verifyFocusPreviewInputs(context: Context, preview: RegularFocusPreview) {
+internal suspend fun verifyFocusPreviewInputs(context: Context, preview: RegularFocusPreview) =
+    verifyRetainedFocusInputs(context, preview.inputs)
+
+internal suspend fun verifyFocusRegionRevision(context: Context, stage: PreparedFocusStack) =
+    verifyRetainedFocusInputs(context, requireNotNull(stage.revisedRecipe).inputs)
+
+private suspend fun verifyRetainedFocusInputs(context: Context, inputs: List<RegularFocusSource.Input>) {
     val job = currentCoroutineContext()
     runInterruptible(Dispatchers.IO) {
         val buffer = ByteArray(32 * 1024)
-        val uris = preview.inputs.map { Uri.parse(it.uri) }
-        for ((index, input) in preview.inputs.withIndex()) {
+        for (input in inputs) {
             job.ensureActive()
             val exact = try {
-                context.contentResolver.openInputStream(uris[index])?.use { bytes ->
+                context.contentResolver.openInputStream(Uri.parse(input.uri))?.use { bytes ->
                     RegularCatalogSourceBytes.matches(bytes, input.identity.sha256, input.identity.byteLength, buffer) {
                         job.ensureActive()
                     }

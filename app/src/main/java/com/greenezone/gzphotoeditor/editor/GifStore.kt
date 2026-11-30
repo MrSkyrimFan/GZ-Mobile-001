@@ -12,6 +12,7 @@ import java.util.Base64
 object GifStore {
     private const val MAX_FILES = 12
     private const val MAX_BYTES = 2_400_000
+    private const val SHARED_COLOR_TABLE_VERSION = 15
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -35,6 +36,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.encodingPalette.sharedTable -> SHARED_COLOR_TABLE_VERSION
                 doc.video?.hasFrameHolds == true -> 14
                 doc.timedCaptions?.items?.any { it.appearanceKeys != null } == true -> 13
                 doc.video?.segments != null -> 12
@@ -53,7 +55,9 @@ object GifStore {
             put("forever", doc.forever)
             if (doc.encodingPalette != GifEncodingPalette.DEFAULT) {
                 put("encodingPalette", JSONObject().put("style", doc.encodingPalette.style.name)
-                    .put("orderedDither", doc.encodingPalette.orderedDither))
+                    .put("orderedDither", doc.encodingPalette.orderedDither).apply {
+                        if (doc.encodingPalette.sharedTable) put("sharedTable", true)
+                    })
             }
             doc.repeatCount?.let { put("repeatCount", it) }
             if (doc.edits != EditDocument()) put("edits", EditDocumentCodec.encode(doc.edits))
@@ -133,7 +137,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..14 || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..SHARED_COLOR_TABLE_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -256,10 +260,13 @@ object GifStore {
             } else null
             val encodingPalette = if (version == 9 || (version >= 10 && obj.has("encodingPalette"))) {
                 val values = obj.getJSONObject("encodingPalette")
-                require(values.length() == 2)
+                val sharedTable = version == SHARED_COLOR_TABLE_VERSION
+                require(values.length() == if (sharedTable) 3 else 2)
+                require(!sharedTable || values.get("sharedTable") == true)
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
-                    values.get("orderedDither") as Boolean)
+                    values.get("orderedDither") as Boolean, sharedTable = sharedTable)
             } else GifEncodingPalette.DEFAULT
+            if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null
             val document = GifDocument(
                 frames = list, delayMs = obj.optInt("delayMs", 350),
                 size = find(GifSize.entries.toTypedArray(), "size", GifSize.MEDIUM),

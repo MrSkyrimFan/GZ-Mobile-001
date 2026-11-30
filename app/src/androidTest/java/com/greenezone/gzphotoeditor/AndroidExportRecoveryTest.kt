@@ -114,7 +114,7 @@ class AndroidExportRecoveryTest {
 
     @Test fun delayedDestinationWritesTheMirroredPhotoAfterActivityRecreationOnlyOnce() {
         val taskId = rule.activity.taskId
-        withDelayedExport(appOwnedDocuments = true) { registry, _, destination, duplicateDestination ->
+        withDelayedExport { registry, _, destination, duplicateDestination ->
             assertEquals(taskId, rule.activity.taskId)
             rule.runOnIdle {
                 registry.deliver(Activity.RESULT_OK, destination)
@@ -372,20 +372,13 @@ class AndroidExportRecoveryTest {
         }
     }
 
-    private fun withDelayedExport(
-        appOwnedDocuments: Boolean = false,
-        test: (DelayedPicker, Uri, Uri, Uri) -> Unit
-    ) {
+    private fun withDelayedExport(test: (DelayedPicker, Uri, Uri, Uri) -> Unit) {
         journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
-        val directory = if (appOwnedDocuments) {
-            val providerRoot = File(context.filesDir, "regular-hdr-v1")
-            check(providerRoot.mkdirs() || providerRoot.isDirectory)
-            Files.createTempDirectory(providerRoot.toPath(), "gz-delayed-export-").toFile()
-        } else null
-        val media = mutableListOf<Uri>()
+        // These Regular PNG documents need stable resolver reads after Activity recreation.
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val directory = Files.createTempDirectory(providerRoot.toPath(), "gz-delayed-export-").toFile()
         fun document(name: String): Uri {
-            if (directory == null) return createMedia(name).also { media += it }
-            // These regular PNG documents need stable URI reads after the old Activity is gone.
             val file = File(directory, name).apply { check(createNewFile()) }
             return FileProvider.getUriForFile(context, "${context.packageName}.hdrmerge", file)
         }
@@ -397,8 +390,8 @@ class AndroidExportRecoveryTest {
             val original = Bitmap.createBitmap(IntArray(256 * 128) { index ->
                 if (index % 256 < 128) Color.RED else Color.BLUE
             }, 256, 128, Bitmap.Config.ARGB_8888)
-            writeSource(source, original, publishMedia = directory == null)
-            val originalBytes = if (appOwnedDocuments) readSource() else null
+            writeSource(source, original, publishMedia = false)
+            val originalBytes = readSource()
             listOf(destination, duplicate).forEach { uri ->
                 resolver.openOutputStream(uri)!!.use { it.write(SENTINEL) }
             }
@@ -422,16 +415,15 @@ class AndroidExportRecoveryTest {
             val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
             assertEquals(PendingExportPhase.PICKING, pending.phase)
 
-            originalBytes?.let { assertArrayEquals(it, readSource()) }
+            assertArrayEquals(originalBytes, readSource())
             val restoredPicker = recreateWithPendingPicker(registry, source)
-            originalBytes?.let { assertArrayEquals(it, readSource()) }
+            assertArrayEquals(originalBytes, readSource())
             assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
             test(restoredPicker, source, destination, duplicate)
-            originalBytes?.let { assertArrayEquals(it, readSource()) }
+            assertArrayEquals(originalBytes, readSource())
         } finally {
             journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
-            media.forEach { resolver.delete(it, null, null) }
-            directory?.let { check(it.deleteRecursively()) }
+            check(directory.deleteRecursively())
         }
     }
 

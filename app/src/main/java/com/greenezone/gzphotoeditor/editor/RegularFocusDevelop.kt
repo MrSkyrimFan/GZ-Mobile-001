@@ -90,17 +90,54 @@ internal object RegularFocusDevelop {
             }
         }
         val crop = RegularHdrAlignment.commonCrop(width, height, offsets)
-        val grid = RegularFocusStack.Grid(crop.width, crop.height, RegularFocusStack.Space.LINEAR_SRGB)
         val inputs = slices.zip(offsets).map { (slice, offset) ->
             RegularFocusSource.Input(slice.uri, slice.source.identity, offset, slice.exposureQuarterStops)
         }.sortedBy { it.identity.sha256 }
-        val images = slices.zip(offsets).map { (slice, offset) ->
-            val xStart = crop.left + offset.dx
-            val yStart = crop.top + offset.dy
-            val source = RegularFocusStack.Source(slice.source.identity.focusIdentity(),
+        val manual = if (manualSelection != null && manualSlice != null) {
+            RegularFocusStack.ManualRegion(manualSlice.source.identity.sha256, manualSelection.selection.pixels(crop))
+        } else null
+        return plan(RegularFocusSource.Recipe(crop, reference.identity.sha256, inputs, manual), slices, checkActive)
+    }
+
+    fun editableRegion(recipe: RegularFocusSource.Recipe): RegularFocusStack.ManualRegion? =
+        recipe.manualRegion?.takeIf { manual ->
+            manual.region.right <= recipe.crop.width && manual.region.bottom <= recipe.crop.height &&
+                recipe.inputs.map { it.uri }.distinct().size == recipe.inputs.size &&
+                recipe.inputs.any { it.identity.sha256 == manual.sourceSha256 }
+        }
+
+    fun reviseRegion(
+        retained: RegularFocusSource.Recipe, slices: List<Slice>, sourceSha: String?, checkActive: () -> Unit
+    ): Prepared {
+        val previous = requireNotNull(editableRegion(retained)) { "This focus stack has no editable manual region." }
+        require(sourceSha != previous.sourceSha256 &&
+            (sourceSha == null || retained.inputs.any { it.identity.sha256 == sourceSha })) {
+            "Choose a different retained focus photo or automatic selection."
+        }
+        val replacement = sourceSha?.let { RegularFocusStack.ManualRegion(it, previous.region) }
+        return plan(RegularFocusSource.Recipe(retained.crop, retained.referenceSha256, retained.inputs, replacement),
+            slices, checkActive)
+    }
+
+    private fun plan(
+        recipe: RegularFocusSource.Recipe, slices: List<Slice>, checkActive: () -> Unit
+    ): Prepared {
+        val byHash = slices.associateBy { it.source.identity.sha256 }
+        require(slices.size == recipe.inputs.size && byHash.size == slices.size)
+        val crop = recipe.crop
+        val grid = RegularFocusStack.Grid(crop.width, crop.height, RegularFocusStack.Space.LINEAR_SRGB)
+        val images = recipe.inputs.map { input ->
+            checkActive()
+            val slice = byHash[input.identity.sha256]
+            require(slice != null && slice.uri == input.uri && slice.source.identity == input.identity) {
+                "A retained focus photo changed or is unavailable."
+            }
+            val xStart = crop.left + input.offset.dx
+            val yStart = crop.top + input.offset.dy
+            val source = RegularFocusStack.Source(input.identity.focusIdentity(),
                 RegularFocusStack.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble()),
-                slice.exposureQuarterStops)
-            val row = FloatArray(width * 3)
+                input.exposureQuarterStops)
+            val row = FloatArray(input.identity.width * 3)
             RegularFocusStack.Image(source, grid) { y, out, active ->
                 slice.source.frame.writeLinearSrgbRow(y + yStart, row, active)
                 for (x in 0 until crop.width) {
@@ -112,12 +149,7 @@ internal object RegularFocusDevelop {
                 }
             }
         }
-        val referenceSha = reference.identity.sha256
-        val manual = if (manualSelection != null && manualSlice != null) {
-            RegularFocusStack.ManualRegion(manualSlice.source.identity.sha256, manualSelection.selection.pixels(crop))
-        } else null
-        return Prepared(RegularFocusSource.Recipe(crop, referenceSha, inputs, manual),
-            RegularFocusStack.plan(images, referenceSha, manual))
+        return Prepared(recipe, RegularFocusStack.plan(images, recipe.referenceSha256, recipe.manualRegion))
     }
 
     /**
