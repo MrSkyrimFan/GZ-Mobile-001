@@ -67,7 +67,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             val ids = mutableSetOf<String>()
             return document.layers.all { layer ->
                 layer.authoredHeal?.let { heal ->
-                    !heal.hasAlignedClone && !heal.hasStackSampling && heal.recipe.operations.all { it.kind == ProCloneOperationKind.DONOR }
+                    !heal.hasAlignedClone && heal.recipe.operations.all { it.kind == ProCloneOperationKind.DONOR }
                 } != false &&
                     listOfNotNull(layer.authoredClone, layer.authoredHeal).all { record ->
                         record.belongsTo(layer) && record.recipe.operations.all { ids.add(it.id) }

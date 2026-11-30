@@ -21,6 +21,16 @@ internal object ProSampledHealing {
         stroke: ProCloneStroke,
         checkActive: () -> Unit = {},
         read: (ProCloneRegion, IntArray) -> Unit
+    ): ProCloneDonorPatch? =
+        capture(target, revision, stroke, checkActive, read, read)
+
+    fun capture(
+        target: ProCloneTarget,
+        revision: Long,
+        stroke: ProCloneStroke,
+        checkActive: () -> Unit,
+        readTarget: (ProCloneRegion, IntArray) -> Unit,
+        readDonor: (ProCloneRegion, IntArray) -> Unit
     ): ProCloneDonorPatch? {
         val size = target.size
         require(size.pixelCount <= ProAuthoredClone.MAX_SOURCE_PIXELS)
@@ -39,8 +49,8 @@ internal object ProSampledHealing {
             val targetRead = ProCloneRegion(firstTargetX, firstTargetY,
                 minOf(size.width - 1, lastTargetX + 1) - firstTargetX + 1,
                 minOf(size.height - 1, lastTargetY + 1) - firstTargetY + 1)
-            val donorPlane = SourcePlane(size, donor, radius, checkActive, read)
-            val targetPlane = SourcePlane(size, targetRead, radius, checkActive, read)
+            val donorPlane = SourcePlane(size, donor, radius, checkActive, readDonor)
+            val targetPlane = SourcePlane(size, targetRead, radius, checkActive, readTarget)
             for (row in 0 until donor.height) {
                 checkActive()
                 val donorY = donor.top + row

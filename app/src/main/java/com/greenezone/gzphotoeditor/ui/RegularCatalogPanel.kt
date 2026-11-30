@@ -74,7 +74,8 @@ internal data class RegularCatalogPanelActions(
     val onBackup: (() -> Unit)? = null,
     val onSidecar: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onSaveStack: ((RegularCatalogStackEdit) -> Unit)? = null,
-    val onUnstack: ((RegularCatalogStackTarget) -> Unit)? = null
+    val onUnstack: ((RegularCatalogStackTarget) -> Unit)? = null,
+    val onImportDng: (() -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -82,6 +83,7 @@ internal object RegularCatalogPanelTags {
     const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
+    const val IMPORT_DNG = "regular-catalog-import-dng"
     const val ADD_CURRENT = "regular-catalog-add-current"
     const val CLOSE = "regular-catalog-close"
     const val FILTER = "regular-catalog-filter"
@@ -222,6 +224,11 @@ internal fun RegularCatalogPanel(
                             CatalogAction("Add current photo", RegularCatalogPanelTags.ADD_CURRENT, !busy,
                                 add, Modifier.weight(1f))
                         }
+                    }
+                }
+                actions.onImportDng?.let { importDng ->
+                    item(key = RegularCatalogPanelTags.IMPORT_DNG) {
+                        CatalogAction("Import Bayer DNG…", RegularCatalogPanelTags.IMPORT_DNG, !busy, importDng)
                     }
                 }
                 actions.onBackup?.let { backup ->

@@ -27,6 +27,7 @@ internal enum class ProAuthoredRepairKind(val title: String, val stroke: String)
     BLEND("Seamless blend", "blend");
 
     val needsDonor: Boolean get() = this == CLONE || this == HEAL || this == BLEND
+    val samplesStack: Boolean get() = this == CLONE || this == HEAL
     val usesSmallPatch: Boolean get() = this == FILL || this == BLEND
 }
 
@@ -91,7 +92,9 @@ internal fun ProAuthoredClonePanel(
                 else -> "Drag on the photo to heal with this texture donor."
             }
             kind == ProAuthoredRepairKind.BLEND -> "Tap an opaque area away from the photo edge to set the donor."
-            kind == ProAuthoredRepairKind.HEAL -> "Tap the original photo to set a texture donor."
+            kind == ProAuthoredRepairKind.HEAL -> if (sampling == ProCloneSampling.ORIGINAL) {
+                "Tap the original photo to set a texture donor."
+            } else "Tap inside the photo to set a texture donor from ${sampling.label.lowercase()}."
             sampling != ProCloneSampling.ORIGINAL -> "Tap inside the photo to set a donor from ${sampling.label.lowercase()}."
             else -> "Tap the original photo to set a donor."
         }
@@ -105,18 +108,18 @@ internal fun ProAuthoredClonePanel(
             TextButton(onClick = onClearDonor, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-clone-reset-donor")) { Text("Reset donor") }
         }
-        if (kind == ProAuthoredRepairKind.CLONE) {
-            if (availableSampling.size > 1 || sampling != ProCloneSampling.ORIGINAL) {
-                Text("Sample from", color = EditorMuted, fontSize = 13.sp)
-                FlowRow {
-                    for (scope in ProCloneSampling.entries) {
-                        FilterChip(selected = scope == sampling,
-                            enabled = enabled && !capturing && scope in availableSampling,
-                            onClick = { onSampling(scope) }, label = { Text(scope.label) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-sample-${scope.name.lowercase()}"))
-                    }
+        if (kind.samplesStack && (availableSampling.size > 1 || sampling != ProCloneSampling.ORIGINAL)) {
+            Text("Sample from", color = EditorMuted, fontSize = 13.sp)
+            FlowRow {
+                for (scope in ProCloneSampling.entries) {
+                    FilterChip(selected = scope == sampling,
+                        enabled = enabled && !capturing && scope in availableSampling,
+                        onClick = { onSampling(scope) }, label = { Text(scope.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-sample-${scope.name.lowercase()}"))
                 }
             }
+        }
+        if (kind == ProAuthoredRepairKind.CLONE) {
             FlowRow {
                 for (mode in ProCloneDonorMode.entries) {
                     FilterChip(selected = mode == donorMode, enabled = enabled && !capturing,

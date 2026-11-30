@@ -106,6 +106,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularDngSource
 import com.greenezone.gzphotoeditor.editor.inputWorkingProfile
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
@@ -196,6 +197,11 @@ private data class PhotoReplacement(
     val reblendPrior: NativeWorkState? = null,
     val packagedPhoto: RegularPortablePhotoFile.Imported? = null
 )
+private data class CatalogPickerRequest(val id: UUID, val bayerDng: Boolean)
+
+internal fun regularDngPickerMimeTypes(): Array<String> =
+    arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
     val source: RegularCatalog.SourceAsset
@@ -219,7 +225,7 @@ private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sh
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
 private const val CATALOG_ORDINARY_MEDIA_NOTICE =
-    "Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular."
+    "Choose an 8-bit JPEG or PNG, or a 16-bit sRGB PNG. Use Import Bayer DNG for supported Bayer DNG originals."
 
 private fun catalogPngDepth(input: RandomAccessFile): Int? {
     if (input.length() < 33 || input.readLong() != -8552249625308161526L ||
@@ -332,28 +338,56 @@ internal suspend fun readCatalogMedia(
     }
 }
 
-private suspend fun readNewCatalogAsset(context: Context, uri: Uri): RegularCatalog.SourceAsset =
-    readVerifiedCatalogBytes(context, uri, null) { stage, identity, check ->
-        val native = if (RandomAccessFile(stage, "r").use(::catalogPngDepth) == 16) {
-            val source = try {
-                stage.inputStream().use { RegularPrecisionSource.open(it, cancelCheck = check) }
-            } catch (unsupported: IOException) {
-                if (unsupported.message != "An explicit sRGB chunk is required.") throw unsupported
-                throw IOException(CATALOG_ORDINARY_MEDIA_NOTICE, unsupported)
-            }
-            require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
-            RegularCatalog.Png16Srgb(source.identity.width, source.identity.height)
-        } else {
-            var bitmap: Bitmap? = null
-            try {
-                decodeCatalogRaster(stage, identity, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L, check) { bitmap = it }
-            } finally {
-                bitmap?.recycle()
-            }
-            null
-        }
-        RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), identity.sha256, identity.byteLength, native)
+private suspend fun readNewCatalogAsset(
+    context: Context, uri: Uri, bayerDng: Boolean
+): RegularCatalog.SourceAsset = readVerifiedCatalogBytes(context, uri, null) { stage, identity, check ->
+    if (bayerDng) {
+        val source = stage.inputStream().use { RegularDngSource.open(it, cancelCheck = check) }
+        requireCatalogBayerDng(source)
+        require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
+        return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
+            identity.sha256, identity.byteLength,
+            bayerDng = RegularCatalog.BayerDng(source.identity.width, source.identity.height))
     }
+    val native = if (RandomAccessFile(stage, "r").use(::catalogPngDepth) == 16) {
+        val source = try {
+            stage.inputStream().use { RegularPrecisionSource.open(it, cancelCheck = check) }
+        } catch (unsupported: IOException) {
+            if (unsupported.message != "An explicit sRGB chunk is required.") throw unsupported
+            throw IOException(CATALOG_ORDINARY_MEDIA_NOTICE, unsupported)
+        }
+        require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
+        RegularCatalog.Png16Srgb(source.identity.width, source.identity.height)
+    } else {
+        var bitmap: Bitmap? = null
+        try {
+            decodeCatalogRaster(stage, identity, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L, check) { bitmap = it }
+        } finally {
+            bitmap?.recycle()
+        }
+        null
+    }
+    RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), identity.sha256, identity.byteLength, native)
+}
+
+private fun requireCatalogBayerDng(source: RegularDevelopSource?) {
+    if ((source as? RegularDngSource)?.metadata?.bayer == null) {
+        throw IOException("Choose a supported RGB Bayer DNG original for the Catalog.")
+    }
+}
+
+private suspend fun prepareCatalogBayerPhoto(
+    context: Context, uri: Uri, edits: EditDocument?, expected: RegularPrecisionSource.Identity
+): PreparedRegularPhoto {
+    val photo = preparePrecisionPhoto(context, uri, edits, expected, RegularPrecisionFormat.DNG)
+    try {
+        requireCatalogBayerDng(photo.precision)
+        return photo
+    } catch (failure: IOException) {
+        photo.discard()
+        throw failure
+    }
+}
 
 private suspend fun prepareCatalogPhoto(
     context: Context,
@@ -442,7 +476,7 @@ fun PhotoEditorScreen(
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
     var catalogSelectedItem by remember(context) { mutableStateOf<UUID?>(null) }
     var catalogSelectedCollection by remember(context) { mutableStateOf<UUID?>(null) }
-    var catalogPickerRequest by remember(context) { mutableStateOf<UUID?>(null) }
+    var catalogPickerRequest by remember(context) { mutableStateOf<CatalogPickerRequest?>(null) }
     val needsNativeRestore = remember(nativeStore, tileEntryBaseline) {
         tileEntryBaseline == null && nativeStore.hasRecoveryRecord()
     }
@@ -750,13 +784,16 @@ fun PhotoEditorScreen(
                 }
                 val prepared = when {
                     precisionFormat != null -> {
-                        if (expectedCatalog != null &&
-                            (precisionFormat != RegularPrecisionFormat.PNG16 || expectedPrecision == null ||
-                                expectedPrecision.sha256 != expectedCatalog.sha256 ||
-                                expectedPrecision.byteLength != expectedCatalog.byteLength)) {
-                            throw IOException("The Catalog PNG16 identity is unavailable.")
-                        }
-                        preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
+                        if (expectedCatalog != null) {
+                            if ((precisionFormat != RegularPrecisionFormat.PNG16 && precisionFormat != RegularPrecisionFormat.DNG) ||
+                                expectedPrecision == null || expectedPrecision.sha256 != expectedCatalog.sha256 ||
+                                expectedPrecision.byteLength != expectedCatalog.byteLength) {
+                                throw IOException("The Catalog precision source identity is unavailable.")
+                            }
+                            if (precisionFormat == RegularPrecisionFormat.DNG) {
+                                prepareCatalogBayerPhoto(context, uri, restored, expectedPrecision)
+                            } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
+                        } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
                     }
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     else -> {
@@ -1440,8 +1477,8 @@ fun PhotoEditorScreen(
     fun standaloneRegularRoot(owner: String = photoOwnerId): NativeWorkLoaded? =
         nativeActive?.takeIf { isStandaloneRegular(it.state) && it.state.regular?.ownerId == owner }
 
-    fun protectCurrentCatalogPng16(): Boolean =
-        precisionSource?.format == RegularPrecisionFormat.PNG16 &&
+    fun protectCurrentCatalogPrecision(): Boolean =
+        precisionSource?.format?.let { it == RegularPrecisionFormat.PNG16 || it == RegularPrecisionFormat.DNG } == true &&
             standaloneRegularRoot()?.state?.regular?.sourceId?.startsWith(CATALOG_SOURCE_PREFIX) == true
 
     suspend fun readNativeCatalogForTransition(): NativeWorkResult<NativeWorkCatalog> {
@@ -1924,7 +1961,7 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun addRegularCatalogPhoto(uri: Uri, current: Bitmap? = null) {
+    fun addRegularCatalogPhoto(uri: Uri, current: Bitmap? = null, bayerDng: Boolean = false) {
         // The picker registers a neutral item. Add current captures the editor's completed recipe.
         val owner = WorkspaceOperationToken(photoOwnerId, contentRevision)
         val edits = if (current == null) EditDocument() else document
@@ -1943,7 +1980,7 @@ fun PhotoEditorScreen(
                 catalog.sourceAsset(it)?.takeIf { asset -> asset.uri == normalizedUri.toString() }
                     ?: throw IOException("The current catalog source is unavailable.")
             }
-            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri) else {
+            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri, bayerDng) else {
                 val media = readCatalogMedia(context, normalizedUri, knownAsset?.mediaIdentity())
                 try {
                     if (!media.bitmap.sameAs(current) || precisionSource != null ||
@@ -1977,11 +2014,12 @@ fun PhotoEditorScreen(
         val catalog = catalogSnapshot?.catalog ?: return null
         val asset = catalog.sourceAsset(target.sourceAssetId) ?: return null
         val expectedPrecision = asset.precisionIdentity()
+        val precisionFormat = asset.precisionFormat
         val openedPrecision = precisionSource
         val identity = asset.mediaIdentity()
         if (expectedPrecision == null) {
             if (catalogIdentity != identity || openedPrecision != null) return null
-        } else if (openedPrecision == null || openedPrecision.format != RegularPrecisionFormat.PNG16 ||
+        } else if (openedPrecision == null || openedPrecision.format != precisionFormat ||
             openedPrecision.identity != expectedPrecision) return null
         val uri = sourceUri ?: return null
         val photo = original ?: return null
@@ -2009,7 +2047,10 @@ fun PhotoEditorScreen(
                 } else {
                     if (expectedPrecision != null) {
                         readVerifiedCatalogBytes(context, uri, identity) { stage, _, check ->
-                            stage.inputStream().use { RegularPrecisionSource.open(it, expectedPrecision, check) }
+                            val reopened = stage.inputStream().use {
+                                RegularDevelopSource.open(it, requireNotNull(precisionFormat), expectedPrecision, check)
+                            }
+                            if (precisionFormat == RegularPrecisionFormat.DNG) requireCatalogBayerDng(reopened)
                         }
                     } else {
                         val verified = readCatalogMedia(context, uri, identity)
@@ -2041,7 +2082,7 @@ fun PhotoEditorScreen(
         catalogStatus = null
         val edits = if (originalSource) EditDocument() else requireNotNull(item).head.document()
         requestPhotoReplacement(PhotoReplacement(
-            Uri.parse(asset.uri), edits, precisionFormat = asset.png16Srgb?.let { RegularPrecisionFormat.PNG16 },
+            Uri.parse(asset.uri), edits, precisionFormat = asset.precisionFormat,
             catalogOpen = CatalogPhotoOpen(target, asset)
         ))
     }
@@ -2161,9 +2202,12 @@ fun PhotoEditorScreen(
             withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
         }
         val expected = regular.precision
-        if (expected != null) return preparePrecisionPhoto(
-            context, regular.uri, regular.document, expected, regular.precisionFormat
-        )
+        if (expected != null) {
+            if (regular.precisionFormat == RegularPrecisionFormat.DNG && regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
+                return prepareCatalogBayerPhoto(context, regular.uri, regular.document, expected)
+            }
+            return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
+        }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
             val id = UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX))
             val snapshot = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
@@ -3004,14 +3048,18 @@ fun PhotoEditorScreen(
     }
 
     catalogPickerRequest?.let { request ->
-        key(request) {
+        key(request.id) {
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (catalogPickerRequest == request) {
                     catalogPickerRequest = null
-                    if (uri != null && showCatalog && pendingDeparture == null) addRegularCatalogPhoto(uri)
+                    if (uri != null && showCatalog && pendingDeparture == null) {
+                        addRegularCatalogPhoto(uri, bayerDng = request.bayerDng)
+                    }
                 }
             }
-            LaunchedEffect(request) { picker.launch(arrayOf("image/jpeg", "image/png")) }
+            LaunchedEffect(request.id) {
+                picker.launch(if (request.bayerDng) regularDngPickerMimeTypes() else arrayOf("image/jpeg", "image/png"))
+            }
         }
     }
 
@@ -3051,8 +3099,7 @@ fun PhotoEditorScreen(
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
                         PhotoDepartureKind.PICK_HDR_PQ -> arrayOf("image/png")
-                        PhotoDepartureKind.PICK_DNG ->
-                            arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+                        PhotoDepartureKind.PICK_DNG -> regularDngPickerMimeTypes()
                         PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
                             arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
                         PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
@@ -3470,7 +3517,8 @@ fun PhotoEditorScreen(
             showBackup = showRegularCatalogBackup,
             xmpSelection = catalogXmpSelection,
             onClose = { showCatalog = false },
-            onImportPhotos = { catalogPickerRequest = UUID.randomUUID() },
+            onImportPhotos = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = false) },
+            onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = true) },
             onSelectItem = { catalogSelectedItem = it },
             onSelectCollection = {
                 catalogSelectedCollection = it
@@ -3833,7 +3881,7 @@ fun PhotoEditorScreen(
                             if (precision == null) photoExport.openDialog()
                             else if (precision !is RegularHdrLinearSource) photoExport.requestPrecision(
                                 sourceUri, precision.identity, document, photoOwnerId, precision.format,
-                                protectCatalogOriginal = protectCurrentCatalogPng16()
+                                protectCatalogOriginal = protectCurrentCatalogPrecision()
                             )
                         }))
                     if (hasPhoto && !child && isHdrSource) {
@@ -3869,7 +3917,7 @@ fun PhotoEditorScreen(
                                 !cancelDraft()) {
                                 photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
                                     precision.format, sharpenPngOutput = true,
-                                    protectCatalogOriginal = protectCurrentCatalogPng16())
+                                    protectCatalogOriginal = protectCurrentCatalogPrecision())
                             }
                         })
                     }
@@ -4270,7 +4318,7 @@ fun PhotoEditorScreen(
                             precision != null && precision !is RegularHdrLinearSource && sourceUri != null && !cancelDraft()) {
                             photoExport.requestPrecision(sourceUri, precision.identity, document,
                                 photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput,
-                                protectCatalogOriginal = protectCurrentCatalogPng16())
+                                protectCatalogOriginal = protectCurrentCatalogPrecision())
                         }
                     }
                 })

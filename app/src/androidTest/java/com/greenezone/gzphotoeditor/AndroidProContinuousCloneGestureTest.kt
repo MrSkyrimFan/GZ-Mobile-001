@@ -509,6 +509,147 @@ class AndroidProContinuousCloneGestureTest {
             assertArrayEquals(original, bytes(work.photo))
         }
 
+    @Test fun sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen() =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) {
+            if (it % EDGE < 32) Color.TRANSPARENT else Color.rgb(80, 80, 80)
+        } }, useOwnedPngs = true) { work, owned ->
+            fun gray(value: Int) = Color.rgb(value, value, value)
+            fun donorPhoto(role: String, base: Int, detail: Int, transparentRight: Boolean): Uri =
+                fixturePng(work.ownedPngDir, role, owned) { output ->
+                    val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
+                    try {
+                        val pixels = IntArray(EDGE * EDGE) { index ->
+                            when (index % EDGE) {
+                                in 15..17 -> gray(detail)
+                                46 -> gray(230)
+                                in 32 until EDGE -> if (transparentRight) Color.TRANSPARENT else gray(230)
+                                else -> gray(base)
+                            }
+                        }
+                        bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    } finally { bitmap.recycle() }
+                }
+            val lower = donorPhoto("heal-below", 100, 200, transparentRight = false)
+            val upper = donorPhoto("heal-visible", 140, 115, transparentRight = true)
+            val originals = listOf(lower, work.photo, upper).associateWith(::bytes)
+            val size = ProPixelSize(EDGE, EDGE)
+            fun layer(uri: Uri, name: String) =
+                ProImageGeometry.recordImport(ProLayer(uri.toString(), name = name).withNewLayerId(), size)
+            val target = layer(work.photo, "Heal target")
+            val baseline = ProDocument(listOf(layer(lower, "Lower texture"), target, layer(upper, "Upper texture")),
+                background = ProBackground.TRANSPARENT, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.name, baseline))
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == baseline }
+            waitForEditableCanvas()
+
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            fun chooseDonor() {
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    click(center + Offset((16.5f / EDGE - .5f) * edge, 0f))
+                }
+                waitText("Drag on the photo to heal with this texture donor.")
+            }
+            fun heal(from: Float, to: Float) = drawStroke(48.5f / EDGE, from / EDGE, 48.5f / EDGE, to / EDGE)
+
+            rule.openProTool("Layers")
+            tag("pro-layer-1")
+            rule.openProTool("Repair")
+            tag("pro-sampled-heal")
+            rule.onNodeWithTag("pro-clone-sample-original").performScrollTo().assertIsSelected()
+            tag("pro-clone-sample-current_and_below")
+            chooseDonor()
+            val before = snapshot(work)
+            heal(16.5f, 26.5f)
+            waitText("1 heal stroke")
+            waitText("Drag on the photo to heal with this texture donor.")
+            val one = snapshot(work)
+            assertEquals(before.session.history.undo.size + 1, one.session.history.undo.size)
+            assertEquals(baseline, one.session.history.undo.last().document)
+
+            tag("pro-clone-sample-visible")
+            chooseDonor()
+            canvas.performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                val x = (48.5f / EDGE - .5f) * edge
+                down(center + Offset(x, (40.5f / EDGE - .5f) * edge))
+                moveTo(center + Offset(x, (48.5f / EDGE - .5f) * edge))
+                cancel()
+            }
+            assertEquals(one.document, snapshot(work).document)
+            assertEquals(one.session.history, snapshot(work).session.history)
+            try {
+                requireNotNull(resolver.openOutputStream(upper, "wt")).use {
+                    it.write(originals.getValue(upper) + byteArrayOf(7))
+                }
+                heal(40.5f, 50.5f)
+                waitText("Could not verify the sampled photo stack. This stroke was canceled.")
+                assertEquals(one.document, snapshot(work).document)
+                assertEquals(one.session.history, snapshot(work).session.history)
+            } finally {
+                requireNotNull(resolver.openOutputStream(upper, "wt")).use { it.write(originals.getValue(upper)) }
+            }
+
+            chooseDonor()
+            heal(40.5f, 50.5f)
+            waitText("2 heal strokes")
+            val edited = snapshot(work)
+            val repairedTarget = edited.document.layers[1]
+            val record = requireNotNull(repairedTarget.authoredHeal)
+            assertEquals(listOf(ProCloneSampling.CURRENT_AND_BELOW, ProCloneSampling.VISIBLE),
+                record.recipe.operations.map { it.sampling })
+            assertEquals(target, repairedTarget.copy(authoredHeal = null))
+            assertEquals(baseline.layers[0], edited.document.layers[0])
+            assertEquals(baseline.layers[2], edited.document.layers[2])
+            assertEquals(one.session.history.undo.size + 1, edited.session.history.undo.size)
+            assertEquals(one.document, edited.session.history.undo.last().document)
+
+            val png = exportPng(work, owned, chooseFormat = true)
+            fun pixel(x: Int, y: Int) = png[y * EDGE + x]
+            // At the donor center the 5px averages are 160 (lower) and 125 (upper).
+            // Transfer 200 - 160 or 115 - 125 onto the original target's 80.
+            // The upper stripe at x46 would raise the sampled-stack target mean to 110.
+            assertEquals(gray(120), pixel(48, 21))
+            assertEquals(gray(70), pixel(48, 45))
+            assertEquals(gray(230), pixel(46, 45))
+            assertEquals(gray(80), pixel(48, 32))
+            assertEquals(gray(80), pixel(60, 21))
+            assertEquals(gray(115), pixel(16, 21))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == one.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == edited.document }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(edited.document, saved.content.document)
+            val wire = ProStore.encode(saved.content.document)
+            assertEquals(78, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 77).toString()))
+            assertNull(ProStore.decode(JSONObject(ProStore.encode(baseline)).put("version", 78).toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(record, work.document.value.layers[1].authoredHeal)
+            assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        }
+
     @Test fun cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen() =
         withWork(sourcePixels = { IntArray(EDGE * EDGE) {
             if (it % EDGE < 32) Color.TRANSPARENT else Color.GREEN

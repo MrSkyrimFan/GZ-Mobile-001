@@ -12,11 +12,26 @@ internal class RegularCatalog private constructor(private val state: State) {
         init { require(PrecisionPng16.supportsStandardDimensions(width, height)) }
     }
 
+    data class BayerDng(val width: Int, val height: Int) {
+        init { require(PrecisionPng16.supportsStandardDimensions(width, height)) }
+    }
+
     data class SourceAsset(
-        val id: UUID, val uri: String, val sha256: String, val byteLength: Long, val png16Srgb: Png16Srgb? = null
+        val id: UUID, val uri: String, val sha256: String, val byteLength: Long, val png16Srgb: Png16Srgb? = null,
+        val bayerDng: BayerDng? = null
     ) {
-        fun precisionIdentity(): RegularPrecisionSource.Identity? = png16Srgb?.let {
-            RegularPrecisionSource.Identity(sha256, byteLength, it.width, it.height)
+        init { require(png16Srgb == null || bayerDng == null) { "A catalog source has one native type." } }
+
+        val precisionFormat: RegularPrecisionFormat? get() = when {
+            png16Srgb != null -> RegularPrecisionFormat.PNG16
+            bayerDng != null -> RegularPrecisionFormat.DNG
+            else -> null
+        }
+
+        fun precisionIdentity(): RegularPrecisionSource.Identity? = when {
+            png16Srgb != null -> RegularPrecisionSource.Identity(sha256, byteLength, png16Srgb.width, png16Srgb.height)
+            bayerDng != null -> RegularPrecisionSource.Identity(sha256, byteLength, bayerDng.width, bayerDng.height)
+            else -> null
         }
     }
 
@@ -160,7 +175,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         if (state.items.size >= MAX_ITEMS) return reject(Rejection.LIMIT)
         val uri = normalizeUri(asset.uri) ?: return reject(Rejection.INVALID_SOURCE)
         if (asset.byteLength <= 0 || !sha256Pattern.matches(asset.sha256) ||
-            (asset.png16Srgb != null && asset.byteLength > PrecisionPng16.MAX_SOURCE_BYTES)) {
+            (asset.png16Srgb != null && asset.byteLength > PrecisionPng16.MAX_SOURCE_BYTES) ||
+            (asset.bayerDng != null && asset.byteLength > DngSensor.MAX_SOURCE_BYTES)) {
             return reject(Rejection.INVALID_SOURCE)
         }
         val source = asset.copy(uri = uri)

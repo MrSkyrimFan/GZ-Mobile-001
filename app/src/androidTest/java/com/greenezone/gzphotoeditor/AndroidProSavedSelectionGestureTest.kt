@@ -30,13 +30,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -66,6 +72,151 @@ class AndroidProSavedSelectionGestureTest {
     }
 
     private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession)
+
+    @Test fun invertsTheOwnedCompoundSelectionThroughRecallIntersectUndoAndNamedReopen() =
+        withWork(useOwnedPngs = true) { work ->
+            val bytesBefore = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Selection target").withNewLayerId(), size)
+            val other = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Other photo", visible = false).withNewLayerId(), size)
+            val baseline = ProDocument(listOf(other, target), background = ProBackground.TRANSPARENT, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.project, baseline))
+            option("Open project…")
+            tap(work.project, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == baseline }
+            waitForCanvas()
+
+            fun selectLayer(index: Int) {
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-layer-$index").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.openProTool("Select")
+            }
+            fun expectOverlay(outside: Boolean, ring: Boolean, hole: Boolean) {
+                rule.waitUntil(15_000) {
+                    val frame = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                    val image = canvas.captureToImage()
+                    val pixels = image.toPixelMap()
+                    val edge = minOf(image.width, image.height) * frame.zoom
+                    fun tinted(pixel: Int): Boolean {
+                        val norm = (pixel + .5f) / EDGE
+                        val x = (image.width / 2f + (norm - frame.x) * edge).toInt()
+                        val y = (image.height / 2f + (norm - frame.y) * edge).toInt()
+                        return Color.red(pixels[x, y].toArgb()) > 15
+                    }
+                    tinted(4) == outside && tinted(18) == ring && tinted(32) == hole
+                }
+            }
+            fun invert() = tap("Invert selection", scroll = true)
+            fun recall() {
+                tap("Saved selections", scroll = true)
+                tapChannel("Inverted opening")
+                tap("Recall", scroll = true)
+                waitText("Saved selection recalled.")
+            }
+            fun reopen(expected: ProDocument) {
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(expected, saved.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+                }
+                waitForCanvas()
+            }
+
+            selectLayer(1)
+            val before = snapshot(work)
+            tap("Combine shapes", scroll = true)
+            drawRectangle(.2f, .2f, .8f, .8f)
+            tap("Subtract", scroll = true)
+            drawRectangle(.4f, .4f, .6f, .6f)
+            expectOverlay(outside = false, ring = true, hole = false)
+            invert()
+            expectOverlay(outside = true, ring = false, hole = true)
+            // Invert must leave the pending Subtract mode in place for the next actual gesture.
+            drawRectangle(.03f, .03f, .13f, .13f)
+            expectOverlay(outside = false, ring = false, hole = true)
+            tap("Undo selection step", scroll = true)
+            expectOverlay(outside = true, ring = false, hole = true)
+            invert()
+            expectOverlay(outside = false, ring = true, hole = false)
+            tap("Undo selection step", scroll = true)
+            expectOverlay(outside = true, ring = false, hole = true)
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+
+            tap("Saved selections", scroll = true)
+            tap("Save current selection", scroll = true)
+            enterNameAndSave("Inverted opening")
+            rule.waitUntil(15_000) { work.document.value.savedSelections.channels.size == 1 }
+            val authored = snapshot(work)
+            assertCheckpoint(before, authored)
+            val channel = authored.document.savedSelections.channels.single()
+            assertEquals(listOf(ProSelectionCombine.REPLACE, ProSelectionCombine.SUBTRACT, ProSelectionCombine.INVERT),
+                channel.selection.operations.map { it.mode })
+            val outer = channel.selection.operations[0].shape as ProSelectionShape.Rectangle
+            val hole = channel.selection.operations[1].shape as ProSelectionShape.Rectangle
+
+            selectLayer(0)
+            rule.onNodeWithTag("pro-selection-invert").assertDoesNotExist()
+            assertEquals(authored.document, snapshot(work).document)
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val wire = ProStore.encode(authored.document)
+            assertEquals(79, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            val downgraded = JSONObject(wire).put("version", 12)
+            val operations = downgraded.getJSONObject("savedSelections").getJSONArray("channels").getJSONObject(0)
+                .getJSONArray("operations")
+            assertEquals(1, operations.getJSONObject(2).length())
+            assertNull(ProStore.decode(downgraded.toString()))
+            operations.remove(2)
+            assertNotNull(ProStore.decode(downgraded.toString()))
+            assertNull(ProStore.decode(downgraded.put("version", 79).toString()))
+
+            reopen(authored.document)
+            selectLayer(1)
+            recall()
+            expectOverlay(outside = true, ring = false, hole = true)
+            tap("Intersect", scroll = true)
+            drawRectangle(.3f, .3f, .7f, .7f)
+            expectOverlay(outside = false, ring = false, hole = true)
+            tap("Undo selection step", scroll = true)
+            expectOverlay(outside = true, ring = false, hole = true)
+            val recalled = snapshot(work)
+            tap("Apply linked mask", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask != null }
+            val applied = snapshot(work)
+            assertCheckpoint(recalled, applied)
+            assertEquals(other, applied.document.layers[0])
+            val masked = applied.document.layers[1]
+            val mask = requireNotNull(masked.compoundMask)
+            assertEquals(target, masked.copy(compoundMask = null))
+            assertEquals(target.layerId, mask.attachment.layerId)
+            assertEquals(target.nativePlacementId, mask.attachment.placementId)
+            assertEquals(channel.selection, mask.selection)
+            val pixels = exportPng(work)
+            assertEquals(Color.BLUE, pixels[4 * EDGE + 4])
+            assertEquals(0, Color.alpha(pixels[18 * EDGE + 18]))
+            assertEquals(Color.BLUE, pixels[32 * EDGE + 32])
+            assertCoverage(pixels, outer, hole, inverted = true)
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            reopen(applied.document)
+            requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+            assertArrayEquals(pixels, exportPng(work))
+            assertArrayEquals(bytesBefore, bytes(work.photo))
+        }
 
     @Test fun physicalSelectionSurvivesNamedSaveAndRecallAppliesItsExactMaskPixels() = withWork { work ->
         val originalBytes = bytes(work.photo)
@@ -346,7 +497,9 @@ class AndroidProSavedSelectionGestureTest {
         assertEquals(end, rect.bottom, .025)
     }
 
-    private fun assertCoverage(pixels: IntArray, outer: ProSelectionShape.Rectangle, hole: ProSelectionShape.Rectangle) {
+    private fun assertCoverage(
+        pixels: IntArray, outer: ProSelectionShape.Rectangle, hole: ProSelectionShape.Rectangle, inverted: Boolean = false
+    ) {
         fun contains(rect: ProSelectionShape.Rectangle, x: Double, y: Double): Boolean =
             x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
         for (y in 0 until EDGE) for (x in 0 until EDGE) {
@@ -354,7 +507,8 @@ class AndroidProSavedSelectionGestureTest {
             for (row in 0..7) for (column in 0..7) {
                 val u = (x + (2 * column + 1) / 16.0) / EDGE
                 val v = (y + (2 * row + 1) / 16.0) / EDGE
-                if (contains(outer, u, v) && !contains(hole, u, v)) count++
+                val selected = contains(outer, u, v) && !contains(hole, u, v)
+                if (selected != inverted) count++
             }
             assertEquals("Saved and recalled selection coverage at ($x,$y)",
                 (count * 255 + 32) / 64, Color.alpha(pixels[y * EDGE + x]))
@@ -426,7 +580,7 @@ class AndroidProSavedSelectionGestureTest {
         }
     }
 
-    private fun withWork(test: (Work) -> Unit) {
+    private fun withWork(useOwnedPngs: Boolean = false, test: (Work) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-saved-selection-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -436,8 +590,21 @@ class AndroidProSavedSelectionGestureTest {
         }
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
+        var pngFolder: File? = null
         try {
-            val photo = media("source") { out ->
+            if (useOwnedPngs) {
+                val root = File(activity.filesDir, "collage-package-sources-v1")
+                check(root.isDirectory || root.mkdirs())
+                pngFolder = Files.createTempDirectory(root.toPath(), "gz-pro-selection-").toFile()
+            }
+            fun png(role: String, write: (OutputStream) -> Unit): Uri {
+                val ownedFolder = pngFolder ?: return media(role, write).also { owned += it }
+                val file = File.createTempFile("gz-selection-$role-", ".png", ownedFolder)
+                val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
+                return uri
+            }
+            val photo = png("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
                     bitmap.eraseColor(Color.BLUE)
@@ -445,8 +612,8 @@ class AndroidProSavedSelectionGestureTest {
                 } finally {
                     bitmap.recycle()
                 }
-            }.also { owned += it }
-            val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
+            }
+            val output = png("output") { it.write(byteArrayOf(31, 47, 59, 71)) }
             val current = Work(context, photo, output, "Saved selections " + System.nanoTime().toString().takeLast(10))
             val picker = picker(current)
             fixture = current
@@ -471,6 +638,7 @@ class AndroidProSavedSelectionGestureTest {
                 ProStore.delete(context, current.project)
             }
             owned.forEach { resolver.delete(it, null, null) }
+            pngFolder?.let { check(it.deleteRecursively()) }
             folder.deleteRecursively()
         }
     }
