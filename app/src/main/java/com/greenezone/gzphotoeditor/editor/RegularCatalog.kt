@@ -90,7 +90,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val minimumRating: Int = 0,
         val flag: Flag? = null,
         val favoritesOnly: Boolean = false,
-        val colorLabel: ColorLabel? = null
+        val colorLabel: ColorLabel? = null,
+        val searchText: String = ""
     )
 
     enum class Rejection {
@@ -119,15 +120,20 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     fun stack(id: UUID): Stack? = state.stacks[id]
 
-    /** Matches all requested tags in catalog insertion order. */
+    /** Matches the requested metadata and text in catalog insertion order. */
     fun query(filter: Query = Query()): List<Item> {
         val currentFilter = normalizedRule(
             SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly, filter.colorLabel)
         ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
+        if (filter.searchText.length > MAX_NAME_CHARS || filter.searchText.any(Char::isISOControl)) return emptyList()
+        val search = filter.searchText.trim()
         return state.items.values.filter { item ->
-            if (!currentFilter.matches(item.metadata)) return@filter false
-            selected?.rule?.matches(item.metadata) ?: (selected == null || item.id in selected.itemIds)
+            val metadata = item.metadata
+            if (!currentFilter.matches(metadata)) return@filter false
+            if (search.isNotEmpty() && !metadata.name.contains(search, ignoreCase = true) &&
+                metadata.tags.none { it.contains(search, ignoreCase = true) }) return@filter false
+            selected?.rule?.matches(metadata) ?: (selected == null || item.id in selected.itemIds)
         }
     }
 

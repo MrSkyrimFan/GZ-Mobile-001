@@ -34,14 +34,16 @@ internal data class RegularCatalogFilters(
     val flag: RegularCatalog.Flag? = null,
     val tags: Set<String> = emptySet(),
     val favoritesOnly: Boolean = false,
-    val colorLabel: RegularCatalog.ColorLabel? = null
+    val colorLabel: RegularCatalog.ColorLabel? = null,
+    val searchText: String = ""
 ) {
     val active: Boolean get() =
-        minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly || colorLabel != null
+        minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly || colorLabel != null ||
+            searchText.isNotBlank()
 
     fun query(collectionId: UUID?) = RegularCatalog.Query(
         collectionId = collectionId, requiredTags = tags, minimumRating = minimumRating, flag = flag,
-        favoritesOnly = favoritesOnly, colorLabel = colorLabel
+        favoritesOnly = favoritesOnly, colorLabel = colorLabel, searchText = searchText
     )
 }
 
@@ -134,6 +136,7 @@ private fun RegularCatalogRuleForm(
     var colorLabel by remember(initial) { mutableStateOf(initial.colorLabel) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var name by remember(initialName) { mutableStateOf(initialName.orEmpty()) }
+    var searchText by remember(initial) { mutableStateOf(initial.searchText) }
     val parsed = checkedCatalogTags(tags)
     val smart = initialName != null
     val minimumTag = if (smart) "regular-catalog-smart-minimum" else "regular-catalog-minimum"
@@ -159,6 +162,17 @@ private fun RegularCatalogRuleForm(
                     OutlinedTextField(name, { if (it.length <= RegularCatalog.MAX_NAME_CHARS) name = it },
                         modifier = Modifier.fillMaxWidth().testTag("regular-catalog-smart-name"),
                         enabled = enabled, label = { Text("Collection name") }, singleLine = true)
+                } else {
+                    OutlinedTextField(
+                        value = searchText,
+                        onValueChange = { value ->
+                            if (value.length <= RegularCatalog.MAX_NAME_CHARS && value.none(Char::isISOControl)) {
+                                searchText = value
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("regular-catalog-search"),
+                        enabled = enabled, label = { Text("Search names or tags") }, singleLine = true
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CatalogChoice("Minimum", minimum, (0..5).toList(),
@@ -186,7 +200,8 @@ private fun RegularCatalogRuleForm(
             TextButton(
                 onClick = {
                     parsed?.let {
-                        onApply(name.takeIf { smart }, RegularCatalogFilters(minimum, flag, it, favoritesOnly, colorLabel))
+                        onApply(name.takeIf { smart },
+                            RegularCatalogFilters(minimum, flag, it, favoritesOnly, colorLabel, searchText.trim()))
                     }
                 },
                 enabled = enabled && parsed != null && validName,
