@@ -859,8 +859,10 @@ internal fun VideoGifScreenContent(
                             }) { Text(if (playing) "Pause" else "Play", color = EditorMint) }
                             FilterChip(selected = clip.reverse, enabled = enabled && count > 1,
                                 onClick = {
+                                    if (clip.pingPong && custody.current !== document) return@FilterChip
                                     val resume = playing
-                                    val index = if (resume && activeFrame > 0) count - 1 - activeFrame else 0
+                                    val anchor = if (clip.pingPong) position else activeFrame
+                                    val index = GifVideoMath.reverseStartFrame(clip, anchor, resume)
                                     commit(document.copy(video = clip.copy(reverse = !clip.reverse)), index)
                                     playing = resume
                                 },
