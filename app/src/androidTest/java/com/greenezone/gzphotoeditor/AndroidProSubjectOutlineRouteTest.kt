@@ -412,6 +412,7 @@ class AndroidProSubjectOutlineRouteTest {
                     assertEquals(0, extracted.mask.coverageAt(19, 23))
                     assertEquals(0, extracted.mask.coverageAt(44, 32))
 
+                    rule.openProTool("Subject")
                     waitEnabled("pro-subject-matte-refine-open")
                     tag("pro-subject-matte-refine-open")
                     tag("pro-subject-matte-refine-feather")
