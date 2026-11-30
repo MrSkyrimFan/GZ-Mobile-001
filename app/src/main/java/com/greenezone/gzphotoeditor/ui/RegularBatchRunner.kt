@@ -29,6 +29,8 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularDngSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
@@ -345,8 +347,13 @@ internal class RegularBatchRunner(
             files.requireStageSpace()
             val input = context.contentResolver.openInputStream(Uri.parse(item.source.uri))
                 ?: throw java.io.FileNotFoundException("The native Catalog source is unavailable.")
-            val source = input.use {
-                RegularPrecisionSource.open(it, requireNotNull(item.source.precisionIdentity())) { active.ensureActive() }
+            val identity = requireNotNull(item.source.precisionIdentity())
+            val source: RegularDevelopSource = input.use {
+                if (item.source.bayerDng != null) {
+                    RegularDngSource.open(it, identity) { active.ensureActive() }.also { raw ->
+                        if (raw.metadata.bayer == null) throw IOException("Choose a supported RGB Bayer DNG original.")
+                    }
+                } else RegularPrecisionSource.open(it, identity) { active.ensureActive() }
             }
             var writtenSize: StagePixelSize? = null
             files.createStage(ImageExportFormat.PNG, { requireNotNull(writtenSize) }, { active.ensureActive() },
@@ -365,7 +372,7 @@ internal class RegularBatchRunner(
         } catch (error: Exception) {
             val failure = when {
                 error is StageStorageLimit || error.isStorageExhausted() -> Failure.LOW_STORAGE
-                error is RegularPrecisionSource.SourceChanged -> Failure.SOURCE_CHANGED
+                error is RegularPrecisionSource.SourceChanged || error is RegularDngSource.SourceChanged -> Failure.SOURCE_CHANGED
                 error is java.io.FileNotFoundException || error is SecurityException -> Failure.SOURCE_UNAVAILABLE
                 else -> Failure.ENCODE_FAILED
             }

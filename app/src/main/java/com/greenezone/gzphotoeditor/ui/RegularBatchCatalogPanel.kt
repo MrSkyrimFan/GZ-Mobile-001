@@ -111,9 +111,13 @@ internal fun RegularBatchCatalogPanel(
     val selectedItems = visible.filter { it.id in selected }
     val selectedShown = selectedItems.size
     val precisionCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
-    val includesDng = selectedItems.any { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
+    val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
     val nativePng16 = format.nativePng16
-    val compatible = !includesDng && (if (nativePng16) precisionCount == selectedShown else precisionCount == 0)
+    val compatible = when (format) {
+        BatchFormatChoice.PNG16 -> precisionCount == selectedShown || bayerCount == selectedShown
+        BatchFormatChoice.PNG16_P3 -> precisionCount == selectedShown
+        else -> precisionCount == 0 && bayerCount == 0
+    }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -249,7 +253,8 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
-                        if (choice.nativePng16 && precisionCount == 0 && !nativePng16) continue
+                        if (choice == BatchFormatChoice.PNG16 && precisionCount + bayerCount == 0 && !nativePng16) continue
+                        if (choice == BatchFormatChoice.PNG16_P3 && precisionCount == 0 && format != choice) continue
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
                     }
                     if (ImageExportFormat.JPEG in format.formats) {
@@ -309,11 +314,13 @@ internal fun RegularBatchCatalogPanel(
                         Text("Output sizes…")
                     }
                 }
-                if (includesDng) {
-                    Text("Open Bayer DNG photos in Regular to export.")
-                } else if (!compatible) {
-                    Text(if (nativePng16) "Select only 16-bit Catalog photos for this format."
-                        else "Choose a 16-bit PNG profile for native Catalog photos.")
+                if (!compatible) {
+                    Text(when {
+                        bayerCount > 0 && bayerCount != selectedShown -> "Select Bayer DNG photos separately for Batch export."
+                        bayerCount > 0 -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
+                        nativePng16 -> "Select only 16-bit Catalog photos for this format."
+                        else -> "Choose a 16-bit PNG profile for native Catalog photos."
+                    })
                 }
                 Button(
                     enabled = !busy && selectedShown > 0 && compatible,

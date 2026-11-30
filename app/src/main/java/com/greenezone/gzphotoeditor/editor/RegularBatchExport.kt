@@ -318,7 +318,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
-            val nativePng16 = snapshot.items.first().source.png16Srgb != null
+            val precisionFormat = snapshot.items.first().source.precisionFormat
+            val nativePng16 = precisionFormat != null
             val nativeDisplayP3 = nativePng16 &&
                 snapshot.items.first().outputs.firstOrNull()?.plan?.displayP3Png == true
             val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
@@ -333,7 +334,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 itemIndex[item.id] = item
                 val source = item.source
                 require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
-                    canonicalUri(source.uri) == source.uri && source.bayerDng == null && (source.png16Srgb != null) == nativePng16) {
+                    canonicalUri(source.uri) == source.uri && source.precisionFormat == precisionFormat) {
                     "Invalid or unsupported catalog owner or source in batch."
                 }
                 val prior = sources.putIfAbsent(source.id, source)
@@ -379,8 +380,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     }
                     require(plan.nativePng16 == nativePng16 && (!nativePng16 ||
                         (plan.settings == ExportSettings(format = ImageExportFormat.PNG) &&
-                            plan.displayP3Png == nativeDisplayP3 && credit == null))) {
-                        "Choose one original-size 16-bit PNG profile for typed Catalog photos only."
+                            plan.displayP3Png == nativeDisplayP3 && credit == null &&
+                            (precisionFormat != RegularPrecisionFormat.DNG || !plan.displayP3Png)))) {
+                        "Choose one compatible, original-size 16-bit PNG profile for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {

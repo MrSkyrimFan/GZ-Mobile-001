@@ -1314,11 +1314,14 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(native, asset.precisionIdentity())
                         select(originalItem.id)
                         tap("Batch export…")
-                        awaitText(if (bayerDng) "Open Bayer DNG photos in Regular to export."
+                        awaitText(if (bayerDng) "Choose 16-bit sRGB PNG for Bayer DNG photos."
                             else "Choose a 16-bit PNG profile for native Catalog photos.")
                         compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
                         if (bayerDng) {
-                            compose.onNodeWithText("16-bit sRGB PNG").assertDoesNotExist()
+                            val nativeFormat = compose.onNodeWithText("16-bit sRGB PNG")
+                            if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
+                            nativeFormat.assertIsDisplayed().assertIsEnabled().performClick()
+                            compose.onNodeWithText("Choose output folder…").assertIsEnabled()
                             compose.onNodeWithText("16-bit Display P3 PNG").assertDoesNotExist()
                         }
                         tap("Back to catalog")

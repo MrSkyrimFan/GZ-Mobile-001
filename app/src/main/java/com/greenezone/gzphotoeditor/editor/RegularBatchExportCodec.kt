@@ -41,6 +41,7 @@ internal object RegularBatchExportCodec {
     private const val DISPLAY_P3_PNG_VERSION = 5
     private const val NATIVE_PNG16_VERSION = 6
     private const val NATIVE_DISPLAY_P3_PNG16_VERSION = 7
+    private const val BAYER_DNG_PNG16_VERSION = 8
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -70,8 +71,10 @@ internal object RegularBatchExportCodec {
         val hasSizes = snapshot.items.any { item -> item.outputs.any { it.stage?.pixelSize != null } }
         val hasCredit = snapshot.items.any { item -> item.outputs.any { it.plan.jpegCreditLine != null } }
         val hasDisplayP3 = snapshot.items.any { item -> item.outputs.any { it.plan.displayP3Png } }
-        val nativePng16 = snapshot.items.first().source.png16Srgb != null
+        val nativePng16 = snapshot.items.first().source.precisionFormat != null
+        val bayerDng = snapshot.items.first().source.bayerDng != null
         val version = when {
+            bayerDng -> BAYER_DNG_PNG16_VERSION
             nativePng16 && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
             nativePng16 -> NATIVE_PNG16_VERSION
             hasDisplayP3 -> DISPLAY_P3_PNG_VERSION
@@ -108,7 +111,7 @@ internal object RegularBatchExportCodec {
             out.sha(source.sha256)
             out.writeLong(source.byteLength)
             if (nativePng16) {
-                val dimensions = requireNotNull(source.png16Srgb)
+                val dimensions = requireNotNull(source.precisionIdentity())
                 out.writeInt(dimensions.width)
                 out.writeInt(dimensions.height)
             }
@@ -141,12 +144,13 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..NATIVE_DISPLAY_P3_PNG16_VERSION) { "Unsupported batch journal." }
+        require(version in LEGACY_NAMES_VERSION..BAYER_DNG_PNG16_VERSION) { "Unsupported batch journal." }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val hasDisplayP3 = version == DISPLAY_P3_PNG_VERSION
         val nativePng16 = version >= NATIVE_PNG16_VERSION
         val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
+        val bayerDng = version == BAYER_DNG_PNG16_VERSION
         val jobId = input.uuid()
         val revision = input.readLong()
         val status = input.enumeration<JobStatus>()
@@ -173,8 +177,13 @@ internal object RegularBatchExportCodec {
             val sourceUri = input.uri()
             val sourceSha = input.sha()
             val sourceLength = input.readLong()
-            val nativeDimensions = if (nativePng16) RegularCatalog.Png16Srgb(input.readInt(), input.readInt()) else null
-            val asset = RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength, nativeDimensions)
+            val asset = when {
+                bayerDng -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                    bayerDng = RegularCatalog.BayerDng(input.readInt(), input.readInt()))
+                nativePng16 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                    png16Srgb = RegularCatalog.Png16Srgb(input.readInt(), input.readInt()))
+                else -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength)
+            }
             val limit = minOf(RegularBatchExport.MAX_RECIPE_ITEM_BYTES.toLong(),
                 RegularBatchExport.MAX_RECIPE_BYTES - recipeBytes).toInt()
             val encodedRecipe = input.textBytes(limit)
