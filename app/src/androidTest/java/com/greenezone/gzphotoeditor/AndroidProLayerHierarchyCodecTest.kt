@@ -28,6 +28,7 @@ import java.io.File
 import java.nio.file.Files
 import org.json.JSONArray
 import org.json.JSONObject
+import com.greenezone.gzphotoeditor.editor.withLayerTree
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,6 +187,39 @@ class AndroidProLayerHierarchyCodecTest {
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    @Test fun v54RequiresAnActualHiddenGroupAndPreservesTheVisibleLegacyWire() {
+        val locked = hierarchy()
+        assertNull(locked.groupVisibility(groupId(1), false))
+        val tree = requireNotNull(locked.lock(groupId(1), false))
+        val original = flat(painted = true).withLayerTree(tree)
+        val legacy = ProStore.encode(original)
+        assertEquals(10, JSONObject(legacy).getInt("version"))
+        assertFalse(outer(JSONObject(legacy)).has("visible"))
+        assertEquals(legacy, ProStore.encode(requireNotNull(ProStore.decode(legacy))))
+        val hidden = requireNotNull(tree.groupVisibility(groupId(1), false))
+        assertNull(hidden.ungroup(groupId(1)))
+        assertEquals(tree.paintOrder, hidden.paintOrder)
+        assertEquals(tree.node(layerId(4)), hidden.node(layerId(4)))
+        assertEquals(tree.node(groupId(2)), hidden.node(groupId(2)))
+        val changed = original.withLayerTree(hidden)
+        val wire = ProStore.encode(changed)
+        assertEquals(54, JSONObject(wire).getInt("version"))
+        assertEquals(false, outer(JSONObject(wire)).get("visible"))
+        assertEquals(changed, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertEquals(legacy, ProStore.encode(changed.withLayerTree(requireNotNull(hidden.groupVisibility(groupId(1), true)))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 53).toString()))
+        assertNull(ProStore.decode(JSONObject(legacy).put("version", 54).toString()))
+        for (invalid in listOf(true, "false", 0, JSONObject.NULL)) {
+            val malformed = JSONObject(wire)
+            outer(malformed).put("visible", invalid)
+            assertNull(ProStore.decode(malformed.toString()))
+        }
+        val badLeaf = JSONObject(wire)
+        outer(badLeaf).getJSONArray("children").getJSONObject(0).put("visible", false)
+        assertNull(ProStore.decode(badLeaf.toString()))
     }
 
     private fun rejects(label: String, painted: Boolean = false, change: (JSONObject) -> Unit) {

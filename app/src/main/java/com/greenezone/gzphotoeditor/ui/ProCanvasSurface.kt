@@ -86,7 +86,12 @@ internal fun ProCanvasSurface(
     cubicEditing: ProCubicEditing? = null,
     liquifyProtection: Bitmap? = null,
     captureStylusTilt: Boolean = false,
-    moveGuides: Boolean = false
+    filterMaskPressure: Boolean = false,
+    moveGuides: Boolean = false,
+    rulerSize: ProPixelSize? = null,
+    polygonVertices: List<ProSelectionPoint> = emptyList(),
+    lockControlsVisible: Boolean = false,
+    liquifyArea: ProLiquifyAreaGuide? = null
 ) {
     val events by rememberUpdatedState(actions)
     val currentSize by rememberUpdatedState(artboardSize)
@@ -103,13 +108,17 @@ internal fun ProCanvasSurface(
         contentDescription = if (enabled) "Pro editable composition" else "Pro composition preview"
         proViewportForTesting = view
         if (moveGuides) proGuideMatch = matchedGuides
-        if (cubicEditing != null && displayedLayer != null) {
-            stateDescription = "Selected ${displayedLayer.name}, editing ${cubicEditing.part.label}"
-        } else if (objectContext && displayedLayer != null) {
-            stateDescription = "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
+        val selectionDescription = when {
+            cubicEditing != null && displayedLayer != null -> "Selected ${displayedLayer.name}, editing ${cubicEditing.part.label}"
+            objectContext && displayedLayer != null -> "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
+            else -> null
         }
-        if (enabled) onClick(label = toggleLabel) { events.toggleControls(); true }
-    }.pointerInput(section, enabled, toolGestureOwner, moveGuides) {
+        val rulerDescription = rulerSize?.let { "Artboard rulers, ${it.width} by ${it.height} pixels" }
+        if (selectionDescription != null && rulerDescription != null) {
+            stateDescription = "$selectionDescription. $rulerDescription"
+        } else (selectionDescription ?: rulerDescription)?.let { stateDescription = it }
+        if (enabled && !lockControlsVisible) onClick(label = toggleLabel) { events.toggleControls(); true }
+    }.pointerInput(section, enabled, toolGestureOwner, moveGuides, filterMaskPressure) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown()
@@ -120,7 +129,7 @@ internal fun ProCanvasSurface(
             val initial = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
             val start = initial.point(down.position)
             val captureTilt = section == ProSection.PAINT && stylusTilt
-            val initialInput = down.proBrushInput(currentEvent, captureTilt)
+            var initialInput = down.proBrushInput(currentEvent, captureTilt)
             var lastInput = initialInput
             val startsInside = start.x in 0f..1f && start.y in 0f..1f
             val selected = currentLayer
@@ -179,6 +188,14 @@ internal fun ProCanvasSurface(
                         val change = event.changes.first()
                         if (change.pressed) lastInput = change.proBrushInput(event, captureTilt)
                         val moved = (change.position - down.position).getDistance()
+                        if ((section == ProSection.MASK || filterMaskPressure) && !dragging && change.pressed &&
+                            moved <= viewConfiguration.touchSlop) {
+                            val initialPressure = initialInput.maskPenPressure
+                            val observed = lastInput.maskPenPressure
+                            if (initialPressure != null && observed != null && observed > initialPressure) {
+                                initialInput = initialInput.copy(maskPenPressure = observed)
+                            }
+                        }
                         if (!dragging && moved > viewConfiguration.touchSlop) {
                             dragging = true
                             if (startsInside && !objectContext) {
@@ -253,6 +270,9 @@ internal fun ProCanvasSurface(
             if (section == ProSection.SUBJECT && layer?.sourceSize != null && liquifyProtection != null) {
                 ProLiquifyFreezeOverlay.draw(canvas, layer, width, height, liquifyProtection, bitmapPaint)
             }
+            if (section == ProSection.SUBJECT && layer != null && layer.visible && layer.opacity > 0f) {
+                liquifyArea?.draw(canvas, layer, width, height)
+            }
             if (cubicEditing != null && displayedLayer?.visible == true && displayedLayer.opacity > 0f) {
                 drawCubicPointGuides(canvas, displayedLayer, cubicEditing, width, height, 6.dp.toPx() / frame.scale)
             }
@@ -269,6 +289,9 @@ internal fun ProCanvasSurface(
                     canvas.drawPath(ProToolMath.path(draft, width, height), guide)
                 }
             }
+            if (section == ProSection.SELECT && polygonVertices.isNotEmpty() && frame.scale > 0f) {
+                drawPolygonVertices(canvas, polygonVertices, width, height, 1.dp.toPx() / frame.scale)
+            }
             if (section == ProSection.RETOUCH && source != null) {
                 val x = source.x * width
                 val y = source.y * height
@@ -279,6 +302,7 @@ internal fun ProCanvasSurface(
                 canvas.drawLine(x, y - r * 1.5f, x, y + r * 1.5f, guide)
             }
         } finally { canvas.restoreToCount(save) }
+        if (rulerSize != null) ProArtboardRulers.draw(canvas, frame, rulerSize, this)
         // Draw interactive controls outside the artboard clip. The viewport
         // still clips the overlay and the same projected targets handle input.
         if (objectContext && displayedLayer != null) {

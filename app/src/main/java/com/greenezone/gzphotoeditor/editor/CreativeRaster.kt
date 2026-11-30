@@ -260,7 +260,9 @@ object CreativeRaster {
         val bw = layer.width.coerceIn(.07f, 1f) * w
         val bh = layer.height.coerceIn(.04f, 1f) * h
         val size = layer.size.coerceIn(.012f, .24f) * short
-        val face = Typeface.create(
+        val face = if (layer.font == TextFont.NOTO_NASKH_ARABIC_2_021) {
+            RegularBundledTypeface.notoNaskhArabic(layer.bold, layer.italic)
+        } else Typeface.create(
             layer.font.family, when {
                 layer.bold && layer.italic -> Typeface.BOLD_ITALIC
                 layer.bold -> Typeface.BOLD
@@ -280,6 +282,18 @@ object CreativeRaster {
             if (layer.shadow > 0f) {
                 setShadowLayer(layer.shadow.coerceIn(0f, 1f) * short * .036f,
                     short * .006f, short * .008f, 0xCC000000.toInt())
+            }
+        }
+        layer.backdrop?.takeIf { it.opacity > 0f }?.let { backdrop ->
+            val saved = canvas.save()
+            try {
+                canvas.translate(layer.x.coerceIn(0f, 1f) * w, layer.y.coerceIn(0f, 1f) * h)
+                canvas.rotate(layer.rotation.coerceIn(-180f, 180f))
+                val radius = min(bw, bh) * .10f
+                canvas.drawRoundRect(-bw / 2f, -bh / 2f, bw / 2f, bh / 2f,
+                    radius, radius, paint(backdrop.color, backdrop.opacity))
+            } finally {
+                canvas.restoreToCount(saved)
             }
         }
         layer.arc?.let { arc ->

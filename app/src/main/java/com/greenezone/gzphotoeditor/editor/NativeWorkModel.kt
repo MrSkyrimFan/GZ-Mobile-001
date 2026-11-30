@@ -16,7 +16,7 @@ data class ProLinkedFinishRef(
 
 internal enum class NativeWorkMode { REGULAR, PRO }
 
-internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT }
+internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT, NIKON_D1H_NEF, NIKON_D2H_NEF, CANON_350D_CR2, CANON_450D_CR2, CANON_400D_CR2 }
 
 internal data class NativeWorkRef(val id: String, val revision: Long)
 
@@ -50,8 +50,18 @@ internal data class NativeRegularState(
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
             "A typed native state requires a verified precision source."
         }
-        require((sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence())
-            .mapNotNull { it.precisionLens.calibrationProfile }
+        require(precision == null || precision.matchesFormat(precisionFormat)) {
+            "The verified precision source does not match this format."
+        }
+        val recipes = sequenceOf(document, entry, clean, reset) + history.undo.asSequence() + history.redo.asSequence()
+        require(precision != null || recipes.all {
+            it.precisionPerspective.straighten == 0f && it.precisionWhiteBalance.isNeutral &&
+                it.precisionTone.isNeutral && it.precisionCurve.isNeutral && it.precisionSaturation.isNeutral &&
+                it.precisionComponentCurves.isNeutral && it.precisionColorMixer.isNeutral
+        }) {
+            "High-bit adjustments require a verified precision source."
+        }
+        require(recipes.mapNotNull { it.precisionLens.calibrationProfile }
             .all { it.matchesSource(precisionFormat, precision) }) {
             "The lens calibration requires a matching verified precision source."
         }

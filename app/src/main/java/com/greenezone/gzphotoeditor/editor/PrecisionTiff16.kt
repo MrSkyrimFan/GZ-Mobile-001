@@ -49,8 +49,17 @@ internal object PrecisionTiff16 {
         exposureEv: Float = 0f,
         cancelCheck: () -> Unit = {},
         fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearRgb(
+        width, height, destination, colorSpace, iccProfile, hasAlpha, exposureEv, cancelCheck,
+        RegularPrecisionFormat.PNG16, fillRow
+    )
+
+    internal fun writeLinearRgb(
+        width: Int, height: Int, destination: OutputStream, colorSpace: ColorSpace, iccProfile: ByteArray,
+        hasAlpha: Boolean, exposureEv: Float, cancelCheck: () -> Unit,
+        sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
     ): Info {
-        require(width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS) {
+        require(PrecisionPng16.supportsOutputDimensions(width, height, sourceFormat)) {
             "TIFF dimensions exceed the supported range."
         }
         require(exposureEv.isFinite() && exposureEv in -2f..2f) { "Exposure must be from -2 to +2 EV." }

@@ -11,6 +11,135 @@ class ProLayerTreeTest {
     private fun id(index: Int) = "00000000-0000-0000-0000-" + index.toString(16).padStart(12, '0')
     private fun layer(index: Int) = ProLayerNode.Layer(id(index))
 
+    @Test fun groupMovementSwapsCompleteSiblingClipUnitsWithoutReparenting() {
+        val group = ProLayerNode.Group(id(20), "Masked", listOf(layer(1), layer(2)),
+            opacity = .5f, mask = ProGroupMask(id(21), id(20), ProPixelSize(64, 64)))
+        val groupClip = layer(3).copy(clippingBase = group.id)
+        val neighbor = layer(4)
+        val neighborClip = layer(5).copy(clippingBase = neighbor.id)
+        val parent = ProLayerNode.Group(id(22), "Parent", listOf(group, groupClip, neighbor, neighborClip))
+        val tree = ProLayerTree(listOf(parent, layer(6), layer(7)))
+        assertNull(tree.moveGroupStack(group.id, -1))
+        val moved = requireNotNull(tree.moveGroupStack(group.id, 1))
+        val updated = moved.node(parent.id) as ProLayerNode.Group
+        assertEquals(listOf(neighbor, neighborClip, group, groupClip), updated.children)
+        assertEquals(listOf(id(4), id(5), id(1), id(2), id(3), id(6), id(7)), moved.paintOrder)
+        assertEquals(group, moved.node(group.id))
+        assertEquals(groupClip, moved.node(groupClip.id))
+        assertEquals(neighborClip, moved.node(neighborClip.id))
+        assertNull(moved.moveGroupStack(group.id, 1))
+        assertEquals(tree, moved.moveGroupStack(group.id, -1))
+        assertNull(moved.moveGroupStack(neighbor.id, -1))
+
+        val ordinary = requireNotNull(moved.move(id(7), -1))
+        assertEquals(updated, ordinary.node(parent.id))
+        assertEquals(listOf(id(4), id(5), id(1), id(2), id(3), id(7), id(6)), ordinary.paintOrder)
+    }
+
+    @Test fun groupMovementRefusesLocksAnywhereInEitherUnit() {
+        val group = ProLayerNode.Group(id(20), "Main", listOf(layer(1)))
+        val groupClip = layer(2).copy(clippingBase = group.id)
+        val nested = ProLayerNode.Group(id(21), "Nested", listOf(layer(3)))
+        val neighbor = ProLayerNode.Group(id(22), "Other", listOf(nested), compositing = ProGroupCompositing.PASS_THROUGH)
+        val tree = ProLayerTree(listOf(group, groupClip, neighbor))
+        val moved = requireNotNull(tree.moveGroupStack(group.id, 1))
+        assertEquals(listOf(neighbor, group, groupClip), moved.roots)
+        for (locked in listOf(group.id, id(1), groupClip.id, neighbor.id, nested.id, id(3))) {
+            val variant = requireNotNull(tree.lock(locked, true))
+            assertNull(variant.moveGroupStack(group.id, 1))
+        }
+        val base = layer(4)
+        val lockedClip = layer(5).copy(clippingBase = base.id, locked = true)
+        val withLockedPrevious = ProLayerTree(listOf(base, lockedClip, group, groupClip))
+        assertNull(withLockedPrevious.moveGroupStack(group.id, -1))
+        assertNull(tree.moveGroupStack(group.id, 2))
+    }
+
+    @Test fun adjacentLeafMovesThroughEitherGroupEdgeWithoutChangingPaintOrderOrStableOwners() {
+        val lower = layer(1)
+        val upper = layer(4)
+        val mask = ProGroupMask(id(21), id(20), ProPixelSize(64, 64))
+        val child = layer(2)
+        val childClip = layer(3).copy(clippingBase = child.id)
+        val group = ProLayerNode.Group(id(20), "Masked", listOf(child, childClip), opacity = .5f, mask = mask)
+        val ancestor = ProLayerNode.Group(id(22), "Outer", listOf(lower, group, upper))
+        val untouched = layer(5)
+        val original = ProLayerTree(listOf(ancestor, untouched))
+
+        val moveLower = ProLayerParentMove(lower.id, group.id, ProLayerParentDirection.INTO_ABOVE)
+        val insertedBottom = requireNotNull(original.reparentLayer(moveLower))
+        val leaveOuter = ProLayerParentMove(lower.id, ancestor.id, ProLayerParentDirection.OUT_BELOW)
+        assertEquals(listOf(moveLower, leaveOuter), original.parentMoves(lower.id))
+        val leftOuter = requireNotNull(original.reparentLayer(leaveOuter))
+        assertEquals(listOf(lower, ancestor.copy(children = listOf(group, upper)), untouched), leftOuter.roots)
+        assertEquals(original.paintOrder, leftOuter.paintOrder)
+        assertEquals(original.paintOrder, insertedBottom.paintOrder)
+        assertEquals(ancestor.copy(children = listOf(group.copy(children = listOf(lower, child, childClip)), upper)),
+            insertedBottom.node(ancestor.id))
+        assertTrue(insertedBottom.node(lower.id) === lower)
+        assertTrue(insertedBottom.node(childClip.id) === childClip)
+        assertEquals(untouched, insertedBottom.roots.last())
+        val leaveBelow = ProLayerParentMove(lower.id, group.id, ProLayerParentDirection.OUT_BELOW)
+        assertEquals(original, insertedBottom.reparentLayer(leaveBelow))
+        assertNull(insertedBottom.reparentLayer(leaveBelow.copy(layerId = child.id)))
+
+        val moveUpper = ProLayerParentMove(upper.id, group.id, ProLayerParentDirection.INTO_BELOW)
+        val insertedTop = requireNotNull(original.reparentLayer(moveUpper))
+        assertEquals(original.paintOrder, insertedTop.paintOrder)
+        assertEquals(group.copy(children = listOf(child, childClip, upper)), insertedTop.node(group.id))
+        assertEquals(mask, (insertedTop.node(group.id) as ProLayerNode.Group).mask)
+        val leaveAbove = moveUpper.copy(direction = ProLayerParentDirection.OUT_ABOVE)
+        assertEquals(original, insertedTop.reparentLayer(leaveAbove))
+        assertNull(insertedTop.reparentLayer(leaveBelow.copy(layerId = upper.id)))
+        assertNull(original.reparentLayer(moveUpper.copy(direction = ProLayerParentDirection.INTO_ABOVE)))
+    }
+
+    @Test fun groupEdgeMovesRefuseHiddenLocksClipDependenciesAndDeparturesThatWouldEmptyTheGroup() {
+        val moving = layer(1)
+        val child = layer(2)
+        val group = ProLayerNode.Group(id(20), "Group", listOf(child))
+        val direct = ProLayerParentMove(moving.id, group.id, ProLayerParentDirection.INTO_ABOVE)
+        val impossibleCases = listOf(
+            listOf(moving, group.copy(visible = false)),
+            listOf(moving, group.copy(compositing = ProGroupCompositing.PASS_THROUGH)),
+            listOf(moving, group.copy(children = listOf(child.copy(locked = true)))),
+            listOf(moving, group.copy(locked = true)),
+            listOf(moving.copy(locked = true), group),
+            listOf(moving, layer(3).copy(clippingBase = moving.id), group),
+            listOf(moving, group, layer(3).copy(clippingBase = group.id)),
+            listOf(layer(3), moving.copy(clippingBase = id(3)), group),
+            listOf(ProLayerNode.Group(id(21), "Hidden outer", listOf(moving, group), visible = false))
+        )
+        for (nodes in impossibleCases) {
+            val tree = ProLayerTree(nodes)
+            assertNull(tree.reparentLayer(direct))
+            assertFalse(direct in tree.parentMoves(moving.id))
+            assertEquals(nodes, tree.roots)
+        }
+        val oneChild = ProLayerTree(listOf(moving, group))
+        val leave = ProLayerParentMove(child.id, group.id, ProLayerParentDirection.OUT_BELOW)
+        assertNull(oneChild.reparentLayer(leave))
+        assertTrue(oneChild.parentMoves(child.id).isEmpty())
+        val clippingGroup = group.copy(children = listOf(moving, child))
+        val outsideClip = layer(3).copy(clippingBase = group.id)
+        assertNull(ProLayerTree(listOf(clippingGroup, outsideClip))
+            .reparentLayer(direct.copy(direction = ProLayerParentDirection.OUT_BELOW)))
+    }
+
+    @Test fun adjustmentCannotCrossOrReceiveAChangedGroupBackdropThroughTheDocumentRoutes() {
+        val moving = layer(1)
+        val child = layer(2)
+        val group = ProLayerNode.Group(id(20), "Folder", listOf(child))
+        val tree = ProLayerTree(listOf(moving, group))
+        fun document(lowerKind: ProLayerKind, upperKind: ProLayerKind) = ProDocument(listOf(
+            ProLayer("", name = "First", layerId = moving.id, kind = lowerKind),
+            ProLayer("", name = "Second", layerId = child.id, kind = upperKind)
+        ), layerTree = tree)
+        assertEquals(1, document(ProLayerKind.SHAPE, ProLayerKind.SHAPE).layerParentMoves(moving.id).size)
+        assertTrue(document(ProLayerKind.ADJUSTMENT, ProLayerKind.SHAPE).layerParentMoves(moving.id).isEmpty())
+        assertTrue(document(ProLayerKind.SHAPE, ProLayerKind.ADJUSTMENT).layerParentMoves(moving.id).isEmpty())
+    }
+
     @Test fun adjacentGroupingAndUngroupingRetainOrderAndIds() {
         val original = ProLayerTree(listOf(layer(1), layer(2), layer(3), layer(4)))
         val grouped = requireNotNull(original.group(setOf(id(3), id(2)), id(5), "Portrait"))

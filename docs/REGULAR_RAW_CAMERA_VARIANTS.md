@@ -1,0 +1,111 @@
+# Regular camera RAW variants
+
+Regular exposes **Open Nikon D1H NEF…** in the photo workspace Options. Pick a file created in the Nikon D1H uncompressed 12-bit RAW mode. Regular keeps the original file and develops the verified sensor rows using the existing high-precision photo controls. The admitted variant is `NIKON_D1H_UNCOMPRESSED_12`. [Nikon D1H technical specifications](https://www.nikonusa.com/p/d1h/25203/overview)
+
+| Scope | Admitted variant |
+| --- | --- |
+| Camera identity | `NIKON CORPORATION` and `NIKON D1H` TIFF make/model fields |
+| RAW layout | Big-endian classic TIFF, one full-resolution uncompressed BGGR CFA SubIFD, one unsigned packed 12-bit sample per stored pixel, bounded sequential strips |
+| Geometry | 2012 × 1324 stored samples, normal orientation, 2000 × 1312 output after a six-pixel inset on each side |
+| Scene data | Black level 0, white level 4095, bilinear demosaic in the full sensor neighborhood, recorded Nikon type-1 maker-note white-balance ratios |
+| Color | Single Nikon D1H reference XYZ-to-camera matrix, parsed as-shot white adapted to D65 with Bradford, then linear sRGB or Display P3 |
+| Native custody | Original content URI plus SHA-256, byte count and output dimensions. Native format `NIKON_D1H_NEF`, manifest version 8. The 16-bit sRGB PNG request uses `nikon-d1h-nef-to-srgb-png16-v1`. |
+| Admitted size | At most 8 MiB before decode, with checked ranges and bounded directory entries. |
+| Explicit limits | Other Nikon models, Nikon compressed RAW, arbitrary orientations, non-BGGR sensors, alternate maker-note white-balance encodings, and multi-image directory chains require additional support. DNG has its own mode and decoder. |
+
+The color coefficients are the nine scalar values from Dave Coffin’s Nikon D1H record in dcraw 9.28, copyright 1997–2018 by Dave Coffin. The original notice permits all uses of the unrestricted material. The app uses that one numeric record. The TIFF parser and Bayer implementation are original Kotlin. Nikon’s embedded thumbnail and tone-processing settings are outside this sensor pipeline. [Original dcraw notice](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L17) · [Original D1H coefficients](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L7606) · [Nikon maker-note tag reference](https://exiftool.org/TagNames/Nikon.html)
+
+## Physical sample and numerical witness
+
+The automated Android proof uses one unchanged, camera-produced file in the test APK. The original sample repository record 5364 offers the fixture under CC0 1.0. The sample is 4,082,468 bytes with SHA-256 `d110b80a8b10a3a67b5cd1c15ef33f1a6397557b73d5d3f4e565739f0c072571` and Git blob `f34ebd1f2d599600b9645081e353c8fd4ef17100`. Its exact source archive records include the CCD RAW strips, a separate 160 × 120 RGB thumbnail, and four white-balance ratios 550/256, 319/256, 256/256, and 256/256. [Raw PIXLS sample index](https://raw.pixls.us/json/getrepository.php) · [Sample 5364](https://raw.pixls.us/getfile.php/5364/nice/Nikon%20-%20D1H%20-%2012bit%2012bit%20uncompressed%20%283%3A2%29.NEF) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+An independent reader decoded each sensor code directly from its bit position. Independent interpolation, matrix inversion, white adaptation and 16-bit sRGB output calculations established the following +0.50 EV witnesses, among the seven used in the Android test.
+
+| Cropped x, y | 16-bit sRGB |
+| --- | --- |
+| 0, 0 | 11991, 12375, 10186 |
+| 55, 14 | 17822, 18779, 14167 |
+| 1000, 654 | 56889, 44457, 35693 |
+| 1999, 1311 | 57329, 56733, 54311 |
+
+The APK runtime evidence has a separate gate. The Android test covers the actual picker, rejected compression marker, cancellation, exposure history, named reopen, rejection of a readable same-file destination alias, source preservation and final PNG samples. The targeted JVM tests cover strict packed values, bounds and cancellation.
+
+## Nikon D2H uncompressed 12-bit NEF
+
+Regular also exposes **Open Nikon D2H NEF…** in the photo workspace Options. This path supports only the registered D2H 12-bit uncompressed sensor variant. [Nikon D2H User's Manual](https://www.nikonusa.com/pdf/manuals/dslr/D2H_en.pdf)
+
+| Scope | Admitted variant |
+| --- | --- |
+| Camera identity | `NIKON CORPORATION` and `NIKON D2H` TIFF make/model fields |
+| RAW layout | Big-endian classic TIFF, one uncompressed GBRG CFA SubIFD, one unsigned packed 12-bit sample per pixel, bounded nonoverlapping strips. |
+| Geometry | 2496 × 1648 stored samples, normal orientation. Regular centers the 2464 × 1632 Nikon nominal output frame at sensor x=16, y=8, keeping the Bayer phase and full-sensor interpolation neighbors. |
+| Scene data | Full unsigned 12-bit code normalization at 4095 and bilinear demosaic. This code bound is not a measurement of the sensor's saturation point. |
+| White balance | Big-endian Nikon type-2 maker note, ColorBalance revision 0102, bounded 264-byte field. Four unencrypted RGGB ratios; identical positive green values are required by this route. |
+| Color | Nikon D2H reference XYZ-to-camera matrix, shot white adapted to D65 with Bradford, then linear sRGB or Display P3. |
+| Native custody | Original content URI plus SHA-256, byte count and exact dimensions. Native format `NIKON_D2H_NEF`, manifest version 9. The 16-bit sRGB PNG request uses `nikon-d2h-nef-to-srgb-png16-v1`. |
+| Limits | 8 MiB input, exact format geometry, bounded directories and read ranges. D2Hs, other camera models, compressed D2H, unsupported MakerNote revisions and alternate sensor layouts require their own evidence. |
+
+The nine D2H calibration values are from the corresponding Dave Coffin dcraw 9.28 reference record under the same original unrestricted notice as the D1H record. The byte-order and channel mapping for the maker note also match the ExifTool primary implementation. The centered output crop is specific to this app. [D2H matrix in dcraw](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L7614) · [Nikon maker-note implementation](https://raw.githubusercontent.com/exiftool/exiftool/master/lib/Image/ExifTool/Nikon.pm#L2645)
+
+The camera-produced D2H fixture is Raw PIXLS record 5632, offered under CC0 1.0. It is 6,351,288 bytes, with SHA-256 `27927b15a7145ceae6236b30472b533875d42e7bb2d8bf6f38e3a1babd80cd5b` and Git-blob identity `c2e8be070d99ebfcaa019d3422dd1f218b1371c4` for the complete original bytes. The physical TIFF has 97 strips of up to 17 rows, 63,648 bytes in a full strip, and 59,904 bytes in the final strip. ColorBalance values are RGGB `466,256,256,463`. The fixture is test evidence. It does not ship with the app's runtime assets. [Raw PIXLS sample index](https://raw.pixls.us/json/getrepository.php) · [Sample 5632](https://raw.pixls.us/getfile.php/5632/nice/Nikon%20-%20D2H%20-%2012bit%2012bit%20uncompressed%20%283%3A2%29.NEF) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+An independent reader measured physical sensor codes and computed high-bit +0.50 EV values for the declared sRGB export, including low signed channels clipped only at SDR encoding, native crop boundaries, and pixels with all three color channels.
+
+| Cropped x, y | 16-bit sRGB |
+| --- | --- |
+| 0, 0 | 19516, 21628, 0 |
+| 1349, 201 | 65535, 64279, 26360 |
+| 2343, 536 | 17461, 25004, 25479 |
+| 2414, 804 | 31156, 30986, 25765 |
+| 2463, 1631 | 16658, 17306, 0 |
+
+## Canon EOS 350D lossless 12-bit CR2
+
+In Regular, open **Options → Open Canon EOS 350D CR2…** and choose the camera original. Regular develops the registered sensor data and retains the source unchanged. [Canon EOS 350D manual](https://files.canon-europe.com/files/soft29409/Manual/EOS_350D_hardware_Eng_toc.pdf)
+
+| Scope | Registered variant |
+| --- | --- |
+| Native format | `CANON_350D_CR2`, native manifest version 10 and exact sRGB PNG16 retry recipe `canon-350d-cr2-to-srgb-png16-v1` |
+| Original | Little-endian CR2 v2, TIFF make `Canon` and model `Canon EOS 350D DIGITAL`, normal orientation |
+| Bayer | 3,516 × 2,328 unsigned 12-bit samples, RGGB on the stored sensor, two vertical slices, exact SOF3 frame and scan, exact file end |
+| Active output | 3,456 × 2,304, from the verified in-camera active bounds x=52, y=19. The original CFA phase and full-sensor interpolation neighbors remain in use. |
+| Color | Model reference black 255 and white 4095. ColorData1 As Shot red, first green and blue and the reference XYZ-to-camera coefficients feed ICC Bradford adaptation. |
+| Output | Actual original-size RGB16 sRGB PNG and managed Display P3 TIFF, retaining separate native history and named source identity |
+| Explicit limits | Alternate model tags, orientation, sensor geometry, compression or ColorData encoding remain outside this registered variant. Imported lens calibration is unavailable for the registered CR2 path. |
+
+The CFA, black and white reference and matrix values match the primary RawSpeed camera record. The ColorData1 field and coefficient order match its implementation. The nine scalar values also appear in the unrestricted dcraw record. The app uses the existing Kotlin lossless JPEG and color pipelines. [RawSpeed camera record](https://raw.githubusercontent.com/darktable-org/rawspeed/develop/data/cameras.xml) · [RawSpeed ColorData1](https://raw.githubusercontent.com/darktable-org/rawspeed/develop/src/librawspeed/decoders/Cr2Decoder.cpp) · [dcraw data and notice](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/)
+
+Raw PIXLS record 758 is the exact camera-produced CC0 source. It is 10,586,467 bytes with SHA-256 `8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38`. The diagnostic test APK only receives this exact source after host verification. The independent masked Bayer array is SHA-256 `78a48b8796257c32e92d5c8b6c79036f5cda65d232f5a6258eb3bbefe4dca9c5` from dcraw 9.28 and the existing Kotlin decoder with registered shape. Actual Android 10 and 15 checks compare ten separately derived pixel locations from the mounted source, including both sides of the original slice boundary, through native PNG16 and P3 TIFF16. [Original 758](https://raw.pixls.us/getfile.php/758/nice/Canon%20-%20EOS%20350D%20-%20RAW%20%283%3A2%29.CR2) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) · [Reference Bayer](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46249775829/artifacts/15305770408) · [Android 10](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46251832929/artifacts/15306667140) · [Android 15](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46251832929/artifacts/15306607665)
+
+## Canon EOS 450D lossless 14-bit CR2
+
+In Regular, choose **Options → Open Canon EOS 450D CR2…**. The registered mode develops the captured Bayer samples and retains the unchanged camera original. [Canon EOS Rebel XSi/EOS 450D manual](https://gdlp01.c-wss.com/gds/3/0300000933/01/EOSRXSi-EOS450D_EN.pdf).
+
+| Scope | Registered variant |
+| --- | --- |
+| Native custody | `CANON_450D_CR2`, manifest version 11 and exact sRGB PNG16 retry recipe `canon-450d-cr2-to-srgb-png16-v1`. The owner records source identity, size and output dimensions. |
+| Original | Little-endian CR2 v2, TIFF make `Canon`, model `Canon EOS 450D` and normal orientation. Up to 24 MiB with verified read ranges. |
+| Sensor | 4,312 × 2,876 RGGB physical samples at 14 bits. Two complete 1,440-column slices and one 1,432-column slice. Exact unit-sampled, two-component lossless JPEG scan and exact RAW end. |
+| Output | 4,272 × 2,848 nominal crop at sensor x=32, y=23. The demosaic keeps the full-sensor phase and surrounding samples. |
+| Color | Canon ColorData4 version 5. Subtract each RGGB site's stored black before interpolating and use the stored normal white. Different as-shot green entries require a different calibration and are refused. Apply the verified as-shot neutral and camera matrix with the existing Bradford and D65 working spaces. |
+
+Raw PIXLS record 1353 supplies the 17,582,091-byte camera original under CC0 1.0. The original SHA-256 is `e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a`. Independent dcraw decoding matched all 12,401,312 raw sensor codes. The row-major unsigned 16-bit big-endian code stream hashes to `9c4b8c80682d7f9d87888cb5c8c4a9bb96135e61cfd79f33e2404a3bbae0c32a`. The measured RGGB blacks are 1024/1023/1025/1025. Normal white is 15319 and the captured white-balance integers are 2114/1024/1024/1515. The nine calibration scalars follow the original unrestricted dcraw reference record. [Source registry](https://raw.pixls.us/json/getrepository.php) · [CC0 camera original](https://raw.pixls.us/getfile.php/1353/nice/Canon%20-%20EOS%20450D%20-%20RAW%20%283%3A2%29.CR2) · [dcraw reference source](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/) · [Independent sensor receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46255546039/artifacts/15307837023).
+
+The actual Android Develop test verifies captured-source identity, wrong-model refusal, unequal-green refusal, Cancel, exposure history, exact named reopen, eleven independently calculated RGB16 sRGB PNG and Display P3 TIFF locations and unchanged originals. Both Android CI lanes provision the two registered Canon originals with exact hashes for instrumentation. The fixture assets stay outside the application APK. [Exact Android 10 raw receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46256658845/artifacts/15309170250) · [Exact Android 15 raw receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46256658845/artifacts/15309210193).
+
+## Canon EOS 400D DIGITAL lossless 12-bit CR2
+
+Choose **Options → Open Canon EOS 400D CR2…** to develop this camera original in Regular. The source stays unchanged and remains the owner of the native editing and export recipe. [Canon EOS Rebel XTi specifications](https://downloads.canon.com/cpr/software/camera/PWSHT_Line_SpringSum08.pdf)
+
+| Scope | Registered variant |
+| --- | --- |
+| Native custody | `CANON_400D_CR2`, manifest version 12 and sRGB PNG16 retry recipe `canon-400d-cr2-to-srgb-png16-v1`. |
+| Original | Little-endian Canon CR2 v2, model `Canon EOS 400D DIGITAL`, normal orientation, at most 16 MiB and a MakerNote at most 80 KiB. |
+| Sensor | 3,948 × 2,622 RGGB physical samples, unsigned 12-bit, two 1,974-column slices, unit-sampled two-component lossless JPEG predictor 1. |
+| Output | Nominal MakerNote crop of 3,888 × 2,592 at sensor x=52, y=23. Demosaic uses the stored sensor phase and original neighbors. |
+| Color | The 796-word ColorData3 version 1 carries As Shot RGGB starting at word 63. This variant requires matching green gains. Reference black is 255 and white is 3726. Working color uses the pinned camera matrix and Bradford adaptation. |
+| Explicit limits | Other model tags, orientation, compression, geometry and ColorData revisions require additional evidence. |
+
+Raw PIXLS record 1764 provides the 10,968,989-byte original under CC0 1.0. Its exact SHA-256 is `0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595`. Its 76,646-byte MakerNote ends before the RAW directory. The decoder reads only the bounded directory and the two typed fields used for this profile. The measured As Shot RGGB gains are 2479/1024/1024/1393. Nikon and the other registered Canon variants retain their own reference data. [CC0 camera original](https://raw.pixls.us/getfile.php/1764/nice/Canon%20-%20EOS%20400D%20-%20RAW%20%283%3A2%29.CR2) · [License listing](https://raw.pixls.us/json/getrepository.php) · [RawSpeed ColorData reference](https://raw.githubusercontent.com/darktable-org/rawspeed/develop/src/librawspeed/decoders/Cr2Decoder.cpp) · [Unrestricted dcraw calibration](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/#L17741)
+
+An independent lossless JPEG reader counted all 10,351,656 physical Bayer codes. Their row-major, unsigned 16-bit big-endian stream has SHA-256 `b08a2cd6275bca1f37cf26459403065a94c86f0be4af0653d6ebe918ddc8ef91`. Independent Bayer interpolation, normalized color matrices, white adaptation and SDR transfer established eleven RGB16 anchors. They include the odd-origin crop edges and both sides of the slice seam. The owner-path test verifies the exact original, wrong-model and wrong-calibration refusal, Cancel, history, named reopen, and native 16-bit sRGB PNG and Display P3 TIFF. The original is provisioned into the Android test APK only.

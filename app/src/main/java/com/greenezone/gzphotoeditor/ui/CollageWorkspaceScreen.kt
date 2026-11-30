@@ -156,11 +156,16 @@ internal data class CollageWorkspaceSession(
     val contentRevision: Long = 0,
     val tileRevisions: Map<String, Long> = emptyMap(),
     val toolsExpanded: Boolean = true,
-    val recoveredTileVersion: String? = null
+    val recoveredTileVersion: String? = null,
+    val recoverySlot: CollageRootRecoveryStore.Slot = CollageRootRecoveryStore.Slot.PRIMARY,
+    val preserveOtherRoot: Boolean = false
 )
 
 private data class CollageTileEntry(
     val parentId: String, val tile: CollagePhoto, val sourceRevision: Long
+)
+private data class CollageChildChoice(
+    val entry: CollageTileEntry, val saved: CollageChildRecoveryStore.Snapshot
 )
 private data class TileSourceChoice(
     val entry: CollageTileEntry, val keepEdits: Boolean,
@@ -233,8 +238,16 @@ private sealed interface CollageDestination {
     data class Open(val project: NamedProject<CollageDocument>) : CollageDestination
     data class Linked(val document: CollageDocument?, val embedded: EmbeddedCollageFile.Staged? = null) : CollageDestination
     data class Recover(val snapshot: CollageTileRecoveryStore.Snapshot) : CollageDestination
-    data class RecoverRoot(val snapshot: CollageRootRecoveryStore.Snapshot) : CollageDestination
+    data class RecoverRoot(val snapshot: CollageRootRecoveryStore.Snapshot,
+        val slot: CollageRootRecoveryStore.Slot) : CollageDestination
+    data class ResumeChild(val snapshot: CollageChildRecoveryStore.Snapshot) : CollageDestination
 }
+private data class CollageCompletedTileTarget(
+    val slot: CollageRootRecoveryStore.Slot,
+    val snapshot: CollageRootRecoveryStore.Snapshot,
+    val restoreMatchingRoot: Boolean
+)
+
 private data class CollageLinkedTransfer(
     val token: WorkspaceOperationToken,
     val action: CollageFileAction
@@ -340,12 +353,21 @@ internal fun CollageWorkspaceScreenContent(
     var deletingWork by remember { mutableStateOf(false) }
     var recoveringTileEdit by remember { mutableStateOf(false) }
     var rootRecoveryFailed by remember { mutableStateOf(false) }
+    var recoverySlot by remember { mutableStateOf(session.recoverySlot) }
+    var preserveOtherRoot by remember { mutableStateOf(session.preserveOtherRoot) }
+    var rootChoices by remember { mutableStateOf<List<CollageDestination.RecoverRoot>>(emptyList()) }
     var attachedRootVersion by remember { mutableStateOf<String?>(null) }
     var acknowledgedRootVersion by remember { mutableStateOf<String?>(null) }
+    var acknowledgedRoot by remember { mutableStateOf<CollageRootRecoveryStore.Snapshot?>(null) }
     var publishingTileEdit by remember { mutableStateOf(false) }
     var deleteWorkRequest by remember { mutableStateOf<CollageDeleteRequest?>(null) }
     var deleteWorkError by remember { mutableStateOf<String?>(null) }
     var editingTile by remember { mutableStateOf<CollageTileEntry?>(null) }
+    var childWork by remember { mutableStateOf<CollageChildPhotoState?>(null) }
+    var observedChildOwner by remember { mutableStateOf<String?>(null) }
+    var restoredChild by remember { mutableStateOf<CollageChildRecoveryStore.Snapshot?>(null) }
+    var acknowledgedChild by remember { mutableStateOf<CollageChildRecoveryStore.Snapshot?>(null) }
+    var childChoice by remember { mutableStateOf<CollageChildChoice?>(null) }
     var pendingDeparture by remember { mutableStateOf<CollageDeparture?>(null) }
     var showDeparture by remember { mutableStateOf(false) }
     var saveAttempt by remember { mutableStateOf<CollageSaveAttempt?>(null) }
@@ -390,8 +412,12 @@ internal fun CollageWorkspaceScreenContent(
             savedDocument = savedDocument, documentId = documentId, entryDocument = entryDocument,
             savedProject = savedProject, savedHistory = savedHistory, entryHistory = entryHistory,
             contentRevision = contentRevision, tileRevisions = tileRevisions, toolsExpanded = toolsExpanded,
-            recoveredTileVersion = recoveredTileVersion
+            recoveredTileVersion = recoveredTileVersion, recoverySlot = recoverySlot,
+            preserveOtherRoot = preserveOtherRoot
         )
+
+    fun recoverySession(value: CollageDocument) = captureSession(value).copy(
+        recoverySlot = CollageRootRecoveryStore.Slot.PRIMARY, preserveOtherRoot = false)
 
     fun persistSession(value: CollageDocument = latestDocument) = onSession(captureSession(value))
 
@@ -500,6 +526,13 @@ internal fun CollageWorkspaceScreenContent(
     fun adoptProject(next: CollageDocument, reference: NamedProjectRef? = null,
         recoveredTileId: String? = null, recoveryVersion: String? = null, linkedDraft: Boolean = false) {
         recordTileChanges(latestDocument, next)
+        if (recoverySlot != CollageRootRecoveryStore.Slot.PRIMARY) {
+            attachedRootVersion = null
+            acknowledgedRootVersion = null
+            acknowledgedRoot = null
+        }
+        recoverySlot = CollageRootRecoveryStore.Slot.PRIMARY
+        preserveOtherRoot = false
         documentId = UUID.randomUUID().toString()
         contentRevision = 0
         tileRevisions = emptyMap()
@@ -512,6 +545,10 @@ internal fun CollageWorkspaceScreenContent(
         history = CollageHistory()
         selected = next.photos.indexOfFirst { it.id == recoveredTileId }.coerceAtLeast(0)
         editingTile = null
+        childWork = null
+        observedChildOwner = null
+        restoredChild = null
+        acknowledgedChild = null
         layoutGestureStart = null
         layoutGestureLatest = null
         preview = null
@@ -526,30 +563,97 @@ internal fun CollageWorkspaceScreenContent(
         persistSession(next)
     }
 
+    fun restoreWholeRoot(snapshot: CollageRootRecoveryStore.Snapshot, slot: CollageRootRecoveryStore.Slot,
+        writeFrom: String? = snapshot.version) {
+        val recovered = checkNotNull(snapshot.draft)
+        val restored = recovered.session
+        adoptProject(recovered.document, restored.savedProject)
+        documentId = restored.documentId
+        contentRevision = restored.contentRevision
+        tileRevisions = restored.tileRevisions
+        recoveredTileVersion = restored.recoveredTileVersion
+        entryDocument = checkNotNull(restored.entryDocument)
+        entryHistory = restored.entryHistory
+        savedHistory = restored.savedHistory
+        savedDocument = restored.savedDocument
+        history = restored.history
+        selected = restored.selectedPhoto
+        section = restored.section
+        control = restored.control
+        toolsVisible = restored.toolsVisible
+        toolsExpanded = restored.toolsExpanded
+        recoverySlot = slot
+        preserveOtherRoot = true
+        attachedRootVersion = writeFrom
+        acknowledgedRootVersion = writeFrom
+        persistSession(recovered.document)
+        acknowledgedRoot = snapshot
+    }
+
+    fun retireMountedChild(entry: CollageTileEntry, initial: CollageChildRecoveryStore.Snapshot?,
+        editorOwner: String?): CollageChildRecoveryStore.Retirement? {
+        val exact = initial ?: if (editorOwner != null) CollageChildRecoveryStore.read(context) else null
+        val child = exact?.draft ?: return null
+        if (child.anchor.parentId != entry.parentId || child.anchor.tileId != entry.tile.id ||
+            child.anchor.tileRevision != entry.sourceRevision ||
+            (editorOwner != null && child.child.editorOwner != editorOwner)) return null
+        return CollageChildRecoveryStore.retire(context, child.anchor, exact.version)
+    }
+
+    fun locateCompletedTileTarget(recovered: CollageTileRecoveryStore.Draft, discardedOwner: String?,
+        checkActive: () -> Unit): CollageCompletedTileTarget {
+        val copies = CollageRootRecoveryStore.Slot.entries.associateWith { CollageRootRecoveryStore.read(context, it) }
+        val free = copies.entries.firstOrNull { (_, snapshot) ->
+            val owner = snapshot.draft?.session?.documentId
+            owner == null || owner == discardedOwner
+        }
+        if (free != null) return CollageCompletedTileTarget(free.key, free.value, restoreMatchingRoot = false)
+        val matching = copies.entries.firstOrNull { (_, snapshot) ->
+            val draft = snapshot.draft
+            draft != null && draft.session.documentId == recovered.ownerId && draft.document == recovered.document
+        } ?: throw CollageRootRecoveryStore.RecoveryCopiesOccupied()
+        checkNotNull(matching.value.draft).verify(context, checkActive)
+        check(CollageRootRecoveryStore.read(context, matching.key).version == matching.value.version)
+        return CollageCompletedTileTarget(matching.key, matching.value, restoreMatchingRoot = true)
+    }
+
     fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
         resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false,
-        embeddedDocument: CollageDocument? = null, onCommitted: () -> Unit = {}) {
+        embeddedDocument: CollageDocument? = null, childParent: CollageChildRecoveryStore.VerifiedParent? = null,
+        completedTileTarget: CollageCompletedTileTarget? = null, onCommitted: () -> Unit = {}) {
         val destination = departure.destination
         val sourceRecovery = destination is CollageDestination.Recover ||
-            destination is CollageDestination.RecoverRoot || destination is CollageDestination.Linked
+            destination is CollageDestination.RecoverRoot || destination is CollageDestination.ResumeChild ||
+            destination is CollageDestination.Linked
         if (sourceRecovery && !recoveryVerified) {
             if (recoveringTileEdit || pendingDeparture?.token != departure.token || !valid(departure)) return
             recoveringTileEdit = true
             scope.launch {
                 val acquired = mutableListOf<Uri>()
                 var published: EmbeddedCollageFile.Published? = null
+                var recoveredParent: CollageChildRecoveryStore.VerifiedParent? = null
+                var tileTarget: CollageCompletedTileTarget? = null
                 var committed = false
                 try {
                     withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
                         when (destination) {
                             is CollageDestination.Recover -> {
-                                checkNotNull(destination.snapshot.draft).verifySources(context) { coroutine.ensureActive() }
+                                val tile = checkNotNull(destination.snapshot.draft)
+                                tile.verifySources(context) { coroutine.ensureActive() }
+                                tileTarget = locateCompletedTileTarget(tile,
+                                    departure.token.ownerId.takeIf { discard }) { coroutine.ensureActive() }
                                 check(CollageTileRecoveryStore.read(context).version == destination.snapshot.version)
                             }
                             is CollageDestination.RecoverRoot -> {
                                 checkNotNull(destination.snapshot.draft).verify(context) { coroutine.ensureActive() }
-                                check(CollageRootRecoveryStore.read(context).version == destination.snapshot.version)
+                                check(CollageRootRecoveryStore.read(context, destination.slot).version ==
+                                    destination.snapshot.version)
+                            }
+                            is CollageDestination.ResumeChild -> {
+                                recoveredParent = CollageChildRecoveryStore.verify(context,
+                                    checkNotNull(destination.snapshot.draft)) { coroutine.ensureActive() }
+                                check(CollageChildRecoveryStore.read(context).version == destination.snapshot.version)
                             }
                             is CollageDestination.Linked -> {
                                 val staged = destination.embedded
@@ -562,18 +666,23 @@ internal fun CollageWorkspaceScreenContent(
                     }
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         completeDeparture(departure, resolved, resolvedHistory, discard, recoveryVerified = true,
-                            embeddedDocument = published?.document, onCommitted = {
+                            embeddedDocument = published?.document, childParent = recoveredParent,
+                            completedTileTarget = tileTarget, onCommitted = {
                                 published?.adopted()
                                 committed = true
                             })
                     }
                 } catch (canceled: CancellationException) { throw canceled }
-                catch (_: Exception) {
+                catch (failure: Exception) {
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         clearDeparture()
-                        conflictNotice = if (destination is CollageDestination.Linked) {
+                        conflictNotice = if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
+                            "Both collage recovery copies are occupied. Open one under Recover collage, save it if needed, then delete its working copy to free a place."
+                        } else if (destination is CollageDestination.Linked) {
                             if (destination.embedded == null) "An original photo changed. Your current collage is still open."
                             else "Could not keep the package originals. Your current collage is still open."
+                        } else if (destination is CollageDestination.ResumeChild) {
+                            "The tile draft or its source no longer matches the saved parent. Your current collage is unchanged."
                         } else if (destination is CollageDestination.RecoverRoot) {
                             "The recovery copy, a named save or an original photo changed. Your current collage is unchanged."
                         } else "The last tile edit or one of its original photos is unavailable. Your current collage is unchanged."
@@ -599,32 +708,49 @@ internal fun CollageWorkspaceScreenContent(
                 failureMessage = "The collage changed while this action was pending. Your current work is still open."
                 return@commitPrepared false
             }
-            if (discard || destination is CollageDestination.Open || sourceRecovery) {
-                var retired: CollageRootRecoveryStore.Retirement? = null
+            var retired: CollageRootRecoveryStore.Retirement? = null
+            if (discard || destination is CollageDestination.Open || sourceRecovery || departure.child != null) {
+                var retiredChild: CollageChildRecoveryStore.Retirement? = null
                 try {
-                    if (discard && (destination as? CollageDestination.RecoverRoot)?.snapshot?.draft
-                            ?.session?.documentId != documentId) {
-                        retired = CollageRootRecoveryStore.discardOwned(context, documentId, acknowledgedRootVersion)
+                    if (discard || resolved == baseline()) {
+                        departure.child?.let {
+                            retiredChild = retireMountedChild(it, acknowledgedChild, observedChildOwner)
+                        }
                     }
-                    // Export retry owns its immutable recipe independently. Only
-                    // suppress native restoration of this departing document.
-                    val pending = exportJournal.read(ExportWorkspace.COLLAGE)
-                    if (pending != null && (pending.nativeOwnerId ?: pending.id) == documentId) {
-                        val retained = exportJournal.suppressNativeRestore(pending, documentId)
-                        if (retained == null) throw IOException("The export recovery request changed.")
-                        pendingExport = retained
+                    if (discard || destination is CollageDestination.Open || sourceRecovery) {
+                        val recoveredOwner = when (destination) {
+                            is CollageDestination.RecoverRoot -> destination.snapshot.draft?.session?.documentId
+                            is CollageDestination.ResumeChild -> destination.snapshot.draft?.anchor?.parentId
+                            else -> null
+                        }
+                        if (discard && recoveredOwner != documentId) {
+                            retired = CollageRootRecoveryStore.discardOwned(context, documentId, acknowledgedRootVersion,
+                                recoverySlot)
+                        }
+                        // Export retry owns its immutable recipe independently. Only
+                        // suppress native restoration of this departing document.
+                        val pending = exportJournal.read(ExportWorkspace.COLLAGE)
+                        if (pending != null && (pending.nativeOwnerId ?: pending.id) == documentId) {
+                            val retained = exportJournal.suppressNativeRestore(pending, documentId)
+                            if (retained == null) throw IOException("The export recovery request changed.")
+                            pendingExport = retained
+                        }
+                        if (discard && destination !is CollageDestination.Recover &&
+                            !(destination is CollageDestination.ResumeChild && recoveredOwner == documentId))
+                            CollageTileRecoveryStore.discardOwned(context, documentId, recoveredTileVersion)
                     }
-                    if (discard && destination !is CollageDestination.Recover)
-                        CollageTileRecoveryStore.discardOwned(context, documentId, recoveredTileVersion)
                     retired?.let {
                         attachedRootVersion = it.version
                         acknowledgedRootVersion = it.version
                     }
                 } catch (_: Exception) {
-                    val rolledBack = retired?.let {
+                    val rootRolledBack = retired?.let {
                         runCatching { CollageRootRecoveryStore.undoRetirement(context, it) }.isSuccess
                     } ?: true
-                    failureMessage = if (rolledBack)
+                    val childRolledBack = retiredChild?.let {
+                        runCatching { CollageChildRecoveryStore.undoRetirement(context, it) }.isSuccess
+                    } ?: true
+                    failureMessage = if (rootRolledBack && childRolledBack)
                         "Could not update local recovery. Your collage and unapplied tile edits are still open."
                     else "Local recovery could not be restored. Your collage is still open. Save it before leaving."
                     return@commitPrepared false
@@ -642,32 +768,34 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 is CollageDestination.Recover -> {
                     val recovered = checkNotNull(destination.snapshot.draft)
-                    adoptProject(recovered.document, recoveredTileId = recovered.selectedTileId,
-                        recoveryVersion = destination.snapshot.version)
+                    val target = checkNotNull(completedTileTarget)
+                    if (target.restoreMatchingRoot) restoreWholeRoot(target.snapshot, target.slot)
+                    else {
+                        adoptProject(recovered.document, recoveredTileId = recovered.selectedTileId,
+                            recoveryVersion = destination.snapshot.version)
+                        val initialVersion = retired?.takeIf { it.slot == target.slot }?.version ?: target.snapshot.version
+                        recoverySlot = target.slot
+                        preserveOtherRoot = true
+                        attachedRootVersion = initialVersion
+                        acknowledgedRootVersion = initialVersion
+                        acknowledgedRoot = null
+                        persistSession(recovered.document)
+                    }
                     notice = "Last tile edit recovered"
                 }
                 is CollageDestination.RecoverRoot -> {
-                    val recovered = checkNotNull(destination.snapshot.draft)
-                    val restored = recovered.session
-                    adoptProject(recovered.document, restored.savedProject)
-                    documentId = restored.documentId
-                    contentRevision = restored.contentRevision
-                    tileRevisions = restored.tileRevisions
-                    recoveredTileVersion = restored.recoveredTileVersion
-                    entryDocument = checkNotNull(restored.entryDocument)
-                    entryHistory = restored.entryHistory
-                    savedHistory = restored.savedHistory
-                    savedDocument = restored.savedDocument
-                    history = restored.history
-                    selected = restored.selectedPhoto
-                    section = restored.section
-                    control = restored.control
-                    toolsVisible = restored.toolsVisible
-                    toolsExpanded = restored.toolsExpanded
-                    attachedRootVersion = destination.snapshot.version
-                    acknowledgedRootVersion = destination.snapshot.version
-                    persistSession(recovered.document)
+                    restoreWholeRoot(destination.snapshot, destination.slot)
                     notice = "Collage recovered"
+                }
+                is CollageDestination.ResumeChild -> {
+                    val work = checkNotNull(destination.snapshot.draft)
+                    val parent = checkNotNull(childParent)
+                    restoreWholeRoot(parent.restored, parent.slot, parent.writeFrom)
+                    val tile = work.parent.document.photos.single { it.id == work.anchor.tileId }
+                    restoredChild = destination.snapshot
+                    acknowledgedChild = destination.snapshot
+                    observedChildOwner = work.child.editorOwner
+                    editingTile = CollageTileEntry(work.anchor.parentId, tile, work.anchor.tileRevision)
                 }
                 CollageDestination.Back, is CollageDestination.Switch -> {
                     recordTileChanges(latestDocument, resolved)
@@ -676,6 +804,10 @@ internal fun CollageWorkspaceScreenContent(
                     moveSelectionTo(resolved)
                     onDocument(resolved)
                     editingTile = null
+                    childWork = null
+                    observedChildOwner = null
+                    restoredChild = null
+                    acknowledgedChild = null
                     persistSession(resolved)
                 }
             }
@@ -742,12 +874,19 @@ internal fun CollageWorkspaceScreenContent(
         val visibleRequest = pendingExport
         val editRecoveryVersion = recoveredTileVersion
         val rootVersion = acknowledgedRootVersion
+        val slot = recoverySlot
         scope.launch {
             var retired: CollageRootRecoveryStore.Retirement? = null
+            var retiredChild: CollageChildRecoveryStore.Retirement? = null
             var committed = false
             try {
                 val retained = withContext(Dispatchers.IO) {
-                    retired = CollageRootRecoveryStore.discardOwned(context, ownerId, rootVersion)
+                    retired = CollageRootRecoveryStore.discardOwned(context, ownerId, rootVersion, slot)
+                    val child = CollageChildRecoveryStore.read(context)
+                    val anchor = child.draft?.anchor
+                    if (anchor != null && anchor.parentId == ownerId) {
+                        retiredChild = CollageChildRecoveryStore.retire(context, anchor, child.version)
+                    }
                     val current = exportJournal.read(ExportWorkspace.COLLAGE)
                     check(current != null || visibleRequest == null) { "The export request is unavailable." }
                     val result = if (current == null || (current.nativeOwnerId ?: current.id) != ownerId) current
@@ -775,7 +914,7 @@ internal fun CollageWorkspaceScreenContent(
                 clearDeparture()
                 deleteWorkRequest = null
                 adoptProject(CollageDocument())
-                retired?.let {
+                retired?.takeIf { it.slot == recoverySlot }?.let {
                     attachedRootVersion = it.version
                     acknowledgedRootVersion = it.version
                 }
@@ -786,14 +925,13 @@ internal fun CollageWorkspaceScreenContent(
                 deleteWorkError = "Could not update local recovery. Try Delete again."
             } finally {
                 try {
-                    val retirement = retired
-                    if (!committed && retirement != null) {
-                        val rollback = withContext(NonCancellable + Dispatchers.IO) {
-                            runCatching { CollageRootRecoveryStore.undoRetirement(context, retirement) }
+                    if (!committed && (retired != null || retiredChild != null)) {
+                        val rolledBack = withContext(NonCancellable + Dispatchers.IO) {
+                            val root = runCatching { retired?.let { CollageRootRecoveryStore.undoRetirement(context, it) } }
+                            val tile = runCatching { retiredChild?.let { CollageChildRecoveryStore.undoRetirement(context, it) } }
+                            root.isSuccess && tile.isSuccess
                         }
-                        if (rollback.isFailure) {
-                            deleteWorkError = "Local recovery could not be restored. Your collage is still open."
-                        }
+                        if (!rolledBack) deleteWorkError = "Local recovery could not be restored. Your collage is still open."
                     }
                 } finally {
                     deletingWork = false
@@ -952,27 +1090,107 @@ internal fun CollageWorkspaceScreenContent(
             }
         }
     }
+    fun chooseRoot(choice: CollageDestination.RecoverRoot) {
+        rootChoices = emptyList()
+        val recovered = checkNotNull(choice.snapshot.draft)
+        if (recovered.document == latestDocument && recovered.session == recoverySession(latestDocument))
+            notice = "That collage is already open."
+        else requestDeparture(choice)
+    }
+
     fun requestRootRecovery() {
         if (busy() || pendingDeparture != null || saveAttempt != null || cancelLayout()) return
         menuExpanded = false
         val token = WorkspaceOperationToken(documentId, contentRevision)
         recoveringTileEdit = true
         scope.launch {
-            val snapshot = try {
-                withContext(Dispatchers.IO) { CollageRootRecoveryStore.read(context) }
+            val available = try {
+                withContext(Dispatchers.IO) {
+                    val reads = CollageRootRecoveryStore.Slot.entries.map { slot ->
+                        runCatching { CollageDestination.RecoverRoot(CollageRootRecoveryStore.read(context, slot), slot) }
+                    }
+                    val choices = reads.mapNotNull { it.getOrNull()?.takeIf { choice -> choice.snapshot.draft != null } }
+                    if (choices.isEmpty()) reads.forEach { it.getOrThrow() }
+                    choices
+                }
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) {
-                conflictNotice = "The last collage recovery copy is unavailable. Your current collage is unchanged."
+                conflictNotice = "Collage recovery is unavailable. Your current collage is unchanged."
                 return@launch
             } finally { recoveringTileEdit = false }
             if (token.ownerId != documentId || token.contentRevision != contentRevision) return@launch
-            val recovered = snapshot.draft
-            if (recovered == null) {
-                notice = if (rootRecoveryFailed) "The current collage could not be kept for recovery."
+            when (available.size) {
+                0 -> notice = if (rootRecoveryFailed) "The current collage could not be kept for recovery."
                     else "No complete collage to recover."
-            } else if (recovered.document == latestDocument && recovered.session == captureSession(latestDocument)) {
-                notice = "That collage is already open."
-            } else requestDeparture(CollageDestination.RecoverRoot(snapshot))
+                1 -> chooseRoot(available.single())
+                else -> rootChoices = available
+            }
+        }
+    }
+
+    fun startChild(entry: CollageTileEntry) {
+        if (resolveTile(entry, null) == null) return
+        childWork = null
+        observedChildOwner = null
+        restoredChild = null
+        acknowledgedChild = null
+        editingTile = entry
+    }
+
+    fun requestEditingTile() {
+        if (busy() || childChoice != null || pendingDeparture != null || cancelLayout()) return
+        val entry = tileEntry() ?: return
+        recoveringTileEdit = true
+        scope.launch {
+            try {
+                val existing = withContext(Dispatchers.IO) { CollageChildRecoveryStore.available(context) }
+                if (resolveTile(entry, null) == null) return@launch
+                if (existing.draft != null) childChoice = CollageChildChoice(entry, existing)
+                else startChild(entry)
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                startChild(entry)
+                notice = "The saved tile recovery copy could not be read."
+            } finally { recoveringTileEdit = false }
+        }
+    }
+
+    fun discardPriorChild(choice: CollageChildChoice) {
+        if (busy() || childChoice != choice) return
+        val exact = choice.saved
+        val older = exact.draft ?: return
+        recoveringTileEdit = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(CollageChildRecoveryStore.retire(context, older.anchor, exact.version))
+                }
+                if (childChoice == choice) {
+                    childChoice = null
+                    startChild(choice.entry)
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) { conflictNotice = "The saved draft changed. Your current collage is unchanged." }
+            finally { recoveringTileEdit = false }
+        }
+    }
+
+    fun requestChildRecovery() {
+        if (busy() || editingTile != null || pendingDeparture != null || saveAttempt != null || cancelLayout()) return
+        menuExpanded = false
+        val token = WorkspaceOperationToken(documentId, contentRevision)
+        recoveringTileEdit = true
+        scope.launch {
+            val snapshot = try {
+                withContext(Dispatchers.IO) { CollageChildRecoveryStore.available(context) }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                conflictNotice = "The tile editing draft is unavailable. Your current collage is unchanged."
+                return@launch
+            } finally { recoveringTileEdit = false }
+            if (token.ownerId != documentId || token.contentRevision != contentRevision) return@launch
+            if (snapshot.draft == null) notice = "No tile editing draft to resume."
+            else requestDeparture(CollageDestination.ResumeChild(snapshot))
         }
     }
 
@@ -1126,6 +1344,50 @@ internal fun CollageWorkspaceScreenContent(
         mediaToken = WorkspaceOperationToken(documentId, contentRevision)
     }
 
+    fun finishChild() {
+        editingTile = null
+        childWork = null
+        observedChildOwner = null
+        restoredChild = null
+        acknowledgedChild = null
+    }
+
+    fun closeChild(entry: CollageTileEntry) {
+        if (editingTile != entry || busy() || pendingDeparture != null) return
+        val original = acknowledgedChild
+        val editorOwner = observedChildOwner
+        if (original == null && editorOwner == null) {
+            finishChild()
+            return
+        }
+        recoveringTileEdit = true
+        scope.launch {
+            var retired: CollageChildRecoveryStore.Retirement? = null
+            var committed = false
+            try {
+                withContext(Dispatchers.IO) {
+                    retired = retireMountedChild(entry, original, editorOwner)
+                }
+                if (editingTile == entry && pendingDeparture == null) {
+                    finishChild()
+                    committed = true
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                conflictNotice = "Could not close the tile draft. Your edits are still open."
+            } finally {
+                try {
+                    val record = retired
+                    if (!committed && record != null) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            runCatching { CollageChildRecoveryStore.undoRetirement(context, record) }
+                        }
+                    }
+                } finally { recoveringTileEdit = false }
+            }
+        }
+    }
+
     fun applyCompletedTile(entry: CollageTileEntry, edited: CollagePhoto?) {
         if (editingTile != entry || busy() || pendingDeparture != null) return
         val next = resolveTile(entry, edited)
@@ -1136,32 +1398,57 @@ internal fun CollageWorkspaceScreenContent(
         fun install() {
             commit(next)
             selected = next.photos.indexOfFirst { it.id == entry.tile.id }.coerceAtLeast(0)
-            editingTile = null
+            finishChild()
         }
-        if (next == latestDocument || next.photos.any { it.sourceIdentity == null }) {
+        if (next == latestDocument) {
+            closeChild(entry)
+            return
+        }
+        if (next.photos.any { it.sourceIdentity == null }) {
             install()
             return
         }
         val token = WorkspaceOperationToken(documentId, contentRevision)
+        val original = acknowledgedChild
+        val editorOwner = observedChildOwner
         publishingTileEdit = true
         scope.launch {
+            var retired: CollageChildRecoveryStore.Retirement? = null
+            var installed = false
             try {
                 withContext(Dispatchers.IO) {
                     val coroutine = currentCoroutineContext()
                     val previous = CollageTileRecoveryStore.read(context)
+                    val childFence = original?.draft?.anchor
+                    if (childFence != null && childFence.parentId == entry.parentId && childFence.tileId == entry.tile.id) {
+                        val last = previous.draft
+                        check(previous.version == childFence.completedTileVersion || last == null ||
+                            last.ownerId != entry.parentId || last.selectedTileId != entry.tile.id)
+                    }
                     val draft = CollageTileRecoveryStore.Draft(token.ownerId, entry.tile.id, next)
                     CollageTileRecoveryStore.publish(context, previous, draft) { coroutine.ensureActive() }
+                    // The completed record is durable first. Its version independently
+                    // fences this now-applied child from ever replacing it after a stop.
+                    retired = runCatching { retireMountedChild(entry, original, editorOwner) }.getOrNull()
+                }
+                publishingTileEdit = false
+                if (!busy() && token.ownerId == documentId && token.contentRevision == contentRevision &&
+                    editingTile == entry && resolveTile(entry, edited) == next) {
+                    install()
+                    installed = true
                 }
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) {
                 conflictNotice = "Could not retain the completed tile edit. Your photo edits are still open. Choose Done to retry."
-                return@launch
             } finally {
-                publishingTileEdit = false
-            }
-            if (token.ownerId == documentId && token.contentRevision == contentRevision &&
-                editingTile == entry && resolveTile(entry, edited) == next) {
-                install()
+                try {
+                    val record = retired
+                    if (!installed && record != null) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            runCatching { CollageChildRecoveryStore.undoRetirement(context, record) }
+                        }
+                    }
+                } finally { publishingTileEdit = false }
             }
         }
     }
@@ -1170,7 +1457,14 @@ internal fun CollageWorkspaceScreenContent(
         PhotoEditorScreen(
             initialCollagePhoto = entry.tile,
             onDoneCollagePhoto = { applyCompletedTile(entry, it) },
-            onCancelCollagePhoto = { if (!busy() && pendingDeparture == null) editingTile = null },
+            onCancelCollagePhoto = { closeChild(entry) },
+            restoredCollageChild = restoredChild?.draft?.child,
+            onCollageChildCheckpoint = {
+                if (editingTile == entry) {
+                    childWork = it
+                    if (it != null) observedChildOwner = it.editorOwner
+                }
+            },
             onDeleteCollageWork = { requestDeleteWork(entry) },
             onRequestCollageWorkspace = { mode, edited ->
                 if (editingTile == entry && !busy() && pendingDeparture == null) {
@@ -1358,21 +1652,24 @@ internal fun CollageWorkspaceScreenContent(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val checkpoint = if (layoutGestureStart == null && editingTile == null && pendingDeparture == null &&
-        !deletingWork && !writingProject && !recoveringTileEdit &&
-        (contentRevision > 0L || document != entryDocument)) {
-        CollageRootRecoveryStore.Draft(document, captureSession(document))
+    val checkpoint = if (layoutGestureStart == null && pendingDeparture == null &&
+        !deletingWork && !writingProject && !recoveringTileEdit && !publishingTileEdit &&
+        (contentRevision > 0L || document != entryDocument || editingTile != null && childWork != null)) {
+        CollageRootRecoveryStore.Draft(document, recoverySession(document))
     } else null
     val currentCheckpoint by rememberUpdatedState(checkpoint)
-    LaunchedEffect(context) {
+    val keepOtherRoot by rememberUpdatedState(preserveOtherRoot)
+    val slot = recoverySlot
+    LaunchedEffect(context, slot) {
         var expected = try {
-            withContext(Dispatchers.IO) { CollageRootRecoveryStore.read(context) }
+            withContext(Dispatchers.IO) { CollageRootRecoveryStore.read(context, slot) }
         } catch (canceled: CancellationException) { throw canceled }
         catch (_: Exception) {
             rootRecoveryFailed = true
             return@LaunchedEffect
         }
         acknowledgedRootVersion = expected.version
+        acknowledgedRoot = expected
         var observedAttachment: String? = null
         snapshotFlow { attachedRootVersion to currentCheckpoint }.collect { (attachment, draft) ->
             if (attachment != null && attachment != observedAttachment) {
@@ -1383,13 +1680,29 @@ internal fun CollageWorkspaceScreenContent(
             try {
                 expected = withContext(Dispatchers.IO) {
                     val coroutine = currentCoroutineContext()
-                    CollageRootRecoveryStore.publish(context, expected, draft) { coroutine.ensureActive() }
+                    CollageRootRecoveryStore.publish(context, expected, draft, slot, keepOtherRoot) {
+                        coroutine.ensureActive()
+                    }
                 }
                 acknowledgedRootVersion = expected.version
+                acknowledgedRoot = expected
                 rootRecoveryFailed = false
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) { rootRecoveryFailed = true }
         }
+    }
+
+    val child = editingTile
+    if (child != null) {
+        val recoveredParent = acknowledgedRoot?.takeIf { it.draft != null && it.draft == checkpoint }
+            ?: restoredChild?.draft?.takeIf { checkpoint == it.parent }?.let {
+                CollageRootRecoveryStore.Snapshot(it.parent, it.anchor.parentVersion)
+            }
+        KeepCollageChildCheckpoint(
+            recoveredParent, child.parentId, child.tile.id, child.sourceRevision,
+            childWork.takeIf { !publishingTileEdit && !recoveringTileEdit && pendingDeparture == null },
+            restoredChild
+        ) { acknowledgedChild = it }
     }
 
     val verifiedSources = document.photos.mapNotNull { photo ->
@@ -1523,6 +1836,8 @@ internal fun CollageWorkspaceScreenContent(
                         onInvoke = ::requestRootRecovery),
                     WorkspaceCommand(WorkspaceCommandId.RECOVER_COLLAGE_TILE, "Recover last tile edit…", !busy(),
                         onInvoke = ::requestTileRecovery),
+                    WorkspaceCommand(WorkspaceCommandId.RESUME_COLLAGE_CHILD, "Resume tile editing…", !busy(),
+                        onInvoke = ::requestChildRecovery),
                     WorkspaceCommand(WorkspaceCommandId.SAVE, "Save project",
                         !busy() && canSave && (savedProject == null || dirty()),
                         if (!canSave) "Add at least one photo before saving." else if (savedProject != null && !dirty())
@@ -1582,7 +1897,7 @@ internal fun CollageWorkspaceScreenContent(
                             onRelink = if (missingTileId != null &&
                                 document.photos.getOrNull(selected)?.id == missingTileId)
                                 ({ chooseTileSource(keepEdits = true) }) else null,
-                            onEdit = { if (!busy() && !cancelLayout()) editingTile = tileEntry() },
+                            onEdit = ::requestEditingTile,
                             onLeft = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
                                 val next = latestDocument.copy(photos =
@@ -1841,6 +2156,38 @@ internal fun CollageWorkspaceScreenContent(
             }) { Text("Use this source") } },
             dismissButton = { TextButton(onClick = { preparedRelink = null }) { Text("Cancel") } })
     }
+    if (rootChoices.isNotEmpty()) {
+        AlertDialog(onDismissRequest = { rootChoices = emptyList() },
+            title = { Text("Recover a collage") },
+            text = { Column {
+                rootChoices.forEach { choice ->
+                    val label = if (choice.slot == CollageRootRecoveryStore.Slot.PRIMARY) "Recent collage"
+                        else "Collage from resumed tile"
+                    TextButton(onClick = { chooseRoot(choice) }) {
+                        Text(choice.snapshot.draft?.session?.savedProject?.name?.let { "$label · $it" } ?: label)
+                    }
+                }
+            } },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { rootChoices = emptyList() }) { Text("Cancel") } })
+    }
+    childChoice?.let { choice ->
+        AlertDialog(onDismissRequest = { if (!busy()) childChoice = null },
+            title = { Text("An unfinished tile is saved") },
+            text = { Text("Resume the saved tile draft or discard it before editing another tile.") },
+            confirmButton = {
+                TextButton(enabled = !busy(), onClick = {
+                    childChoice = null
+                    requestDeparture(CollageDestination.ResumeChild(choice.saved))
+                }) { Text("Resume saved draft") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(enabled = !busy(), onClick = { childChoice = null }) { Text("Cancel") }
+                    TextButton(enabled = !busy(), onClick = { discardPriorChild(choice) }) { Text("Discard draft") }
+                }
+            })
+    }
     conflictNotice?.let { message ->
         AlertDialog(onDismissRequest = { conflictNotice = null }, title = { Text("Work preserved") },
             text = { Text(message) }, confirmButton = {
@@ -1856,6 +2203,7 @@ internal fun CollageWorkspaceScreenContent(
                 Text("Choose a photo in Photos, then Edit selected. Done applies only that tile; Cancel keeps the parent's tile unchanged. A separately saved photo project does not apply the tile.")
                 Text("Recover collage opens the last completed collage with its edit history when the original photos are still available.")
                 Text("Recover last tile edit opens the last completed tile change and its collage if the original photos can be verified.")
+                Text("Resume tile editing opens an unfinished tile draft. Choose Done to apply it to the collage.")
                 Text("Relink restores a missing original while keeping edits. Replace adopts a new photo and resets that tile's edits. Other tiles stay independent.")
             } }, confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Close") } })
     }

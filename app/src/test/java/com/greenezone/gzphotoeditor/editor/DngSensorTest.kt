@@ -15,6 +15,85 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DngSensorTest {
+    @Test fun capturedWhiteChromaticityUsesTheDeclaredCameraAndAnalogMatrices() {
+        val xy = fractions(50_729, 5, 1, 4, 1, 2)
+        val analog = fractions(50_727, 5, 3, 2, 3, 4, 2, 1)
+        val camera = fractions(50_723, 10, 2, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 2)
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val input = fixture(order = order, extraCalibration = listOf(analog, camera), capturedWhiteXy = xy)
+            val frame = DngSensor.decode(input.bytes)
+            // XYZ = (.5, 1, .5), CM = (.375, 1, .5), CC = (.75, 1, .25), AB = (1.125, .75, .5).
+            assertEquals(listOf(1.125, .75, .5), frame.metadata.asShotNeutral)
+            val developed = DngColorTransform.VerifiedFrame.bind(frame, DngColorTransform.Space.LINEAR_SRGB)
+            assertEquals(.25, developed.sourceWhite.x, .00000001)
+            assertEquals(.5, developed.sourceWhite.y, .00000001)
+        }
+    }
+
+    @Test fun invalidOrAmbiguousCapturedWhiteIsRefused() {
+        val invalid = fractions(50_729, 5, 9, 10, 1, 2)
+        assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(fixture(capturedWhiteXy = invalid).bytes) }
+        val both = fixture(extraCalibration = listOf(fractions(50_729, 5, 1, 4, 1, 2)))
+        assertTrue(DngSensor.decode(both.bytes).metadata.calibrationSupport is DngSensor.CalibrationSupport.Malformed)
+    }
+
+    @Test fun gainMapsInterpolateInActiveCoordinatesAndClipAfterEachAppliedOperation() {
+        // 5 × 5 active image starts at stored (1,1). Maps use the active origin and pixel centers.
+        val broad = gainMap(0, 0, 5, 5, 1, 1, 2, 2, .2, .4, .5f, 1f, 1.5f, 2f)
+        val blueOnly = gainMap(1, 1, 5, 5, 2, 2, 1, 1, 0.0, 1.0, .5f)
+        val list = gainMapList(broad, blueOnly)
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val file = fixture(order = order, extraRaw = datum(51_009, 7, list.size, list))
+            val frame = DngSensor.decode(file.bytes)
+            assertEquals(832, frame.rawSample(3, 3))
+            assertEquals(.125f, frame.linearSample(0, 0), 0f) // .25 × repeated top-left .5.
+            assertEquals(.3125f, frame.linearSample(1, 0), 0f) // .5 × .625.
+            assertEquals(.40625f, frame.linearSample(2, 2), 0f) // .25 × (0.5 + .375 + .75).
+            assertEquals(.5f, frame.linearSample(4, 4), 0f) // .25 × repeated bottom-right 2.
+            assertEquals(.328125f, frame.linearSample(1, 1), 0f) // .75 × .875 × .5.
+            assertEquals(.5f, frame.linearSample(3, 3), 0f) // min(.75 × 2, 1) × .5.
+        }
+    }
+
+    @Test fun gainMapsRefuseUnknownOperationsAndInvalidPayloadsWithoutChangingLegacySamples() {
+        val map = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
+        val payload = gainMapList(map)
+        fun field(bytes: ByteArray) = datum(51_009, 7, bytes.size, bytes)
+        val belowBlack = mapOf((0 to 0) to 63)
+        assertEquals(-1f / 768f, DngSensor.decode(fixture(overrides = belowBlack).bytes).linearSample(0, 0), .0000001f)
+        val corrected = DngSensor.decode(fixture(overrides = belowBlack, extraRaw = field(payload)).bytes)
+        assertEquals(63, corrected.rawSample(0, 0))
+        assertEquals(0f, corrected.linearSample(0, 0), 0f)
+
+        val unknown = payload.copyOf().also { ByteBuffer.wrap(it).putInt(4, 99).putInt(12, 1) }
+        val zeroPitch = payload.copyOf().also { ByteBuffer.wrap(it).putInt(20 + 24, 0) }
+        val nonfinite = payload.copyOf().also { ByteBuffer.wrap(it).putFloat(it.size - 4, Float.NaN) }
+        assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(fixture(extraRaw = field(unknown)).bytes) }
+        for (invalid in listOf(payload.copyOf(payload.size - 1), payload + byteArrayOf(0), zeroPitch, nonfinite)) {
+            assertThrows(DngSensor.Malformed::class.java) {
+                DngSensor.decode(fixture(extraRaw = field(invalid)).bytes)
+            }
+        }
+    }
+
+    private fun gainMap(
+        top: Int, left: Int, bottom: Int, right: Int, rowPitch: Int, colPitch: Int,
+        height: Int, width: Int, origin: Double, spacing: Double, vararg gains: Float
+    ): ByteArray = ByteBuffer.allocate(76 + gains.size * 4).apply {
+        putInt(top).putInt(left).putInt(bottom).putInt(right)
+        putInt(0).putInt(1).putInt(rowPitch).putInt(colPitch)
+        putInt(height).putInt(width)
+        putDouble(spacing).putDouble(spacing).putDouble(origin).putDouble(origin)
+        putInt(1)
+        gains.forEach { putFloat(it) }
+    }.array()
+
+    private fun gainMapList(vararg maps: ByteArray): ByteArray =
+        ByteBuffer.allocate(4 + maps.sumOf { 16 + it.size }).apply {
+            putInt(maps.size)
+            maps.forEach { putInt(9).putInt(0x01030000).putInt(0).putInt(it.size).put(it) }
+        }.array()
+
     @Test fun bothByteOrdersAndEveryBayerPhaseDecodeActiveSensorStrips() {
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
             for (pattern in listOf("RGGB", "GRBG", "GBRG", "BGGR")) {
@@ -170,6 +249,18 @@ class DngSensorTest {
             assertArrayEquals(rgb(alternative, y), rgb(frame, y), 0f)
         }
         assertArrayEquals(floatArrayOf(.5f, .5f, 1f), rgb(frame, 0).copyOfRange(0, 3), 0f)
+    }
+
+    @Test fun interleavedSensorFieldsCannotBeDeclaredOnTheEmbeddedPreview() {
+        val preview = byteArrayOf(16, 48, 96)
+        val original = DngSensor.decode(fixture(preview = preview).bytes)
+        val neutral = DngSensor.decode(fixture(preview = preview,
+            extraCalibration = listOf(shorts(50_975, 1), longs(52_547, 1))).bytes)
+        assertEquals(original.rawSample(0, 0), neutral.rawSample(0, 0))
+        for (tag in listOf(50_975, 52_547)) {
+            val misplaced = fixture(preview = preview, extraCalibration = listOf(shorts(tag, 2)))
+            assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(misplaced.bytes) }
+        }
     }
 
     @Test fun defaultStripHeightAndBackwardVersionUseTheirTiffAndDngDefaults() {
@@ -696,7 +787,8 @@ class DngSensorTest {
         bitsPerSample: Int = 16,
         whiteLevel: Int? = 1_024,
         additionalRaw: List<Entry> = emptyList(),
-        cropSize: Entry? = longs(50_720, 5, 5)
+        cropSize: Entry? = longs(50_720, 5, 5),
+        capturedWhiteXy: Entry? = null
     ): Fixture {
         val rawRows = rowsPerStrip ?: 7
         val groups = (0 until 7).chunked(rawRows)
@@ -721,7 +813,7 @@ class DngSensorTest {
             datum(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)),
             datum(50_708, 2, 18, "Independent Bayer\u0000".toByteArray(Charsets.US_ASCII)),
             fractions(50_721, 10, 1, 1, -1, 8, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1),
-            fractions(50_728, 5, 1, 2, 1, 1, 3, 4),
+            capturedWhiteXy ?: fractions(50_728, 5, 1, 2, 1, 1, 3, 4),
             shorts(50_778, 21)
         ) + listOfNotNull(if (explicitBackwardVersion) datum(50_707, 1, 4, byteArrayOf(1, 0, 0, 0)) else null) +
             extraCalibration

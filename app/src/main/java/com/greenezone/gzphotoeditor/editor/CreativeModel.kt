@@ -15,7 +15,8 @@ enum class TextFont(val label: String, val family: String) {
     HANDWRITTEN("Handwritten", "casual"),
     MEDIUM("Medium", "sans-serif-medium"),
     LIGHT("Light", "sans-serif-light"),
-    HEAVY("Heavy", "sans-serif-black")
+    HEAVY("Heavy", "sans-serif-black"),
+    NOTO_NASKH_ARABIC_2_021("Noto Naskh Arabic", "noto-naskh-arabic-2.021")
 }
 
 enum class TextAlignment(val label: String) {
@@ -41,7 +42,8 @@ data class TextOverlay(
     val align: TextAlignment = TextAlignment.CENTER,
     val letterSpacing: Float = 0f,
     val arc: TextArc? = null,
-    val paragraph: TextParagraph? = null
+    val paragraph: TextParagraph? = null,
+    val backdrop: TextBackdrop? = null
 )
 
 data class InkStroke(

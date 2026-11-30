@@ -212,7 +212,8 @@ internal object ProOraInterop {
             when (node) {
                 is ProLayerNode.Layer -> exportLayer(project.indexOfLayerId(node.id), node.locked)
                 is ProLayerNode.Group -> ProOraNode.Group(node.id, node.name, exportNodes(node.children),
-                    node.opacity, locked = node.locked, isolated = node.compositing == ProGroupCompositing.ISOLATED)
+                    node.opacity, visible = node.visible, locked = node.locked,
+                    isolated = node.compositing == ProGroupCompositing.ISOLATED)
             }
         }
 
@@ -230,6 +231,8 @@ internal object ProOraInterop {
         }
         if (project.savedSelections.channels.isNotEmpty()) notes += ProOraRecordNote(null, "Saved selections",
             "Saved selection recipes remain in the native project.")
+        if (project.savedColorRanges.ranges.isNotEmpty()) notes += ProOraRecordNote(null, "Saved Color ranges",
+            "Sampled Color range recipes remain in the native project.")
         val composite = render(project)
         val merged: ProOraPng
         val thumbnail: ProOraPng
@@ -329,14 +332,15 @@ internal object ProOraInterop {
                     ProLayerNode.Layer(node.id, locked = node.locked)
                 }
                 is ProOraNode.Group -> {
-                    if (!node.visible || node.blend != ProBlend.NORMAL || !node.isolated && node.opacity != 1f) {
-                        throw ProOraRejected("This group's visibility, composite operation or inherited opacity has no exact native Pro representation.", node.id)
+                    if (node.blend != ProBlend.NORMAL || !node.isolated && node.opacity != 1f) {
+                        throw ProOraRejected("This group's composite operation or inherited opacity has no exact native Pro representation.", node.id)
                     }
                     needsTree = true
                     if (node.metadata.isNotEmpty()) notes += ProOraRecordNote(node.id, node.name,
                         "Group extension metadata remains in the original archive.")
                     ProLayerNode.Group(node.id, name(node), importNodes(node.children), node.locked, node.opacity,
-                        compositing = if (node.isolated) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH)
+                        compositing = if (node.isolated) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH,
+                        visible = node.visible)
                 }
             }
         }

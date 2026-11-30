@@ -13,6 +13,8 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -88,6 +90,62 @@ class AndroidRegularDngRouteTest {
             intArrayOf(22_012, 22_012, 22_012),
             malformedReplacement = RegularDngTestBytes.invalidPackedTile()
         )
+
+    @Test fun actualDngWithCapturedWhiteChromaticityRetainsCalibratedPngAndNamedIdentity() {
+        val source = whiteChromaticityDng(1, 3, 1, 3)
+        val identity = RegularPrecisionSource.Identity(
+            "e2e3511b7b41ccaabc59b6eb56dc0062644106c3f970219d5bddf2c33f1d4518", 498L, 3, 4
+        )
+        // CIE x=y=1/3 gives unit XYZ. The existing camera matrix's diagonal maps
+        // that to neutral (1/2, 1, 3/4), so the independent reference RGB16 stays exact.
+        verifyCalibratedDngRoute(source, identity, malformedReplacement = whiteChromaticityDng(9, 10, 1, 2))
+    }
+
+    private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
+        RegularDngTestBytes.supported().apply {
+            val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(50_728, tiff.getShort(250).toInt() and 65_535)
+            assertEquals(408, tiff.getInt(258))
+            tiff.putShort(250, 50_729.toShort()).putInt(254, 2)
+            tiff.position(408)
+            tiff.putInt(xn).putInt(xd).putInt(yn).putInt(yd)
+        }
+
+    @Test fun actualDngGainMapSurvivesNamedReopenAndKeepsMalformedReplacementOut() {
+        val input = dngWithActiveGain(.5f)
+        val identity = RegularPrecisionSource.Identity(
+            "994b1be8d868e34f5fec181c49c99d4972e7b31ef622a72c791656440511403d", 892L, 3, 4
+        )
+        // Native camera RGB is (.25, .5, .75) before the .5 gain. Calibrate with
+        // the fixture matrix and captured white, then apply another .5 at -1 EV.
+        verifyCalibratedDngRoute(input, identity, intArrayOf(18_529, 25_941, 36_393),
+            malformedReplacement = dngWithActiveGain(Float.NaN))
+    }
+
+    private fun dngWithActiveGain(gain: Float): ByteArray {
+        val original = RegularDngTestBytes.supported()
+        val tiff = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val originalDirectory = tiff.getInt(4)
+        val fields = tiff.getShort(originalDirectory).toInt()
+        val newDirectory = original.size
+        val newField = newDirectory + 2 + fields * 12
+        val payload = newField + 12 + 4
+        val listLength = 100
+        val enlarged = original.copyOf(payload + listLength)
+        original.copyInto(enlarged, newDirectory + 2, originalDirectory + 2, originalDirectory + 2 + fields * 12)
+        val data = ByteBuffer.wrap(enlarged).order(ByteOrder.LITTLE_ENDIAN)
+        data.putInt(4, newDirectory).putShort(newDirectory, (fields + 1).toShort())
+        data.position(newField)
+        data.putShort(51_009.toShort()).putShort(7).putInt(listLength).putInt(payload).putInt(0)
+        data.order(ByteOrder.BIG_ENDIAN)
+        data.putInt(1).putInt(9).putInt(0x01030000).putInt(0).putInt(80)
+        data.putInt(0).putInt(0).putInt(4).putInt(3)
+        data.putInt(0).putInt(1).putInt(1).putInt(1)
+        data.putInt(1).putInt(1).putDouble(1.0).putDouble(1.0).putDouble(0.0).putDouble(0.0)
+        data.putInt(1).putFloat(gain)
+        check(!data.hasRemaining())
+        return enlarged
+    }
 
     private fun verifyCalibratedDngRoute(
         sourceBytes: ByteArray,

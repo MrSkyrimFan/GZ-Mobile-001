@@ -68,6 +68,41 @@ class ProCubicPathTest {
     }
 
     @Test
+    fun reversingClosedCubicPreservesStableAnchorsAndEveryCurveInReverse() {
+        val third = ProCubicNode(id(12), ProGeometryPoint(.55, .8),
+            incoming = ProGeometryPoint(.85, .9), outgoing = ProGeometryPoint(.15, .7))
+        val closed = ProCubicContour(id(3), true, listOf(first, last, third))
+        val open = ProCubicContour(id(4), false, listOf(
+            ProCubicNode(id(14), ProGeometryPoint(.36, .15)),
+            ProCubicNode(id(15), ProGeometryPoint(.61, .26))))
+        val original = ProCubicPath(id(1), id(2), ProPixelSize(81, 123), listOf(closed, open), style)
+        val reversed = checkNotNull(original.reverseClosedContour(closed.id))
+        val changed = reversed.contours.first()
+        assertEquals(original.id, reversed.id)
+        assertEquals(original.layerId, reversed.layerId)
+        assertEquals(original.referenceSize, reversed.referenceSize)
+        assertSame(original.style, reversed.style)
+        assertSame(open, reversed.contours.last())
+        assertEquals(closed.id, changed.id)
+        assertEquals(listOf(first.id, third.id, last.id), changed.nodes.map { it.id })
+        assertEquals(first.incoming, changed.nodes.first().outgoing)
+        assertEquals(first.outgoing, changed.nodes.first().incoming)
+        for ((actual, before) in changed.segments.zip(closed.segments.asReversed())) {
+            assertEquals(before.end, actual.start)
+            assertEquals(before.secondControl, actual.firstControl)
+            assertEquals(before.firstControl, actual.secondControl)
+            assertEquals(before.start, actual.end)
+            val expectedPoint = before.pointAt(.75)
+            val sample = actual.pointAt(.25)
+            assertEquals(expectedPoint.x, sample.x, 1e-12)
+            assertEquals(expectedPoint.y, sample.y, 1e-12)
+        }
+        assertEquals(original, reversed.reverseClosedContour(closed.id))
+        assertNull(original.reverseClosedContour(open.id))
+        assertNull(original.reverseClosedContour(id(99)))
+    }
+
+    @Test
     fun mutableInputContainersAndDistinctStyleEditsLeavePriorSnapshotsIntact() {
         val nodes = mutableListOf(first, last)
         val records = mutableListOf(ProCubicContour(id(3), false, nodes))

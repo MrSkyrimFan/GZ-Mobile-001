@@ -20,9 +20,11 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Output
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Publication
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.StagePixelSize
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Update
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
+import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import java.io.File
 import java.io.FileOutputStream
@@ -73,14 +75,27 @@ internal class RegularBatchRunner(
         catalog: RegularCatalogStore,
         items: List<RegularCatalogItemTarget>,
         tree: Uri,
-        formats: List<ImageExportFormat>
+        formats: List<ImageExportFormat>,
+        numberedNames: RegularBatchNumberedNames? = null
+    ): State = startWithSettings(catalog, items, tree, formats.map { ExportSettings(format = it) }, numberedNames)
+
+    suspend fun startWithSettings(
+        catalog: RegularCatalogStore,
+        items: List<RegularCatalogItemTarget>,
+        tree: Uri,
+        settings: List<ExportSettings>,
+        numberedNames: RegularBatchNumberedNames? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
-        require(formats.size in 1..2)
-        val selectedFormats = formats.toList()
+        require(settings.size in 1..2)
+        val selectedSettings = settings.toList()
+        val selectedFormats = selectedSettings.map { it.format }
         require(selectedFormats.distinct().size == selectedFormats.size &&
             selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
             "Choose PNG, JPEG, or both formats."
+        }
+        require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
+            "Choose supported batch delivery options."
         }
         val selectedItems = items.toList()
         return serialized {
@@ -99,13 +114,12 @@ internal class RegularBatchRunner(
                         throw IOException("A selected catalog item changed. Select it again before exporting.")
                     }
                     val stem = fileStem(item.metadata.name)
-                    val requests = selectedFormats.map { format ->
-                        RegularBatchExport.Request(UUID.randomUUID(), stem, tree.toString(),
-                            ExportSettings(format = format))
+                    val requests = selectedSettings.map { options ->
+                        RegularBatchExport.Request(UUID.randomUUID(), stem, tree.toString(), options)
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
                 }
-                frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections)
+                frozen = RegularBatchExport.freeze(jobId, latest.catalog, selections, numberedNames)
             }
             val job = frozen.takeIf { receipt is RegularCatalogStore.Result.Ok }
                 ?: throw IOException("The selected catalog revisions could not be verified.")
@@ -184,12 +198,21 @@ internal class RegularBatchRunner(
         val output = requireNotNull(current.output(outputId))
         val attempt = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN }
             ?: throw IOException("This output has no uncertain write to verify.")
-        val expected = requireNotNull(output.stage).bytes
+        val stage = requireNotNull(output.stage)
         val job = currentCoroutineContext()
-        val measured = documents.read(attempt.destination).use { digest(it, expected.length) { job.ensureActive() } }
-        if (measured != expected) throw IOException("The destination could not be verified. It was left untouched.")
+        val measured = documents.read(attempt.destination).use { input ->
+            if (stage.pixelSize == null) digest(input, stage.bytes.length) { job.ensureActive() }
+            else {
+                val checked = input.buffered(RegularBatchImageHeader.MAX_HEADER_BYTES)
+                checked.mark(RegularBatchImageHeader.MAX_HEADER_BYTES)
+                stage.verifyDimensions(checked, output.plan.settings.format)
+                checked.reset()
+                digest(checked, stage.bytes.length) { job.ensureActive() }
+            }
+        }
+        if (measured != stage.bytes) throw IOException("The destination could not be verified. It was left untouched.")
         val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
-        stages(jobId).removeStage(requireNotNull(output.stage))
+        stages(jobId).removeStage(stage)
         state(verified)
     }
 
@@ -245,7 +268,9 @@ internal class RegularBatchRunner(
             rendered = image
             val laidOut = ExportSizing.layout(image, output.plan.settings)
             sized = laidOut
-            files.createStage({ coroutine.ensureActive() }) { stream ->
+            val format = output.plan.settings.format
+            val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
+            files.createStage(format, expectedSize, { coroutine.ensureActive() }) { stream ->
                 ImageExportWriter.write(laidOut, output.plan.settings, stream)
             }
         } catch (cancelled: CancellationException) {
@@ -305,7 +330,7 @@ internal class RegularBatchRunner(
         val stage = requireNotNull(output.stage)
         val attemptId = UUID.randomUUID()
         val active = currentCoroutineContext()
-        files.openVerified(stage) { active.ensureActive() }.use { input ->
+        files.openVerified(stage, plan.settings.format) { active.ensureActive() }.use { input ->
             active.ensureActive()
             withContext(NonCancellable) {
                 val current = requireNotNull(read(store).job)
@@ -440,6 +465,21 @@ private fun Throwable.isStorageExhausted(): Boolean =
 private class BatchStageUnavailable(cause: IOException) :
     IOException("The local staged batch bytes could not be verified.", cause)
 
+private class BatchStageDimensionsMismatch(cause: Throwable? = null) :
+    IOException("The batch stage dimensions do not match its saved receipt. No output was changed.", cause)
+
+private fun Stage.verifyDimensions(input: InputStream, format: ImageExportFormat) {
+    val expected = pixelSize ?: return
+    val observed = try {
+        RegularBatchImageHeader.read(input, bytes.length, format)
+    } catch (error: IOException) {
+        throw BatchStageDimensionsMismatch(error)
+    } catch (error: IllegalArgumentException) {
+        throw BatchStageDimensionsMismatch(error)
+    }
+    if (observed != expected) throw BatchStageDimensionsMismatch()
+}
+
 private class StageFiles(context: Context, jobId: UUID, private val availableBytes: (File) -> Long) {
     private val files = context.filesDir
     private val base = File(files, "regular-batch-stages")
@@ -514,7 +554,10 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         if (remainingStageBytes() <= 0L) throw StageStorageLimit()
     }
 
-    fun createStage(check: () -> Unit, write: (OutputStream) -> Boolean): Stage {
+    fun createStage(
+        format: ImageExportFormat, expectedSize: StagePixelSize,
+        check: () -> Unit, write: (OutputStream) -> Boolean
+    ): Stage {
         prepareDirectory()
         val available = remainingStageBytes()
         if (available <= 0L) throw StageStorageLimit()
@@ -562,18 +605,27 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
                 part.inputStream().use { digest(it, minOf(available, RegularBatchExport.MAX_STAGE_BYTES), check) }
             }
             check()
+            val size = when (format) {
+                ImageExportFormat.PNG, ImageExportFormat.JPEG -> part.inputStream().use {
+                    RegularBatchImageHeader.read(it, bytes.length, format)
+                }.also {
+                    if (it != expectedSize) throw IOException("Batch encoder wrote unexpected dimensions.")
+                }
+                else -> null
+            }
+            check()
             Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             ownsTarget = true
             NativeWorkFiles.syncDirectory(directory)
             check()
-            return Stage(id, bytes).also { ownsTarget = false }
+            return Stage(id, bytes, size).also { ownsTarget = false }
         } finally {
             part.delete()
             if (ownsTarget) target.delete()
         }
     }
 
-    fun openVerified(stage: Stage, check: () -> Unit): java.io.FileInputStream {
+    fun openVerified(stage: Stage, format: ImageExportFormat, check: () -> Unit): java.io.FileInputStream {
         val path = encoded(stage.id).toPath()
         val input = try {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("The batch stage is missing.")
@@ -584,10 +636,17 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         try {
             if (digest(input, stage.bytes.length, check) != stage.bytes) throw IOException("Batch stage digest mismatch.")
             input.channel.position(0)
+            if (stage.pixelSize != null) {
+                check()
+                stage.verifyDimensions(input, format)
+                input.channel.position(0)
+            }
             return input
         } catch (failure: Throwable) {
             try { input.close() } catch (close: IOException) { failure.addSuppressed(close) }
-            if (failure is IOException) throw BatchStageUnavailable(failure)
+            if (failure is IOException && failure !is BatchStageDimensionsMismatch) {
+                throw BatchStageUnavailable(failure)
+            }
             throw failure
         }
     }

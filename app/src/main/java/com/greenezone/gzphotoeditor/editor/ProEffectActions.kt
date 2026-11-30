@@ -7,24 +7,27 @@ import java.util.UUID
 
 /** Only source-independent values can move from one native effect owner to another. */
 internal data class ProPortableEffect(
-    val kind: ProPixelEffect, val amount: Float, val strength: Int, val enabled: Boolean
+    val kind: ProPixelEffect, val amount: Float, val strength: Int, val enabled: Boolean,
+    val brightnessRange: ProEffectBrightnessRange? = null
 ) {
     init {
         require(kind != ProPixelEffect.NONE && amount in 0f..1f && amount.toRawBits() >= 0 && strength in 0..255)
     }
 
     fun instantiate(id: String): ProEffectInstance =
-        ProEffectInstance(id, kind, amount, strength, enabled)
+        ProEffectInstance(id, kind, amount, strength, enabled, brightnessRange = brightnessRange)
 
     companion object {
-        fun from(instance: ProEffectInstance): ProPortableEffect =
-            ProPortableEffect(instance.kind, if (instance.amount == 0f) 0f else instance.amount,
-                instance.strength, instance.enabled)
+        fun from(instance: ProEffectInstance): ProPortableEffect = ProPortableEffect(
+            instance.kind, if (instance.amount == 0f) 0f else instance.amount,
+            instance.strength, instance.enabled, instance.brightnessRange
+        )
     }
 }
 
 internal class ProEffectActionPattern(val scope: ProEffectScope, effects: List<ProPortableEffect>) {
     val effects: List<ProPortableEffect> = Collections.unmodifiableList(ArrayList(effects))
+    val hasBrightnessRanges: Boolean get() = effects.any { it.brightnessRange != null }
 
     init {
         require(scope == ProEffectScope.LAYER_CONTENT || scope == ProEffectScope.ADJUSTMENT_LAYER)
@@ -103,6 +106,9 @@ internal object ProEffectActions {
         if (stack.effects.any { it.insetBevel != null }) {
             return ProActionCapture.Declined("${layer.name} has an inset bevel tied to this source. Save a point-effect stack as an action.")
         }
+        if (stack.effects.any { it.displacement != null }) {
+            return ProActionCapture.Declined("${layer.name} has displacement tied to this source. Save a point-effect stack as an action.")
+        }
         if (stack.effects.any(::hasOwnedMask)) {
             return ProActionCapture.Declined("${layer.name} has an effect mask tied to this source. This action cannot capture it.")
         }
@@ -140,8 +146,14 @@ internal object ProEffectActions {
             if (!append && effects.any { it.insetBevel != null }) {
                 return ProActionPreflight.Declined("${layer.name} has an inset bevel tied to this source. Its stack was kept.")
             }
+            if (!append && effects.any { it.displacement != null }) {
+                return ProActionPreflight.Declined("${layer.name} has displacement tied to this source. Its stack was kept.")
+            }
             if (!append && effects.any(::hasOwnedMask)) {
                 return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
+            }
+            if (!append && !action.pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
+                return ProActionPreflight.Declined("${layer.name} uses an effect brightness range. Its stack was kept.")
             }
             val resultingCount = action.pattern.effects.size + if (append) effects.size else 0
             if (resultingCount > ProEffectStack.MAX_EFFECTS) {

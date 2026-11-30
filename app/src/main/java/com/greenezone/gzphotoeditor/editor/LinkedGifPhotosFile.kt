@@ -24,6 +24,8 @@ internal object LinkedGifPhotosFile {
     private val capacity = magic.size + DIGEST_BYTES + MAX_RECIPE_BYTES
 
     class Prepared internal constructor(private val bytes: ByteArray, private val originals: List<Uri>) {
+        internal fun archiveRecipe(): ByteArray = bytes.copyOf()
+
         fun write(context: Context, destination: Uri, checkActive: () -> Unit) {
             require(destination.scheme == "content")
             if (destination.authority == context.packageName + ".nativework")

@@ -9,6 +9,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -20,18 +24,25 @@ import com.greenezone.gzphotoeditor.editor.ProPrecisionProjection
 import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 import kotlin.math.roundToInt
 
+private class ProAdvancedValueRequest(val owner: Any, val draft: Any?, val base: ProPrecisionTransform)
+
 @Composable
 internal fun ProAdvancedTransformPanel(
     name: String,
     pose: ProPrecisionTransform,
     enabled: Boolean,
     changed: Boolean,
+    vectorPerspective: Boolean = false,
+    owner: Any,
+    draft: Any?,
     onPose: (ProPrecisionTransform) -> Unit,
+    onExactPose: (ProPrecisionTransform) -> Boolean,
     onApply: () -> Unit,
     onCancel: () -> Unit
 ) {
     val scaleRange = ProPrecisionProjection.MIN_AXIS_FACTOR.toFloat()..ProPrecisionProjection.MAX_AXIS_FACTOR.toFloat()
     val skew = ProLayerPrecision.MAX_SKEW.toFloat()
+    var exactRequest by remember { mutableStateOf<ProAdvancedValueRequest?>(null) }
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-advanced-transform-panel")) {
         Text("Advanced transform · $name", color = EditorWhite, fontSize = 15.sp)
         Row(Modifier.fillMaxWidth()) {
@@ -43,6 +54,10 @@ internal fun ProAdvancedTransformPanel(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-cancel")) {
                 Text("Cancel")
             }
+        }
+        TextButton(enabled = enabled, onClick = { exactRequest = ProAdvancedValueRequest(owner, draft, pose) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-exact-open")) {
+            Text("Enter exact values…")
         }
         Text("The pivot stays at the layer’s X/Y position.", color = EditorMuted, fontSize = 13.sp)
         AdvancedTransformSlider("Scale X", "scale-x", pose.scaleX, scaleRange, enabled) {
@@ -63,11 +78,33 @@ internal fun ProAdvancedTransformPanel(
         AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, enabled) {
             onPose(pose.copy(pivotY = it))
         }
+        if (vectorPerspective) {
+            val perspective = ProLayerPrecision.MAX_VECTOR_PERSPECTIVE.toFloat()
+            AdvancedTransformSlider("Perspective X", "perspective-x", pose.perspectiveX,
+                -perspective..perspective, enabled) {
+                onPose(pose.copy(perspectiveX = it))
+            }
+            AdvancedTransformSlider("Perspective Y", "perspective-y", pose.perspectiveY,
+                -perspective..perspective, enabled) {
+                onPose(pose.copy(perspectiveY = it))
+            }
+        } else Text("Perspective is available on editable vector paths without a layer mask.",
+            color = EditorMuted, fontSize = 13.sp)
         TextButton(enabled = enabled && pose != ProLayerPrecision.neutral,
             onClick = { onPose(ProLayerPrecision.neutral) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-reset")) {
             Text("Reset advanced transform")
         }
+    }
+    exactRequest?.takeIf { it.owner === owner && it.draft === draft && it.base === pose }?.let { request ->
+        ProAdvancedTransformValueDialog(request.base, vectorPerspective = vectorPerspective, enabled = enabled,
+            onSet = { requested ->
+                (exactRequest === request && enabled && onExactPose(requested)).also { staged ->
+                    if (staged) exactRequest = null
+                }
+            },
+            onDismiss = { if (exactRequest === request) exactRequest = null }
+        )
     }
 }
 

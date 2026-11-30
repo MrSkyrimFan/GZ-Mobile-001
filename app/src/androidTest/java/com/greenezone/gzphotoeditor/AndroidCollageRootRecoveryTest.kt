@@ -160,7 +160,7 @@ class AndroidCollageRootRecoveryTest {
             waitText("Collage recovered")
             rule.runOnIdle {
                 assertEquals(expected.document, displayed.value)
-                assertEquals(expected.session, sessionView.value)
+                assertEquals(expected.session.copy(preserveOtherRoot = true), sessionView.value)
             }
             rule.onNodeWithText("Photo 2").assertIsSelected()
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()

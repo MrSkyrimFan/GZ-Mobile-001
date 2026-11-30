@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundMaskRaster
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
@@ -86,6 +87,33 @@ class AndroidProGroupMaskRasterTest {
                 } finally { decoded.recycle() }
             } finally { after.recycle() }
         } finally { before.recycle() }
+    }
+
+    @Test fun inspectionUsesDensityAndInversionWithoutSeamsOrLayerAlpha() {
+        val space = ProPixelSize(517, 35)
+        val painted = ProMaskStroke(listOf(ProMaskPoint(512f / 517f, 32f / 35f)), .15f, 128)
+        val mask = ProGroupMask(id(24), id(14), space, coverage = ProMaskCoverage(listOf(painted)),
+            density = 128, inverted = true)
+        val solo = ProCompoundMaskRaster.groupMaskPreview(mask, space.width, space.height, overlay = false) {}
+        val overlay = ProCompoundMaskRaster.groupMaskPreview(mask, space.width, space.height, overlay = true) {}
+        val disabled = ProCompoundMaskRaster.groupMaskPreview(mask.copy(enabled = false),
+            space.width, space.height, overlay = false) {}
+        try {
+            val centers = listOf(511 to 31, 512 to 31, 511 to 32, 512 to 32)
+            for ((x, y) in centers) {
+                // 128 painted becomes 127 on inversion, then 191 after applying density 128.
+                assertEquals(Color.rgb(191, 191, 191), solo.getPixel(x, y))
+                assertEquals(35, Color.alpha(overlay.getPixel(x, y)))
+                assertEquals(Color.WHITE, disabled.getPixel(x, y))
+            }
+            // The unpainted area inverts to zero, then density 128 yields 127.
+            assertEquals(Color.rgb(127, 127, 127), solo.getPixel(20, 5))
+            assertEquals(70, Color.alpha(overlay.getPixel(20, 5)))
+        } finally {
+            solo.recycle()
+            overlay.recycle()
+            disabled.recycle()
+        }
     }
 
     @Test fun clippedLayerCannotExpandMaskedGroupAlphaOrChangeAnUnrelatedSibling() {

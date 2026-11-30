@@ -13,10 +13,17 @@ internal class RegularDetail(
     private val hasAlpha: Boolean,
     private val edits: RegularDetailEdits,
     colorSpace: PrecisionTiff16.ColorSpace,
+    sourceFormat: RegularPrecisionFormat,
     private val readSource: (Int, FloatArray) -> Unit
 ) {
+    constructor(
+        width: Int, height: Int, hasAlpha: Boolean, edits: RegularDetailEdits,
+        colorSpace: PrecisionTiff16.ColorSpace, readSource: (Int, FloatArray) -> Unit
+    ) : this(width, height, hasAlpha, edits, colorSpace, RegularPrecisionFormat.PNG16, readSource)
+
     init {
-        require(width in 1..PrecisionPng16.MAX_EDGE && height in 1..PrecisionPng16.MAX_EDGE)
+        require(width in 1..PrecisionPng16.MAX_EDGE && height in 1..PrecisionPng16.MAX_EDGE ||
+            PrecisionPng16.supportsOutputDimensions(width, height, sourceFormat))
     }
 
     private val channels = if (hasAlpha) 4 else 3

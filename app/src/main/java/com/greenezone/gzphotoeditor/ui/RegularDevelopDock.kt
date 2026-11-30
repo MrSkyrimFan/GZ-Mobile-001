@@ -3,14 +3,17 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +26,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.MAX_STRAIGHTEN_DEGREES
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
@@ -35,7 +41,9 @@ private enum class DevelopControl(val label: String, val manualLens: Boolean = f
     BLUE("Blue fringe", manualLens = true),
     LIGHT("Vignette", manualLens = true),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
-    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
+    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
+    WARMTH("Warmth"), TINT("Tint"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
+    SATURATION("Saturation")
 }
 
 @Composable
@@ -55,35 +63,76 @@ internal fun RegularDevelopDock(
     widePreviewReady: Boolean = false,
     widePreviewBefore: Boolean = false,
     onWidePreviewChange: ((Boolean) -> Unit)? = null,
-    lensCalibrationAccess: RegularLensProfileAccess? = null
+    lensCalibrationAccess: RegularLensProfileAccess? = null,
+    onAutoWhiteBalance: (() -> Unit)? = null,
+    onAutoTone: (() -> Unit)? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
     var profileOpen by remember(inputProfile) { mutableStateOf(false) }
     var lensCalibrationOpen by remember(lensCalibrationAccess != null) { mutableStateOf(false) }
+    var curveOpen by remember { mutableStateOf(false) }
+    var componentCurvesOpen by remember { mutableStateOf(false) }
+    var mixerOpen by remember { mutableStateOf(false) }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
+    val whiteBalance = document.precisionWhiteBalance
+    val tone = document.precisionTone
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp)
             .testTag("regular-develop-tools"),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DevelopControl.entries.forEach { item ->
-            DockChip(item.label, item == control && !proofOpen && !profileOpen && !lensCalibrationOpen,
+            DockChip(item.label,
+                item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen && !componentCurvesOpen && !mixerOpen,
                 enabled = enabled) {
-                if (item != control || proofOpen || profileOpen || lensCalibrationOpen) {
+                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen || componentCurvesOpen || mixerOpen) {
                     onCancel()
                     control = item
                     proofOpen = false
                     profileOpen = false
                     lensCalibrationOpen = false
+                    curveOpen = false
+                    componentCurvesOpen = false
+                    mixerOpen = false
                 }
             }
+        }
+        DockChip("Master curve", curveOpen, enabled = enabled) {
+            onCancel()
+            curveOpen = !curveOpen
+            mixerOpen = false
+            componentCurvesOpen = false
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
+        }
+        DockChip("RGB curves", componentCurvesOpen, enabled = enabled) {
+            onCancel()
+            componentCurvesOpen = !componentCurvesOpen
+            mixerOpen = false
+            curveOpen = false
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
+        }
+        DockChip("Color mixer", mixerOpen, enabled = enabled) {
+            onCancel()
+            mixerOpen = !mixerOpen
+            curveOpen = false
+            componentCurvesOpen = false
+            proofOpen = false
+            profileOpen = false
+            lensCalibrationOpen = false
         }
         DockChip("Proof", proofOpen, enabled = enabled) {
             onCancel()
             proofOpen = !proofOpen
+            mixerOpen = false
+            curveOpen = false
+            componentCurvesOpen = false
             profileOpen = false
             lensCalibrationOpen = false
         }
@@ -91,6 +140,9 @@ internal fun RegularDevelopDock(
             DockChip("Color profile", profileOpen, enabled = enabled) {
                 onCancel()
                 profileOpen = !profileOpen
+                mixerOpen = false
+                curveOpen = false
+                componentCurvesOpen = false
                 proofOpen = false
                 lensCalibrationOpen = false
             }
@@ -99,10 +151,49 @@ internal fun RegularDevelopDock(
             DockChip("Lens calibration", lensCalibrationOpen, enabled = enabled) {
                 onCancel()
                 lensCalibrationOpen = !lensCalibrationOpen
+                mixerOpen = false
+                curveOpen = false
+                componentCurvesOpen = false
                 profileOpen = false
                 proofOpen = false
             }
         }
+    }
+    if (curveOpen) {
+        RegularMasterCurveControls(
+            curve = document.precisionCurve,
+            enabled = enabled,
+            isActive = { curveOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionCurve = it)) },
+            onSlide = { onSlide(document.copy(precisionCurve = it)) },
+            onFinish = onFinish
+        )
+        return
+    }
+    if (componentCurvesOpen) {
+        RegularComponentCurveControls(
+            curves = document.precisionComponentCurves,
+            enabled = enabled,
+            isActive = { componentCurvesOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionComponentCurves = it)) },
+            onSlide = { onSlide(document.copy(precisionComponentCurves = it)) },
+            onFinish = onFinish
+        )
+        return
+    }
+    if (mixerOpen) {
+        RegularPrecisionColorMixerControls(
+            mixer = document.precisionColorMixer,
+            enabled = enabled,
+            isActive = { mixerOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionColorMixer = it)) },
+            onSlide = { onSlide(document.copy(precisionColorMixer = it)) },
+            onFinish = onFinish
+        )
+        return
     }
     if (lensCalibrationOpen && lensCalibrationAccess != null) {
         RegularLensProfilePanel(lensCalibrationAccess, enabled)
@@ -176,6 +267,12 @@ internal fun RegularDevelopDock(
         DevelopControl.SHARPEN -> detail.sharpen
         DevelopControl.UPRIGHT -> perspective.vertical
         DevelopControl.HORIZONTAL_UPRIGHT -> perspective.horizontal
+        DevelopControl.STRAIGHTEN -> perspective.straighten
+        DevelopControl.WARMTH -> whiteBalance.warmth
+        DevelopControl.TINT -> whiteBalance.tint
+        DevelopControl.HIGHLIGHTS -> tone.highlightsEv
+        DevelopControl.SHADOWS -> tone.shadowsEv
+        DevelopControl.SATURATION -> document.precisionSaturation.amount
     }
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
@@ -190,31 +287,73 @@ internal fun RegularDevelopDock(
             DevelopControl.SHARPEN -> document.copy(precisionDetail = detail.copy(sharpen = amount))
             DevelopControl.UPRIGHT -> document.copy(precisionPerspective = perspective.copy(vertical = amount))
             DevelopControl.HORIZONTAL_UPRIGHT -> document.copy(precisionPerspective = perspective.copy(horizontal = amount))
+            DevelopControl.STRAIGHTEN -> document.copy(precisionPerspective = perspective.copy(straighten = amount))
+            DevelopControl.WARMTH -> document.copy(precisionWhiteBalance = whiteBalance.copy(warmth = amount))
+            DevelopControl.TINT -> document.copy(precisionWhiteBalance = whiteBalance.copy(tint = amount))
+            DevelopControl.HIGHLIGHTS -> document.copy(precisionTone = tone.copy(highlightsEv = amount))
+            DevelopControl.SHADOWS -> document.copy(precisionTone = tone.copy(shadowsEv = amount))
+            DevelopControl.SATURATION -> document.copy(
+                precisionSaturation = RegularPrecisionSaturationEdits(if (amount == 0f) 0f else amount)
+            )
         }
     }
+    val adjustsToneBand = control == DevelopControl.HIGHLIGHTS || control == DevelopControl.SHADOWS
     val min = when (control) {
         DevelopControl.EXPOSURE -> -2f
+        DevelopControl.STRAIGHTEN -> -MAX_STRAIGHTEN_DEGREES
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS -> -RegularPrecisionToneEdits.MAX_EV
         DevelopControl.LUMINANCE_NOISE, DevelopControl.COLOR_NOISE, DevelopControl.SHARPEN -> 0f
         else -> -1f
     }
-    val max = if (control == DevelopControl.EXPOSURE) 2f else 1f
+    val max = when (control) {
+        DevelopControl.EXPOSURE -> 2f
+        DevelopControl.STRAIGHTEN -> MAX_STRAIGHTEN_DEGREES
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS -> RegularPrecisionToneEdits.MAX_EV
+        else -> 1f
+    }
     androidx.compose.runtime.key(control) {
         val label = when (control) {
             DevelopControl.UPRIGHT -> "Vertical perspective"
             DevelopControl.HORIZONTAL_UPRIGHT -> "Horizontal perspective"
             else -> control.label
         }
-        if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT) {
+        if (control == DevelopControl.UPRIGHT || control == DevelopControl.HORIZONTAL_UPRIGHT ||
+            control == DevelopControl.STRAIGHTEN) {
             Text("Uncovered edges stay transparent.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        if (control == DevelopControl.WARMTH || control == DevelopControl.TINT) {
+            Text("Relative to this photo’s existing white balance.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        if (control == DevelopControl.WARMTH && onAutoWhiteBalance != null) {
+            TextButton(
+                onClick = onAutoWhiteBalance, enabled = enabled,
+                modifier = Modifier.padding(horizontal = 8.dp).testTag("regular-develop-auto-white-balance")
+            ) { Text("Auto white balance") }
         }
         val paused = control.manualLens && lens.calibrationProfile != null
         if (paused) {
             Text("Remove the calibration to adjust the manual lens settings.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
+        val autoTone: (@Composable () -> Unit)? = if (control == DevelopControl.EXPOSURE && onAutoTone != null) {
+            {
+                TextButton(
+                    onClick = onAutoTone, enabled = enabled,
+                    modifier = Modifier.height(44.dp).testTag("regular-develop-auto-tone"),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) { Text("Auto tone", maxLines = 1) }
+            }
+        } else null
         SingleAdjustment(label, value, min, max, enabled && !paused,
-            onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish)
+            onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
+            inlineAction = autoTone,
+            valueSuffix = when {
+                control == DevelopControl.STRAIGHTEN -> "°"
+                adjustsToneBand -> " EV"
+                else -> ""
+            })
     }
 }
 

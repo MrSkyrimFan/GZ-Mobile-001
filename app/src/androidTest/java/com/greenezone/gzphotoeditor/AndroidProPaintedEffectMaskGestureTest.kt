@@ -32,11 +32,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
-import com.greenezone.gzphotoeditor.editor.ExportWorkspace
-import com.greenezone.gzphotoeditor.editor.PendingExportJournal
-import com.greenezone.gzphotoeditor.editor.ProDocument
-import com.greenezone.gzphotoeditor.editor.ProPixelSize
-import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -48,7 +44,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
@@ -195,6 +190,555 @@ class AndroidProPaintedEffectMaskGestureTest {
         assertEquals(2, work.outputPickers)
     }
 
+    @Test fun partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen() =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.BLUE } }) { work, owned ->
+            val source = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effects-add")
+            tag("pro-effects-add-threshold")
+            rule.onNodeWithTag("pro-effects-amount").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.75f)) }
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.single()?.amount == .75f }
+            tag("pro-effect-mask-open")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.single()?.paintedMask != null }
+            val empty = snapshot(work)
+            assertTrue(empty.mask.coverage.strokes.isEmpty())
+            rule.waitUntil(15_000) { canvasPixel(.25f, .50f) == Color.BLACK }
+
+            tapText("Partial effect", scroll = true)
+            rule.onNodeWithTag("pro-effect-mask-coverage").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(128f) }
+            tapCanvas(.25f, .50f)
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.single()
+                    ?.paintedMask?.coverage?.strokes?.size == 1 &&
+                    work.session.value.history.undo.size == empty.session.history.undo.size + 1
+            }
+            val fullOpacity = snapshot(work)
+            assertCheckpoint(empty, fullOpacity)
+            val first = fullOpacity.mask.coverage.strokes.single()
+            assertEquals(128, first.target)
+            assertEquals(100, first.opacityPercent)
+            assertEquals(22, JSONObject(ProStore.encode(fullOpacity.document)).getInt("version"))
+
+            rule.onNodeWithTag("pro-effect-mask-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(50f)) }
+            tapCanvas(.50f, .50f)
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.single()
+                    ?.paintedMask?.coverage?.strokes?.size == 2 &&
+                    work.session.value.history.undo.size == fullOpacity.session.history.undo.size + 1
+            }
+            val varied = snapshot(work)
+            assertCheckpoint(fullOpacity, varied)
+            val last = varied.mask.coverage.strokes.last()
+            assertEquals(128, last.target)
+            assertEquals(50, last.opacityPercent)
+            assertNull(last.pressureSamples)
+            assertEquals(fullOpacity.layer.paintedMask, varied.layer.paintedMask)
+            assertEquals(fullOpacity.mask.id, varied.mask.id)
+            val before = Color.rgb(0, 0, 127)
+            val halfway = Color.rgb(0, 0, 63)
+            rule.waitUntil(15_000) {
+                canvasPixel(.25f, .50f) == before && canvasPixel(.50f, .50f) == halfway
+            }
+            val pixels = exportPng(work, owned, chooseFormat = true)
+            assertEquals(before, pixels[32 * EDGE + 16])
+            assertEquals(halfway, pixels[32 * EDGE + 32])
+            assertEquals(Color.BLACK, pixels[32 * EDGE + 51])
+            assertTrue(pixels.all { Color.alpha(it) == 255 })
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == fullOpacity.document && canvasPixel(.50f, .50f) == Color.BLACK }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == varied.document && canvasPixel(.50f, .50f) == halfway }
+            val wire = JSONObject(ProStore.encode(varied.document))
+            assertEquals(61, wire.getInt("version"))
+            assertEquals(varied.document, ProStore.decode(wire.toString()))
+            assertNull(ProStore.decode(JSONObject(wire.toString()).put("version", 22).toString()))
+            assertNull(ProStore.decode(JSONObject(ProStore.encode(fullOpacity.document)).put("version", 61).toString()))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(varied.document, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(varied.mask, snapshot(work).mask)
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(source, bytes(work.photo))
+        }
+
+    @Test fun actualBrightnessRangeFollowsEffectOrderAndKeepsExactNativeIdentity() =
+        withWork(sourcePixels = ::brightnessSource) { work, owned ->
+            val unchangedSource = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            fun openEffects() {
+                rule.openProTool("Effects")
+                if (rule.onAllNodesWithTag("pro-ordered-effects-panel").fetchSemanticsNodes().isEmpty()) {
+                    tag("pro-ordered-effects-open")
+                }
+            }
+            openEffects()
+            repeat(2) {
+                tag("pro-effects-add")
+                tag("pro-effects-add-invert")
+            }
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.size == 2 }
+            val ordered = snapshot(work)
+            val first = ordered.effects.first()
+            val second = ordered.effects.last()
+            assertNotEquals(first.id, second.id)
+            val oldWire = ProStore.encode(ordered.document)
+            assertEquals(15, JSONObject(oldWire).getInt("version"))
+            assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+            fun selectEffect(id: String) {
+                rule.onNodeWithTag("pro-effects-order").performScrollTo().assertIsDisplayed()
+                tag("pro-effect-instance-$id")
+            }
+            fun setRange() {
+                tag("pro-effects-brightness-open")
+                for ((control, value) in listOf("min" to 96f, "max" to 160f, "softness" to 32f)) {
+                    rule.onNodeWithTag("pro-effects-brightness-$control").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) {
+                            assertTrue(it(value))
+                        }
+                }
+            }
+            setRange()
+            val retainedApply = requireNotNull(rule.onNodeWithTag("pro-effects-brightness-apply")
+                .performScrollTo().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            selectEffect(first.id)
+            selectEffect(second.id)
+            rule.runOnIdle { retainedApply() }
+            assertEquals(ordered.document, snapshot(work).document)
+            assertEquals(ordered.session.history, snapshot(work).session.history)
+            setRange()
+            tag("pro-effects-brightness-cancel")
+            assertEquals(ordered.document, snapshot(work).document)
+            assertEquals(ordered.session.history, snapshot(work).session.history)
+            setRange()
+            val range = ProEffectBrightnessRange(96, 160, 32)
+            tag("pro-effects-brightness-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.last()?.brightnessRange == range }
+            val authored = snapshot(work)
+            assertCheckpoint(ordered, authored)
+            assertEquals(listOf(first, second.copy(brightnessRange = range)), authored.effects)
+            assertEquals(ordered.layer.copy(effectStack = authored.layer.effectStack), authored.layer)
+
+            fun gray(value: Int) = Color.rgb(value, value, value)
+            fun samples(pixels: IntArray) = listOf(4, 13, 22, 31, 40, 49, 58).map { x -> pixels[32 * EDGE + x] }
+            val output = exportPng(work, owned, chooseFormat = true)
+            // Before the conditional second invert, the inputs are 223,191,159,127,95,63,31.
+            // 191 receives 8/255 and 95 receives 247/255. The other witnesses are full or zero.
+            assertEquals(listOf(223, 187, 96, 128, 158, 63, 31).map(::gray), samples(output))
+            openEffects()
+            selectEffect(second.id)
+            tag("pro-effects-move-up")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.first()?.id == second.id }
+            val reordered = snapshot(work)
+            assertCheckpoint(authored, reordered)
+            assertEquals(authored.effects.reversed(), reordered.effects)
+            val reRendered = exportPng(work, owned, chooseFormat = false)
+            assertEquals(gray(191), samples(reRendered)[1])
+            assertEquals(gray(160), samples(reRendered)[4])
+            assertNotEquals(samples(output), samples(reRendered))
+
+            val owner = requireNotNull(reordered.layer.effectOwner())
+            val portable = ProEffectAction("34579af4-2c45-4dff-bae5-324925fb7920", "Plain inversion",
+                ProEffectActionPattern(owner.scope, listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true))))
+            val capture = ProEffectActions.capture(reordered.document, owner.id) as ProActionCapture.Ready
+            assertEquals(listOf(range, null), capture.pattern.effects.map { it.brightnessRange })
+            assertEquals(reordered.effects.map(ProPortableEffect::from), capture.pattern.effects)
+            val replacement = ProEffectActions.preflight(reordered.document, setOf(owner.id), portable)
+            assertTrue(replacement is ProActionPreflight.Declined && replacement.message.contains("brightness range"))
+            val append = ProEffectActions.preflight(reordered.document, setOf(owner.id), portable, ProEffectActionMode.APPEND)
+                as ProActionPreflight.Ready
+            val appended = ProEffectActions.apply(append.plan, reordered.document) as ProActionApplication.Applied
+            assertEquals(reordered.effects, appended.document.layers.single().effectStack?.effects?.take(2))
+            assertEquals(3, appended.document.layers.single().effectStack?.effects?.size)
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == authored.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == reordered.document }
+            option("Save project")
+            val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            name.performTextReplacement(work.name)
+            name.assertTextContains(work.name, substring = false)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(reordered.document, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            fun stack(json: JSONObject) = json.getJSONArray("layers").getJSONObject(0).getJSONObject("effectStack")
+            assertEquals(47, JSONObject(native).getInt("version"))
+            assertEquals(3, stack(JSONObject(native)).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 15).toString()))
+            assertNull(ProStore.decode(JSONObject(oldWire).put("version", 47).toString()))
+            val oldStack = JSONObject(native)
+            stack(oldStack).put("version", 1)
+            assertNull(ProStore.decode(oldStack.toString()))
+            val neutral = JSONObject(native)
+            stack(neutral).getJSONArray("instances").getJSONObject(0).getJSONObject("brightnessRange")
+                .put("minimum", 0).put("maximum", 255)
+            assertNull(ProStore.decode(neutral.toString()))
+
+            val source = ProMaskSourceRef(
+                MessageDigest.getInstance("SHA-256").digest(unchangedSource).joinToString("") { "%02x".format(it) },
+                unchangedSource.size.toLong(), requireNotNull(reordered.layer.sourceSize)
+            )
+            val placement = requireNotNull(reordered.layer.nativePlacementId)
+            val maskId = "0cf7298b-5f49-4a61-b7a2-0a2e604d31f4"
+            val painted = ProPaintedEffectMask(maskId, second.id, owner.id, placement, source, ProMaskCoverage())
+            val bevel = ProEffectInstance("7819bd47-5b98-4461-b81b-8d7815c0af08", ProPixelEffect.NONE,
+                insetBevel = ProInsetBevel(placement, source))
+            val maskedCondition = reordered.effects.first().copy(maskId = maskId, paintedMask = painted)
+            val mixed = reordered.document.copy(layers = listOf(reordered.layer.copy(effectStack =
+                ProEffectStack(owner, listOf(maskedCondition, first, bevel)))))
+            val mixedNative = ProStore.encode(mixed)
+            assertEquals(47, JSONObject(mixedNative).getInt("version"))
+            assertEquals(mixed, ProStore.decode(mixedNative))
+            assertEquals(mixedNative, ProStore.encode(requireNotNull(ProStore.decode(mixedNative))))
+            val bevelOnly = mixed.copy(layers = listOf(reordered.layer.copy(effectStack =
+                ProEffectStack(owner, listOf(first, bevel)))))
+            val bevelWire = ProStore.encode(bevelOnly)
+            assertEquals(36, JSONObject(bevelWire).getInt("version"))
+            assertEquals(2, stack(JSONObject(bevelWire)).getInt("version"))
+            assertEquals(bevelWire, ProStore.encode(requireNotNull(ProStore.decode(bevelWire))))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == reordered.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertArrayEquals(reRendered, exportPng(work, owned, chooseFormat = true))
+            openEffects()
+            selectEffect(second.id)
+            val reopening = snapshot(work)
+            tag("pro-effects-brightness-open")
+            tag("pro-effects-brightness-clear")
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.none {
+                it.brightnessRange != null
+            } == true }
+            val cleared = snapshot(work)
+            assertCheckpoint(reopening, cleared)
+            assertEquals(listOf(second, first), cleared.effects)
+            assertEquals(15, JSONObject(ProStore.encode(cleared.document)).getInt("version"))
+            assertArrayEquals(brightnessSource(), exportPng(work, owned, chooseFormat = false))
+            assertEquals(reordered.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+            assertArrayEquals(unchangedSource, bytes(work.photo))
+        }
+
+    @Test fun actualChannelRangeDistinguishesEqualBrightnessPixelsAndReopensWithExactOrder() =
+        withWork(sourcePixels = ::channelRangeSource) { work, owned ->
+            val originalSource = bytes(work.photo)
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            fun openEffects() {
+                rule.openProTool("Effects")
+                if (rule.onAllNodesWithTag("pro-ordered-effects-panel").fetchSemanticsNodes().isEmpty()) {
+                    tag("pro-ordered-effects-open")
+                }
+            }
+            openEffects()
+            repeat(2) {
+                tag("pro-effects-add")
+                tag("pro-effects-add-invert")
+            }
+            rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.size == 2 }
+            val ordered = snapshot(work)
+            val first = ordered.effects.first()
+            val second = ordered.effects.last()
+            fun select(id: String) {
+                rule.onNodeWithTag("pro-effects-order").performScrollTo().assertIsDisplayed()
+                tag("pro-effect-instance-$id")
+            }
+            fun range(channel: String) {
+                tag("pro-effects-brightness-open")
+                tag("pro-effects-range-channel-$channel")
+                rule.onNodeWithTag("pro-effects-range-channel-$channel").assertIsSelected()
+            }
+            range("green")
+            tag("pro-effects-brightness-cancel")
+            assertEquals(ordered.document, snapshot(work).document)
+            assertEquals(ordered.session.history, snapshot(work).session.history)
+            range("red")
+            for ((control, value) in listOf("min" to 150f, "max" to 255f)) {
+                rule.onNodeWithTag("pro-effects-brightness-$control").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) {
+                        assertTrue(it(value))
+                    }
+            }
+            tag("pro-effects-brightness-apply")
+            val range = ProEffectBrightnessRange(150, 255, channel = ProEffectRangeChannel.RED)
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.last()?.brightnessRange == range
+            }
+            val programmed = snapshot(work)
+            assertCheckpoint(ordered, programmed)
+            assertEquals(listOf(first, second.copy(brightnessRange = range)), programmed.effects)
+            val red = Color.rgb(200, 0, 0)
+            val green = Color.rgb(0, 60, 0)
+            val inverseRed = Color.rgb(55, 255, 255)
+            val inverseGreen = Color.rgb(255, 195, 255)
+            // Red200 and Green60 both have encoded luma 43. Only the straight red component
+            // entering the conditional instance can distinguish them after the first invert.
+            rule.waitUntil(15_000) { canvasPixel(.2f, .5f) == inverseRed && canvasPixel(.6f, .5f) == green }
+            val before = exportPng(work, owned, chooseFormat = true)
+            fun at(pixels: IntArray, x: Int) = pixels[32 * EDGE + x]
+            assertEquals(inverseRed, at(before, 12))
+            assertEquals(green, at(before, 38))
+            assertEquals(128, Color.alpha(at(before, 52)))
+            assertEquals(0, Color.alpha(at(before, 60)))
+
+            openEffects()
+            select(second.id)
+            tag("pro-effects-move-up")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.first()?.id == second.id
+            }
+            val reordered = snapshot(work)
+            assertCheckpoint(programmed, reordered)
+            assertEquals(programmed.effects.reversed(), reordered.effects)
+            rule.waitUntil(15_000) { canvasPixel(.2f, .5f) == red && canvasPixel(.6f, .5f) == inverseGreen }
+            val png = exportPng(work, owned, chooseFormat = false)
+            assertEquals(red, at(png, 12))
+            assertEquals(inverseGreen, at(png, 38))
+            assertEquals(128, Color.alpha(at(png, 52)))
+            assertEquals(0, Color.alpha(at(png, 60)))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == programmed.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == reordered.document }
+
+            fun stack(native: JSONObject) = native.getJSONArray("layers").getJSONObject(0).getJSONObject("effectStack")
+            val native = ProStore.encode(reordered.document)
+            val encoded = JSONObject(native)
+            assertEquals(53, encoded.getInt("version"))
+            assertEquals(4, stack(encoded).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            val owner = requireNotNull(reordered.layer.effectOwner())
+            val oldRange = ProEffectBrightnessRange(12, 230, 3)
+            val luma = first.copy(brightnessRange = oldRange)
+            val lumaOnly = reordered.document.copy(layers = listOf(reordered.layer.copy(effectStack =
+                ProEffectStack(owner, listOf(luma, first.copy(id = second.id))))))
+            val old = ProStore.encode(lumaOnly)
+            assertEquals(47, JSONObject(old).getInt("version"))
+            assertEquals(3, stack(JSONObject(old)).getInt("version"))
+            assertEquals(old, ProStore.encode(requireNotNull(ProStore.decode(old))))
+            val mixed = reordered.document.copy(layers = listOf(reordered.layer.copy(effectStack =
+                ProEffectStack(owner, listOf(reordered.effects.first(), luma)))))
+            val mixedNative = ProStore.encode(mixed)
+            assertEquals(mixed, ProStore.decode(mixedNative))
+            val mixedEffects = stack(JSONObject(mixedNative)).getJSONArray("instances")
+            assertEquals("RED", mixedEffects.getJSONObject(0).getJSONObject("brightnessRange").getString("channel"))
+            assertFalse(mixedEffects.getJSONObject(1).getJSONObject("brightnessRange").has("channel"))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 52).toString()))
+            assertNull(ProStore.decode(JSONObject(old).put("version", 53).toString()))
+            val oldNested = JSONObject(native)
+            stack(oldNested).put("version", 3)
+            assertNull(ProStore.decode(oldNested.toString()))
+            for (channel in listOf("BRIGHTNESS", "UNKNOWN")) {
+                val bad = JSONObject(native)
+                stack(bad).getJSONArray("instances").getJSONObject(0).getJSONObject("brightnessRange")
+                    .put("channel", channel)
+                assertNull(ProStore.decode(bad.toString()))
+            }
+            val missingChannel = JSONObject(native)
+            stack(missingChannel).getJSONArray("instances").getJSONObject(0).getJSONObject("brightnessRange")
+                .remove("channel")
+            assertNull(ProStore.decode(missingChannel.toString()))
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val written = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(reordered.document, written.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == reordered.document && work.session.value.saveTarget.savedRef == written.project
+            }
+            assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+            openEffects()
+            select(second.id)
+            tag("pro-effects-brightness-open")
+            rule.onNodeWithTag("pro-effects-range-channel-red").assertIsSelected()
+            tag("pro-effects-brightness-cancel")
+            assertArrayEquals(originalSource, bytes(work.photo))
+        }
+
+    @Test fun selectedEffectMaskViewsShowOnlyThatPhotoCoverageAndLeaveOrdinaryPngUntouched() =
+        withWork { work, owned ->
+            fun id(index: Int) = "316f6a0c-c083-4338-ace3-" + index.toString().padStart(12, '0')
+            val sourceBytes = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val source = ProMaskSourceRef(
+                MessageDigest.getInstance("SHA-256").digest(sourceBytes).joinToString("") { "%02x".format(it) },
+                sourceBytes.size.toLong(), size
+            )
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Inspect input", layerId = id(1), scale = .75f,
+                    opacity = .5f), size, placementId = id(2)
+            )
+            val photoMask = ProPaintedMask(id(3), id(1), id(2), source, ProMaskCoverage(listOf(
+                ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .08f, 0)
+            )))
+            val leftMask = ProPaintedEffectMask(id(4), id(5), id(1), id(2), source, ProMaskCoverage(listOf(
+                ProMaskStroke(listOf(ProMaskPoint(.25f, .50f)), .10f, 0),
+                ProMaskStroke(listOf(ProMaskPoint(.50f, .28f)), .08f, 96)
+            )))
+            val rightMask = ProPaintedEffectMask(id(6), id(7), id(1), id(2), source, ProMaskCoverage(listOf(
+                ProMaskStroke(listOf(ProMaskPoint(.75f, .50f)), .10f, 0)
+            )))
+            val invert = ProEffectInstance(id(5), ProPixelEffect.INVERT, strength = 191,
+                maskId = leftMask.id, paintedMask = leftMask)
+            val threshold = ProEffectInstance(id(7), ProPixelEffect.THRESHOLD, amount = .75f,
+                maskId = rightMask.id, paintedMask = rightMask)
+            val initial = ProDocument(listOf(photo.copy(paintedMask = photoMask,
+                effectStack = ProEffectStack(requireNotNull(photo.effectOwner()), listOf(invert, threshold)))),
+                background = ProBackground.BLACK, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.name, initial))
+
+            fun openNamed() {
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == initial && work.session.value.saveTarget.savedRef?.name == work.name
+                }
+                waitForEditableCanvas()
+            }
+            fun selectEffect(id: String) {
+                rule.onNodeWithTag("pro-effects-order").performScrollTo().assertIsDisplayed()
+                tag("pro-effect-instance-$id")
+                tag("pro-effect-mask-open")
+                rule.onNodeWithTag("pro-effect-mask-view-composite").performScrollTo()
+                    .assertIsDisplayed().assertIsSelected()
+            }
+            fun gray(value: Int) = Color.rgb(value, value, value)
+            fun left() = canvasPixel(.3125f, .50f)
+            fun right() = canvasPixel(.6875f, .50f)
+            fun openStack() {
+                rule.openProTool("Effects")
+                tag("pro-ordered-effects-open")
+            }
+
+            openNamed()
+            val baseline = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.BLACK, baseline[32 * EDGE + 20])
+            assertTrue(Color.red(baseline[32 * EDGE + 44]) in 62..65)
+            openStack()
+            selectEffect(invert.id)
+            val before = snapshot(work)
+            rule.waitUntil(15_000) { left() == Color.BLACK && Color.red(right()) in 62..65 }
+            val rightComposite = right()
+
+            tag("pro-effect-mask-view-overlay")
+            rule.onNodeWithTag("pro-effect-mask-view-overlay").assertIsSelected()
+            rule.waitUntil(15_000) {
+                val rgb = left()
+                Color.red(rgb) in 137..140 && Color.green(rgb) in 30..33 && Color.blue(rgb) in 32..36
+            }
+            assertEquals(rightComposite, right())
+            tag("pro-effect-mask-view-mask_only")
+            rule.onNodeWithTag("pro-effect-mask-view-mask_only").assertIsSelected()
+            rule.waitUntil(15_000) {
+                left() == Color.BLACK && right() == Color.WHITE &&
+                    canvasPixel(.50f, .335f) == gray(96)
+            }
+            assertEquals(Color.WHITE, canvasPixel(.50f, .50f))
+            assertEquals(Color.BLACK, canvasPixel(.08f, .50f))
+            assertArrayEquals(baseline, exportPng(work, owned, chooseFormat = false))
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+
+            rule.onNodeWithContentDescription("Collapse tools", substring = false).assertIsDisplayed()
+                .performTouchInput { click(center) }
+            rule.onNodeWithContentDescription("Expand tools", substring = false).assertIsDisplayed()
+                .performTouchInput { click(center) }
+            rule.onNodeWithTag("pro-effect-mask-view-composite").performScrollTo()
+                .assertIsDisplayed().assertIsSelected()
+            rule.waitUntil(15_000) { right() == rightComposite }
+            tag("pro-effect-mask-back")
+            selectEffect(threshold.id)
+            tag("pro-effect-mask-view-mask_only")
+            rule.waitUntil(15_000) { left() == Color.WHITE && right() == Color.BLACK }
+            assertEquals(Color.WHITE, canvasPixel(.50f, .335f))
+            tag("pro-effect-mask-back")
+            selectEffect(invert.id)
+            rule.waitUntil(15_000) { right() == rightComposite }
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed()
+            openStack()
+            selectEffect(threshold.id)
+            assertEquals(initial, work.document.value)
+            assertArrayEquals(baseline, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(sourceBytes, bytes(work.photo))
+        }
+
+    private fun channelRangeSource(): IntArray = IntArray(EDGE * EDGE) { index ->
+        when (index % EDGE) {
+            in 0..31 -> Color.rgb(200, 0, 0)
+            in 32..47 -> Color.rgb(0, 60, 0)
+            in 48..55 -> Color.argb(128, 200, 0, 0)
+            else -> Color.TRANSPARENT
+        }
+    }
+
+    private fun brightnessSource(): IntArray = IntArray(EDGE * EDGE) { index ->
+        val brightness = when (index % EDGE) {
+            in 0..8 -> 32
+            in 9..17 -> 64
+            in 18..26 -> 96
+            in 27..35 -> 128
+            in 36..44 -> 160
+            in 45..53 -> 192
+            else -> 224
+        }
+        Color.rgb(brightness, brightness, brightness)
+    }
+
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
         assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
         assertEquals(before.document, after.session.history.undo.last().document)
@@ -282,7 +826,7 @@ class AndroidProPaintedEffectMaskGestureTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(sourcePixels: (() -> IntArray)? = null, test: (Work, MutableList<Uri>) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-painted-effect-mask-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -296,7 +840,9 @@ class AndroidProPaintedEffectMaskGestureTest {
             val photo = media("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
-                    bitmap.eraseColor(Color.rgb(128, 128, 128))
+                    val pixels = sourcePixels?.invoke()
+                    if (pixels == null) bitmap.eraseColor(Color.rgb(128, 128, 128))
+                    else bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {
                     bitmap.recycle()

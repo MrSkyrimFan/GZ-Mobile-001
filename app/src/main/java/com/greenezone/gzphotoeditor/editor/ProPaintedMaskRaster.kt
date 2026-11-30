@@ -10,41 +10,88 @@ import android.graphics.Rect
 internal object ProPaintedMaskRaster {
     private const val TILE_EDGE = 128
 
+    fun resolveColorRange(mask: ProPaintedMask, cancel: (() -> Unit)?): ProColorRangeRefinedCoverage? =
+        mask.colorRangeRefinement?.let {
+            ProColorRangeRefinedCoverage.build(requireNotNull(mask.colorRange), it, cancel ?: {})
+        }
+
     fun apply(
         canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection,
-        mask: ProPaintedMask, cancel: (() -> Unit)?
-    ) = draw(canvas, bounds, projection, mask, inspection = null, cancel = cancel)
+        mask: ProPaintedMask, cancel: (() -> Unit)?,
+        refinedColorRange: ProColorRangeRefinedCoverage? = resolveColorRange(mask, cancel)
+    ) = draw(canvas, bounds, projection, mask, null, cancel, refinedColorRange)
 
     fun inspect(
         canvas: Canvas, projection: ProPaintedMaskProjection, mask: ProPaintedMask,
-        overlay: Boolean, cancel: (() -> Unit)?, inspectionBounds: Rect? = null
+        overlay: Boolean, cancel: (() -> Unit)?, inspectionBounds: Rect? = null,
+        refinedColorRange: ProColorRangeRefinedCoverage? = resolveColorRange(mask, cancel)
     ) {
         if (inspectionBounds != null) {
-            draw(canvas, inspectionBounds, projection, mask, inspection = overlay, cancel = cancel)
+            draw(canvas, inspectionBounds, projection, mask, overlay, cancel, refinedColorRange)
             return
         }
+        inspectAperture(canvas, projection) { bounds ->
+            draw(canvas, bounds, projection, mask, overlay, cancel, refinedColorRange)
+        }
+    }
+
+    /** Produce a view-only plane in the effect's own content coordinates. */
+    fun effectInspection(
+        layer: ProLayer, effect: ProEffectInstance, width: Int, height: Int,
+        overlay: Boolean, checkActive: () -> Unit
+    ): Bitmap {
+        val mask = requireNotNull(effect.paintedMask)
+        require(mask.belongsTo(layer, effect) && layer.effectStack?.effects?.any { it === effect } == true)
+        val projection = ProRaster.maskPreviewProjection(layer, width, height)
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            if (!overlay) output.eraseColor(0xff000000.toInt())
+            val canvas = Canvas(output)
+            inspectAperture(canvas, projection) { bounds ->
+                drawCoverage(canvas, bounds, projection, mask.coverage, mask.source.size, painted = null,
+                    inspection = overlay, cancel = checkActive)
+            }
+            checkActive()
+            return output
+        } catch (failure: Throwable) {
+            output.recycle()
+            throw failure
+        }
+    }
+
+    private fun inspectAperture(canvas: Canvas, projection: ProPaintedMaskProjection, draw: (Rect) -> Unit) {
         val save = canvas.save()
         try {
             projection.clipToImage(canvas)
-            draw(canvas, projection.canvasBounds(), projection, mask, inspection = overlay, cancel = cancel)
+            draw(projection.canvasBounds())
         } finally { canvas.restoreToCount(save) }
     }
 
     private fun draw(
         canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection,
-        mask: ProPaintedMask, inspection: Boolean?, cancel: (() -> Unit)?
+        mask: ProPaintedMask, inspection: Boolean?, cancel: (() -> Unit)?,
+        refinedColorRange: ProColorRangeRefinedCoverage?
+    ) = drawCoverage(canvas, bounds, projection, mask.coverage, mask.source.size, mask, inspection, cancel,
+        refinedColorRange)
+
+    private fun drawCoverage(
+        canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection, coverage: ProMaskCoverage,
+        source: ProPixelSize, painted: ProPaintedMask?, inspection: Boolean?, cancel: (() -> Unit)?,
+        refinedColorRange: ProColorRangeRefinedCoverage? = null
     ) {
         if (bounds.isEmpty) return
         val checkActive = cancel ?: {}
-        val sampler = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
+        val sampler = coverage.sampler(source.width, source.height, checkActive)
         val tileWidth = minOf(TILE_EDGE, bounds.width())
         val tileHeight = minOf(TILE_EDGE, bounds.height())
         val values = IntArray(tileWidth * tileHeight)
-        val subject = mask.subject?.mask
-        val subjectOpacity = mask.subject?.opacity?.lookup()
-        val sampled = mask.colorRange
-        val imported = mask.importedPixelMask
+        val matte = painted?.subject
+        val subject = matte?.let { it.refinement?.apply(it.mask, checkActive) ?: it.mask }
+        val subjectOpacity = matte?.opacity?.lookup()
+        val sampled = painted?.colorRange
+        val imported = painted?.importedPixelMask
         val subjectScratch = subject?.let { IntArray(values.size) }
+        val outsideAlpha = painted?.takeIf { it.attachment != null }?.detachedOutsideAlpha()
         val tile = Bitmap.createBitmap(tileWidth, tileHeight, Bitmap.Config.ARGB_8888)
         val clip = Rect()
         val tileCrop = Rect()
@@ -61,7 +108,8 @@ internal object ProPaintedMaskRaster {
                             sampler.apply(region, values, checkActive)
                         }
                         sampled != null -> {
-                            sampled.write(region, values, checkActive)
+                            if (refinedColorRange != null) refinedColorRange.write(region, values, checkActive)
+                            else sampled.write(region, values, checkActive)
                             sampler.apply(region, values, checkActive)
                         }
                         subject != null -> {
@@ -70,7 +118,7 @@ internal object ProPaintedMaskRaster {
                         }
                         else -> sampler.write(region, values, checkActive)
                     }
-                    if (mask.attachment != null) fillOutside(region, values, mask.detachedOutsideAlpha(), checkActive)
+                    if (outsideAlpha != null) fillOutside(region, values, outsideAlpha, checkActive)
                     var neutral = true
                     for (i in 0 until region.size) {
                         val alpha = values[i]

@@ -90,6 +90,9 @@ internal class ProLocalToneWorkflow {
                 if (opening === owner && owns(owner)) {
                     binding = Binding(requireNotNull(owner.layer.layerId), requireNotNull(owner.layer.nativePlacementId),
                         owner.workId, sourceRevision, checked)
+                    if (brush.kind.usesNativeGrid && !ProLocalToneRecord.supportsNativeGrid(checked.size)) {
+                        brush = brush.copy(kind = ProLocalToneKind.DODGE)
+                    }
                     opening = null
                 }
             } catch (cancelled: CancellationException) {
@@ -110,7 +113,8 @@ internal class ProLocalToneWorkflow {
         owns: (ProLayerEditOwner) -> Boolean
     ): Boolean {
         val frame = binding?.takeIf { it.matches(owner.layer, owner.workId, sourceRevision) } ?: return false
-        if (draft != null || stroke != null || working || !owns(owner)) return false
+        if (draft != null || stroke != null || working || !owns(owner) ||
+            brush.kind.usesNativeGrid && !ProLocalToneRecord.supportsNativeGrid(frame.source.size)) return false
         if (owner.layer.localTone?.strokes.orEmpty().size == ProLocalToneRecord.MAX_STROKES) {
             message = "This photo has reached its stroke limit. Remove a stroke to add another."
             return false
@@ -158,7 +162,8 @@ internal class ProLocalToneWorkflow {
     }
 
     fun configure(frame: Binding?, value: ProLocalToneBrush) {
-        if (frame != null && frame === binding && draft == null && !drawing && !working) brush = value
+        if (frame != null && frame === binding && draft == null && !drawing && !working &&
+            (!value.kind.usesNativeGrid || ProLocalToneRecord.supportsNativeGrid(frame.source.size))) brush = value
     }
 
     fun select(owner: ProLayerEditOwner, id: String, sourceRevision: Long, owns: (ProLayerEditOwner) -> Boolean) {

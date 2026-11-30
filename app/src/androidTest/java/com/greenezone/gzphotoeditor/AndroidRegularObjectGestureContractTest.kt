@@ -276,10 +276,9 @@ class AndroidRegularObjectGestureContractTest {
         val document = textDocument()
         withPhoto(document) { fixture ->
             tab("Text")
-            rule.onNode(
-                SemanticsMatcher("Text object row") { SemanticsActions.ScrollToIndex in it.config } and
-                    hasAnyDescendant(hasText("Text 1", substring = false))
-            ).performScrollToNode(hasText("Duplicate", substring = false))
+            rule.onNodeWithTag("regular-text-layers")
+                .performScrollToNode(hasText("Duplicate", substring = false))
+            rule.onNodeWithText("Duplicate", substring = false).assertIsDisplayed().assertIsEnabled()
             val node = rule.onNodeWithTag("editable-object")
             val frame = fitted(node)
             node.performTouchInput { down(frame.at(.5f, .5f)); moveTo(frame.at(.65f, .55f)) }

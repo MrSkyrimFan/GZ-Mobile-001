@@ -137,7 +137,7 @@ internal fun RegularCatalogXmpDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(selection.item.metadata.name, style = MaterialTheme.typography.titleSmall)
                 Text(status ?: if (busy) "Checking XMP sidecar…" else
-                    "XMP transfers the catalog title, whole-star rating and keywords.",
+                    "XMP transfers the catalog title, whole-star rating, keywords and supported named color labels.",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {
                     TextButton(onClick = {
@@ -158,6 +158,7 @@ internal fun RegularCatalogXmpDialog(
                 } else {
                     preview.name?.let { Text("Title · $it") }
                     preview.rating?.let { Text("Rating · ${ratingLabel(it)}") }
+                    preview.color?.let { Text("Color label · ${it.label}") }
                     preview.tags?.let {
                         Text(if (it.isEmpty()) "Clear keywords" else "Keywords · " + it.sorted().joinToString(", "))
                     }

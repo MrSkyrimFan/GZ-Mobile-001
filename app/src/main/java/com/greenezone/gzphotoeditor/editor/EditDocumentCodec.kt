@@ -24,6 +24,21 @@ object EditDocumentCodec {
     private const val PRECISION_HORIZONTAL_VERSION = "11"
     private const val JUSTIFIED_TEXT_VERSION = "12"
     private const val CALIBRATED_LENS_VERSION = "13"
+    private const val BUNDLED_TEXT_FONT_VERSION = "14"
+    private const val TEXT_BACKDROP_VERSION = "15"
+    private const val PRECISION_STRAIGHTEN_VERSION = "16"
+    private const val PRECISION_WHITE_BALANCE_VERSION = "17"
+    private const val PRECISION_WHITE_BALANCE_KEY = "precision.whiteBalance"
+    private const val PRECISION_TONE_VERSION = "18"
+    private const val PRECISION_TONE_KEY = "precision.tone"
+    private const val PRECISION_CURVE_VERSION = "19"
+    private const val PRECISION_CURVE_KEY = "precision.masterCurve"
+    private const val PRECISION_SATURATION_VERSION = "20"
+    private const val PRECISION_SATURATION_KEY = "precision.saturation"
+    private const val PRECISION_COMPONENT_CURVE_VERSION = "21"
+    private const val PRECISION_COMPONENT_CURVE_KEY = "precision.componentCurves"
+    private const val PRECISION_COLOR_MIXER_VERSION = "22"
+    private const val PRECISION_COLOR_MIXER_KEY = "precision.colorMixer"
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
@@ -32,6 +47,8 @@ object EditDocumentCodec {
     private const val TEXT_PREFIX = "creative.text."
     private const val TEXT_ARC_SUFFIX = ".arc"
     private const val TEXT_PARAGRAPH_SUFFIX = ".paragraph"
+    private const val TEXT_FONT_SUFFIX = ".font"
+    private const val TEXT_BACKDROP_SUFFIX = ".backdrop"
     private const val MAX_STROKES = 40
     private const val MAX_BRUSH_POINTS = 640
     private const val MAX_INK_POINTS = 500
@@ -85,20 +102,38 @@ object EditDocumentCodec {
         val privacy = document.privacy.take(PrivacyRaster.MAX_EDITS)
         val stickers = document.creative.stickers
         require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
-        val styledText = document.creative.text.filter { it.arc != null || it.paragraph != null }
+        val styledText = document.creative.text.filter {
+            it.arc != null || it.paragraph != null || it.backdrop != null ||
+                it.font == TextFont.NOTO_NASKH_ARABIC_2_021
+        }
+        val hasBackdrop = styledText.any { it.backdrop != null }
+        val hasBundledFont = styledText.any { it.font == TextFont.NOTO_NASKH_ARABIC_2_021 }
         val hasParagraph = styledText.any { it.paragraph != null }
         val hasJustifiedText = styledText.any { it.paragraph?.justified == true }
         val photoFrame = document.creative.frame
         val lensCalibration = document.precisionLens.calibrationProfile
+        val straightened = document.precisionPerspective.straighten != 0f
+        val whiteBalanced = !document.precisionWhiteBalance.isNeutral
+        val toneEdited = !document.precisionTone.isNeutral
+        val curveEdited = !document.precisionCurve.isNeutral
+        val saturationEdited = !document.precisionSaturation.isNeutral
+        val componentCurvesEdited = !document.precisionComponentCurves.isNeutral
+        val colorMixed = !document.precisionColorMixer.isNeutral
         fields["version"] = when {
             photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
                     document.precisionLens.isNeutral && document.precisionPerspective.isNeutral &&
+                    document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral &&
+                    document.precisionCurve.isNeutral && document.precisionSaturation.isNeutral &&
+                    document.precisionComponentCurves.isNeutral && document.precisionColorMixer.isNeutral &&
                     styledText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
-                        it.arc != null || it.paragraph != null
+                        it.arc != null || it.paragraph != null || it.backdrop != null ||
+                            it.font == TextFont.NOTO_NASKH_ARABIC_2_021
                     }) { "Invalid creative layer recipe." }
                 when {
+                    hasBackdrop -> TEXT_BACKDROP_VERSION
+                    hasBundledFont -> BUNDLED_TEXT_FONT_VERSION
                     hasJustifiedText -> JUSTIFIED_TEXT_VERSION
                     photoFrame != null -> FRAME_VERSION
                     hasParagraph -> TEXT_PARAGRAPH_VERSION
@@ -106,14 +141,41 @@ object EditDocumentCodec {
                     else -> TEXT_ARC_VERSION
                 }
             }
-            lensCalibration != null -> {
-                require(document.supportsPrecisionRecipe()) { "A lens calibration requires a high-bit recipe." }
-                fields[CALIBRATED_LENS_KEY] = lensCalibration.wire()
+            lensCalibration != null || straightened || whiteBalanced || toneEdited ||
+                curveEdited || saturationEdited || componentCurvesEdited || colorMixed -> {
+                require(document.supportsPrecisionRecipe()) {
+                    when {
+                        colorMixed -> "Color mixer requires a high-bit recipe."
+                        componentCurvesEdited -> "RGB component curves require a high-bit recipe."
+                        saturationEdited -> "Saturation requires a high-bit recipe."
+                        curveEdited -> "The master curve requires a high-bit recipe."
+                        toneEdited -> "Highlights and shadows require a high-bit recipe."
+                        whiteBalanced -> "White balance requires a high-bit recipe."
+                        straightened -> "Straighten requires a high-bit recipe."
+                        else -> "A lens calibration requires a high-bit recipe."
+                    }
+                }
+                lensCalibration?.let { fields[CALIBRATED_LENS_KEY] = it.wire() }
                 if (!document.precisionLens.isManualNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
                 if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
                 if (!document.precisionProfile.isNeutral) fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
                 if (!document.precisionPerspective.isNeutral) fields[PRECISION_PERSPECTIVE_KEY] = document.precisionPerspective.wire()
-                CALIBRATED_LENS_VERSION
+                if (whiteBalanced) fields[PRECISION_WHITE_BALANCE_KEY] = document.precisionWhiteBalance.wire()
+                if (toneEdited) fields[PRECISION_TONE_KEY] = document.precisionTone.wire()
+                if (curveEdited) fields[PRECISION_CURVE_KEY] = document.precisionCurve.wire()
+                if (saturationEdited) fields[PRECISION_SATURATION_KEY] = document.precisionSaturation.wire()
+                if (componentCurvesEdited) fields[PRECISION_COMPONENT_CURVE_KEY] = document.precisionComponentCurves.wire()
+                if (colorMixed) fields[PRECISION_COLOR_MIXER_KEY] = document.precisionColorMixer.wire()
+                when {
+                    colorMixed -> PRECISION_COLOR_MIXER_VERSION
+                    componentCurvesEdited -> PRECISION_COMPONENT_CURVE_VERSION
+                    saturationEdited -> PRECISION_SATURATION_VERSION
+                    curveEdited -> PRECISION_CURVE_VERSION
+                    toneEdited -> PRECISION_TONE_VERSION
+                    whiteBalanced -> PRECISION_WHITE_BALANCE_VERSION
+                    straightened -> PRECISION_STRAIGHTEN_VERSION
+                    else -> CALIBRATED_LENS_VERSION
+                }
             }
             !document.precisionPerspective.isNeutral -> {
                 require(document.supportsPrecisionRecipe()) { "Perspective correction requires a high-bit recipe." }
@@ -237,6 +299,7 @@ object EditDocumentCodec {
             fields[pre + "spacing"] = layer.letterSpacing.toString()
             layer.arc?.let { fields[pre + "arc"] = it.wire() }
             layer.paragraph?.let { fields[pre + "paragraph"] = it.wire() }
+            layer.backdrop?.let { fields[pre + "backdrop"] = it.wire() }
         }
         photoFrame?.let { fields[FRAME_KEY] = it.wire() }
         if (stickers.isNotEmpty()) {
@@ -436,9 +499,24 @@ object EditDocumentCodec {
         val frameVersion = version == FRAME_VERSION
         val paragraphVersion = version == TEXT_PARAGRAPH_VERSION
         val justificationVersion = version == JUSTIFIED_TEXT_VERSION
-        if (justificationVersion &&
+        val bundledFontVersion = version == BUNDLED_TEXT_FONT_VERSION
+        val backdropVersion = version == TEXT_BACKDROP_VERSION
+        val backdropKeys = fields.keys.filter {
+            it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_BACKDROP_SUFFIX)
+        }.toSet()
+        if (backdropVersion != backdropKeys.isNotEmpty()) return null
+        val exactFonts = bundledFontVersion || backdropVersion
+        val fontKeys = fields.keys.filter {
+            it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_FONT_SUFFIX)
+        }.toSet()
+        val bundledFontCount = fontKeys.count { fields[it] == TextFont.NOTO_NASKH_ARABIC_2_021.name }
+        if ((bundledFontVersion && bundledFontCount == 0) ||
+            (!exactFonts && bundledFontCount > 0)) return null
+        if ((justificationVersion || exactFonts) &&
             countKeys(setOf("version")) != 1) return null
-        val extendedCreative = frameVersion || paragraphVersion || justificationVersion
+        if (exactFonts &&
+            countKeys(fontKeys) != fontKeys.size) return null
+        val extendedCreative = frameVersion || paragraphVersion || justificationVersion || exactFonts
         if (((paragraphVersion || justificationVersion) && paragraphKeys.isEmpty()) ||
             (!extendedCreative && paragraphKeys.isNotEmpty())) return null
         if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
@@ -447,12 +525,12 @@ object EditDocumentCodec {
         }
         if (fields.keys.any { it.startsWith("$FRAME_KEY.") }) return null
         val frameWire = fields[FRAME_KEY]
-        if (!justificationVersion && frameVersion != (frameWire != null)) return null
+        if (!justificationVersion && !exactFonts && frameVersion != (frameWire != null)) return null
         val photoFrame = if (frameWire == null) null else {
             if (countKeys(setOf(FRAME_KEY)) != 1) return null
             RegularFrame.read(frameWire) ?: return null
         }
-        val styleKeys = arcKeys + paragraphKeys
+        val styleKeys = arcKeys + paragraphKeys + backdropKeys
         if (styleKeys.isNotEmpty() &&
             countKeys(styleKeys) != styleKeys.size) return null
         val stickerFields = fields.keys.filter { it.startsWith(STICKER_PREFIX) }.toSet()
@@ -468,26 +546,64 @@ object EditDocumentCodec {
             emptyList()
         }
         val calibratedLensVersion = version == CALIBRATED_LENS_VERSION
+        val straightenVersion = version == PRECISION_STRAIGHTEN_VERSION
+        val whiteBalanceVersion = version == PRECISION_WHITE_BALANCE_VERSION
+        val toneVersion = version == PRECISION_TONE_VERSION
+        val curveVersion = version == PRECISION_CURVE_VERSION
+        val saturationVersion = version == PRECISION_SATURATION_VERSION
+        val componentCurvesVersion = version == PRECISION_COMPONENT_CURVE_VERSION
+        val colorMixerVersion = version == PRECISION_COLOR_MIXER_VERSION
+        val mixerWire = fields[PRECISION_COLOR_MIXER_KEY]
+        if (colorMixerVersion != (mixerWire != null)) return null
+        val mixer = mixerWire?.let { RegularPrecisionColorMixerEdits.read(it) ?: return null }
+            ?: RegularPrecisionColorMixerEdits.NEUTRAL
+        val componentCurvesWire = fields[PRECISION_COMPONENT_CURVE_KEY]
+        if (!colorMixerVersion && componentCurvesVersion != (componentCurvesWire != null)) return null
+        val componentCurves = componentCurvesWire?.let { RegularPrecisionChannelCurvesEdits.read(it) ?: return null }
+            ?: RegularPrecisionChannelCurvesEdits()
+        val saturationWire = fields[PRECISION_SATURATION_KEY]
+        if (!componentCurvesVersion && !colorMixerVersion && saturationVersion != (saturationWire != null)) return null
+        val saturation = saturationWire?.let { RegularPrecisionSaturationEdits.read(it) ?: return null }
+            ?: RegularPrecisionSaturationEdits()
+        val curveWire = fields[PRECISION_CURVE_KEY]
+        if (!saturationVersion && !componentCurvesVersion && !colorMixerVersion && curveVersion != (curveWire != null)) return null
+        val curve = curveWire?.let { RegularPrecisionCurveEdits.read(it) ?: return null } ?: RegularPrecisionCurveEdits()
+        val toneWire = fields[PRECISION_TONE_KEY]
+        if (!curveVersion && !saturationVersion && !componentCurvesVersion && !colorMixerVersion && toneVersion != (toneWire != null)) return null
+        val tone = toneWire?.let { RegularPrecisionToneEdits.read(it) ?: return null } ?: RegularPrecisionToneEdits()
+        val whiteBalanceWire = fields[PRECISION_WHITE_BALANCE_KEY]
+        if (!toneVersion && !curveVersion && !saturationVersion && !componentCurvesVersion && !colorMixerVersion && whiteBalanceVersion != (whiteBalanceWire != null)) return null
+        val whiteBalance = whiteBalanceWire?.let { RegularWhiteBalanceEdits.read(it) ?: return null }
+            ?: RegularWhiteBalanceEdits()
         val calibrationWire = fields[CALIBRATED_LENS_KEY]
-        if (calibratedLensVersion != (calibrationWire != null)) return null
-        val calibration = if (calibrationWire == null) null else {
+        if (!straightenVersion && !whiteBalanceVersion && !toneVersion && !curveVersion &&
+            !saturationVersion && !componentCurvesVersion && !colorMixerVersion && calibratedLensVersion != (calibrationWire != null)) return null
+        if (calibrationWire != null || straightenVersion || whiteBalanceVersion || toneVersion ||
+            curveVersion || saturationVersion || componentCurvesVersion || colorMixerVersion) {
             val keys = setOf("version", CALIBRATED_LENS_KEY, PRECISION_LENS_KEY, PRECISION_DETAIL_KEY,
-                PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY)
+                PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY, PRECISION_WHITE_BALANCE_KEY, PRECISION_TONE_KEY,
+                PRECISION_CURVE_KEY, PRECISION_SATURATION_KEY, PRECISION_COMPONENT_CURVE_KEY, PRECISION_COLOR_MIXER_KEY)
             if (fields.keys.any { it.startsWith("precision.") && it !in keys } ||
-                countKeys(keys) !=
-                fields.keys.count { it in keys }) return null
-            RegularLensProfile.read(calibrationWire) ?: return null
+                countKeys(keys) != fields.keys.count { it in keys }) return null
         }
+        val calibration = calibrationWire?.let { RegularLensProfile.read(it) ?: return null }
         val horizontalVersion = version == PRECISION_HORIZONTAL_VERSION
-        val perspectiveVersion = horizontalVersion || version == PRECISION_PERSPECTIVE_VERSION
+        val perspectiveVersion = horizontalVersion || version == PRECISION_PERSPECTIVE_VERSION || straightenVersion
         val perspectiveWire = fields[PRECISION_PERSPECTIVE_KEY]
-        if (!calibratedLensVersion && perspectiveVersion != (perspectiveWire != null)) return null
+        if (!calibratedLensVersion && !whiteBalanceVersion && !toneVersion && !curveVersion &&
+            !saturationVersion && !componentCurvesVersion && !colorMixerVersion && perspectiveVersion != (perspectiveWire != null)) return null
         val perspective = if (perspectiveWire == null) RegularPerspectiveEdits()
             else RegularPerspectiveEdits.read(perspectiveWire) ?: return null
-        if (!calibratedLensVersion && horizontalVersion != (perspective.horizontal != 0f)) return null
+        if (!whiteBalanceVersion && !toneVersion && !curveVersion && !saturationVersion && !componentCurvesVersion && !colorMixerVersion &&
+            straightenVersion != (perspective.straighten != 0f)) return null
+        if (!calibratedLensVersion && !straightenVersion && !whiteBalanceVersion && !toneVersion &&
+            !curveVersion && !saturationVersion && !componentCurvesVersion && !colorMixerVersion && horizontalVersion != (perspective.horizontal != 0f)) return null
         val profile = when (version) {
             PRECISION_PROFILE_VERSION -> fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) } ?: return null
-            PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION, CALIBRATED_LENS_VERSION ->
+            PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION,
+            CALIBRATED_LENS_VERSION, PRECISION_STRAIGHTEN_VERSION, PRECISION_WHITE_BALANCE_VERSION,
+            PRECISION_TONE_VERSION, PRECISION_CURVE_VERSION, PRECISION_SATURATION_VERSION,
+            PRECISION_COMPONENT_CURVE_VERSION, PRECISION_COLOR_MIXER_VERSION ->
                 fields[PRECISION_PROFILE_KEY]?.let { RegularProfileEdits.read(it) ?: return null }
                 ?: RegularProfileEdits()
             else -> {
@@ -498,7 +614,10 @@ object EditDocumentCodec {
         val detail = when (version) {
             PRECISION_DETAIL_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) } ?: return null
             PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION, PRECISION_HORIZONTAL_VERSION,
-            CALIBRATED_LENS_VERSION -> fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
+            CALIBRATED_LENS_VERSION, PRECISION_STRAIGHTEN_VERSION, PRECISION_WHITE_BALANCE_VERSION,
+            PRECISION_TONE_VERSION, PRECISION_CURVE_VERSION, PRECISION_SATURATION_VERSION,
+            PRECISION_COMPONENT_CURVE_VERSION, PRECISION_COLOR_MIXER_VERSION ->
+                fields[PRECISION_DETAIL_KEY]?.let { RegularDetailEdits.read(it) ?: return null }
                 ?: RegularDetailEdits()
             else -> {
                 if (fields.containsKey(PRECISION_DETAIL_KEY)) return null
@@ -507,13 +626,16 @@ object EditDocumentCodec {
         }
         val manualLens = when (version) {
             LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
-            TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION -> {
+            TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION, BUNDLED_TEXT_FONT_VERSION,
+            TEXT_BACKDROP_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
             PRECISION_LENS_VERSION -> fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) } ?: return null
             PRECISION_DETAIL_VERSION, PRECISION_PROFILE_VERSION, PRECISION_PERSPECTIVE_VERSION,
-            PRECISION_HORIZONTAL_VERSION, CALIBRATED_LENS_VERSION ->
+            PRECISION_HORIZONTAL_VERSION, CALIBRATED_LENS_VERSION, PRECISION_STRAIGHTEN_VERSION, PRECISION_WHITE_BALANCE_VERSION,
+            PRECISION_TONE_VERSION, PRECISION_CURVE_VERSION, PRECISION_SATURATION_VERSION,
+            PRECISION_COMPONENT_CURVE_VERSION, PRECISION_COLOR_MIXER_VERSION ->
                 fields[PRECISION_LENS_KEY]?.let { RegularLensEdits.read(it) ?: return null } ?: RegularLensEdits()
             else -> return null
         }
@@ -637,7 +759,12 @@ object EditDocumentCodec {
         var loadedArcs = 0
         var loadedParagraphs = 0
         var loadedJustifiedText = false
-        for (i in 0 until count("creative.text.count", CreativeRaster.MAX_TEXT)) {
+        var loadedBundledFonts = 0
+        var loadedBackdrops = 0
+        val textCount = count("creative.text.count", CreativeRaster.MAX_TEXT)
+        if (exactFonts &&
+            fontKeys != (0 until textCount).map { "$TEXT_PREFIX$it$TEXT_FONT_SUFFIX" }.toSet()) return null
+        for (i in 0 until textCount) {
             val pre = "creative.text." + i + "."
             val title = try {
                 String(Base64.getUrlDecoder().decode(fields[pre + "content"] ?: ""),
@@ -645,18 +772,24 @@ object EditDocumentCodec {
             } catch (_: IllegalArgumentException) { "" }
             val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
             val paragraph = fields[pre + "paragraph"]?.let {
-                TextParagraph.read(it, allowJustification = justificationVersion) ?: return null
+                TextParagraph.read(it, allowJustification = justificationVersion || exactFonts) ?: return null
             }
+            val backdrop = fields[pre + "backdrop"]?.let { TextBackdrop.read(it) ?: return null }
+            val font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] }
             if (title.isBlank()) {
-                if (arc != null || paragraph != null) return null
+                if (arc != null || paragraph != null || backdrop != null ||
+                    font == TextFont.NOTO_NASKH_ARABIC_2_021) return null
                 continue
             }
+            if (exactFonts && font == null) return null
+            if (font == TextFont.NOTO_NASKH_ARABIC_2_021) loadedBundledFonts++
+            if (backdrop != null) loadedBackdrops++
             if (arc != null) loadedArcs++
             if (paragraph != null) loadedParagraphs++
             if (paragraph?.justified == true) loadedJustifiedText = true
             texts.add(TextOverlay(
                 content = title,
-                font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] } ?: TextFont.SANS,
+                font = font ?: TextFont.SANS,
                 align = TextAlignment.entries.firstOrNull { it.name == fields[pre + "align"] } ?: TextAlignment.CENTER,
                 x = numeric(pre + "x", .5f, 0f, 1f),
                 y = numeric(pre + "y", .5f, 0f, 1f),
@@ -673,11 +806,13 @@ object EditDocumentCodec {
                 shadow = numeric(pre + "shadow", 0f, 0f, 1f),
                 letterSpacing = numeric(pre + "spacing", 0f, 0f, .3f),
                 arc = arc,
-                paragraph = paragraph
+                paragraph = paragraph,
+                backdrop = backdrop
             ))
         }
         if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size ||
-            justificationVersion != loadedJustifiedText) return null
+            loadedBundledFonts != bundledFontCount || loadedBackdrops != backdropKeys.size ||
+            (!exactFonts && justificationVersion != loadedJustifiedText)) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."
@@ -728,11 +863,20 @@ object EditDocumentCodec {
             precisionLens = lens,
             precisionDetail = detail,
             precisionProfile = profile,
-            precisionPerspective = perspective
+            precisionPerspective = perspective,
+            precisionWhiteBalance = whiteBalance,
+            precisionTone = tone,
+            precisionCurve = curve,
+            precisionSaturation = saturation,
+            precisionComponentCurves = componentCurves,
+            precisionColorMixer = mixer
         ).takeIf {
-            (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral) || it.supportsPrecisionRecipe()
+            (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral &&
+                whiteBalance.isNeutral && tone.isNeutral && curve.isNeutral && saturation.isNeutral &&
+                componentCurves.isNeutral && mixer.isNeutral) || it.supportsPrecisionRecipe()
         }?.takeIf {
-            if (version != PRECISION_PROFILE_VERSION && !perspectiveVersion) true else {
+            if (version != PRECISION_PROFILE_VERSION && !perspectiveVersion && !whiteBalanceVersion &&
+                !toneVersion && !curveVersion && !saturationVersion && !componentCurvesVersion && !colorMixerVersion) true else {
                 val canonical = encode(it)
                 canonical.length == content.length - recipeStart && content.startsWith(canonical, recipeStart)
             }

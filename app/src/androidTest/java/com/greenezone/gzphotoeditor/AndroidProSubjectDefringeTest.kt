@@ -400,6 +400,389 @@ class AndroidProSubjectDefringeTest {
         }
     }
 
+    @Test fun nativeMatteRefinementComposesWithOpacityAndPaintThenReopensEditable() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-matte-refine-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val name = "Refined matte " + System.nanoTime().toString().takeLast(8)
+        val owned = mutableListOf<Uri>()
+        var hasContent = false
+        try {
+            val source = media("refine-source") { out ->
+                detailBitmap().useBitmap { check(it.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+            }.also(owned::add)
+            val output = media("refine-out") { it.write(byteArrayOf(11, 23, 37, 59)) }.also(owned::add)
+            val sourceBytes = bytes(source)
+            val verified = ProMaskSource.open(context, source, size.edge, size.pixelCount)
+            verified.bitmap.recycle()
+            val starting = detailDocument(source.toString(), verified.source)
+            val originalLayer = starting.layers.single()
+            val originalMask = requireNotNull(originalLayer.paintedMask)
+            val originalMatte = requireNotNull(originalMask.subject).copy(opacity = ProSubjectOpacity(100))
+            val initialMask = originalMask.copy(subject = originalMatte)
+            val initial = starting.copy(layers = listOf(originalLayer.copy(paintedMask = initialMask)))
+            val priorWire = ProStore.encode(initial)
+            assertEquals(37, JSONObject(priorWire).getInt("version"))
+            assertEquals(priorWire, ProStore.encode(requireNotNull(ProStore.decode(priorWire))))
+            val live = mutableStateOf(initial)
+            val session = mutableStateOf(ProWorkspaceSession())
+            val picker = destination(output)
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            hasContent = true
+
+            fun currentMask() = requireNotNull(live.value.layers.single().paintedMask)
+            fun currentRefinement() = currentMask().subject?.refinement
+            fun reopenRefine() {
+                rule.openProTool("Subject")
+                awaitEnabled("pro-subject-matte-refine-open")
+                tapTag("pro-subject-matte-refine-open")
+            }
+            fun export(chooseFormat: Boolean): IntArray {
+                requireNotNull(resolver.openOutputStream(output, "wt")).use { it.write(byteArrayOf(17, 29, 41)) }
+                option("Export image…")
+                if (chooseFormat) {
+                    tapText("JPEG · JPG  ▾")
+                    tapText("PNG · Lossless")
+                }
+                tapText("Save PNG")
+                rule.waitUntil(15_000) {
+                    val data = bytes(output)
+                    data.size > 12 && data.takeLast(12) == listOf<Byte>(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126) &&
+                        PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null
+                }
+                return requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream)).useBitmap {
+                    assertEquals(size.width, it.width)
+                    assertEquals(size.height, it.height)
+                    IntArray(size.pixelCount.toInt()).also { pixels ->
+                        it.getPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
+                    }
+                }
+            }
+            fun samplePreview(): Int {
+                val image = rule.onNodeWithTag("pro-canvas").captureToImage()
+                val frameEdge = minOf(image.width, image.height)
+                val x = (image.width / 2f + (37.5f / 64 - .5f) * frameEdge).toInt()
+                return image.toPixelMap()[x, image.height / 2].toArgb()
+            }
+            fun chooseFeather() {
+                tapTag("pro-subject-matte-refine-feather")
+                awaitEnabled("pro-subject-matte-refine-apply")
+            }
+
+            reopenRefine()
+            chooseFeather()
+            tapTag("pro-subject-matte-refine-before")
+            rule.onNodeWithTag("pro-subject-matte-refine-before").assertIsSelected()
+            rule.onNodeWithTag("pro-subject-matte-refine-apply").assertIsNotEnabled()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithTag("pro-subject-matte-refine-rendering").fetchSemanticsNodes().isEmpty()
+            }
+            val before = Color.red(samplePreview())
+            tapTag("pro-subject-matte-refine-after")
+            awaitEnabled("pro-subject-matte-refine-apply")
+            rule.waitUntil(15_000) { Color.red(samplePreview()) > before + 4 }
+            tapTag("pro-subject-matte-refine-cancel")
+            assertEquals(initial, live.value)
+            assertTrue(session.value.history.undo.isEmpty())
+
+            reopenRefine()
+            tapTag("pro-subject-matte-refine-grow")
+            fun setRadius(pixels: Float) {
+                rule.onNodeWithTag("pro-subject-matte-refine-radius").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(pixels)) }
+            }
+            setRadius(2f)
+            waitText("Radius · 2 source px")
+            setRadius(1f)
+            waitText("Radius · 1 source px")
+            awaitEnabled("pro-subject-matte-refine-apply")
+            chooseFeather()
+            tapTag("pro-subject-matte-refine-apply")
+            val feather = ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 1)
+            rule.waitUntil(15_000) { currentRefinement() == feather }
+            val edited = rule.runOnIdle {
+                assertEquals(1, session.value.history.undo.size)
+                assertEquals(initial, session.value.history.undo.single().document)
+                assertEquals(initialMask.copy(subject = originalMatte.copy(refinement = feather)), currentMask())
+                live.value
+            }
+            val png = export(chooseFormat = true)
+            fun alpha(data: IntArray, x: Int, y: Int) = Color.alpha(data[y * size.width + x])
+            assertEquals(0, alpha(png, 16, 32)) // Hole wider than the source radius.
+            assertEquals(255, alpha(png, 24, 32)) // Opaque core unaffected.
+            assertEquals(246, alpha(png, 27, 32)) // (255 + 2*192 + 192)/4 rounds to 208; detail gives 246.
+            assertEquals(88, alpha(png, 33, 32)) // Refined 112 gives 175, multiplied once by source alpha 128.
+            assertEquals(31, alpha(png, 37, 32)) // Raw 0, radius-1 neighbor 64 gives 16, then opacity raises it to 31.
+            assertEquals(40, alpha(png, 31, 10)) // Retained source-space paint applied after both operations.
+            assertEquals(0, alpha(png, 55, 32))
+            assertArrayEquals(sourceBytes, bytes(source))
+
+            fun history(label: String) {
+                rule.onNodeWithContentDescription(label, substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { live.value == initial }
+            assertEquals(priorWire, ProStore.encode(live.value))
+            history("Redo")
+            rule.waitUntil(15_000) { live.value == edited }
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == name }
+            val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(edited, saved.content.document)
+            val native = ProStore.encode(edited)
+            assertEquals(43, JSONObject(native).getInt("version"))
+            assertEquals(4, record(JSONObject(native)).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            fun reject(change: (JSONObject, JSONObject) -> Unit) {
+                val root = JSONObject(native)
+                change(root, record(root))
+                assertNull(ProStore.decode(root.toString()))
+            }
+            reject { root, _ -> root.put("version", 42) }
+            reject { _, matte -> matte.put("version", 3) }
+            reject { _, matte -> matte.getJSONObject("matteRefinement").put("radiusPx", 0) }
+            reject { _, matte -> matte.getJSONObject("matteRefinement").put("radiusPx", 8.5) }
+            reject { _, matte -> matte.getJSONObject("matteRefinement").put("operation", "CONTOUR") }
+            val missing = JSONObject(priorWire).put("version", 43)
+            assertNull(ProStore.decode(missing.toString()))
+
+            rule.runOnIdle {
+                live.value = ProDocument()
+                session.value = ProWorkspaceSession()
+                generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == saved.project }
+            assertArrayEquals(png, export(chooseFormat = true))
+            reopenRefine()
+            rule.onNodeWithTag("pro-subject-matte-refine-feather").assertIsSelected()
+            tapTag("pro-subject-matte-refine-choke")
+            awaitEnabled("pro-subject-matte-refine-apply")
+            tapTag("pro-subject-matte-refine-apply")
+            val choke = ProSubjectMatteRefinement(ProSubjectMatteOperation.CHOKE, 1)
+            rule.waitUntil(15_000) { currentRefinement() == choke }
+            val revised = export(chooseFormat = false)
+            assertEquals(56, alpha(revised, 33, 32))
+            assertEquals(0, alpha(revised, 37, 32))
+            assertEquals(40, alpha(revised, 31, 10))
+            reopenRefine()
+            tapTag("pro-subject-matte-refine-clear")
+            awaitEnabled("pro-subject-matte-refine-apply")
+            tapTag("pro-subject-matte-refine-apply")
+            rule.waitUntil(15_000) { live.value == initial }
+            assertEquals(priorWire, ProStore.encode(live.value))
+            assertEquals(edited, ProStore.loadNamed(context, name)?.content?.document)
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            if (hasContent) rule.runOnIdle { mounted.value = false }
+            if (hasContent) rule.waitForIdle()
+            ProStore.delete(context, name)
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun selectiveMaskRemovalRestoresTheEarlierCorrectionAndRetainsTheRefinedNativeMatte() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-mask-correction-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val name = "Mask corrections " + System.nanoTime().toString().takeLast(8)
+        val owned = mutableListOf<Uri>()
+        var hasContent = false
+        try {
+            val source = media("correction-source") { out ->
+                detailBitmap().useBitmap { check(it.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+            }.also(owned::add)
+            val output = media("correction-out") { it.write(byteArrayOf(7, 19, 37, 51)) }.also(owned::add)
+            val sourceBytes = bytes(source)
+            val verified = ProMaskSource.open(context, source, size.edge, size.pixelCount)
+            verified.bitmap.recycle()
+            val seeded = detailDocument(source.toString(), verified.source)
+            val seedLayer = seeded.layers.single()
+            val seedMask = requireNotNull(seedLayer.paintedMask)
+            val authored = requireNotNull(seedMask.subject).copy(defringe = null, opacity = ProSubjectOpacity(25),
+                refinement = ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 1))
+            fun stroke(y: Float, target: Int) =
+                ProMaskStroke(listOf(ProMaskPoint(31.5f / 64, y / 64)), .045f, target)
+            val first = stroke(10.5f, 80)
+            val middle = stroke(10.5f, 160)
+            val duplicate = stroke(10.5f, 80)
+            val neighbor = stroke(51.5f, 200)
+            assertEquals(first, duplicate)
+            assertNotSame(first, duplicate)
+            val originalMask = seedMask.copy(subject = authored,
+                coverage = ProMaskCoverage(listOf(first, middle, duplicate, neighbor)))
+            assertNull(originalMask.removeCorrection(0, duplicate))
+            val initial = seeded.copy(layers = listOf(seedLayer.copy(paintedMask = originalMask)))
+            val live = mutableStateOf(initial)
+            val session = mutableStateOf(ProWorkspaceSession())
+            val picker = destination(output)
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            hasContent = true
+
+            fun export(chooseFormat: Boolean): IntArray {
+                requireNotNull(resolver.openOutputStream(output, "wt")).use { it.write(byteArrayOf(17, 29, 41)) }
+                option("Export image…")
+                if (chooseFormat) {
+                    tapText("JPEG · JPG  ▾")
+                    tapText("PNG · Lossless")
+                }
+                tapText("Save PNG")
+                rule.waitUntil(15_000) {
+                    val data = bytes(output)
+                    data.size > 12 && data.takeLast(12) == listOf<Byte>(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126) &&
+                        PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null
+                }
+                return requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream)).useBitmap {
+                    assertEquals(64, it.width)
+                    assertEquals(64, it.height)
+                    IntArray(64 * 64).also { pixels -> it.getPixels(pixels, 0, 64, 0, 0, 64, 64) }
+                }
+            }
+            fun previewPixel(): Int {
+                val image = rule.onNodeWithTag("pro-canvas").captureToImage()
+                val edge = minOf(image.width, image.height).toFloat()
+                val x = (image.width / 2f + (31.5f / 64 - .5f) * edge).toInt()
+                val y = (image.height / 2f + (10.5f / 64 - .5f) * edge).toInt()
+                return image.toPixelMap()[x, y].toArgb()
+            }
+            fun openReview() {
+                rule.openProTool("Mask")
+                if (rule.onAllNodesWithTag("pro-mask-corrections-open").fetchSemanticsNodes().isEmpty()) {
+                    tapTag("pro-mask-target-mask")
+                }
+                tapTag("pro-mask-corrections-open")
+            }
+            fun reviewLastOverlappingCorrection() {
+                tapTag("pro-mask-correction-row-2")
+                waitText("Previewing the remaining corrections.")
+                awaitEnabled("pro-mask-correction-remove")
+            }
+            val before = export(chooseFormat = true)
+            assertEquals(40, Color.alpha(before[10 * 64 + 31]))
+            assertEquals(100, Color.alpha(before[51 * 64 + 31]))
+            val originalSession = rule.runOnIdle { session.value }
+            openReview()
+            reviewLastOverlappingCorrection()
+            val removalPreview = previewPixel()
+            tapTag("pro-mask-correction-before")
+            waitText("Showing the current mask.")
+            rule.waitUntil(15_000) { previewPixel() != removalPreview }
+            rule.onNodeWithTag("pro-mask-correction-remove").assertIsNotEnabled()
+            val existingPreview = previewPixel()
+            tapTag("pro-mask-correction-after")
+            awaitEnabled("pro-mask-correction-remove")
+            rule.waitUntil(15_000) { previewPixel() == removalPreview }
+            assertNotEquals(existingPreview, removalPreview)
+            tapTag("pro-mask-correction-cancel")
+            rule.runOnIdle {
+                assertEquals(initial, live.value)
+                assertEquals(originalSession.history, session.value.history)
+            }
+
+            reviewLastOverlappingCorrection()
+            tapTag("pro-mask-correction-remove")
+            rule.waitUntil(15_000) { live.value.layers.single().paintedMask?.coverage?.strokes?.size == 3 }
+            val edited = rule.runOnIdle {
+                assertEquals(originalSession.history.undo.size + 1, session.value.history.undo.size)
+                assertEquals(initial, session.value.history.undo.last().document)
+                assertEquals(originalSession.contentRevision + 1L, session.value.contentRevision)
+                assertEquals(originalSession.sourceRevision, session.value.sourceRevision)
+                live.value
+            }
+            val pruned = requireNotNull(edited.layers.single().paintedMask)
+            assertEquals(originalMask.copy(coverage = ProMaskCoverage(listOf(first, middle, neighbor))), pruned)
+            assertSame(first, pruned.coverage.strokes.first())
+            assertSame(middle, pruned.coverage.strokes[1])
+            assertSame(neighbor, pruned.coverage.strokes.last())
+            assertSame(authored, pruned.subject)
+            assertEquals(initial.layers.single().copy(paintedMask = pruned), edited.layers.single())
+            val after = export(chooseFormat = false)
+            assertEquals(80, Color.alpha(after[10 * 64 + 31]))
+            assertEquals(100, Color.alpha(after[51 * 64 + 31]))
+            assertEquals(before[32 * 64 + 7], after[32 * 64 + 7])
+            for (index in after.indices) {
+                if (index % 64 !in 28..34 || index / 64 !in 7..13) {
+                    assertEquals("outside correction at $index", before[index], after[index])
+                }
+            }
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { live.value == initial }
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { live.value == edited }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == name }
+            val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(edited, saved.content.document)
+            assertEquals(43, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+            rule.runOnIdle {
+                live.value = ProDocument()
+                session.value = ProWorkspaceSession()
+                generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == saved.project }
+            assertArrayEquals(after, export(chooseFormat = true))
+            openReview()
+            rule.onNodeWithTag("pro-mask-correction-row-2").assertExists()
+            rule.onNodeWithTag("pro-mask-correction-row-3").assertDoesNotExist()
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            if (hasContent) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ProStore.delete(context, name)
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun controlledEdgeAndStrandStayIsolatedOverLightDarkAndImageBackgrounds() {
         val subjectUri = "content://fixture/subject-opacity"
         val original = detailDocument(subjectUri, ProMaskSourceRef("b".repeat(64), 530L, size))

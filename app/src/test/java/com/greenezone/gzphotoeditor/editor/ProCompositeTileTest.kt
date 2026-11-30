@@ -134,5 +134,32 @@ class ProCompositeTileTest {
         assertArrayEquals(floatArrayOf(0f, 1f, 1f, 1f), backdrop.premultiplied(0), .000001f)
     }
 
+    @Test fun hiddenGroupsSkipEveryChildAndTheWholeClippingRunWithoutAffectingBackdrop() {
+        val pass = id(4)
+        val clipped = id(5)
+        val otherClip = id(6)
+        val neighbor = id(7)
+        val tree = ProLayerTree(listOf(
+            ProLayerNode.Group(pass, "Hidden pass through", listOf(ProLayerNode.Layer(red)),
+                compositing = ProGroupCompositing.PASS_THROUGH, visible = false),
+            ProLayerNode.Group(group, "Hidden isolated", listOf(ProLayerNode.Layer(green)), visible = false),
+            ProLayerNode.Layer(clipped, clippingBase = group), ProLayerNode.Layer(otherClip, clippingBase = group),
+            ProLayerNode.Layer(neighbor)
+        ))
+        val painted = mutableListOf<String>()
+        val backdrop = ProCompositeTile(2, 1).apply {
+            set(0, 1f, 0f, 1f, 1f)
+            set(1, 0f, 1f, 0f, .5f)
+        }
+        val result = ProGroupTileCompositor.composite(tree, backdrop, style = { ProTileStyle() }) { id, tile ->
+            painted += id
+            tile.set(0, 1f, 1f, 0f, 1f)
+        }
+        org.junit.Assert.assertEquals(listOf(neighbor), painted)
+        assertArrayEquals(floatArrayOf(1f, 1f, 0f, 1f), result.premultiplied(0), 0f)
+        assertArrayEquals(floatArrayOf(0f, .5f, 0f, .5f), result.premultiplied(1), 0f)
+        assertArrayEquals(floatArrayOf(1f, 0f, 1f, 1f), backdrop.premultiplied(0), 0f)
+    }
+
     private fun id(value: Int) = "00000000-0000-0000-0000-" + value.toString().padStart(12, '0')
 }

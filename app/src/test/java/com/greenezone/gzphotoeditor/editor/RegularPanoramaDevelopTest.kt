@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -69,6 +70,48 @@ class RegularPanoramaDevelopTest {
         assertThrows(IllegalArgumentException::class.java) {
             RegularPanoramaDevelop.prepare(inputs, direction, 46, 49)
         }
+    }
+
+    @Test
+    fun relocatingACompletePanoramaPreservesStraightAlphaAndVerifiedPlacement() {
+        val prepared = RegularPanoramaDevelop.prepare(
+            listOf(shot("top", 0, 0), shot("bottom", -4, 39)),
+            RegularPanoramaSource.Direction.VERTICAL, 46, 48
+        )
+        val initial = ByteArrayOutputStream()
+        RegularPanoramaSource.write(initial, prepared.recipe, prepared.plan)
+        val bytes = initial.toByteArray()
+        val master = RegularPanoramaSource.open(bytes.inputStream())
+        val same = ByteArrayOutputStream()
+        master.writeWithOriginalLocations(same, master.recipe.inputs.map { it.uri })
+        assertArrayEquals(bytes, same.toByteArray())
+
+        val newUris = listOf("content://panorama-receiver/top", "content://panorama-receiver/bottom")
+        val relocated = ByteArrayOutputStream()
+        master.writeWithOriginalLocations(relocated, newUris)
+        val restored = RegularPanoramaSource.open(relocated.toByteArray().inputStream())
+        assertEquals(master.recipe.direction, restored.recipe.direction)
+        assertEquals(master.recipe.overlapGuide, restored.recipe.overlapGuide)
+        assertEquals(master.recipe.bounds, restored.recipe.bounds)
+        assertEquals(master.recipe.feather, restored.recipe.feather)
+        assertEquals(newUris, restored.recipe.inputs.map { it.uri })
+        assertEquals(master.recipe.inputs, restored.recipe.inputs.zip(master.recipe.inputs).map { (moved, prior) ->
+            moved.copy(uri = prior.uri)
+        })
+        assertEquals(master.uncoveredPixels, restored.uncoveredPixels)
+        assertEquals(master.overlapPixels, restored.overlapPixels)
+        val original = FloatArray(master.identity.width * 4)
+        val next = FloatArray(original.size)
+        for (row in 0 until master.identity.height) {
+            master.copyRow(row, original)
+            restored.copyRow(row, next)
+            assertArrayEquals(original, next, 0f)
+        }
+        val invalid = ByteArrayOutputStream()
+        assertThrows(IllegalArgumentException::class.java) {
+            master.writeWithOriginalLocations(invalid, listOf(newUris.first(), newUris.first()))
+        }
+        assertEquals(0, invalid.size())
     }
 
     @Test

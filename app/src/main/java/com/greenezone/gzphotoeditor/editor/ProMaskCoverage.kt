@@ -18,25 +18,36 @@ class ProMaskStroke(
     points: List<ProMaskPoint>,
     val radius: Float,
     val target: Int,
-    val hardness: Float = 1f
+    val hardness: Float = 1f,
+    val opacityPercent: Int = 100,
+    pressureSamples: List<Int>? = null
 ) {
     init {
         require(points.size in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
         require(radius > 0f && radius <= 1f)
-        require(target in 0..255 && hardness in 0f..1f)
+        require(target in 0..255 && hardness in 0f..1f && opacityPercent in 1..100)
+        require(pressureSamples == null || (pressureSamples.size == points.size &&
+            pressureSamples.all { it in 0..255 } && pressureSamples.any { it != 255 } && pressureSamples.any { it != 0 }))
     }
 
     val points: List<ProMaskPoint> = Collections.unmodifiableList(ArrayList(points))
+    val pressureSamples: List<Int>? = pressureSamples?.let { Collections.unmodifiableList(ArrayList(it)) }
+
+    internal fun reservedPressureDabs(source: ProPixelSize): Int =
+        if (pressureSamples == null) 0 else ProMaskPressureReplay.reserve(points, radius, source)
 
     override fun equals(other: Any?): Boolean =
         other is ProMaskStroke && points == other.points && target == other.target &&
-            radius.toBits() == other.radius.toBits() && hardness.toBits() == other.hardness.toBits()
+            radius.toBits() == other.radius.toBits() && hardness.toBits() == other.hardness.toBits() &&
+            opacityPercent == other.opacityPercent && pressureSamples == other.pressureSamples
 
     override fun hashCode(): Int {
         var result = points.hashCode()
         result = 31 * result + radius.hashCode()
         result = 31 * result + target
-        return 31 * result + hardness.hashCode()
+        result = 31 * result + hardness.hashCode()
+        if (opacityPercent != 100) result = 31 * result + opacityPercent
+        return pressureSamples?.let { 31 * result + it.hashCode() } ?: result
     }
 }
 
@@ -114,7 +125,10 @@ internal class ProMaskCoverageSampler(
     private val scaleY = sourceHeight / shortEdge
     private val strokes = strokes.map {
         checkActive()
-        PreparedStroke(it, scaleX, scaleY)
+        val replay = it.pressureSamples?.let { bytes ->
+            ProMaskPressureReplay.prepare(it, bytes.toIntArray(), ProPixelSize(sourceWidth, sourceHeight), checkActive)
+        }
+        PreparedStroke(it, scaleX, scaleY, replay)
     }
     private var nearest = DoubleArray(0)
 
@@ -143,7 +157,8 @@ internal class ProMaskCoverageSampler(
             val area = geometry.clip(stroke.bounds) ?: continue
             // One nearest distance per pixel for the entire stroke. Sample and
             // segment overlaps cannot build up the target value within a gesture.
-            nearest.fill(Double.POSITIVE_INFINITY, toIndex = region.size)
+            val pressure = stroke.pressureReplay
+            nearest.fill(if (pressure == null) Double.POSITIVE_INFINITY else 0.0, toIndex = region.size)
             for (segment in stroke.segments) {
                 checkActive()
                 val support = geometry.clip(segment.bounds) ?: continue
@@ -158,12 +173,34 @@ internal class ProMaskCoverageSampler(
                     }
                 }
             }
+            if (pressure != null) {
+                for (dab in pressure.dabs) {
+                    checkActive()
+                    val peak = pressure.influence(dab, 0.0)
+                    if (peak == 0.0) continue
+                    val radius = pressure.radius
+                    val support = geometry.clip(MaskBounds(dab.x - radius, dab.y - radius,
+                        dab.x + radius, dab.y + radius)) ?: continue
+                    for (row in support.top..support.bottom) {
+                        checkActive()
+                        val rowStart = row * region.width
+                        for (column in support.left..support.right) {
+                            val index = rowStart + column
+                            if (output[index] == stroke.target || nearest[index] >= peak) continue
+                            val dx = geometry.x(column, row) - dab.x
+                            val dy = geometry.y(column, row) - dab.y
+                            val influence = pressure.influence(dab, dx * dx + dy * dy)
+                            if (influence > nearest[index]) nearest[index] = influence
+                        }
+                    }
+                }
+            }
             for (row in area.top..area.bottom) {
                 checkActive()
                 val rowStart = row * region.width
                 for (column in area.left..area.right) {
                     val index = rowStart + column
-                    val influence = stroke.influence(nearest[index])
+                    val influence = if (pressure == null) stroke.influence(nearest[index]) else nearest[index]
                     if (influence > 0.0) {
                         val prior = output[index]
                         output[index] = (prior + (stroke.target - prior) * influence).roundToInt()
@@ -242,12 +279,15 @@ private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, 
     }
 }
 
-private class PreparedStroke(stroke: ProMaskStroke, scaleX: Double, scaleY: Double) {
+private class PreparedStroke(
+    stroke: ProMaskStroke, scaleX: Double, scaleY: Double, val pressureReplay: ProMaskPressureReplay?
+) {
     private val radius = stroke.radius.toDouble()
     private val inner = radius * stroke.hardness
     val innerSquared = inner * inner
     val radiusSquared = radius * radius
     val target = stroke.target
+    private val opacity = stroke.opacityPercent / 100.0
 
     val bounds = MaskBounds(
         stroke.points.minOf { it.x } * scaleX - radius,
@@ -256,16 +296,16 @@ private class PreparedStroke(stroke: ProMaskStroke, scaleX: Double, scaleY: Doub
         stroke.points.maxOf { it.y } * scaleY + radius
     )
 
-    val segments = List(maxOf(1, stroke.points.lastIndex)) { index ->
+    val segments = if (pressureReplay != null) emptyList() else List(maxOf(1, stroke.points.lastIndex)) { index ->
         val start = stroke.points[index]
         val end = stroke.points[minOf(stroke.points.lastIndex, index + 1)]
         MaskSegment(start.x * scaleX, start.y * scaleY, end.x * scaleX, end.y * scaleY, radius)
     }
 
     fun influence(distanceSquared: Double): Double = when {
-        distanceSquared <= innerSquared -> 1.0
+        distanceSquared <= innerSquared -> opacity
         distanceSquared >= radiusSquared -> 0.0
-        else -> (radius - sqrt(distanceSquared)) / (radius - inner)
+        else -> opacity * (radius - sqrt(distanceSquared)) / (radius - inner)
     }
 }
 

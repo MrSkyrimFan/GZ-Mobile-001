@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -110,7 +111,15 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
+import com.greenezone.gzphotoeditor.editor.recommendAutoTone
+import com.greenezone.gzphotoeditor.editor.profiledRows
+import com.greenezone.gzphotoeditor.editor.retarget
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
+import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
@@ -179,7 +188,8 @@ private data class PhotoReplacement(
     val hdrMerge: PreparedHdrMerge? = null,
     val focusStack: PreparedFocusStack? = null,
     val panorama: PreparedPanorama? = null,
-    val reblendPrior: NativeWorkState? = null
+    val reblendPrior: NativeWorkState? = null,
+    val packagedPhoto: RegularPortablePhotoFile.Imported? = null
 )
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -330,7 +340,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -357,7 +367,9 @@ fun PhotoEditorScreen(
     onDeleteCollageWork: (() -> Unit)? = null,
     beforeInlineWorkspaceSave: suspend (ProjectSaveIntent) -> Unit = {},
     recoverStandaloneRegular: Boolean = false,
-    beforeNativeOpenPublication: suspend () -> Unit = {}
+    beforeNativeOpenPublication: suspend () -> Unit = {},
+    restoredCollageChild: CollageChildPhotoState? = null,
+    onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -498,6 +510,11 @@ fun PhotoEditorScreen(
     var contentRevision by remember { mutableStateOf(0L) }
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
+    var photoPackageTransfer by remember { mutableStateOf<RegularPhotoPackageTransfer?>(null) }
+    var photoPackageChoice by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    DisposableEffect(context) {
+        onDispose { pendingDeparture?.replacement?.packagedPhoto?.close() }
+    }
     var photoPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var stickerPickerToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrMergeToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
@@ -505,10 +522,12 @@ fun PhotoEditorScreen(
     var focusMapToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var panoramaToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var panoramaPlacementToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var dngPreviewToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var optionsExpanded by remember { mutableStateOf(false) }
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -644,6 +663,9 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun verifyPhotoForPackage(): Boolean = recoverStandaloneRegular && onDoneCollagePhoto == null &&
+        context.cacheDir.usableSpace >= 128L * 1024 * 1024
+
     fun loadPhoto(
         uri: Uri,
         restored: EditDocument? = null,
@@ -658,7 +680,9 @@ fun PhotoEditorScreen(
         expectedCollageSource: ProMaskSourceRef? = null,
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
+        packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
+        beforePreparing: () -> Boolean = { true },
         onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
@@ -669,6 +693,7 @@ fun PhotoEditorScreen(
             if (!restoringExport) notice = "Opening photo…"
             var unownedPhoto: PreparedRegularPhoto? = null
             try {
+                if (!beforePreparing()) return@launch
                 try {
                     resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } catch (_: SecurityException) {
@@ -678,9 +703,16 @@ fun PhotoEditorScreen(
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     precisionFormat != null ->
                         preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
-                    else -> prepareRegularPhoto(resolver, uri, restored,
-                        verifiedContext = context.takeIf { expectedCollageSource != null || captureCollageSource },
-                        expectedSource = expectedCollageSource, stickers = regularStickerBitmaps(context))
+                    else -> {
+                        val optionalProof = expectedCollageSource == null && !captureCollageSource && verifyPhotoForPackage()
+                        prepareRegularPhoto(resolver, uri, restored,
+                            verifiedContext = context.takeIf {
+                                expectedCollageSource != null || captureCollageSource || optionalProof
+                            },
+                            expectedSource = expectedCollageSource,
+                            stickers = packagedStickers ?: regularStickerBitmaps(context),
+                            allowUnverifiedFallback = optionalProof)
+                    }
                 }
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
@@ -703,6 +735,11 @@ fun PhotoEditorScreen(
                 } else if (request == loadingToken && (!restoringExport || !exporting)) {
                     val sourceName = if (expectedPrecision == null && unownedPhoto == null) when (precisionFormat) {
                         RegularPrecisionFormat.DNG -> "DNG"
+                        RegularPrecisionFormat.NIKON_D1H_NEF -> "Nikon D1H NEF"
+                        RegularPrecisionFormat.NIKON_D2H_NEF -> "Nikon D2H NEF"
+                        RegularPrecisionFormat.CANON_350D_CR2 -> "Canon EOS 350D CR2"
+                        RegularPrecisionFormat.CANON_400D_CR2 -> "Canon EOS 400D CR2"
+                        RegularPrecisionFormat.CANON_450D_CR2 -> "Canon EOS 450D CR2"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
@@ -716,6 +753,8 @@ fun PhotoEditorScreen(
                     busy = false
                     if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
+                            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
+                            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
                             PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
@@ -814,6 +853,8 @@ fun PhotoEditorScreen(
         focusMapToken = null
         panoramaToken = null
         panoramaPlacementToken = null
+        dngPreviewToken = null
+        hdrSdrExportToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -885,6 +926,60 @@ fun PhotoEditorScreen(
             } catch (error: Exception) {
                 notice = "Auto WB failed: " + (error.message ?: "unknown error")
             } finally { busy = false }
+        }
+    }
+
+    fun autoPrecisionAdjust(source: RegularDevelopSource, whiteBalance: Boolean) {
+        if (busy || exporting || precisionSource !== source || cancelDraft()) return
+        val owner = photoOwnerId
+        val revision = contentRevision
+        val epoch = gestureEpoch
+        val captured = document
+        val label = if (whiteBalance) "Auto white balance" else "Auto tone"
+        fun ownsResult() = photoOwnerId == owner && precisionSource === source && contentRevision == revision &&
+            gestureEpoch == epoch && photoToolsExpanded && !exporting && pendingDeparture == null &&
+            !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
+        busy = true
+        scope.launch {
+            try {
+                val updated = withContext(Dispatchers.Default) {
+                    val cancellation = currentCoroutineContext()
+                    val checkActive = { cancellation.ensureActive() }
+                    if (whiteBalance) {
+                        val srgb = PrecisionTiff16.ColorSpace.SRGB
+                        val profile = captured.precisionProfile
+                        val unadjustedSrgb = if (profile.isNeutral) source.linearRows(srgb, checkActive) else {
+                            val input = requireNotNull(source.inputWorkingProfile())
+                            source.profiledRows(profile, checkActive).retarget(profile.working(input).space, srgb, checkActive)
+                        }
+                        val identity = source.identity
+                        RegularPrecisionAutoWhiteBalance.estimateFromLinearSrgb(
+                            identity.width, identity.height, unadjustedSrgb, checkActive
+                        )?.let { captured.copy(precisionWhiteBalance = it) }
+                    } else {
+                        source.recommendAutoTone(captured, context.cacheDir, checkActive)?.let {
+                            captured.copy(grade = captured.grade.copy(exposure = it.exposure), precisionTone = it.tone)
+                        }
+                    }
+                }
+                if (!ownsResult()) return@launch
+                when {
+                    updated == null -> notice = if (whiteBalance) "No reliable neutral areas found for auto white balance."
+                        else "This photo has too little tone variation for auto tone."
+                    updated == captured -> notice = if (whiteBalance && captured.precisionWhiteBalance.isNeutral)
+                        "White balance already looks neutral." else "$label is already applied."
+                    commit(updated) -> {
+                        activeLook = "custom"
+                        notice = "$label applied"
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (ownsResult()) notice = "$label could not read this photo. Your edits are kept."
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -1236,6 +1331,9 @@ fun PhotoEditorScreen(
         pending.token.ownerId == photoOwnerId && pending.token.contentRevision == contentRevision
 
     fun cancelDeparture() {
+        pendingDeparture?.replacement?.packagedPhoto?.close()
+        photoPackageTransfer = null
+        photoPackageChoice = null
         photoUiEpoch += 1
         photoRetryIntent = null
         pendingDeparture = null
@@ -1246,6 +1344,8 @@ fun PhotoEditorScreen(
         focusMapToken = null
         panoramaToken = null
         panoramaPlacementToken = null
+        dngPreviewToken = null
+        hdrSdrExportToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1330,7 +1430,9 @@ fun PhotoEditorScreen(
         val hdrMerge = candidate.hdrMerge
         val focusStack = candidate.focusStack
         val panorama = candidate.panorama
+        val packaged = candidate.packagedPhoto
         fun discardUnsubmittedComposite() {
+            packaged?.close()
             hdrMerge?.discard()
             focusStack?.discard()
             panorama?.discard()
@@ -1372,6 +1474,11 @@ fun PhotoEditorScreen(
         val standaloneOpen = recoverStandaloneRegular && tileEntryBaseline == null && onDoneCollagePhoto == null &&
             (outgoing != null || knownVacant && !legacyExportOwner)
         if (!standaloneOpen) {
+            if (packaged != null) {
+                cancelDeparture()
+                notice = "Open a photo package from the standalone Regular workspace."
+                return
+            }
             if (catalogOpen != null) {
                 cancelDeparture()
                 catalogStatus = "Open catalog photos from the standalone Regular workspace."
@@ -1394,17 +1501,34 @@ fun PhotoEditorScreen(
 
         val owner = UUID.randomUUID().toString()
         val initialDocument = candidate.edits ?: EditDocument()
+        var packageInstallation = false
         var compositePublicationSubmitted = false
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            expectedPrecision = hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity,
+            expectedPrecision = packaged?.precision ?: hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity,
+            expectedCollageSource = packaged?.takeIf { it.precision == null }?.let {
+                ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
+            },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
+            packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
-            onLoadFinished = { if (!compositePublicationSubmitted) discardUnsubmittedComposite() },
+            beforePreparing = {
+                packageInstallation = packaged?.beginInstallation() == true
+                packaged == null || packageInstallation
+            },
+            onLoadFinished = {
+                if (packageInstallation) packaged?.finishInstallation()
+                if (!compositePublicationSubmitted) discardUnsubmittedComposite()
+            },
             publish = publication@{ photo, loadIsCurrent, install ->
-                val regular = NativeRegularState(
+                if (packaged != null && photo.dimensions != (packaged.recipe.width to packaged.recipe.height)) {
+                    reportOpenFailure("The photo package's original geometry could not be verified.")
+                    return@publication
+                }
+                val regular = packaged?.recipe?.nativeState(owner, candidate.uri, contentRevision + 1, packaged.precision)
+                    ?: NativeRegularState(
                     ownerId = owner,
                     sourceId = catalogOpen?.let { CATALOG_SOURCE_PREFIX + it.source.id } ?: owner,
                     sourceRevision = 0L,
@@ -1452,6 +1576,17 @@ fun PhotoEditorScreen(
                             return@publication
                         }
                     }
+                    if (packaged != null) {
+                        if (!stillOwned()) return@publication
+                        try {
+                            withContext(Dispatchers.IO) { packaged.prepareAdoption() }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            if (stillOwned()) reportOpenFailure("Could not keep the photo package's exact custom artwork.")
+                            return@publication
+                        }
+                    }
                     var catalogRejected = false
                     var reblendExportHeld = false
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
@@ -1477,6 +1612,9 @@ fun PhotoEditorScreen(
                                             compositePublicationSubmitted = true
                                         }
                                         val result = nativeStore.acknowledge(catalog.revision, staged, displaced = parked)
+                                        if (result is NativeWorkResult.Ok && packaged != null) {
+                                            withContext(Dispatchers.IO) { packaged.adopted() }
+                                        }
                                         if (parked != null && result is NativeWorkResult.Failed &&
                                             result.reason == NativeWorkFailure.STALE) compositePublicationSubmitted = false
                                         result
@@ -1515,6 +1653,10 @@ fun PhotoEditorScreen(
                         onCommitted = { catalog ->
                             nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, staged.state)
                             install()
+                            if (packaged != null) {
+                                history = regular.history
+                                notice = "Photo package opened"
+                            }
                         })
                     if (failed != null && stillOwned()) {
                         reportOpenFailure(when {
@@ -1799,6 +1941,25 @@ fun PhotoEditorScreen(
         ))
     }
 
+    if (onCollageChildCheckpoint != null) {
+        val opened = sourceUri
+        val verified = collageSourceIdentity
+        val entry = tileEntryBaseline
+        val eligible = entry != null && opened != null && verified != null && original != null &&
+            !busy && !exporting && !painting && !liveGesture && gestureStart == null && !showTextDialog
+        val child = if (eligible && (opened?.toString() != entry?.uri || document != entry?.edits ||
+                history.undo.isNotEmpty() || history.redo.isNotEmpty())) {
+            CollageChildPhotoState(
+                editorOwner = photoOwnerId, revision = contentRevision,
+                uri = checkNotNull(opened).toString(), source = checkNotNull(verified),
+                edits = document, clean = baselineDocument, history = history, saved = activePhotoProject,
+                tool = selectedTab.name, activeLook = activeLook, selectedPrivacy = selectedPrivacy,
+                creative = creativeTools, chromeVisible = chromeVisible, zoom = zoom, panX = panX, panY = panY
+            )
+        } else null
+        SideEffect { onCollageChildCheckpoint(child) }
+    }
+
     fun captureRegularWork(): NativeRegularState? {
         val uri = sourceUri ?: return null
         val prior = nativeActive?.state?.regular?.takeIf { it.ownerId == photoOwnerId && it.uri == uri }
@@ -1817,6 +1978,40 @@ fun PhotoEditorScreen(
             precision = precisionSource?.identity,
             precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16
         )
+    }
+
+    fun startPhotoPackage(action: RegularPhotoPackageAction) {
+        if (busy || exporting || pendingDeparture != null || switchRequest != null ||
+            photoPackageTransfer != null || cancelDraft()) return
+        notice = ""
+        photoPackageTransfer = RegularPhotoPackageTransfer(WorkspaceOperationToken(photoOwnerId, contentRevision), action)
+    }
+
+    fun savePhotoPackage(withOriginal: Boolean) {
+        if (busy || exporting || photoPackageTransfer != null) return
+        val state = captureRegularWork() ?: return
+        val size = sourceSize ?: return
+        if (nativeActive?.state?.link != null) {
+            notice = "This photo is linked to an editable Pro project. Preserve both workspaces with Save project."
+            return
+        }
+        val exact = runCatching {
+            state.precision?.let { RegularPortablePhotoFile.Fingerprint(it.sha256, it.byteLength) }
+                ?: collageSourceIdentity?.let { RegularPortablePhotoFile.Fingerprint(it.sha256, it.bytes) }
+                ?: catalogIdentity?.let { RegularPortablePhotoFile.Fingerprint(it.sha256, it.byteLength) }
+        }.getOrNull()
+        if (exact == null) {
+            notice = "The current original could not be verified for packaging. Reopen the intended photo and try again."
+            return
+        }
+        val recipe = try {
+            RegularPortablePhotoRecipe(state.document, state.reset, state.history,
+                state.precisionFormat.takeIf { state.precision != null }, size.first, size.second)
+        } catch (problem: IllegalArgumentException) {
+            notice = problem.message ?: "This photo uses edits outside the portable package format."
+            return
+        }
+        startPhotoPackage(RegularPhotoPackageAction.Save(state.uri, recipe, exact, withOriginal))
     }
 
     fun captureProWork(): NativeProState? {
@@ -1855,8 +2050,11 @@ fun PhotoEditorScreen(
         )
     }
 
-    suspend fun prepareNativePhoto(state: NativeWorkState): PreparedRegularPhoto? {
+    suspend fun prepareNativePhoto(state: NativeWorkState, recoveredOwner: Boolean = false): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
+        if (recoveredOwner && regular.uri.authority == context.packageName + ".nativework") {
+            withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
+        }
         val expected = regular.precision
         if (expected != null) return preparePrecisionPhoto(
             context, regular.uri, regular.document, expected, regular.precisionFormat
@@ -1872,7 +2070,11 @@ fun PhotoEditorScreen(
             regular.document.creative.stickers.isEmpty()) {
             return null
         }
-        return prepareRegularPhoto(resolver, regular.uri, regular.document, stickers = regularStickerBitmaps(context))
+        val retained = RegularPortablePhotoFile.retainedRasterProof(context, regular.uri)
+        return prepareRegularPhoto(resolver, regular.uri, regular.document,
+            verifiedContext = context.takeIf { retained != null || verifyPhotoForPackage() },
+            expectedSource = retained, stickers = regularStickerBitmaps(context),
+            allowUnverifiedFallback = retained == null)
     }
 
     fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
@@ -2178,7 +2380,7 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = prepareNativePhoto(prepared.state)
+            photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result
@@ -2231,7 +2433,7 @@ fun PhotoEditorScreen(
                         return@launch
                     }
                 }
-                photo = prepareNativePhoto(prepared.state)
+                photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
                 val displaced = if (pending?.discard == true || current.id == selected.ref.id ||
                     current.regular == null && current.pro == null) null
                 else when (val result = nativeStore.prepare(current)) {
@@ -2410,7 +2612,10 @@ fun PhotoEditorScreen(
                 retainRegularOnDeparture(pending) { workspaceNavigation = workspaceNavigation.open(target) }
             }
             PhotoDepartureKind.PICK_PHOTO, PhotoDepartureKind.PICK_PRECISION,
-            PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF -> photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
+            PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
+            PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D ->
+                photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
             PhotoDepartureKind.STITCH_PANORAMA -> panoramaToken = pending.token
@@ -2573,7 +2778,7 @@ fun PhotoEditorScreen(
                     val state = loaded.value.state
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
-                    prepared = prepareNativePhoto(state)
+                    prepared = prepareNativePhoto(state, recoveredOwner = true)
                     applyNativeWork(state, prepared, preserveIndependentPro)
                     prepared = null
                     nativeActive = loaded.value
@@ -2707,6 +2912,11 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_PHOTO -> null
                     PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
                     PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
+                    PhotoDepartureKind.PICK_NEF -> RegularPrecisionFormat.NIKON_D1H_NEF
+                    PhotoDepartureKind.PICK_NIKON_D2H -> RegularPrecisionFormat.NIKON_D2H_NEF
+                    PhotoDepartureKind.PICK_CANON_350D -> RegularPrecisionFormat.CANON_350D_CR2
+                    PhotoDepartureKind.PICK_CANON_400D -> RegularPrecisionFormat.CANON_400D_CR2
+                    PhotoDepartureKind.PICK_CANON_450D -> RegularPrecisionFormat.CANON_450D_CR2
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
@@ -2714,12 +2924,21 @@ fun PhotoEditorScreen(
                 if (uri == null) cancelDeparture()
                 else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
             }
-            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF) {
+            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
+                kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
+                kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
+                kind == PhotoDepartureKind.PICK_CANON_450D) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
-                    val mimeTypes = if (kind == PhotoDepartureKind.PICK_DNG) {
-                        arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
-                    } else arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    val mimeTypes = when (kind) {
+                        PhotoDepartureKind.PICK_DNG ->
+                            arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+                        PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
+                            arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
+                        PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D ->
+                            arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
+                        else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    }
                     picker.launch(mimeTypes)
                 }
             } else {
@@ -2731,10 +2950,31 @@ fun PhotoEditorScreen(
         }
     }
 
-    LaunchedEffect(initialCollagePhoto?.uri) {
-        val photo = initialCollagePhoto
-        if (photo != null) loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true,
-            expectedCollageSource = photo.sourceIdentity)
+    LaunchedEffect(initialCollagePhoto?.uri, restoredCollageChild?.editorOwner) {
+        val photo = initialCollagePhoto ?: return@LaunchedEffect
+        val child = restoredCollageChild
+        if (child == null) {
+            loadPhoto(Uri.parse(photo.uri), photo.edits, establishBaseline = true,
+                expectedCollageSource = photo.sourceIdentity)
+        } else {
+            loadPhoto(Uri.parse(child.uri), child.edits, establishBaseline = true,
+                projectRef = child.saved, restoredOwnerId = child.editorOwner,
+                expectedCollageSource = child.source, onLoaded = {
+                    contentRevision = child.revision
+                    photoEntryDocument = photo.edits
+                    baselineDocument = child.clean
+                    history = child.history
+                    selectedTab = EditTab.entries.firstOrNull { it.name == child.tool } ?: EditTab.LOOKS
+                    activeLook = child.activeLook
+                    selectedPrivacy = child.selectedPrivacy
+                    creativeTools = child.creative
+                    chromeVisible = child.chromeVisible
+                    zoom = child.zoom
+                    panX = child.panX
+                    panY = child.panY
+                    notice = "Tile draft resumed"
+                })
+        }
     }
 
     BackHandler(enabled = onDoneCollagePhoto != null) {
@@ -2848,6 +3088,57 @@ fun PhotoEditorScreen(
         )
     }
 
+    photoPackageChoice?.takeIf {
+        it.ownerId == photoOwnerId && it.contentRevision == contentRevision &&
+            workspaceNavigation.current == WorkspaceMode.PHOTO
+    }?.let { target ->
+        fun ownsChoice() = photoPackageChoice == target && target.ownerId == photoOwnerId &&
+            target.contentRevision == contentRevision && workspaceNavigation.current == WorkspaceMode.PHOTO
+        RegularPhotoPackageChoices(
+            canSave = sourceUri != null && original != null,
+            onOpen = {
+                if (ownsChoice()) {
+                    photoPackageChoice = null
+                    startPhotoPackage(RegularPhotoPackageAction.Open)
+                }
+            },
+            onSave = { withOriginal ->
+                if (ownsChoice()) {
+                    photoPackageChoice = null
+                    savePhotoPackage(withOriginal)
+                }
+            },
+            onDismiss = { if (photoPackageChoice == target) photoPackageChoice = null }
+        )
+    }
+    LaunchedEffect(photoPackageTransfer, photoOwnerId, contentRevision, workspaceNavigation.current) {
+        val active = photoPackageTransfer
+        if (active != null && (active.token.ownerId != photoOwnerId ||
+                active.token.contentRevision != contentRevision || workspaceNavigation.current != WorkspaceMode.PHOTO)) {
+            photoPackageTransfer = null
+        }
+    }
+    photoPackageTransfer?.let { transfer ->
+        key(transfer.token.operationId) {
+            fun ownsPackage() = photoPackageTransfer === transfer && transfer.token.ownerId == photoOwnerId &&
+                transfer.token.contentRevision == contentRevision && workspaceNavigation.current == WorkspaceMode.PHOTO
+            RegularPhotoPackageFlow(context, transfer.action, ::ownsPackage, onOpen = { prepared ->
+                if (!ownsPackage()) false
+                else {
+                    photoPackageTransfer = null
+                    requestPhotoReplacement(PhotoReplacement(prepared.uri, edits = prepared.recipe.document,
+                        precisionFormat = prepared.recipe.precisionFormat, packagedPhoto = prepared))
+                    pendingDeparture?.replacement?.packagedPhoto === prepared
+                }
+            }, onFinish = { message ->
+                if (ownsPackage()) {
+                    photoPackageTransfer = null
+                    if (message != null) notice = message
+                }
+            })
+        }
+    }
+
     nativeOpenError?.let { message ->
         AlertDialog(onDismissRequest = { nativeOpenError = null },
             title = { Text("Could not open the work") },
@@ -2875,6 +3166,9 @@ fun PhotoEditorScreen(
                 onInlineSaveAcknowledged = { consumed ->
                     if (inlineProSaveAcknowledgement === consumed) inlineProSaveAcknowledgement = null
                 },
+                linkedPortableLineage = nativeActive?.state?.let { active ->
+                    active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey() && active.regular != null
+                } == true,
                 linkedDraftDirty = nativeActive?.state?.let { active ->
                     active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey() &&
                         active.regular?.ownerId == photoOwnerId &&
@@ -3336,6 +3630,26 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_SECONDARY_MEDIA, "Open DNG…") {
                             requestDeparture(PhotoDepartureKind.PICK_DNG, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.VIEW_DNG_PREVIEW, "View DNG embedded preview…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
+                                dngPreviewToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CAMERA_RAW, "Open Nikon D1H NEF…") {
+                            requestDeparture(PhotoDepartureKind.PICK_NEF, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_NIKON_D2H_RAW, "Open Nikon D2H NEF…") {
+                            requestDeparture(PhotoDepartureKind.PICK_NIKON_D2H, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_350D_RAW, "Open Canon EOS 350D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_350D, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_400D_RAW, "Open Canon EOS 400D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_400D, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_450D_RAW, "Open Canon EOS 450D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_450D, null, null)
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                         })
@@ -3388,10 +3702,25 @@ fun PhotoEditorScreen(
                                 sourceUri, precision.identity, document, photoOwnerId, precision.format
                             )
                         }))
+                    if (hasPhoto && !child && isHdrMerge) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export tone-mapped SDR…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
+                                hdrSdrExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
                     if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                             if (!busy && !exporting && !cancelDraft()) {
                                 tiffExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    if (!child && recoverStandaloneRegular) {
+                        add(WorkspaceCommand(WorkspaceCommandId.REGULAR_PHOTO_PACKAGES, "Photo packages…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                photoPackageTransfer == null && !cancelDraft()) {
+                                photoPackageChoice = WorkspaceOperationToken(photoOwnerId, contentRevision)
                             }
                         })
                     }
@@ -3436,29 +3765,48 @@ fun PhotoEditorScreen(
         },
         dock = {
             if (original != null && photoToolsExpanded && precisionSource != null) {
-                RegularDevelopDock(
-                    document = document, enabled = !busy && !exporting,
-                    proof = outputProof,
-                    proofReady = original?.let {
-                        previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
-                    } == true,
-                    onProofChange = { outputProof = it },
-                    onCancel = { cancelDraft() },
-                    onCommit = { commit(it) }, onSlide = { slide(it) }, onFinish = ::finishSlide,
-                    inputProfile = precisionSource?.inputWorkingProfile(),
-                    widePreviewRequested = widePreviewRequested,
-                    widePreviewActive = widePreviewActive,
-                    widePreviewReady = widePreviewReady,
-                    widePreviewBefore = wideBefore,
-                    onWidePreviewChange = { widePreviewRequested = it },
-                    lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
-                        RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
-                            currentLensCalibrationTarget() == target && commit(document.copy(
-                                precisionLens = document.precisionLens.copy(calibrationProfile = profile)
-                            ))
+                val developOwner = photoOwnerId
+                val developSource = precisionSource
+                val developRevision = contentRevision
+                val developEpoch = gestureEpoch
+                fun ownsDevelopInput(): Boolean =
+                    photoOwnerId == developOwner && precisionSource === developSource &&
+                        contentRevision == developRevision && gestureEpoch == developEpoch &&
+                        photoToolsExpanded && !busy && !exporting && pendingDeparture == null &&
+                        !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
+                key(developOwner) {
+                    RegularDevelopDock(
+                        document = document, enabled = !busy && !exporting,
+                        proof = outputProof,
+                        proofReady = original?.let {
+                            previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
+                        } == true,
+                        onProofChange = { if (ownsDevelopInput()) outputProof = it },
+                        onCancel = { if (ownsDevelopInput()) cancelDraft() },
+                        onCommit = { if (ownsDevelopInput()) commit(it) },
+                        onSlide = { if (ownsDevelopInput()) slide(it) },
+                        onFinish = { if (ownsDevelopInput()) finishSlide() },
+                        onAutoWhiteBalance = {
+                            if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = true) }
+                        },
+                        onAutoTone = {
+                            if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = false) }
+                        },
+                        inputProfile = precisionSource?.inputWorkingProfile(),
+                        widePreviewRequested = widePreviewRequested,
+                        widePreviewActive = widePreviewActive,
+                        widePreviewReady = widePreviewReady,
+                        widePreviewBefore = wideBefore,
+                        onWidePreviewChange = { if (ownsDevelopInput()) widePreviewRequested = it },
+                        lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
+                            RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
+                                ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
+                                    precisionLens = document.precisionLens.copy(calibrationProfile = profile)
+                                ))
+                            }
                         }
-                    }
-                )
+                    )
+                }
             } else if (original != null && photoToolsExpanded) {
                 RegularPhotoDock(
                     state = RegularDockState(
@@ -3473,7 +3821,8 @@ fun PhotoEditorScreen(
                         isStandalone = onDoneCollagePhoto == null,
                         showHistogram = false,
                         creativeTool = creativeTools,
-                        cropSize = cropImageSize
+                        cropSize = cropImageSize,
+                        lookSource = sourceUri
                     ),
                     actions = RegularDockActions(
                         onTab = {
@@ -3500,6 +3849,7 @@ fun PhotoEditorScreen(
                         onAutoTone = ::autoTone,
                         onAutoWB = ::autoWB,
                         onSaveLook = ::saveLook,
+                        onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
                         onSaveProject = { saveProject() },
                         onProjects = ::openProjects,
                         onOpen = ::openPicker,
@@ -3539,7 +3889,10 @@ fun PhotoEditorScreen(
             WorkspaceToolsBar(
                 expanded = photoToolsExpanded && original != null,
                 onOpenTools = { photoToolsExpanded = true },
-                onToggleExpanded = { photoToolsExpanded = !photoToolsExpanded },
+                onToggleExpanded = {
+                    if (photoToolsExpanded && precisionSource != null) cancelDraft()
+                    photoToolsExpanded = !photoToolsExpanded
+                },
                 target = if (original == null) "Open a photo to use tools."
                     else if (onDoneCollagePhoto != null) "Selected collage photo" else "Current photo",
                 enabled = original != null && !busy && !exporting
@@ -3584,6 +3937,14 @@ fun PhotoEditorScreen(
                 }
             }
 
+            dngPreviewToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                key(token.operationId) {
+                    RegularDngPreviewDialog { if (dngPreviewToken == token) dngPreviewToken = null }
+                }
+            }
+
             panoramaPlacementToken?.takeIf { it.ownerId == photoOwnerId && it.contentRevision == contentRevision }?.let { token ->
                 (precisionSource as? RegularPanoramaSource)?.let { source ->
                     val onReblend: ((PreparedPanorama) -> Boolean)? = if (standaloneRegularRoot() == null) null
@@ -3608,18 +3969,38 @@ fun PhotoEditorScreen(
                 }
             }
 
+            hdrSdrExportToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                (precisionSource as? RegularHdrSource)?.let { source ->
+                    val captured = document
+                    key(token.operationId) {
+                        RegularHdrSdrExportDialog(source, captured, onDismiss = {
+                            if (hdrSdrExportToken == token) hdrSdrExportToken = null
+                        }) { whitePoint ->
+                            if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
+                                token.contentRevision == contentRevision && document == captured &&
+                                precisionSource === source && !busy && !exporting && pendingDeparture == null &&
+                                switchRequest == null && gestureStart == null) {
+                                hdrSdrExportToken = null
+                                photoExport.requestHdrSdrPng(sourceUri, source.identity, captured, token.ownerId, whitePoint)
+                            }
+                        }
+                    }
+                }
+            }
             tiffExportToken?.let { token ->
                 val inputProfile = precisionSource?.inputWorkingProfile()
                 val selected = inputProfile?.let(document.precisionProfile::working)
                     ?.takeIf { !document.precisionProfile.isNeutral }
-                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace ->
+                Tiff16ExportDialog(onDismiss = { tiffExportToken = null }, workingProfile = selected, onProfile = { colorSpace, sharpenOutput ->
                     if (tiffExportToken == token) {
                         tiffExportToken = null
                         val precision = precisionSource
                         if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
                             precision != null && precision !is RegularHdrSource && sourceUri != null && !cancelDraft()) {
                             photoExport.requestPrecision(sourceUri, precision.identity, document,
-                                photoOwnerId, precision.format, colorSpace)
+                                photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput)
                         }
                     }
                 })

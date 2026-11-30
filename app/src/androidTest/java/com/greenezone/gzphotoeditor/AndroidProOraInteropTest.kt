@@ -25,14 +25,18 @@ import com.greenezone.gzphotoeditor.editor.ProOraInterop
 import com.greenezone.gzphotoeditor.editor.ProOraNode
 import com.greenezone.gzphotoeditor.editor.ProOraRejected
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProPsdNativeBridge
+import com.greenezone.gzphotoeditor.editor.ProPsdRejected
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import com.greenezone.gzphotoeditor.editor.withLayerTree
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
@@ -144,6 +148,45 @@ class AndroidProOraInteropTest {
             ProDocument(listOf(grade), canvasSize = size), "Adjustment") }
         assertEquals(blueId, gradeFailure.recordId)
         assertTrue(gradeFailure.message.orEmpty().contains("backdrop"))
+    }
+
+    @Test
+    fun hiddenNativeGroupRoundTripsThroughOpenRasterAndFailsBeforeUnsupportedPsdPreparation() {
+        val owned = mutableListOf<Uri>()
+        try {
+            val red = shape(photoId, "Red backdrop", Color.RED)
+            val blue = shape(blueId, "Visible child", Color.BLUE)
+            val group = ProLayerNode.Group(groupId, "Hidden group", listOf(ProLayerNode.Layer(blueId)), visible = false)
+            val project = ProDocument(listOf(red, blue), background = ProBackground.TRANSPARENT, canvasSize = size,
+                layerTree = ProLayerTree(listOf(ProLayerNode.Layer(photoId), group)))
+            val expected = rendered(project)
+            assertEquals(Color.RED, expected[32 * 64 + 48])
+            assertEquals(0, expected[32 * 64 + 8])
+            val lockedTree = ProLayerTree(listOf(ProLayerNode.Layer(photoId), group.copy(locked = true)))
+            val refusal = assertThrows(ProPsdRejected::class.java) {
+                ProPsdNativeBridge.prepareExport(context, project.withLayerTree(lockedTree), "Locked group PSD")
+            }
+            assertTrue(refusal.message.orEmpty().contains("hidden group", ignoreCase = true))
+            assertTrue(refusal.message.orEmpty().contains("no lock"))
+            val transfer = ProOraInterop.prepareExport(context, project, "Hidden group ORA")
+            val archive = ByteArrayOutputStream().also { ProOraArchive.write(transfer, it) }.toByteArray()
+            val reloaded = ProOraArchive.read(ByteArrayInputStream(archive))
+            val groupRecord = reloaded.roots.last() as ProOraNode.Group
+            assertFalse(groupRecord.visible)
+            assertTrue((groupRecord.children.single() as ProOraNode.Layer).visible)
+            assertArrayEquals(expected, pixels(reloaded.merged.copyBytes()))
+            val plan = ProOraInterop.prepareImport(reloaded)
+            val imported = plan.materialize(context,
+                plan.assets.associate { it.path to publish(owned, it.png.copyBytes()) })
+            assertEquals(project.layerTree, imported.layerTree)
+            assertArrayEquals(expected, rendered(imported))
+            val restoredTree = requireNotNull(imported.layerTree?.groupVisibility(groupId, true))
+            val shown = imported.withLayerTree(restoredTree)
+            assertEquals(Color.BLUE, rendered(shown)[32 * 64 + 48])
+            assertTrue(imported.layers[1].visible)
+        } finally {
+            owned.forEach { context.contentResolver.delete(it, null, null) }
+        }
     }
 
     private fun shape(id: String, name: String, color: Int) = ProLayer(

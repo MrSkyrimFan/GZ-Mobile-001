@@ -7,6 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
+import java.nio.ByteBuffer
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Collections
@@ -34,7 +35,8 @@ internal class RegularHdrSource private constructor(
     class Recipe(
         val crop: RegularHdrAlignment.Crop,
         val referenceSha256: String,
-        inputs: List<Input>
+        inputs: List<Input>,
+        val motionProtection: RegularHdrMerge.MotionProtection = RegularHdrMerge.MotionProtection.BALANCED
     ) {
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
     }
@@ -54,6 +56,27 @@ internal class RegularHdrSource private constructor(
         checkActive()
         samples.copyInto(destination, 0, y * width, (y + 1) * width)
         checkActive()
+    }
+
+    /** Keep the verified pixels and original identities when copying a bracket to new provider locations. */
+    fun writeWithOriginalLocations(
+        destination: OutputStream, locations: List<String>, checkActive: () -> Unit = {}
+    ) {
+        checkActive()
+        require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
+        val rebound = Recipe(recipe.crop, recipe.referenceSha256,
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.motionProtection)
+        validate(rebound)
+        val out = DataOutputStream(destination)
+        writeHeader(out, rebound, checkActive)
+        val scanline = ByteBuffer.allocate(identity.width * 3 * Float.SIZE_BYTES)
+        for (y in 0 until identity.height) {
+            checkActive()
+            writeSampleRow(out, scanline, samples, y * identity.width * 3)
+        }
+        for (decision in RegularHdrMerge.Decision.entries) out.writeInt(count(decision))
+        checkActive()
+        out.flush()
     }
 
     override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy {
@@ -102,6 +125,8 @@ internal class RegularHdrSource private constructor(
         private const val MAX_LINEAR = 262_144f
         private const val MAGIC = 0x475A4852 // GZHR
         private const val VERSION = 1
+        private const val MOTION_PROTECTION_VERSION = 2
+        private const val STRONG_POLICY = 1
 
         /** The borrowed destination may be published only after a complete successful return. */
         fun write(
@@ -114,6 +139,7 @@ internal class RegularHdrSource private constructor(
             validate(recipe)
             val crop = recipe.crop
             val lineage = plan.lineage
+            require(plan.motionProtection == recipe.motionProtection)
             require(lineage.grid == RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB))
             require(lineage.sources[lineage.referenceIndex].identity.sha256 == recipe.referenceSha256)
             require(lineage.sources.map { it.identity } == recipe.inputs.map { it.identity })
@@ -125,8 +151,26 @@ internal class RegularHdrSource private constructor(
                 require(source.exposureStops == input.stops && source.sourceToGrid == expected)
             }
             val out = DataOutputStream(destination)
+            writeHeader(out, recipe, checkActive)
+            val scanline = ByteBuffer.allocate(crop.width * 3 * Float.SIZE_BYTES)
+            val result = plan.mergeRows(checkActive) { _, rgb, _, _ ->
+                writeSampleRow(out, scanline, rgb, 0)
+            }
+            for (decision in RegularHdrMerge.Decision.entries) out.writeInt(result.count(decision))
+            checkActive()
+            out.flush()
+        }
+
+        private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
+            val crop = recipe.crop
             out.writeInt(MAGIC)
-            out.writeShort(VERSION)
+            when (recipe.motionProtection) {
+                RegularHdrMerge.MotionProtection.BALANCED -> out.writeShort(VERSION)
+                RegularHdrMerge.MotionProtection.STRONG -> {
+                    out.writeShort(MOTION_PROTECTION_VERSION)
+                    out.writeByte(STRONG_POLICY)
+                }
+            }
             out.writeInt(crop.left)
             out.writeInt(crop.top)
             out.writeInt(crop.width)
@@ -144,19 +188,16 @@ internal class RegularHdrSource private constructor(
                 out.writeByte(input.offset.dx)
                 out.writeByte(input.offset.dy)
             }
-            val scanline = ByteArray(crop.width * 3 * Float.SIZE_BYTES)
-            val bits = java.nio.ByteBuffer.wrap(scanline)
-            val result = plan.mergeRows(checkActive) { _, rgb, _, _ ->
-                bits.clear()
-                for (sample in rgb) {
-                    require(sample in -MAX_LINEAR..MAX_LINEAR)
-                    bits.putInt(sample.toRawBits())
-                }
-                out.write(scanline)
+        }
+
+        private fun writeSampleRow(out: DataOutputStream, row: ByteBuffer, samples: FloatArray, offset: Int) {
+            row.clear()
+            for (index in offset until offset + row.capacity() / Float.SIZE_BYTES) {
+                val sample = samples[index]
+                require(sample in -MAX_LINEAR..MAX_LINEAR)
+                row.putInt(sample.toRawBits())
             }
-            for (decision in RegularHdrMerge.Decision.entries) out.writeInt(result.count(decision))
-            checkActive()
-            out.flush()
+            out.write(row.array())
         }
 
         /** Verify exact encoded bytes through EOF and return only a complete native RGB frame. */
@@ -169,7 +210,15 @@ internal class RegularHdrSource private constructor(
             val counter = BoundedInput(source, expected?.byteLength ?: PrecisionPng16.MAX_SOURCE_BYTES.toLong())
             val hash = MessageDigest.getInstance("SHA-256")
             val input = DataInputStream(DigestInputStream(counter, hash))
-            require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION) { "Unsupported HDR merge." }
+            require(input.readInt() == MAGIC) { "Unsupported HDR merge." }
+            val motionProtection = when (input.readUnsignedShort()) {
+                VERSION -> RegularHdrMerge.MotionProtection.BALANCED
+                MOTION_PROTECTION_VERSION -> {
+                    require(input.readUnsignedByte() == STRONG_POLICY) { "Unsupported HDR motion protection." }
+                    RegularHdrMerge.MotionProtection.STRONG
+                }
+                else -> throw IOException("Unsupported HDR merge version.")
+            }
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUTF()
             val count = input.readUnsignedByte()
@@ -182,7 +231,7 @@ internal class RegularHdrSource private constructor(
                 )
                 Input(uri, identity, input.readDouble(),
                     RegularHdrAlignment.Offset(input.readByte().toInt(), input.readByte().toInt()))
-            })
+            }, motionProtection)
             validate(recipe)
             if (expected != null && (expected.width != crop.width || expected.height != crop.height)) {
                 throw IOException("The native HDR merge has changed.")

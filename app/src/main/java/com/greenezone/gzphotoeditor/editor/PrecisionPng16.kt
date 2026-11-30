@@ -41,6 +41,13 @@ internal object PrecisionPng16 {
     private val srgbChromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
     private val displayP3Chromaticities = intArrayOf(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
 
+    internal fun supportsStandardDimensions(width: Int, height: Int): Boolean =
+        width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS
+
+    internal fun supportsOutputDimensions(width: Int, height: Int, sourceFormat: RegularPrecisionFormat): Boolean =
+        supportsStandardDimensions(width, height) ||
+            RegularRawCameraCapability.forFormat(sourceFormat)?.matchesDimensions(width, height) == true
+
     data class Info(
         val width: Int, val height: Int, val hasAlpha: Boolean, val renderingIntent: Int,
         val colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
@@ -205,8 +212,15 @@ internal object PrecisionPng16 {
     fun writeLinearSrgb(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean, exposureEv: Float = 0f,
         cancelCheck: () -> Unit = {}, fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearSrgb(
+        width, height, destination, hasAlpha, exposureEv, cancelCheck, RegularPrecisionFormat.PNG16, fillRow
+    )
+
+    internal fun writeLinearSrgb(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean, exposureEv: Float,
+        cancelCheck: () -> Unit, sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
     ): Info {
-        require(width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS)
+        require(supportsOutputDimensions(width, height, sourceFormat))
         requireExposure(exposureEv)
         cancelCheck()
         val info = Info(width, height, hasAlpha, renderingIntent = 0)

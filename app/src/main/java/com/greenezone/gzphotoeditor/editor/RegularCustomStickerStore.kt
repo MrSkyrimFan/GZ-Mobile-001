@@ -60,6 +60,8 @@ internal class RegularCustomStickerStore(private val context: Context) {
         val local = original(digest)
         if (isFile(local)) yield(local)
         yieldAll(EmbeddedCollageFile.packagedArtworkCandidates(context, digest))
+        yieldAll(EmbeddedProSources.packagedArtworkCandidates(context, digest))
+        yieldAll(RegularPortablePhotoFile.packagedArtworkCandidates(context, digest))
     }
 
     private fun matches(file: File, digest: String, checkActive: () -> Unit): Boolean = try {
@@ -175,13 +177,20 @@ internal class RegularCustomStickerStore(private val context: Context) {
         checkActive()
         for (file in eligibleOriginals(ref.artwork)) {
             checkActive()
-            val key = Triple(file.absolutePath, digest, thumbnail)
-            cache.get(key)?.let { return it }
-            if (matches(file, digest, checkActive)) {
-                return decode(file, thumbnail, checkActive).also { cache.put(key, it) }
-            }
+            exactBitmap(file, digest, thumbnail, checkActive)?.let { return it }
         }
         throw IOException("The exact custom sticker is unavailable.")
+    }
+
+    internal fun previewPackagedBitmap(file: File, digest: String, checkActive: () -> Unit): Bitmap =
+        exactBitmap(file, digest, false, checkActive)
+            ?: throw IOException("The exact packaged sticker is unavailable.")
+
+    private fun exactBitmap(file: File, digest: String, thumbnail: Boolean, checkActive: () -> Unit): Bitmap? {
+        val key = Triple(file.absolutePath, digest, thumbnail)
+        cache.get(key)?.let { return it }
+        if (!matches(file, digest, checkActive)) return null
+        return decode(file, thumbnail, checkActive).also { cache.put(key, it) }
     }
 
     private fun original(id: String): File {

@@ -30,6 +30,18 @@ internal class NativeWorkFiles(private val context: Context) {
     fun derivativeUri(sha: String) =
         FileProvider.getUriForFile(context, context.packageName + ".nativework", derivative(sha))
 
+    fun ownsRegularManagedSource(
+        uri: Uri, identity: RegularPrecisionSource.Identity, format: RegularPrecisionFormat
+    ): Boolean {
+        val native = when (format) {
+            RegularPrecisionFormat.HDR_FLOAT -> ownsHdrSourceUri(uri)
+            RegularPrecisionFormat.FOCUS_FLOAT -> ownsFocusSourceUri(uri)
+            RegularPrecisionFormat.PANORAMA_FLOAT -> ownsPanoramaSourceUri(uri)
+            else -> return false
+        }
+        return native || RegularPortablePhotoFile.hasManagedSourceProof(context, uri, identity, format)
+    }
+
     fun ownsHdrSourceUri(uri: Uri): Boolean {
         if (uri.scheme != "content" || uri.authority != context.packageName + ".hdrmerge" ||
             uri.query != null || uri.fragment != null) return false
@@ -64,7 +76,9 @@ internal class NativeWorkFiles(private val context: Context) {
 
     fun derivativeSha(uri: Uri): String? {
         if (uri.authority != context.packageName + ".nativework") return null
-        if (ProOraSourceStore.requireSource(context, uri) || EmbeddedCollageFile.requireSource(context, uri)) return null
+        if (ProOraSourceStore.requireSource(context, uri) || EmbeddedCollageFile.requireSource(context, uri) ||
+            EmbeddedProSources.proof(context, uri) != null ||
+            RegularPortablePhotoFile.retainedRasterProof(context, uri) != null) return null
         val segments = uri.pathSegments
         require(segments.size == 2 && segments[0] == "derivatives" && segments[1].endsWith(".png"))
         return segments[1].removeSuffix(".png").also { require(validSha(it)) }

@@ -67,8 +67,9 @@ jobs:
   android-emulator:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # Keep room for external process recovery after the full Android 15 suite.
-    timeout-minutes: 85
+    # Preserve time for the full Android 15 inventory and the separate process routes.
+    # The 749-method predecessor reached the earlier 85-minute host limit.
+    timeout-minutes: 110
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
     permissions:
@@ -86,6 +87,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
+      - name: Provision exact CC0 camera originals for instrumentation
+        run: bash .github/scripts/prepare-camera-raw-fixtures.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -127,7 +130,8 @@ jobs:
   android-minimum-api29:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    # The 781-method run completed in 87m09s. Leave room for host timing variation.
+    timeout-minutes: 105
     env:
       ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
       GZ_CI_HEAP_MIB: '256'
@@ -146,6 +150,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
+      - name: Provision exact CC0 camera originals for instrumentation
+        run: bash .github/scripts/prepare-camera-raw-fixtures.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

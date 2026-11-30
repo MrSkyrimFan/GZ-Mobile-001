@@ -1,24 +1,33 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -28,7 +37,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProSubjectOutlineRouteTest {
@@ -151,10 +162,165 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
-    private fun mount(work: Work, environment: Context) {
+    @Test
+    fun guidedCutoutRetainsAnUnmarkedTranslucentStrandAndHoleThroughNamedReopen() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-guided-strand-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var mounted: Work? = null
+        try {
+            val body = Color.rgb(224, 32, 64)
+            val strand = Color.argb(128, 224, 32, 64)
+            val backdrop = Color.GREEN
+            val input = source { x, y ->
+                when {
+                    x in 20..24 && y in 24..28 -> Color.TRANSPARENT
+                    x in 8..29 && y in 18..46 -> body
+                    x in 30..45 && y == 32 -> strand
+                    else -> backdrop
+                }
+            }.also(owned::add)
+            val sentinel = byteArrayOf(31, 47, 59, 71)
+            val output = media("guided-strand-out") { it.write(sentinel) }.also(owned::add)
+            val original = bytes(input)
+            val decodedSource = requireNotNull(BitmapFactory.decodeByteArray(original, 0, original.size))
+            try {
+                assertEquals(128, Color.alpha(decodedSource.getPixel(42, 32)))
+                assertEquals(backdrop, decodedSource.getPixel(42, 31))
+                assertEquals(0, Color.alpha(decodedSource.getPixel(22, 26)))
+                assertEquals(body, decodedSource.getPixel(16, 36))
+            } finally { decodedSource.recycle() }
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(input.toString(), name = "Strand photo", layerId = id(31)), size, placementId = id(32))
+            val initial = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val work = Work(initial).also { mounted = it }
+            mount(work, storage, destination(output))
+
+            rule.openProTool("Subject")
+            waitEnabled("pro-subject-keep")
+            fun guide(from: Int, to: Int, row: Int) {
+                rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    fun position(x: Int) = center + Offset(
+                        ((x + .5f) / size.width - .5f) * edge,
+                        ((row + .5f) / size.height - .5f) * edge
+                    )
+                    swipe(position(from), position(to))
+                }
+            }
+            guide(12, 22, 36)
+            waitEnabled("pro-subject-undo-guide")
+            tag("pro-subject-remove")
+            guide(51, 59, 32)
+            waitEnabled("pro-subject-run")
+            tag("pro-subject-run")
+            waitEnabled("pro-subject-apply")
+            tag("pro-subject-before")
+            rule.onNodeWithTag("pro-subject-before").assertIsSelected()
+            tag("pro-subject-after")
+            rule.onNodeWithTag("pro-subject-after").assertIsSelected()
+            waitEnabled("pro-subject-apply")
+            tag("pro-subject-apply")
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().paintedMask?.subject != null &&
+                    work.session.value.history.undo.lastOrNull()?.document == initial
+            }
+            val applied = rule.runOnIdle { work.document.value }
+            val matte = requireNotNull(applied.layers.single().paintedMask?.subject)
+            assertEquals(photo.layerId, matte.mask.basis.layerId)
+            assertEquals(photo.nativePlacementId, matte.mask.basis.placementId)
+            assertEquals(size, matte.mask.sampleSize)
+            assertEquals(listOf(ProSubjectHintKind.KEEP, ProSubjectHintKind.REMOVE), matte.guidance.hints.map { it.kind })
+            val (keep, remove) = matte.guidance.hints
+            assertTrue(keep.radius < .05f && keep.points.all { it.x < .45f && it.y > .50f })
+            assertTrue(remove.radius < .05f && remove.points.all { it.x > .75f })
+            // The guide lies inside the body. The solver supplies the distant 1-pixel strand and the hole.
+            assertEquals(255, matte.mask.coverageAt(42, 32))
+            assertEquals(0, matte.mask.coverageAt(42, 31))
+            assertEquals(0, matte.mask.coverageAt(22, 26))
+            assertEquals(255, matte.mask.coverageAt(16, 36))
+            assertEquals(original.size.toLong(), matte.mask.basis.source.bytes)
+            assertEquals(MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02x".format(it) }, matte.mask.basis.source.sha256)
+
+            val name = "Guided translucent strand"
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == name }
+            val saved = requireNotNull(ProStore.loadNamed(storage, name))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            option("Open project…")
+            touch(name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+
+            option("Export image…")
+            touch("JPEG · JPG  ▾")
+            touch("PNG · Lossless")
+            touch("Save PNG")
+            rule.waitUntil(15_000) {
+                val data = bytes(output)
+                data.size > sentinel.size && data.takeLast(PNG_END.size) == PNG_END &&
+                    PendingExportJournal(storage.filesDir).read(ExportWorkspace.PRO) == null
+            }
+            val export = bytes(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(export, 0, export.size))
+            try {
+                assertEquals(size.width, decoded.width)
+                assertEquals(size.height, decoded.height)
+                val strandPixel = decoded.getPixel(42, 32)
+                assertEquals(128, Color.alpha(strandPixel))
+                assertEquals(224.0, Color.red(strandPixel).toDouble(), 1.0)
+                assertEquals(32.0, Color.green(strandPixel).toDouble(), 1.0)
+                assertEquals(64.0, Color.blue(strandPixel).toDouble(), 1.0)
+                assertEquals(0, Color.alpha(decoded.getPixel(42, 31)))
+                assertEquals(0, Color.alpha(decoded.getPixel(22, 26)))
+                assertEquals(body, decoded.getPixel(16, 36))
+            } finally { decoded.recycle() }
+
+            for ((background, expected) in listOf(
+                ProBackground.BLACK to Color.rgb(112, 16, 32),
+                ProBackground.WHITE to Color.rgb(239, 143, 159)
+            )) {
+                val rendered = ProRaster.renderBoundSources(storage, applied.copy(background = background),
+                    size.width, size.height, preview = false)
+                try {
+                    val pixel = rendered.getPixel(42, 32)
+                    assertEquals(255, Color.alpha(pixel))
+                    assertEquals(Color.red(expected).toDouble(), Color.red(pixel).toDouble(), 1.0)
+                    assertEquals(Color.green(expected).toDouble(), Color.green(pixel).toDouble(), 1.0)
+                    assertEquals(Color.blue(expected).toDouble(), Color.blue(pixel).toDouble(), 1.0)
+                    assertEquals(background.argb, rendered.getPixel(42, 31))
+                    assertEquals(background.argb, rendered.getPixel(22, 26))
+                } finally { rendered.recycle() }
+            }
+            assertArrayEquals(original, bytes(input))
+        } finally {
+            mounted?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun mount(work: Work, environment: Context, picker: ActivityResultRegistryOwner? = null) {
+        val registryOwner = picker ?: rule.activity
         rule.setContent {
             if (work.mounted.value) key(work.generation.intValue) {
-                CompositionLocalProvider(LocalContext provides environment) {
+                CompositionLocalProvider(LocalContext provides environment,
+                    LocalActivityResultRegistryOwner provides registryOwner) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         ProWorkspaceScreenContent(
                             document = work.document.value, onDocument = { work.document.value = it },
@@ -167,20 +333,26 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
-    private fun source(): Uri {
+    private fun source(pixel: ((Int, Int) -> Int)? = null): Uri = media("source") { stream ->
+        val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+        try {
+            if (pixel == null) image.eraseColor(Color.GREEN)
+            else {
+                val colors = IntArray(size.width * size.height) { i -> pixel(i % size.width, i / size.width) }
+                image.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
+            }
+            assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+        } finally { image.recycle() }
+    }
+
+    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-outline-${System.nanoTime()}.png")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-outline-$role-${System.nanoTime()}.png")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }))
         try {
-            val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-            try {
-                image.eraseColor(Color.GREEN)
-                requireNotNull(resolver.openOutputStream(uri, "wt")).use {
-                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
-                }
-            } finally { image.recycle() }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
             assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null))
@@ -188,6 +360,19 @@ class AndroidProSubjectOutlineRouteTest {
         } catch (failure: Throwable) {
             resolver.delete(uri, null, null)
             throw failure
+        }
+    }
+
+    private fun destination(uri: Uri) = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.StartActivityForResult)
+                val request = input as Intent
+                check(request.action == Intent.ACTION_CREATE_DOCUMENT && request.type == "image/png")
+                dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+            }
         }
     }
 
@@ -234,4 +419,8 @@ class AndroidProSubjectOutlineRouteTest {
         rule.waitUntil(15_000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
 
     private fun id(n: Int) = "80000000-0000-4000-8000-" + n.toString().padStart(12, '0')
+
+    private companion object {
+        val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
+    }
 }

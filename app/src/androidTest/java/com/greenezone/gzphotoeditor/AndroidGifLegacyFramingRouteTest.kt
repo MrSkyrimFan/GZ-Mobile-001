@@ -3,32 +3,46 @@ package com.greenezone.gzphotoeditor
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.GifAspect
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
+import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifTimedCaption
+import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
+import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.correctedLegacyGifFraming
+import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
+import com.greenezone.gzphotoeditor.ui.VideoGifScreenContent
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
@@ -96,6 +110,15 @@ class AndroidGifLegacyFramingRouteTest {
             tap("Keep current")
             assertEquals(old.content, current.value)
 
+            rememberCurrentSource()
+            waitText("Current source remembered. Save the project to keep its fingerprint.")
+            assertEquals(old.content.copy(video = requireNotNull(old.content.video).copy(
+                fingerprint = fingerprint(sample))), current.value)
+            assertEquals(320 to 256, GifMath.dimensions(current.value))
+            assertEquals(oldPayload, savedFile.readText())
+            compose.onNodeWithContentDescription("Undo").performClick()
+            compose.waitUntil(15_000) { current.value == old.content }
+
             command("workspace-command-review_framing")
             waitText("Compare GIF framing")
             tap("Save corrected copy")
@@ -128,6 +151,228 @@ class AndroidGifLegacyFramingRouteTest {
             target.contentResolver.delete(source, null, null)
             region.deleteRecursively()
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun actualFramingComparisonKeepsTheInspectedCaptionKeyWithinTheSameSourceFrame() {
+        val sample = instrument.context.assets.open("gif_aspect_anamorphic.mp4").use { it.readBytes() }
+        val region = Files.createTempDirectory(target.cacheDir.toPath(), "gz-framing-caption-").toFile()
+        val nonce = UUID.randomUUID().toString().take(8)
+        val storage = object : ContextWrapper(target) {
+            override fun getFilesDir(): File = File(region, "files").also { it.mkdirs() }
+            override fun getCacheDir(): File = File(region, "cache").also { it.mkdirs() }
+        }
+        val source = publish(sample, nonce)
+        try {
+            val probed = VideoGifSource.document(storage, source)
+            val clip = requireNotNull(probed.video)
+            assertEquals(256, requireNotNull(clip.displayWidth))
+            val key = GifCaptionAppearanceKey(2, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+            val cue = GifTimedCaption(UUID.randomUUID().toString(), "GZ CAPTION", 0, 12,
+                GifCaptionPlacement.BOTTOM, GifCaptionAppearanceKeys(listOf(key)))
+            val legacy = probed.copy(size = GifSize.SMALL, fit = GifFit.FILL,
+                video = clip.copy(displayWidth = null, displayHeight = null, fps = 8),
+                timedCaptions = GifTimedCaptions(listOf(cue)))
+            val schedule = requireNotNull(legacy.captionSchedule())
+            val first = requireNotNull(schedule.firstPartFor(cue.id))
+            val keyed = requireNotNull(schedule.partForKey(cue, key))
+            assertEquals(0, first.sourceIndex)
+            assertEquals(first.sourceIndex, keyed.sourceIndex)
+            assertTrue(keyed.start > first.start)
+            assertEquals(GifCaptionTone.WHITE, requireNotNull(first.appearance).tone)
+            assertEquals(GifCaptionTone.CYAN, requireNotNull(keyed.appearance).tone)
+            val name = "Caption framing $nonce"
+            assertTrue(GifStore.save(storage, name, legacy))
+            val originalNamed = requireNotNull(GifStore.loadNamed(storage, name))
+
+            val current = mutableStateOf(GifDocument())
+            compose.setContent {
+                CompositionLocalProvider(LocalContext provides storage) {
+                    VideoGifScreen(current.value, { current.value = it }, {}, {}, {})
+                }
+            }
+            command("workspace-command-open_project")
+            tap(name)
+            compose.waitUntil(15_000) { current.value == legacy }
+            val descriptions = listOf("Current GIF framing", "Corrected GIF framing")
+            fun topCyan(description: String): Int {
+                val image = compose.onNodeWithContentDescription(description).assertIsDisplayed().captureToImage()
+                val colors = image.toPixelMap()
+                var count = 0
+                for (y in 0 until image.height * 2 / 5) for (x in 0 until image.width) {
+                    val pixel = colors[x, y]
+                    if (pixel.red in .51f.. .64f && pixel.green >= .89f && pixel.blue >= .94f) count++
+                }
+                return count
+            }
+
+            command("workspace-command-review_framing")
+            waitText("Compare GIF framing")
+            val initial = descriptions.map(::topCyan)
+            tap("Keep current")
+
+            compose.onNodeWithText("Caption").performScrollTo().assertIsDisplayed().performClick()
+            waitText("Preview key 1")
+            compose.onNodeWithText("Preview key 1").performScrollTo().assertIsDisplayed()
+                .performTouchInput { click(center) }
+            command("workspace-command-review_framing")
+            waitText("Compare GIF framing")
+            val selected = descriptions.map(::topCyan)
+            for (i in descriptions.indices) {
+                assertTrue("${descriptions[i]} must show the chosen cyan top caption at the same source frame. " +
+                    "Normal=${initial[i]}, key=${selected[i]}", selected[i] >= initial[i] + 4)
+            }
+            tap("Keep current")
+            assertEquals(legacy, current.value)
+            assertEquals(originalNamed, GifStore.loadNamed(storage, name))
+            assertArrayEquals(sample, requireNotNull(target.contentResolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            target.contentResolver.delete(source, null, null)
+            region.deleteRecursively()
+        }
+    }
+
+    @Test fun rememberRefusesChangedDisplayGeometryWithIdenticalEncodedFramesAndTimestamps() {
+        val original = instrument.context.assets.open("gif_aspect_anamorphic.mp4").use { it.readBytes() }
+        val changed = widerSampleAspect(original)
+        val region = Files.createTempDirectory(target.cacheDir.toPath(), "gz-remember-framing-").toFile()
+        val nonce = UUID.randomUUID().toString().take(8)
+        val storage = object : ContextWrapper(target) {
+            override fun getFilesDir(): File = File(region, "files").also { it.mkdirs() }
+            override fun getCacheDir(): File = File(region, "cache").also { it.mkdirs() }
+        }
+        val name = "Current framing $nonce"
+        val source = publish(original, nonce)
+        try {
+            val originalFrames = encodedFrameWitnesses(source)
+            assertEquals(24, originalFrames.size)
+            assertEquals(24, originalFrames.map { it.first }.toSet().size)
+            val opened = VideoGifSource.document(storage, source)
+            val clip = requireNotNull(opened.video)
+            assertEquals(180 to 144, clip.width to clip.height)
+            assertEquals(256 to 144, clip.displayWidth to clip.displayHeight)
+            assertNull(clip.fingerprint)
+            assertTrue(GifStore.save(storage, name, opened))
+            val originalNamed = requireNotNull(GifStore.loadNamed(storage, name))
+
+            val current = mutableStateOf(GifDocument())
+            val session = mutableStateOf(GifWorkspaceSession())
+            compose.setContent {
+                CompositionLocalProvider(LocalContext provides storage) {
+                    VideoGifScreenContent(current.value, { current.value = it }, {}, {}, {},
+                        session.value, { session.value = it })
+                }
+            }
+            command("workspace-command-open_project")
+            tap(name)
+            compose.waitUntil(15_000) { current.value == opened && session.value.identity?.project == originalNamed.project }
+            val openedSession = compose.runOnIdle { session.value }
+            tap("Reverse")
+            val edited = opened.copy(video = clip.copy(reverse = true))
+            compose.waitUntil(15_000) { current.value == edited }
+            compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+            compose.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+
+            replacePublishedBytes(source, changed)
+            assertNotEquals(fingerprint(original), fingerprint(changed))
+            assertEquals(originalFrames, encodedFrameWitnesses(source))
+            val modified = VideoGifSource.inspect(storage, source)
+            assertEquals(clip.width to clip.height, modified.width to modified.height)
+            assertEquals(clip.durationMs, modified.durationMs)
+            assertEquals(clip.sourceTimesMs, modified.sourceTimesMs)
+            assertEquals(320 to 144, modified.displayWidth to modified.displayHeight)
+
+            rememberCurrentSource()
+            waitText("The source timing or geometry changed since this edit was opened. Your edits are unchanged.")
+            compose.runOnIdle {
+                assertEquals(edited, current.value)
+                assertNull(current.value.video?.fingerprint)
+            }
+            compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+            compose.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+            assertEquals(originalNamed, GifStore.loadNamed(storage, name))
+            assertArrayEquals(changed, requireNotNull(target.contentResolver.openInputStream(source)).use { it.readBytes() })
+
+            replacePublishedBytes(source, original)
+            rememberCurrentSource()
+            waitText("Current source remembered. Save the project to keep its fingerprint.")
+            val remembered = edited.copy(video = requireNotNull(edited.video).copy(fingerprint = fingerprint(original)))
+            compose.runOnIdle {
+                assertEquals(remembered, current.value)
+                assertEquals(openedSession.identity, session.value.identity)
+                assertEquals(openedSession.contentRevision + 2, session.value.contentRevision)
+                assertEquals(openedSession.history.undo.map { it.document } + listOf(opened, edited),
+                    session.value.history.undo.map { it.document })
+                assertTrue(session.value.history.redo.isEmpty())
+            }
+            assertEquals(originalNamed, GifStore.loadNamed(storage, name))
+
+            compose.onNodeWithContentDescription("Undo").performClick()
+            compose.waitUntil(15_000) { current.value == edited }
+            compose.onNodeWithContentDescription("Undo").performClick()
+            compose.waitUntil(15_000) { current.value == opened }
+            compose.onNodeWithContentDescription("Redo").performClick()
+            compose.waitUntil(15_000) { current.value == edited }
+            compose.onNodeWithContentDescription("Redo").performClick()
+            compose.waitUntil(15_000) { current.value == remembered }
+        } finally {
+            target.contentResolver.delete(source, null, null)
+            region.deleteRecursively()
+        }
+    }
+
+    private fun rememberCurrentSource() {
+        compose.onNodeWithTag("workspace-options").assertIsDisplayed().performClick()
+        tap("Remember this source…")
+    }
+
+    private fun fingerprint(bytes: ByteArray) = GifVideoFingerprint(NativeWorkFiles.digest(bytes), bytes.size.toLong())
+
+    private fun replacePublishedBytes(uri: Uri, bytes: ByteArray) {
+        requireNotNull(target.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+    }
+
+    private fun encodedFrameWitnesses(uri: Uri): List<Pair<Long, String>> {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(target, uri, null)
+            val videoTrack = (0 until extractor.trackCount).single { track ->
+                extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME) == "video/avc"
+            }
+            extractor.selectTrack(videoTrack)
+            // The fixture is 7,584 bytes total, so this holds every individual sample.
+            val buffer = ByteBuffer.allocate(8192)
+            return buildList {
+                do {
+                    buffer.clear()
+                    val size = extractor.readSampleData(buffer, 0)
+                    check(size > 0)
+                    add(extractor.sampleTime to NativeWorkFiles.digest(buffer.array().copyOf(size)))
+                } while (extractor.advance())
+            }
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun widerSampleAspect(original: ByteArray): ByteArray {
+        val data = ByteBuffer.wrap(original.copyOf())
+        // The repo's generated AVC fixture stores 64:45 in both pasp and the SPS
+        // extended-SAR VUI. Change both paths to 16:9 without changing box or NAL lengths.
+        assertEquals(0x70617370, data.getInt(605)) // pasp
+        assertEquals(64, data.getInt(609))
+        assertEquals(45, data.getInt(613))
+        assertEquals(0x61766343, data.getInt(547)) // avcC
+        assertEquals(0x010000b4, data.getInt(570))
+        data.putInt(609, 16)
+        data.putInt(613, 9)
+        data.putInt(570, 0x00400024)
+
+        // Keep the track header's display width in sync. It uses 16.16 fixed point.
+        assertEquals(0x746b6864, data.getInt(160)) // tkhd
+        assertEquals(256 shl 16, data.getInt(240))
+        data.putInt(240, 320 shl 16)
+        return data.array()
     }
 
     private fun waitText(label: String) {

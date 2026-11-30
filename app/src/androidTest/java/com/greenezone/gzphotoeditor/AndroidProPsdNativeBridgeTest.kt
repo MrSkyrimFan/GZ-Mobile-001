@@ -85,10 +85,26 @@ class AndroidProPsdNativeBridgeTest {
         assertEquals(0x00ffffff, row(archive.composite, 0)[0])
         assertEquals(before, ProStore.encode(original))
 
-        val tree = ProLayerTree(listOf(ProLayerNode.Group(groupId, "Group proof", listOf(ProLayerNode.Layer(upperId)))))
+        val tree = ProLayerTree(listOf(ProLayerNode.Group(groupId, "Group proof",
+            listOf(ProLayerNode.Layer(upperId)), opacity = .5f)))
         val grouped = original.copy(layerTree = tree)
-        val groupFailure = runCatching { ProPsdNativeBridge.prepareExport(context, grouped, "Group") }.exceptionOrNull()
-        assertTrue(groupFailure is ProPsdRejected && groupFailure.message.orEmpty().contains("Group proof"))
+        val groupExport = ProPsdNativeBridge.prepareExport(context, grouped, "Group")
+        val groupedArchive = ProPsdCodec.read(ByteArrayInputStream(write(groupExport.document)))
+        val folder = groupedArchive.roots.single() as ProPsdFolder
+        assertEquals(groupId, folder.nativeId)
+        assertEquals(128, folder.opacity)
+        assertEquals(128, groupedArchive.layers.single().opacity)
+        assertEquals(Color.BLUE, row(groupedArchive.layers.single().pixels, 4)[4])
+        assertEquals(0x40bfbfff, row(groupedArchive.composite, 16)[24])
+        assertTrue(groupExport.review.any { it.recordId == groupId && it.detail.contains("group opacity") })
+        assertEquals(.5f, (grouped.layerTree?.roots?.single() as ProLayerNode.Group).opacity, 0f)
+
+        val locked = grouped.copy(layerTree = ProLayerTree(listOf(
+            (tree.roots.single() as ProLayerNode.Group).copy(locked = true))))
+        val groupFailure = runCatching { ProPsdNativeBridge.prepareExport(context, locked, "Group") }.exceptionOrNull()
+        assertTrue(groupFailure is ProPsdRejected &&
+            groupFailure.message.orEmpty().contains("Group proof") &&
+            groupFailure.message.orEmpty().contains("no lock"))
         val profiled = ProPsdDocument(archive.size, archive.layers, archive.composite,
             resources = listOf(ProPsdImageResource(1039, byteArrayOf(), byteArrayOf(1, 2, 3))))
         val profileFailure = runCatching { ProPsdNativeBridge.prepareImport(profiled, "Profiled") }.exceptionOrNull()

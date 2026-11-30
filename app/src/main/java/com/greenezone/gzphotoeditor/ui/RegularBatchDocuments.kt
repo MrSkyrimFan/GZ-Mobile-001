@@ -59,7 +59,7 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
                 val id = it.getString(0) ?: throw IOException("The provider did not report a document identity.")
                 val name = it.getString(1) ?: throw IOException("The provider did not report an existing file name.")
                 if (!existing.add(id)) throw IOException("The provider returned duplicate document identities.")
-                if (name.equals(plan.fileName, ignoreCase = true)) {
+                if (plan.matchesFileName(name)) {
                     throw IOException("This batch filename already exists. No existing file was changed.")
                 }
             }

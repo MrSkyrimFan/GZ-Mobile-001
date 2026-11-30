@@ -140,7 +140,8 @@ fun EditorDock(
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit = { next, selected ->
         onCommit(next); onCreativeTool(selected)
     },
-    onAddSticker: () -> Unit = {}
+    onAddSticker: () -> Unit = {},
+    onSavedLookFiles: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -152,7 +153,7 @@ fun EditorDock(
         when (tab) {
             EditTab.LOOKS -> LooksDeck(
                 original, thumbnails, savedLooks, activeLook, !busy,
-                onSelectLook, onSaveLook
+                onSelectLook, onSaveLook, onSavedLookFiles
             )
             EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE -> {
                 if (tab == EditTab.LIGHT) TextButton(onClick = onAutoTone, enabled = !busy) {
@@ -250,7 +251,8 @@ private fun LooksDeck(
     activeLook: String,
     enabled: Boolean,
     onSelect: (String, Grade) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onFiles: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
@@ -262,14 +264,20 @@ private fun LooksDeck(
             color = EditorMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            modifier = Modifier.weight(1f)
         )
+        if (onFiles != null) {
+            TextButton(onClick = onFiles, enabled = enabled, modifier = Modifier.testTag("regular-look-files")) {
+                Text("Look files…", color = EditorMint, fontSize = 12.sp)
+            }
+        }
         TextButton(onClick = onSave, enabled = enabled) {
             Text("Save my look", color = EditorMint, fontSize = 12.sp)
         }
     }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(107.dp),
+        modifier = Modifier.fillMaxWidth().height(107.dp).testTag("regular-look-tiles"),
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -529,12 +537,13 @@ internal fun CurveDeck(
 }
 
 @Composable
-private fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
+internal fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
+    val curve = remember(points) { CurveMath.prepare(points) }
     Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF262E39))) {
         val path = Path()
         for (i in 0..64) {
             val x = i / 64f
-            val y = CurveMath.evaluate(points, x)
+            val y = curve.evaluate(x)
             if (i == 0) path.moveTo(x * size.width, (1f - y) * size.height)
             else path.lineTo(x * size.width, (1f - y) * size.height)
         }
@@ -623,7 +632,8 @@ internal fun SingleAdjustment(
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
     valueSuffix: String = "",
-    horizontalPadding: Int = 14
+    horizontalPadding: Int = 14,
+    inlineAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding.dp)) {
         Row(
@@ -645,6 +655,7 @@ internal fun SingleAdjustment(
                 color = EditorMint, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 5.dp)
             )
+            inlineAction?.invoke()
             TextButton(
                 onClick = onReset,
                 enabled = enabled,

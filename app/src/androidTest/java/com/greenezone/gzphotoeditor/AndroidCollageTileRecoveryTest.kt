@@ -25,10 +25,12 @@ import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Looks
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -202,7 +204,12 @@ class AndroidCollageTileRecoveryTest {
             val draft = CollageTileRecoveryStore.Draft(UUID.randomUUID().toString(), photos.last().id,
                 CollageDocument(photos))
             val empty = store.read(storage)
-            val published = store.publish(storage, empty, draft) {}
+            val older = store.publish(storage, empty, draft) {}
+            assertEquals(older, store.read(privateStorage(activity, folder)))
+            val published = store.publish(storage, older, draft) {}
+            assertEquals(older.draft, published.draft)
+            assertNotEquals(older.version, published.version)
+            assertThrows(IOException::class.java) { store.publish(storage, older, draft) {} }
             assertEquals(published, store.read(privateStorage(activity, folder)))
             val next = draft.copy(selectedTileId = photos.first().id)
             assertThrows(IOException::class.java) { store.publish(storage, empty, next) {} }
@@ -221,6 +228,21 @@ class AndroidCollageTileRecoveryTest {
             store.discardOwned(storage, UUID.randomUUID().toString(), published.version)
             assertNull(store.read(storage).draft)
             assertThrows(IOException::class.java) { store.publish(storage, published, next) {} }
+
+            val legacyRecipe = CollageStore.encode(draft.document).toByteArray(Charsets.UTF_8)
+            DataOutputStream(authority.outputStream()).use { wire ->
+                wire.writeUTF("GZ-COLLAGE-TILE-1")
+                wire.writeUTF(draft.ownerId)
+                wire.writeUTF(draft.selectedTileId)
+                wire.writeInt(legacyRecipe.size)
+                wire.write(legacyRecipe)
+            }
+            val legacy = store.read(storage)
+            assertEquals(draft, legacy.draft)
+            assertEquals(NamedProjectIdentity.version(authority.readBytes()), legacy.version)
+            val upgraded = store.publish(storage, legacy, draft) {}
+            assertEquals(draft, upgraded.draft)
+            assertNotEquals(legacy.version, upgraded.version)
         } finally {
             folder.deleteRecursively()
         }

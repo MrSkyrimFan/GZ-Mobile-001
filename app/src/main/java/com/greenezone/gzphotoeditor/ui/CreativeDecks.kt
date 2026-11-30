@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ShapeKind
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.editor.TextAlignment
+import com.greenezone.gzphotoeditor.editor.TextBackdrop
 import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import java.util.UUID
@@ -56,8 +58,10 @@ internal val EditingColors = listOf(
 )
 
 @Composable
-private fun PaletteBar(selectedColor: Int, onChoose: (Int) -> Unit, enabled: Boolean) {
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+private fun PaletteBar(
+    selectedColor: Int, onChoose: (Int) -> Unit, enabled: Boolean, modifier: Modifier = Modifier
+) {
+    LazyRow(modifier.fillMaxWidth().height(46.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -87,7 +91,8 @@ fun TextDeck(
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
     val controls = listOf("Font", "Color", "Style", "Size", "Width", "Height",
-        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path", "Paragraph")
+        "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path", "Paragraph",
+        "Caption background")
     fun change(next: TextOverlay, slide: Boolean = false) {
         if (current == null) return
         val list = layers.toMutableList()
@@ -96,7 +101,7 @@ fun TextDeck(
         if (slide) onSlide(document2) else onCommit(document2)
     }
 
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -107,7 +112,17 @@ fun TextDeck(
             }
         }
         if (current != null) {
+            if (layers.size > 1) {
+                item(key = "caption-order") {
+                    RegularCaptionOrderMenu(document, index, enabled) { next, selected ->
+                        onCommitAndSelect(next, tool.copy(textIndex = selected))
+                    }
+                }
+            }
             item { DockChip("Edit words", false, enabled, onEdit) }
+            item(key = "caption-placement") {
+                RegularCaptionPlacementAction(document, index, enabled, onCommit)
+            }
             item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
                 onCommitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers + current.copy(x = (current.x + .06f).coerceAtMost(1f),
@@ -136,7 +151,7 @@ fun TextDeck(
         }
     }
     when (controls[setting]) {
-        "Font" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
+        "Font" -> LazyRow(Modifier.fillMaxWidth().height(47.dp).testTag("regular-text-fonts"),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -157,6 +172,12 @@ fun TextDeck(
             onCommit = { change(current.copy(paragraph = it)) },
             onSlide = { change(current.copy(paragraph = it), slide = true) },
             onFinished = onFinished)
+        "Caption background" -> TextBackdropControls(
+            backdrop = current.backdrop, enabled = enabled,
+            onCommit = { change(current.copy(backdrop = it)) },
+            onSlide = { change(current.copy(backdrop = it), slide = true) },
+            onFinished = onFinished
+        )
         "Style" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -198,6 +219,44 @@ fun TextDeck(
                 onFinished = onFinished
             )
         }
+    }
+}
+
+@Composable
+private fun TextBackdropControls(
+    backdrop: TextBackdrop?,
+    enabled: Boolean,
+    onCommit: (TextBackdrop?) -> Unit,
+    onSlide: (TextBackdrop) -> Unit,
+    onFinished: () -> Unit
+) {
+    var editingOpacity by remember(backdrop != null) { mutableStateOf(false) }
+    LazyRow(
+        Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-background-actions"),
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        if (backdrop == null) {
+            item { DockChip("Add text background", false, enabled) { onCommit(TextBackdrop()) } }
+        } else {
+            item { DockChip("Background color", !editingOpacity, enabled) { editingOpacity = false } }
+            item { DockChip("Background opacity", editingOpacity, enabled) { editingOpacity = true } }
+            item { DockChip("Remove text background", false, enabled) { onCommit(null) } }
+        }
+    }
+    if (backdrop == null) return
+    if (editingOpacity) {
+        val default = TextBackdrop().opacity
+        SingleAdjustment(
+            title = "Background opacity", value = backdrop.opacity * 100f, low = 0f, high = 100f,
+            enabled = enabled, valueSuffix = "%",
+            onReset = { if (backdrop.opacity != default) onCommit(backdrop.copy(opacity = default)) },
+            onChange = { onSlide(backdrop.copy(opacity = (it / 100f).coerceIn(0f, 1f))) },
+            onFinished = onFinished
+        )
+    } else {
+        PaletteBar(backdrop.color, { if (it != backdrop.color) onCommit(backdrop.copy(color = it)) },
+            enabled, Modifier.testTag("regular-text-background-colors"))
     }
 }
 
@@ -273,7 +332,7 @@ fun ShapesDeck(
         val nextDoc = document.copy(creative = document.creative.copy(shapes = copy))
         if (slide) onSlide(nextDoc) else onCommit(nextDoc)
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-shape-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -311,16 +370,22 @@ fun ShapesDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         return
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        item(key = "shape-actions") {
+            RegularShapeActionsMenu(document, index, enabled) { next, selected ->
+                onCommitAndSelect(next, tool.copy(shapeIndex = selected))
+            }
+        }
         itemsIndexed(settings) { i, name ->
             DockChip(name, setting == i, enabled) { setting = i }
         }
     }
     if (setting == 0) {
-        PaletteBar(current.color, { change(current.copy(color = it)) }, enabled)
+        PaletteBar(current.color, { change(current.copy(color = it)) }, enabled,
+            modifier = Modifier.testTag("regular-shape-colors"))
     } else {
         val v: Float
         val low: Float

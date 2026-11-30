@@ -22,15 +22,27 @@ sealed interface ProLayerNode {
         override val locked: Boolean = false,
         val opacity: Float = 1f,
         val mask: ProGroupMask? = null,
-        val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED
+        val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED,
+        val visible: Boolean = true
     ) : ProLayerNode
 }
+
+internal enum class ProLayerParentDirection {
+    INTO_BELOW, INTO_ABOVE, OUT_BELOW, OUT_ABOVE
+}
+
+internal data class ProLayerParentMove(
+    val layerId: String,
+    val groupId: String,
+    val direction: ProLayerParentDirection
+)
 
 class ProLayerTree(nodes: List<ProLayerNode>) {
     val roots: List<ProLayerNode>
     val paintOrder: List<String>
     internal val groupMasks: List<ProGroupMask>
     internal val hasPassThroughGroups: Boolean
+    internal val hasHiddenGroups: Boolean
     private val editable: Set<String>
     private val parentsUnlocked: Set<String>
 
@@ -42,6 +54,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         val masks = mutableListOf<ProGroupMask>()
         var groups = 0
         var passThrough = false
+        var hiddenGroup = false
 
         fun copyAndValidate(siblings: List<ProLayerNode>, depth: Int, ancestorLocked: Boolean): List<ProLayerNode> {
             require(depth <= MAX_GROUP_DEPTH + 1 && siblings.size <= MAX_LAYERS + MAX_GROUPS)
@@ -60,6 +73,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                     }
                     is ProLayerNode.Group -> {
                         groups += 1
+                        hiddenGroup = hiddenGroup || !node.visible
                         require(groups <= MAX_GROUPS && depth <= MAX_GROUP_DEPTH)
                         require(node.name.isNotBlank() && node.name.length <= 42 && node.opacity in 0f..1f)
                         node.mask?.let { mask ->
@@ -81,6 +95,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         require(masks.map { it.id }.toSet().size == masks.size && masks.none { it.id in seen })
         groupMasks = Collections.unmodifiableList(masks)
         hasPassThroughGroups = passThrough
+        hasHiddenGroups = hiddenGroup
         editable = unlocked
         parentsUnlocked = unblockedParents
     }
@@ -114,6 +129,9 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
 
     fun renameGroup(id: String, name: String): ProLayerTree? =
         editGroup(id) { it.copy(name = name.trim()) }
+
+    fun groupVisibility(id: String, visible: Boolean): ProLayerTree? =
+        editGroup(id) { it.copy(visible = visible) }
 
     fun groupOpacity(id: String, opacity: Float): ProLayerTree? =
         editGroup(id) { it.copy(opacity = opacity) }
@@ -191,7 +209,8 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return change(setOf(id)) { siblings ->
             val index = siblings.indexOfFirst { it.id == id }
             val group = siblings[index] as? ProLayerNode.Group ?: return@change null
-            if (group.mask != null || (group.compositing == ProGroupCompositing.PASS_THROUGH && group.opacity != 1f)) {
+            if (!group.visible || group.mask != null ||
+                (group.compositing == ProGroupCompositing.PASS_THROUGH && group.opacity != 1f)) {
                 return@change null
             }
             siblings.take(index) + group.children + siblings.drop(index + 1)
@@ -207,6 +226,121 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
             siblings.toMutableList().apply { add(destination, removeAt(index)) }
         }
     }
+
+    /** Moves a group and its clipped siblings across one complete adjacent sibling contribution. */
+    fun moveGroupStack(id: String, offset: Int): ProLayerTree? {
+        if (!canEdit(id) || (offset != -1 && offset != 1)) return null
+        return change(setOf(id)) { siblings ->
+            val index = siblings.indexOfFirst { it.id == id }
+            if (siblings[index] !is ProLayerNode.Group) return@change null
+            fun endOfUnit(base: Int): Int {
+                var end = base + 1
+                while ((siblings.getOrNull(end) as? ProLayerNode.Layer)?.clippingBase == siblings[base].id) end++
+                return end
+            }
+            val groupEnd = endOfUnit(index)
+            val first: Int
+            val middle: Int
+            val end: Int
+            if (offset < 0) {
+                val preceding = siblings.getOrNull(index - 1) ?: return@change null
+                val base = (preceding as? ProLayerNode.Layer)?.clippingBase ?: preceding.id
+                first = siblings.indexOfFirst { it.id == base }
+                if (first < 0) return@change null
+                middle = index
+                end = groupEnd
+            } else {
+                if (groupEnd == siblings.size) return@change null
+                first = index
+                middle = groupEnd
+                end = endOfUnit(middle)
+            }
+            fun editable(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
+                canEdit(node.id) && (node !is ProLayerNode.Group || editable(node.children))
+            }
+            val displaced = siblings.subList(first, middle)
+            val arriving = siblings.subList(middle, end)
+            if (!editable(displaced) || !editable(arriving)) return@change null
+            // Move immutable sibling units, so no clip gains or loses its original base.
+            siblings.take(first) + arriving + displaced + siblings.drop(end)
+        }
+    }
+
+    internal fun parentMoves(id: String): List<ProLayerParentMove> {
+        val (siblings, index) = findInSiblings(id) ?: return emptyList()
+        return buildList {
+            (siblings.getOrNull(index - 1) as? ProLayerNode.Group)?.let {
+                add(ProLayerParentMove(id, it.id, ProLayerParentDirection.INTO_BELOW))
+            }
+            (siblings.getOrNull(index + 1) as? ProLayerNode.Group)?.let {
+                add(ProLayerParentMove(id, it.id, ProLayerParentDirection.INTO_ABOVE))
+            }
+            parentGroup(id)?.let {
+                if (index == 0) add(ProLayerParentMove(id, it.id, ProLayerParentDirection.OUT_BELOW))
+                if (index == siblings.lastIndex) add(ProLayerParentMove(id, it.id, ProLayerParentDirection.OUT_ABOVE))
+            }
+        }.filter { reparentLayer(it) != null }
+    }
+
+    /** Move one leaf across a group boundary without changing the flattened paint order. */
+    internal fun reparentLayer(move: ProLayerParentMove): ProLayerTree? {
+        val (siblings, index) = findInSiblings(move.layerId) ?: return null
+        val layer = siblings[index] as? ProLayerNode.Layer ?: return null
+        if (!canEdit(layer.id) || layer.clippingBase != null || clipsTo(siblings.getOrNull(index + 1), layer.id)) {
+            return null
+        }
+        var ancestor = parentGroup(layer.id)
+        while (ancestor != null) {
+            if (!ancestor.visible) return null
+            ancestor = parentGroup(ancestor.id)
+        }
+        val (groupSiblings, groupIndex) = findInSiblings(move.groupId) ?: return null
+        val group = groupSiblings[groupIndex] as? ProLayerNode.Group ?: return null
+        if (!group.visible || group.compositing != ProGroupCompositing.ISOLATED ||
+            !canEditSubtree(group) || clipsTo(groupSiblings.getOrNull(groupIndex + 1), group.id)) return null
+
+        val amended = when (move.direction) {
+            ProLayerParentDirection.INTO_BELOW, ProLayerParentDirection.INTO_ABOVE -> {
+                val below = move.direction == ProLayerParentDirection.INTO_BELOW
+                if (siblings !== groupSiblings || groupIndex != index + (if (below) -1 else 1)) return null
+                val children = if (below) group.children + layer else listOf(layer) + group.children
+                change(setOf(layer.id, group.id)) { current ->
+                    current.toMutableList().apply {
+                        set(groupIndex, group.copy(children = children))
+                        removeAt(index)
+                    }
+                }
+            }
+            ProLayerParentDirection.OUT_BELOW, ProLayerParentDirection.OUT_ABOVE -> {
+                val below = move.direction == ProLayerParentDirection.OUT_BELOW
+                if (siblings !== group.children || siblings.size <= 1 ||
+                    index != (if (below) 0 else siblings.lastIndex)) return null
+                val children = siblings.toMutableList().apply { removeAt(index) }
+                change(setOf(group.id)) { current ->
+                    current.toMutableList().apply {
+                        set(groupIndex, group.copy(children = children))
+                        add(groupIndex + (if (below) 0 else 1), layer)
+                    }
+                }
+            }
+        }
+        return amended?.takeIf { it.paintOrder == paintOrder }
+    }
+
+    private fun parentGroup(id: String, siblings: List<ProLayerNode> = roots): ProLayerNode.Group? {
+        for (node in siblings) {
+            if (node !is ProLayerNode.Group) continue
+            if (node.children.any { it.id == id }) return node
+            parentGroup(id, node.children)?.let { return it }
+        }
+        return null
+    }
+
+    private fun canEditSubtree(node: ProLayerNode): Boolean =
+        canEdit(node.id) && (node !is ProLayerNode.Group || node.children.all(::canEditSubtree))
+
+    private fun clipsTo(node: ProLayerNode?, base: String): Boolean =
+        (node as? ProLayerNode.Layer)?.clippingBase == base
 
     fun clipTo(id: String, base: String?): ProLayerTree? {
         if (!canEdit(id)) return null
@@ -278,4 +412,16 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         private const val NIL_ID = "00000000-0000-0000-0000-000000000000"
         private val ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
+}
+
+/** An adjustment's backdrop must stay within its previously authored group. */
+internal fun ProDocument.layerParentMoves(layerId: String): List<ProLayerParentMove> {
+    val tree = layerTree ?: return emptyList()
+    val adjustments = layers.filter { it.kind == ProLayerKind.ADJUSTMENT }.mapTo(mutableSetOf()) { it.layerId }
+    if (layerId in adjustments) return emptyList()
+    fun containsAdjustment(node: ProLayerNode): Boolean = when (node) {
+        is ProLayerNode.Layer -> node.id in adjustments
+        is ProLayerNode.Group -> node.children.any(::containsAdjustment)
+    }
+    return tree.parentMoves(layerId).filter { move -> tree.node(move.groupId)?.let(::containsAdjustment) == false }
 }

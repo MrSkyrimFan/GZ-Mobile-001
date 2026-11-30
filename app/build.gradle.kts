@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val appVersionCode = 28
-val appVersionName = "0.12.16"
+val appVersionCode = 29
+val appVersionName = "0.12.17"
 
 android {
     namespace = "com.greenezone.gzphotoeditor"

@@ -48,7 +48,7 @@ data class ProCloneStroke(
     val alignedDestination: ProMaskPoint? = null
 ) {
     init {
-        require(destination.target == 255 && strength in 1..255)
+        require(destination.target == 255 && destination.pressureSamples == null && strength in 1..255)
     }
 
     private val anchor get() = alignedDestination ?: destination.points.first()
@@ -78,6 +78,8 @@ class ProCloneDonorPatch private constructor(
     private val pixels: IntArray
 ) {
     fun copyPixels(): IntArray = pixels.copyOf()
+
+    internal fun isOpaque(): Boolean = pixels.all { it ushr 24 == 255 }
 
     internal fun pixel(x: Int, y: Int): Int {
         val column = x - ref.region.left
@@ -128,7 +130,7 @@ class ProCloneDonorPatch private constructor(
     }
 }
 
-enum class ProCloneOperationKind { DONOR, HARMONIC_FILL }
+enum class ProCloneOperationKind { DONOR, HARMONIC_FILL, SEAMLESS_BLEND }
 
 data class ProCloneOperation(
     val id: String,
@@ -142,6 +144,8 @@ data class ProCloneOperation(
         require(kind != ProCloneOperationKind.HARMONIC_FILL ||
             (stroke.alignedDestination == null && stroke.offsetX == 0.0 && stroke.offsetY == 0.0 &&
                 ProHarmonicFill.supported(donor.ref.region)))
+        require(kind != ProCloneOperationKind.SEAMLESS_BLEND ||
+            (ProSeamlessBlend.targetRegion(stroke, donor.ref.target, donor.ref.region) != null && donor.isOpaque()))
     }
 }
 
@@ -261,11 +265,13 @@ private class PreparedClone(
     operation: ProCloneOperation,
     val coverage: ProMaskCoverageSampler
 ) {
-    val offsetX = operation.stroke.offsetX
-    val offsetY = operation.stroke.offsetY
     private val strength = operation.stroke.strength
     private val donor = operation.donor
     private val size = donor.ref.target.size
+    private val nativeOffset = if (operation.kind == ProCloneOperationKind.SEAMLESS_BLEND)
+        requireNotNull(ProSeamlessBlend.offset(operation.stroke, size)) else null
+    val offsetX = nativeOffset?.let { it.x.toDouble() / size.width } ?: operation.stroke.offsetX
+    val offsetY = nativeOffset?.let { it.y.toDouble() / size.height } ?: operation.stroke.offsetY
     private val bounds = operation.stroke.destinationBounds(size)
 
     fun overlaps(tile: ProCloneRegion, output: ProPixelSize): Boolean =
@@ -326,6 +332,12 @@ private fun ProCloneStroke.destinationBounds(size: ProPixelSize): CloneBounds {
         (points.maxOf { it.x.toDouble() } + rx).coerceAtMost(1.0),
         (points.maxOf { it.y.toDouble() } + ry).coerceAtMost(1.0)
     )
+}
+
+internal fun ProCloneStroke.hasCompleteDonorFootprint(size: ProPixelSize): Boolean {
+    val destination = destinationBounds(size)
+    return destination.left + offsetX >= 0.0 && destination.right + offsetX <= 1.0 &&
+        destination.top + offsetY >= 0.0 && destination.bottom + offsetY <= 1.0
 }
 
 private fun proCloneDonorRegion(target: ProCloneTarget, stroke: ProCloneStroke): ProCloneRegion? {

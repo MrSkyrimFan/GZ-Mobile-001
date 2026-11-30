@@ -46,7 +46,8 @@ internal class ProLiquifyWarp private constructor(
 
     private fun deform(
         size: ProPixelSize, centerX: Double, centerY: Double, deltaX: Double, deltaY: Double,
-        radius: Double, radial: Double, scratchX: FloatArray, scratchY: FloatArray, checkActive: () -> Unit
+        radius: Double, radial: Double, region: ProLiquifyRegion?, scratchX: FloatArray, scratchY: FloatArray,
+        checkActive: () -> Unit
     ): Boolean {
         val w = size.width.toDouble()
         val h = size.height.toDouble()
@@ -69,14 +70,16 @@ internal class ProLiquifyWarp private constructor(
                 val squareDistance = dx * dx + dy * dy
                 val original = row * columns + column
                 val protected = frozen?.get(original) ?: 0f
-                if (squareDistance >= limitSquared || protected >= 1f || row == 0 || row == rows - 1 ||
+                val localRegion = region?.meshWeight(px, py, spacingX, spacingY) ?: 1.0
+                if (squareDistance >= limitSquared || protected >= 1f || localRegion == 0.0 ||
+                    row == 0 || row == rows - 1 ||
                     column == 0 || column == columns - 1) {
                     scratchX[scratch] = xOffsets[original]
                     scratchY[scratch] = yOffsets[original]
                 } else {
                     val edge = minOf(px, py, w - px, h - py).coerceIn(0.0, radius) / radius
                     val local = 1.0 - squareDistance / limitSquared
-                    val weight = local * local * edge
+                    val weight = local * local * edge * localRegion
                     val sampleX = (if (radial == 0.0) px - deltaX * weight else px + dx * weight * radial).coerceIn(0.0, w)
                     val sampleY = (if (radial == 0.0) py - deltaY * weight else py + dy * weight * radial).coerceIn(0.0, h)
                     val x = sampleX / w
@@ -158,13 +161,16 @@ internal class ProLiquifyWarp private constructor(
                     checkActive()
                     check(++emitted <= ProLiquifyRecord.MAX_STEPS)
                     val changed = when (stroke.mode) {
-                        ProLiquifyMode.PUSH -> grid.deform(size, x, y, (x - lastX) * strength, (y - lastY) * strength,
-                            radius, 0.0, scratchX, scratchY, checkActive)
+                        ProLiquifyMode.PUSH, ProLiquifyMode.PULL -> {
+                            val directedStrength = if (stroke.mode == ProLiquifyMode.PULL) -strength else strength
+                            grid.deform(size, x, y, (x - lastX) * directedStrength, (y - lastY) * directedStrength,
+                                radius, 0.0, stroke.region, scratchX, scratchY, checkActive)
+                        }
                         ProLiquifyMode.EXPAND, ProLiquifyMode.SHRINK -> {
                             val direction = if (stroke.mode == ProLiquifyMode.EXPAND) -1.0 else 1.0
                             val fraction = if (initial) 1.0 else (hypot(x - lastX, y - lastY) / step).coerceIn(0.0, 1.0)
                             grid.deform(size, x, y, 0.0, 0.0, radius, direction * RADIAL_GAIN * strength * fraction,
-                                scratchX, scratchY, checkActive)
+                                stroke.region, scratchX, scratchY, checkActive)
                         }
                         ProLiquifyMode.FREEZE, ProLiquifyMode.THAW -> grid.paintProtection(size, x, y, radius,
                             if (stroke.mode == ProLiquifyMode.FREEZE) 1f else 0f, checkActive)
