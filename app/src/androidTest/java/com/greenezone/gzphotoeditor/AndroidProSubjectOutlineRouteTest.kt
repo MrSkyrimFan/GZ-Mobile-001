@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -322,7 +323,14 @@ class AndroidProSubjectOutlineRouteTest {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-guided-glass-").toFile()
         val owned = mutableListOf<Uri>()
         var mounted: Work? = null
-        Closeable { check(folder.deleteRecursively()) { "Could not remove the isolated glass fixture." } }.use {
+        var outputFolder: File? = null
+        Closeable {
+            try {
+                outputFolder?.let { check(it.deleteRecursively()) { "Could not remove the owned glass output." } }
+            } finally {
+                check(folder.deleteRecursively()) { "Could not remove the isolated glass fixture." }
+            }
+        }.use {
             Closeable { owned.forEach { resolver.delete(it, null, null) } }.use {
                 Closeable {
                     mounted?.let { work ->
@@ -347,7 +355,14 @@ class AndroidProSubjectOutlineRouteTest {
                         }
                     }.also(owned::add)
                     val sentinel = byteArrayOf(19, 31, 43, 57)
-                    val output = media("glass-edge-out", pendingDownloads = true) { it.write(sentinel) }.also(owned::add)
+                    val outputRoot = File(context.filesDir, "collage-package-sources-v1")
+                    check(outputRoot.mkdirs() || outputRoot.isDirectory)
+                    val outputDirectory = Files.createTempDirectory(outputRoot.toPath(), "pro-guided-glass-").toFile()
+                        .also { outputFolder = it }
+                    val outputFile = File.createTempFile("gz-glass-edge-out-", ".png", outputDirectory)
+                    val output = FileProvider.getUriForFile(context, context.packageName + ".nativework", outputFile)
+                    requireNotNull(resolver.openOutputStream(output, "wt")).use { it.write(sentinel) }
+                    assertArrayEquals(sentinel, bytes(output))
                     val original = bytes(input)
                     val fixture = requireNotNull(BitmapFactory.decodeByteArray(original, 0, original.size))
                     try {
