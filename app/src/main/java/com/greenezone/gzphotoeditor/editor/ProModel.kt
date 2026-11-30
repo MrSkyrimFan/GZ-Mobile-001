@@ -380,7 +380,8 @@ object ProMath {
         if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
         val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         if (sampledPixels > ProColorRangeMask.MAX_DOCUMENT_PIXELS) return false
-        val importedSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L }
+        val importedSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L } +
+            groups.sumOf { it.pixelBase?.plane?.size?.pixelCount ?: 0L }
         if (importedSamples > ProImportedPixelMask.MAX_DOCUMENT_SAMPLES) return false
         val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }

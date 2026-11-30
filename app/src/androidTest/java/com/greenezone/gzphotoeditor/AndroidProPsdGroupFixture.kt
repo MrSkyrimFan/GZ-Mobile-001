@@ -11,9 +11,14 @@ import kotlin.math.abs
 internal object AndroidProPsdGroupFixture {
     data class FolderMask(
         val left: Int, val top: Int, val right: Int, val bottom: Int,
-        val outside: Int = 255, val flags: Int = 0, val sample: Int = 128, val mixed: Boolean = false
+        val outside: Int = 255, val flags: Int = 0, val sample: Int = 128, val mixed: Boolean = false,
+        val samples: List<Int>? = null
     ) {
         val pixelCount: Int get() = (right - left) * (bottom - top)
+
+        init {
+            require(samples == null || (!mixed && samples.size == pixelCount && samples.all { it in 0..255 }))
+        }
     }
 
     data class Entry(
@@ -134,7 +139,9 @@ internal object AndroidProPsdGroupFixture {
                 entry.folderMask?.let { mask ->
                     writeShort(0)
                     write(ByteArray(mask.pixelCount) { index ->
-                        if (mask.mixed && index == mask.pixelCount - 1) (mask.sample xor 1).toByte() else mask.sample.toByte()
+                        (mask.samples?.get(index) ?: if (mask.mixed && index == mask.pixelCount - 1) {
+                            mask.sample xor 1
+                        } else mask.sample).toByte()
                     })
                 }
             }
@@ -187,13 +194,14 @@ internal object AndroidProPsdGroupFixture {
 
     data class LayerHeader(
         val sectionType: Int, val opacity: Int, val flags: Int, val clipping: Int = 0,
-        val maskHeader: List<Int>? = null, val maskChannelSize: Int? = null, val hasNativeId: Boolean = false
+        val maskHeader: List<Int>? = null, val maskChannelSize: Int? = null, val hasNativeId: Boolean = false,
+        val maskSamples: List<Int>? = null
     )
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
 
     /** Inspect the encoded layer headers without calling the production PSD reader. */
-    fun rawLayerHeaders(bytes: ByteArray): List<LayerHeader> {
+    fun rawLayerHeaders(bytes: ByteArray, includeFolderSamples: Boolean = false): List<LayerHeader> {
         val data = ByteBuffer.wrap(bytes)
         fun skip(count: Int) { data.position(data.position() + count) }
         skip(26)
@@ -203,7 +211,7 @@ internal object AndroidProPsdGroupFixture {
         skip(resources)
         skip(8)
         val count = abs(data.short.toInt())
-        return List(count) {
+        val inspected = List(count) {
             skip(16)
             val channels = List(data.short.toInt()) { data.short.toInt() to data.int }
             skip(8)
@@ -241,7 +249,20 @@ internal object AndroidProPsdGroupFixture {
                 if (bytesInTag % 2 != 0) skip(1)
             }
             LayerHeader(type, opacity, flags, clipping, maskHeader, channels.singleOrNull { it.first == -2 }?.second,
-                hasNativeId)
+                hasNativeId) to channels
+        }
+        return inspected.map { (header, channels) ->
+            if (!includeFolderSamples) header
+            else {
+                var samples: List<Int>? = null
+                for ((channel, length) in channels) {
+                    if (channel == -2 && header.sectionType in 1..2) {
+                        check(data.short.toInt() == 0)
+                        samples = List(length - 2) { data.get().toInt() and 255 }
+                    } else skip(length)
+                }
+                header.copy(maskSamples = samples)
+            }
         }
     }
 

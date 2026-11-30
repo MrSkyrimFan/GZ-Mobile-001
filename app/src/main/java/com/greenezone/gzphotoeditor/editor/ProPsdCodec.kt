@@ -211,16 +211,23 @@ internal object ProPsdCodec {
             } catch (failure: ProPsdRejected) {
                 throw ProPsdRejected("PSD folder ${record.name}: ${failure.message}", id)
             }
-            val sample = plane.first().toInt() and 255
-            requirePsd(ProPsdFolderMask.supportsCoverage(header.mask.outside, sample),
-                "PSD folder ${record.name} has unsupported group mask coverage.", id)
-            for (index in plane.indices) {
-                if ((index and 0x3fff) == 0) checkActive()
-                if (plane[index] != plane[0]) throw ProPsdRejected(
-                    "PSD folder ${record.name} needs a uniform rectangle for an editable group mask.", id)
-            }
+            val first = plane.first()
+            val outside = header.mask.outside
+            val uniformSample = if (ProPsdFolderMask.supportsCoverage(outside, first.toInt() and 255)) {
+                var uniform = true
+                for (index in plane.indices) {
+                    if ((index and 0x3fff) == 0) checkActive()
+                    if (plane[index] != first) {
+                        uniform = false
+                        break
+                    }
+                }
+                if (uniform) first.toInt() and 255 else null
+            } else null
+            checkActive()
+            val raster = if (uniformSample == null) ProImportedPixelMask(header.size, outside, plane) else null
             result = ProPsdFolderMask(header.x, header.y, header.x + header.size.width, header.y + header.size.height,
-                header.mask.outside, sample, header.mask.enabled)
+                outside, uniformSample, header.mask.enabled, raster)
         }
         return result
     }
@@ -520,10 +527,21 @@ internal object ProPsdCodec {
                 repeat(ProPsdPixels.rgbaIds.size) { data.writeShort(0) }
                 entry.folderMask?.let { mask ->
                     data.writeShort(0)
-                    val row = ByteArray(mask.size.width) { mask.sample.toByte() }
-                    repeat(mask.size.height) {
-                        checkActive()
-                        data.write(row)
+                    val raster = mask.raster
+                    val width = mask.size.width
+                    if (raster != null) {
+                        val bytes = raster.copySamples()
+                        repeat(mask.size.height) { row ->
+                            checkActive()
+                            data.write(bytes, row * width, width)
+                        }
+                    } else {
+                        val sample = requireNotNull(mask.sample).toByte()
+                        val row = ByteArray(width) { sample }
+                        repeat(mask.size.height) {
+                            checkActive()
+                            data.write(row)
+                        }
                     }
                 }
                 continue

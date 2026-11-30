@@ -14,11 +14,13 @@ data class ProGroupMask(
     val enabled: Boolean = true,
     val density: Int = 255,
     val inverted: Boolean = false,
-    val version: Int = VERSION
+    val version: Int = VERSION,
+    val pixelBase: ProGroupMaskPixelBase? = null
 ) {
     init {
         require(version == VERSION && id != groupId && validGroupMaskId(id) && validGroupMaskId(groupId))
         require(ProMath.validSourceAspect(artboard.aspect) && density in 0..255)
+        require(pixelBase == null || (selection == null && pixelBase.fits(artboard)))
         require(coverage.strokes.all {
             it.opacityPercent == 100 && it.reservedDabs(artboard) <= ProMaskPressureReplay.MAX_DABS
         })
@@ -42,6 +44,43 @@ data class ProGroupMask(
 
     companion object {
         const val VERSION = 1
+    }
+}
+
+/** Immutable imported alpha on a bounded, whole-pixel rectangle of the owning group's artboard. */
+data class ProGroupMaskPixelBase internal constructor(val left: Int, val top: Int, val plane: ProImportedPixelMask) {
+    init {
+        require(left >= 0 && top >= 0)
+    }
+
+    internal fun fits(artboard: ProPixelSize): Boolean =
+        left.toLong() + plane.size.width <= artboard.width && top.toLong() + plane.size.height <= artboard.height
+
+    internal fun write(
+        artboard: ProPixelSize, region: ProMaskRegion, output: IntArray, checkActive: () -> Unit
+    ) {
+        require(region.columnY == 0.0 && region.rowX == 0.0)
+        val size = plane.size
+        val scaleX = artboard.width.toDouble() / size.width
+        val scaleY = artboard.height.toDouble() / size.height
+        val local = region.copy(
+            firstX = (region.firstX * artboard.width - left) / size.width,
+            firstY = (region.firstY * artboard.height - top) / size.height,
+            columnX = region.columnX * scaleX, rowY = region.rowY * scaleY
+        )
+        plane.write(local, output, checkActive)
+        // The photo sampler's neutral exterior is zero. A PSD folder also carries a declared
+        // exterior, and its right and bottom edges belong to that exterior.
+        for (row in 0 until local.height) {
+            checkActive()
+            val y = local.firstY + (local.rowOffset + row) * local.rowY
+            val start = row * local.width
+            if (y < 0.0 || y >= 1.0) output.fill(plane.outside, start, start + local.width)
+            else for (column in 0 until local.width) {
+                val x = local.firstX + (local.columnOffset + column) * local.columnX
+                if (x < 0.0 || x >= 1.0) output[start + column] = plane.outside
+            }
+        }
     }
 }
 
@@ -70,7 +109,7 @@ internal class ProGroupMaskSampler(
     }
 
     /**
-     * Samples the vector base or neutral 255, applies the ordered paint, then applies inversion
+     * Samples the vector or imported base, applies ordered paint, then applies inversion
      * and density. Density 0 and a disabled mask reveal the contribution. Outside the artboard
      * is zero. The tile is only copied to [output] after completion.
      */
@@ -80,20 +119,25 @@ internal class ProGroupMaskSampler(
         if (bytes.size < tile.size) bytes = ByteArray(tile.size)
         if (active) {
             if (base.size < tile.size) base = IntArray(tile.size)
-            if (vector == null) base.fill(255, toIndex = tile.size)
-            else {
-                vector(tile, bytes, checkActive)
-                for (index in 0 until tile.size) base[index] = bytes[index].toInt() and 255
-            }
-            if (paint != null) {
+            val pixelBase = mask.pixelBase
+            val region = if (pixelBase != null || paint != null) {
                 val width = outputSize.width.toDouble()
                 val height = outputSize.height.toDouble()
-                paint.apply(ProMaskRegion(
+                ProMaskRegion(
                     width = tile.width, height = tile.height, firstX = .5 / width, firstY = .5 / height,
                     columnX = 1 / width, columnY = 0.0, rowX = 0.0, rowY = 1 / height,
                     columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
-                ), base, checkActive)
+                )
+            } else null
+            when {
+                pixelBase != null -> pixelBase.write(mask.artboard, requireNotNull(region), base, checkActive)
+                vector != null -> {
+                    vector(tile, bytes, checkActive)
+                    for (index in 0 until tile.size) base[index] = bytes[index].toInt() and 255
+                }
+                else -> base.fill(255, toIndex = tile.size)
             }
+            if (paint != null) paint.apply(requireNotNull(region), base, checkActive)
         }
         for (row in 0 until tile.height) {
             checkActive()

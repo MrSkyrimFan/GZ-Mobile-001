@@ -21,7 +21,7 @@ internal object ProCompoundMaskRaster {
 
     fun applyGroup(canvas: Canvas, width: Int, height: Int, mask: ProGroupMask, cancel: (() -> Unit)?) {
         if (!mask.enabled || mask.density == 0 ||
-            (!mask.inverted && mask.selection == null && mask.coverage.strokes.isEmpty())) return
+            (!mask.inverted && mask.selection == null && mask.pixelBase == null && mask.coverage.strokes.isEmpty())) return
         val bounds = canvas.clipBounds
         if (!bounds.intersect(0, 0, width, height)) return
         val sampler = requireNotNull(mask.samplerFor(mask.groupId, ProPixelSize(width, height), cancel ?: {}))
