@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
 import com.greenezone.gzphotoeditor.editor.ProGroupBevelLight
+import com.greenezone.gzphotoeditor.editor.ProGroupShadow
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProDisplacement
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -90,7 +91,8 @@ internal fun ProOrderedEffectsPanel(
     onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
     onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null,
     onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null,
-    onApplyGroupSettings: ((ProOrderedEffectTarget, Int, Float, ProGroupBevelLight) -> Boolean)? = null
+    onApplyGroupSettings: ((ProOrderedEffectTarget, Int, Float, ProGroupBevelLight) -> Boolean)? = null,
+    onAddGroupShadow: ((ProOrderedEffectsTarget) -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -167,6 +169,14 @@ internal fun ProOrderedEffectsPanel(
                     }
                 }
             }
+            if (onAddGroupShadow != null && records.none { it.groupShadow }) {
+                EffectAction("Offset shadow", "add-offset-shadow", true) {
+                    if (canChangeStack()) {
+                        choosing = false
+                        onAddGroupShadow(target)
+                    }
+                }
+            }
             if (!groupOutput && onAddDisplacement != null) {
                 EffectAction("Displace horizontally", "add-displacement", true) {
                     choosing = false
@@ -220,6 +230,18 @@ internal fun ProOrderedEffectsPanel(
             DisplacementDistance(current.amount, "amount", available,
                 onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
                 onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
+        } else if (current.groupShadow) {
+            val distances = ProGroupShadow.distances
+            val distance = ProGroupShadow.distance(displayed.amount)
+            EffectSlider(
+                "Offset down and right", "$distance px", "amount", distance.toFloat(),
+                distances.first.toFloat()..distances.last.toFloat(), steps = 0, enabled = settingsAvailable,
+                onChange = { next ->
+                    val selectedDistance = next.roundToInt().coerceIn(distances)
+                    stageGroupSettings { it.copy(amount = ProGroupShadow.amount(selectedDistance)) }
+                },
+                onFinished = {}
+            )
         } else if (current.groupInsetBevel) {
             val width = (ProInsetBevel.groupWidthFraction(displayed.amount) * 10_000).roundToInt()
             val label = "${width / 100}.${(width % 100).toString().padStart(2, '0')}% of canvas"

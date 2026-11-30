@@ -16,6 +16,10 @@ import kotlin.math.roundToInt
 
 /** Own rendering pipeline for stacked, independently editable bitmap layers. */
 object ProRaster {
+    private const val MAX_GROUP_SCRATCH_BYTES = 32L * 1024 * 1024
+
+    internal fun supportsGroupShadow(size: ProPixelSize): Boolean = size.pixelCount * 4 <= MAX_GROUP_SCRATCH_BYTES
+
     class MissingLayer(val position: Int, cause: Throwable) :
         IllegalStateException("Layer " + (position + 1) + " cannot access its source photo", cause)
 
@@ -236,6 +240,74 @@ object ProRaster {
             if (output !== source) output.recycle()
             throw failure
         }
+    }
+
+    private fun renderGroupEffects(
+        bitmap: Bitmap, stack: ProEffectStack, document: ProDocument, checkActive: () -> Unit
+    ) {
+        val index = stack.effects.indexOfFirst { it.groupShadow }
+        if (index < 0) {
+            renderOrderedImage(bitmap, stack, canReuse = true, checkActive = checkActive)
+            return
+        }
+        val shadow = stack.effects[index]
+        if (!shadow.enabled || shadow.strength == 0) {
+            val visible = stack.effects.filterNot { it.groupShadow }
+            if (visible.isNotEmpty()) {
+                renderOrderedImage(bitmap, ProEffectStack(stack.owner, visible), canReuse = true, checkActive = checkActive)
+            }
+            return
+        }
+        val before = stack.effects.take(index)
+        if (before.isNotEmpty()) {
+            renderOrderedImage(bitmap, ProEffectStack(stack.owner, before), canReuse = true, checkActive = checkActive)
+        }
+        renderGroupShadow(bitmap, ProGroupShadow.distance(shadow.amount), shadow.strength,
+            ProMath.intendedCanvasSize(document), checkActive)
+        val after = stack.effects.drop(index + 1)
+        if (after.isNotEmpty()) {
+            renderOrderedImage(bitmap, ProEffectStack(stack.owner, after), canReuse = true, checkActive = checkActive)
+        }
+    }
+
+    private fun renderGroupShadow(
+        bitmap: Bitmap, distance: Int, strength: Int, nativeSize: ProPixelSize, checkActive: () -> Unit
+    ) {
+        checkActive()
+        val dx = ((distance.toLong() * bitmap.width + nativeSize.width / 2) / nativeSize.width).toInt()
+        val dy = ((distance.toLong() * bitmap.height + nativeSize.height / 2) / nativeSize.height).toInt()
+        if (dx >= bitmap.width || dy >= bitmap.height) return
+        val capacity = minOf(512, bitmap.width - dx)
+        val donor = IntArray(capacity)
+        val row = IntArray(capacity)
+        // Right-to-left, bottom-to-top keeps each upstream donor sample untouched.
+        // For overlapping samples within one chunk, read both rows before publishing.
+        for (y in bitmap.height - 1 downTo dy) {
+            var right = bitmap.width
+            while (right > dx) {
+                checkActive()
+                val left = maxOf(dx, right - capacity)
+                val count = right - left
+                bitmap.getPixels(donor, 0, count, left - dx, y - dy, count, 1)
+                bitmap.getPixels(row, 0, count, left, y, count, 1)
+                for (i in 0 until count) {
+                    val shadowAlpha = ((donor[i] ushr 24) * strength + 127) / 255
+                    row[i] = blackBehind(row[i], shadowAlpha)
+                }
+                bitmap.setPixels(row, 0, count, left, y, count, 1)
+                right = left
+            }
+        }
+        checkActive()
+    }
+
+    private fun blackBehind(pixel: Int, shadowAlpha: Int): Int {
+        val alpha = pixel ushr 24
+        val outside = (shadowAlpha * (255 - alpha) + 127) / 255
+        if (outside == 0) return pixel
+        val combined = alpha + outside
+        fun channel(shift: Int): Int = (((pixel ushr shift and 255) * alpha + combined / 2) / combined) shl shift
+        return (combined shl 24) or channel(16) or channel(8) or channel(0)
     }
 
     /**
@@ -680,7 +752,7 @@ object ProRaster {
                     if (node is ProLayerNode.Group) {
                         renderGroups(node.children, base, scratchCanvas())
                         node.effectStack?.takeIf { stack -> stack.effects.any { it.enabled } }?.let { stack ->
-                            renderOrderedImage(base, stack, canReuse = true, checkActive = cancel ?: {})
+                            renderGroupEffects(base, stack, document, cancel ?: {})
                         }
                         node.mask?.let { ProCompoundMaskRaster.applyGroup(scratchCanvas(), width, height, it, cancel) }
                     } else renderLayer(baseIndex, requireNotNull(baseLayer), base, scratchCanvas(), isolate = true)
@@ -760,7 +832,7 @@ object ProRaster {
                     return peak
                 }
                 val scratchBytes = concurrentScratch(tree.roots, topLevel = true)
-                require(scratchBytes <= 32L * 1024 * 1024) {
+                require(scratchBytes <= MAX_GROUP_SCRATCH_BYTES) {
                     "This group composition exceeds the current rendering budget."
                 }
                 renderGroups(tree.roots, output)

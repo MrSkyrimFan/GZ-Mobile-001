@@ -116,7 +116,7 @@ private suspend fun prepareFocus(
     exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
     previewOnly: Boolean,
     storedRecipe: RegularFocusSource.Recipe? = null,
-    revisedSourceSha: String? = null
+    revisedRegion: RegularFocusStack.ManualRegion? = null
 ): FocusPreparation {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
@@ -155,7 +155,7 @@ private suspend fun prepareFocus(
                 }
                 val prepared = if (storedRecipe == null) {
                     RegularFocusDevelop.prepare(sources, reference, manualSelection, ::ensureActive)
-                } else RegularFocusDevelop.reviseRegion(storedRecipe, sources, revisedSourceSha, ::ensureActive)
+                } else RegularFocusDevelop.reviseRegion(storedRecipe, sources, revisedRegion, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzfocus")
                 var ownsFinal = false
@@ -194,13 +194,13 @@ private suspend fun prepareFocus(
 }
 
 private suspend fun prepareFocusRegionRevision(
-    context: Context, source: RegularFocusSource, sourceSha: String?
+    context: Context, source: RegularFocusSource, region: RegularFocusStack.ManualRegion?
 ): FocusPreparation {
     val recipe = source.recipe
     return prepareFocus(context, recipe.inputs.map { Uri.parse(it.uri) },
         recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 },
         manualSelection = null, exposure = emptyMap(), previewOnly = true,
-        storedRecipe = recipe, revisedSourceSha = sourceSha)
+        storedRecipe = recipe, revisedRegion = region)
 }
 
 private fun readFocusPhoto(
@@ -596,6 +596,8 @@ private fun FocusRegionRevisionDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember(source) { mutableStateOf<String?>(original.sourceSha256) }
+    var region by remember(source) { mutableStateOf(original.region) }
+    var editingBounds by remember(source) { mutableStateOf(false) }
     var preview by remember(source) { mutableStateOf<FocusPreparation?>(null) }
     var working by remember(source) { mutableStateOf(false) }
     var status by remember(source) { mutableStateOf<String?>(null) }
@@ -613,9 +615,11 @@ private fun FocusRegionRevisionDialog(
         selected = next
     }
 
+    fun requestedRegion() = selected?.let { RegularFocusStack.ManualRegion(it, region) }
+
     fun render() {
-        if (working || selected == original.sourceSha256 || preview != null) return
-        val requested = selected
+        val requested = requestedRegion()
+        if (working || editingBounds || requested == original || preview != null) return
         status = null
         working = true
         scope.launch {
@@ -624,7 +628,7 @@ private fun FocusRegionRevisionDialog(
                 val prepared = prepareFocusRegionRevision(context, source, requested)
                 staged = prepared
                 currentCoroutineContext().ensureActive()
-                if (selected == requested) {
+                if (requestedRegion() == requested) {
                     preview = prepared
                     staged = null
                 }
@@ -641,10 +645,26 @@ private fun FocusRegionRevisionDialog(
         }
     }
 
-    val region = original.region
+    if (editingBounds) {
+        RegularFocusPixelBoundsDialog(region, source.recipe.crop.width, source.recipe.crop.height,
+            onCancel = { editingBounds = false },
+            onApply = { bounds ->
+                if (bounds != region) {
+                    discardPreview()
+                    status = null
+                    region = bounds
+                }
+                editingBounds = false
+            })
+        return
+    }
     RegularCompositeInspectionDialog("Revise focus region", "regular-focus-region-revision", onDismiss) {
-        Text("Region · ${region.left}, ${region.top} to ${region.right}, ${region.bottom} px")
-        Text("Choose which retained photo supplies these pixels, or return the region to automatic selection.")
+        if (selected != null) {
+            Text("Region · ${region.left}, ${region.top} to ${region.right}, ${region.bottom} px")
+            TextButton(enabled = !working, onClick = { if (!working) editingBounds = true },
+                modifier = Modifier.testTag("regular-focus-region-revision-bounds")) { Text("Change region bounds…") }
+        }
+        Text("Choose which retained photo supplies the region, or use automatic selection.")
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(selected = selected == null, onClick = { select(null) }, enabled = !working,
                 label = { Text("Automatic selection") }, modifier = Modifier.testTag("regular-focus-region-revision-auto"))
@@ -659,7 +679,7 @@ private fun FocusRegionRevisionDialog(
         status?.let { Text(it, modifier = Modifier.testTag("regular-focus-region-revision-status")) }
         val rendered = preview
         if (rendered == null) {
-            Button(onClick = ::render, enabled = !working && selected != original.sourceSha256,
+            Button(onClick = ::render, enabled = !working && requestedRegion() != original,
                 modifier = Modifier.testTag("regular-focus-region-revision-preview")) { Text("Preview revised region") }
         } else {
             RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), !working, ::discardPreview)

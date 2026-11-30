@@ -4057,8 +4057,7 @@ fun PhotoEditorScreen(
                         val previous = retained.manualRegion ?: return@adopt false
                         if (prior.id != root.ref.id || old.precision != source.identity ||
                             revised.inputs != retained.inputs || revised.crop != retained.crop ||
-                            revised.referenceSha256 != retained.referenceSha256 || revised.manualRegion == previous ||
-                            (revised.manualRegion != null && revised.manualRegion.region != previous.region)) return@adopt false
+                            revised.referenceSha256 != retained.referenceSha256 || revised.manualRegion == previous) return@adopt false
                         val candidate = PhotoReplacement(stage.uri, edits = old.document,
                             precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stage, reblendPrior = prior)
                         focusMapToken = null

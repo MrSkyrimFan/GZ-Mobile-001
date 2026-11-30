@@ -71,6 +71,24 @@ class DngSensorTest {
                 }
             }
         }
+        // Rough diagonals leave the vertical and horizontal estimates.
+        // Their stored 400/600 endpoints average to 500 before lookup.
+        val gradients = buildMap {
+            for (y in 0 until 5) for (x in 0 until 5) put(x to y, 400)
+            put(2 to 2, 1_023)
+            put(2 to 4, 600)
+            put(4 to 2, 600)
+            put(0 to 0, 0)
+            put(4 to 4, 1_023)
+            put(4 to 0, 0)
+            put(0 to 4, 1_023)
+        }
+        val table = shorts(50_712, *IntArray(1_024) { if (it < 512) it / 2 else it - 256 })
+        val stageOne = DngSensor.decode(fixture(overrides = gradients, extraRaw = opcode(3),
+            additionalRaw = listOf(table)).bytes)
+        assertEquals(1_023, stageOne.rawSample(2, 2))
+        assertEquals((250 - 64) / 768f, stageOne.linearSample(2, 2), 0.000_001f)
+
         assertThrows(DngSensor.Unsupported::class.java) {
             DngSensor.decode(fixture(extraRaw = opcode(1)).bytes)
         }
