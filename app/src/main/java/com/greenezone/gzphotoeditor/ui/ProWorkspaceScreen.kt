@@ -6974,12 +6974,17 @@ internal fun ProWorkspaceScreenContent(
                                     fun addGroupEffect(
                                         request: ProOrderedEffectsTarget,
                                         kind: ProPixelEffect,
-                                        bevel: Boolean = false
+                                        bevel: Boolean = false,
+                                        shadow: Boolean = false
                                     ) {
                                         if (!ownsGroupEffects(request) ||
                                             latestDocument.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES) return
-                                        val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind,
-                                            groupInsetBevel = bevel)
+                                        if (shadow && !ProRaster.supportsGroupShadow(ProMath.intendedCanvasSize(latestDocument))) return
+                                        val effect = ProEffectInstance(
+                                            java.util.UUID.randomUUID().toString(), kind,
+                                            amount = if (shadow) ProGroupShadow.amount(ProGroupShadow.DEFAULT_DISTANCE) else .5f,
+                                            groupInsetBevel = bevel, groupShadow = shadow
+                                        )
                                         if (changeGroupStack(request) { it.append(effect) }) {
                                             selectedOrderedEffect = effect.id
                                         }
@@ -7016,6 +7021,9 @@ internal fun ProWorkspaceScreenContent(
                                             onAddInsetBevel = { request ->
                                                 addGroupEffect(request, ProPixelEffect.NONE, bevel = true)
                                             },
+                                            onAddGroupShadow = if (ProRaster.supportsGroupShadow(nativeArtboardSize)) {
+                                                { request -> addGroupEffect(request, ProPixelEffect.NONE, shadow = true) }
+                                            } else null,
                                             onSelect = { request ->
                                                 if (ownsGroupEffects(request.layer) && effects.any { it.id == request.effectId }) {
                                                     selectedOrderedEffect = request.effectId
