@@ -100,8 +100,7 @@ internal class PendingExportJournal(
                 val values = json.getJSONArray("uncertainDestinations")
                 List(values.length()) { index ->
                     values.getString(index).also { value ->
-                        val uri = Uri.parse(value)
-                        if (uri.scheme != "content" || uri.authority.isNullOrEmpty()) {
+                        if (!isProviderDestination(Uri.parse(value))) {
                             return@synchronized null
                         }
                     }
@@ -130,7 +129,8 @@ internal class PendingExportJournal(
         val current = matching(prior) ?: throw IOException("Export request is no longer available")
         val retainsStage = current.workspace.retainsStageAcrossPickerAttempts
         val priorDestination = current.destination?.takeIf {
-            current.phase == PendingExportPhase.COPYING || current.phase == PendingExportPhase.DESTINATION_UNCERTAIN
+            isProviderDestination(Uri.parse(it)) &&
+                (current.phase == PendingExportPhase.COPYING || current.phase == PendingExportPhase.DESTINATION_UNCERTAIN)
         }
         val next = write(newRecord(current.workspace, current.mime, current.filename, current.recipe).copy(
             nativeOwnerId = current.nativeOwnerId ?: current.id,
@@ -189,7 +189,7 @@ internal class PendingExportJournal(
     fun claim(expected: PendingExport, destination: Uri): PendingExport? = synchronized(lock) {
         val current = matching(expected)?.takeIf { it.phase == PendingExportPhase.PICKING }
             ?: return@synchronized null
-        require(destination.scheme == "content") { "The picker returned an invalid export destination" }
+        require(isProviderDestination(destination)) { "The picker returned an invalid export destination" }
         write(current.copy(phase = PendingExportPhase.PREPARING, destination = destination.toString()))
     }
 
@@ -360,6 +360,9 @@ internal class PendingExportJournal(
         const val MAX_RECORD_BYTES = 12_000_000L
         // write() uses the stable insertion order of Android's JSONObject.
         val HEADER = Regex("""^\{"version":1,"workspace":"([A-Z]+)","id":"([0-9a-f-]{36})","phase":"([A-Z_]+)","mime":""")
+
+        fun isProviderDestination(uri: Uri): Boolean =
+            uri.scheme == "content" && !uri.authority.isNullOrEmpty()
 
         fun isCanonicalId(id: String): Boolean = try {
             UUID.fromString(id).toString() == id

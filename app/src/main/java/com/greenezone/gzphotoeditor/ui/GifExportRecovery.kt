@@ -511,7 +511,6 @@ internal class GifExportOperation(
                 withContext(Dispatchers.IO) {
                     val copy = currentCoroutineContext()
                     val transferAt = System.nanoTime()
-                    var writerKey: Pair<Long, Long>? = null
                     copyVerifiedStagedImage(staged, openDestination = {
                         val measurement = timing
                         val writer = if (measurement != null) measurement.measure("providerOpen") {
@@ -529,7 +528,6 @@ internal class GifExportOperation(
                             Os.lseek(opened.fileDescriptor, 0L, OsConstants.SEEK_SET)
                             journal.copying(claimed)
                             Os.ftruncate(opened.fileDescriptor, 0L)
-                            writerKey = key
                             val stream = ParcelFileDescriptor.AutoCloseOutputStream(opened)
                             measurement?.wrap(stream, "provider") ?: stream
                         } catch (error: Throwable) {
@@ -537,16 +535,7 @@ internal class GifExportOperation(
                             throw error
                         }
                     }, openReadback = {
-                        val reader = resolver.openFileDescriptor(destination, "r")
-                        if (reader == null) null else try {
-                            if (regularExportFileKey(reader) != writerKey) {
-                                throw IOException("The destination changed before the GIF could be verified.")
-                            }
-                            ParcelFileDescriptor.AutoCloseInputStream(reader)
-                        } catch (error: Throwable) {
-                            runCatching { reader.close() }.exceptionOrNull()?.let(error::addSuppressed)
-                            throw error
-                        }
+                        resolver.openInputStream(destination)
                     }, checkActive = { copy.ensureActive() })
                     timing?.add("copyTotal", System.nanoTime() - transferAt)
                     if (!journal.discard(claimed)) {
