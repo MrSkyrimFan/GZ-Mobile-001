@@ -21,9 +21,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
@@ -35,10 +37,14 @@ import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextDirection
+import com.greenezone.gzphotoeditor.editor.TextFont
+import com.greenezone.gzphotoeditor.editor.TextParagraph
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import org.junit.Assert.*
@@ -50,7 +56,13 @@ import org.junit.runner.RunWith
 class AndroidCollageInheritedTypographyTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun selectedDuplicateSourceTileKeepsEditableParagraphAndSiblingPixels() {
+    @Test fun selectedDuplicateSourceTileKeepsEditableParagraphAndSiblingPixels() =
+        verifyChildParagraph(mixedScript = false)
+
+    @Test fun mixedDirectionCombiningTextStaysEditableAndRendersInTheSelectedNamedTile() =
+        verifyChildParagraph(mixedScript = true)
+
+    private fun verifyChildParagraph(mixedScript: Boolean) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-typography-").toFile()
         val storage = object : ContextWrapper(activity) {
@@ -58,7 +70,18 @@ class AndroidCollageInheritedTypographyTest {
         }
         val resolver = activity.contentResolver
         val media = mutableListOf<Uri>()
+        var privateDocuments: File? = null
         fun provider(name: String, bytes: ByteArray): Uri {
+            if (mixedScript) {
+                val directory = privateDocuments ?: run {
+                    val providerRoot = File(activity.filesDir, "regular-hdr-v1")
+                    check(providerRoot.mkdirs() || providerRoot.isDirectory)
+                    Files.createTempDirectory(providerRoot.toPath(), "gz-collage-mixed-text-").toFile()
+                        .also { privateDocuments = it }
+                }
+                return FileProvider.getUriForFile(activity, "${activity.packageName}.hdrmerge",
+                    File(directory, name).apply { writeBytes(bytes) })
+            }
             val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, "gz-collage-child-" + UUID.randomUUID() + "-" + name)
@@ -146,24 +169,44 @@ class AndroidCollageInheritedTypographyTest {
                 }
                 choose("photo-tools", "Text")
                 tap("+ Add text")
-                val caption = "Café BOX BOX WIDE\nTYPE A C"
+                val caption = if (mixedScript) "سَلَام ABC ٤٢\ne\u0301" else "Café BOX BOX WIDE\nTYPE A C"
+                val paragraph = if (mixedScript) TextParagraph(TextDirection.RTL, 1.75f)
+                    else TextParagraph(TextDirection.LTR, justified = true)
+                val font = if (mixedScript) TextFont.NOTO_NASKH_ARABIC_2_021 else TextFont.MONO
                 rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(caption)
                 dialogAction("Apply")
-                tap("Typewriter")
+                if (mixedScript) {
+                    tap("Font")
+                    rule.onNodeWithTag("regular-text-fonts").performScrollToIndex(TextFont.entries.lastIndex)
+                }
+                tap(font.label)
+                if (mixedScript) {
+                    choose("regular-text-controls", "Height")
+                    setTextAdjustment("Height", .48f)
+                }
                 rule.onNodeWithTag("regular-text-controls").performScrollToIndex(13)
                 tap("Paragraph")
-                choose("regular-text-paragraph-directions", "Left to right")
-                choose("regular-text-paragraph-directions", "Justify")
+                choose("regular-text-paragraph-directions", paragraph.direction.label)
+                if (mixedScript) {
+                    setTextAdjustment("Line spacing", paragraph.lineSpacing)
+                    rule.onNodeWithTag("regular-text-controls").performScrollToIndex(2)
+                    tap("Style")
+                    tap("Start")
+                } else choose("regular-text-paragraph-directions", "Justify")
                 tap("Done")
                 rule.waitUntil(30_000) {
-                    shown.value.photos.getOrNull(1)?.edits?.creative?.text?.singleOrNull()?.paragraph?.justified == true
+                    shown.value.photos.getOrNull(1)?.edits?.creative?.text?.singleOrNull()?.paragraph == paragraph
                 }
                 val completed = shown.value
                 assertEquals(original.photos.first(), completed.photos.first())
                 val text = completed.photos[1].edits.creative.text.single()
                 assertEquals(caption, text.content)
-                assertEquals("monospace", text.font.family)
-                assertEquals(TextDirection.LTR, text.paragraph?.direction)
+                assertEquals(font, text.font)
+                assertEquals(paragraph, text.paragraph)
+                if (mixedScript) {
+                    assertEquals(TextAlignment.LEFT, text.align)
+                    assertEquals(.48f, text.height, 0f)
+                }
                 assertEquals(original.photos.map { it.id }, completed.photos.map { it.id })
                 assertEquals(original.photos.map { it.uri }, completed.photos.map { it.uri })
                 val childReceipt = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
@@ -200,16 +243,25 @@ class AndroidCollageInheritedTypographyTest {
                     val left = IntArray(withText.width)
                     val right = IntArray(withText.width)
                     var ink = 0
+                    val inkRows = mutableListOf<Pair<Int, IntRange>>()
                     for (y in 0 until withText.height) {
                         noText.getPixels(left, 0, left.size, 0, y, left.size, 1)
                         withText.getPixels(right, 0, right.size, 0, y, right.size, 1)
                         for (x in 0 until withText.width / 2) assertEquals(left[x], right[x])
+                        var first = withText.width
+                        var last = -1
                         for (x in withText.width / 2 until withText.width) {
                             if (Color.red(left[x]) < 90 && Color.red(right[x]) > 185 &&
-                                Color.green(right[x]) > 185 && Color.blue(right[x]) > 185) ink++
+                                Color.green(right[x]) > 185 && Color.blue(right[x]) > 185) {
+                                ink++
+                                first = minOf(first, x)
+                                last = maxOf(last, x)
+                            }
                         }
+                        if (mixedScript && first <= last) inkRows += y to (first..last)
                     }
                     assertTrue("The exported right tile must show the authored paragraph", ink > 200)
+                    if (mixedScript) assertMixedTextLines(inkRows, withText.width)
                 } finally { withText.recycle() }
                 assertEquals(baseline, CollageStore.loadNamed(storage, "Collage typography base"))
                 assertArrayEquals(originalBytes, bytes(source))
@@ -218,8 +270,30 @@ class AndroidCollageInheritedTypographyTest {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
             media.forEach { resolver.delete(it, null, null) }
+            privateDocuments?.let { check(it.deleteRecursively()) }
             folder.deleteRecursively()
         }
+    }
+
+    private fun setTextAdjustment(label: String, value: Float) {
+        val slider = rule.onNodeWithContentDescription("Adjust $label", substring = false, useUnmergedTree = true)
+        slider.assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
+    }
+
+    private fun assertMixedTextLines(rows: List<Pair<Int, IntRange>>, width: Int) {
+        // Separate true lines from small gaps within glyphs, including Arabic marks and the acute.
+        val gap = (width / 80).coerceAtLeast(6)
+        val breaks = (1 until rows.size).filter { rows[it].first - rows[it - 1].first > gap }
+        assertEquals("Two regions of ink for the two saved lines", 1, breaks.size)
+        val first = rows.subList(0, breaks.single()).map { it.second }
+        val second = rows.subList(breaks.single(), rows.size).map { it.second }
+        fun span(line: List<IntRange>): Int = line.maxOf { it.last } - line.minOf { it.first } + 1
+        assertTrue(first.size >= 4 && second.size >= 4)
+        assertTrue("Arabic, Latin, and digits occupy a wider line than the accented letter",
+            span(first) > span(second) + width / 45)
+        assertTrue("RTL Start keeps both lines near the same right margin",
+            kotlin.math.abs(first.maxOf { it.last } - second.maxOf { it.last }) < width / 24)
     }
 
     private fun option(label: String) {
