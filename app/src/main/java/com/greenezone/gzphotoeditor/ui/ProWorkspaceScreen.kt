@@ -374,7 +374,8 @@ private data class ProEffectActionOwner(
     val history: ProHistory,
     val token: WorkspaceOperationToken,
     val ids: Set<String>,
-    val hierarchy: ProHierarchySelection?
+    val hierarchy: ProHierarchySelection?,
+    val group: ProLayerNode.Group?
 )
 
 private data class ProEffectActionState(
@@ -3169,6 +3170,12 @@ internal fun ProWorkspaceScreenContent(
             latestSession.ownerId != ownerId || latestSession.contentRevision > contentRevision ||
             exporting || pendingDeparture != null) return false
         val hierarchy = target.hierarchy
+        val group = target.group
+        if (group != null) {
+            return section == ProSection.PIXEL && effectMaskEditor == null && grouping == null &&
+                activeGroupId == group.id && target.ids.singleOrNull() == group.id &&
+                latestDocument.layerTree?.node(group.id) === group
+        }
         return if (hierarchy == null) {
             section == ProSection.PIXEL && showOrderedEffects && effectMaskEditor == null && grouping == null &&
                 activeGroupId == null && latestDocument.layers.getOrNull(selected)?.layerId == target.ids.singleOrNull()
@@ -3205,21 +3212,23 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun openEffectActions(ids: Set<String>, hierarchy: ProHierarchySelection? = null) {
+    fun openEffectActions(
+        ids: Set<String>, hierarchy: ProHierarchySelection? = null, group: ProLayerNode.Group? = null
+    ) {
         if (!ownsDocumentDeck() || ids.isEmpty()) return
         if (cancelGesture()) {
             notice = "Unfinished gesture canceled. Open Saved actions again to continue."
             return
         }
         if (hasUnresolvedToolDraft()) return
-        val target = ProEffectActionOwner(document, history, operationToken(), ids.toSet(), hierarchy)
+        val target = ProEffectActionOwner(document, history, operationToken(), ids.toSet(), hierarchy, group)
         if (!ownsEffectAction(target)) return
         val names = ids.map { id ->
-            document.layers.firstOrNull { it.layerId == id }?.name
+            document.layers.firstOrNull { it.layerId == id }?.name ?: group?.takeIf { it.id == id }?.name
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
-        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names)
+        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names, groupTarget = group != null)
         val state = ProEffectActionState(target, initial)
         effectActionState = state
         actionLibraryOperation(state) { initial.copy(entries = actionLibrary.read()) }
@@ -3306,7 +3315,8 @@ internal fun ProWorkspaceScreenContent(
                         if (hierarchy != null) grouping = hierarchy.copy(
                             original = result.document, editable = editableHierarchy(result.document)
                         )
-                        notice = "Action applied to ${plan.changedCount} ${if (plan.changedCount == 1) "layer" else "layers"}."
+                        notice = target.group?.let { "Action applied to ${it.name}." }
+                            ?: "Action applied to ${plan.changedCount} ${if (plan.changedCount == 1) "layer" else "layers"}."
                     }
                 }
             }
@@ -6885,6 +6895,11 @@ internal fun ProWorkspaceScreenContent(
                                     }
 
                                     ProToolDeckContent {
+                                        TextButton(enabled = available && unavailable == null,
+                                            onClick = { if (ownsGroupEffects(target)) openEffectActions(setOf(group.id), group = group) },
+                                            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-actions-open")) {
+                                            Text("Saved actions")
+                                        }
                                         ProOrderedEffectsPanel(
                                             target = target,
                                             layerName = group.name,

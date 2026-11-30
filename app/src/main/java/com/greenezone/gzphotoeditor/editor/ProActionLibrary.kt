@@ -115,7 +115,11 @@ private class UnsupportedProAction(message: String) : IOException(message)
 
 internal object ProActionCodec {
     fun encode(action: ProEffectAction): JSONObject = JSONObject()
-        .put("version", if (action.pattern.hasBrightnessRanges) 2 else 1)
+        .put("version", when {
+            action.pattern.scope == ProEffectScope.GROUP_OUTPUT -> 3
+            action.pattern.hasBrightnessRanges -> 2
+            else -> 1
+        })
         .put("id", action.id).put("name", action.name)
         .put("steps", JSONArray().put(JSONObject().put("type", "replaceOrderedEffects")
             .put("scope", action.pattern.scope.name)
@@ -132,7 +136,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..2) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..3) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -144,14 +148,21 @@ internal object ProActionCodec {
             throw UnsupportedProAction("This saved action contains an unsupported step.")
         }
         step.exactFields("type", "scope", "effects")
-        val scope = ProEffectScope.entries.firstOrNull {
-            it.name == step.opt("scope") && (it == ProEffectScope.LAYER_CONTENT || it == ProEffectScope.ADJUSTMENT_LAYER)
-        } ?: throw UnsupportedProAction("This saved action uses an unsupported layer type.")
+        val scope = if (version == 3) {
+            if (step.opt("scope") != ProEffectScope.GROUP_OUTPUT.name) {
+                throw UnsupportedProAction("This saved action needs an isolated group effect scope.")
+            }
+            ProEffectScope.GROUP_OUTPUT
+        } else {
+            ProEffectScope.entries.firstOrNull {
+                it.name == step.opt("scope") && (it == ProEffectScope.LAYER_CONTENT || it == ProEffectScope.ADJUSTMENT_LAYER)
+            } ?: throw UnsupportedProAction("This saved action uses an unsupported layer type.")
+        }
         val effects = step.getJSONArray("effects")
         if (effects.length() !in 1..ProEffectStack.MAX_EFFECTS) throw IOException("Invalid action effect count.")
         val pattern = ProEffectActionPattern(scope, List(effects.length()) { index ->
             val row = effects.getJSONObject(index)
-            val range = if (version == 2 && row.has("range")) {
+            val range = if (version >= 2 && row.has("range")) {
                 row.exactFields("kind", "amountBits", "strength", "enabled", "range")
                 row.getJSONObject("range").readRange()
             } else {
@@ -160,6 +171,9 @@ internal object ProActionCodec {
             }
             val kind = ProPixelEffect.entries.firstOrNull { it.name == row.opt("kind") && it != ProPixelEffect.NONE }
                 ?: throw UnsupportedProAction("This saved action references an unsupported effect.")
+            if (scope == ProEffectScope.GROUP_OUTPUT && !kind.supportsIsolatedGroupOutput()) {
+                throw UnsupportedProAction("This saved group action references an unsupported point effect.")
+            }
             val bits = row.exactInt("amountBits")
             val amount = Float.fromBits(bits)
             val strength = row.exactInt("strength")
