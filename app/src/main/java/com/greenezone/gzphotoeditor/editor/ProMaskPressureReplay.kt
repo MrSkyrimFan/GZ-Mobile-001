@@ -13,7 +13,7 @@ internal class ProMaskPressureReplay private constructor(
     dabs: List<ProMaskPressureDab>,
     val radius: Double,
     hardness: Double,
-    private val opacity: Double
+    private val dabStrength: Double
 ) {
     val dabs: List<ProMaskPressureDab> = Collections.unmodifiableList(dabs)
     private val inner = radius * hardness
@@ -21,9 +21,9 @@ internal class ProMaskPressureReplay private constructor(
     private val radiusSquared = radius * radius
 
     fun influence(dab: ProMaskPressureDab, distanceSquared: Double): Double = when {
-        distanceSquared <= innerSquared -> opacity * dab.pressure
+        distanceSquared <= innerSquared -> dabStrength * dab.pressure
         distanceSquared >= radiusSquared -> 0.0
-        else -> opacity * dab.pressure * (radius - sqrt(distanceSquared)) / (radius - inner)
+        else -> dabStrength * dab.pressure * (radius - sqrt(distanceSquared)) / (radius - inner)
     }
 
     companion object {
@@ -46,8 +46,8 @@ internal class ProMaskPressureReplay private constructor(
         }
 
         /**
-         * A null result uses the unchanged continuous mask stroke. Only actual variable or
-         * reduced pen pressure takes this path. The prepared dabs are temporary render data.
+         * Continuous strokes without reduced pressure keep their existing geometry.
+         * Flow and pressure use the same temporary, source-space dab lattice.
          */
         fun prepare(
             stroke: ProMaskStroke,
@@ -55,10 +55,10 @@ internal class ProMaskPressureReplay private constructor(
             source: ProPixelSize,
             checkActive: () -> Unit = {}
         ): ProMaskPressureReplay? {
-            if (pressure == null) return null
+            if (stroke.flowPercent == null && pressure == null) return null
             checkActive()
-            require(pressure.size == stroke.points.size && pressure.all { it in 0..255 })
-            if (pressure.all { it == 255 }) return null
+            require(pressure == null || (pressure.size == stroke.points.size && pressure.all { it in 0..255 }))
+            if (stroke.flowPercent == null && pressure?.all { it == 255 } == true) return null
             val shortEdge = minOf(source.width, source.height)
             val scaleX = source.width.toDouble() / shortEdge
             val scaleY = source.height.toDouble() / shortEdge
@@ -67,7 +67,7 @@ internal class ProMaskPressureReplay private constructor(
             val stationaryPeaks = mutableSetOf<Int>()
             for ((index, point) in stroke.points.withIndex()) {
                 checkActive()
-                val next = ProMaskPressureDab(point.x * scaleX, point.y * scaleY, pressure[index] / 255.0)
+                val next = ProMaskPressureDab(point.x * scaleX, point.y * scaleY, (pressure?.get(index) ?: 255) / 255.0)
                 val last = path.lastOrNull()
                 if (last != null && last.x == next.x && last.y == next.y) {
                     if (next.pressure != last.pressure) stationaryPeaks += path.lastIndex
@@ -111,7 +111,8 @@ internal class ProMaskPressureReplay private constructor(
             }
             if (dabs.last() != path.last()) append(path.last())
             checkActive()
-            return ProMaskPressureReplay(dabs, radius, stroke.hardness.toDouble(), stroke.opacityPercent / 100.0)
+            val dabStrength = (stroke.flowPercent ?: stroke.opacityPercent) / 100.0
+            return ProMaskPressureReplay(dabs, radius, stroke.hardness.toDouble(), dabStrength)
         }
     }
 }

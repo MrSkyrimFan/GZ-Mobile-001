@@ -89,6 +89,28 @@ class ProMaskCoverageTest {
         assertEquals(255, sparseOutput.first())
     }
 
+    @Test fun buildUpAccumulatesSourceDabsBeforeOpacityAndIncreasesThroughFullFlow() {
+        val end = ProMaskPoint(.5625f, .5f)
+        fun stroke(points: List<ProMaskPoint>, flow: Int?, opacity: Int = 100, pressure: List<Int>? = null) =
+            ProMaskStroke(points, .125f, 0, opacityPercent = opacity, pressureSamples = pressure, flowPercent = flow)
+
+        // A radius of 1/8 gives a pitch of 1/16. Both scheduled dabs cover the first center.
+        assertEquals(128, sample(stroke(listOf(center), 50), x = .5))
+        assertEquals(64, sample(stroke(listOf(center, end), 50), x = .5))
+        assertEquals(191, sample(stroke(listOf(center), 50, opacity = 50), x = .5))
+        assertEquals(159, sample(stroke(listOf(center, end), 50, opacity = 50), x = .5))
+        assertEquals(128, sample(stroke(listOf(center, end), null, opacity = 50), x = .5))
+        assertEquals(128, sample(stroke(listOf(center, center, center), 50), x = .5))
+        assertEquals(64, sample(stroke(listOf(center, ProMaskPoint(.53125f, .5f), end), 50), x = .5))
+        assertEquals(255, sample(stroke(listOf(center, end), 50), x = .9))
+
+        val pressure = listOf(128, 128)
+        val pen = (1..100).map { flow -> sample(stroke(listOf(center, end), flow, pressure = pressure), x = .5) }
+        assertEquals(true, pen.zipWithNext().all { (earlier, later) -> earlier >= later })
+        assertEquals(63, pen.last())
+        assertEquals(127, sample(stroke(listOf(center, end), null, pressure = pressure), x = .5))
+    }
+
     @Test fun reusableRegionsProduceTheSameSamplesAsOneAffineRegion() {
         val stroke = ProMaskStroke(listOf(
             ProMaskPoint(.25f, .25f), ProMaskPoint(.5f, .375f), ProMaskPoint(.625f, .625f)

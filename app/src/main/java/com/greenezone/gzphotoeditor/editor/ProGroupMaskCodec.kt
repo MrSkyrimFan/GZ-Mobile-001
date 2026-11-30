@@ -8,6 +8,11 @@ import org.json.JSONObject
 internal object ProMaskStrokeCodec {
     private const val OPACITY = "strokeOpacity"
     private const val PRESSURE = "pressure"
+    private const val FLOW = "strokeFlow"
+
+    fun hasFlow(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
+        strokes.optJSONObject(index)?.has(FLOW) == true
+    }
 
     fun hasPressure(strokes: JSONArray): Boolean = (0 until strokes.length()).any { index ->
         strokes.optJSONObject(index)?.has(PRESSURE) == true
@@ -18,7 +23,8 @@ internal object ProMaskStrokeCodec {
     }
 
     fun encode(
-        coverage: ProMaskCoverage, allowOpacity: Boolean = false, allowPressure: Boolean = false
+        coverage: ProMaskCoverage, allowOpacity: Boolean = false, allowPressure: Boolean = false,
+        allowFlow: Boolean = false
     ): JSONArray = JSONArray().also { strokes ->
         coverage.strokes.forEach { stroke ->
             strokes.put(JSONObject().put("radius", stroke.radius.toDouble()).put("target", stroke.target)
@@ -35,13 +41,18 @@ internal object ProMaskStrokeCodec {
                         require(allowPressure)
                         put(PRESSURE, Base64.encodeToString(ByteArray(pressure.size) { pressure[it].toByte() }, Base64.NO_WRAP))
                     }
+                    stroke.flowPercent?.let {
+                        require(allowFlow)
+                        put(FLOW, it)
+                    }
                 })
         }
     }
 
     /** Counts validated raw stroke lists before allocating any typed strokes or points. */
     fun validateBudget(
-        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false, allowPressure: Boolean = false
+        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false,
+        allowPressure: Boolean = false, allowFlow: Boolean = false
     ): Int {
         require(strokes.length() <= ProMaskCoverage.MAX_STROKES)
         var total = 0
@@ -53,8 +64,14 @@ internal object ProMaskStrokeCodec {
                 exactInteger(stroke.field(OPACITY), 1L..99L)
             }
             val hasPressure = stroke.has(PRESSURE)
-            if (strictFields || hasOpacity || hasPressure) {
-                require(stroke.length() == 4 + (if (hasOpacity) 1 else 0) + (if (hasPressure) 1 else 0))
+            val hasFlow = stroke.has(FLOW)
+            if (hasFlow) {
+                require(allowFlow)
+                exactInteger(stroke.field(FLOW), 1L..100L)
+            }
+            if (strictFields || hasOpacity || hasPressure || hasFlow) {
+                val fields = 4 + (if (hasOpacity) 1 else 0) + (if (hasPressure) 1 else 0) + (if (hasFlow) 1 else 0)
+                require(stroke.length() == fields)
             }
             val count = stroke.field<JSONArray>("points").length()
             require(count in 1..ProMaskCoverage.MAX_POINTS_PER_STROKE)
@@ -69,9 +86,10 @@ internal object ProMaskStrokeCodec {
     }
 
     fun decode(
-        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false, allowPressure: Boolean = false
+        strokes: JSONArray, strictFields: Boolean = false, allowOpacity: Boolean = false,
+        allowPressure: Boolean = false, allowFlow: Boolean = false
     ): ProMaskCoverage {
-        validateBudget(strokes, strictFields, allowOpacity, allowPressure)
+        validateBudget(strokes, strictFields, allowOpacity, allowPressure, allowFlow)
         return ProMaskCoverage(List(strokes.length()) { index ->
             val stroke = strokes.item<JSONObject>(index)
             val encodedPoints = stroke.field<JSONArray>("points")
@@ -84,7 +102,8 @@ internal object ProMaskStrokeCodec {
                 exactInteger(stroke.field("target"), 0L..255L).toInt(), unitFraction(stroke.field("hardness")),
                 if (stroke.has(OPACITY)) exactInteger(stroke.field(OPACITY), 1L..99L).toInt() else 100,
                 if (stroke.has(PRESSURE)) readPressure(stroke.field(PRESSURE), points.size).map { it.toInt() and 255 }
-                else null)
+                else null,
+                flowPercent = if (stroke.has(FLOW)) exactInteger(stroke.field(FLOW), 1L..100L).toInt() else null)
         })
     }
 
