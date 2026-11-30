@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
@@ -350,9 +351,13 @@ class AndroidProPassThroughGroupGestureTest {
         openOrderedGroupEffects()
         tag("pro-effect-instance-${threshold.id}")
         val beforeSetting = snapshot(work)
+        val moveBeforeDraft = requireNotNull(rule.onNodeWithTag("pro-effects-move-up")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         selectAmount()
         rule.onNodeWithTag("pro-effects-apply-setting").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.runOnIdle { moveBeforeDraft() }
         assertEquals(beforeSetting, snapshot(work))
+        rule.onNodeWithTag("pro-effects-apply-setting").assertIsDisplayed().assertIsEnabled()
         tag("pro-effects-cancel-setting")
         assertEquals(beforeSetting, snapshot(work))
         selectAmount()

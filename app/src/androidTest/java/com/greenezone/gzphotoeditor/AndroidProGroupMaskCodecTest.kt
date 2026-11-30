@@ -285,6 +285,13 @@ class AndroidProGroupMaskCodecTest {
             group(it, 1).put("groupEffect", group(it, 0).getJSONObject("groupEffect"))
         }
         assertNull(ProStore.decode(mixedFields.toString()))
+        val redundantExtended = JSONObject(newWire).also {
+            val oldInvert = JSONObject()
+                .put("id", posterize.id).put("kind", "INVERT").put("amountBits", .5f.toBits())
+                .put("strength", 255).put("enabled", false)
+            record(it).put("instances", JSONArray().put(oldInvert))
+        }
+        assertNull(ProStore.decode(redundantExtended.toString()))
     }
 
     @Test fun nativeGroupPressureRequiresItsOwnWireAndPreservesLegacyPhotoAndReset() {
