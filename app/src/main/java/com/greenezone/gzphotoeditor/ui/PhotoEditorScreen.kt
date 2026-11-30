@@ -2170,8 +2170,17 @@ fun PhotoEditorScreen(
             proSession.contentRevision == request.proRevision &&
             workspaceNavigation.current == request.source.mode.workspace()
 
+    fun switchBecameStale(request: RegularProSwitchRequest): Boolean {
+        if (switchOwned(request)) return false
+        if (switchRequest === request) {
+            clearSwitchRequest()
+            notice = "The work changed. Start the workspace switch again."
+        }
+        return true
+    }
+
     fun launchNativeSwitch(request: RegularProSwitchRequest, bring: Boolean, save: ProjectSaveIntent? = null) {
-        if (switchBusy || !switchOwned(request)) return
+        if (switchBusy || switchBecameStale(request)) return
         if (bring && request.source.regular?.precision != null) {
             switchError = "This 16-bit photo can switch workspaces separately. Its native edits stay in Regular."
             return
@@ -2218,7 +2227,7 @@ fun PhotoEditorScreen(
                         }
                     }
                 }
-                if (!switchOwned(request)) return@launch
+                if (switchBecameStale(request)) return@launch
                 if (save != null) {
                     val saved = when (val result = nativeStore.prepare(request.source)) {
                         is NativeWorkResult.Ok -> {
@@ -2263,7 +2272,7 @@ fun PhotoEditorScreen(
                         }
                     }
                 }
-                if (!switchOwned(request)) return@launch
+                if (switchBecameStale(request)) return@launch
                 switchCommitting = true
                 val committed = nativeStore.acknowledge(catalog.revision, next, displaced, route = request.destination)
                 when (committed) {
