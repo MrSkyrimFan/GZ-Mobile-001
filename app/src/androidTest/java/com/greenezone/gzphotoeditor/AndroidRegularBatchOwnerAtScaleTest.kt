@@ -20,6 +20,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
@@ -49,6 +51,7 @@ import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
+import java.io.DataInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -56,6 +59,7 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -64,6 +68,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.xml.sax.SAXException
 
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -462,6 +467,146 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
             assertEquals(catalog.identity, snapshot(fixture.catalogStore).identity)
         }
+    }
+
+    @Test fun jpegCreditFreezesAtEnqueueAndSurvivesCatalogEditAndColdStorageRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(1)
+            val itemId = inputs.targets.single().itemId
+            val startedCatalog = snapshot(fixture.catalogStore)
+            val item = requireNotNull(startedCatalog.catalog.item(itemId))
+            val frozenCredit = "Café & <Studio> 山"
+            val editedCredit = "Updated catalog credit"
+            val privateDescription = "Catalog description stays private"
+            val seeded = (startedCatalog.catalog.updateItem(
+                item.id, item.version, item.metadata.copy(creditLine = frozenCredit, description = privateDescription)
+            ) as RegularCatalog.Update.Accepted).catalog
+            val collectionId = UUID.randomUUID()
+            val catalog = (seeded.createSmartCollection(collectionId, "JPEG credit",
+                RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(startedCatalog.identity, catalog) is RegularCatalogStore.Result.Ok)
+
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch(collectionId)
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                val credit = compose.onNodeWithTag("regular-batch-embed-jpeg-credit")
+                credit.assertIsNotSelected()
+                touchTag("regular-batch-embed-jpeg-credit")
+                credit.assertIsSelected()
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed()
+                val job = requireNotNull(makeRunner(fixture.storage).active()).job
+                assertNull(job.items.single().outputs.first().plan.jpegCreditLine)
+                val jpeg = job.items.single().outputs.last()
+                assertEquals(frozenCredit, jpeg.plan.jpegCreditLine)
+                assertEquals(Failure.LOW_STORAGE, jpeg.failure)
+                assertTrue(jpeg.attempts.isEmpty())
+
+                tap("Back to catalog")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(itemId))
+                touchTag(Tags.item(itemId))
+                touchTag("regular-catalog-edit-details")
+                compose.onNodeWithTag("regular-catalog-credit").performScrollTo().performTextReplacement(editedCredit)
+                touchTag("regular-catalog-save-details")
+                await("Photo details saved.").assertIsDisplayed()
+                assertEquals(editedCredit, snapshot(fixture.catalogStore).catalog.item(itemId)?.metadata?.creditLine)
+                job
+            }
+
+            val png = paused.items.single().outputs.first()
+            val waiting = paused.items.single().outputs.last()
+            val pngUri = Uri.parse(requireNotNull(png.publication).destination.uri)
+            val originalPng = fixture.read(pngUri)
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch(collectionId)
+                await("1 of 2 verified").assertIsDisplayed()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(png, completed.output(png.plan.id))
+            assertArrayEquals(originalPng, fixture.read(pngUri))
+            val jpeg = requireNotNull(completed.output(waiting.plan.id))
+            assertEquals(waiting.plan, jpeg.plan)
+            assertEquals(1, jpeg.attempts.size)
+            val receipt = requireNotNull(jpeg.publication)
+            val jpegBytes = fixture.read(Uri.parse(receipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(jpegBytes), jpegBytes.size.toLong()), receipt.independentlyRead)
+            assertEquals(3 to 2, baselineJpegFrame(jpegBytes))
+            assertEquals(frozenCredit, independentJpegCredit(jpegBytes))
+
+            val renderedJpeg = requireNotNull(BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size))
+            val renderedPng = requireNotNull(BitmapFactory.decodeByteArray(originalPng, 0, originalPng.size))
+            try {
+                val fixed = renderedPng.getPixel(1, 1)
+                assertEquals(0xff203855.toInt(), fixed)
+                val sample = renderedJpeg.getPixel(1, 1)
+                for (shift in listOf(0, 8, 16)) {
+                    assertTrue(kotlin.math.abs(((sample ushr shift) and 255) - ((fixed ushr shift) and 255)) <= 14)
+                }
+            } finally {
+                renderedJpeg.recycle()
+                renderedPng.recycle()
+            }
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
+            val retained = requireNotNull(snapshot(fixture.catalogStore).catalog.item(itemId))
+            assertEquals(editedCredit, retained.metadata.creditLine)
+            assertEquals(privateDescription, retained.metadata.description)
+        }
+    }
+
+    private fun independentJpegCredit(bytes: ByteArray): String {
+        val prefix = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.US_ASCII)
+        val packets = mutableListOf<ByteArray>()
+        DataInputStream(bytes.inputStream()).use { jpeg ->
+            assertEquals(0xffd8, jpeg.readUnsignedShort())
+            while (true) {
+                val marker = jpeg.readUnsignedShort()
+                if (marker == 0xffda) break
+                assertEquals(0xff00, marker and 0xff00)
+                val length = jpeg.readUnsignedShort() - 2
+                assertTrue(length >= 0 && length <= jpeg.available())
+                val body = ByteArray(length).also(jpeg::readFully)
+                if (marker == 0xffe1 && body.size >= prefix.size &&
+                    body.copyOfRange(0, prefix.size).contentEquals(prefix)) {
+                    packets += body.copyOfRange(prefix.size, body.size)
+                }
+            }
+        }
+        val parser = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+        }.newDocumentBuilder()
+        parser.setEntityResolver { _, _ -> throw SAXException("Unexpected external resource") }
+        val xmp = parser.parse(packets.single().inputStream())
+        val credit = xmp.getElementsByTagNameNS("http://ns.adobe.com/photoshop/1.0/", "Credit")
+        assertEquals(1, credit.length)
+        assertEquals(0, xmp.getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", "description").length)
+        assertEquals(0, xmp.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/rights/", "UsageTerms").length)
+        assertEquals(0, xmp.getElementsByTagNameNS("http://ns.adobe.com/exif/1.0/", "GPSLatitude").length)
+        return credit.item(0).textContent
     }
 
     private fun baselineJpegFrame(bytes: ByteArray): Pair<Int, Int> {

@@ -87,6 +87,8 @@ class AndroidCollageExportStageProcessTest {
             assertEquals(frozen, retry.recipe)
             assertEquals(failed.nativeOwnerId ?: failed.id, retry.nativeOwnerId)
             assertNull(retry.destination)
+            assertEquals(listOf(FAILED_PROVIDER.toString()), retry.uncertainDestinations)
+            assertEquals(retry, PendingExportJournal(folder).read(ExportWorkspace.COLLAGE))
             assertNull(store.claim(failed, FAILED_PROVIDER))
         } finally {
             folder.deleteRecursively()

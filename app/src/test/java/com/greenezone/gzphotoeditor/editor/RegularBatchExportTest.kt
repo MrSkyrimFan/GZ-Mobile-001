@@ -404,6 +404,49 @@ class RegularBatchExportTest {
         assertThrows(IllegalArgumentException::class.java) { names.stem(129) }
     }
 
+    @Test fun frozenJpegCreditUsesV4OnlyForAnExplicitJpegSelection() {
+        val original = imported(RegularCatalog.empty(), asset(10, "credit"), 11, 12, EditDocument())
+        val item = requireNotNull(original.item(id(11)))
+        val credit = "Café & Studio 山"
+        val catalog = (original.updateItem(item.id, item.version, item.metadata.copy(creditLine = credit))
+            as RegularCatalog.Update.Accepted).catalog
+        val current = requireNotNull(catalog.item(item.id))
+        val jpeg = request(202, format = ImageExportFormat.JPEG)
+        val png = request(201).copy(embedCatalogCredit = true)
+        fun freeze(jpegRequest: Request) = RegularBatchExport.freeze(
+            id(100), catalog, listOf(Selection(current.id, current.version, current.head.id, listOf(png, jpegRequest)))
+        )
+        val legacy = freeze(jpeg)
+        assertEquals(1, wire(legacy).bytes[5].toInt())
+        assertArrayEquals(wire(legacy).bytes, wire(roundTrip(legacy)).bytes)
+        assertNull(legacy.output(id(202))?.plan?.jpegCreditLine)
+
+        val job = freeze(jpeg.copy(embedCatalogCredit = true))
+        assertNull(job.output(id(201))?.plan?.jpegCreditLine)
+        assertEquals(credit, job.output(id(202))?.plan?.jpegCreditLine)
+        val prepared = accepted(job.stage(job.revision, id(202), stage(301).copy(
+            pixelSize = RegularBatchExport.StagePixelSize(5, 3)
+        )))
+        for (snapshot in listOf(job, prepared)) {
+            val encoded = wire(snapshot).bytes
+            assertEquals(4, encoded[5].toInt())
+            assertEquals(snapshot.snapshot, roundTrip(snapshot).snapshot)
+            assertArrayEquals(encoded, wire(roundTrip(snapshot)).bytes)
+        }
+
+        val bytes = wire(job).bytes
+        val body = bytes.copyOf(bytes.size - 32)
+        val utf8 = credit.toByteArray(Charsets.UTF_8)
+        val offset = body.indices.single { start ->
+            start <= body.size - utf8.size && utf8.indices.all { body[start + it] == utf8[it] }
+        }
+        body[offset] = 1
+        val forged = body + MessageDigest.getInstance("SHA-256").digest(body)
+        assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+            RegularBatchExportCodec.read(forged.inputStream())
+        }
+    }
+
     @Test fun stagedDimensionsAreCanonicalInV3WithoutChangingV1OrV2() {
         val catalog = imported(RegularCatalog.empty(), asset(10, "sizes"), 11, 12, EditDocument())
         val requests = listOf(

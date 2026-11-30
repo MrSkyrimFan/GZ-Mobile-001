@@ -26,6 +26,8 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -84,7 +86,8 @@ internal class RegularBatchRunner(
         items: List<RegularCatalogItemTarget>,
         tree: Uri,
         settings: List<ExportSettings>,
-        numberedNames: RegularBatchNumberedNames? = null
+        numberedNames: RegularBatchNumberedNames? = null,
+        embedCatalogCredit: Boolean = false
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -115,7 +118,10 @@ internal class RegularBatchRunner(
                     }
                     val stem = fileStem(item.metadata.name)
                     val requests = selectedSettings.map { options ->
-                        RegularBatchExport.Request(UUID.randomUUID(), stem, tree.toString(), options)
+                        RegularBatchExport.Request(
+                            UUID.randomUUID(), stem, tree.toString(), options,
+                            embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG
+                        )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
                 }
@@ -271,7 +277,20 @@ internal class RegularBatchRunner(
             val format = output.plan.settings.format
             val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
             files.createStage(format, expectedSize, { coroutine.ensureActive() }) { stream ->
-                ImageExportWriter.write(laidOut, output.plan.settings, stream)
+                val credit = output.plan.jpegCreditLine
+                if (credit == null) {
+                    ImageExportWriter.write(laidOut, output.plan.settings, stream)
+                } else {
+                    val selection = RegularJpegMetadata.Selection(
+                        RegularJpegMetadata.Source(expected.sha256, expected.byteLength),
+                        emptyMap(), RegularJpegRights(creditLine = credit)
+                    )
+                    RegularJpegMetadata.writeStaged(
+                        context.cacheDir, laidOut, output.plan.settings, selection,
+                        openDestination = { stream }
+                    ) { coroutine.ensureActive() }
+                    true
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

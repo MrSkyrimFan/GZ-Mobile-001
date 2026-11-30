@@ -3,6 +3,9 @@ package com.greenezone.gzphotoeditor.ui
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import androidx.activity.result.ActivityResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +33,10 @@ import com.greenezone.gzphotoeditor.editor.ProjectKind
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
-import com.greenezone.gzphotoeditor.editor.copyStagedImage
+import com.greenezone.gzphotoeditor.editor.ExportDocumentIdentity
+import com.greenezone.gzphotoeditor.editor.copyVerifiedStagedImage
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
+import com.greenezone.gzphotoeditor.editor.regularExportFileKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -491,8 +497,13 @@ internal class GifExportOperation(
                 val doc = requireNotNull(PendingGifRecipe.decode(claimed.recipe)) {
                     "Saved GIF edits are unavailable."
                 }.document
-                require(destination.toString() != doc.video?.uri && destination.toString() !in doc.frames) {
-                    "Choose a new filename to keep the original."
+                val (chosen, original, previous) = withContext(Dispatchers.IO) {
+                    val originalUris = (listOfNotNull(doc.video?.uri) + doc.frames).distinct()
+                    val originals = originalUris.map { inspectExportDocument(resolver, Uri.parse(it)) }
+                    val earlier = claimed.uncertainDestinations.map { inspectExportDocument(resolver, Uri.parse(it)) }
+                    val target = inspectExportDocument(resolver, destination)
+                    requireDistinctGifDestination(target, originals, earlier)
+                    Triple(target, originals, earlier)
                 }
                 val staged = prepareStage(claimed, doc)
                 committing = true
@@ -500,14 +511,31 @@ internal class GifExportOperation(
                 withContext(Dispatchers.IO) {
                     val copy = currentCoroutineContext()
                     val transferAt = System.nanoTime()
-                    copyStagedImage(staged, openDestination = {
-                        journal.copying(claimed)
+                    copyVerifiedStagedImage(staged, openDestination = {
                         val measurement = timing
-                        val stream = if (measurement != null) measurement.measure("providerOpen") {
-                            resolver.openOutputStream(destination, "wt")
-                        } else resolver.openOutputStream(destination, "wt")
-                        val opened = stream ?: throw IOException("This provider cannot write the destination. Choose Files instead.")
-                        timing?.wrap(opened, "provider") ?: opened
+                        val writer = if (measurement != null) measurement.measure("providerOpen") {
+                            resolver.openFileDescriptor(destination, "rw")
+                        } else resolver.openFileDescriptor(destination, "rw")
+                        val opened = writer ?: throw IOException("Choose Files or another destination that can verify the GIF.")
+                        try {
+                            val key = regularExportFileKey(opened)
+                                ?: throw IOException("Choose a regular destination document to preserve your originals.")
+                            val actual = chosen.copy(fileKey = key)
+                            requireDistinctGifDestination(actual, original, previous)
+                            if (chosen.fileKey != null && chosen.fileKey != key) {
+                                throw IOException("The destination changed before it could be written.")
+                            }
+                            Os.lseek(opened.fileDescriptor, 0L, OsConstants.SEEK_SET)
+                            journal.copying(claimed)
+                            Os.ftruncate(opened.fileDescriptor, 0L)
+                            val stream = ParcelFileDescriptor.AutoCloseOutputStream(opened)
+                            measurement?.wrap(stream, "provider") ?: stream
+                        } catch (error: Throwable) {
+                            runCatching { opened.close() }.exceptionOrNull()?.let(error::addSuppressed)
+                            throw error
+                        }
+                    }, openReadback = {
+                        resolver.openInputStream(destination)
                     }, checkActive = { copy.ensureActive() })
                     timing?.add("copyTotal", System.nanoTime() - transferAt)
                     if (!journal.discard(claimed)) {
@@ -529,6 +557,24 @@ internal class GifExportOperation(
             } finally {
                 if (job === coroutineContext[Job]) job = null
             }
+        }
+    }
+
+    private fun requireDistinctGifDestination(
+        destination: ExportDocumentIdentity,
+        originals: List<ExportDocumentIdentity>,
+        previous: List<ExportDocumentIdentity>
+    ) {
+        fun cannotDistinguish(source: ExportDocumentIdentity): Boolean =
+            destination.aliases(source) || source.fileKey == null &&
+                source.canonical.authority?.substringAfterLast('@').equals(
+                    destination.canonical.authority?.substringAfterLast('@'), ignoreCase = true
+                )
+        if (previous.any(::cannotDistinguish)) {
+            throw IOException("Choose a different destination. The earlier GIF export may be incomplete.")
+        }
+        if (originals.any(::cannotDistinguish)) {
+            throw IOException("Choose a new filename to keep the original.")
         }
     }
 

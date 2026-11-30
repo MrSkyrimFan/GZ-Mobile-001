@@ -1,8 +1,16 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 
 /** Finish encoding locally before asking a document provider for a truncating write stream. */
 internal fun writeStagedImage(
@@ -41,6 +49,65 @@ internal fun copyStagedImage(
                 output.write(buffer, 0, count)
                 count = input.read(buffer)
             }
+        }
+    }
+}
+
+
+internal data class ExportDocumentIdentity(
+    val uri: Uri,
+    val canonical: Uri,
+    val fileKey: Pair<Long, Long>?
+) {
+    fun aliases(other: ExportDocumentIdentity): Boolean =
+        uri == other.uri || canonical == other.canonical || fileKey != null && fileKey == other.fileKey
+}
+
+internal fun regularExportFileKey(descriptor: ParcelFileDescriptor): Pair<Long, Long>? {
+    val stat = Os.fstat(descriptor.fileDescriptor)
+    return if (OsConstants.S_ISREG(stat.st_mode)) stat.st_dev to stat.st_ino else null
+}
+
+internal fun inspectExportDocument(resolver: ContentResolver, uri: Uri): ExportDocumentIdentity {
+    val canonical = try {
+        resolver.canonicalize(uri) ?: uri
+    } catch (_: Exception) {
+        uri
+    }
+    val fileKey = try {
+        resolver.openFileDescriptor(uri, "r")?.use(::regularExportFileKey)
+    } catch (_: Exception) {
+        null
+    }
+    return ExportDocumentIdentity(uri, canonical, fileKey)
+}
+
+/** Verify that the provider returned exactly the bytes accepted by the staged copy. */
+internal fun copyVerifiedStagedImage(
+    staged: File,
+    openDestination: () -> OutputStream?,
+    openReadback: () -> InputStream?,
+    checkActive: () -> Unit
+) {
+    val expectedBytes = staged.length()
+    val expected = MessageDigest.getInstance("SHA-256")
+    copyStagedImage(staged, { openDestination()?.let { DigestOutputStream(it, expected) } }, checkActive)
+    checkActive()
+
+    val readback = openReadback() ?: throw IOException("Could not reopen the export to confirm the saved bytes.")
+    readback.use { input ->
+        val observed = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(65_536)
+        var remaining = expectedBytes
+        while (remaining > 0) {
+            checkActive()
+            val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+            if (count <= 0) break
+            observed.update(buffer, 0, count)
+            remaining -= count
+        }
+        if (remaining != 0L || input.read() != -1 || !observed.digest().contentEquals(expected.digest())) {
+            throw IOException("The destination did not return the same bytes as the staged export.")
         }
     }
 }

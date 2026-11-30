@@ -172,10 +172,31 @@ class AndroidGifExportRecoveryTest {
         val replacement = awaitPicker(picker)
         assertNotEquals(pending.id, replacement.id)
         assertNull(replacement.destination)
-        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), newDestination) }
+        assertEquals(listOf(oldDestination.toString()), replacement.uncertainDestinations)
+        val oldAlias = oldDestination.buildUpon().appendQueryParameter("retry-alias", "true").build()
+        assertNotEquals(oldDestination, oldAlias)
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), oldAlias) }
+        waitForText("earlier GIF export may be incomplete", substring = true)
+        assertEquals(PendingExportPhase.RETRY, journal.read(ExportWorkspace.GIF)?.phase)
+        assertArrayEquals(SENTINEL, bytes(oldDestination))
+
+        val original = Uri.parse(recipe.frames.first())
+        val originalBytes = bytes(original)
+        val sourceAlias = original.buildUpon().appendQueryParameter("source-alias", "true").build()
+        rule.onNodeWithText("Retry export").assertIsEnabled().performClick()
+        rule.waitUntil(25_000) { picker.exportCodes.size == 2 }
+        rule.runOnIdle { picker.deliver(picker.exportCodes.last(), sourceAlias) }
+        waitForText("Choose a new filename to keep the original.", substring = true)
+        assertEquals(PendingExportPhase.RETRY, journal.read(ExportWorkspace.GIF)?.phase)
+        assertArrayEquals(originalBytes, bytes(original))
+
+        rule.onNodeWithText("Retry export").assertIsEnabled().performClick()
+        rule.waitUntil(25_000) { picker.exportCodes.size == 3 }
+        rule.runOnIdle { picker.deliver(picker.exportCodes.last(), newDestination) }
         waitForText("GIF exported", substring = true)
         assertFrames(newDestination, Color.RED, Color.BLUE)
         assertArrayEquals(SENTINEL, bytes(oldDestination))
+        assertArrayEquals(originalBytes, bytes(original))
         assertNull(journal.read(ExportWorkspace.GIF))
     }
 

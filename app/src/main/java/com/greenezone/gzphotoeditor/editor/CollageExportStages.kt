@@ -2,8 +2,6 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.system.Os
-import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -22,27 +20,9 @@ internal class CollageExportStages(filesDirectory: File, private val journal: Pe
     private data class Proof(val bytes: Long, val sha256: String)
 
     fun destinationMatchesSource(resolver: ContentResolver, destination: Uri, sources: List<Uri>): Boolean {
-        fun canonical(uri: Uri) = try {
-            resolver.canonicalize(uri) ?: uri
-        } catch (_: Exception) {
-            uri
-        }
-
-        fun fileKey(uri: Uri): Pair<Long, Long>? = try {
-            resolver.openFileDescriptor(uri, "r")?.use {
-                val stat = Os.fstat(it.fileDescriptor)
-                if (OsConstants.S_ISREG(stat.st_mode)) stat.st_dev to stat.st_ino else null
-            }
-        } catch (_: Exception) {
-            null
-        }
-
-        val canonicalDestination = canonical(destination)
-        val destinationFile = fileKey(destination)
-        return sources.distinct().any { source ->
-            source == destination || canonical(source) == canonicalDestination ||
-                destinationFile != null && fileKey(source) == destinationFile
-        }
+        if (sources.isEmpty()) return false
+        val target = inspectExportDocument(resolver, destination)
+        return sources.distinct().any { source -> target.aliases(inspectExportDocument(resolver, source)) }
     }
 
     private fun complete(request: PendingExport) = File(directory, request.stageKey)
