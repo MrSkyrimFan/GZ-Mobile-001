@@ -7,7 +7,12 @@ import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProSourcePlacement
+import com.greenezone.gzphotoeditor.editor.ProEffectInstance
+import com.greenezone.gzphotoeditor.editor.ProEffectOwner
+import com.greenezone.gzphotoeditor.editor.ProEffectScope
+import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskCodec
 import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
 import com.greenezone.gzphotoeditor.editor.ProMaskPoint
@@ -186,6 +191,40 @@ class AndroidProGroupMaskCodecTest {
             .sumOf { mask -> mask.coverage.strokes.sumOf { it.points.size } })
         roots.getJSONObject(2).getJSONObject("mask").put("strokes", JSONArray(LEGACY_STROKES))
         assertNull(ProStore.decode(json.toString()))
+    }
+
+    @Test fun nativeGroupInvertIsOwnerBoundAndRequiresItsOwnWireEvenWhenDisabled() {
+        val size = ProPixelSize(64, 64)
+        val leaf = ProLayer("content://test/group-original", name = "Photo",
+            layerId = "30000000-0000-0000-0000-000000000001")
+        val reset = documentWithMask(leaf, ProGroupMask(MASK_ID, GROUP_ID, size))
+        val invert = ProEffectInstance("40000000-0000-0000-0000-000000000001", ProPixelEffect.INVERT, enabled = false)
+        val stack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, GROUP_ID), listOf(invert))
+        val tree = requireNotNull(reset.layerTree?.groupEffectStack(GROUP_ID, stack))
+        val working = reset.copy(layerTree = tree)
+        val previous = ProStore.encode(reset)
+        val wire = ProStore.encode(working)
+        fun group(root: JSONObject) = root.getJSONArray("layerTree").getJSONObject(0)
+        fun effect(root: JSONObject) = group(root).getJSONObject("groupEffect")
+        assertEquals(63, JSONObject(wire).getInt("version"))
+        assertEquals(GROUP_ID, effect(JSONObject(wire)).getString("owner"))
+        assertFalse(effect(JSONObject(wire)).getBoolean("enabled"))
+        assertEquals(working, ProStore.decode(wire))
+        assertEquals(previous, ProStore.encode(requireNotNull(ProStore.decode(previous))))
+        assertEquals(previous, ProStore.encode(working.copy(layerTree = requireNotNull(tree.groupEffectStack(GROUP_ID, null)))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 62).toString()))
+        assertNull(ProStore.decode(JSONObject(previous).put("version", 63).toString()))
+        val wrongOwner = JSONObject(wire).also { effect(it).put("owner", OTHER_GROUP) }
+        assertNull(ProStore.decode(wrongOwner.toString()))
+        val unexpectedField = JSONObject(wire).also { effect(it).put("kind", "INVERT") }
+        assertNull(ProStore.decode(unexpectedField.toString()))
+        val badEnabledType = JSONObject(wire).also { effect(it).put("enabled", "false") }
+        assertNull(ProStore.decode(badEnabledType.toString()))
+        val passThrough = JSONObject(wire).also { group(it).put("compositing", "PASS_THROUGH") }
+        assertNull(ProStore.decode(passThrough.toString()))
+        val project = requireNotNull(ProStore.decodeProject(ProStore.encodeProject(working, reset).toString(Charsets.UTF_8)))
+        assertEquals(working, project.document)
+        assertEquals(reset, project.resetDocument)
     }
 
     @Test fun nativeGroupPressureRequiresItsOwnWireAndPreservesLegacyPhotoAndReset() {

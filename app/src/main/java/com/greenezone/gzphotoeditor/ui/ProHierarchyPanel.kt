@@ -261,7 +261,9 @@ private fun ProGroupProperties(
                 .semantics { stateDescription = mode }
         ) { Text("Compositing · $mode") }
         if (!canPassThrough) {
-            Text("Release clipping above this group to use Pass through.", color = EditorMuted, fontSize = 12.sp)
+            val reason = if (group.effectStack != null) "Remove Invert in Effects to change compositing or ungroup."
+                else "Release clipping above this group to use Pass through."
+            Text(reason, color = EditorMuted, fontSize = 12.sp)
         }
         Text("Group opacity · $value", color = EditorWhite, fontSize = 13.sp)
         Slider(
