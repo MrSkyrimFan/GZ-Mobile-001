@@ -83,6 +83,7 @@ object ProStore {
     private const val GROUP_POINT_EFFECT_VERSION = 64
     private const val GROUP_POINT_RANGE_VERSION = 65
     private const val GROUP_CHANNEL_RANGE_VERSION = 66
+    private const val CUBIC_DIFFERENCE_VERSION = 67
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -519,19 +520,23 @@ object ProStore {
         val ids = mutableSetOf<String>()
         var contours = 0
         var nodes = 0
+        var hasDifference = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(ProCubicPathCodec.FIELD)) continue
             require(version >= CUBIC_PATH_VERSION && layer.get("kind") == ProLayerKind.SHAPE.name)
             val owner = readHierarchyId(layer.get(LAYER_ID))
             val budget = ProCubicPathCodec.validateBudget(layer.getJSONObject(ProCubicPathCodec.FIELD), owner,
-                allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
+                allowGradientFill = version >= CUBIC_GRADIENT_VERSION,
+                allowDifference = version >= CUBIC_DIFFERENCE_VERSION)
+            hasDifference = hasDifference || budget.hasDifference
             require(ids.add(budget.pathId))
             contours += budget.contourCount
             nodes += budget.nodeCount
             require(contours <= ProMath.MAX_DOCUMENT_CUBIC_CONTOURS && nodes <= ProMath.MAX_DOCUMENT_CUBIC_NODES)
         }
         if (version == CUBIC_PATH_VERSION) require(ids.isNotEmpty())
+        if (version == CUBIC_DIFFERENCE_VERSION) require(hasDifference)
     }
 
     private fun prepareAuthoredRepairs(
@@ -960,6 +965,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.cubicPath?.difference != null } -> CUBIC_DIFFERENCE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasChannelRange } == true -> GROUP_CHANNEL_RANGE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasPointRange } == true -> GROUP_POINT_RANGE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.legacyGroupInvert() == null } == true ->
@@ -1142,7 +1148,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_CHANNEL_RANGE_VERSION) return null
+            if (version !in 1..CUBIC_DIFFERENCE_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1295,7 +1301,8 @@ object ProStore {
                     ) else null,
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
                         ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)),
-                            allowGradientFill = version >= CUBIC_GRADIENT_VERSION)
+                            allowGradientFill = version >= CUBIC_GRADIENT_VERSION,
+                            allowDifference = version >= CUBIC_DIFFERENCE_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
                     advancedPrecision = o.readAdvancedPrecision(version, layerPose = true),
@@ -1726,7 +1733,7 @@ object ProStore {
     }
 
     private fun JSONObject.usesCubicWire(): Boolean {
-        if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION)) return true
+        if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION, CUBIC_DIFFERENCE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProCubicPathCodec.FIELD) == true }
     }

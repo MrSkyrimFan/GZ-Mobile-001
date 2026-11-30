@@ -36,19 +36,21 @@ internal object ProCubicPathRaster {
         if (fillColor == null && gradient == null && stroke == null) return true
 
         val matrix = platformMatrix(vector, localToArtboard, stroke) ?: return false
-        val fillPath = if (fillColor == null && gradient == null) null else Path().apply {
-            fillType = when (vector.style.fillRule) {
-                ProVectorFillRule.NONZERO -> Path.FillType.WINDING
-                ProVectorFillRule.EVEN_ODD -> Path.FillType.EVEN_ODD
-            }
+        val booleanOutline = vector.difference?.let {
+            differenceOutline(vector, it, checkActive) ?: return false
         }
-        val strokePath = if (stroke == null) null else Path()
-        for (contour in vector.contours) {
-            if (strokePath == null && !contour.closed) continue
-            checkActive()
-            val outline = buildOutline(contour, vector.referenceSize, checkActive)
-            if (contour.closed) fillPath?.addPath(outline)
-            strokePath?.addPath(outline)
+        val fillPath = if (fillColor == null && gradient == null) null else booleanOutline ?: Path().apply {
+            fillType = vector.style.fillRule.platformFillType
+        }
+        val strokePath = if (stroke == null) null else booleanOutline ?: Path()
+        if (booleanOutline == null) {
+            for (contour in vector.contours) {
+                if (strokePath == null && !contour.closed) continue
+                checkActive()
+                val outline = buildOutline(contour, vector.referenceSize, checkActive)
+                if (contour.closed) fillPath?.addPath(outline)
+                strokePath?.addPath(outline)
+            }
         }
 
         val fillPaint = fillColor?.let { color ->
@@ -77,6 +79,30 @@ internal object ProCubicPathRaster {
             canvas.restoreToCount(saved)
         }
         return true
+    }
+
+    fun canBuildOutline(vector: ProCubicPath): Boolean = vector.difference?.let {
+        differenceOutline(vector, it, checkActive = {}) != null
+    } ?: true
+
+    private val ProVectorFillRule.platformFillType: Path.FillType
+        get() = when (this) {
+            ProVectorFillRule.NONZERO -> Path.FillType.WINDING
+            ProVectorFillRule.EVEN_ODD -> Path.FillType.EVEN_ODD
+        }
+
+    private fun differenceOutline(
+        vector: ProCubicPath,
+        operation: ProCubicDifference,
+        checkActive: () -> Unit
+    ): Path? {
+        fun outline(id: String) = buildOutline(vector.contours.first { it.id == id }, vector.referenceSize, checkActive)
+            .apply { fillType = vector.style.fillRule.platformFillType }
+        val keep = outline(operation.keepContourId)
+        val cut = outline(operation.cutContourId)
+        checkActive()
+        val result = Path()
+        return result.takeIf { it.op(keep, cut, Path.Op.DIFFERENCE) }
     }
 
     private fun buildOutline(

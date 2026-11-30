@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProBackdropGradient
+import com.greenezone.gzphotoeditor.editor.ProCubicContour
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicNodeTarget
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
@@ -57,6 +58,15 @@ internal data class ProCubicEditing(
         if (path.id != target.pathId || path.layerId != target.layerId) return null
         return path.contours.firstOrNull { it.id == target.contourId }?.nodes?.firstOrNull { it.id == target.nodeId }
     }
+}
+
+internal data class ProCubicDifferenceDraft(
+    val owner: ProLayerEditOwner,
+    val source: ProCubicPath,
+    val added: ProCubicContour?,
+    val keepId: String
+) {
+    val operands: List<ProCubicContour> get() = if (added == null) source.contours else source.contours + added
 }
 
 internal val FIRST_CUBIC_STROKE = 0xff056d71.toInt()
@@ -81,7 +91,13 @@ internal fun ProCubicPathPanel(
     onSplit: (ProCubicEditing) -> Unit,
     onRemoveNode: (ProCubicEditing) -> Unit,
     onReverseContour: (ProCubicEditing) -> Unit,
-    onFillRule: (ProVectorFillRule) -> Unit
+    onFillRule: (ProVectorFillRule) -> Unit,
+    differenceDraft: ProCubicDifferenceDraft?,
+    onBeginDifference: (String) -> Unit,
+    onChooseDifferenceKeep: (ProCubicDifferenceDraft, String) -> Unit,
+    onApplyDifference: (ProCubicDifferenceDraft) -> Unit,
+    onCancelDifference: (ProCubicDifferenceDraft) -> Unit,
+    onClearDifference: () -> Unit
 ) {
     var styleTool by remember(styleOwner, path.id) { mutableStateOf<ProCubicStyleTool?>(null) }
     if (styleTool != null) {
@@ -106,14 +122,60 @@ internal fun ProCubicPathPanel(
         }
         return
     }
+    if (differenceDraft != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Subtract one outline", color = EditorWhite, fontSize = 13.sp)
+            Text("Choose the outline to keep. The other outline cuts a hole where they overlap.",
+                color = EditorMuted, fontSize = 12.sp)
+            CubicChoiceRow {
+                differenceDraft.operands.forEachIndexed { index, operand ->
+                    val label = if (operand === differenceDraft.added) "Keep new outline" else "Keep contour ${index + 1}"
+                    CubicChoice(label, "difference-keep-${operand.id}", operand.id == differenceDraft.keepId, enabled) {
+                        onChooseDifferenceKeep(differenceDraft, operand.id)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { onCancelDifference(differenceDraft) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-cancel")) { Text("Cancel") }
+                TextButton(enabled = enabled, onClick = { onApplyDifference(differenceDraft) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-apply")) { Text("Apply") }
+            }
+        }
+        return
+    }
     val current = editing?.takeIf { it.node(path) != null }
     val contour = path.contours.firstOrNull { it.id == current?.target?.contourId } ?: path.contours.first()
     val possibleFill = path.contours.any { it.closed }
+    val nodeCount = path.contours.sumOf { it.nodes.size }
+    val nodeLimit = if (path.difference == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_DIFFERENCE_NODES
+    val canBeginDifference = path.contours.size in 1..2 && path.contours.all { it.closed } &&
+        nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_DIFFERENCE_NODES &&
+        path.style.gradientFill == null && path.style.stroke?.dash == null
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(layer.name, color = EditorWhite, fontSize = 13.sp)
+        if (canBeginDifference) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(enabled = enabled, onClick = { onBeginDifference(contour.id) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-open")) {
+                    Text(when {
+                        path.difference != null -> "Edit cutout…"
+                        path.contours.size == 1 -> "Add cutout outline…"
+                        else -> "Subtract outline…"
+                    })
+                }
+                if (path.difference != null) {
+                    TextButton(enabled = enabled, onClick = onClearDifference,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-clear")) {
+                        Text("Clear cutout")
+                    }
+                }
+            }
+        }
         TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-edit-nodes"),
             onClick = {
                 if (current != null) onEditing(null)
@@ -159,7 +221,7 @@ internal fun ProCubicPathPanel(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(
                         enabled = enabled && selectedIndex in contour.segments.indices &&
-                            path.contours.sumOf { it.nodes.size } < ProCubicPath.MAX_NODES,
+                            nodeCount < nodeLimit,
                         onClick = { onSplit(current) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-split-next")
                     ) { Text("Split next segment") }
@@ -172,7 +234,7 @@ internal fun ProCubicPathPanel(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            TextButton(enabled = enabled && path.difference == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 .testTag("pro-cubic-closed"), onClick = { onClosed(contour.id, !contour.closed) }) {
                 Text(if (contour.closed) "Open path" else "Close path")
             }
@@ -186,7 +248,7 @@ internal fun ProCubicPathPanel(
             .testTag("pro-cubic-stroke-style"), onClick = {
             if (onBeginStyle()) styleTool = ProCubicStyleTool.STROKE
         }) { Text("Stroke style…") }
-        TextButton(enabled = enabled && possibleFill, modifier = Modifier.heightIn(min = 48.dp)
+        TextButton(enabled = enabled && possibleFill && path.difference == null, modifier = Modifier.heightIn(min = 48.dp)
             .testTag("pro-cubic-gradient-fill"), onClick = {
             if (onBeginStyle()) styleTool = ProCubicStyleTool.GRADIENT
         }) { Text(if (path.style.gradientFill == null) "Gradient fill…" else "Edit gradient fill…") }
@@ -212,8 +274,8 @@ internal fun ProCubicPathPanel(
                 CubicChoice("Nonzero", "fill-rule-nonzero", path.style.fillRule == ProVectorFillRule.NONZERO,
                     enabled) { onFillRule(ProVectorFillRule.NONZERO) }
             }
-            Text("Nonzero uses contour direction. Even–odd alternates the fill at each boundary.",
-                color = EditorMuted, fontSize = 12.sp)
+            Text(if (path.difference == null) "Nonzero uses contour direction. Even–odd alternates the fill at each boundary."
+                else "The fill rule applies to each outline before subtraction.", color = EditorMuted, fontSize = 12.sp)
         }
     }
 }

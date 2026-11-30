@@ -145,11 +145,15 @@ internal fun ProLayerKind.effectScope(): ProEffectScope? = when (this) {
 internal fun ProLayer.withNewLayerId(): ProLayer {
     val id = UUID.randomUUID().toString()
     val copiedPath = cubicPath?.let { path ->
-        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize,
-            path.contours.map { contour ->
-                ProCubicContour(UUID.randomUUID().toString(), contour.closed,
-                    contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
-            }, path.style)
+        val contourIds = path.contours.associate { it.id to UUID.randomUUID().toString() }
+        val contours = path.contours.map { contour ->
+            ProCubicContour(contourIds.getValue(contour.id), contour.closed,
+                contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
+        }
+        val difference = path.difference?.let {
+            ProCubicDifference(contourIds.getValue(it.keepContourId), contourIds.getValue(it.cutContourId))
+        }
+        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize, contours, path.style, difference)
     }
     val withoutEffects = copy(layerId = id, effectStack = null, cubicPath = copiedPath, localTone = null)
     val identified = localTone?.let { withoutEffects.copy(localTone = it.rebound(withoutEffects)) } ?: withoutEffects

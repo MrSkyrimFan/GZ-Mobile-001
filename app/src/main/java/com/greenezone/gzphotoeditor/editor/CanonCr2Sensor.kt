@@ -28,7 +28,9 @@ internal enum class CanonCr2Layout(
     EOS_400D("Canon EOS 400D DIGITAL", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
         12, 1, 1974, 1974, 796, 0x3f, makerNoteLimit = 80 * 1024L),
     EOS_450D("Canon EOS 450D", 24 * 1024 * 1024, 4312, 2876, 32, 23, 4272, 2848,
-        14, 2, 1440, 1432, 1227, 0x3f);
+        14, 2, 1440, 1432, 1227, 0x3f),
+    EOS_40D("Canon EOS 40D", 16 * 1024 * 1024, 3944, 2622, 40, 23, 3888, 2592,
+        14, 1, 1952, 1992, 692, 0x3f);
 
     val exactScan = DngLosslessJpeg.ScanLayout(
         sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
@@ -62,6 +64,9 @@ internal class CanonCr2Sensor private constructor(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_400D -> RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12.writeCameraRow(
+                y, left, count, target, redGain, blueGain, ::rawSample, checkActive
+            )
+            CanonCr2Layout.EOS_40D -> RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14.writeCameraRow(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_450D -> RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14.writeDemosaicedCameraRow(
@@ -156,6 +161,13 @@ internal class CanonCr2Sensor private constructor(
                     val camera = RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12
                     List(4) { camera.blackLevel } to camera.whiteLevel
                 }
+                CanonCr2Layout.EOS_40D -> {
+                    if (color(0) != 3) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
+                    val camera = RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14
+                    List(4) { camera.blackLevel } to camera.whiteLevel
+                }
                 CanonCr2Layout.EOS_450D -> {
                     // The EOS 450D ColorData4 layout has version 5 and four individual RGGB black levels.
                     if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
@@ -174,7 +186,11 @@ internal class CanonCr2Sensor private constructor(
             val count = tiff.scalar(raw, 279, 4)
             val start = tiff.offset(tiff.scalar(raw, 273, 4), count, length)
             val rawDirectoryEnd = rawOffset + 6 + 12 * raw.size
-            if (count < 4 || start + count != length.toLong() || rawDirectoryEnd > start)
+            val rawEnd = start + count
+            // The registered 40D layout can word-align the file after the exact JPEG strip.
+            val aligned40d = layout == CanonCr2Layout.EOS_40D && (rawEnd and 1L) != 0L &&
+                rawEnd + 1 == length.toLong() && bytes[length - 1] == 0.toByte()
+            if (count < 4 || (rawEnd != length.toLong() && !aligned40d) || rawDirectoryEnd > start)
                 throw CanonCr2Malformed("The Canon RAW slice overlaps metadata or crosses the original boundary.")
             val slice = tiff.payload(sliceField, 3, 3, start)
             if (slice < rawDirectoryEnd || tiff.u16(slice) != layout.fullSlices ||
