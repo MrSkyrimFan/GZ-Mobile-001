@@ -110,14 +110,15 @@ internal fun RegularBatchCatalogPanel(
     var showSizes by remember { mutableStateOf(false) }
     val selectedItems = visible.filter { it.id in selected }
     val selectedShown = selectedItems.size
-    val precisionCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
+    val srgbCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
+    val p3Count = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16DisplayP3 != null }
     val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
-    val includesP3 = selectedItems.any { catalog.sourceAsset(it.sourceAssetId)?.png16DisplayP3 != null }
+    val png16Count = srgbCount + p3Count
     val nativePng16 = format.nativePng16
-    val compatible = !includesP3 && when (format) {
-        BatchFormatChoice.PNG16 -> precisionCount == selectedShown || bayerCount == selectedShown
-        BatchFormatChoice.PNG16_P3 -> precisionCount == selectedShown
-        else -> precisionCount == 0 && bayerCount == 0
+    val compatible = when (format) {
+        BatchFormatChoice.PNG16 -> srgbCount == selectedShown || p3Count == selectedShown || bayerCount == selectedShown
+        BatchFormatChoice.PNG16_P3 -> srgbCount == selectedShown || p3Count == selectedShown
+        else -> png16Count == 0 && bayerCount == 0
     }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
@@ -254,8 +255,8 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
-                        if (choice == BatchFormatChoice.PNG16 && precisionCount + bayerCount == 0 && !nativePng16) continue
-                        if (choice == BatchFormatChoice.PNG16_P3 && precisionCount == 0 && format != choice) continue
+                        if (choice == BatchFormatChoice.PNG16 && png16Count + bayerCount == 0 && !nativePng16) continue
+                        if (choice == BatchFormatChoice.PNG16_P3 && png16Count == 0 && format != choice) continue
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
                     }
                     if (ImageExportFormat.JPEG in format.formats) {
@@ -317,7 +318,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (!compatible) {
                     Text(when {
-                        includesP3 -> "Open Display P3 Catalog originals in Regular to export."
+                        p3Count > 0 && p3Count != selectedShown -> "Select Display P3 Catalog originals separately for Batch export."
                         bayerCount > 0 && bayerCount != selectedShown -> "Select Bayer DNG photos separately for Batch export."
                         bayerCount > 0 -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
                         nativePng16 -> "Select only 16-bit Catalog photos for this format."
