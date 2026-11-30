@@ -1,0 +1,90 @@
+name: Replay exact signed Android 10 Panorama case
+
+on:
+  push:
+    branches: ["diag/panorama-api29-exact-input-replay"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  EXACT_APP: c3ac62e305010debd04cb08cadbe4ae4f9b26367
+  EXACT_TREE: 0e2397ec86899d7b8ce31a98a857d79ee01d3849
+  INPUT_RUN: "46453060833"
+  INPUT_ARTIFACT: "15395206098"
+  INPUT_ARCHIVE_SHA: d6f2caee2e35ce34c3cb085b5ff966ae0f2afb4985bbe187443a7a9c3ba9fd69
+  PANORAMA_METHOD: "com.greenezone.gzphotoeditor.AndroidRegularPanoramaRouteTest#shotPositionNudgesMoveAnExportedLandmarkAndKeepBothNamedPanoramas"
+
+jobs:
+  android29:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify exact source and download original signed inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          receipt=panorama-api29-receipts
+          mkdir -p "$receipt" focus-input
+          test "$(git rev-parse HEAD^)" = "$EXACT_APP"
+          test "$(git rev-parse HEAD^^{tree})" = "$EXACT_TREE"
+          git diff --exit-code "$EXACT_APP" HEAD -- . ':(exclude).github/**'
+          bash -n .github/scripts/panorama-api29-exact-replay.sh
+          git rev-parse HEAD > "$receipt/checkout.txt"
+          printf '%s\n' "$EXACT_APP" > "$receipt/application-commit.txt"
+          printf '%s\n' "$EXACT_TREE" > "$receipt/application-tree.txt"
+          printf 'run=%s artifact=%s\n' "$INPUT_RUN" "$INPUT_ARTIFACT" > "$receipt/original-signed-inputs.txt"
+          archive="$RUNNER_TEMP/panorama-original-input.zip"
+          curl -fsSL --max-time 90 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$INPUT_ARTIFACT/zip" -o "$archive"
+          printf '%s  %s\n' "$INPUT_ARCHIVE_SHA" "$archive" | sha256sum -c -
+          sha256sum "$archive" >> "$receipt/original-signed-inputs.txt"
+          unzip -q "$archive" -d focus-input
+          cmp focus-input/application-commit.txt "$receipt/application-commit.txt"
+          cmp focus-input/application-tree.txt "$receipt/application-tree.txt"
+          test "$(grep -Fxc "$PANORAMA_METHOD" focus-input/methods.txt)" = 1
+          printf '%s\n' "$PANORAMA_METHOD" > "$receipt/methods.txt"
+          (cd focus-input && sha256sum -c apks.sha256)
+          cp focus-input/apks.sha256 "$receipt/"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Read back original APK signatures
+        run: |
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" verify --verbose --min-sdk-version 29 focus-input/app.apk > panorama-api29-receipts/app.signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' panorama-api29-receipts/app.signature.txt
+          "$signer" verify --verbose focus-input/test.apk > panorama-api29-receipts/test.signature.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify fresh framework and run only the original Panorama method
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=256\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/panorama-api29-exact-replay.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panorama-api29-exact-input-replay
+          path: panorama-api29-receipts/
+          if-no-files-found: error
