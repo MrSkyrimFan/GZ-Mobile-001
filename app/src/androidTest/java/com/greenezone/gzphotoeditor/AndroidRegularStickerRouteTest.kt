@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -44,18 +47,23 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
@@ -63,10 +71,14 @@ import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.RegularStickerRef
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -230,6 +242,150 @@ class AndroidRegularStickerRouteTest {
                 assertTrue(Color.red(center) > Color.blue(center))
             } finally { linkedPixels.recycle() }
             assertArrayEquals(original, fixture.read(input))
+        }
+    }
+
+    @Test fun customAlphaStickerAppliesOnlyToSelectedDuplicateTileAndExportsAfterNamedReopen() {
+        Fixture(target).use { fixture ->
+            val providerRoot = File(target.filesDir, "collage-package-sources-v1")
+            check(providerRoot.mkdirs() || providerRoot.isDirectory)
+            val providerFolder = Files.createTempDirectory(providerRoot.toPath(), "gz-collage-sticker-").toFile()
+            fun ownedPng(name: String, bytes: ByteArray): Uri {
+                val file = File(providerFolder, name).apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
+            }
+            fun png(width: Int, height: Int, pixel: (Int, Int) -> Int): ByteArray {
+                val colors = IntArray(width * height) { index -> pixel(index % width, index / width) }
+                val bitmap = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888)
+                return try {
+                    ByteArrayOutputStream().use { stream ->
+                        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                        stream.toByteArray()
+                    }
+                } finally { bitmap.recycle() }
+            }
+
+            try {
+                val strip = Color.rgb(18, 80, 200)
+                val ink = Color.argb(128, 255, 0, 0)
+                val originalBytes = png(64, 64) { _, y -> if (y >= 48) strip else Color.TRANSPARENT }
+                val artwork = png(32, 24) { x, y ->
+                    if (x in 8..23 && y in 6..17) ink else Color.TRANSPARENT
+                }
+                val source = ownedPng("shared-source.png", originalBytes)
+                val submittedArt = ownedPng("custom-art.png", artwork)
+                val marker = byteArrayOf(11, 29, 47)
+                val destination = ownedPng("export.png", marker)
+                assertEquals(3, setOf(source, submittedArt, destination).size)
+
+                val sourceIdentity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
+                    originalBytes.size.toLong(), ProPixelSize(64, 64))
+                val digest = NamedProjectIdentity.version(artwork)
+                val sticker = RegularStickerRef("custom-rgba-v1", digest)
+                val original = CollageDocument(List(2) { CollagePhoto(source.toString(), sourceIdentity = sourceIdentity) },
+                    CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                        cornerRadius = 0f, background = CollageBackground.TRANSPARENT, quality = CollageQuality.STANDARD))
+                val shown = mutableStateOf(original)
+                val startEmpty = mutableStateOf(false)
+                val pickers = Pickers(source, submittedArt)
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    scenario.onActivity { activity ->
+                        val storage = fixture.isolated(activity)
+                        activity.setContent {
+                            key(startEmpty.value) {
+                                val entry = if (startEmpty.value) CollageDocument() else original
+                                val document = remember { mutableStateOf(entry) }
+                                val session = remember { mutableStateOf(CollageWorkspaceSession(entryDocument = entry)) }
+                                CompositionLocalProvider(LocalContext provides storage,
+                                    LocalActivityResultRegistryOwner provides pickers) {
+                                    MaterialTheme(colorScheme = darkColorScheme()) {
+                                        CollageWorkspaceScreenContent(document.value, {
+                                            document.value = it
+                                            shown.value = it
+                                        }, {}, {}, session.value, { session.value = it })
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    compose.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos", substring = false))
+                    tap("Photos")
+                    tap("Photo 2")
+                    compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected"))
+                    tap("Edit selected")
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    selectStickers()
+                    tap("+ Add sticker")
+                    tap("Import PNG or WebP…")
+                    waitText("Sticker 1")
+                    tap("Done")
+                    compose.waitUntil(25_000) {
+                        shown.value.photos.getOrNull(1)?.edits?.creative?.stickers?.singleOrNull()?.artwork == sticker
+                    }
+                    val finished = shown.value
+                    assertEquals(original.photos[0], finished.photos[0])
+                    val selected = finished.photos[1]
+                    assertEquals(original.photos[1].copy(edits = selected.edits), selected)
+                    assertEquals(digest, selected.edits.creative.stickers.single().artworkSha256)
+                    assertArrayEquals(artwork, fixture.read(submittedArt))
+
+                    val replacement = byteArrayOf(3, 7, 12)
+                    fixture.write(submittedArt, replacement)
+                    assertArrayEquals(replacement, fixture.read(submittedArt))
+                    assertArrayEquals(originalBytes, fixture.read(source))
+                    val name = "Custom Collage sticker"
+                    option("Save project as…")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                    compose.waitUntil(25_000) { CollageStore.loadNamed(fixture.storage, name)?.content == finished }
+
+                    compose.runOnIdle {
+                        shown.value = CollageDocument()
+                        startEmpty.value = true
+                    }
+                    option("Open project…")
+                    tap(name)
+                    compose.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                    compose.waitUntil(25_000) { shown.value == finished }
+                    val retained = RegularCustomStickerStore(fixture.storage).portable(digest) {}
+                    assertArrayEquals(artwork, retained.source().use { it.readBytes() })
+
+                    option("Export image…")
+                    tap("JPEG · JPG  ▾")
+                    tap("PNG · Lossless")
+                    tap("Save PNG")
+                    compose.waitUntil(15_000) { pickers.output != null }
+                    assertArrayEquals(marker, fixture.read(destination))
+                    compose.runOnIdle { pickers.destination(destination) }
+                    compose.waitUntil(45_000) {
+                        compose.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                            fixture.read(destination).size > marker.size
+                    }
+                    val data = fixture.read(destination)
+                    assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), data.copyOf(8))
+                    val output = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size))
+                    try {
+                        assertTrue(output.hasAlpha())
+                        assertEquals(output.width, output.height)
+                        val siblingX = output.width / 4
+                        val selectedX = output.width * 3 / 4
+                        val centerY = output.height / 2
+                        val stripY = output.height * 7 / 8
+                        assertEquals(Color.TRANSPARENT, output.getPixel(siblingX, centerY))
+                        assertEquals(ink, output.getPixel(selectedX, centerY))
+                        assertEquals(Color.TRANSPARENT, output.getPixel(selectedX, output.height / 4))
+                        assertEquals(strip, output.getPixel(siblingX, stripY))
+                        assertEquals(strip, output.getPixel(selectedX, stripY))
+                    } finally { output.recycle() }
+                    assertArrayEquals(originalBytes, fixture.read(source))
+                    assertArrayEquals(replacement, fixture.read(submittedArt))
+                }
+            } finally {
+                providerFolder.deleteRecursively()
+            }
         }
     }
 
