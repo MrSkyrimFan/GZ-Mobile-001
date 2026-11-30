@@ -25,9 +25,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -35,6 +37,7 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLiquifyMode
+import com.greenezone.gzphotoeditor.editor.ProLiquifyRegion
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -55,7 +58,7 @@ class AndroidProLiquifyGestureTest {
     private val canvas get() = rule.onNodeWithTag("pro-canvas")
     private val resolver get() = rule.activity.contentResolver
 
-    private class Work(val context: Context, val photo: Uri, val name: String) {
+    private class Work(val context: Context, val photo: Uri, val name: String, val ownedPngDir: File?) {
         val mounted = mutableStateOf(true)
         val generation = mutableIntStateOf(0)
         val document = mutableStateOf(ProDocument())
@@ -438,6 +441,140 @@ class AndroidProLiquifyGestureTest {
             assertArrayEquals(original, bytes(work.photo))
         }
 
+    @Test fun realRetextureFillsChosenAreaAndReopensAnEditableEraseMask() = withWork(
+        sourcePixel = { if (it % EDGE < EDGE / 2) TEXTURE_SOURCE else Color.rgb(160, 160, 160) },
+        useOwnedPngs = true
+    ) { work, owned ->
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val before = snapshot(work)
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        waitText("Drag on the photo to push pixels. Each completed drag adds an Undo step.")
+        tag("pro-liquify-area-open")
+        waitText("Tap the first corner on the photo.")
+        dab(.25f, .25f)
+        waitText("Tap the opposite corner on the photo.")
+        dab(.75f, .75f)
+        waitText("Liquify will reshape inside the outlined area.")
+        tag("pro-retexture-open")
+        tag("pro-retexture-fill-area")
+        rule.onNodeWithTag("pro-retexture-scale").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(8f)) }
+        rule.onNodeWithTag("pro-retexture-relief").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(70f)) }
+        waitText("Texture preview ready.")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+        tag("pro-retexture-apply")
+        waitText("Texture applied.")
+
+        val filled = snapshot(work)
+        val material = requireNotNull(filled.record.material)
+        assertEquals(ProLiquifyRegion(16, 16, 48, 48), material.baseRegion)
+        assertEquals(8, material.period)
+        assertEquals(70, material.relief)
+        assertTrue(material.coverage.strokes.isEmpty())
+        assertTrue(filled.record.strokes.isEmpty())
+        assertEquals(before.layer.layerId, filled.record.layerId)
+        assertEquals(before.layer.nativePlacementId, filled.record.placementId)
+        assertEquals(before.session.sourceRevision, filled.session.sourceRevision)
+        assertEquals(before.session.history.undo.size + 1, filled.session.history.undo.size)
+        assertEquals(before.document, filled.session.history.undo.last().document)
+
+        val filledWire = ProStore.encode(filled.document)
+        assertEquals(filledWire, ProStore.encode(requireNotNull(ProStore.decode(filledWire))))
+        val emptyRegionEnvelope = JSONObject(ProStore.encode(before.document)).put("version", 74)
+        assertNull(ProStore.decode(emptyRegionEnvelope.toString()))
+        val filledPixels = exportPng(work, owned, chooseFormat = true)
+        fun pixel(png: IntArray, x: Int, y: Int) = png[y * EDGE + x]
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        // At x=19 and x=35 the wave mixture is .375, the relief gain is .245,
+        // and the source tones are independently 96 and 160. At x=16 the mixture is -.75.
+        assertEquals(gray(111), pixel(filledPixels, 19, 32))
+        assertEquals(gray(169), pixel(filledPixels, 35, 32))
+        assertEquals(gray(78), pixel(filledPixels, 16, 32))
+        assertEquals(gray(96), pixel(filledPixels, 15, 32))
+        assertEquals(gray(160), pixel(filledPixels, 48, 32))
+        assertEquals(gray(96), pixel(filledPixels, 19, 15))
+        assertEquals(gray(96), pixel(filledPixels, 19, 48))
+        assertTrue(filledPixels.all { Color.alpha(it) == 255 })
+
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        tag("pro-retexture-open")
+        tag("pro-retexture-erase")
+        dab(19.5f / EDGE, 32.5f / EDGE)
+        waitText("Texture preview ready.")
+        tag("pro-retexture-apply")
+        waitText("Texture applied.")
+
+        val erased = snapshot(work)
+        assertEquals(material.baseRegion, erased.record.material?.baseRegion)
+        assertEquals(listOf(0), erased.record.material?.coverage?.strokes?.map { it.target })
+        assertEquals(filled.record.source, erased.record.source)
+        assertEquals(filled.document, erased.session.history.undo.last().document)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == filled.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == erased.document }
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(erased.document, saved.content.document)
+        val wire = ProStore.encode(saved.content.document)
+        assertEquals(74, JSONObject(wire).getInt("version"))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 73).toString()))
+        val outOfBounds = JSONObject(wire)
+        outOfBounds.getJSONArray("layers").getJSONObject(0).getJSONObject("liquify").getJSONObject("material")
+            .getJSONArray("region").put(2, EDGE + 1)
+        assertNull(ProStore.decode(outOfBounds.toString()))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        val reopened = exportPng(work, owned, chooseFormat = true)
+        assertEquals(TEXTURE_SOURCE, pixel(reopened, 19, 32))
+        assertEquals(gray(169), pixel(reopened, 35, 32))
+        assertEquals(pixel(filledPixels, 15, 32), pixel(reopened, 15, 32))
+        assertEquals(pixel(filledPixels, 48, 32), pixel(reopened, 48, 32))
+        assertTrue(reopened.all { Color.alpha(it) == 255 })
+
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        tag("pro-retexture-open")
+        tag("pro-retexture-clear")
+        waitText("Texture preview ready.")
+        tag("pro-retexture-cancel")
+        assertEquals(erased.document, snapshot(work).document)
+        tag("pro-retexture-open")
+        tag("pro-retexture-clear")
+        waitText("Texture preview ready.")
+        tag("pro-retexture-apply")
+        waitText("Texture applied.")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(JSONObject(ProStore.encode(before.document)).getInt("version"),
+            JSONObject(ProStore.encode(snapshot(work).document)).getInt("version"))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == erased.document }
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     @Test fun actualChosenLiquifyAreaKeepsEarlierAndOutsidePixelsAndSurvivesNamedOpen() = withWork { work, owned ->
         val original = bytes(work.photo)
         option("New Photo")
@@ -593,7 +730,7 @@ class AndroidProLiquifyGestureTest {
     }
 
     private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
-        val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
+        val output = fixturePng(work.ownedPngDir, "output", owned) { it.write(byteArrayOf(31, 47, 59, 71)) }
         rule.runOnIdle { work.output = output }
         option("Export image…")
         if (chooseFormat) {
@@ -619,6 +756,7 @@ class AndroidProLiquifyGestureTest {
 
     private fun withWork(
         sourcePixel: (Int) -> Int = { index -> if (index % EDGE < EDGE / 2) Color.RED else Color.BLUE },
+        useOwnedPngs: Boolean = false,
         test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
@@ -630,8 +768,14 @@ class AndroidProLiquifyGestureTest {
         }
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
+        var ownedPngDir: File? = null
         try {
-            val photo = media("source") { out ->
+            if (useOwnedPngs) {
+                val root = File(activity.filesDir, "collage-package-sources-v1")
+                check(root.mkdirs() || root.isDirectory)
+                ownedPngDir = Files.createTempDirectory(root.toPath(), "gz-liquify-area-").toFile()
+            }
+            val photo = fixturePng(ownedPngDir, "source", owned) { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
                     val pixels = IntArray(EDGE * EDGE, sourcePixel)
@@ -640,8 +784,8 @@ class AndroidProLiquifyGestureTest {
                 } finally {
                     bitmap.recycle()
                 }
-            }.also { owned += it }
-            val current = Work(context, photo, "Liquify " + System.nanoTime().toString().takeLast(10))
+            }
+            val current = Work(context, photo, "Liquify " + System.nanoTime().toString().takeLast(10), ownedPngDir)
             val picker = picker(current)
             fixture = current
             rule.setContent {
@@ -665,8 +809,17 @@ class AndroidProLiquifyGestureTest {
                 ProStore.delete(context, current.name)
             }
             owned.forEach { resolver.delete(it, null, null) }
+            ownedPngDir?.let { check(it.deleteRecursively()) }
             folder.deleteRecursively()
         }
+    }
+
+    private fun fixturePng(folder: File?, role: String, owned: MutableList<Uri>, write: (OutputStream) -> Unit): Uri {
+        if (folder == null) return media(role, write).also { owned += it }
+        val file = File.createTempFile("gz-liquify-$role-", ".png", folder)
+        file.outputStream().use(write)
+        val activity = rule.activity
+        return FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
     }
 
     private fun media(role: String, write: (OutputStream) -> Unit): Uri {

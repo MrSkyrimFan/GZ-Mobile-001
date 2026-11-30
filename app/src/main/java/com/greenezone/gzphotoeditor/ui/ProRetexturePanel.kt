@@ -21,7 +21,7 @@ import com.greenezone.gzphotoeditor.editor.ProLiquifyStroke
 import com.greenezone.gzphotoeditor.editor.ProMaterialRetexture
 import kotlin.math.roundToInt
 
-internal enum class ProRetextureAction { CANCEL, APPLY, COMPARE, CLEAR }
+internal enum class ProRetextureAction { CANCEL, APPLY, COMPARE, CLEAR, FILL_AREA }
 internal enum class ProRetextureSetting { SCALE, RELIEF }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -29,7 +29,7 @@ internal enum class ProRetextureSetting { SCALE, RELIEF }
 internal fun ProRetexturePanel(
     name: String, material: ProMaterialRetexture, radius: Float, paints: Boolean,
     before: Boolean, dirty: Boolean, previewReady: Boolean, working: Boolean, editable: Boolean,
-    message: String?,
+    areaAvailable: Boolean, message: String?,
     onAction: (ProRetextureAction) -> Unit,
     onBrush: (Boolean, Float) -> Unit,
     onMaterial: (ProRetextureSetting, Int) -> Unit
@@ -44,8 +44,11 @@ internal fun ProRetexturePanel(
             RetextureButton(if (before) "Preview edits" else "Before edits", "compare", editable && dirty) {
                 onAction(ProRetextureAction.COMPARE)
             }
-            RetextureButton("Clear texture area", "clear", editable && material.coverage.strokes.isNotEmpty()) {
+            RetextureButton("Clear texture area", "clear", editable && material.hasCoverage) {
                 onAction(ProRetextureAction.CLEAR)
+            }
+            if (areaAvailable) RetextureButton("Fill Liquify area", "fill-area", editable && !before) {
+                onAction(ProRetextureAction.FILL_AREA)
             }
         }
         Text(message ?: when {

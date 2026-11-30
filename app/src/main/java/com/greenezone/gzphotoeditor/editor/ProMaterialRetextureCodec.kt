@@ -9,21 +9,30 @@ internal object ProMaterialRetextureCodec {
 
     fun encode(value: ProMaterialRetexture): JSONObject =
         JSONObject().put("frame", FRAME).put("period", value.period).put("relief", value.relief)
-            .put("strokes", ProMaskStrokeCodec.encode(value.coverage))
+            .put("strokes", ProMaskStrokeCodec.encode(value.coverage)).apply {
+                value.baseRegion?.let { put("region", ProLiquifyCodec.encodeRegion(it)) }
+            }
 
-    fun decode(value: JSONObject, remainingPoints: Int): ProMaterialRetexture {
-        require(value.keys().asSequence().toSet() == keys && value.get("frame") == FRAME)
+    fun decode(
+        value: JSONObject, remainingPoints: Int, sourceSize: ProPixelSize, allowRegion: Boolean
+    ): ProMaterialRetexture {
+        val hasRegion = value.has("region")
+        require(!hasRegion || allowRegion)
+        require(value.keys().asSequence().toSet() == (if (hasRegion) keys + "region" else keys) &&
+            value.get("frame") == FRAME)
+        val region = if (hasRegion) ProLiquifyCodec.decodeRegion(value.getJSONArray("region"), sourceSize) else null
         val period = integer(value.get("period"), ProMaterialRetexture.MIN_PERIOD..ProMaterialRetexture.MAX_PERIOD)
         val relief = integer(value.get("relief"), 1..100)
         val strokes = value.getJSONArray("strokes")
-        require(strokes.length() in 1..ProMaterialRetexture.MAX_STROKES)
+        val minimumStrokes = if (region == null) 1 else 0
+        require(strokes.length() in minimumStrokes..ProMaterialRetexture.MAX_STROKES)
         val count = ProMaskStrokeCodec.validateBudget(strokes, strictFields = true)
         require(count <= minOf(ProMaterialRetexture.MAX_POINTS, remainingPoints))
         for (index in 0 until strokes.length()) {
             val points = strokes.getJSONObject(index).getJSONArray("points")
             require(points.length() <= ProMaterialRetexture.MAX_STROKE_POINTS)
         }
-        return ProMaterialRetexture(period, relief, ProMaskStrokeCodec.decode(strokes, strictFields = true))
+        return ProMaterialRetexture(period, relief, ProMaskStrokeCodec.decode(strokes, strictFields = true), region)
     }
 
     private fun integer(value: Any, bounds: IntRange): Int {
