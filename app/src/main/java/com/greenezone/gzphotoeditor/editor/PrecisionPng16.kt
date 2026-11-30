@@ -39,8 +39,71 @@ internal object PrecisionPng16 {
     private const val IEND = 0x49454E44
     private const val SRGB_GAMMA = 45_455
     private val signature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+    private val signatureValue = ByteBuffer.wrap(signature).getLong()
+    private val srgbColorSignal = byteArrayOf(1, 13, 0, 1)
+    private const val HDR_OPEN_GUIDE = "Open the saved HDR project or an SDR export."
     private val srgbChromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
     private val displayP3Chromaticities = intArrayOf(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
+
+    class UnsupportedOpenColorSignal(message: String) : IOException(message)
+
+    /**
+     * Ordinary Android decoding targets an SDR preview. Inspect cICP before IDAT so a
+     * platform that ignores the chunk cannot interpret HDR samples as sRGB.
+     * The platform still decodes the pixels and validates the rest of the file.
+     */
+    internal fun requireOrdinarySdrColor(source: InputStream, checkActive: () -> Unit) {
+        val input = DataInputStream(source.buffered())
+        try {
+            if (input.readLong() != signatureValue) return
+            val scratch = ByteArray(BUFFER_BYTES)
+            while (true) {
+                checkActive()
+                val length = input.readInt()
+                val type = input.readInt()
+                if (type == IDAT || type == IEND) return
+                if (type == CICP) {
+                    val signal = readOrdinaryColorSignal(input, length)
+                    if (isHdrTransfer(signal[1].toInt())) {
+                        throw UnsupportedOpenColorSignal(
+                            "HDR PNG cannot be opened as a Regular photo. " + HDR_OPEN_GUIDE
+                        )
+                    }
+                    if (!signal.contentEquals(srgbColorSignal)) {
+                        throw UnsupportedOpenColorSignal("This PNG color encoding cannot be opened in Regular.")
+                    }
+                    continue
+                }
+                if (length < 0) return
+                var remaining = length
+                while (remaining > 0) {
+                    checkActive()
+                    val count = minOf(remaining, scratch.size)
+                    input.readFully(scratch, 0, count)
+                    remaining -= count
+                }
+                input.readInt() // CRC is validated by the platform for unrelated chunks.
+            }
+        } catch (_: EOFException) {
+            // Short and unrecognized inputs still use the ordinary decoder's error path.
+        }
+    }
+
+    private fun readOrdinaryColorSignal(input: DataInputStream, length: Int): ByteArray {
+        val message = "PNG color metadata is invalid."
+        if (length != 4) throw UnsupportedOpenColorSignal(message)
+        val signal = ByteArray(4)
+        try {
+            input.readFully(signal)
+            val crc = chunkCrc(CICP).apply { update(signal) }
+            if (input.readInt() != crc.value.toInt()) throw UnsupportedOpenColorSignal(message)
+        } catch (_: EOFException) {
+            throw UnsupportedOpenColorSignal(message)
+        }
+        return signal
+    }
+
+    private fun isHdrTransfer(transfer: Int): Boolean = transfer == 16 || transfer == 18
 
     internal fun supportsStandardDimensions(width: Int, height: Int): Boolean =
         width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS
@@ -314,6 +377,15 @@ internal object PrecisionPng16 {
                         checked(intent == null && image == null && profile == null, "Duplicate or misplaced sRGB chunk.")
                         intent = input.readSmall(chunk, 1)[0].toInt()
                         checked(intent in 0..3, "Invalid sRGB rendering intent.")
+                    }
+                    CICP -> {
+                        val signal = input.readSmall(chunk, 4)
+                        if (isHdrTransfer(signal[1].toInt())) {
+                            throw UnsupportedOpenColorSignal(
+                                "HDR PNG cannot be opened in 16-bit mode. " + HDR_OPEN_GUIDE
+                            )
+                        }
+                        throw IOException("Unsupported PNG chunk: cICP.")
                     }
                     ICCP -> {
                         checked(allowWorkingIcc, "Unsupported PNG chunk: iCCP.")

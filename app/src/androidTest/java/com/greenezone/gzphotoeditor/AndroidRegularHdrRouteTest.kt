@@ -604,14 +604,21 @@ class AndroidRegularHdrRouteTest {
                             }
                             editor.waitText("Saved 61 × 62 · HDR PQ · 16-bit PNG", substring = true)
                             assertNull(journal.read(ExportWorkspace.PHOTO))
-                            val actual = readOpaqueHdrPqPixel(workspace.read(destination), 31, 26)
+                            val exported = workspace.read(destination)
+                            val actual = readOpaqueHdrPqPixel(exported, 31, 26)
                             // Derived from D65 primaries and the PQ inverse EOTF at +1 EV.
                             val expected = intArrayOf(43_990, 43_370, 42_113)
                             for (channel in actual.indices) {
                                 assertEquals(expected[channel].toDouble(), actual[channel].toDouble(), 3.0)
                             }
-                            assertArrayEquals(exact, workspace.read(opened.uri))
+                            editor.openPrecisionPng(destination)
+                            editor.waitText("HDR PNG cannot be opened in 16-bit mode.", substring = true)
                             assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                            editor.openOrdinary(destination)
+                            editor.waitText("HDR PNG cannot be opened as a Regular photo.", substring = true)
+                            assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                            assertArrayEquals(exported, workspace.read(destination))
+                            assertArrayEquals(exact, workspace.read(opened.uri))
                             assertEquals(opened.savedRef, ProjectStore.loadNamed(workspace.storage, projectName)?.project)
                         })
                         assertArrayEquals(referenceBytes, workspace.read(reference))

@@ -47,6 +47,11 @@ internal object ProMaskSource {
             }
         }
 
+        /** Inspect the same bytes that will supply the ordinary Regular preview. */
+        fun requireOrdinarySdrColor(checkActive: () -> Unit) {
+            stage.inputStream().use { PrecisionPng16.requireOrdinarySdrColor(it, checkActive) }
+        }
+
         /** Reads the same verified encoded snapshot without premultiplying its pixels. */
         fun readEncoded(maxBytes: Int, checkActive: () -> Unit): ByteArray {
             require(maxBytes > 0)
