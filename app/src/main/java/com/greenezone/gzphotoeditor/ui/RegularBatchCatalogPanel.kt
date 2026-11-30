@@ -58,11 +58,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class BatchFormatChoice(val label: String, val formats: List<ImageExportFormat>) {
+private enum class BatchFormatChoice(
+    val label: String, val formats: List<ImageExportFormat>, val nativePng16: Boolean = false
+) {
     PNG("PNG", listOf(ImageExportFormat.PNG)),
     JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
     BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)),
-    PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG))
+    PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
+    PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true)
 }
 
 private sealed interface BatchFolderRequest {
@@ -108,7 +111,7 @@ internal fun RegularBatchCatalogPanel(
     val selectedItems = visible.filter { it.id in selected }
     val selectedShown = selectedItems.size
     val precisionCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
-    val nativePng16 = format == BatchFormatChoice.PNG16
+    val nativePng16 = format.nativePng16
     val compatible = if (nativePng16) precisionCount == selectedShown else precisionCount == 0
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
@@ -245,7 +248,7 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
-                        if (choice == BatchFormatChoice.PNG16 && precisionCount == 0 && !nativePng16) continue
+                        if (choice.nativePng16 && precisionCount == 0 && !nativePng16) continue
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
                     }
                     if (ImageExportFormat.JPEG in format.formats) {
@@ -307,7 +310,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (!compatible) {
                     Text(if (nativePng16) "Select only 16-bit Catalog photos for this format."
-                        else "Choose 16-bit sRGB PNG for native Catalog photos.")
+                        else "Choose a 16-bit PNG profile for native Catalog photos.")
                 }
                 Button(
                     enabled = !busy && selectedShown > 0 && compatible,
@@ -319,7 +322,8 @@ internal fun RegularBatchCatalogPanel(
                             folder = BatchFolderRequest.New(
                                 targets, outputSettings, numberedNames,
                                 embedCatalogCredit && !nativePng16 && ImageExportFormat.JPEG in format.formats,
-                                displayP3Png && !nativePng16 && ImageExportFormat.PNG in format.formats,
+                                format == BatchFormatChoice.PNG16_P3 ||
+                                    (displayP3Png && !nativePng16 && ImageExportFormat.PNG in format.formats),
                                 nativePng16
                             )
                             chooseFolder.launch(null)
@@ -391,12 +395,13 @@ internal fun RegularBatchCatalogPanel(
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             output.plan.jpegCreditLine?.let { Text("Credit · $it", style = MaterialTheme.typography.bodySmall) }
-                            if (output.plan.nativePng16) {
-                                Text("16-bit sRGB PNG", style = MaterialTheme.typography.bodySmall)
+                            val profileLabel = when {
+                                output.plan.nativePng16 && output.plan.displayP3Png -> BatchFormatChoice.PNG16_P3.label
+                                output.plan.nativePng16 -> BatchFormatChoice.PNG16.label
+                                output.plan.displayP3Png -> "Display P3 PNG · 8-bit"
+                                else -> null
                             }
-                            if (output.plan.displayP3Png) {
-                                Text("Display P3 PNG · 8-bit", style = MaterialTheme.typography.bodySmall)
-                            }
+                            if (profileLabel != null) Text(profileLabel, style = MaterialTheme.typography.bodySmall)
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
                             if (output.phase == Phase.VERIFIED) output.stage?.pixelSize?.let { size ->

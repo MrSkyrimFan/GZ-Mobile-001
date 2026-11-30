@@ -19,6 +19,7 @@ internal object ProPsdCodec {
     private const val GROUP_BOUNDARY = 3
 
     private data class Channel(val id: Int, val bytes: Int)
+    private data class SectionDivider(val type: Int, val compositing: ProGroupCompositing)
     private data class UserMaskHeader(val outside: Int, val enabled: Boolean)
     private data class FolderMaskHeader(
         val x: Int, val y: Int, val size: ProPixelSize, val mask: UserMaskHeader
@@ -28,7 +29,7 @@ internal object ProPsdCodec {
         val channels: List<Channel>, val opacity: Int, val visible: Boolean,
         val blend: ProBlend, val protection: Int, val nativeId: String?, val extraNotes: List<String>,
         val userMask: UserMaskHeader?, val section: Int, val clipped: Boolean, val blendClipsAsGroup: Boolean,
-        val folderMask: FolderMaskHeader?
+        val folderMask: FolderMaskHeader?, val folderCompositing: ProGroupCompositing
     )
 
     fun read(input: InputStream, checkActive: () -> Unit = {}): ProPsdDocument {
@@ -113,7 +114,7 @@ internal object ProPsdCodec {
                     val children = stacks.removeAt(stacks.lastIndex)
                     stacks.last() += ProPsdFolder(id, record.name, children, record.nativeId,
                         expanded = record.section == GROUP_OPEN, opacity = record.opacity, visible = record.visible,
-                        userMask = folderMask)
+                        userMask = folderMask, compositing = record.folderCompositing)
                     continue
                 }
                 val clippingBase = if (record.clipped) {
@@ -270,7 +271,9 @@ internal object ProPsdCodec {
         }
         val name = rawName.ifBlank { "Layer " + (index + 1) }
         requirePsd(ProPsdLimits.validName(name), "A PSD layer name is invalid.", id)
-        val section = fields["lsct"]?.let { readSection(it, name, id) } ?: 0
+        val divider = fields["lsct"]?.let { readSection(it, name, id) }
+        val section = divider?.type ?: 0
+        val compositing = divider?.compositing ?: ProGroupCompositing.ISOLATED
         requirePsd(section == 0 || !fields.containsKey("lsdk"),
             "Layer $name contains ambiguous PSD group markers.", id)
         val size = if (section == 0) {
@@ -346,21 +349,32 @@ internal object ProPsdCodec {
         }
         if (section != 0) requirePsd(blend == ProBlend.NORMAL && protection == 0,
             "PSD group $name has unsupported blend or protection.", id)
+        if (compositing == ProGroupCompositing.PASS_THROUGH) {
+            requirePsd(blendCode == "norm" && opacity == 255 && !hasMask,
+                "PSD group $name needs a Normal layer record, full opacity and no mask for Pass Through compositing.", id)
+        }
         return Record(id, name, left, top, size, channels, opacity, flags and LAYER_HIDDEN == 0, blend, protection, nativeId,
-            notes, userMask, section, clipping == 1, blendClipsAsGroup, folderMask)
+            notes, userMask, section, clipping == 1, blendClipsAsGroup, folderMask, compositing)
     }
 
-    private fun readSection(tag: ProPsdInput, name: String, id: Int?): Int {
+    private fun readSection(tag: ProPsdInput, name: String, id: Int?): SectionDivider {
         val type = tag.i32()
         requirePsd(type in 0..GROUP_BOUNDARY, "Layer $name belongs to an unsupported PSD group.", id)
-        if (type == 0) {
-            requirePsd(tag.remaining == 0, "Layer $name has unsupported PSD section metadata.", id)
-        } else if (tag.remaining > 0) {
-            requirePsd(tag.remaining in setOf(8, 12) && tag.code() == "8BIM" && tag.code() == "norm",
-                "PSD group $name uses unsupported compositing.", id)
-            if (tag.remaining != 0) requirePsd(tag.i32() == 0, "PSD group $name has an unsupported subtype.", id)
+        if (type == 0) requirePsd(tag.remaining == 0, "Layer $name has unsupported PSD section metadata.", id)
+        if (tag.remaining == 0) return SectionDivider(type, ProGroupCompositing.ISOLATED)
+        requirePsd(tag.remaining in setOf(8, 12) && tag.code() == "8BIM",
+            "PSD group $name uses unsupported compositing.", id)
+        val compositing = when (tag.code()) {
+            "norm" -> ProGroupCompositing.ISOLATED
+            "pass" -> {
+                requirePsd(type == GROUP_OPEN || type == GROUP_CLOSED,
+                    "PSD group boundary $name uses unsupported compositing.", id)
+                ProGroupCompositing.PASS_THROUGH
+            }
+            else -> throw ProPsdRejected("PSD group $name uses unsupported compositing.", id)
         }
-        return type
+        if (tag.remaining != 0) requirePsd(tag.i32() == 0, "PSD group $name has an unsupported subtype.", id)
+        return SectionDivider(type, compositing)
     }
 
     private fun readUserMask(
@@ -661,7 +675,7 @@ internal object ProPsdCodec {
                     else -> GROUP_CLOSED
                 })
                 writeBytes("8BIM")
-                writeBytes("norm")
+                writeBytes(if (folder?.compositing == ProGroupCompositing.PASS_THROUGH) "pass" else "norm")
             })
         }
         writeInt(extra.size)

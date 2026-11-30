@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -219,15 +220,27 @@ class AndroidProPsdRouteTest {
         assertEquals(listOf(11), legacy.layers.map { it.id })
         assertEquals(legacy.layers, legacy.roots)
 
-        fun reject(entries: List<AndroidProPsdGroupFixture.Entry>, word: String) {
+        fun reject(entries: List<AndroidProPsdGroupFixture.Entry>, word: String, layerId: Int? = null) {
             val error = assertThrows(ProPsdRejected::class.java) {
                 ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(entries)))
             }
             assertTrue(error.message.orEmpty(), error.message.orEmpty().contains(word))
+            layerId?.let { assertEquals(it, error.layerId) }
         }
         reject(fixture.dropLast(1), "boundary")
         reject(fixture.filterNot { it.id == 13 }, "children")
-        reject(fixture.dropLast(1) + fixture.last().copy(sectionBlend = "pass"), "compositing")
+        val pass = fixture.last().copy(sectionBlend = "pass")
+        val closed = ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(
+            fixture.dropLast(1) + pass.copy(type = 2)
+        ))).roots.last() as ProPsdFolder
+        assertFalse(closed.expanded)
+        assertEquals(ProGroupCompositing.PASS_THROUGH, closed.compositing)
+        reject(fixture.dropLast(1) + pass.copy(opacity = 120), "full opacity", pass.id)
+        reject(fixture.dropLast(1) + pass.copy(flags = pass.flags or 1), "protection", pass.id)
+        reject(fixture.dropLast(1) + pass.copy(folderMask =
+            AndroidProPsdGroupFixture.FolderMask(0, 0, 1, 1)), "no mask", pass.id)
+        reject(fixture.dropLast(1) + pass.copy(recordBlend = "mul "), "unsupported blend", pass.id)
+        reject(fixture.map { if (it.type == 3) it.copy(sectionBlend = "pass") else it }, "boundary")
         val asymmetric = AndroidProPsdGroupFixture.bytes(AndroidProPsdGroupFixture.entriesWithOpacity(120, 0))
         val partial = ProPsdCodec.read(ByteArrayInputStream(asymmetric))
         val partialOuter = partial.roots[1] as ProPsdFolder
@@ -261,6 +274,178 @@ class AndroidProPsdRouteTest {
         assertEquals(hidden.roots, ProPsdCodec.read(ByteArrayInputStream(hiddenOutput)).roots)
         reject(fixture.dropLast(1) + fixture.last().copy(id = 11), "identities")
     }
+
+    @Test
+    fun actualPsdPassThroughReadsBackdropAndSurvivesNamedReopen() =
+        withOwnedPsdDocuments("pass-through-") { seed ->
+            val canvas = ProPixelSize(64, 64)
+            val entries = listOf(
+                AndroidProPsdGroupFixture.Entry(11, "Red backdrop", 0, color = Color.RED, width = 64, height = 64),
+                AndroidProPsdGroupFixture.Entry(21, "</Layer group>", 3),
+                AndroidProPsdGroupFixture.Entry(12, "Multiply green", 0, left = 16, color = Color.GREEN,
+                    width = 32, height = 64, recordBlend = "mul "),
+                AndroidProPsdGroupFixture.Entry(21, "Pass Through folder", 1, sectionBlend = "pass")
+            )
+            val original = AndroidProPsdGroupFixture.bytes(entries, canvasWidth = canvas.width, canvasHeight = canvas.height)
+            fun checkGroupKeys(bytes: ByteArray) {
+                val headers = AndroidProPsdGroupFixture.rawLayerHeaders(bytes)
+                val divider = headers.single { it.sectionType == 3 }
+                val folder = headers.single { it.sectionType == 1 }
+                assertEquals("norm", divider.recordBlend)
+                assertEquals("norm", divider.sectionBlend)
+                assertEquals("norm", folder.recordBlend)
+                assertEquals("pass", folder.sectionBlend)
+                assertEquals(255, folder.opacity)
+                assertNull(folder.maskHeader)
+                assertEquals(0, folder.flags and 1)
+                assertEquals(1, headers.count { it.sectionType == 0 && it.recordBlend == "mul " })
+            }
+            checkGroupKeys(original)
+            assertTrue(AndroidProPsdGroupFixture.rawLayerHeaders(original).none { it.hasNativeId })
+            val foreign = ProPsdCodec.read(ByteArrayInputStream(original))
+            val foreignFolder = foreign.roots.filterIsInstance<ProPsdFolder>().single()
+            assertEquals(ProGroupCompositing.PASS_THROUGH, foreignFolder.compositing)
+            val foreignChild = foreignFolder.children.single() as ProPsdLayer
+            assertEquals(ProBlend.MULTIPLY, foreignChild.blend)
+            assertEquals(Color.GREEN, psdPixel(foreignChild.pixels, 16, 32))
+
+            val source = seed("source.psd", original)
+            val sentinel = byteArrayOf(17, 41, 93)
+            val destination = seed("pass-through", sentinel)
+            val work = Work(ProDocument(), ProDocument()).apply {
+                importUri = source
+                destinationUri = destination
+            }
+            val named = "PSD pass through " + System.nanoTime().toString().takeLast(10)
+            val sourceFolders = mutableSetOf<String>()
+            val journal = PendingExportJournal(context.filesDir)
+            var mounted = false
+            var exportOwner: ProDocument? = null
+            fun group(document: ProDocument = work.document.value) =
+                requireNotNull(document.layerTree).roots.filterIsInstance<ProLayerNode.Group>().single()
+            fun verifyBackdrop(document: ProDocument, overlap: Int) {
+                val bitmap = ProRaster.renderOutput(context, document, canvas, preview = false)
+                try {
+                    assertEquals(Color.RED, bitmap.getPixel(8, 32))
+                    assertEquals(overlap, bitmap.getPixel(32, 32))
+                    assertEquals(Color.RED, bitmap.getPixel(54, 32))
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            fun selectGroup(id: String) {
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-group-${id}").performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            try {
+                assertNull(journal.read(ExportWorkspace.PRO))
+                mount(work)
+                mounted = true
+                option("Import PSD…")
+                waitText("PSD import details")
+                touch("Done")
+                rule.waitUntil(18_000) { work.document.value.layers.size == 2 && work.document.value.layerTree != null }
+                val imported = rule.runOnIdle { work.document.value }
+                val owner = group(imported)
+                assertEquals(ProGroupCompositing.PASS_THROUGH, owner.compositing)
+                assertEquals(1f, owner.opacity, 0f)
+                assertFalse(owner.locked)
+                assertNull(owner.mask)
+                assertEquals(listOf(ProBlend.NORMAL, ProBlend.MULTIPLY), imported.layers.map { it.blend })
+                val sources = imported.layers.map { Uri.parse(it.uri) }
+                val retained = sources.map {
+                    assertTrue(ProOraSourceStore.requireSource(context, it))
+                    sourceFolders += it.pathSegments[1]
+                    bytes(it)
+                }
+                // Multiply uses the opaque red backdrop through the folder. An isolated
+                // folder starts transparent, so compositing that same green child yields green.
+                verifyBackdrop(imported, overlap = Color.BLACK)
+                val partial = requireNotNull(requireNotNull(imported.layerTree).groupOpacity(owner.id, .5f))
+                val refusal = assertThrows(ProPsdRejected::class.java) {
+                    ProPsdNativeBridge.prepareExport(context, imported.copy(layerTree = partial), "Unsupported pass through")
+                }
+                assertTrue(refusal.message.orEmpty().contains(owner.name))
+                assertTrue(refusal.message.orEmpty().contains("full opacity"))
+                selectGroup(owner.id)
+                val mode = rule.onNodeWithTag("pro-group-compositing").performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled()
+                mode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pass through"))
+                mode.performTouchInput { click(center) }
+                rule.waitUntil(18_000) { group().compositing == ProGroupCompositing.ISOLATED }
+                val isolated = rule.runOnIdle { work.document.value }
+                assertEquals(imported.layers, isolated.layers)
+                assertEquals(owner.children, group(isolated).children)
+                assertEquals(imported, work.session.value.history.undo.last().document)
+                verifyBackdrop(isolated, overlap = Color.GREEN)
+                rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.waitUntil(18_000) { work.document.value == imported }
+
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(named)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(18_000) { work.session.value.saveTarget.savedRef?.name == named }
+                val saved = requireNotNull(ProStore.loadNamed(context, named))
+                assertEquals(imported, saved.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                touch(named, scroll = true)
+                rule.waitUntil(18_000) {
+                    work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+                }
+                assertEquals(owner, group())
+                verifyBackdrop(work.document.value, overlap = Color.BLACK)
+                selectGroup(owner.id)
+                rule.onNodeWithTag("pro-group-compositing").performScrollTo().assertIsDisplayed()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pass through"))
+
+                exportOwner = work.document.value
+                option("Export PSD…")
+                waitText("Export PSD")
+                assertArrayEquals(sentinel, bytes(destination))
+                touch("Choose destination…")
+                waitText("PSD document exported.", substring = true)
+                val transferred = bytes(destination)
+                checkGroupKeys(transferred)
+                assertEquals(Color.BLACK, AndroidProPsdGroupFixture.rawCompositePixel(transferred, 32, 32))
+                assertEquals(Color.RED, AndroidProPsdGroupFixture.rawCompositePixel(transferred, 8, 32))
+                val exported = ProPsdCodec.read(ByteArrayInputStream(transferred))
+                val exportedFolder = exported.roots.filterIsInstance<ProPsdFolder>().single()
+                assertEquals(owner.id, exportedFolder.nativeId)
+                assertEquals(ProGroupCompositing.PASS_THROUGH, exportedFolder.compositing)
+                val child = exportedFolder.children.single() as ProPsdLayer
+                assertEquals(imported.layers.last().layerId, child.nativeId)
+                assertEquals(ProBlend.MULTIPLY, child.blend)
+                assertEquals(Color.GREEN, psdPixel(child.pixels, 16, 32))
+                assertEquals(1, work.opens)
+                assertEquals(1, work.destinations)
+                assertArrayEquals(original, bytes(source))
+                sources.forEachIndexed { index, uri -> assertArrayEquals(retained[index], bytes(uri)) }
+                assertNull(journal.read(ExportWorkspace.PRO))
+            } finally {
+                if (mounted) {
+                    rule.runOnIdle { work.mounted.value = false }
+                    rule.waitForIdle()
+                }
+                val outstanding = journal.read(ExportWorkspace.PRO)
+                if (outstanding != null && exportOwner != null &&
+                    PendingProExportRecipe.recoverProject(outstanding)?.document == exportOwner) {
+                    journal.discard(outstanding)
+                    ProOraPreparedExport.decode(outstanding)?.stage?.let(ProOraExportTransfer(context)::discard)
+                }
+                ProStore.delete(context, named)
+                sourceFolders.forEach(::deleteOwnedSources)
+            }
+        }
 
     @Test
     fun actualPsdPickerKeepsIndependentRgbaInsideEditableNamedFolders() {

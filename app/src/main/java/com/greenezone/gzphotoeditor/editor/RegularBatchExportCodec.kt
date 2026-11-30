@@ -40,6 +40,7 @@ internal object RegularBatchExportCodec {
     private const val JPEG_CREDIT_VERSION = 4
     private const val DISPLAY_P3_PNG_VERSION = 5
     private const val NATIVE_PNG16_VERSION = 6
+    private const val NATIVE_DISPLAY_P3_PNG16_VERSION = 7
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -71,6 +72,7 @@ internal object RegularBatchExportCodec {
         val hasDisplayP3 = snapshot.items.any { item -> item.outputs.any { it.plan.displayP3Png } }
         val nativePng16 = snapshot.items.first().source.png16Srgb != null
         val version = when {
+            nativePng16 && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
             nativePng16 -> NATIVE_PNG16_VERSION
             hasDisplayP3 -> DISPLAY_P3_PNG_VERSION
             hasCredit -> JPEG_CREDIT_VERSION
@@ -114,7 +116,7 @@ internal object RegularBatchExportCodec {
             out.writeInt(item.outputs.size)
             for (output in item.outputs) {
                 checkActive()
-                out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, hasDisplayP3)
+                out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, version == DISPLAY_P3_PNG_VERSION)
             }
         }
         checkActive()
@@ -139,11 +141,12 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..NATIVE_PNG16_VERSION) { "Unsupported batch journal." }
+        require(version in LEGACY_NAMES_VERSION..NATIVE_DISPLAY_P3_PNG16_VERSION) { "Unsupported batch journal." }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val hasDisplayP3 = version == DISPLAY_P3_PNG_VERSION
-        val nativePng16 = version == NATIVE_PNG16_VERSION
+        val nativePng16 = version >= NATIVE_PNG16_VERSION
+        val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
         val jobId = input.uuid()
         val revision = input.readLong()
         val status = input.enumeration<JobStatus>()
@@ -179,7 +182,7 @@ internal object RegularBatchExportCodec {
             val recipe = decodeText(encodedRecipe)
             val outputs = List(input.boundedInt(1, RegularBatchExport.MAX_OUTPUTS_PER_ITEM)) {
                 checkActive()
-                input.output(numbered, hasSizes, hasCredit, hasDisplayP3, nativePng16)
+                input.output(numbered, hasSizes, hasCredit, hasDisplayP3, nativePng16, nativeDisplayP3)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -264,7 +267,8 @@ internal object RegularBatchExportCodec {
     }
 
     private fun DataInputStream.output(
-        numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean, nativePng16: Boolean
+        numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
+        nativePng16: Boolean, nativeDisplayP3: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -277,7 +281,7 @@ internal object RegularBatchExportCodec {
             readUnsignedByte()
         )
         val credit = if (hasCredit && readFlag("JPEG credit")) text(MAX_JPEG_CREDIT_BYTES) else null
-        val displayP3Png = hasDisplayP3 && readFlag("Display P3 PNG")
+        val displayP3Png = nativeDisplayP3 || (hasDisplayP3 && readFlag("Display P3 PNG"))
         val phase = enumeration<Phase>()
         val stage = when (readUnsignedByte()) {
             0 -> null

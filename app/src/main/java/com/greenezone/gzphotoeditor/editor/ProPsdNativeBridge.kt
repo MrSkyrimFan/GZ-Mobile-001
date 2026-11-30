@@ -90,8 +90,10 @@ internal object ProPsdNativeBridge {
                 is ProLayerNode.Group -> {
                     requirePsd(node.effectStack == null,
                         "PSD cannot keep the editable Invert effect on group ${node.name}. Save native work or export PNG.")
-                    requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked,
-                        "PSD group ${node.name} requires isolated Normal blending and no group lock.")
+                    requirePsd(!node.locked, "PSD group ${node.name} requires no group lock.")
+                    requirePsd(node.compositing != ProGroupCompositing.PASS_THROUGH ||
+                        (node.opacity == 1f && node.mask == null),
+                        "PSD group ${node.name} needs full opacity and no mask for Pass Through compositing.")
                     node.mask?.let {
                         val remaining = ProImportedPixelMask.MAX_DOCUMENT_SAMPLES - maskSamples
                         val mask = exportFolderMask(node.name, it, canvas, remaining, checkActive)
@@ -164,7 +166,8 @@ internal object ProPsdNativeBridge {
                     if (mask != null) review += ProOraRecordNote(item.id, item.name,
                         "PSD keeps this group mask as a separate user mask.")
                     ProPsdFolder(id, item.name, encodeNodes(item.children), item.id, opacity = opacity,
-                        visible = item.visible, userMask = mask)
+                        visible = item.visible, userMask = mask,
+                        compositing = if (item.isolated) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH)
                 }
             }
         }
@@ -248,7 +251,8 @@ internal object ProPsdNativeBridge {
                     if (!item.expanded) notes += ProOraRecordNote(id, item.name,
                         "Folder expansion state remains in the original PSD.")
                     ProOraNode.Group(id, item.name, importNodes(item.children),
-                        opacity = item.opacity / 255f, visible = item.visible)
+                        opacity = item.opacity / 255f, visible = item.visible,
+                        isolated = item.compositing == ProGroupCompositing.ISOLATED)
                 }
             }
         }
