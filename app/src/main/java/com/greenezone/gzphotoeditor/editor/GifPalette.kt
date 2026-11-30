@@ -10,18 +10,18 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     val colors = IntArray(256)
     var transparent = reserveTransparency
         private set
-    private val counts = IntArray(32768)
-    private val red = IntArray(32768)
-    private val green = IntArray(32768)
-    private val blue = IntArray(32768)
-    private val mapping = ByteArray(32768)
+    // Each lane stays below 2^32: the encoder allows at most 16,777,216 pixels,
+    // and a channel's within-bin residual is at most 7 per pixel.
+    private val countAndRed = LongArray(32768)
+    private val greenAndBlue = LongArray(countAndRed.size)
+    private val mapping = ByteArray(countAndRed.size)
     private val keys = IntArray(1024) { -1 }
     private val indices = IntArray(keys.size)
     private val frequencies = IntArray(256)
     private val stripeRows = (32768 / width).coerceIn(1, 32)
     private val stripe = IntArray(stripeRows * width)
-    private val populated = IntArray(counts.size)
-    private val partition = IntArray(counts.size)
+    private val populated = IntArray(countAndRed.size)
+    private val partition = IntArray(countAndRed.size)
     private val bands = IntArray(32)
 
     init { GifFixedColors.populate(options.style, colors) }
@@ -50,12 +50,15 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         }
     }
 
+    private fun count(bin: Int): Int = (countAndRed[bin] ushr 32).toInt()
+
     private fun addColor(color: Int, frequency: Int) {
         val b = bin(color)
-        counts[b] += frequency
-        red[b] += ((color ushr 16) and 7) * frequency
-        green[b] += ((color ushr 8) and 7) * frequency
-        blue[b] += (color and 7) * frequency
+        val red = ((color ushr 16) and 7) * frequency
+        val green = ((color ushr 8) and 7) * frequency
+        val blue = (color and 7) * frequency
+        countAndRed[b] += ((frequency.toLong() shl 32) or red.toLong())
+        greenAndBlue[b] += ((green.toLong() shl 32) or blue.toLong())
     }
 
     fun index(bitmap: Bitmap, pixels: ByteArray) {
@@ -85,10 +88,8 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         var exactCount = 0
         var dense = false
         fun startHistogram() {
-            counts.fill(0)
-            red.fill(0)
-            green.fill(0)
-            blue.fill(0)
+            countAndRed.fill(0L)
+            greenAndBlue.fill(0L)
             for (i in 0 until exactCount) addColor(colors[(i + 1) and 255], frequencies[i])
             dense = true
         }
@@ -140,7 +141,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             r0 = minOf(r0,r); r1 = maxOf(r1,r)
             g0 = minOf(g0,g); g1 = maxOf(g1,g)
             b0 = minOf(b0,z); b1 = maxOf(b1,z)
-            weight += counts[b]
+            weight += count(b)
         }
         val range = maxOf(r1 - r0, g1 - g0, b1 - b0)
         val axis = when (range) { g1 - g0 -> 5; r1 - r0 -> 10; else -> 0 }
@@ -150,7 +151,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     private fun build(first: Int) {
         val boxes = java.util.PriorityQueue<Box>(compareByDescending { it.score })
         var populatedCount = 0
-        for (i in counts.indices) if (counts[i] != 0) populated[populatedCount++] = i
+        for (i in countAndRed.indices) if (count(i) != 0) populated[populatedCount++] = i
         boxes.add(box(0, populatedCount))
         while (boxes.size < 256 - first && boxes.peek()!!.score > 0) {
             cancel?.invoke()
@@ -158,7 +159,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             bands.fill(0)
             for (i in parent.start until parent.end) {
                 val bin = populated[i]
-                bands[bin ushr parent.axis and 31] += counts[bin]
+                bands[bin ushr parent.axis and 31] += count(bin)
             }
             val half = (bands.sum() + 1) / 2
             val last = bands.indexOfLast { it > 0 }
@@ -182,11 +183,13 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             var weight = 0; var rs = 0L; var gs = 0L; var bs = 0L
             for (i in box.start until box.end) {
                 val b = populated[i]
-                val count = counts[b].toLong()
-                weight += counts[b]
-                rs += (b ushr 10) * 8 * count + red[b]
-                gs += (b ushr 5 and 31) * 8 * count + green[b]
-                bs += (b and 31) * 8 * count + blue[b]
+                val countAndRedTotal = countAndRed[b]
+                val greenAndBlueTotal = greenAndBlue[b]
+                val count = countAndRedTotal ushr 32
+                weight += count.toInt()
+                rs += (b ushr 10) * 8 * count + countAndRedTotal.toInt()
+                gs += (b ushr 5 and 31) * 8 * count + (greenAndBlueTotal ushr 32)
+                bs += (b and 31) * 8 * count + greenAndBlueTotal.toInt()
                 mapping[b] = index.toByte()
             }
             fun average(sum: Long) = ((sum + weight / 2) / weight).toInt()
