@@ -85,6 +85,7 @@ object ProStore {
     private const val GROUP_CHANNEL_RANGE_VERSION = 66
     private const val CUBIC_DIFFERENCE_VERSION = 67
     private const val CUBIC_UNION_VERSION = 68
+    private const val GROUP_INSET_BEVEL_VERSION = 69
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -102,6 +103,7 @@ object ProStore {
     private const val BRIGHTNESS_RANGE = "brightnessRange"
     private const val RANGE_CHANNEL = "channel"
     private const val INSET_BEVEL = "INSET_BEVEL"
+    private const val GROUP_INSET_BEVEL = "GROUP_INSET_BEVEL"
     private const val BEVEL_SOURCE = "bevelSource"
     private const val DISPLACEMENT = "DISPLACEMENT"
     private const val DISPLACEMENT_SOURCE = "displacementSource"
@@ -360,6 +362,7 @@ object ProStore {
         .put("kind", when {
             displacement != null -> DISPLACEMENT
             insetBevel != null -> INSET_BEVEL
+            groupInsetBevel -> GROUP_INSET_BEVEL
             else -> kind.name
         })
         .put("amountBits", amount.toBits()).put("strength", strength).put("enabled", enabled)
@@ -370,6 +373,7 @@ object ProStore {
         }
 
     private val ProEffectStack.hasPointRange: Boolean get() = effects.any { it.brightnessRange != null }
+    private val ProEffectStack.hasGroupInsetBevel: Boolean get() = effects.any { it.groupInsetBevel }
 
     private fun ProEffectStack.legacyGroupInvert(): ProEffectInstance? = effects.singleOrNull()?.takeIf {
         it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255 && it.brightnessRange == null
@@ -776,13 +780,17 @@ object ProStore {
             require(!hasRange || version >= GROUP_POINT_RANGE_VERSION)
             val effectId = readHierarchyId(item.get("id"))
             require(effectIds.add(effectId))
-            val kind = ProPixelEffect.valueOf(item.get("kind") as String)
-            require(kind.supportsIsolatedGroupOutput())
+            val nativeKind = item.get("kind") as String
+            val bevel = nativeKind == GROUP_INSET_BEVEL
+            val kind = if (bevel) {
+                require(version >= GROUP_INSET_BEVEL_VERSION && !hasRange)
+                ProPixelEffect.NONE
+            } else ProPixelEffect.valueOf(nativeKind).also { require(it.supportsIsolatedGroupOutput()) }
             val range = if (hasRange) item.getJSONObject(BRIGHTNESS_RANGE)
                 .readBrightnessRange(allowChannel = version >= GROUP_CHANNEL_RANGE_VERSION) else null
             ProEffectInstance(effectId, kind, effectAmount(item),
                 exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
-                brightnessRange = range)
+                brightnessRange = range, groupInsetBevel = bevel)
         }
         return ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), effects)
             .also { require(it.legacyGroupInvert() == null) }
@@ -970,6 +978,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasGroupInsetBevel } == true -> GROUP_INSET_BEVEL_VERSION
                 document.layers.any { it.cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.UNION } -> CUBIC_UNION_VERSION
                 document.layers.any { it.cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.DIFFERENCE } -> CUBIC_DIFFERENCE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasChannelRange } == true -> GROUP_CHANNEL_RANGE_VERSION
@@ -1154,7 +1163,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..CUBIC_UNION_VERSION) return null
+            if (version !in 1..GROUP_INSET_BEVEL_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1200,6 +1209,8 @@ object ProStore {
                 tree?.groupEffectStacks?.any { it.hasPointRange } != true) return null
             if (version == GROUP_CHANNEL_RANGE_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasChannelRange } != true) return null
+            if (version == GROUP_INSET_BEVEL_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasGroupInsetBevel } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
@@ -1713,7 +1724,8 @@ object ProStore {
     private fun JSONObject.usesLayerHierarchy(): Boolean =
         has(LAYER_TREE) || optInt("version", -1) in setOf(
             LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION, GROUP_STROKE_PRESSURE_VERSION,
-            GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION, GROUP_CHANNEL_RANGE_VERSION)
+            GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION, GROUP_CHANNEL_RANGE_VERSION,
+            GROUP_INSET_BEVEL_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

@@ -623,6 +623,148 @@ class AndroidProPassThroughGroupGestureTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+    @Test fun groupInsetBevelEditsOrderAndWidthAndReopensExactExport() = withWork(
+        sourcePixel = { index ->
+            if (index % EDGE < EDGE / 2) Color.TRANSPARENT else Color.rgb(64, 64, 64)
+        }
+    ) { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(ProLayer(work.photo.toString(), name = "Gray edge").withNewLayerId(), size)
+        val groupId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val group = ProLayerNode.Group(groupId, "Styled group", listOf(ProLayerNode.Layer(requireNotNull(child.layerId))),
+            effectStack = ProEffectStack(owner, listOf(invert)))
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT, canvasSize = size,
+            layerTree = ProLayerTree(listOf(group)))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+
+        fun effects() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun openEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("Styled group · Effects")
+        }
+        fun expectEdge(pixels: IntArray, rgb: Int) {
+            val row = EDGE / 2 * EDGE
+            assertEquals(Color.rgb(rgb, rgb, rgb), pixels[row + EDGE / 2])
+            assertEquals(Color.TRANSPARENT, pixels[row + EDGE / 2 - 1])
+            assertEquals(Color.rgb(191, 191, 191), pixels[row + EDGE / 2 + 4])
+        }
+
+        openEffects()
+        tag("pro-effects-add")
+        tag("pro-effects-add-inset-bevel")
+        rule.waitUntil(15_000) { effects().size == 2 && effects().last().groupInsetBevel }
+        val added = snapshot(work)
+        val bevel = effects().last()
+        assertEquals(baseline, added.session.history.undo.last().document)
+        rule.onNodeWithTag("pro-effects-brightness-open").assertDoesNotExist()
+        expectEdge(exportPng(work, outputFolder, chooseFormat = true), 213)
+
+        openEffects()
+        tag("pro-effect-instance-${bevel.id}")
+        tag("pro-effects-move-up")
+        rule.waitUntil(15_000) { effects().map { it.id } == listOf(bevel.id, invert.id) }
+        val moved = snapshot(work)
+        assertEquals(added.document, moved.session.history.undo.last().document)
+        tag("pro-effects-add")
+        val addBevelBeforeDraft = requireNotNull(rule.onNodeWithTag("pro-effects-add-inset-bevel").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tag("pro-effects-add")
+        rule.onNodeWithTag("pro-effects-amount").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(Offset(width * .75f, center.y)) }
+        rule.onNodeWithTag("pro-effects-apply-setting").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.runOnIdle { addBevelBeforeDraft() }
+        assertEquals(moved, snapshot(work))
+        rule.onNodeWithTag("pro-effects-apply-setting").assertIsEnabled()
+        tag("pro-effects-apply-setting")
+        rule.waitUntil(15_000) { effects().first().amount in .70f..0.80f }
+        val styled = snapshot(work)
+        assertEquals(moved.document, styled.session.history.undo.last().document)
+        assertEquals(moved.session.sourceRevision, styled.session.sourceRevision)
+        assertEquals(baseline.layers, styled.document.layers)
+        val pixels = exportPng(work, outputFolder, chooseFormat = false)
+        expectEdge(pixels, 124)
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(styled.document, named.content.document)
+        assertEquals(69, JSONObject(ProStore.encode(named.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == styled.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(pixels, exportPng(work, outputFolder, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
+    @Test fun groupBevelV69RetainsDisabledStyleAndExistingPointRangeAndRefusesInvalidOwnership() {
+        val child = ProLayer("content://test/group-bevel-source", name = "Original").withNewLayerId()
+        val groupId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val bevel = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE,
+            amount = .625f, strength = 173, enabled = false, groupInsetBevel = true)
+        val range = ProEffectBrightnessRange(32, 224, softness = 5, channel = ProEffectRangeChannel.RED)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT, brightnessRange = range)
+        val group = ProLayerNode.Group(groupId, "Bevel wire", listOf(ProLayerNode.Layer(requireNotNull(child.layerId))))
+        fun document(vararg effects: ProEffectInstance) = ProDocument(listOf(child), canvasSize = ProPixelSize(64, 64),
+            layerTree = ProLayerTree(listOf(group.copy(effectStack = ProEffectStack(owner, effects.toList())))))
+        fun stack(wire: JSONObject) = wire.getJSONArray("layerTree").getJSONObject(0).getJSONObject("groupEffectStack")
+        fun effect(wire: JSONObject, index: Int) = stack(wire).getJSONArray("instances").getJSONObject(index)
+
+        val legacy = document(invert)
+        val legacyBytes = ProStore.encode(legacy)
+        assertEquals(66, JSONObject(legacyBytes).getInt("version"))
+        val styled = document(bevel, invert)
+        val wire = ProStore.encode(styled)
+        val encoded = JSONObject(wire)
+        assertEquals(69, encoded.getInt("version"))
+        assertEquals(groupId, stack(encoded).getString("owner"))
+        val record = effect(encoded, 0)
+        assertEquals(setOf("id", "kind", "amountBits", "strength", "enabled"), record.keys().asSequence().toSet())
+        assertEquals("GROUP_INSET_BEVEL", record.getString("kind"))
+        assertEquals(bevel.amount.toBits(), record.getInt("amountBits"))
+        assertEquals(173, record.getInt("strength"))
+        assertFalse(record.getBoolean("enabled"))
+        assertEquals("RED", effect(encoded, 1).getJSONObject("brightnessRange").getString("channel"))
+        assertEquals(styled, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        val named = requireNotNull(ProStore.decodeProject(ProStore.encodeProject(styled, legacy).toString(Charsets.UTF_8)))
+        assertEquals(styled, named.document)
+        assertEquals(legacyBytes, ProStore.encode(named.resetDocument))
+
+        for (older in 63..68) assertNull(ProStore.decode(JSONObject(wire).put("version", older).toString()))
+        assertNull(ProStore.decode(JSONObject(legacyBytes).put("version", 69).toString()))
+        assertNull(ProStore.decode(JSONObject(wire).also {
+            stack(it).put("owner", UUID.randomUUID().toString())
+        }.toString()))
+        assertNull(ProStore.decode(JSONObject(wire).also { effect(it, 0).put("id", invert.id) }.toString()))
+        assertNull(ProStore.decode(JSONObject(wire).also {
+            effect(it, 0).put("brightnessRange", effect(it, 1).getJSONObject("brightnessRange"))
+        }.toString()))
+        assertNull(ProStore.decode(JSONObject(wire).also { effect(it, 0).put("bevelSource", JSONObject()) }.toString()))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, requireNotNull(child.layerId)), listOf(bevel))
+        }
+    }
+
     @Test fun groupRgbWireRequiresVersion66AndRetainsLegacyV63V64AndV65Bytes() {
         val child = ProLayer("content://test/group-rgb-source", name = "Original").withNewLayerId()
         val groupId = UUID.randomUUID().toString()

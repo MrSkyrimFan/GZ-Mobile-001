@@ -6850,6 +6850,20 @@ internal fun ProWorkspaceScreenContent(
                                         }
                                     }
 
+                                    fun addGroupEffect(
+                                        request: ProOrderedEffectsTarget,
+                                        kind: ProPixelEffect,
+                                        bevel: Boolean = false
+                                    ) {
+                                        if (!ownsGroupEffects(request) ||
+                                            latestDocument.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES) return
+                                        val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind,
+                                            groupInsetBevel = bevel)
+                                        if (changeGroupStack(request) { it.append(effect) }) {
+                                            selectedOrderedEffect = effect.id
+                                        }
+                                    }
+
                                     fun updateGroupEffect(
                                         request: ProOrderedEffectTarget,
                                         edit: (ProEffectInstance) -> ProEffectInstance
@@ -6871,13 +6885,10 @@ internal fun ProWorkspaceScreenContent(
                                             canAdd = document.effectInstanceCount() < ProMath.MAX_EFFECT_INSTANCES,
                                             unavailable = unavailable,
                                             onAdd = { request, kind ->
-                                                if (ownsGroupEffects(request) && kind.supportsIsolatedGroupOutput() &&
-                                                    latestDocument.effectInstanceCount() < ProMath.MAX_EFFECT_INSTANCES) {
-                                                    val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind)
-                                                    if (changeGroupStack(request) { it.append(effect) }) {
-                                                        selectedOrderedEffect = effect.id
-                                                    }
-                                                }
+                                                if (kind.supportsIsolatedGroupOutput()) addGroupEffect(request, kind)
+                                            },
+                                            onAddInsetBevel = { request ->
+                                                addGroupEffect(request, ProPixelEffect.NONE, bevel = true)
                                             },
                                             onSelect = { request ->
                                                 if (ownsGroupEffects(request.layer) && effects.any { it.id == request.effectId }) {

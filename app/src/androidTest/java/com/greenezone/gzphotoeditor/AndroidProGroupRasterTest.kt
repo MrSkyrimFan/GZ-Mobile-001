@@ -4,12 +4,22 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProEffectInstance
+import com.greenezone.gzphotoeditor.editor.ProEffectOwner
+import com.greenezone.gzphotoeditor.editor.ProEffectScope
+import com.greenezone.gzphotoeditor.editor.ProEffectStack
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.withLayerTree
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -125,6 +135,56 @@ class AndroidProGroupRasterTest {
         try {
             assertEquals(Color.BLUE, output.getPixel(16, 16))
         } finally { output.recycle() }
+    }
+
+    @Test fun isolatedGroupBevelUsesChildAlphaAcrossBothSidesOfATileSeamAndKeepsMaskCoverage() {
+        val width = 1024
+        val height = 256
+        val size = ProPixelSize(width, height)
+        val child = layer(1).copy(aspect = size.aspect, sourceSize = size)
+        val groupId = id(10)
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val bevel = ProEffectInstance(id(11), ProPixelEffect.NONE, amount = 0f, groupInsetBevel = true)
+        val invert = ProEffectInstance(id(12), ProPixelEffect.INVERT)
+        val mask = ProGroupMask(id(13), groupId, size,
+            ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0)))))
+        val group = ProLayerNode.Group(groupId, "Tile seam", listOf(ProLayerNode.Layer(id(1))), mask = mask)
+        val document = ProDocument(listOf(child), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val source = IntArray(width * height) { pixel ->
+            val x = pixel % width
+            val y = pixel / width
+            val edge = if (y < height / 2) 511 else 512
+            when {
+                x < edge -> Color.TRANSPARENT
+                x in 600..650 -> Color.argb(128, 64, 64, 64)
+                else -> Color.rgb(64, 64, 64)
+            }
+        }
+        val cases = listOf(
+            Triple(listOf(bevel, invert), 124, 191),
+            Triple(listOf(invert, bevel), 213, 191),
+            Triple(listOf(bevel.copy(amount = 1f), invert), 124, 141)
+        )
+        for ((effects, expected, nextPixel) in cases) {
+            val tree = ProLayerTree(listOf(group.copy(effectStack = ProEffectStack(owner, effects))))
+            val rendered = ProRaster.renderWithLoader(document.withLayerTree(tree), width, height, preview = false) { _, _, _ ->
+                Bitmap.createBitmap(source, width, height, Bitmap.Config.ARGB_8888)
+            }
+            try {
+                val shade = Color.rgb(expected, expected, expected)
+                // At both edges the light taps see full alpha and the opposite taps see none.
+                assertEquals(shade, rendered.getPixel(511, 64))
+                assertEquals(shade, rendered.getPixel(512, 192))
+                assertEquals(Color.TRANSPARENT, rendered.getPixel(510, 64))
+                assertEquals(Color.TRANSPARENT, rendered.getPixel(511, 192))
+                // Three of four opposite taps reach transparency at radius 3, while none do at radius 1.
+                assertEquals(Color.rgb(nextPixel, nextPixel, nextPixel), rendered.getPixel(513, 192))
+                assertEquals(Color.rgb(191, 191, 191), rendered.getPixel(580, 192))
+                assertEquals(128, Color.alpha(rendered.getPixel(620, 192)))
+                assertEquals(Color.TRANSPARENT, rendered.getPixel(900, 192))
+            } finally { rendered.recycle() }
+        }
     }
 
     private fun render(document: ProDocument, sample: (ProLayer, Int, Int) -> Int): Bitmap =
