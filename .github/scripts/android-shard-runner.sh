@@ -90,6 +90,16 @@ printf '%s\n' "$heap" | tee "$receipts/heap.txt"
 adb install -r "$apk" 2>&1 | tee "$receipts/app-install.txt"
 adb install -r "$test_apk" 2>&1 | tee "$receipts/test-install.txt"
 adb shell pm clear "$app_id" | grep -Fx Success
+# Verify the package and activity services before invoking any test method.
+{
+  timeout 30s adb wait-for-device
+  test "$(timeout 15s adb get-state)" = device
+  test "$(guest_prop sys.boot_completed)" = 1
+  timeout 15s adb shell pm path "$app_id" | tr -d '\r' | grep -E '^package:.+\.apk$'
+  timeout 15s adb shell pm path "$test_id" | tr -d '\r' | grep -E '^package:.+\.apk$'
+  timeout 15s adb shell cmd activity get-current-user | tr -d '\r' | grep -E '^[0-9]+$'
+  timeout 15s adb shell pm list instrumentation "$app_id" | tr -d '\r' | grep -F "$runner"
+} 2>&1 | tee "$receipts/launch-readiness.txt"
 adb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
 logcat_pid=$!
 stop_logcat() {
@@ -104,8 +114,8 @@ trap stop_logcat EXIT
 # AndroidJUnitRunner can exit normally even when a testcase is red. Preserve
 # the raw Android protocol and independently retain the adb and capture codes.
 set +e
-adb shell am instrument -w -r -e class "$class_csv" "$runner" \
-  2>&1 | tee "$receipts/ordinary.instrumentation.txt"
+adb shell -T am instrument -w -r -e class "$class_csv" "$runner" \
+  2> "$receipts/ordinary.launch.stderr.txt" | tee "$receipts/ordinary.instrumentation.txt"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 stop_logcat
