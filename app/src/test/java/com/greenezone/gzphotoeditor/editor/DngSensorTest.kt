@@ -39,6 +39,64 @@ class DngSensorTest {
         assertTrue(DngSensor.decode(both.bytes).metadata.calibrationSupport is DngSensor.CalibrationSupport.Malformed)
     }
 
+    @Test fun listedStageOneDefectPreservesStoredSamplesAndRepairsTheBayerPlaneBeforeLinearization() {
+        fun opcode(phase: Int, row: Int = 3, column: Int = 3): Entry {
+            val payload = ByteBuffer.allocate(40).order(ByteOrder.BIG_ENDIAN)
+                .putInt(1).putInt(5).putInt(0x01030000).putInt(0).putInt(20)
+                .putInt(phase).putInt(1).putInt(0).putInt(row).putInt(column).array()
+            return datum(51_008, 7, payload.size, payload)
+        }
+
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for ((phase, pattern) in listOf("RGGB", "GRBG", "GBRG", "BGGR").withIndex()) {
+                val codes = mapOf('R' to 320, 'G' to 512, 'B' to 704)
+                val good = buildMap {
+                    for (y in 0 until 5) for (x in 0 until 5) {
+                        put(x to y, codes.getValue(pattern[(y % 2) * 2 + x % 2]))
+                    }
+                }
+                val defect = good + ((2 to 2) to 1_023)
+                val table = shorts(50_712, *IntArray(1_024) { if (it < 512) it / 2 else it - 256 })
+                val clean = DngSensor.decode(fixture(order, pattern, overrides = good, extraRaw = table).bytes)
+                // This fixture's ActiveArea begins at (1, 1), shifting both stored CFA parity axes.
+                val rawPhase = listOf(3, 2, 1, 0)[phase]
+                val repaired = DngSensor.decode(fixture(order, pattern, overrides = defect,
+                    extraRaw = opcode(rawPhase), additionalRaw = listOf(table)).bytes)
+                assertEquals(1_023, repaired.rawSample(2, 2))
+                val mapped = mapOf('R' to 160, 'G' to 256, 'B' to 448).getValue(pattern[0])
+                // White is 1024 and the largest of the four black levels is 256.
+                assertEquals((mapped - 64) / 768f, repaired.linearSample(2, 2), 0.000_001f)
+                for (y in 0 until 5) for (x in 0 until 5) {
+                    assertEquals(clean.linearSample(x, y), repaired.linearSample(x, y), 0f)
+                }
+            }
+        }
+        // Rough diagonals leave the vertical and horizontal estimates.
+        // Their stored 400/600 endpoints average to 500 before lookup.
+        val gradients = buildMap {
+            for (y in 0 until 5) for (x in 0 until 5) put(x to y, 400)
+            put(2 to 2, 1_023)
+            put(2 to 4, 600)
+            put(4 to 2, 600)
+            put(0 to 0, 0)
+            put(4 to 4, 1_023)
+            put(4 to 0, 0)
+            put(0 to 4, 1_023)
+        }
+        val table = shorts(50_712, *IntArray(1_024) { if (it < 512) it / 2 else it - 256 })
+        val stageOne = DngSensor.decode(fixture(overrides = gradients, extraRaw = opcode(3),
+            additionalRaw = listOf(table)).bytes)
+        assertEquals(1_023, stageOne.rawSample(2, 2))
+        assertEquals((250 - 64) / 768f, stageOne.linearSample(2, 2), 0.000_001f)
+
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(extraRaw = opcode(1)).bytes)
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(extraRaw = opcode(3, row = 1)).bytes)
+        }
+    }
+
     @Test fun gainMapsInterpolateInActiveCoordinatesAndClipAfterEachAppliedOperation() {
         // 5 × 5 active image starts at stored (1,1). Maps use the active origin and pixel centers.
         val broad = gainMap(0, 0, 5, 5, 1, 1, 2, 2, .2, .4, .5f, 1f, 1.5f, 2f)

@@ -23,11 +23,16 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
     data class Selection(val itemId: UUID, val itemVersion: Long, val revisionId: UUID, val outputs: List<Request>)
 
-    data class Request(val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings)
+    data class Request(
+        val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
+        val embedCatalogCredit: Boolean = false, val displayP3Png: Boolean = false,
+        val nativePng16: Boolean = false
+    )
 
     data class OutputPlan internal constructor(
         val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
-        val numbered: Boolean = false
+        val numbered: Boolean = false, val jpegCreditLine: String? = null,
+        val displayP3Png: Boolean = false, val nativePng16: Boolean = false
     ) {
         val fileName: String get() {
             val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
@@ -297,7 +302,13 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val scope = requireNotNull(canonicalUri(it.scopeUri)) { "Choose a content destination." }
                     val stem = numberedNames?.stem(index + 1) ?: Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
                     require(validStem(stem)) { "The requested output name is invalid." }
-                    Output(OutputPlan(it.id, stem, scope, it.settings, numbered = numberedNames != null))
+                    val credit = if (it.embedCatalogCredit && it.settings.format == ImageExportFormat.JPEG) {
+                        item.metadata.creditLine?.takeIf(String::isNotEmpty)
+                    } else null
+                    Output(OutputPlan(
+                        it.id, stem, scope, it.settings, numbered = numberedNames != null, jpegCreditLine = credit,
+                        displayP3Png = it.displayP3Png, nativePng16 = it.nativePng16
+                    ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
             }
@@ -307,6 +318,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
+            val precisionFormat = snapshot.items.first().source.precisionFormat
+            val sourcePngProfile = snapshot.items.first().source.png16Profile
+            val nativePng16 = precisionFormat != null
+            val nativeDisplayP3 = nativePng16 &&
+                snapshot.items.first().outputs.firstOrNull()?.plan?.displayP3Png == true
             val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
             val itemIndex = HashMap<UUID, FrozenItem>()
             val idSet = hashSetOf(snapshot.jobId)
@@ -319,7 +335,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 itemIndex[item.id] = item
                 val source = item.source
                 require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
-                    canonicalUri(source.uri) == source.uri) { "Invalid catalog owner or source in batch." }
+                    canonicalUri(source.uri) == source.uri && source.precisionFormat == precisionFormat &&
+                    source.png16Profile == sourcePngProfile) {
+                    "Invalid or unsupported catalog owner or source in batch."
+                }
                 val prior = sources.putIfAbsent(source.id, source)
                 if (prior == null) claim(source.id) else require(prior == source) { "Conflicting batch source identity." }
                 require(item.recipe.length in 1..RegularCatalog.MAX_RECIPE_CHARS)
@@ -330,6 +349,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     "Invalid or noncanonical frozen edit recipe."
                 }
                 require(item.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
+                if (nativePng16) {
+                    require(source.precisionIdentity() != null && doc.supportsPrecisionRecipe() && item.outputs.size == 1) {
+                        "Choose compatible native PNG16 recipes and one original-size output per photo."
+                    }
+                }
             }
             val originalUris = sources.values.mapTo(HashSet()) { it.uri }
             val scopeUris = snapshot.items.flatMap { it.outputs }.mapTo(HashSet()) { it.plan.scopeUri }
@@ -350,6 +374,18 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(plan.settings.customSize == null) { "Batch export cannot preserve custom dimensions." }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
                         plan.settings.quality in 1..100) { "Invalid frozen export options." }
+                    val credit = plan.jpegCreditLine
+                    require(credit == null || (plan.settings.format == ImageExportFormat.JPEG &&
+                        RegularJpegRights.validCredit(credit))) { "Invalid frozen JPEG credit." }
+                    require(!plan.displayP3Png || plan.settings.format == ImageExportFormat.PNG) {
+                        "Display P3 batch output requires PNG."
+                    }
+                    require(plan.nativePng16 == nativePng16 && (!nativePng16 ||
+                        (plan.settings == ExportSettings(format = ImageExportFormat.PNG) &&
+                            plan.displayP3Png == nativeDisplayP3 && credit == null &&
+                            (precisionFormat != RegularPrecisionFormat.DNG || !plan.displayP3Png)))) {
+                        "Choose one compatible, original-size 16-bit PNG profile for typed Catalog photos."
+                    }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {
                         require(plan.stem == numberedStem &&
@@ -400,6 +436,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         private fun validateOutput(output: Output) {
             val stage = output.stage
+            require(!output.plan.nativePng16 || stage == null || stage.pixelSize != null) {
+                "The native PNG16 stage must retain its independently checked dimensions."
+            }
             require(stage?.pixelSize?.matches(output.plan.settings) != false) {
                 "The staged output dimensions differ from the frozen delivery preset."
             }

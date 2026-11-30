@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
+import com.greenezone.gzphotoeditor.editor.ProCloneSampling
 import kotlin.math.roundToInt
 
 internal enum class ProAuthoredRepairKind(val title: String, val stroke: String) {
@@ -26,6 +27,7 @@ internal enum class ProAuthoredRepairKind(val title: String, val stroke: String)
     BLEND("Seamless blend", "blend");
 
     val needsDonor: Boolean get() = this == CLONE || this == HEAL || this == BLEND
+    val samplesStack: Boolean get() = this == CLONE || this == HEAL
     val usesSmallPatch: Boolean get() = this == FILL || this == BLEND
 }
 
@@ -57,6 +59,9 @@ internal fun ProAuthoredClonePanel(
     donorMode: ProCloneDonorMode = ProCloneDonorMode.FIXED,
     alignmentSet: Boolean = false,
     onDonorMode: (ProCloneDonorMode) -> Unit = {},
+    sampling: ProCloneSampling = ProCloneSampling.ORIGINAL,
+    availableSampling: List<ProCloneSampling> = listOf(ProCloneSampling.ORIGINAL),
+    onSampling: (ProCloneSampling) -> Unit = {},
     onEditDonors: (() -> Unit)? = null
 ) {
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-authored-clone-panel")) {
@@ -71,9 +76,11 @@ internal fun ProAuthoredClonePanel(
             capturing && kind == ProAuthoredRepairKind.BLEND -> "Blending the donor into the marked area…"
             capturing && kind == ProAuthoredRepairKind.PATCH -> "Finding a matching patch in the original photo…"
             capturing && kind == ProAuthoredRepairKind.FILL -> "Blending the edges of the marked area…"
+            capturing && sampling != ProCloneSampling.ORIGINAL -> "Capturing the donor from the sampled stack…"
             capturing -> "Capturing the donor from the original photo…"
             kind == ProAuthoredRepairKind.PATCH -> "Tap or paint a small object. Nearby texture fills the mark."
             kind == ProAuthoredRepairKind.FILL -> "Tap or paint a small mark on an opaque part of the original photo. Nearby colors fill the mark."
+            checkingDonor && sampling != ProCloneSampling.ORIGINAL -> "Checking the sampled photo stack…"
             checkingDonor -> "Checking the original photo…"
             donorChosen -> when (kind) {
                 ProAuthoredRepairKind.CLONE -> when {
@@ -85,7 +92,10 @@ internal fun ProAuthoredClonePanel(
                 else -> "Drag on the photo to heal with this texture donor."
             }
             kind == ProAuthoredRepairKind.BLEND -> "Tap an opaque area away from the photo edge to set the donor."
-            kind == ProAuthoredRepairKind.HEAL -> "Tap the original photo to set a texture donor."
+            kind == ProAuthoredRepairKind.HEAL -> if (sampling == ProCloneSampling.ORIGINAL) {
+                "Tap the original photo to set a texture donor."
+            } else "Tap inside the photo to set a texture donor from ${sampling.label.lowercase()}."
+            sampling != ProCloneSampling.ORIGINAL -> "Tap inside the photo to set a donor from ${sampling.label.lowercase()}."
             else -> "Tap the original photo to set a donor."
         }
         Text(status, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-status"))
@@ -97,6 +107,17 @@ internal fun ProAuthoredClonePanel(
         if (donorChosen) {
             TextButton(onClick = onClearDonor, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
                 .testTag("pro-clone-reset-donor")) { Text("Reset donor") }
+        }
+        if (kind.samplesStack && (availableSampling.size > 1 || sampling != ProCloneSampling.ORIGINAL)) {
+            Text("Sample from", color = EditorMuted, fontSize = 13.sp)
+            FlowRow {
+                for (scope in ProCloneSampling.entries) {
+                    FilterChip(selected = scope == sampling,
+                        enabled = enabled && !capturing && scope in availableSampling,
+                        onClick = { onSampling(scope) }, label = { Text(scope.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-sample-${scope.name.lowercase()}"))
+                }
+            }
         }
         if (kind == ProAuthoredRepairKind.CLONE) {
             FlowRow {

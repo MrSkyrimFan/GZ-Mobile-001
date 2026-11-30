@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.net.Uri
 import androidx.core.util.AtomicFile
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -25,7 +26,8 @@ internal data class PendingExport(
     val destination: String? = null,
     val nativeOwnerId: String? = null,
     val restoreNativeDraft: Boolean = true,
-    val stageId: String? = null
+    val stageId: String? = null,
+    val uncertainDestinations: List<String> = emptyList()
 ) {
     val stageKey: String get() = stageId ?: id
 }
@@ -93,13 +95,25 @@ internal class PendingExportJournal(
                 json.getString("stageId").takeIf { workspace.retainsStageAcrossPickerAttempts && isCanonicalId(it) }
                     ?: return@synchronized null
             } else null
+            val uncertainDestinations = if (json.has("uncertainDestinations")) {
+                if (!workspace.retainsStageAcrossPickerAttempts) return@synchronized null
+                val values = json.getJSONArray("uncertainDestinations")
+                List(values.length()) { index ->
+                    values.getString(index).also { value ->
+                        if (!isProviderDestination(Uri.parse(value))) {
+                            return@synchronized null
+                        }
+                    }
+                }.distinct()
+            } else emptyList()
             PendingExport(
                 workspace, id, PendingExportPhase.valueOf(json.getString("phase")),
                 json.getString("mime"), json.getString("filename"), json.getString("recipe"),
                 json.optString("destination").takeIf { it.isNotEmpty() },
                 json.optString("nativeOwnerId").takeIf { it.isNotEmpty() },
                 json.optBoolean("restoreNativeDraft", true) && !nativeIsResolved(workspace, id),
-                stageId
+                stageId,
+                uncertainDestinations
             )
         } catch (_: Exception) { null }
     }
@@ -114,10 +128,17 @@ internal class PendingExportJournal(
     fun retry(prior: PendingExport): PendingExport = synchronized(lock) {
         val current = matching(prior) ?: throw IOException("Export request is no longer available")
         val retainsStage = current.workspace.retainsStageAcrossPickerAttempts
+        val priorDestination = current.destination?.takeIf {
+            isProviderDestination(Uri.parse(it)) &&
+                (current.phase == PendingExportPhase.COPYING || current.phase == PendingExportPhase.DESTINATION_UNCERTAIN)
+        }
         val next = write(newRecord(current.workspace, current.mime, current.filename, current.recipe).copy(
             nativeOwnerId = current.nativeOwnerId ?: current.id,
             restoreNativeDraft = current.restoreNativeDraft,
-            stageId = current.stageKey.takeIf { retainsStage }
+            stageId = current.stageKey.takeIf { retainsStage },
+            uncertainDestinations = if (retainsStage) {
+                (current.uncertainDestinations + listOfNotNull(priorDestination)).distinct()
+            } else emptyList()
         ), verifiedRetainedRetry = retainsStage)
         clearNativeResolution(current.workspace, current.id)
         next
@@ -168,7 +189,7 @@ internal class PendingExportJournal(
     fun claim(expected: PendingExport, destination: Uri): PendingExport? = synchronized(lock) {
         val current = matching(expected)?.takeIf { it.phase == PendingExportPhase.PICKING }
             ?: return@synchronized null
-        require(destination.scheme == "content") { "The picker returned an invalid export destination" }
+        require(isProviderDestination(destination)) { "The picker returned an invalid export destination" }
         write(current.copy(phase = PendingExportPhase.PREPARING, destination = destination.toString()))
     }
 
@@ -298,6 +319,9 @@ internal class PendingExportJournal(
             if (record.nativeOwnerId != null) put("nativeOwnerId", record.nativeOwnerId)
             put("restoreNativeDraft", record.restoreNativeDraft)
             if (record.stageId != null) put("stageId", record.stageId)
+            if (record.uncertainDestinations.isNotEmpty()) {
+                put("uncertainDestinations", JSONArray(record.uncertainDestinations))
+            }
         }.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_RECORD_BYTES) throw IOException("Export recipe is too large to keep for recovery")
         val file = file(record.workspace)
@@ -336,6 +360,9 @@ internal class PendingExportJournal(
         const val MAX_RECORD_BYTES = 12_000_000L
         // write() uses the stable insertion order of Android's JSONObject.
         val HEADER = Regex("""^\{"version":1,"workspace":"([A-Z]+)","id":"([0-9a-f-]{36})","phase":"([A-Z_]+)","mime":""")
+
+        fun isProviderDestination(uri: Uri): Boolean =
+            uri.scheme == "content" && !uri.authority.isNullOrEmpty()
 
         fun isCanonicalId(id: String): Boolean = try {
             UUID.fromString(id).toString() == id

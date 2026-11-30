@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -16,23 +17,33 @@ internal object ProLiquifyRaster {
         val warp = if (record.strokes.isEmpty()) null else ProLiquifyWarp.create(record, checkActive)
         val material = record.material
         val native = record.source.size
-        val coverageSampler = material?.coverage?.sampler(native.width, native.height, checkActive)
+        val coverageSampler = material?.coverage?.takeIf { it.strokes.isNotEmpty() }
+            ?.sampler(native.width, native.height, checkActive)
+        val textureArea = material?.baseRegion?.let {
+            Rect(projectEdge(it.left, native.width, width), projectEdge(it.top, native.height, height),
+                projectEdge(it.right, native.width, width), projectEdge(it.bottom, native.height, height))
+        }
         val weave = material?.let { ProMaterialWeave(it, native, width, height) }
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
         val bandRows = minOf(32, (TILE_PIXELS / width).coerceAtLeast(1), height)
         val band = IntArray(width * bandRows)
         val sample = DoubleArray(2)
-        val coverage = coverageSampler?.let { IntArray(band.size) }
+        val coverage = material?.let { IntArray(band.size) }
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             setHasAlpha(source.hasAlpha())
         }
         try {
             for (top in 0 until height step bandRows) {
                 val rows = minOf(height - top, bandRows)
-                if (coverageSampler != null && coverage != null) {
+                if (coverage != null) {
                     coverage.fill(0, toIndex = rows * width)
-                    coverageSampler.apply(ProMaskRegion(width, rows,
+                    if (textureArea != null) {
+                        for (row in maxOf(0, textureArea.top - top) until minOf(rows, textureArea.bottom - top)) {
+                            coverage.fill(255, row * width + textureArea.left, row * width + textureArea.right)
+                        }
+                    }
+                    coverageSampler?.apply(ProMaskRegion(width, rows,
                         .5 / width, .5 / height, 1.0 / width, 0.0, 0.0, 1.0 / height, rowOffset = top),
                         coverage, checkActive)
                 }
@@ -61,6 +72,13 @@ internal object ProLiquifyRaster {
             output.recycle()
             throw problem
         }
+    }
+
+    // First output pixel whose center is at or beyond this native edge.
+    private fun projectEdge(edge: Int, nativeLength: Int, outputLength: Int): Int {
+        val denominator = 2L * nativeLength
+        val numerator = 2L * edge * outputLength - nativeLength
+        return ((numerator + denominator - 1) / denominator).toInt().coerceIn(0, outputLength)
     }
 
     private fun interpolate(pixels: IntArray, width: Int, height: Int, x: Double, y: Double): Int {

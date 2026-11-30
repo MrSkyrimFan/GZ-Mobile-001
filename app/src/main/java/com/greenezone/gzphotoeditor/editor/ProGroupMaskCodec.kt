@@ -127,8 +127,11 @@ internal object ProGroupMaskCodec {
     private const val REFINED_WIRE_VERSION = 2
     private const val PRESSURED_WIRE_VERSION = 3
     private const val FLOW_WIRE_VERSION = 4
+    private const val PIXEL_BASE_WIRE_VERSION = 5
+    private const val PIXEL_BASE = "pixelBase"
 
-    private fun wireVersion(refined: Boolean, pressured: Boolean, flow: Boolean): Int = when {
+    private fun wireVersion(refined: Boolean, pressured: Boolean, flow: Boolean, pixelBase: Boolean): Int = when {
+        pixelBase -> PIXEL_BASE_WIRE_VERSION
         flow -> FLOW_WIRE_VERSION
         pressured -> PRESSURED_WIRE_VERSION
         refined -> REFINED_WIRE_VERSION
@@ -136,52 +139,91 @@ internal object ProGroupMaskCodec {
     }
 
     fun encode(mask: ProGroupMask): JSONObject = JSONObject()
-        .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure, mask.hasFlow))
+        .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure, mask.hasFlow,
+            mask.pixelBase != null))
         .put("id", mask.id).put("group", mask.groupId)
         .put("artboard", JSONObject().put("width", mask.artboard.width).put("height", mask.artboard.height))
         .put("enabled", mask.enabled).put("density", mask.density).put("inverted", mask.inverted)
         .put("strokes", ProMaskStrokeCodec.encode(mask.coverage, allowPressure = mask.hasPressure, allowFlow = mask.hasFlow))
         .apply {
+            mask.pixelBase?.let { base ->
+                put(PIXEL_BASE, JSONObject().put("left", base.left).put("top", base.top)
+                    .put("width", base.plane.size.width).put("height", base.plane.size.height)
+                    .put("plane", ProImportedPixelMaskCodec.encode(base.plane)))
+            }
             mask.selection?.let { selection ->
                 put("operations", ProCompoundMaskCodec.encodeOperations(selection))
                 selection.refinement?.let { put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(it)) }
             }
         }
 
+    private fun artboard(json: JSONObject): ProPixelSize {
+        val size = json.field<JSONObject>("artboard")
+        require(size.length() == 2)
+        val sizes = 1L..Int.MAX_VALUE.toLong()
+        return ProPixelSize(exactInteger(size.field("width"), sizes).toInt(),
+            exactInteger(size.field("height"), sizes).toInt())
+    }
+
+    private data class PixelBaseRecord(val left: Int, val top: Int, val size: ProPixelSize, val plane: JSONObject)
+
+    private fun pixelBaseRecord(json: JSONObject, artboard: ProPixelSize): PixelBaseRecord {
+        val field = json.field<JSONObject>(PIXEL_BASE)
+        require(field.length() == 5 && !json.has("operations") && !json.has(ProAuthoredRefinementCodec.FIELD))
+        val left = exactInteger(field.field("left"), 0L until artboard.width.toLong()).toInt()
+        val top = exactInteger(field.field("top"), 0L until artboard.height.toLong()).toInt()
+        val width = exactInteger(field.field("width"), 1L..(artboard.width - left).toLong()).toInt()
+        val height = exactInteger(field.field("height"), 1L..(artboard.height - top).toLong()).toInt()
+        return PixelBaseRecord(left, top, ProPixelSize(width, height), field.field("plane"))
+    }
+
+    /** Accounts for alpha before any group plane is decoded or allocated. */
+    fun pixelBaseBudget(json: JSONObject, allowed: Boolean): Long {
+        if (!json.has(PIXEL_BASE)) return 0
+        require(allowed)
+        exactInteger(json.field("version"), PIXEL_BASE_WIRE_VERSION.toLong()..PIXEL_BASE_WIRE_VERSION.toLong())
+        val record = pixelBaseRecord(json, artboard(json))
+        return ProImportedPixelMaskCodec.validateBudget(record.plane, record.size)
+    }
+
     fun decode(
         json: JSONObject, expectedGroupId: String? = null, allowRefinement: Boolean = false,
-        allowPressure: Boolean = false, allowFlow: Boolean = false
+        allowPressure: Boolean = false, allowFlow: Boolean = false, allowPixelBase: Boolean = false,
+        allowInversion: Boolean = false, allowRefinedInversion: Boolean = false
     ): ProGroupMask {
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val hasOperations = json.has("operations")
+        val hasPixelBase = json.has(PIXEL_BASE)
         require(refinement == null || hasOperations)
-        require(json.length() == 8 + (if (hasOperations) 1 else 0) + (if (refinement != null) 1 else 0))
+        require(!hasPixelBase || allowPixelBase)
+        require(json.length() == 8 + (if (hasOperations) 1 else 0) +
+            (if (refinement != null) 1 else 0) + (if (hasPixelBase) 1 else 0))
         val strokes = json.field<JSONArray>("strokes")
         val pressured = ProMaskStrokeCodec.hasPressure(strokes)
         val flow = ProMaskStrokeCodec.hasFlow(strokes)
         require((!pressured || allowPressure) && (!flow || allowFlow))
-        val version = wireVersion(refinement != null, pressured, flow).toLong()
+        val version = wireVersion(refinement != null, pressured, flow, hasPixelBase).toLong()
         exactInteger(json.field("version"), version..version)
         val owner = json.field<String>("group")
         require(expectedGroupId == null || expectedGroupId == owner) { "Group-mask owner does not match" }
-        val size = json.field<JSONObject>("artboard")
-        require(size.length() == 2)
-        val sizes = 1L..Int.MAX_VALUE.toLong()
         val metadata = ProGroupMask(
-            id = json.field("id"), groupId = owner,
-            artboard = ProPixelSize(exactInteger(size.field("width"), sizes).toInt(),
-                exactInteger(size.field("height"), sizes).toInt()),
+            id = json.field("id"), groupId = owner, artboard = artboard(json),
             enabled = json.field("enabled"),
             density = exactInteger(json.field("density"), 0L..255L).toInt(),
             inverted = json.field("inverted")
         )
-
-        val operations = if (json.has("operations")) json.field<JSONArray>("operations") else null
+        val operations = if (hasOperations) json.field<JSONArray>("operations") else null
         ProMaskStrokeCodec.validateBudget(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow)
-        operations?.let(ProCompoundMaskCodec::validateOperationBudget)
+        operations?.let { ProCompoundMaskCodec.validateOperationBudget(it, allowInversion, allowRefinedInversion) }
+        val pixelBase = if (hasPixelBase) pixelBaseRecord(json, metadata.artboard).let {
+            ProGroupMaskPixelBase(it.left, it.top, ProImportedPixelMaskCodec.decodeAfterPreflight(it.plane, it.size))
+        } else null
         return metadata.copy(
-            selection = operations?.let { ProCompoundMaskCodec.decodeOperations(it, refinement) },
-            coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow)
+            selection = operations?.let {
+                ProCompoundMaskCodec.decodeOperations(it, refinement, allowInversion, allowRefinedInversion)
+            },
+            coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow),
+            pixelBase = pixelBase
         )
     }
 }

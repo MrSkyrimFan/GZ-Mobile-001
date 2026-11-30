@@ -45,6 +45,29 @@ class StagedImageExportTest {
         assertTrue(cache.listFiles()!!.isEmpty())
     }
 
+    @Test fun providerSilentShortWriteFailsVerificationAndKeepsTheFrozenStage() {
+        val data = ByteArray(140_000) { (it % 127).toByte() }
+        val stage = folder.newFile().apply { writeBytes(data) }
+        var closes = 0
+        val truncated = object : ByteArrayOutputStream() {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                super.write(bytes, offset, length / 2)
+            }
+            override fun close() { closes++; super.close() }
+        }
+
+        val failure = assertThrows(IOException::class.java) {
+            copyVerifiedStagedImage(stage, { truncated }, { truncated.toByteArray().inputStream() }) {}
+        }
+        assertEquals("The destination did not return the same bytes as the staged export.", failure.message)
+        assertEquals(1, closes)
+        assertArrayEquals(data, stage.readBytes())
+
+        val good = ByteArrayOutputStream()
+        copyVerifiedStagedImage(stage, { good }, { good.toByteArray().inputStream() }) {}
+        assertArrayEquals(data, good.toByteArray())
+    }
+
     @Test fun cancelledEncoderCannotOpenTheDestinationEvenAfterProducingBytes() {
         val cache = folder.newFolder()
         var cancelled = false

@@ -1,6 +1,8 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -97,20 +100,25 @@ class AndroidBackNavigationTest {
     }
 
     private fun command(label: String) {
-        rule.onNodeWithText("Options").performClick()
-        rule.onNodeWithText(label).performClick()
+        val options = rule.onNodeWithTag("workspace-options", useUnmergedTree = true)
+        rule.waitUntil(15_000) {
+            options.isDisplayed() && runCatching { options.assertIsEnabled() }.isSuccess
+        }
+        options.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
     }
 
     // Save the actual working snapshot before testing retained workspace history.
     // Discard would intentionally remove that unsaved branch under the new contract.
-    private fun saveDeparture(kind: String, expectedDestination: String? = null) {
+    private fun saveDeparture(kind: String, expectedDestination: String? = null, storage: Context? = null) {
         rule.onNodeWithText("Save").performClick()
         val name = "back-$kind-" + System.nanoTime().toString().takeLast(12)
-        savedFixtures.add(kind to name)
+        if (storage == null) savedFixtures.add(kind to name)
         rule.onNode(hasSetTextAction()).performTextInput(name)
         rule.onNodeWithText("Save").performClick()
         rule.waitUntil(15_000) {
-            val context = instrumentation.targetContext
+            val context = storage ?: instrumentation.targetContext
             val saved = when (kind) {
                 "photo" -> ProjectStore.loadNamed(context, name) != null
                 "pro" -> ProStore.loadNamed(context, name) != null
@@ -290,6 +298,7 @@ class AndroidBackNavigationTest {
         colorAt: ((Int, Int) -> Int)? = null,
         exportDestination: Uri? = null,
         handoffSource: Boolean = false,
+        storage: Context? = null,
         test: (Uri, ByteArray) -> Unit
     ) {
         val load: (Uri, ByteArray) -> Unit = { uri, original ->
@@ -303,7 +312,11 @@ class AndroidBackNavigationTest {
             }.use {
                 val picker = singlePhotoPicker(uri, exportDestination)
                 rule.setContent {
-                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                    val context = storage ?: LocalContext.current
+                    CompositionLocalProvider(
+                        LocalContext provides context,
+                        LocalActivityResultRegistryOwner provides picker
+                    ) {
                         MaterialTheme(colorScheme = darkColorScheme()) {
                             if (mounted.value) PhotoEditorScreen()
                         }
@@ -325,9 +338,11 @@ class AndroidBackNavigationTest {
     }
 
     private fun requestProHandoff() {
-        rule.onNodeWithContentDescription("Choose editing workspace").performClick()
-        rule.onNodeWithText("Photo editing Pro").performClick()
-        rule.onNodeWithText("Bring current work", substring = false).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Choose editing workspace").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.onNodeWithText("Photo editing Pro", substring = false).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.onNodeWithText("Bring current work", substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
     }
 
     private fun acceptProHandoff(source: Uri, expected: ByteArray) {
@@ -337,14 +352,31 @@ class AndroidBackNavigationTest {
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
             .map { it.text }.toSet()
         val initialText = dialogText()
-        rule.onNodeWithText("Bring current work", substring = false).performClick()
-        rule.waitUntil(15_000) {
-            if (rule.onAllNodesWithText("Photo Pro ▾").fetchSemanticsNodes().isNotEmpty()) true
-            else {
-                val changes = dialogText() - initialText - "Preparing the workspace…"
-                check(changes.isEmpty()) { "Regular to Pro handoff failed for $source: ${changes.joinToString()}" }
-                false
+        rule.onNodeWithText("Bring current work", substring = false).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        var preparingWasShown = false
+        try {
+            rule.waitUntil(15_000) {
+                if (rule.onAllNodesWithText("Photo Pro ▾").fetchSemanticsNodes().isNotEmpty()) true
+                else {
+                    val currentText = dialogText()
+                    preparingWasShown = preparingWasShown || "Preparing the workspace…" in currentText
+                    val changes = currentText - initialText - "Preparing the workspace…"
+                    check(changes.isEmpty()) { "Regular to Pro handoff failed for $source: ${changes.joinToString()}" }
+                    false
+                }
             }
+        } catch (timeout: ComposeTimeoutException) {
+            val visibleText = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+                .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }.distinct().take(32)
+            val proMounted = rule.onAllNodesWithContentDescription("Pro editable composition")
+                .fetchSemanticsNodes().isNotEmpty()
+            throw AssertionError(
+                "Regular to Pro did not complete within 15 s. Preparing shown=$preparingWasShown, " +
+                    "Pro canvas mounted=$proMounted, dialog=${dialogText()}, editor text=$visibleText",
+                timeout
+            )
         }
     }
 
@@ -455,78 +487,107 @@ class AndroidBackNavigationTest {
         test(entry, neighbor, replacement)
     }
 
-    @Test fun loadedRegularProGifBackRestoresProThenLoadedRegular() = withLoadedRegular(handoffSource = true) { uri, original ->
-        rule.onNodeWithText("Golden").performClick()
-        rule.onNodeWithContentDescription("Undo").assertIsEnabled()
-        requestProHandoff()
-        acceptProHandoff(uri, original)
-        rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
-
-        rule.openProTool("Layers")
-        rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
-        rule.onNodeWithText("Shape layer", substring = false).performClick()
-        rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
-        rule.openProTool("Transform")
-        rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Undo").assertIsEnabled()
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithContentDescription("Pro editable composition")
-                .fetchSemanticsNodes()
-                .isNotEmpty()
+    @Test fun loadedRegularProGifBackRestoresProThenLoadedRegular() {
+        val root = Files.createTempDirectory(
+            instrumentation.targetContext.cacheDir.toPath(), "back-workspace-"
+        ).toFile()
+        Closeable {
+            check(root.deleteRecursively()) { "Could not remove the owned Back workspace." }
+        }.use {
+            val files = File(root, "files").apply { check(mkdir()) }
+            val cache = File(root, "cache").apply { check(mkdir()) }
+            val storage = object : ContextWrapper(rule.activity) {
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            verifyRegularProGifBack(storage)
         }
-
-        val canvas = rule.onNodeWithTag("pro-canvas")
-        val defaultViewport = ProViewport()
-        canvas.performTouchInput {
-            val radius = minOf(width, height) * .13f
-            down(0, center - Offset(radius, 0f))
-            down(1, center + Offset(radius, 0f))
-            updatePointerTo(0, center - Offset(2 * radius, 0f))
-            updatePointerTo(1, center + Offset(2 * radius, 0f))
-            move()
-            up(0)
-            up(1)
-        }
-        rule.waitUntil(15_000) {
-            canvas.fetchSemanticsNode().config[ProViewportSemanticsKey] !=
-                defaultViewport
-        }
-        val proViewport =
-            canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
-
-        rule.onNodeWithContentDescription("Choose editing workspace").performClick()
-        rule.onNodeWithText("GIF maker").performClick()
-        rule.onNodeWithText("Unsaved Pro changes").assertIsDisplayed()
-        saveDeparture("pro", expectedDestination = "GIF ▾")
-        rule.onNodeWithText("GIF ▾").assertIsDisplayed()
-
-        pressBackThroughDispatcher()
-        rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
-        rule.onNodeWithTag("pro-canvas").assert(SemanticsMatcher.expectValue(
-            SemanticsProperties.StateDescription, "Selected Shape layer 2, Shape"))
-        rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Undo").assertIsEnabled()
-        assertEquals(
-            proViewport,
-            rule.onNodeWithTag("pro-canvas").fetchSemanticsNode()
-                .config[ProViewportSemanticsKey]
-        )
-        rule.onNodeWithContentDescription("Undo").performClick()
-        rule.openProTool("Layers")
-        rule.onNodeWithTag("pro-layer-0").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("pro-layer-1").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Redo").performClick()
-        rule.onNodeWithTag("pro-layer-0").assertExists()
-        rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed()
-            .assert(hasText("Shape layer 2", substring = false))
-        rule.onAllNodes(isDialog()).assertCountEquals(0)
-        rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
-
-        pressBackThroughDispatcher()
-        rule.onNodeWithText("Photo ▾").assertIsDisplayed()
-        rule.onNodeWithTag("photo-tools").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Undo").assertIsEnabled()
     }
+
+    private fun assertNoWorkspaceDialog(boundary: String) {
+        val count = rule.onAllNodes(isDialog()).fetchSemanticsNodes().size
+        if (count == 0) return
+        val texts = rule.onAllNodes(hasAnyAncestor(isDialog()), useUnmergedTree = true)
+            .fetchSemanticsNodes().flatMap { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            }
+        assertEquals("$boundary must have no dialogs. Dialog text $texts", 0, count)
+    }
+
+    private fun verifyRegularProGifBack(storage: Context) =
+        withLoadedRegular(handoffSource = true, storage = storage) { uri, original ->
+            assertNoWorkspaceDialog("Initial Regular workspace")
+            rule.onNodeWithText("Golden").performClick()
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+            requestProHandoff()
+            acceptProHandoff(uri, original)
+            rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
+
+            rule.openProTool("Layers")
+            rule.onNodeWithText("+ Add layer").performScrollTo().performClick()
+            rule.onNodeWithText("Shape layer", substring = false).performClick()
+            rule.onNodeWithText("Shapes · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
+            rule.openProTool("Transform")
+            rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithContentDescription("Pro editable composition")
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+
+            val canvas = rule.onNodeWithTag("pro-canvas")
+            val defaultViewport = ProViewport()
+            canvas.performTouchInput {
+                val radius = minOf(width, height) * .13f
+                down(0, center - Offset(radius, 0f))
+                down(1, center + Offset(radius, 0f))
+                updatePointerTo(0, center - Offset(2 * radius, 0f))
+                updatePointerTo(1, center + Offset(2 * radius, 0f))
+                move()
+                up(0)
+                up(1)
+            }
+            rule.waitUntil(15_000) {
+                canvas.fetchSemanticsNode().config[ProViewportSemanticsKey] !=
+                    defaultViewport
+            }
+            val proViewport =
+                canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+
+            rule.onNodeWithContentDescription("Choose editing workspace").performClick()
+            rule.onNodeWithText("GIF maker").performClick()
+            rule.onNodeWithText("Unsaved Pro changes").assertIsDisplayed()
+            saveDeparture("pro", expectedDestination = "GIF ▾", storage = storage)
+            rule.onNodeWithText("GIF ▾").assertIsDisplayed()
+
+            pressBackThroughDispatcher()
+            rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
+            rule.onNodeWithTag("pro-canvas").assert(SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription, "Selected Shape layer 2, Shape"))
+            rule.onNodeWithText("Transform · Shape layer 2 · Shape", substring = false).assertIsDisplayed()
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+            assertEquals(
+                proViewport,
+                rule.onNodeWithTag("pro-canvas").fetchSemanticsNode()
+                    .config[ProViewportSemanticsKey]
+            )
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.openProTool("Layers")
+            rule.onNodeWithTag("pro-layer-0").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("pro-layer-1").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.onNodeWithTag("pro-layer-0").assertExists()
+            rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed()
+                .assert(hasText("Shape layer 2", substring = false))
+            assertNoWorkspaceDialog("Returned Pro workspace after Redo")
+            rule.onNodeWithText("Photo Pro ▾").assertIsDisplayed()
+
+            pressBackThroughDispatcher()
+            rule.onNodeWithText("Photo ▾").assertIsDisplayed()
+            rule.onNodeWithTag("photo-tools").assertIsDisplayed()
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+        }
 
     @Test fun videoGifBackRestoresTabPausedPlayheadAndHistoryOwner(): Unit = createVideoFixture().use { video ->
         val picker = singlePhotoPicker(video.uri)

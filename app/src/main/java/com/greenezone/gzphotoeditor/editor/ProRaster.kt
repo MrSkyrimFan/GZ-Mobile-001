@@ -16,6 +16,10 @@ import kotlin.math.roundToInt
 
 /** Own rendering pipeline for stacked, independently editable bitmap layers. */
 object ProRaster {
+    private const val MAX_GROUP_SCRATCH_BYTES = 32L * 1024 * 1024
+
+    internal fun supportsGroupShadow(size: ProPixelSize): Boolean = size.pixelCount * 4 <= MAX_GROUP_SCRATCH_BYTES
+
     class MissingLayer(val position: Int, cause: Throwable) :
         IllegalStateException("Layer " + (position + 1) + " cannot access its source photo", cause)
 
@@ -236,6 +240,74 @@ object ProRaster {
             if (output !== source) output.recycle()
             throw failure
         }
+    }
+
+    private fun renderGroupEffects(
+        bitmap: Bitmap, stack: ProEffectStack, document: ProDocument, checkActive: () -> Unit
+    ) {
+        val index = stack.effects.indexOfFirst { it.groupShadow }
+        if (index < 0) {
+            renderOrderedImage(bitmap, stack, canReuse = true, checkActive = checkActive)
+            return
+        }
+        val shadow = stack.effects[index]
+        if (!shadow.enabled || shadow.strength == 0) {
+            val visible = stack.effects.filterNot { it.groupShadow }
+            if (visible.isNotEmpty()) {
+                renderOrderedImage(bitmap, ProEffectStack(stack.owner, visible), canReuse = true, checkActive = checkActive)
+            }
+            return
+        }
+        val before = stack.effects.take(index)
+        if (before.isNotEmpty()) {
+            renderOrderedImage(bitmap, ProEffectStack(stack.owner, before), canReuse = true, checkActive = checkActive)
+        }
+        renderGroupShadow(bitmap, ProGroupShadow.distance(shadow.amount), shadow.strength,
+            ProMath.intendedCanvasSize(document), checkActive)
+        val after = stack.effects.drop(index + 1)
+        if (after.isNotEmpty()) {
+            renderOrderedImage(bitmap, ProEffectStack(stack.owner, after), canReuse = true, checkActive = checkActive)
+        }
+    }
+
+    private fun renderGroupShadow(
+        bitmap: Bitmap, distance: Int, strength: Int, nativeSize: ProPixelSize, checkActive: () -> Unit
+    ) {
+        checkActive()
+        val dx = ((distance.toLong() * bitmap.width + nativeSize.width / 2) / nativeSize.width).toInt()
+        val dy = ((distance.toLong() * bitmap.height + nativeSize.height / 2) / nativeSize.height).toInt()
+        if (dx >= bitmap.width || dy >= bitmap.height) return
+        val capacity = minOf(512, bitmap.width - dx)
+        val donor = IntArray(capacity)
+        val row = IntArray(capacity)
+        // Right-to-left, bottom-to-top keeps each upstream donor sample untouched.
+        // For overlapping samples within one chunk, read both rows before publishing.
+        for (y in bitmap.height - 1 downTo dy) {
+            var right = bitmap.width
+            while (right > dx) {
+                checkActive()
+                val left = maxOf(dx, right - capacity)
+                val count = right - left
+                bitmap.getPixels(donor, 0, count, left - dx, y - dy, count, 1)
+                bitmap.getPixels(row, 0, count, left, y, count, 1)
+                for (i in 0 until count) {
+                    val shadowAlpha = ((donor[i] ushr 24) * strength + 127) / 255
+                    row[i] = blackBehind(row[i], shadowAlpha)
+                }
+                bitmap.setPixels(row, 0, count, left, y, count, 1)
+                right = left
+            }
+        }
+        checkActive()
+    }
+
+    private fun blackBehind(pixel: Int, shadowAlpha: Int): Int {
+        val alpha = pixel ushr 24
+        val outside = (shadowAlpha * (255 - alpha) + 127) / 255
+        if (outside == 0) return pixel
+        val combined = alpha + outside
+        fun channel(shift: Int): Int = (((pixel ushr shift and 255) * alpha + combined / 2) / combined) shl shift
+        return (combined shl 24) or channel(16) or channel(8) or channel(0)
     }
 
     /**
@@ -626,8 +698,10 @@ object ProRaster {
             is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
         }
 
-        fun renderGroups(nodes: List<ProLayerNode>, destination: Bitmap) {
-            val groupCanvas = Canvas(destination)
+        val regionalGroupBounds = mutableMapOf<String, Rect>()
+        fun renderGroups(
+            nodes: List<ProLayerNode>, destination: Bitmap, groupCanvas: Canvas = Canvas(destination)
+        ) {
             var position = 0
             while (position < nodes.size) {
                 cancel?.invoke()
@@ -668,15 +742,20 @@ object ProRaster {
                 require(baseLayer?.kind != ProLayerKind.ADJUSTMENT) {
                     "An adjustment layer cannot supply standalone clipping coverage."
                 }
-                val base = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val region = regionalGroupBounds[node.id]
+                val base = Bitmap.createBitmap(region?.width() ?: width, region?.height() ?: height,
+                    Bitmap.Config.ARGB_8888)
                 try {
+                    fun scratchCanvas() = Canvas(base).apply {
+                        if (region != null) translate(-region.left.toFloat(), -region.top.toFloat())
+                    }
                     if (node is ProLayerNode.Group) {
-                        renderGroups(node.children, base)
+                        renderGroups(node.children, base, scratchCanvas())
                         node.effectStack?.takeIf { stack -> stack.effects.any { it.enabled } }?.let { stack ->
-                            renderOrderedImage(base, stack, canReuse = true, checkActive = cancel ?: {})
+                            renderGroupEffects(base, stack, document, cancel ?: {})
                         }
-                        node.mask?.let { ProCompoundMaskRaster.applyGroup(Canvas(base), width, height, it, cancel) }
-                    } else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
+                        node.mask?.let { ProCompoundMaskRaster.applyGroup(scratchCanvas(), width, height, it, cancel) }
+                    } else renderLayer(baseIndex, requireNotNull(baseLayer), base, scratchCanvas(), isolate = true)
                     while (true) {
                         val clipped = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
                         if (clipped.clippingBase != node.id) break
@@ -694,7 +773,7 @@ object ProRaster {
                         } finally { overlay.recycle() }
                     }
                     val opacity = if (node is ProLayerNode.Group) node.opacity else requireNotNull(baseLayer).opacity
-                    groupCanvas.drawBitmap(base, 0f, 0f, Paint().apply {
+                    groupCanvas.drawBitmap(base, region?.left?.toFloat() ?: 0f, region?.top?.toFloat() ?: 0f, Paint().apply {
                         alpha = (opacity * 255).roundToInt()
                         blendMode = blend(baseLayer?.blend ?: ProBlend.NORMAL)
                     })
@@ -706,8 +785,11 @@ object ProRaster {
             if (tree == null || onlyMask) {
                 document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
             } else {
-                fun concurrentScratch(nodes: List<ProLayerNode>): Int {
-                    var peak = 0
+                val fullScratch = width.toLong() * height * 4
+                val allowRegionalGroups = inspection == null && draftLayer < 0 && draftImage == null &&
+                    draftStroke == null && sharpenComparison == null
+                fun concurrentScratch(nodes: List<ProLayerNode>, topLevel: Boolean = false): Long {
+                    var peak = 0L
                     var position = 0
                     while (position < nodes.size) {
                         val node = nodes[position++]
@@ -728,18 +810,29 @@ object ProRaster {
                             document.layers.getOrNull(document.indexOfLayerId(node.id))
                         } else null
                         if (!contributes(node, layer) && inspection == null) continue
-                        val nested = if (node is ProLayerNode.Group) {
-                            val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
-                                !ProPassThroughGroupRaster.needsBackdropCopy(node)
-                            concurrentScratch(node.children) + if (direct) 0 else 1
-                        } else 1
+                        val region = if (allowRegionalGroups && topLevel && position == firstClip &&
+                            node is ProLayerNode.Group) {
+                            isolatedPhotoGroupBounds(node, document, width, height)
+                        } else null
+                        val nested = when {
+                            region != null -> {
+                                regionalGroupBounds[node.id] = region
+                                region.width().toLong() * region.height() * 4
+                            }
+                            node is ProLayerNode.Group -> {
+                                val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
+                                    !ProPassThroughGroupRaster.needsBackdropCopy(node)
+                                concurrentScratch(node.children) + if (direct) 0L else fullScratch
+                            }
+                            else -> fullScratch
+                        }
                         // Clip overlays are allocated after the nested group has released its scratch.
-                        peak = maxOf(peak, nested, if (liveClip) 2 else 0)
+                        peak = maxOf(peak, nested, if (liveClip) 2 * fullScratch else 0L)
                     }
                     return peak
                 }
-                val scratchBytes = width.toLong() * height * 4 * concurrentScratch(tree.roots)
-                require(scratchBytes <= 32L * 1024 * 1024) {
+                val scratchBytes = concurrentScratch(tree.roots, topLevel = true)
+                require(scratchBytes <= MAX_GROUP_SCRATCH_BYTES) {
                     "This group composition exceeds the current rendering budget."
                 }
                 renderGroups(tree.roots, output)
@@ -758,6 +851,41 @@ object ProRaster {
             output.recycle()
             throw problem
         }
+    }
+
+    /** A cropped scratch is safe only when every live leaf draws within its recorded image rectangle. */
+    private fun isolatedPhotoGroupBounds(
+        group: ProLayerNode.Group, document: ProDocument, width: Int, height: Int
+    ): Rect? {
+        if (group.compositing != ProGroupCompositing.ISOLATED ||
+            group.effectStack?.effects?.any { it.isSpatial } == true) return null
+
+        val bounds = Rect()
+        val neutralEdits = EditDocument()
+        for (node in group.children) {
+            if (node !is ProLayerNode.Layer || node.clippingBase != null) return null
+            val layer = document.layers.getOrNull(document.indexOfLayerId(node.id)) ?: return null
+            if (!layer.visible || layer.opacity == 0f) continue
+            val original = layer.sourceSize ?: return null
+            if (layer.kind != ProLayerKind.IMAGE || layer.sourcePlacement?.valid() != true ||
+                layer.aspect != original.aspect || layer.rotationDegrees != 0f || layer.advancedPrecision != null ||
+                layer.edits != neutralEdits || layer.mask != null || layer.paintedMask != null ||
+                layer.compoundMask != null || layer.effect != ProPixelEffect.NONE || layer.effectStack != null ||
+                layer.retouches.isNotEmpty() || layer.authoredClone != null || layer.authoredHeal != null ||
+                layer.liquify != null || layer.localTone != null) return null
+
+            val frame = ProMath.bounds(layer, width, height)
+            val left = frame.left.toInt()
+            val top = frame.top.toInt()
+            val right = frame.right.toInt()
+            val bottom = frame.bottom.toInt()
+            if (left.toFloat() != frame.left || top.toFloat() != frame.top ||
+                right.toFloat() != frame.right || bottom.toFloat() != frame.bottom) return null
+            // Keep the rectangle and the one-pixel filtering fringe in the same artboard coordinates.
+            val padded = Rect(left - 1, top - 1, right + 1, bottom + 1)
+            if (padded.intersect(0, 0, width, height)) bounds.union(padded)
+        }
+        return bounds.takeUnless { it.isEmpty || it.width() == width && it.height() == height }
     }
 
     private fun renderClippedContribution(

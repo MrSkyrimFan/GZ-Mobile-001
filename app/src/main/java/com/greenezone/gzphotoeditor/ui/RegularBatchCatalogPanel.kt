@@ -58,16 +58,21 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class BatchFormatChoice(val label: String, val formats: List<ImageExportFormat>) {
+private enum class BatchFormatChoice(
+    val label: String, val formats: List<ImageExportFormat>, val nativePng16: Boolean = false
+) {
     PNG("PNG", listOf(ImageExportFormat.PNG)),
     JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
-    BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG))
+    BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)),
+    PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
+    PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true)
 }
 
 private sealed interface BatchFolderRequest {
     data class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
-        val numberedNames: RegularBatchNumberedNames?
+        val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean, val displayP3Png: Boolean,
+        val nativePng16: Boolean
     ) : BatchFolderRequest
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -97,11 +102,24 @@ internal fun RegularBatchCatalogPanel(
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
     }
     var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
+    var embedCatalogCredit by remember { mutableStateOf(false) }
+    var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
     var deliverySizes by remember { mutableStateOf<Map<ImageExportFormat, SocialPreset>>(emptyMap()) }
     var showSizes by remember { mutableStateOf(false) }
-    val selectedShown = visible.count { it.id in selected }
+    val selectedItems = visible.filter { it.id in selected }
+    val selectedShown = selectedItems.size
+    val srgbCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
+    val p3Count = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16DisplayP3 != null }
+    val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
+    val png16Count = srgbCount + p3Count
+    val nativePng16 = format.nativePng16
+    val compatible = when (format) {
+        BatchFormatChoice.PNG16 -> srgbCount == selectedShown || p3Count == selectedShown || bayerCount == selectedShown
+        BatchFormatChoice.PNG16_P3 -> srgbCount == selectedShown || p3Count == selectedShown
+        else -> png16Count == 0 && bayerCount == 0
+    }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -172,9 +190,13 @@ internal fun RegularBatchCatalogPanel(
             when (request) {
                 is BatchFolderRequest.New -> {
                     val started = runner.startWithSettings(
-                        catalogStore, request.items, uri, request.settings, request.numberedNames
+                        catalogStore, request.items, uri, request.settings, request.numberedNames,
+                        embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png,
+                        nativePng16 = request.nativePng16
                     )
                     report(started)
+                    embedCatalogCredit = false
+                    displayP3Png = false
                     newPlan = false
                     runner.run(started.job.jobId, ::reportProgress)
                 }
@@ -233,12 +255,33 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
+                        if (choice == BatchFormatChoice.PNG16 && png16Count + bayerCount == 0 && !nativePng16) continue
+                        if (choice == BatchFormatChoice.PNG16_P3 && png16Count == 0 && format != choice) continue
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
+                    }
+                    if (ImageExportFormat.JPEG in format.formats) {
+                        FilterChip(
+                            selected = embedCatalogCredit,
+                            onClick = { embedCatalogCredit = !embedCatalogCredit },
+                            label = { Text("Embed catalog credit") },
+                            modifier = Modifier.testTag("regular-batch-embed-jpeg-credit"),
+                            enabled = !busy
+                        )
+                    }
+                    if (!nativePng16 && ImageExportFormat.PNG in format.formats) {
+                        FilterChip(
+                            selected = displayP3Png,
+                            onClick = { displayP3Png = !displayP3Png },
+                            label = { Text("Display P3 PNG · 8-bit") },
+                            modifier = Modifier.testTag("regular-batch-display-p3-png"),
+                            enabled = !busy
+                        )
                     }
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = format.formats.map {
-                    ExportSettings(format = it, preset = deliverySizes[it] ?: SocialPreset.ORIGINAL)
+                    ExportSettings(format = it, preset = if (nativePng16) SocialPreset.ORIGINAL
+                        else deliverySizes[it] ?: SocialPreset.ORIGINAL)
                 }
                 val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL }) "Original size"
                     else outputSettings.joinToString(" · ") {
@@ -268,19 +311,34 @@ internal fun RegularBatchCatalogPanel(
                         val label = if (numberedNames == null) "Naming · Catalog names" else "Naming · Numbered prefix"
                         Text(label)
                     }
-                    TextButton(onClick = { if (!busy) showSizes = true }, enabled = !busy,
+                    TextButton(onClick = { if (!busy) showSizes = true }, enabled = !busy && !nativePng16,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-output-sizes")) {
                         Text("Output sizes…")
                     }
                 }
+                if (!compatible) {
+                    Text(when {
+                        p3Count > 0 && p3Count != selectedShown -> "Select Display P3 Catalog originals separately for Batch export."
+                        bayerCount > 0 && bayerCount != selectedShown -> "Select Bayer DNG photos separately for Batch export."
+                        bayerCount > 0 -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
+                        nativePng16 -> "Select only 16-bit Catalog photos for this format."
+                        else -> "Choose a 16-bit PNG profile for native Catalog photos."
+                    })
+                }
                 Button(
-                    enabled = !busy && selectedShown > 0,
+                    enabled = !busy && selectedShown > 0 && compatible,
                     onClick = {
-                        val targets = visible.filter { it.id in selected }.map {
+                        val targets = selectedItems.map {
                             RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                         }
-                        if (targets.isNotEmpty() && !busy) {
-                            folder = BatchFolderRequest.New(targets, outputSettings, numberedNames)
+                        if (targets.isNotEmpty() && !busy && compatible) {
+                            folder = BatchFolderRequest.New(
+                                targets, outputSettings, numberedNames,
+                                embedCatalogCredit && !nativePng16 && ImageExportFormat.JPEG in format.formats,
+                                format == BatchFormatChoice.PNG16_P3 ||
+                                    (displayP3Png && !nativePng16 && ImageExportFormat.PNG in format.formats),
+                                nativePng16
+                            )
                             chooseFolder.launch(null)
                         }
                     },
@@ -349,6 +407,14 @@ internal fun RegularBatchCatalogPanel(
                         val creationUnresolved = output.plan.id in displayed.unresolvedCreations
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            output.plan.jpegCreditLine?.let { Text("Credit · $it", style = MaterialTheme.typography.bodySmall) }
+                            val profileLabel = when {
+                                output.plan.nativePng16 && output.plan.displayP3Png -> BatchFormatChoice.PNG16_P3.label
+                                output.plan.nativePng16 -> BatchFormatChoice.PNG16.label
+                                output.plan.displayP3Png -> "Display P3 PNG · 8-bit"
+                                else -> null
+                            }
+                            if (profileLabel != null) Text(profileLabel, style = MaterialTheme.typography.bodySmall)
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
                             if (output.phase == Phase.VERIFIED) output.stage?.pixelSize?.let { size ->

@@ -20,11 +20,7 @@ internal fun RegularDevelopSource.writeDevelopedPng(
     sharpenOutput: Boolean, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val exposure = document.grade.exposure
-    if (!sharpenOutput && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
-        document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
-        document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
-        document.precisionColorMixer.isNeutral) {
+    if (!sharpenOutput && document.hasExposureOnlyPrecisionDevelop()) {
         return writePng(destination, exposure, checkActive)
     }
     val colorSpace = PrecisionTiff16.ColorSpace.SRGB
@@ -33,6 +29,18 @@ internal fun RegularDevelopSource.writeDevelopedPng(
         PrecisionPng16.writeLinearSrgb(
             w, h, destination, hasAlpha = delivery.hasAlpha,
             exposureEv = exposure, cancelCheck = checkActive, sourceFormat = format, fillRow = delivery.read
+        )
+    }
+}
+
+internal fun RegularDevelopSource.writeDevelopedDisplayP3Png(
+    destination: OutputStream, document: EditDocument, scratchDirectory: File?, checkActive: () -> Unit
+): PrecisionPng16.Info {
+    val colorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { rows, width, height ->
+        PrecisionPng16.writeLinearRgb(
+            width, height, destination, hasAlpha = rows.hasAlpha, colorSpace = colorSpace,
+            exposureEv = document.grade.exposure, cancelCheck = checkActive, sourceFormat = format, fillRow = rows.read
         )
     }
 }
@@ -52,11 +60,7 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
     document: EditDocument, scratchDirectory: File?, sharpenOutput: Boolean, checkActive: () -> Unit
 ): PrecisionTiff16.Info {
     val exposure = document.grade.exposure
-    if (!sharpenOutput && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
-        document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
-        document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
-        document.precisionColorMixer.isNeutral) {
+    if (!sharpenOutput && document.hasExposureOnlyPrecisionDevelop()) {
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
@@ -77,16 +81,17 @@ private fun RegularLinearRows.withDeliverySharpening(
     return copy(read = { y, row -> sharpening.writeRow(y, row, checkActive) })
 }
 
+internal fun EditDocument.hasExposureOnlyPrecisionDevelop(): Boolean =
+    precisionLens.isNeutral && precisionDetail.isNeutral && precisionProfile.isNeutral && precisionPerspective.isNeutral &&
+        precisionWhiteBalance.isNeutral && precisionTone.isNeutral && precisionCurve.isNeutral &&
+        precisionSaturation.isNeutral && precisionComponentCurves.isNeutral && precisionColorMixer.isNeutral
+
 internal fun RegularDevelopSource.developedProxy(
     maxEdge: Int, document: EditDocument, checkActive: () -> Unit, proof: RegularOutputProof? = null,
     scratchDirectory: File? = null
 ): PrecisionPng16.DisplayProxy {
     val exposure = document.grade.exposure
-    if (proof == null && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
-        document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
-        document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
-        document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
-        document.precisionColorMixer.isNeutral) {
+    if (proof == null && document.hasExposureOnlyPrecisionDevelop()) {
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)

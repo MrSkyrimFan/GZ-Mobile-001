@@ -23,16 +23,25 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -61,6 +70,8 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import java.util.UUID
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -83,6 +94,7 @@ class AndroidProPaintedMaskGestureTest {
         val chosenMultiplePhotos = mutableListOf<Uri>()
         var nextPhoto = source
         var nextOutput = output
+        @Volatile var departures = 0
     }
 
     @Test fun realContentAndMaskTapsAndDragExportAndUndoTheCorrectPixels() = withFixture { fixture ->
@@ -632,6 +644,226 @@ class AndroidProPaintedMaskGestureTest {
             assertArrayEquals(original, bytes(fixture.source))
         }
 
+    @Test fun narrowLargeTextLoadedGroupMaskKeepsFlowAndBackReachable() =
+        withOwnedMaskFlowFiles("narrow-group-mask-") { pngOutput, sourcePhoto ->
+            withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE), narrowLargeText = true) { fixture ->
+                val lowerBytes = bytes(fixture.source)
+                val upper = sourcePhoto(Color.argb(128, 255, 0, 0))
+                val upperBytes = bytes(upper)
+                option("New Photo")
+                rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
+                waitForEditableCanvas()
+
+                val host = rule.onNodeWithTag("narrow-pro-mask-host").assertIsDisplayed().fetchSemanticsNode()
+                val density = host.layoutInfo.density
+                assertEquals(2f, density.fontScale, 0f)
+                assertEquals(320f * density.density, host.boundsInRoot.width, 1f)
+                rule.runOnIdle { fixture.nextPhoto = upper }
+                rule.openProTool("Layers")
+                tapText("+ Add layer", scroll = true)
+                tapText("Add Photo", scroll = true)
+                rule.waitUntil(15_000) { fixture.document.value.layers.size == 2 }
+                waitForEditableCanvas()
+                val leaves = rule.runOnIdle {
+                    assertEquals(listOf(fixture.source), fixture.chosenPhotos)
+                    assertEquals(listOf(upper), fixture.chosenMultiplePhotos)
+                    fixture.document.value.layers
+                }
+                tapTag("pro-group-select")
+                tapTag("pro-layer-1")
+                tapTag("pro-layer-0")
+                tapTag("pro-group-create")
+                fun group() = fixture.document.value.layerTree?.roots?.singleOrNull() as? ProLayerNode.Group
+                rule.waitUntil(15_000) { group() != null }
+                val groupId = requireNotNull(group()).id
+
+                rule.openProTool("Mask")
+                rule.onNodeWithTag("pro-group-mask-panel").performScrollTo().assertIsDisplayed()
+                rule.onNodeWithTag("pro-layer-0").assertDoesNotExist()
+                tapTag("pro-group-mask-create")
+                rule.waitUntil(15_000) { group()?.mask != null }
+                val masked = requireNotNull(group()?.mask)
+                assertEquals(groupId, masked.groupId)
+                tapTag("pro-group-mask-paint")
+
+                val buildUp = rule.onNodeWithTag("pro-mask-flow-build-up")
+                buildUp.onParent().performScrollTo()
+                val flowBounds = buildUp.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().boundsInRoot
+                assertTrue("Build up must keep a usable touch target",
+                    flowBounds.width + 1f >= 48f * density.density && flowBounds.height + 1f >= 48f * density.density)
+                chooseMaskBuildUp()
+                val beforeStroke = rule.runOnIdle { fixture.session.value.history }
+                dab(.5f, .5f)
+                rule.waitUntil(15_000) {
+                    group()?.mask?.coverage?.strokes?.size == 1 &&
+                        fixture.session.value.history.undo.size == beforeStroke.undo.size + 1
+                }
+                val authored = rule.runOnIdle {
+                    val currentGroup = requireNotNull(group())
+                    val currentMask = requireNotNull(currentGroup.mask)
+                    val stroke = currentMask.coverage.strokes.single()
+                    assertEquals(groupId, currentGroup.id)
+                    assertEquals(masked.id, currentMask.id)
+                    assertEquals(50, stroke.flowPercent)
+                    assertEquals(0, stroke.target)
+                    assertEquals(leaves, fixture.document.value.layers)
+                    assertEquals(leaves.map { it.layerId }, currentGroup.children.map { it.id })
+                    fixture.document.value to fixture.session.value.history
+                }
+
+                tapTag("pro-group-mask-paint")
+                rule.onNodeWithTag("pro-mask-flow-build-up").assertDoesNotExist()
+                rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+                rule.onNodeWithText("Unsaved Pro changes", substring = false).assertIsDisplayed()
+                rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.runOnIdle {
+                    assertEquals(0, fixture.departures)
+                    assertEquals(authored, fixture.document.value to fixture.session.value.history)
+                }
+
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(fixture.name)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
+                assertEquals(authored.first, ProStore.loadNamed(fixture.context, fixture.name)?.content?.document)
+                rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+                rule.waitUntil(15_000) { fixture.departures == 1 }
+                rule.onNodeWithText("Unsaved Pro changes", substring = false).assertDoesNotExist()
+                assertArrayEquals(lowerBytes, bytes(fixture.source))
+                assertArrayEquals(upperBytes, bytes(upper))
+            }
+        }
+
+    @Test fun groupMaskBrushSoftnessIsOwnedAndReopensWithTheSameAlpha() =
+        withOwnedMaskFlowFiles("group-mask-softness-") { pngOutput, sourcePhoto ->
+            withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE), narrowLargeText = true) { fixture ->
+                val lowerBytes = bytes(fixture.source)
+                val upper = sourcePhoto(Color.argb(128, 255, 0, 0))
+                val upperBytes = bytes(upper)
+                option("New Photo")
+                rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
+                waitForEditableCanvas()
+                val host = rule.onNodeWithTag("narrow-pro-mask-host").assertIsDisplayed().fetchSemanticsNode()
+                assertEquals(2f, host.layoutInfo.density.fontScale, 0f)
+                assertEquals(320f * host.layoutInfo.density.density, host.boundsInRoot.width, 1f)
+                rule.runOnIdle { fixture.nextPhoto = upper }
+                rule.openProTool("Layers")
+                tapText("+ Add layer", scroll = true)
+                tapText("Add Photo", scroll = true)
+                rule.waitUntil(15_000) { fixture.document.value.layers.size == 2 }
+                waitForEditableCanvas()
+                rule.runOnIdle {
+                    assertEquals(listOf(fixture.source), fixture.chosenPhotos)
+                    assertEquals(listOf(upper), fixture.chosenMultiplePhotos)
+                }
+                tapTag("pro-group-select")
+                tapTag("pro-layer-1")
+                tapTag("pro-layer-0")
+                tapTag("pro-group-create")
+                fun group() = fixture.document.value.layerTree?.roots?.singleOrNull() as? ProLayerNode.Group
+                rule.waitUntil(15_000) { group() != null }
+                val owner = requireNotNull(group())
+                fun groupMask() = requireNotNull(group()?.mask)
+                rule.openProTool("Mask")
+                tapTag("pro-group-mask-create")
+                rule.waitUntil(15_000) { group()?.mask != null }
+                val baseline = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
+                val oldWire = ProStore.encode(baseline.first)
+                val version = JSONObject(oldWire).getInt("version")
+                val maskId = groupMask().id
+                tapTag("pro-group-mask-paint")
+
+                fun slider(label: String) = rule.onNodeWithContentDescription("Adjust $label", substring = false)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                fun chooseBrushMode(mode: String) {
+                    val action = rule.onNodeWithTag("pro-group-mask-paint-$mode")
+                    // The brush row scrolls horizontally inside the vertically scrolling Mask deck.
+                    action.onParent().performScrollTo()
+                    action.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    action.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
+                }
+                chooseBrushMode("partial")
+                slider("Brush coverage")
+                val buildUp = rule.onNodeWithTag("pro-mask-flow-build-up")
+                buildUp.onParent().performScrollTo()
+                buildUp.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                rule.onNodeWithTag("pro-group-mask-pen-pressure").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                chooseBrushMode("conceal")
+                slider("Brush size").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(12.5f)) }
+                slider("Brush softness").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(50f)) }
+                rule.runOnIdle {
+                    assertEquals(baseline, fixture.document.value to fixture.session.value.history)
+                }
+
+                fun purple(color: Int): Boolean = Color.alpha(color) == 255 && Color.red(color) in 125..131 &&
+                    Color.green(color) == 0 && Color.blue(color) in 124..130
+
+                awaitCanvasSamples { middle, outside -> purple(middle) && purple(outside) }
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    down(center)
+                    moveTo(center + Offset(.14f * edge, 0f), delayMillis = 100)
+                }
+                awaitCanvasSamples { middle, outside -> !purple(middle) && purple(outside) }
+                canvas.performTouchInput { cancel() }
+                awaitCanvasSamples { middle, outside -> purple(middle) && purple(outside) }
+                rule.runOnIdle {
+                    assertEquals(baseline, fixture.document.value to fixture.session.value.history)
+                    assertEquals(oldWire, ProStore.encode(fixture.document.value))
+                }
+
+                dab(.5f, .5f)
+                rule.waitUntil(15_000) { groupMask().coverage.strokes.size == 1 }
+                val edited = rule.runOnIdle {
+                    assertEquals(owner.id, group()?.id)
+                    assertEquals(owner.children, group()?.children)
+                    assertEquals(maskId, groupMask().id)
+                    assertEquals(baseline.first.layers, fixture.document.value.layers)
+                    assertEquals(baseline.second.undo.size + 1, fixture.session.value.history.undo.size)
+                    assertEquals(baseline.first, fixture.session.value.history.undo.last().document)
+                    fixture.document.value
+                }
+                val stroke = groupMask().coverage.strokes.single()
+                assertEquals(0, stroke.target)
+                assertEquals(.125f, stroke.radius, 0f)
+                assertEquals(.5f, stroke.hardness, 0f)
+                assertNull(stroke.flowPercent)
+                assertNull(stroke.pressureSamples)
+                val point = stroke.points.single()
+                assertTrue(point.x in .49f..0.51f && point.y in .49f..0.51f)
+                verifyMaskUndo(fixture, edited) { fixture.document.value == baseline.first }
+                verifyMaskNamedExport(fixture, edited, pngOutput, expectedVersion = version) { image ->
+                    assertEquals(64, image.width)
+                    assertEquals(64, image.height)
+                    var core = 0
+                    var annulus = 0
+                    var exterior = 0
+                    for (y in 0 until 64) for (x in 0 until 64) {
+                        // Radius is eight source pixels. The half-hard dab keeps a linear
+                        // falloff from four to eight pixels at each pixel's full-size center.
+                        val distance = hypot(x + .5 - point.x * 64.0, y + .5 - point.y * 64.0)
+                        val expected = (255.0 * ((distance - 4.0) / 4.0).coerceIn(0.0, 1.0)).roundToInt()
+                        val pixel = image.getPixel(x, y)
+                        assertEquals("Alpha at ($x,$y)", expected, Color.alpha(pixel))
+                        when (expected) {
+                            0 -> core++
+                            255 -> {
+                                exterior++
+                                assertTrue("Composited color at ($x,$y)", purple(pixel))
+                            }
+                            else -> annulus++
+                        }
+                    }
+                    assertTrue(core > 0 && annulus > 0 && exterior > 0)
+                }
+                assertArrayEquals(lowerBytes, bytes(fixture.source))
+                assertArrayEquals(upperBytes, bytes(upper))
+            }
+        }
+
     @Test fun groupMaskFlowAccumulatesOnTheCompositedGroupAndSurvivesNamedReopen() =
         withOwnedMaskFlowFiles("group-mask-flow-") { pngOutput, sourcePhoto ->
             withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE)) { fixture ->
@@ -685,8 +917,8 @@ class AndroidProPaintedMaskGestureTest {
                 assertEquals(authored, ProStore.decode(wire.toString()))
                 maskWire.put("version", 3)
                 assertNull(ProStore.decode(wire.toString()))
-                verifyFlowUndo(fixture, authored) { groupMask().coverage.strokes.size == 1 }
-                verifyFlowNamedExport(fixture, authored, pngOutput) { image ->
+                verifyMaskUndo(fixture, authored) { groupMask().coverage.strokes.size == 1 }
+                verifyMaskNamedExport(fixture, authored, pngOutput) { image ->
                     // The two source layers compose to opaque purple, then one and four dabs
                     // leave 255 * .5 and 255 * .5^4 of that composited group's alpha.
                     assertEquals(128, Color.alpha(image.getPixel(18, 32)))
@@ -751,8 +983,8 @@ class AndroidProPaintedMaskGestureTest {
                         image.recycle()
                     }
                 }
-                verifyFlowUndo(fixture, authored) { filterMask().coverage.strokes.size == 1 }
-                verifyFlowNamedExport(fixture, authored, pngOutput) { image ->
+                verifyMaskUndo(fixture, authored) { filterMask().coverage.strokes.size == 1 }
+                verifyMaskNamedExport(fixture, authored, pngOutput) { image ->
                     // A fully applied threshold is black. The complementary blue values
                     // show one and four half-strength dabs without altering the source alpha.
                     for ((x, y, blue) in listOf(Triple(18, 32, 127), Triple(42, 32, 239), Triple(32, 53, 0))) {
@@ -1142,17 +1374,18 @@ class AndroidProPaintedMaskGestureTest {
         rule.waitUntil(15_000) { isCommitted(2) }
     }
 
-    private fun verifyFlowUndo(fixture: Fixture, edited: ProDocument, isSingleStroke: () -> Boolean) {
+    private fun verifyMaskUndo(fixture: Fixture, edited: ProDocument, isUndone: () -> Boolean) {
         rule.onNodeWithContentDescription("Undo", substring = false)
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-        rule.waitUntil(15_000) { isSingleStroke() && fixture.session.value.history.redo.isNotEmpty() }
+        rule.waitUntil(15_000) { isUndone() && fixture.session.value.history.redo.isNotEmpty() }
         rule.onNodeWithContentDescription("Redo", substring = false)
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         rule.waitUntil(15_000) { fixture.document.value == edited && fixture.session.value.history.redo.isEmpty() }
     }
 
-    private fun verifyFlowNamedExport(
-        fixture: Fixture, edited: ProDocument, newOutput: () -> Uri, verify: (Bitmap) -> Unit
+    private fun verifyMaskNamedExport(
+        fixture: Fixture, edited: ProDocument, newOutput: () -> Uri, expectedVersion: Int = 72,
+        verify: (Bitmap) -> Unit
     ) {
         var firstPixels = IntArray(0)
         exportPng(fixture, awaitPublication = true) {
@@ -1166,7 +1399,7 @@ class AndroidProPaintedMaskGestureTest {
         rule.waitUntil(15_000) { fixture.session.value.saveTarget.savedRef?.name == fixture.name }
         val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
         assertEquals(edited, saved.content.document)
-        assertEquals(72, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        assertEquals(expectedVersion, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
         rule.runOnIdle {
             fixture.document.value = ProDocument()
             fixture.session.value = ProWorkspaceSession()
@@ -1302,7 +1535,7 @@ class AndroidProPaintedMaskGestureTest {
 
     private fun withFixture(
         sourceColor: ((Int) -> Int)? = null, ownedOutput: (() -> Uri)? = null,
-        ownedSource: Uri? = null, test: (Fixture) -> Unit
+        ownedSource: Uri? = null, narrowLargeText: Boolean = false, test: (Fixture) -> Unit
     ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-mask-gesture-").toFile()
@@ -1334,11 +1567,21 @@ class AndroidProPaintedMaskGestureTest {
                 if (current.mounted.value) key(current.generation.intValue) {
                     CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
                         MaterialTheme(colorScheme = darkColorScheme()) {
-                            ProWorkspaceScreenContent(
-                                document = current.document.value, onDocument = { current.document.value = it },
-                                onBack = {}, onSwitch = {},
-                                session = current.session.value, onSession = { current.session.value = it }
-                            )
+                            val editor: @Composable () -> Unit = {
+                                ProWorkspaceScreenContent(
+                                    document = current.document.value, onDocument = { current.document.value = it },
+                                    onBack = { current.departures++ }, onSwitch = {},
+                                    session = current.session.value, onSession = { current.session.value = it }
+                                )
+                            }
+                            if (narrowLargeText) {
+                                val density = LocalDensity.current.density
+                                CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                                    Box(Modifier.requiredWidth(320.dp).testTag("narrow-pro-mask-host")) { editor() }
+                                }
+                            } else {
+                                editor()
+                            }
                         }
                     }
                 }

@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -58,6 +59,10 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
 import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.ui.CatalogBackupTags
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
@@ -69,8 +74,10 @@ import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import com.greenezone.gzphotoeditor.ui.RegularCatalogStackTags as StackTags
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
@@ -79,6 +86,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -129,7 +137,7 @@ class AndroidRegularCatalogRouteTest {
                 routePhase("dirty-copy:reject-precision-import")
                 panelAction(Tags.IMPORT)
                 deliver(pickers, ActivityResultContracts.OpenDocument::class.java, precision)
-                awaitText("Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular.")
+                awaitText("Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG. Use Import Bayer DNG for supported Bayer originals.")
                 routePhase("dirty-copy:verify-rejected-import")
                 assertTrue(fixture.catalog().query().isEmpty())
                 assertEquals(edited, fixture.native())
@@ -1230,6 +1238,421 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun typedCatalogPng16RetainsNativeEditsAndOriginalThroughNamedOpenAndColdRelink() {
+        verifyTypedCatalogPrecision(bayerDng = false)
+    }
+
+    @Test fun typedCatalogBayerDngRetainsDevelopEditsAndOriginalThroughNamedOpenAndColdRelink() {
+        verifyTypedCatalogPrecision(bayerDng = true)
+    }
+
+    @Test fun typedCatalogDisplayP3Png16KeepsItsProfileThroughNamedReopenExportAndRelink() {
+        verifyTypedCatalogPrecision(bayerDng = false, displayP3 = true)
+    }
+
+    private fun verifyTypedCatalogPrecision(bayerDng: Boolean, displayP3: Boolean = false) {
+        val format = if (bayerDng) RegularPrecisionFormat.DNG else RegularPrecisionFormat.PNG16
+        val extension = if (bayerDng) "dng" else "png"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-png16-").toFile()
+        fun uri(name: String) = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", File(folder, name))
+        fun document(name: String, bytes: ByteArray): Uri {
+            File(folder, name).writeBytes(bytes)
+            return uri(name)
+        }
+        fun workspaceOption(command: String) {
+            tap("Options")
+            panelAction("workspace-command-$command")
+        }
+        fun openBackup() {
+            openCatalog()
+            compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+            panelAction(Tags.BACKUP)
+        }
+        val originalName = "original precision"
+        val copyName = "Precision edit copy"
+        val project = when {
+            bayerDng -> "Named Catalog Bayer DNG"
+            displayP3 -> "Catalog Display P3 PNG16"
+            else -> "Named Catalog PNG16"
+        }
+        try {
+            Fixture(context).use { original ->
+                Fixture(context).use { restored ->
+                    val p3Profile = if (displayP3) PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3) else null
+                    if (p3Profile != null) assertEquals(
+                        "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(p3Profile)
+                    )
+                    val originalBytes = when {
+                        bayerDng -> listedPointBayerDngBytes()
+                        p3Profile != null -> independentlyPackedDisplayP3Png16(p3Profile)
+                        else -> catalogSrgbPng16(32_768)
+                    }
+                    val source = document("$originalName.$extension", originalBytes)
+                    val alias = escapedFileProviderAlias(context.contentResolver, source)
+                    val sentinel = byteArrayOf(18, 32, 48)
+                    val output = document("native output.png", sentinel)
+                    val p3Output = if (displayP3) document("managed output.png", sentinel) else null
+                    val archive = document("precision catalog.gzrc", byteArrayOf())
+                    val linked = document("relinked precision.$extension", originalBytes)
+                    val differentBytes = if (bayerDng) originalBytes.copyOf().apply {
+                        val label = toString(Charsets.ISO_8859_1).indexOf("Independent Inset Bayer")
+                        check(label >= 0)
+                        this[label] = 'J'.code.toByte()
+                    } else catalogSrgbPng16(33_000)
+                    val different = document("different precision.$extension", differentBytes)
+                    val native = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(), 3, 2)
+                    if (bayerDng) assertEquals(RegularPrecisionSource.Identity(
+                        "343bd869c5c0e05879084575fd44ea200ae7769a743c868041164c26566d9ee5", 650, 3, 2
+                    ), native)
+                    val edited = EditDocument(grade = Grade(exposure = -1f))
+                    lateinit var asset: RegularCatalog.SourceAsset
+                    lateinit var originalItem: RegularCatalog.Item
+                    lateinit var copy: RegularCatalog.Item
+
+                    val sender = PickerResults(
+                        allowCatalogBackup = true, expectedPhotoExportTitle = "GZEditorPro_16bit.png",
+                        expectBayerDng = bayerDng
+                    )
+                    ActivityScenario.launch(MainActivity::class.java).use { host ->
+                        mount(host, original, sender)
+                        openCatalog()
+                        if (bayerDng) compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_DNG)
+                        panelAction(if (bayerDng) Tags.IMPORT_DNG else Tags.IMPORT)
+                        deliver(sender, ActivityResultContracts.OpenDocument::class.java, source)
+                        awaitText("Photo added to the catalog.")
+                        originalItem = original.catalog().query().single()
+                        asset = requireNotNull(original.catalog().sourceAsset(originalItem.sourceAssetId))
+                        assertEquals(originalName, originalItem.metadata.name)
+                        assertEquals(source.toString(), asset.uri)
+                        assertEquals(if (bayerDng || displayP3) null else RegularCatalog.Png16Srgb(3, 2), asset.png16Srgb)
+                        assertEquals(if (displayP3) RegularCatalog.Png16DisplayP3(3, 2) else null, asset.png16DisplayP3)
+                        assertEquals(if (bayerDng) RegularCatalog.BayerDng(3, 2) else null, asset.bayerDng)
+                        assertEquals(format, asset.precisionFormat)
+                        assertEquals(native, asset.precisionIdentity())
+                        select(originalItem.id)
+                        tap("Batch export…")
+                        awaitText(when {
+                            bayerDng -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
+                            else -> "Choose a 16-bit PNG profile for native Catalog photos."
+                        })
+                        compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
+                        if (bayerDng) {
+                            val nativeFormat = compose.onNodeWithText("16-bit sRGB PNG")
+                            if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
+                            nativeFormat.assertIsDisplayed().assertIsEnabled().performClick()
+                            compose.onNodeWithText("Choose output folder…").assertIsEnabled()
+                            compose.onNodeWithText("16-bit Display P3 PNG").assertDoesNotExist()
+                        } else if (displayP3) {
+                            val nativeFormat = compose.onNodeWithText("16-bit Display P3 PNG")
+                            if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
+                            nativeFormat.assertIsDisplayed().assertIsEnabled().performClick()
+                            compose.onNodeWithText("Choose output folder…").assertIsEnabled()
+                        }
+                        tap("Back to catalog")
+
+                        select(originalItem.id)
+                        panelAction(Tags.OPEN_EDITS)
+                        val opened = awaitNative(original) { it.uri == source && it.precision == native }
+                        assertEquals(format, opened.precisionFormat)
+                        assertEquals("regular-catalog:${asset.id}", opened.sourceId)
+                        assertEquals(EditDocument(), opened.document)
+                        val exposure = compose.onNodeWithContentDescription("Adjust Exposure")
+                        compose.waitUntil(15_000) { exposure.isDisplayed() }
+                        exposure.performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                            assertTrue(set(-1f))
+                        }
+                        assertEquals(edited, awaitNative(original) { it.ownerId == opened.ownerId && it.document == edited }.document)
+                        openCatalog()
+                        select(originalItem.id)
+                        panelAction(Tags.COPY_CURRENT_EDITS)
+                        compose.onNodeWithTag(Tags.NAME).performTextReplacement(copyName)
+                        panelAction(Tags.SUBMIT_NAME)
+                        awaitText("Virtual copy created from your current edits.")
+                        copy = original.catalog().query().single { it.id != originalItem.id }
+                        assertEquals(copyName, copy.metadata.name)
+                        assertEquals(asset.id, copy.sourceAssetId)
+                        assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(originalItem.id), copy.origin)
+                        assertEquals(edited, copy.head.document())
+                        assertEquals(EditDocument(), original.catalog().item(originalItem.id)?.head?.document())
+                        panelAction(Tags.CLOSE)
+
+                        workspaceOption("save")
+                        awaitText("Save editable project")
+                        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                        tap("Save")
+                        awaitText("Project saved on your phone")
+                        val named = awaitNative(original) { it.ownerId == opened.ownerId && it.savedRef != null }
+                        assertEquals(project, named.savedRef?.name)
+                        workspaceOption("open_project")
+                        awaitText(project)
+                        compose.onNodeWithText(project, substring = false).performScrollTo()
+                            .assertIsDisplayed().performClick()
+                        tap("Open project")
+                        val reopened = awaitNative(original) {
+                            it.ownerId != named.ownerId && it.savedRef == named.savedRef && it.precision == native
+                        }
+                        assertEquals(edited, reopened.document)
+                        assertEquals(format, reopened.precisionFormat)
+                        assertEquals(opened.sourceId, reopened.sourceId)
+                        assertEquals(source, reopened.uri)
+
+                        fun protectedPng(command: String, destination: Uri, p3Delivery: Boolean) {
+                            workspaceOption(command)
+                            compose.waitUntil(15_000) {
+                                sender.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                            }
+                            val request = requireNotNull(original.pendingExport())
+                            val frozen = requireNotNull(PhotoExportRequest.decode(request))
+                            assertEquals(p3Delivery, frozen.displayP3Png)
+                            assertEquals(native, frozen.precision)
+                            assertEquals(format, frozen.precisionFormat)
+                            assertEquals(edited, frozen.edits)
+                            if (!p3Delivery) {
+                                assertTrue(frozen.protectCatalogOriginal)
+                                val oldWire = frozen.copy(protectCatalogOriginal = false).encode()
+                                assertEquals(frozen.copy(protectCatalogOriginal = false),
+                                    PhotoExportRequest.decode(request.copy(recipe = oldWire)))
+                            }
+                            deliver(sender, ActivityResultContracts.StartActivityForResult::class.java, alias)
+                            awaitRetry(original, request.id)
+                            compose.waitUntil(15_000) {
+                                compose.onAllNodesWithText("Export failed: Export destination cannot overwrite the original.")
+                                    .fetchSemanticsNodes().isNotEmpty()
+                            }
+                            assertArrayEquals(originalBytes, original.read(source))
+                            assertArrayEquals(sentinel, original.read(destination))
+                            tap("Retry export")
+                            compose.waitUntil(15_000) {
+                                sender.pendingContract == ActivityResultContracts.StartActivityForResult::class.java
+                            }
+                            assertEquals(request.recipe, original.pendingExport()?.recipe)
+                            deliver(sender, ActivityResultContracts.StartActivityForResult::class.java, destination)
+                            val savedText = if (p3Delivery) "Saved 3 × 2 · 16-bit PNG · Display P3"
+                                else "Saved 3 × 2 · 16-bit PNG"
+                            compose.waitUntil(15_000) {
+                                compose.onAllNodesWithText(savedText, substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                                    original.pendingExport() == null
+                            }
+                        }
+                        protectedPng("export", output, p3Delivery = false)
+                        if (p3Profile != null && p3Output != null) {
+                            val srgb = independentlyReadProfilePng16(original.read(output))
+                            assertCatalogProfileSample(intArrayOf(36133, 15062, 5154), srgb)
+                            protectedPng("export_display_p3_png", p3Output, p3Delivery = true)
+                            val p3 = independentlyReadProfilePng16(original.read(p3Output), p3Profile)
+                            assertCatalogProfileSample(intArrayOf(33557, 16326, 8086), p3)
+                        } else {
+                            val samples = independentCatalogPng16Rows(original.read(output))
+                            if (bayerDng) {
+                                // ActiveArea black levels, eight 320-valued red donors, and -1 EV in linear light.
+                                val repaired = intArrayOf(28146, 30581, 36483)
+                                val reference = intArrayOf(28146, 27927, 34127)
+                                repaired.indices.forEach { i ->
+                                    assertEquals(repaired[i].toDouble(), samples[1][i + 3].toDouble(), 1.0)
+                                    assertEquals(reference[i].toDouble(), samples[0][i].toDouble(), 1.0)
+                                }
+                            } else {
+                                assertEquals(23_644, samples[0][0])
+                                assertEquals(23_650, samples[0][3])
+                            }
+                        }
+                        assertArrayEquals(originalBytes, original.read(source))
+
+                        openBackup()
+                        panelAction(CatalogBackupTags.WRITE)
+                        deliver(sender, ActivityResultContracts.CreateDocument::class.java, archive)
+                        awaitText("Catalog backup verified.")
+                        val written = original.read(archive)
+                        val version = when {
+                            displayP3 -> 11
+                            bayerDng -> 10
+                            else -> 9
+                        }
+                        assertEquals(version,
+                            DataInputStream(written.inputStream()).use { it.readInt(); it.readUnsignedShort() })
+                        assertEquals(original.catalog().dehydrate(),
+                            RegularCatalogCodec.read(written.inputStream()).catalog.dehydrate())
+                        if (bayerDng || displayP3) {
+                            val forged = if (bayerDng) bayerBackupWithWrongCrop(written)
+                                else displayP3BackupWithSrgbIdentity(written, differentBytes)
+                            val declared = if (bayerDng) asset.copy(bayerDng = RegularCatalog.BayerDng(2, 2))
+                                else asset.copy(sha256 = sha256(differentBytes), byteLength = differentBytes.size.toLong())
+                            val decoded = RegularCatalogCodec.read(forged.inputStream()).catalog
+                            assertEquals(declared, decoded.sourceAsset(asset.id))
+                            val before = original.catalog().dehydrate()
+                            panelAction(CatalogBackupTags.READ)
+                            deliver(sender, ActivityResultContracts.OpenDocument::class.java,
+                                document("wrong typed declaration.gzrc", forged))
+                            // The candidate relink matches the declared bytes exactly. Its decoded crop or profile differs.
+                            awaitText("One original photo needs relinking.")
+                            val link = CatalogBackupTags.link(asset.id)
+                            compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                            panelAction(link)
+                            deliver(sender, ActivityResultContracts.OpenDocument::class.java, if (bayerDng) linked else different)
+                            awaitText("The selected photo does not match the backup source.")
+                            compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                            assertEquals(before, original.catalog().dehydrate())
+                        }
+                    }
+
+                    val sourceFile = File(folder, "$originalName.$extension")
+                    val parked = File(folder, "original retained.$extension")
+                    Files.move(sourceFile.toPath(), parked.toPath())
+                    val receiver = PickerResults(allowCatalogBackup = true, expectBayerDng = bayerDng)
+                    ActivityScenario.launch(MainActivity::class.java).use { host ->
+                        mount(host, restored, receiver)
+                        openBackup()
+                        panelAction(CatalogBackupTags.READ)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, archive)
+                        awaitText("One original photo needs relinking.")
+                        val link = CatalogBackupTags.link(asset.id)
+                        compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                        panelAction(link)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, different)
+                        awaitText("The selected photo does not match the backup source.")
+                        compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                        panelAction(link)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, linked)
+                        awaitText("Original photo verified.")
+                        panelAction(CatalogBackupTags.RESTORE)
+                        awaitText("Catalog backup restored.")
+                        val accepted = restored.catalog()
+                        assertEquals(asset.copy(uri = linked.toString()), accepted.sourceAsset(asset.id))
+                        assertEquals(originalItem, accepted.item(originalItem.id))
+                        assertEquals(copy, accepted.item(copy.id))
+                        panelAction(CatalogBackupTags.CLOSE)
+                        select(copy.id)
+                        panelAction(Tags.OPEN_EDITS)
+                        val reopened = awaitNative(restored) { it.uri == linked && it.precision == native }
+                        assertEquals(format, reopened.precisionFormat)
+                        assertEquals(edited, reopened.document)
+                        assertEquals("regular-catalog:${asset.id}", reopened.sourceId)
+                        if (displayP3) {
+                            compose.waitUntil(15_000) {
+                                compose.onAllNodesWithTag("regular-develop-tools").fetchSemanticsNodes().isNotEmpty()
+                            }
+                            compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText("Color profile"))
+                            tap("Color profile")
+                            awaitText("Source · Display P3   Interpreted · Display P3   Working · Display P3")
+                        }
+                    }
+                    Files.move(parked.toPath(), sourceFile.toPath())
+                    assertArrayEquals(originalBytes, original.read(source))
+                    assertArrayEquals(originalBytes, restored.read(linked))
+                }
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun assertCatalogProfileSample(rgb: IntArray, samples: IntArray) {
+        rgb.indices.forEach { i -> assertEquals(rgb[i].toDouble(), samples[i].toDouble(), 1.0) }
+        assertEquals(12345, samples[3])
+    }
+
+    private fun displayP3BackupWithSrgbIdentity(bytes: ByteArray, srgb: ByteArray): ByteArray = bytes.copyOf().apply {
+        val wire = ByteBuffer.wrap(this)
+        assertEquals(0x475A5243, wire.int)
+        assertEquals(11, wire.short.toInt())
+        assertEquals(1, wire.int)
+        wire.position(wire.position() + 16)
+        val uriByteLength = wire.int
+        wire.position(wire.position() + uriByteLength)
+        wire.putLong(srgb.size.toLong())
+        wire.put(MessageDigest.getInstance("SHA-256").digest(srgb))
+        assertEquals(3, wire.get().toInt())
+        assertEquals(3, wire.int)
+        assertEquals(2, wire.int)
+        val footer = size - 32
+        MessageDigest.getInstance("SHA-256").digest(copyOfRange(0, footer)).copyInto(this, footer)
+    }
+
+    private fun bayerBackupWithWrongCrop(bytes: ByteArray): ByteArray = bytes.copyOf().apply {
+        val wire = ByteBuffer.wrap(this)
+        assertEquals(0x475A5243, wire.int)
+        assertEquals(10, wire.short.toInt())
+        assertEquals(1, wire.int)
+        wire.position(wire.position() + 16)
+        val uriByteLength = wire.int
+        wire.position(wire.position() + uriByteLength + 8 + 32)
+        assertEquals(2, wire.get().toInt())
+        val widthOffset = wire.position()
+        assertEquals(3, wire.int)
+        assertEquals(2, wire.int)
+        wire.putInt(widthOffset, 2)
+        val footer = size - 32
+        MessageDigest.getInstance("SHA-256").digest(copyOfRange(0, footer)).copyInto(this, footer)
+    }
+
+    private fun catalogSrgbPng16(firstRed: Int): ByteArray = ByteArrayOutputStream().also { result ->
+        DataOutputStream(result).use { png ->
+            png.writeLong(0x89504E470D0A1A0AUL.toLong())
+            val header = ByteArrayOutputStream()
+            DataOutputStream(header).use {
+                it.writeInt(3)
+                it.writeInt(2)
+                it.write(byteArrayOf(16, 2, 0, 0, 0))
+            }
+            chunk(png, "IHDR", header.toByteArray())
+            chunk(png, "sRGB", byteArrayOf(0))
+            val compressed = ByteArrayOutputStream()
+            DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
+                repeat(2) {
+                    rows.writeByte(0)
+                    for (red in listOf(firstRed, 32_776, 40_000)) {
+                        rows.writeShort(red)
+                        rows.writeShort(16_384)
+                        rows.writeShort(49_152)
+                    }
+                }
+            }
+            chunk(png, "IDAT", compressed.toByteArray())
+            chunk(png, "IEND", byteArrayOf())
+        }
+    }.toByteArray()
+
+    private fun independentCatalogPng16Rows(bytes: ByteArray): List<IntArray> {
+        val compressed = ByteArrayOutputStream()
+        var sawSrgb = false
+        DataInputStream(bytes.inputStream()).use { input ->
+            assertEquals(0x89504E470D0A1A0AUL.toLong(), input.readLong())
+            while (true) {
+                val length = input.readInt()
+                assertTrue(length in 0..4096)
+                val tag = ByteArray(4).also(input::readFully)
+                val data = ByteArray(length).also(input::readFully)
+                assertEquals(CRC32().apply { update(tag); update(data) }.value.toInt(), input.readInt())
+                when (tag.toString(Charsets.US_ASCII)) {
+                    "IHDR" -> DataInputStream(data.inputStream()).use {
+                        assertEquals(3, it.readInt())
+                        assertEquals(2, it.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
+                    }
+                    "sRGB" -> {
+                        assertArrayEquals(byteArrayOf(0), data)
+                        sawSrgb = true
+                    }
+                    "IDAT" -> compressed.write(data)
+                    "IEND" -> {
+                        assertEquals(-1, input.read())
+                        break
+                    }
+                }
+            }
+        }
+        assertTrue(sawSrgb)
+        return DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use {
+            List(2) { _ ->
+                assertEquals(0, it.readUnsignedByte())
+                IntArray(9) { _ -> it.readUnsignedShort() }
+            }.also { _ -> assertEquals(-1, it.read()) }
+        }
+    }
+
     @Test fun catalogBackupVerifiesDestinationAndRestoresRelinkedRecipesWithoutReplacingOpenWork() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { original ->
@@ -1959,7 +2382,9 @@ class AndroidRegularCatalogRouteTest {
 
     private class PickerResults(
         private val allowCatalogBackup: Boolean = false,
-        private val expectedXmpName: String? = null
+        private val expectedXmpName: String? = null,
+        private val expectedPhotoExportTitle: String = "GZEditorPro_Edit.png",
+        private val expectBayerDng: Boolean = false
     ) : ActivityResultRegistryOwner {
         @Volatile var pendingContract: Class<*>? = null
             private set
@@ -1980,6 +2405,8 @@ class AndroidRegularCatalogRouteTest {
                                 assertEquals(listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"), types)
                             expectedXmpName != null -> assertEquals(listOf(RegularCatalogXmp.MIME, "application/xmp+xml",
                                 "application/xml", "text/xml", "application/octet-stream"), types)
+                            expectBayerDng -> assertEquals(listOf("image/x-adobe-dng", "image/dng", "image/tiff",
+                                "application/octet-stream"), types)
                             else -> assertEquals(listOf("image/jpeg", "image/png"), types)
                         }
                     }
@@ -1999,7 +2426,7 @@ class AndroidRegularCatalogRouteTest {
                         val intent = input as Intent
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
                         assertEquals("image/png", intent.type)
-                        assertEquals("GZEditorPro_Edit.png", intent.getStringExtra(Intent.EXTRA_TITLE))
+                        assertEquals(expectedPhotoExportTitle, intent.getStringExtra(Intent.EXTRA_TITLE))
                     }
                     else -> error("Unexpected picker " + contract.javaClass.name)
                 }

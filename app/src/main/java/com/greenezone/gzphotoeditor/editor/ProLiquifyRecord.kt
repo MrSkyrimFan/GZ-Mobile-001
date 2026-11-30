@@ -67,7 +67,10 @@ class ProLiquifyRecord internal constructor(
     init {
         require(ProMath.validId(layerId) && placementId.isNotBlank() && placementId.length <= 80)
         require(supportsSize(source.size) && strokes.size <= MAX_STROKES && (strokes.isNotEmpty() || material != null))
-        require(material == null || material.coverage.strokes.firstOrNull()?.target == 255)
+        if (material != null) {
+            require(material.hasCoverage)
+            require(material.baseRegion?.fits(source.size) ?: (material.coverage.strokes.first().target == 255))
+        }
         require(strokes.map { it.id }.toSet().size == strokes.size)
         require(strokes.all { it.region?.fits(source.size) != false })
         require(strokes.sumOf { it.points.size } <= MAX_POINTS && strokes.sumOf { it.stepCount(source.size) } <= MAX_STEPS)

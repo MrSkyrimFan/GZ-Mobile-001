@@ -27,6 +27,7 @@ import com.greenezone.gzphotoeditor.editor.ProActionPreflight
 import com.greenezone.gzphotoeditor.editor.ProEffectAction
 import com.greenezone.gzphotoeditor.editor.ProEffectActionMode
 import com.greenezone.gzphotoeditor.editor.ProEffectActionPlan
+import com.greenezone.gzphotoeditor.editor.ProEffectScope
 
 internal data class ProEffectActionDialogModel(
     val entries: List<ProActionLibraryEntry> = emptyList(),
@@ -38,7 +39,8 @@ internal data class ProEffectActionDialogModel(
     val confirmRemove: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
-    val mode: ProEffectActionMode = ProEffectActionMode.REPLACE
+    val mode: ProEffectActionMode = ProEffectActionMode.REPLACE,
+    val groupTarget: Boolean = false
 ) {
     val selected: ProActionLibraryEntry? get() = entries.firstOrNull { it.id == selection }
 }
@@ -84,7 +86,8 @@ internal fun ProEffectActionDialog(
                 model.error?.let { Text(it) }
                 when {
                     name != null -> {
-                        Text("Save the ordered effect settings for use in other compatible Pro documents.")
+                        Text(if (model.groupTarget) "Save the group's ordered point effects for use in other isolated groups."
+                            else "Save the ordered effect settings for use in other compatible Pro documents.")
                         OutlinedTextField(
                             value = name,
                             onValueChange = { onEvent(ProEffectActionEvent.SetName(it.take(80))) },
@@ -98,7 +101,7 @@ internal fun ProEffectActionDialog(
                         Text("Remove ${selection.name} from Saved actions?")
                     }
                     else -> {
-                        Text("Targets · " + model.targetNames.joinToString(", "))
+                        Text((if (model.groupTarget) "Group · " else "Targets · ") + model.targetNames.joinToString(", "))
                         if (model.capture != null) {
                             TextButton(
                                 onClick = { onEvent(ProEffectActionEvent.StartSave) },
@@ -111,6 +114,7 @@ internal fun ProEffectActionDialog(
                         when (selection) {
                             is ProActionLibraryEntry.Available -> {
                                 Text(selection.name)
+                                if (selection.action.pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
                                 Text(selection.action.pattern.effects.joinToString(" → ") { effect ->
                                     effect.kind.label + if (effect.enabled) "" else " (off)"
                                 })
@@ -194,11 +198,13 @@ private fun ProEffectActionReview(model: ProEffectActionDialogModel, onEvent: (P
         is ProActionPreflight.Declined -> Text(preflight.message)
         is ProActionPreflight.Ready -> {
             val plan = preflight.plan
-            if (plan.changedCount == 0) Text("These layers already use these ordered effects.")
+            if (plan.changedCount == 0) Text(if (model.groupTarget) "This group already uses these ordered effects."
+                else "These layers already use these ordered effects.")
             else {
                 val verb = if (plan.mode == ProEffectActionMode.APPEND) "Append" else "Replace"
                 val link = if (plan.mode == ProEffectActionMode.APPEND) "to" else "on"
-                Text("$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected layers.")
+                Text(if (model.groupTarget) "$verb ordered effects $link the selected group."
+                    else "$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected layers.")
                 for (target in plan.targets.filter { it.changes }) {
                     Text("${target.name} · ${target.existingCount} → ${target.resultingCount} effects")
                 }

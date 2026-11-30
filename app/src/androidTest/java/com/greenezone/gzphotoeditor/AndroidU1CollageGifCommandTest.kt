@@ -62,6 +62,7 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -316,6 +317,8 @@ class AndroidU1CollageGifCommandTest {
                 val destination = HeldGifDestination(rule.activity.contentResolver, File(storage, "held.gif"))
                 val originalBytes = bytes(source)
                 val sentinel = byteArrayOf(11, 22, 33)
+                // Imported animated GIFs use the video GIF workspace.
+                val savedNotice = "GIF saved"
                 destination.file.writeBytes(sentinel)
                 val journal = PendingExportJournal(storage)
                 rule.setContent {
@@ -334,12 +337,13 @@ class AndroidU1CollageGifCommandTest {
                     val stagedBytes = stage.readBytes()
                     assertTrue(stagedBytes.size > sentinel.size)
                     rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination.uri) }
-                    rule.waitUntil(15_000) { destination.entered.count == 0L }
-                    val copying = requireNotNull(journal.read(ExportWorkspace.GIF))
-                    assertEquals(request.id, copying.id)
-                    assertEquals(PendingExportPhase.COPYING, copying.phase)
-                    assertEquals(destination.uri.toString(), copying.destination)
+                    rule.waitUntil(15_000) { destination.beforeWriterOpen.count == 0L }
+                    val preparing = requireNotNull(journal.read(ExportWorkspace.GIF))
+                    assertEquals(request.id, preparing.id)
+                    assertEquals(PendingExportPhase.PREPARING, preparing.phase)
+                    assertEquals(destination.uri.toString(), preparing.destination)
                     assertArrayEquals(sentinel, destination.file.readBytes())
+                    assertEquals(0, destination.readbackOpens.get())
 
                     rule.onNodeWithTag("workspace-options").performTouchInput { click() }
                     val delete = rule.onNodeWithTag("workspace-command-delete").performScrollTo()
@@ -347,19 +351,39 @@ class AndroidU1CollageGifCommandTest {
                     rule.onNodeWithText("Wait for the GIF to finish copying to its destination.").assertIsDisplayed()
                     delete.performTouchInput { click() }
                     rule.onNodeWithText("Delete current work?").assertDoesNotExist()
-                    rule.onNodeWithText("GIF saved").assertDoesNotExist()
+                    rule.onNodeWithText(savedNotice).assertDoesNotExist()
                     assertEquals(imported, current.value)
                     assertArrayEquals(sentinel, destination.file.readBytes())
 
-                    destination.release.countDown()
-                    waitText("GIF saved")
+                    destination.releaseWriter.countDown()
+                    rule.waitUntil(15_000) { destination.beforeReadback.count == 0L }
+                    val copying = requireNotNull(journal.read(ExportWorkspace.GIF))
+                    assertEquals(request.id, copying.id)
+                    assertEquals(request.recipe, copying.recipe)
+                    assertEquals(request.nativeOwnerId, copying.nativeOwnerId)
+                    assertEquals(PendingExportPhase.COPYING, copying.phase)
+                    assertEquals(destination.uri.toString(), copying.destination)
+                    assertArrayEquals(stagedBytes, stage.readBytes())
+                    assertArrayEquals(stagedBytes, destination.file.readBytes())
+                    delete.assertIsDisplayed().assertIsNotEnabled()
+                    delete.performTouchInput { click() }
+                    rule.onNodeWithText("Delete current work?").assertDoesNotExist()
+                    rule.onNodeWithText(savedNotice).assertDoesNotExist()
+                    assertEquals(imported, current.value)
+
+                    destination.releaseReadback.countDown()
+                    waitText(savedNotice)
                     assertNull(journal.read(ExportWorkspace.GIF))
                     assertFalse(stage.exists())
                     assertArrayEquals(stagedBytes, destination.file.readBytes())
                     assertArrayEquals(originalBytes, bytes(source))
                     assertEquals(imported, current.value)
+                    assertEquals(1, picker.exportCodes.size)
+                    assertEquals(1, destination.writerOpens.get())
+                    assertEquals(1, destination.readbackOpens.get())
                 } finally {
-                    destination.release.countDown()
+                    destination.releaseWriter.countDown()
+                    destination.releaseReadback.countDown()
                 }
             }
         } finally {
@@ -479,22 +503,43 @@ class AndroidU1CollageGifCommandTest {
         }
     }
 
-    /** Pause the real controller at its destination open, after it has recorded COPYING. */
+    /** Hold the destination before its safe writer open and again before verified readback. */
     private class HeldGifDestination(private val media: ContentResolver, val file: File) : ContentProvider() {
         val uri: Uri = Uri.parse("content://gz-u1-test/held.gif")
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
+        val beforeWriterOpen = CountDownLatch(1)
+        val releaseWriter = CountDownLatch(1)
+        val beforeReadback = CountDownLatch(1)
+        val releaseReadback = CountDownLatch(1)
+        val writerOpens = AtomicInteger()
+        val readbackOpens = AtomicInteger()
+        @Volatile private var writerOpened = false
         val resolver: ContentResolver = ContentResolver.wrap(this)
 
         override fun onCreate() = true
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
             if (uri != this.uri) return media.openFileDescriptor(uri, mode)
-            check(mode == "wt")
-            entered.countDown()
-            if (!release.await(30, TimeUnit.SECONDS)) throw FileNotFoundException("Test copy was not released")
-            return ParcelFileDescriptor.open(file,
-                ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE)
+            return when (mode) {
+                "rw" -> {
+                    check(writerOpens.incrementAndGet() == 1) { "The destination was opened for writing twice." }
+                    beforeWriterOpen.countDown()
+                    if (!releaseWriter.await(30, TimeUnit.SECONDS)) {
+                        throw FileNotFoundException("Test writer was not released")
+                    }
+                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE).also { writerOpened = true }
+                }
+                "r" -> {
+                    if (writerOpened) {
+                        check(readbackOpens.incrementAndGet() == 1) { "The destination was read back twice." }
+                        beforeReadback.countDown()
+                        if (!releaseReadback.await(30, TimeUnit.SECONDS)) {
+                            throw FileNotFoundException("Test readback was not released")
+                        }
+                    }
+                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+                else -> throw FileNotFoundException("Unexpected destination mode $mode")
+            }
         }
 
         override fun getType(uri: Uri): String? = if (uri == this.uri) "image/gif" else media.getType(uri)

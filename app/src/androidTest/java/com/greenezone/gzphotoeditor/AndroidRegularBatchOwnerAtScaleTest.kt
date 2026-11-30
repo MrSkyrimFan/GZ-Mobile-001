@@ -2,9 +2,12 @@ package com.greenezone.gzphotoeditor
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.system.StructStat
 import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -20,10 +23,13 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,30 +38,50 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.Fixture
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Failure
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
+import com.greenezone.gzphotoeditor.ui.openEmptyNativePng16BatchDestination
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -64,6 +90,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.xml.sax.SAXException
 
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -464,6 +491,626 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun jpegCreditFreezesAtEnqueueAndSurvivesCatalogEditAndColdStorageRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(1)
+            val itemId = inputs.targets.single().itemId
+            val startedCatalog = snapshot(fixture.catalogStore)
+            val item = requireNotNull(startedCatalog.catalog.item(itemId))
+            val frozenCredit = "Café & <Studio> 山"
+            val editedCredit = "Updated catalog credit"
+            val privateDescription = "Catalog description stays private"
+            val seeded = (startedCatalog.catalog.updateItem(
+                item.id, item.version, item.metadata.copy(creditLine = frozenCredit, description = privateDescription)
+            ) as RegularCatalog.Update.Accepted).catalog
+            val collectionId = UUID.randomUUID()
+            val catalog = (seeded.createSmartCollection(collectionId, "JPEG credit",
+                RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(startedCatalog.identity, catalog) is RegularCatalogStore.Result.Ok)
+
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch(collectionId)
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                val credit = compose.onNodeWithTag("regular-batch-embed-jpeg-credit")
+                credit.assertIsNotSelected()
+                touchTag("regular-batch-embed-jpeg-credit")
+                credit.assertIsSelected()
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed()
+                val job = requireNotNull(makeRunner(fixture.storage).active()).job
+                assertNull(job.items.single().outputs.first().plan.jpegCreditLine)
+                val jpeg = job.items.single().outputs.last()
+                assertEquals(frozenCredit, jpeg.plan.jpegCreditLine)
+                assertEquals(Failure.LOW_STORAGE, jpeg.failure)
+                assertTrue(jpeg.attempts.isEmpty())
+
+                tap("Back to catalog")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(itemId))
+                touchTag(Tags.item(itemId))
+                touchTag("regular-catalog-edit-details")
+                compose.onNodeWithTag("regular-catalog-credit").performScrollTo().performTextReplacement(editedCredit)
+                touchTag("regular-catalog-save-details")
+                await("Photo details saved.").assertIsDisplayed()
+                assertEquals(editedCredit, snapshot(fixture.catalogStore).catalog.item(itemId)?.metadata?.creditLine)
+                job
+            }
+
+            val png = paused.items.single().outputs.first()
+            val waiting = paused.items.single().outputs.last()
+            val pngUri = Uri.parse(requireNotNull(png.publication).destination.uri)
+            val originalPng = fixture.read(pngUri)
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch(collectionId)
+                await("1 of 2 verified").assertIsDisplayed()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(png, completed.output(png.plan.id))
+            assertArrayEquals(originalPng, fixture.read(pngUri))
+            val jpeg = requireNotNull(completed.output(waiting.plan.id))
+            assertEquals(waiting.plan, jpeg.plan)
+            assertEquals(1, jpeg.attempts.size)
+            val receipt = requireNotNull(jpeg.publication)
+            val jpegBytes = fixture.read(Uri.parse(receipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(jpegBytes), jpegBytes.size.toLong()), receipt.independentlyRead)
+            assertEquals(3 to 2, baselineJpegFrame(jpegBytes))
+            assertEquals(frozenCredit, independentJpegCredit(jpegBytes))
+
+            val renderedJpeg = requireNotNull(BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size))
+            val renderedPng = requireNotNull(BitmapFactory.decodeByteArray(originalPng, 0, originalPng.size))
+            try {
+                val fixed = renderedPng.getPixel(1, 1)
+                assertEquals(0xff203855.toInt(), fixed)
+                val sample = renderedJpeg.getPixel(1, 1)
+                for (shift in listOf(0, 8, 16)) {
+                    assertTrue(kotlin.math.abs(((sample ushr shift) and 255) - ((fixed ushr shift) and 255)) <= 14)
+                }
+            } finally {
+                renderedJpeg.recycle()
+                renderedPng.recycle()
+            }
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
+            val retained = requireNotNull(snapshot(fixture.catalogStore).catalog.item(itemId))
+            assertEquals(editedCredit, retained.metadata.creditLine)
+            assertEquals(privateDescription, retained.metadata.description)
+        }
+    }
+
+    @Test fun displayP3BatchKeepsFrozenPngProfileAcrossColdRetryAndWritesNativeSamples() = runBlocking {
+        Fixture().use { fixture ->
+            val sourceBytes = ByteArrayOutputStream().also { out ->
+                val image = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888)
+                try {
+                    val pixels = intArrayOf(Color.RED, 0xadff0000.toInt(), Color.BLACK)
+                    repeat(2) { y -> image.setPixels(pixels, 0, 3, 0, y, 3, 1) }
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, out))
+                } finally {
+                    image.recycle()
+                }
+            }.toByteArray()
+            val sourceUri = fixture.media("batch-p3-source-${UUID.randomUUID()}.png", sourceBytes)
+            val source = RegularCatalog.SourceAsset(
+                UUID.randomUUID(), sourceUri.toString(), sha256(sourceBytes), sourceBytes.size.toLong()
+            )
+            val itemId = UUID.randomUUID()
+            val original = requireNotNull((RegularCatalog.empty().importOriginal(
+                source, itemId, UUID.randomUUID(), "Original capture", EditDocument()
+            ) as? RegularCatalog.Update.Accepted)).catalog
+            val collection = UUID.randomUUID()
+            val catalog = (original.createSmartCollection(collection, "Display P3 deliveries",
+                RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+
+            val lowSpace = AtomicBoolean(true)
+            val documents = MediaDocuments(fixture)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path -> if (lowSpace.get()) 0L else path.usableSpace }
+            }
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch(collection)
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                val profile = compose.onNodeWithTag("regular-batch-display-p3-png")
+                profile.assertIsNotSelected()
+                touchTag("regular-batch-display-p3-png")
+                profile.assertIsSelected()
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("Retry storage and resume").assertIsDisplayed()
+                val job = requireNotNull(makeRunner(fixture.storage).active()).job
+                val (png, jpeg) = job.items.single().outputs
+                assertEquals(source, job.items.single().source)
+                assertEquals(ImageExportFormat.PNG, png.plan.settings.format)
+                assertTrue(png.plan.displayP3Png)
+                assertEquals(Failure.LOW_STORAGE, png.failure)
+                assertTrue(png.attempts.isEmpty())
+                assertEquals(ImageExportFormat.JPEG, jpeg.plan.settings.format)
+                assertTrue(!jpeg.plan.displayP3Png)
+                assertEquals(Phase.PLANNED, jpeg.phase)
+                assertEquals(0, documents.createCalls)
+                job
+            }
+
+            val journal = File(fixture.storage.filesDir,
+                "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+            journal.inputStream().use { stream ->
+                val header = DataInputStream(stream)
+                assertEquals(0x475a424a, header.readInt())
+                assertEquals(5, header.readUnsignedShort())
+            }
+            val restored = journal.inputStream().use { RegularBatchExportCodec.read(it).job }
+            assertEquals(paused.snapshot, restored.snapshot)
+            val current = snapshot(fixture.catalogStore)
+            val item = requireNotNull(current.catalog.item(itemId))
+            val renamed = (current.catalog.updateItem(item.id, item.version, item.metadata.copy(name = "Renamed after enqueue"))
+                as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(current.identity, renamed) is RegularCatalogStore.Result.Ok)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch(collection)
+                await("Display P3 PNG · 8-bit").assertIsDisplayed()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+            }
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(paused.items.single().outputs.map { it.plan }, completed.items.single().outputs.map { it.plan })
+            val (png, jpeg) = completed.items.single().outputs
+            val pngReceipt = requireNotNull(png.publication)
+            val managed = fixture.read(Uri.parse(pngReceipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(managed), managed.size.toLong()), pngReceipt.independentlyRead)
+            assertDisplayP3BatchPng(managed)
+            val jpegBytes = fixture.read(Uri.parse(requireNotNull(jpeg.publication).destination.uri))
+            assertEquals(3 to 2, baselineJpegFrame(jpegBytes))
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertArrayEquals(sourceBytes, fixture.read(sourceUri))
+        }
+    }
+
+    @Test fun nativeCatalogBatchPng16RefusesOriginalAliasAndColdRetriesFrozenRgba16() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = false)
+    }
+
+    @Test fun nativeCatalogBatchDisplayP3Png16KeepsProfileAndRgba16ThroughColdRetry() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = true)
+    }
+
+    @Test fun nativeCatalogBatchBayerDngWritesCalibratedRgb16ThroughColdRetry() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = false, bayerDng = true)
+    }
+
+    @Test fun nativeCatalogBatchDisplayP3OriginalKeepsBothTargetProfilesThroughProtectedDelivery() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = true, p3Original = true)
+    }
+
+    private suspend fun nativeCatalogBatchRefusalAndColdRetry(
+        displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false
+    ) {
+        val profileLabel = if (displayP3) "16-bit Display P3 PNG" else "16-bit sRGB PNG"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-batch-png16-").toFile()
+        try {
+            Fixture().use { fixture ->
+                val inputProfile = if (p3Original) PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3) else null
+                if (inputProfile != null) assertEquals(
+                    "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(inputProfile)
+                )
+                val originalBytes = when {
+                    inputProfile != null -> independentlyPackedDisplayP3Png16(inputProfile)
+                    bayerDng -> listedPointBayerDngBytes()
+                    else -> batchRgba16Fixture()
+                }
+                if (bayerDng) {
+                    assertEquals(650, originalBytes.size)
+                    assertEquals("343bd869c5c0e05879084575fd44ea200ae7769a743c868041164c26566d9ee5",
+                        sha256(originalBytes))
+                }
+                val authority = context.packageName + ".hdrmerge"
+                val extension = if (bayerDng) "dng" else "png"
+                val sourceFile = File(folder, "sample.$extension").apply { writeBytes(originalBytes) }
+                val outputFile = File(folder, "new.png").apply { check(createNewFile()) }
+                val sourceUri = FileProvider.getUriForFile(context, authority, sourceFile)
+                val alias = escapedFileProviderAlias(fixture.resolver, sourceUri)
+                val outputUri = FileProvider.getUriForFile(context, authority, outputFile)
+                val convertedUri = if (p3Original) FileProvider.getUriForFile(context, authority,
+                    File(folder, "converted.png").apply { check(createNewFile()) }) else null
+                val firstFolder = Uri.parse("content://$authority/tree/first")
+                val secondFolder = Uri.parse("content://$authority/tree/second")
+                val conversionFolder = Uri.parse("content://$authority/tree/conversion")
+                val refusal = AtomicReference<String?>()
+                val documents = object : RegularBatchDocuments {
+                    override fun persistScope(tree: Uri) = requireScope(tree)
+                    override fun requireScope(tree: Uri) {
+                        check(tree == firstFolder || tree == secondFolder || (convertedUri != null && tree == conversionFolder))
+                    }
+                    override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
+                        val tree = Uri.parse(plan.scopeUri)
+                        requireScope(tree)
+                        check(plan.nativePng16 && plan.displayP3Png == (displayP3 && tree != conversionFolder) &&
+                            plan.mime == "image/png")
+                        beforeCreate()
+                        val target = when (tree) {
+                            firstFolder -> alias
+                            conversionFolder -> requireNotNull(convertedUri)
+                            else -> outputUri
+                        }
+                        return RegularBatchExport.Destination(plan.scopeUri, target.toString(), "$authority:${tree.lastPathSegment}")
+                    }
+
+                    override fun write(target: RegularBatchExport.Destination): OutputStream =
+                        error("Native PNG16 must use the protected descriptor writer.")
+
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+                        return try {
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                        } catch (failure: IOException) {
+                            refusal.set(failure.message)
+                            throw failure
+                        }
+                    }
+
+                    override fun read(target: RegularBatchExport.Destination) =
+                        requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                }
+                val source = RegularCatalog.SourceAsset(UUID.randomUUID(), sourceUri.toString(), sha256(originalBytes),
+                    originalBytes.size.toLong(), png16Srgb = if (bayerDng || p3Original) null else RegularCatalog.Png16Srgb(3, 2),
+                    bayerDng = if (bayerDng) RegularCatalog.BayerDng(3, 2) else null,
+                    png16DisplayP3 = if (p3Original) RegularCatalog.Png16DisplayP3(3, 2) else null)
+                val itemId = UUID.randomUUID()
+                val recipe = EditDocument(grade = Grade(exposure = -1f))
+                val original = (RegularCatalog.empty().importOriginal(source, itemId, UUID.randomUUID(),
+                    "Precision Batch", recipe) as RegularCatalog.Update.Accepted).catalog
+                val collectionId = UUID.randomUUID()
+                val catalog = (original.createSmartCollection(collectionId, "Native batch deliveries",
+                    RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+                val runner: (Context) -> RegularBatchRunner = { storage -> RegularBatchRunner(storage, documents) }
+
+                val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch(collectionId)
+                    tap("Select all shown")
+                    compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
+                    val precision = await(profileLabel)
+                    if (!precision.isDisplayed()) precision.performScrollTo()
+                    precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    if (bayerDng) compose.onNodeWithText("16-bit Display P3 PNG").assertDoesNotExist()
+                    compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
+                    tap("Choose output folder…")
+                    deliver(picker, firstFolder)
+                    await("Destination uncertain").assertIsDisplayed()
+                    requireNotNull(runner(fixture.storage).active()).job
+                }
+                assertEquals("The batch destination refers to the original. It was left untouched.", refusal.get())
+                assertArrayEquals(originalBytes, fixture.read(sourceUri))
+                assertEquals(0L, outputFile.length())
+                val frozen = paused.items.single()
+                val attempted = frozen.outputs.single()
+                assertEquals(recipe, frozen.document())
+                assertEquals(source, frozen.source)
+                assertTrue(attempted.plan.nativePng16)
+                assertEquals(displayP3, attempted.plan.displayP3Png)
+                assertEquals(Phase.UNCERTAIN, attempted.phase)
+                assertEquals(alias.toString(), requireNotNull(attempted.currentAttempt).destination.uri)
+                val stage = requireNotNull(attempted.stage)
+                assertEquals(RegularBatchExport.StagePixelSize(3, 2), stage.pixelSize)
+
+                val journal = File(fixture.storage.filesDir,
+                    "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+                DataInputStream(journal.inputStream()).use { wire ->
+                    assertEquals(0x475a424a, wire.readInt())
+                    assertEquals(when {
+                        p3Original -> 9
+                        bayerDng -> 8
+                        displayP3 -> 7
+                        else -> 6
+                    }, wire.readUnsignedShort())
+                }
+                assertEquals(paused.snapshot, journal.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
+                val latest = snapshot(fixture.catalogStore)
+                val changed = (latest.catalog.edit(itemId, requireNotNull(latest.catalog.item(itemId)).version,
+                    UUID.randomUUID(), EditDocument()) as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(latest.identity, changed) is RegularCatalogStore.Result.Ok)
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch(collectionId)
+                    await(profileLabel).assertIsDisplayed()
+                    assertEquals(paused.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                    tap("Retry in a different folder…")
+                    deliver(picker, secondFolder)
+                    await("1 of 1 verified", 60_000).assertIsDisplayed()
+                }
+
+                val completed = requireNotNull(runner(fixture.storage).active()).job
+                val finalItem = completed.items.single()
+                val final = finalItem.outputs.single()
+                assertEquals(frozen.recipe, finalItem.recipe)
+                assertEquals(frozen.source, finalItem.source)
+                assertEquals(attempted.plan, final.plan)
+                assertEquals(stage, final.stage)
+                assertEquals(2, final.attempts.size)
+                assertEquals(attempted.currentAttempt, final.attempts.first())
+                val output = fixture.read(outputUri)
+                val publication = requireNotNull(final.publication)
+                assertEquals(outputUri.toString(), publication.destination.uri)
+                assertEquals(RegularBatchExport.Bytes(sha256(output), output.size.toLong()), publication.independentlyRead)
+                if (inputProfile != null && convertedUri != null) {
+                    val p3 = independentlyReadProfilePng16(output, inputProfile)
+                    assertNativeP3InputFirstSample(p3, intArrayOf(33557, 16326, 8086))
+                    val changedCatalog = snapshot(fixture.catalogStore)
+                    val changedItem = requireNotNull(changedCatalog.catalog.item(itemId))
+                    assertEquals(EditDocument(), changedItem.head.document())
+                    val authored = (changedCatalog.catalog.edit(itemId, changedItem.version, UUID.randomUUID(), recipe)
+                        as RegularCatalog.Update.Accepted).catalog
+                    assertTrue(fixture.catalogStore.commit(changedCatalog.identity, authored) is RegularCatalogStore.Result.Ok)
+                    ActivityScenario.launch(MainActivity::class.java).use { host ->
+                        val picker = FolderPicker()
+                        mount(host, fixture, picker, runner)
+                        openBatch(collectionId)
+                        tap("New batch")
+                        tap("Select all shown")
+                        val srgbFormat = await("16-bit sRGB PNG")
+                        if (!srgbFormat.isDisplayed()) srgbFormat.performScrollTo()
+                        srgbFormat.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        tap("Choose output folder…")
+                        deliver(picker, conversionFolder)
+                        await("1 of 1 verified", 60_000).assertIsDisplayed()
+                    }
+                    val convertedJob = requireNotNull(runner(fixture.storage).active()).job
+                    assertTrue(completed.jobId != convertedJob.jobId)
+                    val converted = convertedJob.items.single()
+                    assertEquals(source, converted.source)
+                    assertEquals(recipe, converted.document())
+                    assertEquals(requireNotNull(authored.item(itemId)).head.id, converted.revisionId)
+                    val convertedOutput = converted.outputs.single()
+                    assertTrue(convertedOutput.plan.nativePng16 && !convertedOutput.plan.displayP3Png)
+                    assertEquals(Phase.VERIFIED, convertedOutput.phase)
+                    assertEquals(1, convertedOutput.attempts.size)
+                    val convertedProof = requireNotNull(convertedOutput.publication)
+                    assertEquals(convertedUri.toString(), convertedProof.destination.uri)
+                    val delivered = fixture.read(convertedUri)
+                    assertEquals(RegularBatchExport.Bytes(sha256(delivered), delivered.size.toLong()), convertedProof.independentlyRead)
+                    val convertedJournal = File(fixture.storage.filesDir,
+                        "${RegularBatchExportStore.DIRECTORY_NAME}/${convertedJob.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+                    DataInputStream(convertedJournal.inputStream()).use {
+                        assertEquals(0x475a424a, it.readInt())
+                        assertEquals(9, it.readUnsignedShort())
+                    }
+                    assertEquals(convertedJob.snapshot, convertedJournal.inputStream().use {
+                        RegularBatchExportCodec.read(it).job.snapshot
+                    })
+                    val srgb = independentlyReadProfilePng16(delivered)
+                    assertNativeP3InputFirstSample(srgb, intArrayOf(36133, 15062, 5154))
+                    assertArrayEquals(output, fixture.read(outputUri))
+                } else assertNativeBatchPng16Delivery(output, displayP3, bayerDng)
+                assertArrayEquals(originalBytes, fixture.read(sourceUri))
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun assertNativeP3InputFirstSample(samples: IntArray, rgb: IntArray) {
+        for (i in rgb.indices) assertEquals(rgb[i].toDouble(), samples[i].toDouble(), 1.0)
+        assertEquals(12345, samples[3])
+    }
+
+    private fun batchRgba16Fixture(): ByteArray = ByteArrayOutputStream().also { result ->
+        fun DataOutputStream.chunk(name: String, data: ByteArray) {
+            val tag = name.toByteArray(Charsets.US_ASCII)
+            writeInt(data.size)
+            write(tag)
+            write(data)
+            writeInt(CRC32().apply { update(tag); update(data) }.value.toInt())
+        }
+        DataOutputStream(result).use { png ->
+            png.writeLong(0x89504E470D0A1A0AUL.toLong())
+            png.chunk("IHDR", ByteBuffer.allocate(13).putInt(3).putInt(2).put(byteArrayOf(16, 6, 0, 0, 0)).array())
+            png.chunk("sRGB", byteArrayOf(0))
+            val compressed = ByteArrayOutputStream()
+            DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
+                repeat(2) {
+                    rows.writeByte(0)
+                    intArrayOf(32768, 16384, 49152, 0x8123, 32776, 0, 65535, 0xffff,
+                        40000, 200, 9876, 0x1234).forEach(rows::writeShort)
+                }
+            }
+            png.chunk("IDAT", compressed.toByteArray())
+            png.chunk("IEND", byteArrayOf())
+        }
+    }.toByteArray()
+
+    private fun assertNativeBatchPng16Delivery(bytes: ByteArray, displayP3: Boolean, bayerDng: Boolean) {
+        val compressed = ByteArrayOutputStream()
+        val chunks = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504E470D0A1A0AUL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                assertTrue(size in 0..4096)
+                val tag = ByteArray(4).also(png::readFully)
+                val data = ByteArray(size).also(png::readFully)
+                assertEquals(CRC32().apply { update(tag); update(data) }.value.toInt(), png.readInt())
+                val kind = tag.toString(Charsets.US_ASCII)
+                chunks += kind
+                when (kind) {
+                    "IHDR" -> assertArrayEquals(
+                        ByteBuffer.allocate(13).putInt(3).putInt(2).put(byteArrayOf(16, (if (bayerDng) 2 else 6).toByte(), 0, 0, 0)).array(), data
+                    )
+                    "sRGB" -> assertArrayEquals(byteArrayOf(0), data)
+                    "gAMA" -> assertArrayEquals(ByteBuffer.allocate(4).putInt(45455).array(), data)
+                    "iCCP" -> {
+                        val signature = "Display P3".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0)
+                        assertArrayEquals(signature, data.copyOfRange(0, signature.size))
+                        val icc = InflaterInputStream(data.inputStream(signature.size, data.size - signature.size))
+                            .use { it.readBytes() }
+                        assertEquals(588, icc.size)
+                        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(icc))
+                    }
+                    "IDAT" -> compressed.write(data)
+                    "IEND" -> {
+                        assertEquals(0, size)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected native batch PNG chunk $kind")
+                }
+            }
+        }
+        val expectedChunks = if (displayP3) listOf("IHDR", "iCCP", "IDAT", "IEND")
+            else listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND")
+        assertEquals(expectedChunks, chunks)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            if (bayerDng) {
+                val rgb = List(2) {
+                    assertEquals(0, rows.readUnsignedByte())
+                    IntArray(9) { rows.readUnsignedShort() }
+                }
+                // Independently calibrated -1 EV after the listed repair in the exact 3 × 2 native crop.
+                // The unrepaired red at (1,1) would be 48693 instead of 28146.
+                val repaired = intArrayOf(28146, 30581, 36483)
+                val reference = intArrayOf(28146, 27927, 34127)
+                for (i in repaired.indices) {
+                    assertEquals(repaired[i].toDouble(), rgb[1][i + 3].toDouble(), 1.0)
+                    assertEquals(reference[i].toDouble(), rgb[0][i].toDouble(), 1.0)
+                }
+                assertEquals(-1, rows.read())
+                return
+            }
+            repeat(2) {
+                assertEquals(0, rows.readUnsignedByte())
+                val rgba = IntArray(12) { rows.readUnsignedShort() }
+                if (displayP3) {
+                    // W3C CSS Color 4 D65 matrices, with independently computed IEC transfer and 0.5 linear exposure.
+                    val rgb = intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+                    for (i in rgb.indices) {
+                        assertEquals("Display P3 RGB16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
+                    }
+                } else {
+                    // Independent sRGB transfer of the first two red codes at 0.5 linear exposure.
+                    assertEquals(23644, rgba[0])
+                    assertEquals(23650, rgba[4])
+                }
+                assertArrayEquals(intArrayOf(0x8123, 0xffff, 0x1234), intArrayOf(rgba[3], rgba[7], rgba[11]))
+            }
+            assertEquals(-1, rows.read())
+        }
+    }
+
+    private fun assertDisplayP3BatchPng(bytes: ByteArray) {
+        val compressed = ByteArrayOutputStream()
+        val chunks = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504E470D0A1A0AUL.toLong(), png.readLong())
+            while (true) {
+                val count = png.readInt()
+                assertTrue(count in 0..2_048)
+                val type = ByteArray(4).also(png::readFully)
+                val data = ByteArray(count).also(png::readFully)
+                assertEquals(CRC32().apply { update(type); update(data) }.value.toInt(), png.readInt())
+                val name = type.toString(Charsets.US_ASCII)
+                chunks += name
+                when (name) {
+                    "IHDR" -> DataInputStream(data.inputStream()).use {
+                        assertEquals(3, it.readInt())
+                        assertEquals(2, it.readInt())
+                        assertArrayEquals(byteArrayOf(8, 6, 0, 0, 0), it.readBytes())
+                    }
+                    "iCCP" -> {
+                        val signature = "Display P3".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0)
+                        assertArrayEquals(signature, data.copyOfRange(0, signature.size))
+                        val icc = InflaterInputStream(data.inputStream(signature.size, data.size - signature.size)).use { it.readBytes() }
+                        assertEquals(588, icc.size)
+                        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(icc))
+                    }
+                    "IDAT" -> compressed.write(data)
+                    "IEND" -> {
+                        assertEquals(0, count)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected managed PNG chunk $name")
+                }
+            }
+        }
+        assertEquals(listOf("IHDR", "iCCP", "IDAT", "IEND"), chunks)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            repeat(2) {
+                assertEquals(0, rows.readUnsignedByte())
+                // Display P3 native codes for sRGB red with full and partial straight alpha, and opaque black.
+                assertArrayEquals(intArrayOf(234, 51, 35, 255, 234, 51, 35, 173, 0, 0, 0, 255),
+                    IntArray(12) { rows.readUnsignedByte() })
+            }
+            assertEquals(-1, rows.read())
+        }
+    }
+
+    private fun independentJpegCredit(bytes: ByteArray): String {
+        val prefix = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.US_ASCII)
+        val packets = mutableListOf<ByteArray>()
+        DataInputStream(bytes.inputStream()).use { jpeg ->
+            assertEquals(0xffd8, jpeg.readUnsignedShort())
+            while (true) {
+                val marker = jpeg.readUnsignedShort()
+                if (marker == 0xffda) break
+                assertEquals(0xff00, marker and 0xff00)
+                val length = jpeg.readUnsignedShort() - 2
+                assertTrue(length >= 0 && length <= jpeg.available())
+                val body = ByteArray(length).also(jpeg::readFully)
+                if (marker == 0xffe1 && body.size >= prefix.size &&
+                    body.copyOfRange(0, prefix.size).contentEquals(prefix)) {
+                    packets += body.copyOfRange(prefix.size, body.size)
+                }
+            }
+        }
+        val parser = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+        }.newDocumentBuilder()
+        parser.setEntityResolver { _, _ -> throw SAXException("Unexpected external resource") }
+        val xmp = parser.parse(packets.single().inputStream())
+        val credit = xmp.getElementsByTagNameNS("http://ns.adobe.com/photoshop/1.0/", "Credit")
+        assertEquals(1, credit.length)
+        assertEquals(0, xmp.getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", "description").length)
+        assertEquals(0, xmp.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/rights/", "UsageTerms").length)
+        assertEquals(0, xmp.getElementsByTagNameNS("http://ns.adobe.com/exif/1.0/", "GPSLatitude").length)
+        return credit.item(0).textContent
+    }
+
     private fun baselineJpegFrame(bytes: ByteArray): Pair<Int, Int> {
         val header = ByteBuffer.wrap(bytes)
         assertEquals(0xffd8, header.short.toInt() and 0xffff)
@@ -507,7 +1154,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
     private fun openBatch(collectionId: UUID) {
         tap("Options")
-        tap("Catalog…")
+        val catalogCommand = "workspace-command-open_catalog"
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag(catalogCommand).fetchSemanticsNodes().isNotEmpty() }
+        touchTag(catalogCommand)
         compose.waitUntil(15_000) { compose.onNodeWithTag(Tags.PANEL).isDisplayed() }
         touchTag(Tags.FILTER)
         compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(collectionId))

@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -10,6 +11,7 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import java.util.zip.DataFormatException
 import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 import java.util.zip.Inflater
 import kotlin.math.abs
 import kotlin.math.pow
@@ -29,7 +31,9 @@ internal object PrecisionPng16 {
     private const val RGB = 2
     private const val RGBA = 6
     private const val IHDR = 0x49484452
+    private const val PLTE = 0x504C5445
     private const val SRGB = 0x73524742
+    private const val CICP = 0x63494350
     private const val ICCP = 0x69434350
     private const val MAX_ICCP_BYTES = PrecisionTiff16.MAX_PROFILE_BYTES + 1024
     private const val GAMA = 0x67414D41
@@ -38,8 +42,74 @@ internal object PrecisionPng16 {
     private const val IEND = 0x49454E44
     private const val SRGB_GAMMA = 45_455
     private val signature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+    private val signatureValue = ByteBuffer.wrap(signature).getLong()
+    private const val INVALID_COLOR_SIGNAL = "PNG color metadata is invalid."
+    private const val HDR_OPEN_GUIDE = "Use Open HDR PQ PNG for a supported Rec.2020 PQ file, or open an SDR export."
+    private val rec2020PqColorSignal = byteArrayOf(9, 16, 0, 1)
     private val srgbChromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
     private val displayP3Chromaticities = intArrayOf(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
+
+    class UnsupportedOpenColorSignal(message: String) : IOException(message)
+
+    /**
+     * Ordinary Android decoding targets an SDR preview. Inspect cICP before IDAT so a
+     * platform that ignores the chunk cannot interpret HDR samples as sRGB.
+     * Leave SDR color handling and the rest of the file validation to the platform.
+     */
+    internal fun requireOrdinarySdrColor(source: InputStream, checkActive: () -> Unit) {
+        val input = DataInputStream(source.buffered())
+        try {
+            if (input.readLong() != signatureValue) return
+            val scratch = ByteArray(BUFFER_BYTES)
+            var colorSignalAllowed = true
+            while (true) {
+                checkActive()
+                val length = input.readInt()
+                val type = input.readInt()
+                if (type == IDAT || type == IEND) return
+                if (type == CICP) {
+                    if (!colorSignalAllowed) throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
+                    colorSignalAllowed = false
+                    val signal = readOrdinaryColorSignal(input, length)
+                    if (isHdrTransfer(signal[1].toInt())) {
+                        throw UnsupportedOpenColorSignal(
+                            "HDR PNG cannot be opened as a Regular photo. " + HDR_OPEN_GUIDE
+                        )
+                    }
+                    continue
+                }
+                if (type == PLTE) colorSignalAllowed = false
+                if (length < 0) return
+                var remaining = length
+                while (remaining > 0) {
+                    checkActive()
+                    val count = minOf(remaining, scratch.size)
+                    input.readFully(scratch, 0, count)
+                    remaining -= count
+                }
+                input.readInt() // CRC is validated by the platform for unrelated chunks.
+            }
+        } catch (_: EOFException) {
+            // Short and unrecognized inputs still use the ordinary decoder's error path.
+        }
+    }
+
+    private fun readOrdinaryColorSignal(input: DataInputStream, length: Int): ByteArray {
+        if (length != 4) throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
+        val signal = ByteArray(4)
+        try {
+            input.readFully(signal)
+            val crc = chunkCrc(CICP).apply { update(signal) }
+            if (input.readInt() != crc.value.toInt() || signal[2].toInt() != 0 || signal[3].toInt() !in 0..1) {
+                throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
+            }
+        } catch (_: EOFException) {
+            throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
+        }
+        return signal
+    }
+
+    private fun isHdrTransfer(transfer: Int): Boolean = transfer == 16 || transfer == 18
 
     internal fun supportsStandardDimensions(width: Int, height: Int): Boolean =
         width in 1..MAX_EDGE && height in 1..MAX_EDGE && width.toLong() * height <= MAX_PIXELS
@@ -167,12 +237,66 @@ internal object PrecisionPng16 {
         }
 
         companion object {
-            internal fun read(source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean): Frame = try {
-                val raster = decode(source, cancelCheck, allowWorkingIcc)
+            internal fun read(
+                source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean, catalogProfile: Boolean = false
+            ): Frame = try {
+                val raster = decode(source, cancelCheck, allowWorkingIcc, catalogProfile = catalogProfile)
                 cancelCheck()
                 Frame(raster)
             } catch (truncated: EOFException) {
                 throw IOException("Truncated 16-bit PNG.", truncated)
+            }
+        }
+    }
+
+    /** Exact encoded Rec.2020 PQ samples, separate from the SDR PNG frame API. */
+    internal class Rec2020PqFrame private constructor(private val raster: Raster) {
+        val info: Info get() = raster.info
+
+        fun readLinearSrgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit) {
+            val width = info.width
+            val channels = if (info.hasAlpha) 4 else 3
+            require(y in 0 until info.height && destination.size >= width * channels)
+            var input = y * width * channels
+            val transfer = pqLinearReference
+            for (x in 0 until width) {
+                if (x % 128 == 0) checkActive()
+                val red = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
+                val green = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
+                val blue = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
+                val offset = x * channels
+                // D65 linear Rec.2020 → linear sRGB/BT.709. Retain signed out-of-gamut values.
+                destination[offset] = (1.660491002108434 * red - 0.587641138788550 * green -
+                    0.072849863319885 * blue).toFloat()
+                destination[offset + 1] = (-0.124550474521591 * red + 1.132899897125960 * green -
+                    0.008349422604369 * blue).toFloat()
+                destination[offset + 2] = (-0.018150763354905 * red - 0.100578898008007 * green +
+                    1.118729661362913 * blue).toFloat()
+                if (info.hasAlpha) {
+                    destination[offset + 3] = (raster.samples[input++].toInt() and MAX_SAMPLE) / MAX_SAMPLE.toFloat()
+                }
+            }
+            checkActive()
+        }
+
+        internal companion object {
+            private val pqLinearReference: FloatArray by lazy {
+                FloatArray(MAX_SAMPLE + 1) { code ->
+                    val signal = (code.toDouble() / MAX_SAMPLE).pow(32.0 / 2523)
+                    val pq = (signal - 3424.0 / 4096).coerceAtLeast(0.0) /
+                        (2413.0 / 128 - 2392.0 / 128 * signal)
+                    // BT.2100 PQ EOTF gives absolute display light. Use the HDR authoring
+                    // reference white as one unit, preserving the full 10,000-nit range.
+                    (10_000.0 / HDR_PQ_REFERENCE_WHITE * pq.pow(16_384.0 / 2610)).toFloat()
+                }
+            }
+
+            fun read(source: InputStream, checkActive: () -> Unit): Rec2020PqFrame = try {
+                val raster = decode(source, checkActive, allowWorkingIcc = false, requireRec2020Pq = true)
+                checkActive()
+                Rec2020PqFrame(raster)
+            } catch (truncated: EOFException) {
+                throw IOException("Truncated HDR PQ PNG.", truncated)
             }
         }
     }
@@ -184,6 +308,9 @@ internal object PrecisionPng16 {
     /** Additional narrow profile admission for the native Regular photo picker and exact reopen. */
     internal fun readManaged(source: InputStream, cancelCheck: () -> Unit): Frame =
         Frame.read(source, cancelCheck, allowWorkingIcc = true)
+
+    internal fun readCatalog(source: InputStream, cancelCheck: () -> Unit): Frame =
+        Frame.read(source, cancelCheck, allowWorkingIcc = true, catalogProfile = true)
 
     /**
      * Applies exposure to linear Float32 RGB, clips once when writing SDR samples, and copies
@@ -219,11 +346,21 @@ internal object PrecisionPng16 {
     internal fun writeLinearSrgb(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean, exposureEv: Float,
         cancelCheck: () -> Unit, sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearRgb(
+        width, height, destination, hasAlpha, PrecisionTiff16.ColorSpace.SRGB,
+        exposureEv, cancelCheck, sourceFormat, fillRow
+    )
+
+    /** The producer supplies linear samples in the declared SDR output color space. */
+    internal fun writeLinearRgb(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        colorSpace: PrecisionTiff16.ColorSpace, exposureEv: Float, cancelCheck: () -> Unit,
+        sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
     ): Info {
         require(supportsOutputDimensions(width, height, sourceFormat))
         requireExposure(exposureEv)
         cancelCheck()
-        val info = Info(width, height, hasAlpha, renderingIntent = 0)
+        val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = colorSpace)
         val channels = if (hasAlpha) 4 else 3
         val linear = FloatArray(width * channels)
         val factor = 2.0.pow(exposureEv.toDouble())
@@ -240,9 +377,7 @@ internal object PrecisionPng16 {
                     } else {
                         require(value.isFinite()) { "The linear source did not supply a complete finite RGB row." }
                         val clipped = (value * factor).coerceIn(0.0, 1.0)
-                        val encoded = if (clipped <= .0031308) clipped * 12.92
-                            else 1.055 * clipped.pow(1.0 / 2.4) - .055
-                        (encoded * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
+                        (encodeSdr(clipped) * MAX_SAMPLE).roundToInt().coerceIn(0, MAX_SAMPLE)
                     }
                     row[offset++] = (sample ushr 8).toByte()
                     row[offset++] = sample.toByte()
@@ -250,6 +385,60 @@ internal object PrecisionPng16 {
             }
         }
         return info
+    }
+
+    /** Converts a finished 8-bit SDR sRGB raster to an ICC-tagged 8-bit Display P3 delivery. */
+    internal fun writeDisplayP3Sdr8(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        cancelCheck: () -> Unit, readSrgbArgbRow: (Int, IntArray) -> Unit
+    ) {
+        require(width in 1..ImagePipeline.EXPORT_MAX_EDGE && height in 1..ImagePipeline.EXPORT_MAX_EDGE &&
+            width.toLong() * height <= ExportPixelSize.MAX_PIXELS)
+        val source = IntArray(width)
+        val linear = FloatArray(width * 3)
+        val transfer = FloatArray(256) { code ->
+            val encoded = code / 255.0
+            (if (encoded <= .04045) encoded / 12.92 else ((encoded + .055) / 1.055).pow(2.4)).toFloat()
+        }
+        val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
+            readSrgbArgbRow(y, source)
+            for (x in 0 until width) {
+                val pixel = source[x]
+                linear[x * 3] = transfer[(pixel ushr 16) and 255]
+                linear[x * 3 + 1] = transfer[(pixel ushr 8) and 255]
+                linear[x * 3 + 2] = transfer[pixel and 255]
+            }
+            convertLinearWorkingRgbRow(linear, 3, PrecisionTiff16.ColorSpace.SRGB, info.colorSpace, cancelCheck)
+            var offset = 1
+            for (x in 0 until width) {
+                for (channel in 0..2) {
+                    val value = linear[x * 3 + channel].toDouble().coerceIn(0.0, 1.0)
+                    row[offset++] = (encodeSdr(value) * 255).roundToInt().toByte()
+                }
+                if (hasAlpha) row[offset++] = (source[x] ushr 24).toByte()
+            }
+        }
+    }
+
+    private fun encodeSdr(linear: Double): Double =
+        if (linear <= .0031308) linear * 12.92 else 1.055 * linear.pow(1.0 / 2.4) - .055
+
+    internal fun writeRec2020Pq(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        cancelCheck: () -> Unit, fillRow: (Int, ShortArray) -> Unit
+    ) {
+        require(supportsStandardDimensions(width, height))
+        val channels = if (hasAlpha) 4 else 3
+        val samples = ShortArray(width * channels)
+        encode(Info(width, height, hasAlpha, renderingIntent = 0), destination, cancelCheck, rec2020Pq = true) { y, row ->
+            fillRow(y, samples)
+            for (index in samples.indices) {
+                val sample = samples[index].toInt() and MAX_SAMPLE
+                row[1 + index * 2] = (sample ushr 8).toByte()
+                row[2 + index * 2] = sample.toByte()
+            }
+        }
     }
 
     private fun requireExposure(exposureEv: Float) {
@@ -263,7 +452,13 @@ internal object PrecisionPng16 {
 
     private fun displaySample(sample: Int): Int = (sample * 255 + MAX_SAMPLE / 2) / MAX_SAMPLE
 
-    private fun decode(source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean): Raster {
+    private fun decode(
+        source: InputStream,
+        cancelCheck: () -> Unit,
+        allowWorkingIcc: Boolean,
+        requireRec2020Pq: Boolean = false,
+        catalogProfile: Boolean = false
+    ): Raster {
         cancelCheck()
         val input = PngInput(DataInputStream(source))
         input.readSignature()
@@ -285,6 +480,7 @@ internal object PrecisionPng16 {
         var gamma: Int? = null
         var colorants: IntArray? = null
         var profile: EmbeddedProfile? = null
+        var rec2020Pq = false
         var image: ImageData? = null
         val scratch = ByteArray(BUFFER_BYTES)
         try {
@@ -293,23 +489,44 @@ internal object PrecisionPng16 {
                 val chunk = input.nextChunk()
                 when (chunk.type) {
                     SRGB -> {
+                        checked(!requireRec2020Pq, "This HDR import requires explicit Rec.2020 PQ color metadata.")
                         checked(intent == null && image == null && profile == null, "Duplicate or misplaced sRGB chunk.")
                         intent = input.readSmall(chunk, 1)[0].toInt()
                         checked(intent in 0..3, "Invalid sRGB rendering intent.")
+                    }
+                    CICP -> {
+                        val signal = input.readSmall(chunk, 4)
+                        if (requireRec2020Pq) {
+                            checked(!rec2020Pq && image == null && signal.contentEquals(rec2020PqColorSignal),
+                                "Expected one full-range Rec.2020 PQ RGB color declaration before IDAT.")
+                            rec2020Pq = true
+                        } else {
+                            if (isHdrTransfer(signal[1].toInt())) {
+                                throw UnsupportedOpenColorSignal(
+                                    "HDR PNG cannot be opened in 16-bit mode. " + HDR_OPEN_GUIDE
+                                )
+                            }
+                            throw IOException("Unsupported PNG chunk: cICP.")
+                        }
                     }
                     ICCP -> {
                         checked(allowWorkingIcc, "Unsupported PNG chunk: iCCP.")
                         checked(profile == null && image == null && intent == null,
                             "Duplicate, conflicting or misplaced PNG ICC profile.")
                         checked(chunk.length in 4..MAX_ICCP_BYTES, "PNG ICC profile exceeds the supported size.")
-                        profile = readEmbeddedProfile(input.readSmall(chunk, chunk.length), cancelCheck)
+                        val embedded = readEmbeddedProfile(input.readSmall(chunk, chunk.length), cancelCheck)
+                        checked(!catalogProfile || embedded.space == PrecisionTiff16.ColorSpace.DISPLAY_P3,
+                            "Catalog PNG16 requires explicit sRGB or a supported Display P3 ICC profile.")
+                        profile = embedded
                     }
                     GAMA -> {
+                        checked(!requireRec2020Pq, "HDR PQ import does not support PNG gamma fallback metadata.")
                         checked(gamma == null && image == null, "Duplicate or misplaced gAMA chunk.")
                         gamma = ByteBuffer.wrap(input.readSmall(chunk, 4)).getInt()
                         if (!allowWorkingIcc) checked(gamma == SRGB_GAMMA, "PNG gamma is incompatible with sRGB.")
                     }
                     CHRM -> {
+                        checked(!requireRec2020Pq, "HDR PQ import does not support PNG chromaticity fallback metadata.")
                         checked(colorants == null && image == null, "Duplicate or misplaced cHRM chunk.")
                         val values = ByteBuffer.wrap(input.readSmall(chunk, 32))
                         colorants = IntArray(8) { values.getInt() }
@@ -318,10 +535,12 @@ internal object PrecisionPng16 {
                     }
                     IDAT -> {
                         val data = image ?: run {
-                            val renderingIntent = intent ?: profile?.intent
-                                ?: throw IOException(if (allowWorkingIcc)
-                                    "An explicit sRGB or supported embedded ICC profile is required."
-                                else "An explicit sRGB chunk is required.")
+                            val renderingIntent = if (requireRec2020Pq) {
+                                checked(rec2020Pq, "An explicit full-range Rec.2020 PQ declaration is required.")
+                                0
+                            } else intent ?: profile?.intent ?: throw IOException(if (allowWorkingIcc)
+                                "An explicit sRGB or supported embedded ICC profile is required."
+                            else "An explicit sRGB chunk is required.")
                             val space = profile?.space ?: PrecisionTiff16.ColorSpace.SRGB
                             val expectedColors = if (space == PrecisionTiff16.ColorSpace.SRGB) srgbChromaticities
                                 else displayP3Chromaticities
@@ -526,19 +745,33 @@ internal object PrecisionPng16 {
         info: Info,
         destination: OutputStream,
         cancelCheck: () -> Unit,
+        rec2020Pq: Boolean = false,
+        bitDepth: Int = 16,
         fillRow: (Int, ByteArray) -> Unit
     ) {
         val output = DataOutputStream(destination)
         output.write(signature)
         val colorType = if (info.hasAlpha) RGBA else RGB
         val header = ByteBuffer.allocate(13).putInt(info.width).putInt(info.height)
-            .put(16).put(colorType.toByte()).put(0).put(0).put(0).array()
+            .put(bitDepth.toByte()).put(colorType.toByte()).put(0).put(0).put(0).array()
         writeChunk(output, IHDR, header)
-        writeChunk(output, SRGB, byteArrayOf(info.renderingIntent.toByte()))
-        writeChunk(output, GAMA, ByteBuffer.allocate(4).putInt(SRGB_GAMMA).array())
+        if (rec2020Pq) {
+            // PNG Third Edition cICP: BT.2020 primaries, PQ transfer, RGB, full range.
+            writeChunk(output, CICP, byteArrayOf(9, 16, 0, 1))
+        } else if (info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+            val payload = ByteArrayOutputStream()
+            payload.write("Display P3".toByteArray(Charsets.ISO_8859_1))
+            payload.write(0) // Profile name terminator.
+            payload.write(0) // PNG iCCP zlib compression method.
+            DeflaterOutputStream(payload).use { it.write(PrecisionWorkingProfiles.bytes(info.colorSpace)) }
+            writeChunk(output, ICCP, payload.toByteArray())
+        } else {
+            writeChunk(output, SRGB, byteArrayOf(info.renderingIntent.toByte()))
+            writeChunk(output, GAMA, ByteBuffer.allocate(4).putInt(SRGB_GAMMA).array())
+        }
 
         val channels = if (info.hasAlpha) 4 else 3
-        val row = ByteArray(1 + info.width * channels * 2)
+        val row = ByteArray(1 + info.width * channels * (bitDepth / 8))
         val compressed = ByteArray(BUFFER_BYTES)
         val compressor = Deflater()
         var compressedUsed = 0

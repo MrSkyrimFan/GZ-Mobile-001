@@ -69,7 +69,8 @@ internal fun RegularCatalogOverlay(
     onSelectXmp: (RegularCatalogXmpSelection?) -> Unit,
     onApplyXmp: (RegularCatalogXmpSelection, RegularCatalogXmp.Patch) -> Unit,
     onFilterChange: (RegularCatalog, RegularCatalogFilters) -> Unit,
-    onMutation: (RegularCatalogMutation) -> Unit
+    onMutation: (RegularCatalogMutation) -> Unit,
+    onImportDng: (() -> Unit)? = null
 ) {
     fun mutateRegularCatalog(
         success: String,
@@ -119,6 +120,7 @@ internal fun RegularCatalogOverlay(
             actions = RegularCatalogPanelActions(
                 onClose = onClose,
                 onImportPhotos = { if (!operationInProgress) onImportPhotos() },
+                onImportDng = onImportDng?.let { importDng -> { if (!operationInProgress) importDng() } },
                 onSelectItem = onSelectItem,
                 onSelectCollection = onSelectCollection,
                 onOpenItem = { onOpenItem(it, false) },

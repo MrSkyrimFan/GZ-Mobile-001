@@ -16,6 +16,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,6 +26,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -173,6 +177,112 @@ class AndroidGifWorkspacePlaybackTest {
         } finally {
             resolver.delete(destination, null, null)
             resolver.delete(uri, null, null)
+        }
+    }
+
+    @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val fixture = Files.createTempDirectory(root.toPath(), "gif-ping-pong-reverse-").toFile()
+        fun uri(file: File) = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+        fun touch(text: String, scroll: Boolean = false) {
+            val node = rule.onNodeWithText(text)
+            if (scroll) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        try {
+            val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+            val track = GifPhotoTrack(listOf(120, 1_500, 200).mapIndexed { index, hold ->
+                GifPhotoFrame(UUID.randomUUID().toString(), "content://fixture/photo/$index", hold)
+            })
+            val sourceFile = File(fixture, "source.gif")
+            sourceFile.outputStream().use { output ->
+                GifEncoder.write(output, GifDocument(size = GifSize.SMALL, forever = false).withPhotoTrack(track)) { index ->
+                    Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+                }
+            }
+            val sourceBytes = sourceFile.readBytes()
+            val outputFile = File(fixture, "destination.gif").apply { writeBytes(byteArrayOf(9, 24, 63)) }
+            val destination = uri(outputFile)
+            val imported = VideoGifSource.document(context, uri(sourceFile))
+            val clip = requireNotNull(imported.video)
+            assertEquals(listOf(0L, 120L, 1_620L), clip.sourceTimesMs)
+            assertEquals(1_820L, clip.durationMs)
+            val segments = GifVideoSegments(listOf(
+                GifVideoSegment(UUID.randomUUID().toString(), 0, 120),
+                GifVideoSegment(UUID.randomUUID().toString(), 120, 1_620,
+                    GifVideoFrameHolds(listOf(GifVideoFrameHold(120, 150)))),
+                GifVideoSegment(UUID.randomUUID().toString(), 1_620, 1_820)
+            ))
+            val initial = imported.copy(video = clip.copy(segments = segments), forever = false, repeatCount = null)
+            var current = initial
+            val mountSequence = GifPreviewDiagnostics.snapshot().lastOrNull()?.sequence ?: 0L
+            show(initial, destination) { current = it }
+            waitFrame(1)
+            touch("Playback", scroll = true)
+            touch("Ping-pong", scroll = true)
+            rule.runOnIdle {
+                assertTrue(requireNotNull(current.video).pingPong)
+                assertEquals(segments, current.video?.segments)
+            }
+            touch("Play")
+            waitFrame(2)
+            assertEquals(Color.GREEN, centerColor())
+
+            val previous = GifPreviewDiagnostics.snapshot().last {
+                it.sequence > mountSequence && it.stage == GifDiagnosticStage.G3_CONTINUOUS_PLAY &&
+                    it.kind == GifDiagnosticKind.FRAME_SETTLED && it.frameIndex == 1
+            }
+            val boundary = GifPreviewDiagnostics.snapshot().last().sequence
+            touch("Reverse")
+            rule.runOnIdle {
+                val reversed = requireNotNull(current.video)
+                assertTrue(reversed.reverse && reversed.pingPong)
+                assertEquals(segments, reversed.segments)
+                assertEquals(listOf(1_620L, 120L, 0L, 120L), reversed.schedule.times)
+                assertEquals(listOf(200, 3_000, 120, 3_000), reversed.schedule.delays)
+            }
+            val commit = GifPreviewDiagnostics.snapshot().first {
+                it.sequence > boundary && it.operationId == previous.operationId &&
+                    it.kind == GifDiagnosticKind.DOCUMENT_COMMITTED
+            }
+            assertEquals(1, commit.frameIndex)
+            fun firstResumed() = GifPreviewDiagnostics.snapshot().firstOrNull {
+                it.sequence > commit.sequence && it.operationId == previous.operationId &&
+                    it.generation != previous.generation && it.stage == GifDiagnosticStage.G3_CONTINUOUS_PLAY &&
+                    it.kind == GifDiagnosticKind.FRAME_SETTLED
+            }
+            rule.waitUntil(15_000) { firstResumed() != null }
+            assertEquals(1, firstResumed()?.frameIndex)
+            waitFrame(2)
+            assertEquals(Color.GREEN, centerColor())
+            touch("Pause")
+
+            touch("Options")
+            touch("Export GIF…", scroll = true)
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
+            val output = outputFile.readBytes()
+            val timing = GifSourceMetadata.read(output.inputStream(), destination.toString())
+            assertEquals(listOf(0L, 200L, 3_200L, 3_320L), timing.sourceTimesMs)
+            assertEquals(6_320L, timing.durationMs)
+            val movie = requireNotNull(Movie.decodeByteArray(output, 0, output.size))
+            assertEquals(6_320, movie.duration())
+            val bitmap = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = android.graphics.Canvas(bitmap)
+                for ((time, color) in listOf(195 to Color.BLUE, 205 to Color.GREEN, 3_195 to Color.GREEN,
+                    3_205 to Color.RED, 3_315 to Color.RED, 3_325 to Color.GREEN, 6_315 to Color.GREEN)) {
+                    bitmap.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(time)
+                    movie.draw(canvas, 0f, 0f)
+                    assertEquals("Decoded color at ${time}ms", color, bitmap.getPixel(movie.width() / 2, movie.height() / 2))
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            assertArrayEquals(sourceBytes, sourceFile.readBytes())
+        } finally {
+            fixture.deleteRecursively()
         }
     }
 

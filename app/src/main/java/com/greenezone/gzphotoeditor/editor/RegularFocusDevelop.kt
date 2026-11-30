@@ -107,14 +107,15 @@ internal object RegularFocusDevelop {
         }
 
     fun reviseRegion(
-        retained: RegularFocusSource.Recipe, slices: List<Slice>, sourceSha: String?, checkActive: () -> Unit
+        retained: RegularFocusSource.Recipe, slices: List<Slice>,
+        replacement: RegularFocusStack.ManualRegion?, checkActive: () -> Unit
     ): Prepared {
         val previous = requireNotNull(editableRegion(retained)) { "This focus stack has no editable manual region." }
-        require(sourceSha != previous.sourceSha256 &&
-            (sourceSha == null || retained.inputs.any { it.identity.sha256 == sourceSha })) {
-            "Choose a different retained focus photo or automatic selection."
+        require(replacement != previous) { "Change the region, choose another focus photo or use automatic selection." }
+        require(replacement == null || (retained.inputs.any { it.identity.sha256 == replacement.sourceSha256 } &&
+            replacement.region.right <= retained.crop.width && replacement.region.bottom <= retained.crop.height)) {
+            "Choose a retained focus photo and a region within the aligned image."
         }
-        val replacement = sourceSha?.let { RegularFocusStack.ManualRegion(it, previous.region) }
         return plan(RegularFocusSource.Recipe(retained.crop, retained.referenceSha256, retained.inputs, replacement),
             slices, checkActive)
     }

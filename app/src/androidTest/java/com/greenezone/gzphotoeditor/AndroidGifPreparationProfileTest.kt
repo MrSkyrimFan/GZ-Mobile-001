@@ -8,6 +8,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Movie
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -39,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.UUID
 import java.security.MessageDigest
@@ -55,30 +60,60 @@ class AndroidGifPreparationProfileTest {
     private val media = mutableListOf<Uri>()
     @Volatile private var current = GifDocument()
 
-    @Test fun originalSizeNeutralPortraitTrimMeasuresPreparationBeforeDestinationPicker() {
+    @Test fun originalSizeNeutralPortraitTrimMeasuresPreparationBeforeDestinationPicker() =
+        profileOriginalSize(longSource = false)
+
+    @Test fun verifiedTwoMinutePortraitSourceMeasuresLateTrimAndKeepsOriginal() =
+        profileOriginalSize(longSource = true)
+
+    private fun profileOriginalSize(longSource: Boolean) {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "gz-gif-default-profile-").toFile()
+        try {
+            verifyPortraitExport(folder, longSource)
+        } finally {
+            rule.runOnIdle { rule.activity.setContentView(android.widget.FrameLayout(rule.activity)) }
+            media.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun verifyPortraitExport(folder: File, longSource: Boolean) {
         val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-default-profile.mp4", "video/mp4") { output ->
-            instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
+            if (longSource) buildRepeatedPortraitSource(folder).inputStream().use { it.copyTo(output) }
+            else instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
         }
         val sentinel = byteArrayOf(91, 17, -22, 11)
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             "gz-default-profile.gif", "image/gif") { it.write(sentinel) }
         val destinationHash = hash(destination)
-        val holdRealStage = InstrumentationRegistry.getArguments().getString("gifStageBenchmark") == "true"
+        val holdRealStage = longSource ||
+            InstrumentationRegistry.getArguments().getString("gifStageBenchmark") == "true"
         val heldPicker = AtomicInteger(0)
         val originalHash = hash(source)
+        val scanStartedAt = SystemClock.elapsedRealtime()
         val opened = VideoGifSource.document(context, source)
+        val scanMs = SystemClock.elapsedRealtime() - scanStartedAt
         val original = requireNotNull(opened.video)
-        val measureVerifiedSource = InstrumentationRegistry.getArguments().getString("gifVerifySourceTiming") == "true"
+        val measureVerifiedSource = longSource ||
+            InstrumentationRegistry.getArguments().getString("gifVerifySourceTiming") == "true"
         val mountedSource = if (measureVerifiedSource) {
             val size = requireNotNull(resolver.openFileDescriptor(source, "r")).use { it.statSize }
             assertTrue("The test source has a known positive byte count", size > 0L)
             opened.copy(video = original.copy(fingerprint = GifVideoFingerprint(hex(originalHash), size)))
         } else opened
         assertEquals(1080 to 1920, original.width to original.height)
-        assertEquals(150, original.sourceTimesMs.size)
+        assertEquals(if (longSource) 3750 else 150, original.sourceTimesMs.size)
+        if (longSource) {
+            assertTrue("Expected the 125-second portrait input: " + original.durationMs,
+                original.durationMs in 124_950L..125_050L)
+            val bytes = requireNotNull(mountedSource.video?.fingerprint).bytes
+            Log.i("GzGifLongSourceProfile", "sourceSha256=" + hex(originalHash) + " sourceBytes=" + bytes +
+                " sourceDurationMs=" + original.durationMs + " sourceFrames=" + original.sourceTimesMs.size +
+                " sourceInspectionMs=" + scanMs)
+        }
         val pickerAt = AtomicLong(0)
+        val providerWriteStartedAt = AtomicLong(0)
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
@@ -92,16 +127,28 @@ class AndroidGifPreparationProfileTest {
                 }
             }
         }
-        try {
-            mount(folder, mountedSource, picker)
-            rule.onNodeWithContentDescription("Trim start and end").performScrollTo().performTouchInput {
-                swipe(Offset(width * .96f, center.y), Offset(width * .50f, center.y), 450)
+        run {
+            val initial = if (longSource) {
+                val verified = requireNotNull(mountedSource.video)
+                mountedSource.copy(video = verified.copy(startMs = 91_200, endMs = 93_866))
+            } else mountedSource
+            mount(folder, initial, picker)
+            if (!longSource) {
+                rule.onNodeWithContentDescription("Trim start and end").performScrollTo().performTouchInput {
+                    swipe(Offset(width * .96f, center.y), Offset(width * .50f, center.y), 450)
+                }
             }
             val recipe = rule.runOnIdle { current }
             val clip = requireNotNull(recipe.video)
-            assertEquals(0L, clip.startMs)
-            assertTrue("The actual end-thumb trim must be approximately 2.5 s: " + clip.endMs,
-                clip.endMs in 2_000L..3_000L)
+            if (longSource) {
+                assertEquals(91_200L, clip.startMs)
+                assertEquals(93_866L, clip.endMs)
+                assertEquals(mountedSource.video?.fingerprint, clip.fingerprint)
+            } else {
+                assertEquals(0L, clip.startMs)
+                assertTrue("The actual end-thumb trim must be approximately 2.5 s: " + clip.endMs,
+                    clip.endMs in 2_000L..3_000L)
+            }
             assertEquals(GifSize.SOURCE, recipe.size)
             assertEquals(GifAspect.SOURCE, recipe.aspect)
             assertEquals(EditDocument(), recipe.edits)
@@ -111,6 +158,10 @@ class AndroidGifPreparationProfileTest {
             assertEquals(1080 to 1920, GifMath.dimensions(recipe))
             val expectedTimes = GifVideoMath.frameTimesMs(clip)
             val expectedDelays = GifVideoMath.frameDelaysMs(clip)
+            if (longSource) {
+                assertTrue("Late trim should retain 80 source-cadence frames", expectedTimes.size in 79..81)
+                assertTrue(expectedTimes.first() in 91_200L..91_234L && expectedTimes.last() > 93_800L)
+            }
             // Support the unchanged application's visible action for baseline measurement,
             // and the B1 authoritative Options route without touching encoder settings.
             val options = rule.onAllNodesWithText("Options").fetchSemanticsNodes().isNotEmpty()
@@ -126,7 +177,8 @@ class AndroidGifPreparationProfileTest {
             } finally {
                 Log.i("GzGifDefaultProfile", "device=" + Build.MODEL + " api=" + Build.VERSION.SDK_INT +
                     " runtimeMaxHeapBytes=" + Runtime.getRuntime().maxMemory() +
-                    " source=1080x1920 sourceFrames=150 trimStartMs=" + clip.startMs + " trimEndMs=" + clip.endMs +
+                    " source=1080x1920 sourceFrames=" + original.sourceTimesMs.size +
+                    " trimStartMs=" + clip.startMs + " trimEndMs=" + clip.endMs +
                     " canvas=1080x1920 fps=source speed=100 reverse=false neutral=true scheduledFrames=" + expectedTimes.size +
                     " preparationToPickerMs=" + if (pickerAt.get() > 0) (pickerAt.get() - began) / 1_000_000 else -1)
             }
@@ -148,6 +200,7 @@ class AndroidGifPreparationProfileTest {
                 Log.i("GzGifDefaultProfile", "stageBytes=" + stage.length() + " stageSha256=" + hex(digest) +
                     " pid=" + android.os.Process.myPid() + " delayedPicker=true")
                 rule.runOnIdle {
+                    providerWriteStartedAt.set(SystemClock.elapsedRealtimeNanos())
                     picker.activityResultRegistry.dispatchResult(heldPicker.get(),
                         Activity.RESULT_OK, Intent().setData(destination))
                 }
@@ -157,11 +210,14 @@ class AndroidGifPreparationProfileTest {
                 failOnExportError("GIF saved")
                 rule.onAllNodesWithText("GIF saved", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
-            val completedMs = (SystemClock.elapsedRealtimeNanos() - began) / 1_000_000
+            val savedObservedAt = SystemClock.elapsedRealtimeNanos()
+            val completedMs = (savedObservedAt - began) / 1_000_000
             if (stagedDigest != null) {
                 val provider = hash(destination)
                 assertArrayEquals(stagedDigest, provider)
-                Log.i("GzGifDefaultProfile", "providerSha256=" + hex(provider))
+                Log.i("GzGifDefaultProfile", "providerSha256=" + hex(provider) +
+                    " providerWriteAndObservedSaveMs=" +
+                    (savedObservedAt - providerWriteStartedAt.get()) / 1_000_000)
             }
             val metadata = requireNotNull(resolver.openInputStream(destination)).use {
                 GifSourceMetadata.read(it, destination.toString())
@@ -207,11 +263,56 @@ class AndroidGifPreparationProfileTest {
             Log.i("GzGifDefaultProfile", "completionMs=" + completedMs +
                 " runtimeMaxHeapBytes=" + Runtime.getRuntime().maxMemory() +
                 " encodedDurationMs=" + metadata.durationMs + " verifiedFrames=" + metadata.sourceTimesMs.size)
-        } finally {
-            rule.runOnIdle { rule.activity.setContentView(android.widget.FrameLayout(rule.activity)) }
-            media.forEach { resolver.delete(it, null, null) }
-            folder.deleteRecursively()
         }
+    }
+
+    private fun buildRepeatedPortraitSource(folder: File): File {
+        val original = File(folder, "portrait-segment.mp4")
+        instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { input ->
+            original.outputStream().use { input.copyTo(it) }
+        }
+        val output = File(folder, "portrait-125s.mp4")
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(original.absolutePath)
+            val track = (0 until extractor.trackCount).first {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/avc"
+            }
+            extractor.selectTrack(track)
+            val format = extractor.getTrackFormat(track)
+            val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            try {
+                val destinationTrack = muxer.addTrack(format)
+                muxer.start()
+                val sample = ByteBuffer.allocate(256 * 1024)
+                val info = MediaCodec.BufferInfo()
+                repeat(25) { segment ->
+                    extractor.seekTo(0L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    var count = 0
+                    while (extractor.sampleTime >= 0L) {
+                        sample.clear()
+                        val size = extractor.readSampleData(sample, 0)
+                        check(size in 1..sample.capacity())
+                        val sourceTimeUs = extractor.sampleTime
+                        check(sourceTimeUs in 0L until 5_000_000L)
+                        val isSync = (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                        check(count != 0 || isSync)
+                        val codecFlags = if (isSync) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                        info.set(0, size, sourceTimeUs + segment * 5_000_000L, codecFlags)
+                        muxer.writeSampleData(destinationTrack, sample, info)
+                        count++
+                        if (!extractor.advance()) break
+                    }
+                    check(count == 150)
+                }
+                muxer.stop()
+            } finally {
+                muxer.release()
+            }
+        } finally {
+            extractor.release()
+        }
+        return output
     }
 
     @Test fun cancellationDuringOriginalSizePreparationStopsBeforeThePickerAndKeepsEdits() {

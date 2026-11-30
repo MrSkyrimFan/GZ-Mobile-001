@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProCloneOperation
+import com.greenezone.gzphotoeditor.editor.ProCloneSampling
 import com.greenezone.gzphotoeditor.editor.canResampleFixedDonor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -30,6 +31,7 @@ internal fun ProCloneDonorReviewPanel(
     working: Boolean,
     enabled: Boolean,
     issue: String?,
+    canChoose: (ProCloneOperation) -> Boolean,
     onChoose: (ProCloneOperation) -> Unit,
     onCompare: (Boolean) -> Unit,
     onPickAgain: () -> Unit,
@@ -45,19 +47,29 @@ internal fun ProCloneDonorReviewPanel(
         }
         issue?.let { Text(it, color = EditorMuted, fontSize = 13.sp) }
         if (selected == null) {
-            Text("Choose a fixed donor repair to change its sample from the original photo.",
+            val sampled = operations.any { it.sampling != ProCloneSampling.ORIGINAL }
+            Text(if (sampled) "Choose a fixed donor repair to sample again using its saved source scope."
+                else "Choose a fixed donor repair to change its sample from the original photo.",
                 color = EditorMuted, fontSize = 13.sp)
             operations.forEachIndexed { index, op ->
                 if (op.canResampleFixedDonor) {
-                    TextButton(enabled = enabled, onClick = { onChoose(op) },
+                    TextButton(enabled = enabled && !working && canChoose(op), onClick = { onChoose(op) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-row-${op.id}")) {
-                        Text("Repair ${index + 1} · fixed donor")
+                        Text(if (op.sampling == ProCloneSampling.ORIGINAL) "Repair ${index + 1} · fixed donor"
+                            else "Repair ${index + 1} · ${op.sampling.label}")
                     }
                 }
             }
         } else {
+            if (selected.sampling != ProCloneSampling.ORIGINAL) {
+                Text("Sample from · ${selected.sampling.label}", color = EditorMuted, fontSize = 13.sp)
+            }
             val status = when {
+                working && selected.sampling != ProCloneSampling.ORIGINAL -> "Verifying the sampled photo stack…"
                 working -> "Verifying the original photo…"
+                !comparing && ready && selected.sampling != ProCloneSampling.ORIGINAL ->
+                    "Tap a replacement donor in the sampled stack."
+                !comparing && selected.sampling != ProCloneSampling.ORIGINAL -> "Preparing the sampled photo stack…"
                 !comparing && ready -> "Tap a replacement donor on the original photo."
                 !comparing -> "Preparing the original photo…"
                 !after -> "Showing the existing repair."

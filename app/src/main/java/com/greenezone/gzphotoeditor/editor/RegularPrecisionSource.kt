@@ -32,11 +32,13 @@ internal sealed interface RegularDevelopSource {
             RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.REC2020_PQ_PNG16 -> RegularHdrPqSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
             RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
-            RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2 -> {
+            RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
+            RegularPrecisionFormat.CANON_30D_CR2 -> {
                 val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
                 RegularRawCameraSource.open(source, camera, expected, cancelCheck)
             }
@@ -111,6 +113,10 @@ internal class RegularPrecisionSource private constructor(
             source: InputStream, expected: Identity?, cancelCheck: () -> Unit
         ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readManaged)
 
+        internal fun openCatalog(
+            source: InputStream, expected: Identity? = null, cancelCheck: () -> Unit = {}
+        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readCatalog)
+
         private fun openDecoded(
             source: InputStream, expected: Identity?, cancelCheck: () -> Unit,
             decode: (InputStream, () -> Unit) -> PrecisionPng16.Frame
@@ -124,7 +130,7 @@ internal class RegularPrecisionSource private constructor(
         }
     }
 
-    private class HashedSource(private val source: InputStream) : InputStream() {
+    internal class HashedSource(private val source: InputStream) : InputStream() {
         private val digest = MessageDigest.getInstance("SHA-256")
         private var length = 0
         private var atEnd = false

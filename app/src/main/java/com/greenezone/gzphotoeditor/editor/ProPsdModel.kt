@@ -109,6 +109,30 @@ internal class ProPsdPixels private constructor(
 
 internal data class ProPsdUserMask(val plane: ProImportedPixelMask, val enabled: Boolean)
 
+/** A standard user mask with independent absolute pixel bounds on an isolated folder. */
+internal data class ProPsdFolderMask(
+    val left: Int, val top: Int, val right: Int, val bottom: Int,
+    val outside: Int, val sample: Int?, val enabled: Boolean,
+    val raster: ProImportedPixelMask? = null
+) {
+    val size: ProPixelSize
+
+    init {
+        require(left >= 0 && top >= 0 && left < right && top < bottom)
+        size = ProPixelSize(right - left, bottom - top)
+        require(ProImportedPixelMask.supports(size) && (outside == 0 || outside == 255))
+        require(if (raster == null) sample != null && supportsCoverage(outside, sample)
+            else sample == null && raster.size == size && raster.outside == outside)
+    }
+
+    fun fits(canvas: ProPixelSize): Boolean = right <= canvas.width && bottom <= canvas.height
+
+    companion object {
+        fun supportsCoverage(outside: Int, sample: Int): Boolean =
+            (outside == 0 && sample == 255) || (outside == 255 && sample in 0..254)
+    }
+}
+
 internal sealed interface ProPsdNode {
     val id: Int
     val name: String
@@ -146,21 +170,25 @@ internal class ProPsdFolder(
     override val nativeId: String? = null,
     val expanded: Boolean = true,
     val opacity: Int = 255,
-    val visible: Boolean = true
+    val visible: Boolean = true,
+    val userMask: ProPsdFolderMask? = null,
+    val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED
 ) : ProPsdNode {
     val children: List<ProPsdNode> = Collections.unmodifiableList(ArrayList(children))
 
     init {
         require(id > 0 && ProPsdLimits.validName(name) && children.isNotEmpty() && opacity in 0..255)
+        require(compositing != ProGroupCompositing.PASS_THROUGH || (opacity == 255 && userMask == null))
         require(nativeId == null || ProMath.validId(nativeId))
     }
 
     override fun equals(other: Any?): Boolean =
         other is ProPsdFolder && id == other.id && name == other.name && nativeId == other.nativeId &&
             expanded == other.expanded && opacity == other.opacity && visible == other.visible &&
-            children == other.children
+            children == other.children && userMask == other.userMask && compositing == other.compositing
 
-    override fun hashCode(): Int = listOf(id, name, nativeId, expanded, opacity, visible, children).hashCode()
+    override fun hashCode(): Int =
+        listOf(id, name, nativeId, expanded, opacity, visible, children, userMask, compositing).hashCode()
 }
 
 /** Safe document metadata is preserved verbatim for PSD-to-PSD round trips. */
@@ -208,6 +236,7 @@ internal class ProPsdDocument(
         val used = mutableSetOf<Int>()
         val nativeIds = mutableSetOf<String>()
         val orderedLeaves = mutableListOf<ProPsdLayer>()
+        var folderMaskSamples = 0L
         var groups = 0
         fun visit(nodes: List<ProPsdNode>, depth: Int) {
             require(nodes.size <= ProPsdLimits.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
@@ -225,6 +254,10 @@ internal class ProPsdDocument(
                     is ProPsdFolder -> {
                         base = null
                         require(++groups <= ProLayerTree.MAX_GROUPS && depth < ProLayerTree.MAX_GROUP_DEPTH)
+                        node.userMask?.let { mask ->
+                            requirePsd(mask.fits(size), "PSD folder ${node.name} has a mask outside the canvas.", node.id)
+                            folderMaskSamples += mask.size.pixelCount
+                        }
                         visit(node.children, depth + 1)
                     }
                 }
@@ -232,7 +265,7 @@ internal class ProPsdDocument(
         }
         visit(this.roots, 0)
         require(orderedLeaves == this.layers)
-        val masks = layers.sumOf { it.userMask?.plane?.size?.pixelCount ?: 0L }
+        val masks = folderMaskSamples + layers.sumOf { it.userMask?.plane?.size?.pixelCount ?: 0L }
         require(masks <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
         require(layers.sumOf { it.pixels.byteCount } + masks + composite.byteCount <= ProPsdLimits.MAX_DECODED_BYTES)
         require(resources.size <= ProPsdLimits.MAX_RESOURCES && resources.map { it.id }.distinct().size == resources.size &&
@@ -269,19 +302,19 @@ internal class ProPsdDocument(
         // the current member. Every enclosing isolated folder adds a canvas.
         // Reserve the same capacity for hidden or zero-opacity folders so the
         // imported hierarchy remains editable if the owner enables them.
-        fun validateScratch(nodes: List<ProPsdNode>, enclosingFolders: Int) {
+        fun validateScratch(nodes: List<ProPsdNode>, enclosingIsolatedFolders: Int) {
             for (node in nodes) {
                 checkActive()
                 when (node) {
                     is ProPsdLayer -> if (node.clippingBase != null) {
-                        requirePsd((enclosingFolders + 2) * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
+                        requirePsd((enclosingIsolatedFolders + 2) * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
                             "Layer ${node.name} exceeds the native clipping scratch budget at this canvas size.", node.id)
                     }
                     is ProPsdFolder -> {
-                        val depth = enclosingFolders + 1
-                        requirePsd(depth * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
+                        val isolated = enclosingIsolatedFolders + if (node.compositing == ProGroupCompositing.ISOLATED) 1 else 0
+                        requirePsd(isolated * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
                             "PSD folder ${node.name} exceeds the native group scratch budget at this canvas size.", node.id)
-                        validateScratch(node.children, depth)
+                        validateScratch(node.children, isolated)
                     }
                 }
             }

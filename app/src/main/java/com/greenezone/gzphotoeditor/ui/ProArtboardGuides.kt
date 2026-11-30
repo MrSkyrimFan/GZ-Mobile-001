@@ -1,8 +1,38 @@
 package com.greenezone.gzphotoeditor.ui
 
+import com.greenezone.gzphotoeditor.editor.BrushPoint
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal data class ProGuideMatch(val x: Float? = null, val y: Float? = null)
+
+internal data class ProGuideArtboard(val workId: Long, val size: ProPixelSize)
+
+internal enum class ProGuideAxis(val label: String) {
+    VERTICAL("vertical"), HORIZONTAL("horizontal");
+
+    fun position(point: BrushPoint, size: ProPixelSize): Float? {
+        if (point.x !in 0f..1f || point.y !in 0f..1f) return null
+        val (normalized, length) = when (this) {
+            VERTICAL -> point.x to size.width
+            HORIZONTAL -> point.y to size.height
+        }
+        val pixel = (normalized * length).roundToInt()
+        return (pixel.toFloat() / length).takeIf { pixel in 1 until length }
+    }
+}
+
+internal data class ProAuthoredGuides(val x: Float? = null, val y: Float? = null) {
+    fun position(axis: ProGuideAxis): Float? = if (axis == ProGuideAxis.VERTICAL) x else y
+    fun with(axis: ProGuideAxis, position: Float?): ProAuthoredGuides =
+        if (axis == ProGuideAxis.VERTICAL) copy(x = position) else copy(y = position)
+
+    fun descriptions(size: ProPixelSize): List<String> = buildList {
+        x?.let { add("Vertical guide at ${(it * size.width).roundToInt()} pixels") }
+        y?.let { add("Horizontal guide at ${(it * size.height).roundToInt()} pixels") }
+    }
+}
 
 internal data class ProGuideAxisSnap(val layerPosition: Float, val guide: Float)
 
@@ -11,13 +41,27 @@ internal object ProArtboardGuides {
     val positions = listOf(1f / 3f, .5f, 2f / 3f)
     val centerTargets = positions.map { ProGuideAxisSnap(it, it) }
 
-    fun withPhotoEdges(position: Float, leading: Float, trailing: Float): List<ProGuideAxisSnap> = buildList {
+    fun withPhotoEdges(
+        position: Float, leading: Float, trailing: Float, authoredGuide: Float? = null
+    ): List<ProGuideAxisSnap> = buildList {
         addAll(centerTargets)
-        val alignLeading = position - leading
-        val alignTrailing = position + (1f - trailing)
-        if (alignLeading in 0f..1f) add(ProGuideAxisSnap(alignLeading, 0f))
-        if (alignTrailing in 0f..1f) add(ProGuideAxisSnap(alignTrailing, 1f))
+        fun addTarget(center: Float, guide: Float) {
+            val target = ProGuideAxisSnap(center, guide)
+            if (center in 0f..1f && target !in this) add(target)
+        }
+        addTarget(position - leading, 0f)
+        addTarget(position + (1f - trailing), 1f)
+        if (authoredGuide != null) {
+            // Keep the earlier targets ahead of new ones for equally close matches.
+            addTarget(authoredGuide, authoredGuide)
+            addTarget(position + (authoredGuide - leading), authoredGuide)
+            addTarget(position + (authoredGuide - trailing), authoredGuide)
+        }
     }
+
+    fun withAuthoredGuide(targets: List<ProGuideAxisSnap>, position: Float?): List<ProGuideAxisSnap> =
+        if (position == null || targets.any { it.layerPosition == position && it.guide == position }) targets
+        else targets + ProGuideAxisSnap(position, position)
 
     fun snapAxis(
         proposed: Float, start: Float, framePixels: Float, previous: ProGuideAxisSnap?,

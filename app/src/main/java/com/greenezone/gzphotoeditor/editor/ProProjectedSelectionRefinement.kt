@@ -27,6 +27,7 @@ internal class ProProjectedSelectionRefinement(
     private val height = refinement.artboard.height
     private val bounds = ProSelectionBounds(width, height)
     private val raw = source.sampler(ProSelectionProjection.canvas(width, height))
+    private val invertRefined = source.refinedInversionCount % 2 == 1
     private val inverse = run {
         val det = projection.xAxisX * projection.yAxisY - projection.xAxisY * projection.yAxisX
         require(det.isFinite() && det != 0.0)
@@ -106,7 +107,9 @@ internal class ProProjectedSelectionRefinement(
             recentTile = key
             recentCoverage = it
         }
-        return bytes[(y - top) * tileWidth + x - left].toInt() and 255
+        val coverage = bytes[(y - top) * tileWidth + x - left].toInt() and 255
+        // Complement the native grid only. The projection's exterior taps remain zero.
+        return if (invertRefined) 255 - coverage else coverage
     }
 
     private companion object {

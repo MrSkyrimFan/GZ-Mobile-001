@@ -167,7 +167,7 @@ class AndroidProOraInteropTest {
                 ProPsdNativeBridge.prepareExport(context, project.withLayerTree(lockedTree), "Locked group PSD")
             }
             assertTrue(refusal.message.orEmpty().contains("hidden group", ignoreCase = true))
-            assertTrue(refusal.message.orEmpty().contains("no lock"))
+            assertTrue(refusal.message.orEmpty().contains("no group lock"))
             val transfer = ProOraInterop.prepareExport(context, project, "Hidden group ORA")
             val archive = ByteArrayOutputStream().also { ProOraArchive.write(transfer, it) }.toByteArray()
             val reloaded = ProOraArchive.read(ByteArrayInputStream(archive))

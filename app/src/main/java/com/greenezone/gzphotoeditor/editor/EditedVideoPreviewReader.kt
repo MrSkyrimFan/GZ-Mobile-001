@@ -476,29 +476,29 @@ internal class EditedVideoPreviewReader private constructor(
     /**
      * Exact memoization only: a collision recomputes the original conversion.
      * Keys include all YUV bytes and both matrix/range bits; no quantization occurs.
-     * Two 4096-entry IntArrays retain exactly 32768 bytes of cache payload.
+     * Each 64-bit entry retains the full key and its opaque ARGB value in one lookup.
+     * The 4096 entries still occupy exactly 32768 bytes.
      */
     internal class YuvColorCache {
-        private val keys = IntArray(CAPACITY) { -1 }
-        private val values = IntArray(CAPACITY)
+        private val entries = LongArray(CAPACITY) { -1L }
         var hits = 0L
             private set
         var misses = 0L
             private set
-        val storageBytes: Int get() = (keys.size + values.size) * Int.SIZE_BYTES
+        val storageBytes: Int get() = entries.size * Long.SIZE_BYTES
 
         fun pixel(sample: Int, color: PreviewColor): Int {
             val packed = sample and 0x00ffffff
             val key = packed or (color.cacheIdentity shl 24)
             val slot = (key * -1_640_531_527) ushr 20
-            if (keys[slot] == key) {
+            val cached = entries[slot]
+            if ((cached ushr Int.SIZE_BITS).toInt() == key) {
                 hits++
-                return values[slot]
+                return cached.toInt()
             }
             misses++
             val exact = color.pixel(packed and 255, (packed ushr 8) and 255, packed ushr 16)
-            keys[slot] = key
-            values[slot] = exact
+            entries[slot] = (key.toLong() shl Int.SIZE_BITS) or (exact.toLong() and 0xffff_ffffL)
             return exact
         }
 

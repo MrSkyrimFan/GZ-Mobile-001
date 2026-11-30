@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.graphics.Bitmap
 import java.util.Collections
 import java.util.UUID
+import kotlin.math.roundToInt
 
 enum class ProEffectScope {
     LAYER_CONTENT, GROUP_OUTPUT, ADJUSTMENT_LAYER
@@ -31,14 +32,17 @@ data class ProEffectInstance(
     val brightnessRange: ProEffectBrightnessRange? = null,
     val displacement: ProDisplacement? = null,
     val groupInsetBevel: Boolean = false,
-    val groupBevelLight: ProGroupBevelLight = ProGroupBevelLight.UPPER_LEFT
+    val groupBevelLight: ProGroupBevelLight = ProGroupBevelLight.UPPER_LEFT,
+    val groupShadow: Boolean = false
 ) {
     init {
         require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == isSpatial))
         require(insetBevel == null || displacement == null)
-        require(!groupInsetBevel || (spatialSource == null && maskId == null))
+        require(!(groupInsetBevel && groupShadow))
+        require(!(groupInsetBevel || groupShadow) || (spatialSource == null && maskId == null))
         require(groupInsetBevel || groupBevelLight == ProGroupBevelLight.UPPER_LEFT)
         require(amount in 0f..1f && strength in 0..255)
+        require(!groupShadow || amount.toBits() == ProGroupShadow.amount(ProGroupShadow.distance(amount)).toBits())
         require(brightnessRange == null || !isSpatial)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
@@ -48,13 +52,22 @@ data class ProEffectInstance(
     }
 
     internal val spatialSource: ProMaskSourceRef? get() = insetBevel?.source ?: displacement?.source
-    internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel
+    internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || groupShadow
 
     val label: String get() = when {
         displacement != null -> "Displace horizontally"
         insetBevel != null || groupInsetBevel -> "Inset bevel"
+        groupShadow -> "Offset shadow"
         else -> kind.label
     }
+}
+
+/** The bounded hard shadow moves the group silhouette down and right on its native artboard. */
+internal object ProGroupShadow {
+    val distances = 1..24
+    const val DEFAULT_DISTANCE = 8
+    fun amount(distance: Int): Float = (distance - distances.first).toFloat() / (distances.last - distances.first)
+    fun distance(amount: Float): Int = distances.first + (amount * (distances.last - distances.first)).roundToInt()
 }
 
 /** Applicative order is first to last. Operations preserve existing instance IDs. */
@@ -63,6 +76,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
         require(effects.size <= MAX_EFFECTS)
         require(effects.all(::supportsOwner))
         require(effects.count { it.displacement != null } <= 1)
+        require(effects.count { it.groupShadow } <= 1)
         val ids = effects.flatMap { listOfNotNull(it.id, it.maskId) }
         require(ids.size == ids.toSet().size)
     }
@@ -71,7 +85,8 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
 
     fun append(effect: ProEffectInstance): ProEffectStack? {
         if (effects.size == MAX_EFFECTS || !available(effect) || !supportsOwner(effect) ||
-            (effect.displacement != null && effects.any { it.displacement != null })) return null
+            (effect.displacement != null && effects.any { it.displacement != null }) ||
+            (effect.groupShadow && effects.any { it.groupShadow })) return null
         return ProEffectStack(owner, effects + effect)
     }
 
@@ -80,6 +95,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
         val index = effects.indexOfFirst { it.id == effect.id }
         if (index < 0 || effects[index].kind != effect.kind || effects[index].insetBevel != effect.insetBevel ||
             effects[index].displacement != effect.displacement || effects[index].groupInsetBevel != effect.groupInsetBevel ||
+            effects[index].groupShadow != effect.groupShadow ||
             !supportsOwner(effect) || !available(effect, effect.id)) return null
         if (effects[index] == effect) return this
         val next = effects.toMutableList()
@@ -105,10 +121,10 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
     }
 
     fun samplerFor(expectedOwner: ProEffectOwner): ProEffectStackSampler? =
-        if (expectedOwner == owner) ProEffectStackSampler(this) else null
+        if (expectedOwner == owner && effects.none { it.groupShadow }) ProEffectStackSampler(this) else null
 
     private fun supportsOwner(effect: ProEffectInstance): Boolean = when {
-        effect.groupInsetBevel -> owner.scope == ProEffectScope.GROUP_OUTPUT
+        effect.groupInsetBevel || effect.groupShadow -> owner.scope == ProEffectScope.GROUP_OUTPUT
         effect.spatialSource != null -> owner.scope == ProEffectScope.LAYER_CONTENT
         else -> true
     }

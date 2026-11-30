@@ -136,10 +136,12 @@ data class ProCloneOperation(
     val id: String,
     val stroke: ProCloneStroke,
     val donor: ProCloneDonorPatch,
-    val kind: ProCloneOperationKind = ProCloneOperationKind.DONOR
+    val kind: ProCloneOperationKind = ProCloneOperationKind.DONOR,
+    val sampling: ProCloneSampling = ProCloneSampling.ORIGINAL
 ) {
     init {
         require(canonicalCloneId(id))
+        require(sampling == ProCloneSampling.ORIGINAL || kind == ProCloneOperationKind.DONOR)
         require(donor.ref.region == stroke.donorRegionFor(donor.ref.target))
         require(kind != ProCloneOperationKind.HARMONIC_FILL ||
             (stroke.alignedDestination == null && stroke.offsetX == 0.0 && stroke.offsetY == 0.0 &&

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -325,6 +326,120 @@ class AndroidRegularFocusPreviewRouteTest {
             } finally {
                 owned.forEach { it.delete() }
             }
+        }
+    }
+
+    @Test fun savedFocusBoundsResizeMakesReleasedPixelsAutomaticAndRetainsBothNamedCopies() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val inputs = Files.createTempDirectory(providerRoot.toPath(), "focus-region-bounds-").toFile()
+        val nativeRoot = File(context.filesDir, "regular-focus-v1")
+        fun stages() = nativeRoot.listFiles().orEmpty().filter { it.extension == "gzfocus" }.toSet()
+        val inherited = stages()
+        fun png(name: String, bytes: ByteArray): Uri {
+            val file = File(inputs, name).apply { writeBytes(bytes) }
+            return FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file)
+        }
+        fun save(name: String) {
+            command("save")
+            waitText("Save editable project")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            touchText("Save")
+            waitText("Project saved on your phone")
+        }
+
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val firstBytes = source(true, 0, 0)
+                val secondBytes = source(false, 2, -1)
+                val first = png("first.png", firstBytes)
+                val second = png("second.png", secondBytes)
+                val marker = byteArrayOf(13, 23, 97)
+                val output = png("revised.png", marker)
+                val originalName = "Focus region before resize"
+                val revisedName = "Focus region after resize"
+                lateinit var original: NativeRegularState
+                lateinit var revised: NativeRegularState
+                lateinit var originalBytes: ByteArray
+                lateinit var revisedBytes: ByteArray
+                mount(fixture) { pickers ->
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, listOf(first, second))
+                    configureManualRegion()
+                    buildPreview()
+                    touchTag("regular-focus-stack-submit")
+                    val accepted = awaitRegular(fixture.store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
+                    waitText("Focus stack · Source map retained")
+                    save(originalName)
+                    original = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef != null }
+                    originalBytes = fixture.read(original.uri)
+                    assertNative(originalBytes, original, firstBytes, secondBytes)
+                    val originalSource = RegularFocusSource.open(originalBytes.inputStream(), original.precision)
+                    val originalRegion = requireNotNull(originalSource.recipe.manualRegion)
+                    val priorFiles = stages()
+
+                    command("focus_map")
+                    touchTag("regular-focus-region-revise", scroll = true)
+                    touchTag("regular-focus-region-revision-bounds", scroll = true)
+                    val right = compose.onNodeWithTag("regular-focus-region-bounds-edge-2").performScrollTo()
+                    right.performTextReplacement("63")
+                    compose.onNodeWithTag("regular-focus-region-bounds-apply").assertIsNotEnabled()
+                    right.performTextReplacement("8")
+                    touchTag("regular-focus-region-bounds-apply")
+                    compose.onNodeWithText("Region · 0, 0 to 8, 63 px").performScrollTo().assertIsDisplayed()
+                    touchTag("regular-focus-region-revision-preview", scroll = true)
+                    waitText("Aligned focus preview · 62 × 63")
+                    compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                    assertEquals(original, awaitRegular(fixture.store) { it.ownerId == original.ownerId })
+                    val staged = (stages() - priorFiles).single().readBytes()
+                    touchTag("regular-focus-region-revision-adopt", scroll = true)
+                    waitText("Revised focus copy opened. Previous focus stack kept in working drafts.")
+
+                    val adopted = awaitRegular(fixture.store) { it.ownerId != original.ownerId && it.uri != original.uri }
+                    revisedBytes = fixture.read(adopted.uri)
+                    assertArrayEquals(staged, revisedBytes)
+                    val copy = RegularFocusSource.open(revisedBytes.inputStream(), adopted.precision)
+                    assertEquals(originalSource.recipe.inputs, copy.recipe.inputs)
+                    assertEquals(originalSource.recipe.referenceSha256, copy.recipe.referenceSha256)
+                    assertEquals(originalSource.recipe.crop, copy.recipe.crop)
+                    assertEquals(originalRegion.copy(region = RegularFocusStack.Region(0, 0, 8, 63)), copy.recipe.manualRegion)
+                    assertEquals(8 * 63, copy.count(RegularFocusStack.Decision.MANUAL))
+                    assertEquals(RegularFocusStack.Decision.MANUAL, copy.contribution(4, 21).decision)
+                    assertEquals(sha(secondBytes), copy.contribution(4, 21).source.identity.sha256)
+                    assertEquals(RegularFocusStack.Decision.SHARPEST, copy.contribution(16, 21).decision)
+                    assertEquals(sha(firstBytes), copy.contribution(16, 21).source.identity.sha256)
+                    val parked = (runBlocking { fixture.store.recover() } as NativeWorkResult.Ok).value.drafts.single().ref
+                    assertEquals(original, (runBlocking { fixture.store.load(parked) } as NativeWorkResult.Ok).value.state.regular)
+
+                    command("export")
+                    assertArrayEquals(marker, fixture.read(output))
+                    deliver(pickers, Pick.PNG, output)
+                    waitText("Saved 62 × 63 · 16-bit PNG", substring = true)
+                    assertEquals(listOf(srgb(scene(16, 22) + .07f, 65_535), srgb(scene(26, 22) + .07f, 65_535)),
+                        pngSamples(fixture.read(output)))
+                    save(revisedName)
+                    revised = awaitRegular(fixture.store) { it.ownerId == adopted.ownerId && it.savedRef != null }
+                }
+                mount(fixture) {
+                    openNamed(revisedName)
+                    val reopened = awaitRegular(fixture.store) {
+                        it.ownerId != revised.ownerId && it.savedRef == revised.savedRef && it.uri == revised.uri
+                    }
+                    assertArrayEquals(revisedBytes, fixture.read(reopened.uri))
+                    openNamed(originalName)
+                    val restored = awaitRegular(fixture.store) { it.savedRef == original.savedRef && it.uri == original.uri }
+                    assertArrayEquals(originalBytes, fixture.read(restored.uri))
+                    assertEquals(original.savedRef, ProjectStore.loadNamed(fixture.storage, originalName)?.project)
+                    assertEquals(revised.savedRef, ProjectStore.loadNamed(fixture.storage, revisedName)?.project)
+                }
+                assertArrayEquals(firstBytes, fixture.read(first))
+                assertArrayEquals(secondBytes, fixture.read(second))
+            }
+        } finally {
+            (stages() - inherited).forEach { it.delete() }
+            inputs.deleteRecursively()
         }
     }
 

@@ -1,8 +1,10 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -34,6 +38,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+private data class PanoramaReblendRequest(val feather: Int, val placement: RegularPanoramaDevelop.Placement?)
+
 @Composable
 internal fun RegularPanoramaReblendDialog(
     source: RegularPanoramaSource,
@@ -43,12 +49,29 @@ internal fun RegularPanoramaReblendDialog(
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    var text by remember(source.identity) { mutableStateOf(source.recipe.feather.toString()) }
+    val previous = source.recipe
+    var text by remember(source.identity) { mutableStateOf(previous.feather.toString()) }
+    var placement by remember(source.identity) { mutableStateOf<RegularPanoramaDevelop.Placement?>(null) }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
     var working by remember(source.identity) { mutableStateOf(false) }
     var status by remember(source.identity) { mutableStateOf<String?>(null) }
-    val changed = text.toIntOrNull()?.takeIf {
-        it != source.recipe.feather && it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS
+
+    fun request(): PanoramaReblendRequest? {
+        val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
+            ?: return null
+        val moved = placement?.takeIf { it.position != previous.inputs[it.shotIndex].position }
+        return PanoramaReblendRequest(feather, moved).takeIf { feather != previous.feather || moved != null }
+    }
+
+    fun shiftedPlacement(dx: Int, dy: Int): RegularPanoramaDevelop.Placement? {
+        val current = placement ?: return null
+        val next = current.copy(position = RegularPanoramaSource.Position(current.position.x + dx, current.position.y + dy))
+        return try {
+            RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, next)
+            next
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     fun clearPreview() {
@@ -56,9 +79,24 @@ internal fun RegularPanoramaReblendDialog(
         preview = null
     }
 
+    fun selectShot(index: Int?) {
+        if (working || placement?.shotIndex == index) return
+        clearPreview()
+        status = null
+        placement = index?.let { RegularPanoramaDevelop.Placement(it, previous.inputs[it].position) }
+    }
+
+    fun moveShot(dx: Int, dy: Int) {
+        if (working) return
+        val next = shiftedPlacement(dx, dy) ?: return
+        clearPreview()
+        status = null
+        placement = next
+    }
+
     DisposableEffect(source.identity) { onDispose { clearPreview() } }
 
-    fun prepare(feather: Int) {
+    fun prepare(reblend: PanoramaReblendRequest) {
         if (working) return
         focus.clearFocus()
         clearPreview()
@@ -67,9 +105,9 @@ internal fun RegularPanoramaReblendDialog(
         scope.launch {
             var staged: PanoramaPreparation? = null
             try {
-                staged = preparePanoramaReblend(context, source, feather)
+                staged = preparePanoramaReblend(context, source, reblend.feather, reblend.placement)
                 currentCoroutineContext().ensureActive()
-                if (text.toIntOrNull() == feather) {
+                if (request() == reblend) {
                     preview = staged
                     staged = null
                 }
@@ -92,7 +130,7 @@ internal fun RegularPanoramaReblendDialog(
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Reblend the original shots at their recorded positions. The current panorama will stay in working drafts when you open the revised copy.")
+                Text("Adjust the seam feather or move one shot. Opening the revised copy keeps the current panorama in working drafts.")
                 OutlinedTextField(
                     value = text,
                     onValueChange = {
@@ -108,6 +146,35 @@ internal fun RegularPanoramaReblendDialog(
                     supportingText = { Text("0–48 image pixels. 0 blends overlap with equal weights.") },
                     modifier = Modifier.fillMaxWidth().testTag("regular-panorama-reblend-feather")
                 )
+                val selected = placement
+                if (selected == null) {
+                    TextButton(enabled = !working, onClick = { selectShot(1) },
+                        modifier = Modifier.testTag("regular-panorama-adjust-shot")) { Text("Adjust shot position") }
+                } else {
+                    Text("Shot 1 stays fixed. Move one other shot within the available overlap.")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (index in 1 until previous.inputs.size) {
+                            FilterChip(selected = selected.shotIndex == index, enabled = !working,
+                                onClick = { selectShot(index) }, label = { Text("Shot ${index + 1}") },
+                                modifier = Modifier.testTag("regular-panorama-adjust-select-${index + 1}"))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = !working && shiftedPlacement(-1, 0) != null, onClick = { moveShot(-1, 0) },
+                            modifier = Modifier.testTag("regular-panorama-adjust-left")) { Text("Left") }
+                        Text("X ${selected.position.x} px", modifier = Modifier.align(Alignment.CenterVertically))
+                        TextButton(enabled = !working && shiftedPlacement(1, 0) != null, onClick = { moveShot(1, 0) },
+                            modifier = Modifier.testTag("regular-panorama-adjust-right")) { Text("Right") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = !working && shiftedPlacement(0, -1) != null, onClick = { moveShot(0, -1) },
+                            modifier = Modifier.testTag("regular-panorama-adjust-up")) { Text("Up") }
+                        Text("Y ${selected.position.y} px", modifier = Modifier.align(Alignment.CenterVertically))
+                        TextButton(enabled = !working && shiftedPlacement(0, 1) != null, onClick = { moveShot(0, 1) },
+                            modifier = Modifier.testTag("regular-panorama-adjust-down")) { Text("Down") }
+                    }
+                    TextButton(enabled = !working, onClick = { selectShot(null) }) { Text("Use recorded position") }
+                }
                 if (working) Text("Verifying and reblending retained shots…")
                 status?.let { Text(it, modifier = Modifier.testTag("regular-panorama-reblend-status")) }
                 preview?.preview?.let { image ->
@@ -119,11 +186,12 @@ internal fun RegularPanoramaReblendDialog(
         confirmButton = {
             val existing = preview
             if (existing == null) {
-                TextButton(enabled = !working && changed != null,
-                    onClick = { changed?.let(::prepare) },
+                TextButton(enabled = !working && request() != null,
+                    onClick = { request()?.let(::prepare) },
                     modifier = Modifier.testTag("regular-panorama-reblend-render")) { Text("Preview reblend") }
             } else {
                 TextButton(enabled = !working, onClick = {
+                    if (working || preview !== existing) return@TextButton
                     preview = null
                     if (!onAdopt(existing.stage)) {
                         existing.stage.discard()

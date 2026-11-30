@@ -60,7 +60,11 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
             .associate { (link, uri) -> link.source.id to uri.toString() }
         val merged = RegularCatalogBackup.merge(current, restore.archive.catalog, relinks, check)
         val buffer = ByteArray(BUFFER_BYTES)
-        for ((link, uri) in resolved.distinctBy { (link, uri) -> Triple(uri, link.source.sha256, link.source.byteLength) }) {
+        val distinctSources = resolved.distinctBy { (link, uri) ->
+            val source = link.source
+            Triple(uri, source.sha256 to source.byteLength, source.bayerDng to source.png16DisplayP3)
+        }
+        for ((link, uri) in distinctSources) {
             if (!matches(link.source, uri, buffer, check)) throw MissingSource(link.source.id)
         }
         var bookmarks = persistedReadBookmarks()
@@ -107,8 +111,20 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         checkActive()
         if (uri.scheme != "content" || source.byteLength !in 1L..maxSourceBytes) return false
         return try {
-            resolver.openInputStream(uri)?.use {
-                RegularCatalogSourceBytes.matches(it, source.sha256, source.byteLength, buffer, checkActive)
+            resolver.openInputStream(uri)?.use { input ->
+                when {
+                    source.bayerDng != null -> {
+                        val decoded = RegularDngSource.open(input, requireNotNull(source.precisionIdentity()), checkActive)
+                        decoded.metadata.bayer != null
+                    }
+                    source.png16DisplayP3 != null -> {
+                        val decoded = RegularPrecisionSource.openCatalog(
+                            input, requireNotNull(source.precisionIdentity()), checkActive
+                        )
+                        decoded.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+                    }
+                    else -> RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
+                }
             } == true
         } catch (_: IOException) { false }
         catch (_: SecurityException) { false }

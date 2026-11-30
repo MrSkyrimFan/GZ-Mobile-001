@@ -815,6 +815,142 @@ class AndroidProPassThroughGroupGestureTest {
         assertArrayEquals(original, bytes(work.photo))
     }
 
+    @Test fun offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels() = withWork(
+        sourcePixel = { index ->
+            val x = index % EDGE
+            val y = index / EDGE
+            when {
+                x in 12..27 && y in 12..27 -> Color.RED
+                x in 28..31 && y in 20..25 -> Color.argb(128, 255, 0, 0)
+                else -> Color.TRANSPARENT
+            }
+        }
+    ) { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        fun child(name: String) = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = name).withNewLayerId(), size
+        )
+        val other = child("Independent sibling")
+        val sibling = ProLayerNode.Group(UUID.randomUUID().toString(), "Sibling",
+            listOf(ProLayerNode.Layer(requireNotNull(other.layerId))), visible = false)
+        val source = child("Original red")
+        val groupId = UUID.randomUUID().toString()
+        val group = ProLayerNode.Group(groupId, "Shadow group", listOf(ProLayerNode.Layer(requireNotNull(source.layerId))))
+        val baseline = ProDocument(listOf(other, source), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(sibling, group)))
+        val oldWire = ProStore.encode(baseline)
+        assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+        assertNull(ProStore.decode(JSONObject(oldWire).put("version", 76).toString()))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+
+        fun effects() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun openEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("Shadow group · Effects")
+        }
+        fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+        fun setProgress(tag: String, value: Float) {
+            rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+        openEffects()
+        tag("pro-effects-add")
+        tag("pro-effects-add-offset-shadow")
+        rule.waitUntil(15_000) { effects().singleOrNull()?.groupShadow == true }
+        val added = snapshot(work)
+        val shadow = effects().single()
+        assertEquals(baseline, added.session.history.undo.last().document)
+        waitText("8 px", substring = true)
+        setProgress("pro-effects-amount", 12f)
+        waitText("12 px", substring = true)
+        tag("pro-effects-cancel-setting")
+        waitText("8 px", substring = true)
+        assertEquals(added, snapshot(work))
+        setProgress("pro-effects-amount", 6f)
+        waitText("6 px", substring = true)
+        setProgress("pro-effects-strength", 128f)
+        tag("pro-effects-apply-setting")
+        val adjusted = shadow.copy(amount = 5f / 23f, strength = 128)
+        rule.waitUntil(15_000) { effects().singleOrNull() == adjusted }
+        assertEquals(added.document, snapshot(work).session.history.undo.last().document)
+        val shadowOnly = exportPng(work, outputFolder, chooseFormat = true)
+        assertEquals(Color.RED, at(shadowOnly, 15, 15))
+        assertEquals(Color.TRANSPARENT, at(shadowOnly, 7, 7))
+        // (32,32) samples opaque (26,26). At (29,22) opaque (23,16) casts behind partial red.
+        assertEquals(Color.argb(128, 0, 0, 0), at(shadowOnly, 32, 32))
+        assertEquals(Color.argb(192, 170, 0, 0), at(shadowOnly, 29, 22))
+
+        openEffects()
+        tag("pro-effects-add")
+        rule.onNodeWithTag("pro-effects-add-offset-shadow").assertDoesNotExist()
+        tag("pro-effects-add-invert")
+        rule.waitUntil(15_000) { effects().size == 2 && effects().last().kind == ProPixelEffect.INVERT }
+        val invert = effects().last()
+        val ordered = work.document.value
+        val invertedShadow = exportPng(work, outputFolder, chooseFormat = false)
+        assertEquals(Color.argb(128, 255, 255, 255), at(invertedShadow, 32, 32))
+        assertEquals(Color.CYAN, at(invertedShadow, 15, 15))
+
+        openEffects()
+        tag("pro-effect-instance-${invert.id}")
+        tag("pro-effects-move-up")
+        rule.waitUntil(15_000) { effects().map { it.id } == listOf(invert.id, shadow.id) }
+        val reordered = snapshot(work)
+        val styled = reordered.document.layerTree?.node(groupId) as ProLayerNode.Group
+        assertEquals(group.children, styled.children)
+        assertEquals(sibling, reordered.document.layerTree?.node(sibling.id))
+        assertEquals(baseline.layers, reordered.document.layers)
+        assertEquals(added.session.sourceRevision, reordered.session.sourceRevision)
+        assertEquals(ordered, reordered.session.history.undo.last().document)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == ordered }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == reordered.document }
+
+        val pixels = exportPng(work, outputFolder, chooseFormat = false)
+        assertEquals(Color.argb(128, 0, 0, 0), at(pixels, 32, 32))
+        assertEquals(Color.CYAN, at(pixels, 15, 15))
+        assertEquals(Color.TRANSPARENT, at(pixels, 7, 7))
+        val wire = ProStore.encode(reordered.document)
+        assertEquals(76, JSONObject(wire).getInt("version"))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 75).toString()))
+        val noncanonical = JSONObject(wire)
+        noncanonical.getJSONArray("layerTree").getJSONObject(1).getJSONObject("groupEffectStack")
+            .getJSONArray("instances").getJSONObject(1).put("amountBits", .5f.toBits())
+        assertNull(ProStore.decode(noncanonical.toString()))
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(reordered.document, named.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(pixels, exportPng(work, outputFolder, chooseFormat = true))
+        openEffects()
+        tag("pro-effect-instance-${shadow.id}")
+        waitText("6 px", substring = true)
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     @Test fun v73GroupLightIsStrictAndCoexistsWithV72GroupAndFilterFlow() {
         fun id() = UUID.randomUUID().toString()
         val size = ProPixelSize(64, 64)
