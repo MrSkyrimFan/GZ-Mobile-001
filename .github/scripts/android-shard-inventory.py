@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan and independently verify a two-shard Android instrumentation inventory."""
+"""Plan and independently verify whole-class Android instrumentation shards."""
 
 import argparse
 from collections import defaultdict
@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 VERSION = 1
 SHARD_COUNT = 2
+SUPPORTED_SHARD_COUNTS = (2, 4)
 OUTCOMES = {"failure": "failures", "error": "errors", "skipped": "skipped"}
 
 
@@ -110,7 +111,9 @@ def inventory(methods):
     return {"count": len(methods), "sha256": digest(methods), "methods": methods}
 
 
-def build_plan(baseline, baseline_sha, additions):
+def build_plan(baseline, baseline_sha, additions, shard_count=SHARD_COUNT):
+    if type(shard_count) is not int or shard_count not in SUPPORTED_SHARD_COUNTS:
+        raise ValueError("Shard count must be 2 or 4")
     if not isinstance(baseline_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", baseline_sha):
         raise ValueError("Baseline SHA-256 must be 64 lowercase hexadecimal characters")
     actual_sha = digest(baseline)
@@ -132,13 +135,13 @@ def build_plan(baseline, baseline_sha, additions):
         name, _ = test.split("#", 1)
         classes[name].append(test)
         unmeasured.add(test)
-    if len(classes) < SHARD_COUNT:
-        raise ValueError("Two nonempty whole-class shards require at least two classes")
+    if len(classes) < shard_count:
+        raise ValueError(f"{shard_count} nonempty whole-class shards require at least {shard_count} classes")
 
-    lanes = [[] for _ in range(SHARD_COUNT)]
+    lanes = [[] for _ in range(shard_count)]
     totals = [Decimal(0) for _ in lanes]
     for name in sorted(classes, key=lambda item: (-seconds[item], item)):
-        index = min(range(SHARD_COUNT), key=lambda lane: (totals[lane], len(lanes[lane]), lane))
+        index = min(range(shard_count), key=lambda lane: (totals[lane], len(lanes[lane]), lane))
         lanes[index].append(name)
         totals[index] += seconds[name]
 
@@ -173,6 +176,12 @@ def read_inventory(record, label):
     return set(methods)
 
 
+def require_partition(full, inventories, label):
+    union = set().union(*inventories)
+    if sum(map(len, inventories)) != len(union) or union != full:
+        raise ValueError(f"{label} must be disjoint and equal the full inventory")
+
+
 def validate_plan(manifest):
     if not isinstance(manifest, dict) or type(manifest.get("version")) is not int or manifest["version"] != VERSION:
         raise ValueError("Unsupported shard manifest version")
@@ -181,8 +190,8 @@ def validate_plan(manifest):
         raise ValueError("Invalid manifest baseline SHA-256")
     full = read_inventory(manifest.get("full"), "full")
     shards = manifest.get("shards")
-    if not isinstance(shards, list) or len(shards) != SHARD_COUNT:
-        raise ValueError("Expected two shard manifests")
+    if not isinstance(shards, list) or len(shards) not in SUPPORTED_SHARD_COUNTS:
+        raise ValueError("Expected two or four shard manifests")
     expected = []
     used_classes = set()
     for index, shard in enumerate(shards):
@@ -195,8 +204,7 @@ def validate_plan(manifest):
             raise ValueError(f"{label} shares classes with another shard")
         used_classes.update(classes)
         expected.append(methods)
-    if expected[0] & expected[1] or expected[0] | expected[1] != full:
-        raise ValueError("Shard inventories must be disjoint and equal the full inventory")
+    require_partition(full, expected, "Shard inventories")
     return full, expected
 
 
@@ -211,12 +219,12 @@ def describe_difference(expected, observed, label):
 
 
 def verified_summary(full, expected, observed):
-    if len(observed) != SHARD_COUNT:
-        raise ValueError("Expected two shard result sets")
+    shard_count = len(expected)
+    if shard_count not in SUPPORTED_SHARD_COUNTS or len(observed) != shard_count:
+        raise ValueError(f"Expected {shard_count} matching shard result sets from a two- or four-shard plan")
     for index, (wanted, actual) in enumerate(zip(expected, observed)):
         describe_difference(wanted, actual, f"shard {index}")
-    if observed[0] & observed[1] or observed[0] | observed[1] != full:
-        raise ValueError("Observed shard results must be disjoint and equal the full inventory")
+    require_partition(full, observed, "Observed shard results")
     return {
         "version": VERSION,
         "result": "passed",
@@ -235,7 +243,7 @@ def write_json(path, document):
 def plan_command(args):
     baseline = read_reports(args.baseline, require_passed=False)
     additions = args.additions.read_text(encoding="utf-8").splitlines() if args.additions else []
-    manifest = build_plan(baseline, args.baseline_sha, additions)
+    manifest = build_plan(baseline, args.baseline_sha, additions, args.shard_count)
     args.output.mkdir(parents=True, exist_ok=True)
     for shard in manifest["shards"]:
         path = args.output / f"shard-{shard['index']}.classes"
@@ -246,9 +254,15 @@ def plan_command(args):
 def verify_command(args):
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     full, expected = validate_plan(manifest)
+    shard_count = len(expected)
+    directories = (args.shard0, args.shard1, args.shard2, args.shard3)
+    if any(path is None for path in directories[:shard_count]) or any(
+        path is not None for path in directories[shard_count:]
+    ):
+        raise ValueError(f"Provide exactly --shard0 through --shard{shard_count - 1} for this manifest")
     observed = [
         set(read_reports(directory, require_passed=True))
-        for directory in (args.shard0, args.shard1)
+        for directory in directories[:shard_count]
     ]
     result = verified_summary(full, expected, observed)
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -262,12 +276,16 @@ def main():
     plan.add_argument("--baseline", type=Path, required=True)
     plan.add_argument("--baseline-sha", required=True)
     plan.add_argument("--additions", type=Path)
+    plan.add_argument("--shard-count", type=int, choices=SUPPORTED_SHARD_COUNTS, default=SHARD_COUNT,
+                      help="number of whole-class shards (default: %(default)s)")
     plan.add_argument("--output", type=Path, required=True)
     plan.set_defaults(run=plan_command)
     verify = commands.add_parser("verify")
     verify.add_argument("--manifest", type=Path, required=True)
     verify.add_argument("--shard0", type=Path, required=True)
     verify.add_argument("--shard1", type=Path, required=True)
+    verify.add_argument("--shard2", type=Path, help="required only for a four-shard manifest")
+    verify.add_argument("--shard3", type=Path, help="required only for a four-shard manifest")
     verify.add_argument("--output", type=Path, required=True)
     verify.set_defaults(run=verify_command)
     args = parser.parse_args()
