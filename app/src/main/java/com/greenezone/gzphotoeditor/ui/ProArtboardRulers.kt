@@ -73,6 +73,31 @@ internal object ProArtboardRulers {
                 (x < rails.leftBand && y < maxOf(target, rails.topBand))
         }
 
+    fun guideRail(
+        point: Offset, frame: ProCanvasFrame, size: ProPixelSize, unit: ProRulerUnit, density: Density
+    ): ProGuideAxis? = with(density) {
+        val rails = rails(frame, unit, size.height, labelPaint()) ?: return@with null
+        if (point.x !in rails.left..<rails.right || point.y !in rails.top..<rails.bottom) return@with null
+        val x = point.x - rails.left
+        val y = point.y - rails.top
+        val corner = 48.dp.toPx()
+        when {
+            x < rails.leftBand && y >= maxOf(corner, rails.topBand) -> ProGuideAxis.VERTICAL
+            y < rails.topBand && x >= maxOf(corner, rails.leftBand) -> ProGuideAxis.HORIZONTAL
+            else -> null
+        }
+    }
+
+    fun guidePosition(
+        point: Offset, frame: ProCanvasFrame, size: ProPixelSize, unit: ProRulerUnit,
+        axis: ProGuideAxis, density: Density
+    ): Float? = with(density) {
+        val rails = rails(frame, unit, size.height, labelPaint()) ?: return@with null
+        if (point.x !in (rails.left + rails.leftBand)..<rails.right ||
+            point.y !in (rails.top + rails.topBand)..<rails.bottom) return@with null
+        axis.position(frame.point(point), size)
+    }
+
     fun draw(canvas: Canvas, frame: ProCanvasFrame, native: ProPixelSize, unit: ProRulerUnit, density: Density) =
         with(density) {
             val label = labelPaint()
@@ -144,8 +169,12 @@ internal fun ProTransformViewOptions(
             label = { Text("Rulers") },
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-transform-artboard-rulers"))
     }
+    if (rulers) {
+        Text("Drag from a ruler to place or move a guide.", color = EditorMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 14.dp))
+    }
     if (snap) {
-        Text("Snap to center and thirds guides. Photo edges also snap to the artboard.",
+        Text("Snap to center, thirds, and placed guides. Photo edges also snap to the artboard.",
             color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
     }
 }

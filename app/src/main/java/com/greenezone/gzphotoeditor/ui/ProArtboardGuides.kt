@@ -1,8 +1,38 @@
 package com.greenezone.gzphotoeditor.ui
 
+import com.greenezone.gzphotoeditor.editor.BrushPoint
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal data class ProGuideMatch(val x: Float? = null, val y: Float? = null)
+
+internal data class ProGuideArtboard(val workId: Long, val size: ProPixelSize)
+
+internal enum class ProGuideAxis(val label: String) {
+    VERTICAL("vertical"), HORIZONTAL("horizontal");
+
+    fun position(point: BrushPoint, size: ProPixelSize): Float? {
+        if (point.x !in 0f..1f || point.y !in 0f..1f) return null
+        val (normalized, length) = when (this) {
+            VERTICAL -> point.x to size.width
+            HORIZONTAL -> point.y to size.height
+        }
+        val pixel = (normalized * length).roundToInt()
+        return (pixel.toFloat() / length).takeIf { pixel in 1 until length }
+    }
+}
+
+internal data class ProAuthoredGuides(val x: Float? = null, val y: Float? = null) {
+    fun position(axis: ProGuideAxis): Float? = if (axis == ProGuideAxis.VERTICAL) x else y
+    fun with(axis: ProGuideAxis, position: Float?): ProAuthoredGuides =
+        if (axis == ProGuideAxis.VERTICAL) copy(x = position) else copy(y = position)
+
+    fun descriptions(size: ProPixelSize): List<String> = buildList {
+        x?.let { add("Vertical guide at ${(it * size.width).roundToInt()} pixels") }
+        y?.let { add("Horizontal guide at ${(it * size.height).roundToInt()} pixels") }
+    }
+}
 
 internal data class ProGuideAxisSnap(val layerPosition: Float, val guide: Float)
 
@@ -18,6 +48,10 @@ internal object ProArtboardGuides {
         if (alignLeading in 0f..1f) add(ProGuideAxisSnap(alignLeading, 0f))
         if (alignTrailing in 0f..1f) add(ProGuideAxisSnap(alignTrailing, 1f))
     }
+
+    fun withAuthoredGuide(targets: List<ProGuideAxisSnap>, position: Float?): List<ProGuideAxisSnap> =
+        if (position == null || targets.any { it.layerPosition == position && it.guide == position }) targets
+        else targets + ProGuideAxisSnap(position, position)
 
     fun snapAxis(
         proposed: Float, start: Float, framePixels: Float, previous: ProGuideAxisSnap?,
