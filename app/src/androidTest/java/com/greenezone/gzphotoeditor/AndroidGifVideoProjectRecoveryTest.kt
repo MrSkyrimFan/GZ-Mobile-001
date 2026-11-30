@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -367,7 +368,9 @@ class AndroidGifVideoProjectRecoveryTest {
             tap("Clear frame hold")
             assertEquals(source, displayed.value)
             assertEquals(originalWire, GifStore.encode(displayed.value))
-            scrub(1)
+            waitText("Frame 2 of 3")
+            val retainedPlayhead = rule.onNodeWithContentDescription("Scrub GIF frames").fetchSemanticsNode()
+            assertEquals(1f, retainedPlayhead.config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
             tap("Hold frame +250 ms")
             assertEquals(authored, displayed.value)
 
