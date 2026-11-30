@@ -266,10 +266,14 @@ class AndroidRegularDngDefaultCropTest {
             }, afterRecreate = { editor ->
                 assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
                 editor.openProject(name, restoredPhoto = true)
-                editor.exposureValue("-1.00")
                 val reopened = editor.awaitRegular {
                     it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.uri == source && it.precision == identity
                 }
+                val exposure = compose.onNode(
+                    hasContentDescription("Adjust Exposure", substring = false) and isEnabled()
+                )
+                compose.waitUntil(15_000) { exposure.isDisplayed() }
+                editor.exposureValue("-1.00")
                 assertEquals(RegularPrecisionFormat.DNG, reopened.precisionFormat)
                 assertEquals(edited, reopened.document)
                 assertEquals(edited, reopened.clean)
