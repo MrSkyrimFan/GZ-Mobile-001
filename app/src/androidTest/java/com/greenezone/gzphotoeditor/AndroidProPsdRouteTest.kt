@@ -1163,7 +1163,33 @@ class AndroidProPsdRouteTest {
                 sourceFolder = child.pathSegments[1]
                 val childBytes = bytes(child)
                 pixels(originalWork, at27 = 64, at37 = 192, at17 = 0)
+
+                val reason = "This group mask affects pixels and cannot be kept in baseline OpenRaster."
+                val oraRefusal = assertThrows(ProOraRejected::class.java) {
+                    ProOraInterop.prepareExport(context, originalWork, "Active raster group")
+                }
+                assertEquals(owner.id, oraRefusal.recordId)
+                assertEquals(reason, oraRefusal.message)
+                option("Export OpenRaster…")
+                waitText(reason)
+                rule.onNodeWithText("Choose destination…", substring = false).assertDoesNotExist()
+                rule.runOnIdle {
+                    assertEquals(0, work.destinations)
+                    assertEquals(originalWork, work.document.value)
+                }
+                assertNull(journal.read(ExportWorkspace.PRO))
+
                 val variants = requireNotNull(originalWork.layerTree)
+                for (inactive in listOf(native.copy(enabled = false), native.copy(density = 0))) {
+                    val tree = requireNotNull(variants.groupMask(owner.id, inactive))
+                    val accepted = ProOraInterop.prepareExport(context, originalWork.copy(layerTree = tree), "Inactive raster group")
+                    assertTrue(accepted.notes.any {
+                        it.recordId == owner.id && it.detail == "Inactive group mask remains in the native project."
+                    })
+                }
+                val acceptedPsd = ProPsdNativeBridge.prepareExport(context, originalWork, "Active raster group").document
+                assertEquals(base.plane, (acceptedPsd.roots.single() as ProPsdFolder).userMask?.raster)
+
                 val partialMask = requireNotNull(variants.groupMask(owner.id, native.copy(density = 128)))
                 val partial = ProRaster.renderOutput(context, originalWork.copy(layerTree = partialMask), canvas, preview = false)
                 try {

@@ -116,7 +116,8 @@ internal object ProOraInterop {
                         val mask = node.mask
                         if (mask != null && node.id !in acceptedGroupMasks) {
                             if (mask.enabled && mask.density != 0 &&
-                                (mask.inverted || mask.selection != null || mask.coverage.strokes.isNotEmpty())) {
+                                (mask.inverted || mask.selection != null || mask.pixelBase != null ||
+                                    mask.coverage.strokes.isNotEmpty())) {
                                 throw ProOraRejected("This group mask affects pixels and cannot be kept in baseline OpenRaster.", node.id)
                             }
                             notes += ProOraRecordNote(node.id, node.name, "Inactive group mask remains in the native project.")
