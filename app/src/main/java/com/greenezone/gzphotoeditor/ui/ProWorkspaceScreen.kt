@@ -6567,10 +6567,7 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onUngroup = { group ->
                                             groupEdit(group.id)?.let { target ->
-                                                val selectedGroup = target.original.layerTree?.node(group.id) as? ProLayerNode.Group
-                                                if (selectedGroup?.effectStack != null) {
-                                                    notice = "Remove Invert in Effects before ungrouping."
-                                                } else if (applyGroupEdit(target) { it.ungroup(group.id) }) clearToolDrafts()
+                                                if (applyGroupEdit(target) { it.ungroup(group.id) }) clearToolDrafts()
                                             }
                                         },
                                         onGroupCompositing = { group, compositing ->
