@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Current direction — November 30, 2026.** PR #80 at `dec941e810ce` remains the latest fully engineering-qualified merge. PR #86 is on `main`. The candidate passed 839/839 on both Android APIs. The actual merge passed Android 15 and retained one Android 10 workspace-switch timeout at 838/839. All six recovery phases passed on each API. The mounted handoff correction and the current professional slices have a separate focused run. Handset evidence stays scoped to PR #68 v28. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion) · [Child evidence](PRE_VIDEO_CHILD_EVIDENCE.md).
+> **Current direction — November 30, 2026.** PR #80 at `dec941e810ce` remains the latest fully qualified application merge. Draft PR #88 pins the 862-method candidate and its separate Android qualification. The preceding 860-method application executed its complete ordinary inventory on both APIs, with 857 passes and three failures per API. All six external recovery phases passed on each API. Handset evidence stays scoped to PR #68 v28. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion) · [Child evidence](PRE_VIDEO_CHILD_EVIDENCE.md).
 
 
 <a id="current-engineering-qualification"></a>
@@ -8,6 +8,43 @@
 ## Current integrated application and qualification
 
 PR #80 at `dec941e810ce21cbb951c43f1100ca6aba95f831` remains the latest fully qualified application. Its exact application passed 638/638 ordinary methods on API 29 and API 35, all six external recovery phases, JVM suite, build and signing. PR #81's merged tree retained one Android 10 failure. PR #82 changed documentation. The supplied handset checks remain scoped to PR #68 v28. The full Pre-Video program and all four formal workspace approvals remain open. [Latest qualified PR](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/80) · [Current requirements](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
+
+### PR #88 exact 862-method candidate in qualification
+
+The application `fee558a2f3f0c13053e19ae068dcf80a03020818`, tree `40a32085775c0286945b225ebd51769267787bfd`, matches GitHub's merge preview `c5da5d9b6154c6d637eedd28b04ab54e9034e414`. Its method plan independently matches the archived 783-method set plus 79 exact additions. Removing the two newest methods reconstructs the 860-method digest below. The current sorted identity SHA-256 is `6a050db90e9de31c17e1d3ff1b8205e5b81a0bc61d5cad8d6c11ca9bb9b413c0`. [Exact candidate workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46474810734) · [Canonical Verify](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46474863185)
+
+The held GIF fixture models the nontruncating `rw` descriptor and independent readback. It tests disabled Delete and exact bytes in both PREPARING and COPYING, then waits for the mounted completion notice. Two PSD refusal tests now check the actual group-lock wording. OpenRaster refuses an active imported raster group mask before presenting a destination when it cannot preserve that mask in the editable stack. Disabled and zero-density masks keep their existing behavior. PSD preserves supported editable raster masks. Typed Catalog and frozen native Batch deliver true sRGB PNG16 in their declared scopes. The Batch witness uses the test folder adapter for selection and exercises the actual FileProvider descriptor alias check and readback.
+
+Both APIs run seven mounted prechecks on the same signed pair that feeds the twelve full shards. All 862 ordinary methods and six external recovery phases per API remain required, together with JVM, build, signing and separate exact merged qualification. Physical GIF performance and the four workspace approvals remain open. No integrated handset package has been delivered.
+
+### Prior sealed 860-method candidate and Android 10 shard replay
+
+Application `940d8ed8b84a564a169f112fd0143d02d5d79a2e`, tree `fd8ffac67c084d5048a6f815f3445b05be27fb79`. The original wrapper is `1f78c7a5f3b20f7cda715a8cec2185af9ec3e79d`, API 29 S4 replay wrapper `22f58e94f163709235a9e8e1fb68e341e3222ac7`. The original and replay used the sealed pair from input archive `15401226057`, ZIP SHA-256 `ea04e142c7278717466d9e95371bfb3598cd5a642f567d11d3a160662ad65d0a`. The app APK hash is `88bfb7aaff72c96331e8c08db0486e5c1a51d4a298913f707c5623f4f4dd7812` and the test APK hash is `cb1b678ec8fd204f4b59df8e4bf52422e247825004743852c956e0aa608628a1`. [Original matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823) · [API 29 replay](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46470873631) · [Signed input](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46465310301/artifacts/15401226057)
+
+The original API 29 shard 4 stopped after `adb root` with shell exit 124, before any instrumentation. Its same-pair replay verified the complete root and ActivityManager observation, then executed all 154 assigned methods, with one ordinary failure. With the replay substituted for that no-start shard, both APIs executed 860 unique ordinary identities, passed 857, failed three and skipped zero. Both independently reconstructed inventories match SHA-256 `a25e1a7840b041c563bb1a9b9ec280db765077a14bf74a955047e30f13b5e74c`. The three failures reproduced on both APIs:
+
+- `AndroidU1CollageGifCommandTest#gifDeleteIsDisabledDuringRealProviderCopyAndCopyFinishesWithStagedBytes` timed out at line 337. The held provider demanded the former `wt` mode and never signaled entry when the protected app opened `rw`. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125497) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125697)
+- `AndroidProPsdNativeBridgeTest#nativeExportKeepsRasterContributionAndMattedMergedPreviewSeparate` and `AndroidProOraInteropTest#hiddenNativeGroupRoundTripsThroughOpenRasterAndFailsBeforeUnsupportedPsdPreparation` failed at lines 105 and 170. The protected layered exporter reports `no group lock`. Both tests expected the contiguous wording `no lock`. [PSD on API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125490) · [PSD on API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125491) · [ORA on API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46470873631/job/142032059937) · [ORA on API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125698)
+
+All six external recovery phases passed on each API. U1, standalone Regular R12 and Pro seed-to-reopen PIDs were API 29 `10099→10156`, `10267→10332`, `10419→10539`, and API 35 `5945→5983`, `6144→6218`, `6357→6500`. The 860 candidate remains unqualified. [API 29 recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125415) · [API 35 recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46468969823/job/142028125574)
+
+| API and shard | Raw ZIP | Rehashed SHA-256 |
+| --- | --- | --- |
+| 29 S0 | 15404400858 | `1f9fa33fef2d8a6061b162d198742dd062c26c4d14e32d2d85dce589bcb0e979` |
+| 29 S1 | 15402054017 | `e1aa14a91d3af93c9cb557116728691ac7d6cd818cfc46432b206868840b3243` |
+| 29 S2 | 15404860107 | `33c7e3341831a1671de6871c73fcda866b01cf8024bfe4c9fcb7fbfd744acb37` |
+| 29 S3 | 15405025264 | `b9e5dd0bc99306a600ca360bafe8021d99f4647ea4abc0d51a7778cc6c8d72eb` |
+| 29 S4 original | 15402798245 | `8e51e39377eb4f2e635aadd4721c19780c1b905cae89910428a5c4ef0a8bd945` |
+| 29 S4 replay | 15403008526 | `710adf95b4d074206a11df8a61239e1e123b6fb7ff0dbf66c46a16fb061e03c5` |
+| 29 S5 | 15403808412 | `94fb8d3b0e9d5af8ff9c793b06fb5df48d4faa04771f87adcfc16fbb82c34e85` |
+| 35 S0 | 15404472511 | `e0b60d24e79152bae16d387fc7c5057e0b2f1fa41e1ece40388b8ef2fb4c4466` |
+| 35 S1 | 15403173880 | `a2646f95451a51ef368928d205d44bdddd318c258ebcc256765d2885567fe938` |
+| 35 S2 | 15403722519 | `60f67765d46f0c3fbfa49a6cd629ca4b7ba4af52cf9d4fafda0af8a7f2904b8d` |
+| 35 S3 | 15402579919 | `c48c2723a54a8e4d3f952719c066c82f60ce6a06c56b301cf71581f2520d78df` |
+| 35 S4 | 15404476240 | `24af6f81ef3bd9252f5c2ceb8ea5040ae5f020fb607ec675dd729b0779849896` |
+| 35 S5 | 15403959163 | `d8d19a67c3534356e11b87a1a301f319e64c3d53734be4be5583c0add9f84242` |
+
+The separate typed Catalog mounted test passed on both APIs at `5f2e9f3e2ab476ec36b24e0ca334a7f7de1c9256`, tree `e60124904bd0e7b93449b17e8c45e3301b14879d`. It verified original-file alias refusal, distinct-target RGB16 retry, named reopen and v9 backup/relink. The first API 35 attempt stopped on an SDK image read before instrumentation. The single sealed replay used the same signed pair and passed. API 29 ZIP `15404320004` SHA-256 `a41da3bede18e6861fa56aeb9a0bd9964c1987b91de04f014c333ed4b1a896ba`. API 35 replay ZIP `15403957305` SHA-256 `c537a1cb4cf262d4764d9e3cf4637503baa572ddb5ffeda1f459cae1d8c57f35`. [API 29 Catalog proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46469851147/artifacts/15404320004) · [API 35 SDK failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46469851147/job/142032039806) · [API 35 Catalog proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46472186134/artifacts/15403957305)
 
 ### PR #85 exact 800-method disposition
 
@@ -1371,7 +1408,9 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Close the reproducible mounted Regular-to-Pro timeout and the current RAW, managed PNG and group-action checks on both Android APIs. Keep the 839-method failures and the exact passing recovery evidence. Consolidate the proven staging work, then qualify the changed candidate and its actual merge under the completion blueprint. Physical GIF and compositor workloads and all four workspace approvals remain open. [Current qualification](#current-839-method-integration) · [Focused continuation](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46444270056).
+Complete the exact 862-method candidate's targeted checks, full Android inventories and external recovery phases, then qualify its actual merge. Continue the required Pro, Regular, Collage, GIF and shared children in the completion blueprint with independent evidence. Physical GIF and compositor workloads and all four workspace approvals remain open. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
+
+**Earlier continuation.** Close the reproducible mounted Regular-to-Pro timeout and the current RAW, managed PNG and group-action checks on both Android APIs. Keep the 839-method failures and the exact passing recovery evidence. Consolidate the proven staging work, then qualify the changed candidate and its actual merge under the completion blueprint. Physical GIF and compositor workloads and all four workspace approvals remain open. [Current qualification](#current-839-method-integration) · [Focused continuation](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46444270056).
 
 The frozen PR #81 candidate `719a1fff7aff95c0f6f487461228cfee74f88bf6` preserves all 749 inherited Android method identities and adds 28, for 777 expected ordinary methods. Sorted identity SHA-256 is `ce3c91782fd59d998dca69f18a5bf01e5cd31a80a370c9097d4acf2563e2c231`. [Exact full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46303770678) The qualified main remains PR #80. The corrected intermediate run and both earlier red archives remain in [Current 749-method integration](#current-749-method-integration).
 
