@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
@@ -777,13 +778,20 @@ class AndroidProPaintedMaskGestureTest {
 
                 fun slider(label: String) = rule.onNodeWithContentDescription("Adjust $label", substring = false)
                     .performScrollTo().assertIsDisplayed().assertIsEnabled()
-                tapTag("pro-group-mask-paint-partial")
+                fun chooseBrushMode(mode: String) {
+                    val action = rule.onNodeWithTag("pro-group-mask-paint-$mode")
+                    // The brush row scrolls horizontally inside the vertically scrolling Mask deck.
+                    action.onParent().performScrollTo()
+                    action.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    action.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
+                }
+                chooseBrushMode("partial")
                 slider("Brush coverage")
                 val buildUp = rule.onNodeWithTag("pro-mask-flow-build-up")
                 buildUp.onParent().performScrollTo()
                 buildUp.performScrollTo().assertIsDisplayed().assertIsEnabled()
                 rule.onNodeWithTag("pro-group-mask-pen-pressure").performScrollTo().assertIsDisplayed().assertIsEnabled()
-                tapTag("pro-group-mask-paint-conceal")
+                chooseBrushMode("conceal")
                 slider("Brush size").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(12.5f)) }
                 slider("Brush softness").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(50f)) }
                 rule.runOnIdle {
