@@ -654,6 +654,12 @@ class AndroidRegularHdrRouteTest {
                 "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACEAIAAACgWjZ3AAAABGNJQ1AJEgABTqf3kAAAABhJREFUeJxjYACDBjCcshzEPlAOggy4JAAGOQzBkxUioAAAAABJRU5ErkJggg=="
             )
             val original = document("source.png", originalBytes)
+            val originalFile = File(originals, "source.png")
+            val aliasFile = File(originals, "different-document.png")
+            Files.createLink(aliasFile.toPath(), originalFile.toPath())
+            assertTrue(Files.isSameFile(aliasFile.toPath(), originalFile.toPath()))
+            val alias = FileProvider.getUriForFile(context, context.packageName + ".focusstack", aliasFile)
+            assertNotEquals(original, alias)
             val hlg = document("unsupported-hlg.png", hlgBytes)
             val sentinel = byteArrayOf(17, 33, 65, 97)
             val output = document("delivery.png", sentinel)
@@ -697,8 +703,6 @@ class AndroidRegularHdrRouteTest {
                     editor.waitText("at linear-light 1 after exposure", substring = true)
                     compose.onNodeWithTag("regular-hdr-pq-export").assertIsDisplayed().assertIsEnabled()
                         .performTouchInput { click(center) }
-                    val alias = original.buildUpon().encodedQuery("same-original=1").build()
-                    assertNotEquals(original, alias)
                     assertArrayEquals(originalBytes, workspace.read(alias))
                     editor.deliverPngExport(alias) {
                         val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
@@ -712,6 +716,7 @@ class AndroidRegularHdrRouteTest {
                     }
                     editor.waitText("Export destination cannot overwrite the original.", substring = true)
                     assertArrayEquals(originalBytes, workspace.read(original))
+                    assertArrayEquals(originalBytes, workspace.read(alias))
                     val rejected = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                     assertEquals(PendingExportPhase.RETRY, rejected.phase)
                     compose.onNodeWithText("Retry export").assertIsEnabled().performClick()

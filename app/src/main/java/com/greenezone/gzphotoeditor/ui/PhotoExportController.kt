@@ -85,6 +85,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.OutputStream
 
 private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
@@ -722,9 +723,13 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage, requireReadable = importedPq) }
-                    journal.copying(record)
-                    resolver.openOutputStream(output, "wt")
+                    if (importedPq) {
+                        openImportedPqDestination(output, requireNotNull(sourceStat), aliasMessage, record)
+                    } else {
+                        sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
+                        journal.copying(record)
+                        resolver.openOutputStream(output, "wt")
+                    }
                 },
                 checkActive = { ensureActive() }) { stream ->
                 val space = request.tiffColorSpace
@@ -760,9 +765,33 @@ internal class PhotoExportController(
         try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
         catch (_: ErrnoException) { null }
 
-    private fun verifyDistinctDestination(
-        output: Uri, source: StructStat, message: String, requireReadable: Boolean = false
-    ) {
+    private fun openImportedPqDestination(
+        output: Uri, source: StructStat, aliasMessage: String, record: PendingExport
+    ): OutputStream {
+        // Open without truncation. The descriptor we verify must be the descriptor we write.
+        val writer = resolver.openFileDescriptor(output, "rw")
+            ?: throw IOException("The HDR PQ destination could not be opened.")
+        try {
+            val destination = regularFileStat(writer)
+                ?: throw IOException("Choose a regular destination document for HDR PQ export.")
+            if (source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
+                throw IOException(aliasMessage)
+            }
+            Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
+            journal.copying(record)
+            Os.ftruncate(writer.fileDescriptor, 0L)
+            return ParcelFileDescriptor.AutoCloseOutputStream(writer)
+        } catch (failure: Throwable) {
+            try {
+                writer.close()
+            } catch (closeFailure: Throwable) {
+                failure.addSuppressed(closeFailure)
+            }
+            throw failure
+        }
+    }
+
+    private fun verifyDistinctDestination(output: Uri, source: StructStat, message: String) {
         val destination = try {
             resolver.openFileDescriptor(output, "r")?.use(::regularFileStat)
         } catch (_: FileNotFoundException) {
@@ -771,9 +800,6 @@ internal class PhotoExportController(
             null
         } catch (_: ErrnoException) {
             null
-        }
-        if (requireReadable && destination == null) {
-            throw IOException("Choose a readable destination so the original HDR PQ file can be protected.")
         }
         if (destination != null && source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
             throw IOException(message)
