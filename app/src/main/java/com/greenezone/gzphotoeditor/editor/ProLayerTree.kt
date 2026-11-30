@@ -92,8 +92,8 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                             require(node.compositing == ProGroupCompositing.ISOLATED)
                             require(stack.owner == ProEffectOwner(ProEffectScope.GROUP_OUTPUT, node.id))
                             require(stack.effects.isNotEmpty() && stack.effects.all { effect ->
-                                effect.kind.supportsIsolatedGroupOutput() && effect.maskId == null &&
-                                    effect.spatialSource == null
+                                (effect.groupInsetBevel || effect.kind.supportsIsolatedGroupOutput()) &&
+                                    effect.maskId == null && effect.spatialSource == null
                             })
                             stacks += stack
                         }

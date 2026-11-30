@@ -157,7 +157,7 @@ internal fun ProOrderedEffectsPanel(
                     }
                 }
             }
-            if (!groupOutput && onAddInsetBevel != null) {
+            if (onAddInsetBevel != null) {
                 EffectAction("Inset bevel", "add-inset-bevel", true) {
                     choosing = false
                     onAddInsetBevel(target)
@@ -216,6 +216,13 @@ internal fun ProOrderedEffectsPanel(
             DisplacementDistance(current.amount, "amount", available,
                 onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
                 onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
+        } else if (current.groupInsetBevel) {
+            val width = (ProInsetBevel.groupWidthFraction(displayed.amount) * 10_000).roundToInt()
+            val label = "${width / 100}.${(width % 100).toString().padStart(2, '0')}% of canvas"
+            EffectSlider("Bevel width", label, "amount", displayed.amount, 0f..1f, steps = 0,
+                enabled = settingsAvailable,
+                onChange = { next -> stageGroupSettings { it.copy(amount = next) } },
+                onFinished = {})
         } else if (current.insetBevel != null) {
             EffectSlider("Bevel width", bevelWidthLabel(current.amount), "amount",
                 current.amount, 0f..1f, steps = 0, enabled = available,
@@ -273,7 +280,7 @@ internal fun ProOrderedEffectsPanel(
                 if (canChangeStack()) onRemove(effect)
             }
         }
-        if (current.spatialSource == null && onBrightnessRange != null) {
+        if (!current.isSpatial && onBrightnessRange != null) {
             EffectBrightnessEditor(
                 owner = effect,
                 original = current.brightnessRange,

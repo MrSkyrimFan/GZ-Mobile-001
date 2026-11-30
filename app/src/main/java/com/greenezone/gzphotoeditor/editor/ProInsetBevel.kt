@@ -25,13 +25,15 @@ data class ProInsetBevel(val placementId: String, val source: ProMaskSourceRef) 
 
         fun widthFraction(amount: Float): Float = .015f + .065f * amount
 
+        fun groupWidthFraction(amount: Float): Float = .0025f + .0100f * amount
+
         fun radius(width: Int, height: Int, amount: Float): Int =
             (minOf(width, height) * widthFraction(amount)).roundToInt().coerceAtLeast(1)
     }
 }
 
-/** Bounded reusable alpha halo from the cooked layer, before ordered effects or final layer masking. */
-internal class ProInsetBevelHalo {
+/** Bounded alpha halo from cooked content before ordered effects and final owner masking. */
+internal class ProInsetBevelHalo(private val groupOutput: Boolean = false) {
     private var sourceWidth = 0
     private var sourceHeight = 0
     private var haloLeft = 0
@@ -56,7 +58,9 @@ internal class ProInsetBevelHalo {
         checkActive()
     }
 
-    fun radius(amount: Float): Int = ProInsetBevel.radius(sourceWidth, sourceHeight, amount)
+    fun radius(amount: Float): Int = if (groupOutput) {
+        (minOf(sourceWidth, sourceHeight) * ProInsetBevel.groupWidthFraction(amount)).roundToInt().coerceAtLeast(1)
+    } else ProInsetBevel.radius(sourceWidth, sourceHeight, amount)
 
     fun shade(pixel: Int, x: Int, y: Int, radius: Int): Int {
         if (pixel ushr 24 == 0) return pixel
@@ -85,7 +89,7 @@ internal class ProInsetBevelHalo {
     }
 
     companion object {
-        // 3 MP input, 512-column render tiles, and the maximum 8% bevel width.
+        // Photo: 3 MP and up to 8%. Group: at most 1.25% under the 24 MP output ceiling.
         private const val MAX_HALO_PIXELS = 400_000L
     }
 }

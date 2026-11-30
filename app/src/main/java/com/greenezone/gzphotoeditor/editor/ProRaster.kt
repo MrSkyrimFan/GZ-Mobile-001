@@ -151,8 +151,9 @@ object ProRaster {
         private val sampler = requireNotNull(stack.samplerFor(stack.owner))
         private val pixels = IntArray(ProEffectTile.MAX_PIXELS)
         private val widestBevel = stack.effects.asSequence()
-            .filter { it.insetBevel != null && it.enabled && it.strength != 0 }.maxOfOrNull { it.amount }
-        private val inset = widestBevel?.let { ProInsetBevelHalo() }
+            .filter { (it.insetBevel != null || it.groupInsetBevel) && it.enabled && it.strength != 0 }
+            .maxOfOrNull { it.amount }
+        private val inset = widestBevel?.let { ProInsetBevelHalo(groupOutput = stack.owner.scope == ProEffectScope.GROUP_OUTPUT) }
         val gutter: Int = stack.effects.firstOrNull {
             it.displacement != null && it.enabled && it.strength != 0
         }?.let {
@@ -220,7 +221,7 @@ object ProRaster {
             val tiles = OrderedEffectTiles(stack, checkActive, masks, displacementScale)
             val tileWidth = minOf(512, source.width)
             val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / (tileWidth + tiles.gutter))
-            // Right-only taps never read a previously written core, even with an in-place bitmap.
+            // Displacement reads uncommitted right-hand taps. Bevel halos read only unchanged alpha.
             for (top in 0 until source.height step tileHeight) {
                 val height = minOf(tileHeight, source.height - top)
                 for (left in 0 until source.width step tileWidth) {
