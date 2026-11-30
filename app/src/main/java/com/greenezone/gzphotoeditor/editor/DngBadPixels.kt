@@ -87,7 +87,9 @@ internal class DngBadPixels private constructor(
             val rectangleCount = bytes.int
             malformedUnless(pointCount >= 0 && rectangleCount >= 0 &&
                 12L + pointCount * 8L + rectangleCount * 16L == length.toLong())
-            if (phase != pattern.ordinal || rectangleCount != 0 || pointCount == 0) {
+            // CFAPattern starts at ActiveArea. The Stage 1 opcode counts from the stored image origin.
+            val rawPhase = pattern.ordinal xor ((active.top and 1) shl 1) xor (active.left and 1)
+            if (phase != rawPhase || rectangleCount != 0 || pointCount == 0) {
                 throw DngSensor.Unsupported("DNG Stage 1 repair needs an isolated Bayer point list with the matching phase.")
             }
             val points = mutableSetOf<Int>()
@@ -109,7 +111,7 @@ internal class DngBadPixels private constructor(
                     }
                 }
             }
-            return DngBadPixels(pattern, width, points)
+            return DngBadPixels(DngSensor.BayerPattern.entries[rawPhase], width, points)
         }
 
         private fun malformedUnless(valid: Boolean) {

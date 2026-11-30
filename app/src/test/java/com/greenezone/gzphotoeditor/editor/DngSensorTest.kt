@@ -52,14 +52,16 @@ class DngSensorTest {
                 val codes = mapOf('R' to 320, 'G' to 512, 'B' to 704)
                 val good = buildMap {
                     for (y in 0 until 5) for (x in 0 until 5) {
-                        put(x to y, codes.getValue(pattern[((y + 1) % 2) * 2 + (x + 1) % 2]))
+                        put(x to y, codes.getValue(pattern[(y % 2) * 2 + x % 2]))
                     }
                 }
                 val defect = good + ((2 to 2) to 1_023)
                 val clean = DngSensor.decode(fixture(order, pattern, overrides = good).bytes)
-                val repaired = DngSensor.decode(fixture(order, pattern, overrides = defect, extraRaw = opcode(phase)).bytes)
+                // This fixture's ActiveArea begins at (1, 1), shifting both stored CFA parity axes.
+                val rawPhase = listOf(3, 2, 1, 0)[phase]
+                val repaired = DngSensor.decode(fixture(order, pattern, overrides = defect, extraRaw = opcode(rawPhase)).bytes)
                 assertEquals(1_023, repaired.rawSample(2, 2))
-                assertEquals((codes.getValue(pattern[3]) - 64) / 960f, repaired.linearSample(2, 2), 0.000_001f)
+                assertEquals((codes.getValue(pattern[0]) - 64) / 960f, repaired.linearSample(2, 2), 0.000_001f)
                 for (y in 0 until 5) for (x in 0 until 5) {
                     assertEquals(clean.linearSample(x, y), repaired.linearSample(x, y), 0f)
                 }
@@ -69,7 +71,7 @@ class DngSensorTest {
             DngSensor.decode(fixture(extraRaw = opcode(1)).bytes)
         }
         assertThrows(DngSensor.Unsupported::class.java) {
-            DngSensor.decode(fixture(extraRaw = opcode(0, row = 1)).bytes)
+            DngSensor.decode(fixture(extraRaw = opcode(3, row = 1)).bytes)
         }
     }
 
