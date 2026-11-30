@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularFocusDevelop
+import com.greenezone.gzphotoeditor.editor.RegularFocusStack
 
 @Composable
 internal fun RegularFocusRegionDialog(
@@ -70,18 +71,8 @@ internal fun RegularFocusRegionDialog(
                         Text("Photo " + (index + 1) + " · " + photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                listOf("Left", "Top", "Right", "Bottom").forEachIndexed { index, label ->
-                    OutlinedTextField(
-                        value = edges[index],
-                        onValueChange = { typed ->
-                            if (typed.length <= 3 && typed.all { it in '0'..'9' }) {
-                                edges = edges.toMutableList().apply { this[index] = typed }
-                            }
-                        },
-                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text(label + " (%)") },
-                        modifier = Modifier.fillMaxWidth().testTag("regular-focus-region-edge-" + index)
-                    )
+                FocusRegionEdgeFields(edges, "%", 3, "regular-focus-region-edge") { index, typed ->
+                    edges = edges.toMutableList().apply { this[index] = typed }
                 }
                 if (selected == null) Text("Use 0–100% and place the right and bottom edges after the left and top.")
             }
@@ -97,4 +88,62 @@ internal fun RegularFocusRegionDialog(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-region-cancel")) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+internal fun RegularFocusPixelBoundsDialog(
+    region: RegularFocusStack.Region, width: Int, height: Int,
+    onCancel: () -> Unit, onApply: (RegularFocusStack.Region) -> Unit
+) {
+    var edges by remember(region) {
+        mutableStateOf(listOf(region.left, region.top, region.right, region.bottom).map(Int::toString))
+    }
+    val (left, top, right, bottom) = edges.map { it.toIntOrNull() ?: -1 }
+    val selected = if (left in 0 until width && top in 0 until height &&
+        right in (left + 1)..width && bottom in (top + 1)..height) {
+        RegularFocusStack.Region(left, top, right, bottom)
+    } else null
+
+    AlertDialog(
+        onDismissRequest = onCancel,
+        modifier = Modifier.widthIn(max = 340.dp).testTag("regular-focus-region-bounds-dialog"),
+        title = { Text("Focus region bounds") },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Use pixel edges on the aligned ${width} × ${height} image.")
+                FocusRegionEdgeFields(edges, "px", maxOf(width, height).toString().length, "regular-focus-region-bounds-edge") { index, typed ->
+                    edges = edges.toMutableList().apply { this[index] = typed }
+                }
+                if (selected == null) Text("Keep the edges inside the image, with right after left and bottom after top.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = selected != null, onClick = { selected?.let(onApply) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-region-bounds-apply")) {
+                Text("Use these bounds")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-region-bounds-cancel")) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun FocusRegionEdgeFields(
+    edges: List<String>, unit: String, maxDigits: Int, tag: String, onChange: (Int, String) -> Unit
+) {
+    listOf("Left", "Top", "Right", "Bottom").forEachIndexed { index, label ->
+        OutlinedTextField(
+            value = edges[index],
+            onValueChange = { typed ->
+                if (typed.length <= maxDigits && typed.all { it in '0'..'9' }) onChange(index, typed)
+            },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            label = { Text("$label ($unit)") },
+            modifier = Modifier.fillMaxWidth().testTag("$tag-$index")
+        )
+    }
 }
