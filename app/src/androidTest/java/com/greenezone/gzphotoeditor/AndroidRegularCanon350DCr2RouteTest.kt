@@ -67,7 +67,7 @@ class AndroidRegularCanon350DCr2RouteTest {
             val png = fixture.png("canon-350d-native-png", sentinel)
             val tiff = fixture.tiff("canon-350d-native-p3-tiff", sentinel)
             lateinit var saved: NativeRegularState
-            fixture.withEditor(compose) { editor ->
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
                 editor.openCanonCr2(source)
                 val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
                 assertEquals(RegularPrecisionFormat.CANON_350D_CR2, opened.precisionFormat)
@@ -90,8 +90,7 @@ class AndroidRegularCanon350DCr2RouteTest {
                 saved = editor.awaitRegular {
                     it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == exposed.document
                 }
-            }
-            fixture.withEditor(compose) { editor ->
+            }, afterRecreate = { editor ->
                 val restored = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
                 assertEquals(source, restored.uri)
                 editor.openProject(PROJECT)
@@ -120,7 +119,7 @@ class AndroidRegularCanon350DCr2RouteTest {
                 waitForOutput("Saved 3456 × 2304 · 16-bit TIFF · Display P3")
                 assertTiff(resolver, tiff, anchors)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
-            }
+            })
             assertArrayEquals(original, fixture.read(source))
         }
     }
