@@ -1275,7 +1275,7 @@ class AndroidRegularCatalogRouteTest {
         val copyName = "Precision edit copy"
         val project = when {
             bayerDng -> "Named Catalog Bayer DNG"
-            displayP3 -> "Named Catalog Display P3 PNG16"
+            displayP3 -> "Catalog Display P3 PNG16"
             else -> "Named Catalog PNG16"
         }
         try {
@@ -1381,6 +1381,7 @@ class AndroidRegularCatalogRouteTest {
                         tap("Save")
                         awaitText("Project saved on your phone")
                         val named = awaitNative(original) { it.ownerId == opened.ownerId && it.savedRef != null }
+                        assertEquals(project, named.savedRef?.name)
                         workspaceOption("open_project")
                         awaitText(project)
                         compose.onNodeWithText(project, substring = false).performScrollTo()
