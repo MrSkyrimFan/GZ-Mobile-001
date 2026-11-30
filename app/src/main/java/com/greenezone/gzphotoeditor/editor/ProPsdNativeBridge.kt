@@ -242,7 +242,8 @@ internal object ProPsdNativeBridge {
         val canvas = ProMath.intendedCanvasSize(document)
         requirePsd(ProPsdLimits.supports(canvas), "The clipping canvas exceeds the PSD pixel budget.")
         var reserved = canvas.pixelCount * 4
-        return (clippingBases.keys + clippingBases.values).associateWith { id ->
+        val bases = clippingBases.values.toSet()
+        return (clippingBases.keys + bases).associateWith { id ->
             checkActive()
             val layer = document.layers[document.indexOfLayerId(id)]
             val source = layer.originalIdentity
@@ -283,7 +284,9 @@ internal object ProPsdNativeBridge {
             requirePsd(png.size == size && png.bitDepth == 8 && !png.hasEncodedOrientation && !png.hasExternalColor,
                 "The original PNG for clipping layer ${layer.name} has an unsupported source format.")
             val pixels = ProPsdPng.decode(png, checkActive = checkActive)
-            requirePsd(pixels.hasBinaryAlpha(checkActive), "Layer ${layer.name} has partial alpha in a clipping run.")
+            if (id in bases) {
+                requirePsd(pixels.hasBinaryAlpha(checkActive), "Layer ${layer.name} has partial alpha as a clipping base.")
+            }
             ClippingLeaf(ProOraSourceLeaf(x, y, png, source), pixels)
         }
     }

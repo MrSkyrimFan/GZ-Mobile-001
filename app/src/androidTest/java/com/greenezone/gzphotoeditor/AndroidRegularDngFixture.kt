@@ -132,6 +132,38 @@ internal object RegularDngTestBytes {
         jpeg.putShort(561, 10)
     }
 
+    val predictorFiveLinearRawIdentity = RegularPrecisionSource.Identity(
+        "85855f1db61a00783d4290fc2cec0708fa10a5e51b8f0086b2850ae1196ac063", 886L, 3, 4
+    )
+
+    // Scan selector 5. At the first active pixel, the left RGB codes are 60000/35000/40000
+    // and the above minus diagonal codes are -10001/-14001/-12003. The odd negative
+    // gradients exercise signed prediction; all active samples retain the same calibrated white.
+    private val predictorFiveLinearRawFixture = """
+        SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAOgEAAAMBAwABAAAA
+        BwAAAAYBAwABAAAATIgAABEBBAADAAAAQAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcB
+        BAADAAAATAEAABwBAwABAAAAAQAAAFMBAwADAAAAWAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgASAAAA
+        XgEAABnGAwACAAAAAQABABrGAwADAAAAcAEAAB3GBAADAAAAdgEAAB/GBAACAAAAggEAACDGBAACAAAAigEAACHG
+        CgAJAAAAkgEAACjGBQADAAAA2gEAAFrGAwABAAAAFQAAAI3GBAAEAAAA8gEAAAAAAAAQABAAEAACAgAAhAIAAP0C
+        AACCAAAAeQAAAHkAAAABAAEAAQBMaW5lYXJSYXcgZml4dHVyZQDoA9AHuAsooAAAIMsAABj2AAAAAAAAAAAAAAMA
+        AAAEAAAAAQAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAA
+        AQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAgAAAAEAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP/Y/8QAJAAAAAAAEQAA
+        AAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODxD/wwAREAACAAUDAREAAhEAAxEA/9oADAMBAAIAAwAFAAB/IxbhZdIJ
+        uY7nEpzkRxv0B04g6cQAAAAAWC5gLywWP9mLi0R6Q1YC+1ju1juAAHmFd9AUfzPP/9n/2P/EACQAAAAAABEAAAAA
+        AAAAAAAAAAABAgMEBQYHCAkKCwwNDg8Q/8MAERAAAgAFAwERAAIRAAMRAP/aAAwDAQACAAMABQAAfqYGRcN4gPz1
+        D1/W8ZhgAAAAPMK76Ao/meAAB7PTcv6uGYQAAAAHzCx1AU7me//Z/9j/xAAkAAAAAAARAAAAAAAAAAAAAAAAAQID
+        BAUGBwgJCgsMDQ4PEP/DABEQAAIABQMBEQACEQADEQD/2gAMAwEAAgADAAUAAH6mBkXDeID89Q9f1vGYYAAAADzC
+        u+gKP5ngAAfMLHUBTuZ4AAAAB7PTcv6uGYf/2Q==
+    """.trimIndent()
+
+    fun predictorFiveLinearRaw(): ByteArray = Base64.decode(predictorFiveLinearRawFixture, Base64.DEFAULT)
+
+    fun unsupportedLinearRawPointTransform(): ByteArray = predictorFiveLinearRaw().apply {
+        // The first scan's point transform byte is zero in the independently encoded fixture.
+        check(this[584] == 5.toByte() && this[586] == 0.toByte())
+        this[586] = 1
+    }
+
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
     val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
