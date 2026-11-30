@@ -1,15 +1,21 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
+import android.os.Build
+import android.os.Debug
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -56,11 +62,14 @@ import com.greenezone.gzphotoeditor.editor.ProMaskStroke
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
+import com.greenezone.gzphotoeditor.ui.ProCanvasFrame
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -508,6 +517,111 @@ class AndroidProContinuousCloneGestureTest {
             assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
             assertArrayEquals(original, bytes(work.photo))
         }
+
+    @Test fun sampledStackHealAtTheThreeMegapixelCapPreservesNativeTextureAndSource() {
+        val size = ProPixelSize(2_000, 1_500)
+        assertEquals(ProAuthoredClone.MAX_SOURCE_PIXELS, size.pixelCount)
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        fun writeColumns(output: OutputStream, base: Int, left: Float, right: Float, foreground: Int) {
+            val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(base)
+                Canvas(bitmap).drawRect(left, 0f, right, size.height.toFloat(), Paint().apply { color = foreground })
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        fun observe(stage: String) {
+            val vm = Runtime.getRuntime()
+            val memory = rule.activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            Log.i("GzStackHealCapacity", "stage=$stage api=${Build.VERSION.SDK_INT} pixels=${size.pixelCount} " +
+                "memoryClassMb=${memory.memoryClass} heapLimitBytes=${vm.maxMemory()} " +
+                "heapUsedBytes=${vm.totalMemory() - vm.freeMemory()} " +
+                "nativeAllocatedBytes=${Debug.getNativeHeapAllocatedSize()}")
+        }
+        lateinit var donor: Uri
+        lateinit var baseline: ProDocument
+        withWork(useOwnedPngs = true,
+            writeSource = { writeColumns(it, Color.TRANSPARENT, 1_000f, 2_000f, gray(80)) },
+            beforeMount = { work, owned ->
+                donor = fixturePng(work.ownedPngDir, "3mp-heal-donor", owned) {
+                    writeColumns(it, gray(100), 396f, 405f, gray(200))
+                }
+                fun layer(uri: Uri, name: String) = ProImageGeometry.recordImport(
+                    ProLayer(uri.toString(), name = name).withNewLayerId(), size)
+                baseline = ProDocument(listOf(layer(donor, "Texture"), layer(work.photo, "Heal target")),
+                    background = ProBackground.TRANSPARENT, canvasSize = size)
+                assertTrue(ProStore.save(work.context, work.name, baseline))
+                observe("setup_recycled")
+            }) { work, owned ->
+            val originalTarget = bytes(work.photo)
+            val originalDonor = bytes(donor)
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == baseline }
+            waitForEditableCanvas()
+
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.openProTool("Layers")
+            tag("pro-layer-1")
+            rule.openProTool("Repair")
+            tag("pro-sampled-heal")
+            tag("pro-clone-sample-current_and_below")
+            val donorViewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+            canvas.performTouchInput {
+                val frame = ProCanvasFrame(width.toFloat(), height.toFloat(), size.width, size.height, donorViewport)
+                click(frame.screen(400.5f, 600.5f))
+            }
+            waitText("Drag on the photo to heal with this texture donor.")
+            val before = snapshot(work)
+            val strokeViewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+            observe("before_stroke")
+            canvas.performTouchInput {
+                val frame = ProCanvasFrame(width.toFloat(), height.toFloat(), size.width, size.height, strokeViewport)
+                swipe(frame.screen(1_500.5f, 600.5f), frame.screen(1_500.5f, 800.5f), durationMillis = 350)
+            }
+            rule.waitUntil(15_000) { work.document.value.layers[1].authoredHeal != null }
+            observe("stroke_published")
+            val after = snapshot(work)
+            val target = after.document.layers[1]
+            val heal = requireNotNull(target.authoredHeal)
+            val operation = heal.recipe.operations.single()
+            assertEquals(ProCloneSampling.CURRENT_AND_BELOW, operation.sampling)
+            assertEquals(-1_100.0, operation.stroke.offsetX * size.width, .5)
+            assertEquals(size, heal.source.size)
+            assertEquals(originalTarget.size.toLong(), heal.source.bytes)
+            val sha = MessageDigest.getInstance("SHA-256").digest(originalTarget)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            assertEquals(sha, heal.source.sha256)
+            assertEquals(baseline.layers[0], after.document.layers[0])
+            assertEquals(baseline.layers[1], target.copy(authoredHeal = null))
+            assertEquals(target.layerId, heal.target.layerId)
+            assertEquals(target.nativePlacementId, heal.target.placementId)
+            assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
+            assertEquals(before.document, after.session.history.undo.last().document)
+            assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+
+            val output = exportPngDocument(work, owned, chooseFormat = true)
+            waitText("Exported 2000 × 1500.", substring = true)
+            val png = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
+            try {
+                assertEquals(size.width, png.width)
+                assertEquals(size.height, png.height)
+                // Nine bright columns and sixteen base columns in the 25-pixel kernel give 136.
+                // Heal adds the donor residual to the target's own 80.
+                assertEquals(gray(144), png.getPixel(1_500, 700))
+                assertEquals(gray(44), png.getPixel(1_506, 700))
+                assertEquals(gray(80), png.getPixel(1_650, 700))
+                assertEquals(gray(200), png.getPixel(400, 700))
+            } finally {
+                png.recycle()
+            }
+            assertArrayEquals(originalTarget, bytes(work.photo))
+            assertArrayEquals(originalDonor, bytes(donor))
+        }
+    }
 
     @Test fun sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen() =
         withWork(sourcePixels = { IntArray(EDGE * EDGE) {
@@ -962,7 +1076,7 @@ class AndroidProContinuousCloneGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPngDocument(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): Uri {
         val output = fixturePng(work.ownedPngDir, "output", owned) { it.write(byteArrayOf(31, 47, 59, 71)) }
         rule.runOnIdle { work.output = output }
         option("Export image…")
@@ -976,6 +1090,11 @@ class AndroidProContinuousCloneGestureTest {
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
+        return output
+    }
+
+    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+        val output = exportPngDocument(work, owned, chooseFormat)
         waitText("Exported 64 × 64.", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
@@ -988,7 +1107,11 @@ class AndroidProContinuousCloneGestureTest {
     }
 
     private fun withWork(
-        sourcePixels: (() -> IntArray)? = null, useOwnedPngs: Boolean = false, test: (Work, MutableList<Uri>) -> Unit
+        sourcePixels: (() -> IntArray)? = null,
+        useOwnedPngs: Boolean = false,
+        writeSource: ((OutputStream) -> Unit)? = null,
+        beforeMount: (Work, MutableList<Uri>) -> Unit = { _, _ -> },
+        test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-authored-clone-gesture-").toFile()
@@ -1007,6 +1130,10 @@ class AndroidProContinuousCloneGestureTest {
                 ownedPngDir = Files.createTempDirectory(root.toPath(), "gz-stack-clone-").toFile()
             }
             val photo = fixturePng(ownedPngDir, "source", owned) { out ->
+                if (writeSource != null) {
+                    writeSource(out)
+                    return@fixturePng
+                }
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
                     val pixels = sourcePixels?.invoke() ?: IntArray(EDGE * EDGE) { index ->
@@ -1021,6 +1148,7 @@ class AndroidProContinuousCloneGestureTest {
             val current = Work(context, photo, "Continuous clone " + System.nanoTime().toString().takeLast(10), ownedPngDir)
             val picker = picker(current)
             fixture = current
+            beforeMount(current, owned)
             rule.setContent {
                 if (current.mounted.value) key(current.generation.intValue) {
                     CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
