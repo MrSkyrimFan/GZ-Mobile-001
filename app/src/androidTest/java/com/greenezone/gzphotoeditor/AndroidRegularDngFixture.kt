@@ -540,9 +540,11 @@ internal class RegularDngEditor(
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
-    fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
+    fun openOrdinary(uri: Uri, scrollToCommand: Boolean = false) =
+        openInput("New Photo", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
 
-    fun openPrecisionPng(uri: Uri) = openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY)
+    fun openPrecisionPng(uri: Uri, scrollToCommand: Boolean = false) =
+        openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
 
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
@@ -566,8 +568,21 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverBracket(photos) }
     }
 
-    private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
-        option(command)
+    private fun openInput(
+        command: String,
+        uri: Uri?,
+        kind: RegularFixtureInput,
+        scrollToCommand: Boolean = false
+    ) {
+        if (scrollToCommand) {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            waitText(command)
+            compose.onNodeWithText(command, substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        } else {
+            option(command)
+        }
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }

@@ -611,10 +611,10 @@ class AndroidRegularHdrRouteTest {
                             for (channel in actual.indices) {
                                 assertEquals(expected[channel].toDouble(), actual[channel].toDouble(), 3.0)
                             }
-                            editor.openPrecisionPng(destination)
+                            editor.openPrecisionPng(destination, scrollToCommand = true)
                             editor.waitText("HDR PNG cannot be opened in 16-bit mode.", substring = true)
                             assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
-                            editor.openOrdinary(destination)
+                            editor.openOrdinary(destination, scrollToCommand = true)
                             editor.waitText("HDR PNG cannot be opened as a Regular photo.", substring = true)
                             assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
                             assertArrayEquals(exported, workspace.read(destination))
