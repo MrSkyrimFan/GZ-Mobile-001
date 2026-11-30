@@ -1,0 +1,114 @@
+name: Replay the sealed typed Catalog PNG16 test on Android 15
+
+on:
+  push:
+    branches: ["diag/typed-catalog-png16-api35-sealed"]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  EXACT_APP: 5f2e9f3e2ab476ec36b24e0ca334a7f7de1c9256
+  EXACT_TREE: e60124904bd0e7b93449b17e8c45e3301b14879d
+  GZ_SHARD_API: "35"
+  EXACT_METHOD: com.greenezone.gzphotoeditor.AndroidRegularCatalogRouteTest#typedCatalogPng16RetainsNativeEditsAndOriginalThroughNamedOpenAndColdRelink
+
+jobs:
+  android-35:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Stage replay provenance
+        run: |
+          mkdir -p replay-receipts
+          git rev-parse HEAD | tee replay-receipts/checkout.txt
+          git rev-parse HEAD^ | tee replay-receipts/application-commit.txt
+          git rev-parse 'HEAD^^{tree}' | tee replay-receipts/application-tree.txt
+          grep -Fx "$EXACT_APP" replay-receipts/application-commit.txt
+          grep -Fx "$EXACT_TREE" replay-receipts/application-tree.txt
+          git diff --exit-code "$EXACT_APP" HEAD -- . ':(exclude).github/**'
+          printf '%s\n' "$EXACT_METHOD" > replay-receipts/expected-method.txt
+          printf '%s\n' 'origin run 46469851147' 'sealed artifact 15402233527' \
+            'origin ZIP SHA-256 2b70f6db2bff2f87e5fb6dce3db148459a72811c14c99068af31e4337fac18d7' 'prior SDK image failure job 142032039806' \
+            > replay-receipts/provenance.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: focused-signed-inputs
+          path: focus-input
+          run-id: "46469851147"
+          github-token: ${{ github.token }}
+      - name: Bind the original signed APK pair and exact selector
+        run: |
+          (cd focus-input && sha256sum -c apks.sha256)
+          printf '%s  %s\n' \
+            'ac5295efeab3d8eec8cdd1859e8f6f55982d7b9bf701d60fc5d3df5ffae8c33d' 'focus-input/app.apk' \
+            'a85f179ecc0427195733b3fff0c966298b03263d64bb16fe7f42f94d3e53ae10' 'focus-input/test.apk' \
+            | tee replay-receipts/expected-apks.sha256 | sha256sum -c -
+          cmp focus-input/application-commit.txt replay-receipts/application-commit.txt
+          cmp focus-input/application-tree.txt replay-receipts/application-tree.txt
+          cmp focus-input/methods.txt replay-receipts/expected-method.txt
+          bash -n .github/scripts/android-shard-runner.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the one sealed Android 15 method
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --methods focus-input/methods.txt
+            --receipts replay-receipts
+            --with-recovery false
+            --apk focus-input/app.apk
+            --test-apk focus-input/test.apk
+      - name: Convert and verify the exact AndroidJUnitRunner result
+        if: ${{ always() && hashFiles('replay-receipts/ordinary.instrumentation.txt') != '' }}
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw replay-receipts/ordinary.instrumentation.txt \
+            --output replay-receipts/TEST-focused-android.xml
+          grep -Fx 0 replay-receipts/ordinary.guest-exit-proof.txt
+          python3 - <<'PY'
+          import os
+          from xml.etree import ElementTree as ET
+
+          root = ET.parse("replay-receipts/TEST-focused-android.xml").getroot()
+          cases = list(root.iter("testcase"))
+          if len(cases) != 1:
+              raise SystemExit(f"Expected exactly one testcase, received {len(cases)}")
+          case = cases[0]
+          actual = f"{case.get('classname')}#{case.get('name')}"
+          if actual != os.environ["EXACT_METHOD"]:
+              raise SystemExit(f"Unexpected testcase: {actual}")
+          if any(next(root.iter(tag), None) is not None
+                 for tag in ("failure", "error", "skipped")):
+              raise SystemExit("The exact testcase failed, errored or skipped.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typed-catalog-png16-api35-sealed
+          path: replay-receipts/
+          if-no-files-found: error
