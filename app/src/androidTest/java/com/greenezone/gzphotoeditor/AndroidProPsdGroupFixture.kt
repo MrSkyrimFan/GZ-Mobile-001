@@ -36,7 +36,8 @@ internal object AndroidProPsdGroupFixture {
         val transparentLeftColumns: Int = 0,
         val width: Int = 16,
         val height: Int = 16,
-        val folderMask: FolderMask? = null
+        val folderMask: FolderMask? = null,
+        val recordBlend: String = "norm"
     )
 
     fun entries(): List<Entry> = listOf(
@@ -79,7 +80,8 @@ internal object AndroidProPsdGroupFixture {
                     writeShort(-2)
                     writeInt(folderMask.pixelCount + 2)
                 }
-                writeBytes("8BIMnorm")
+                writeBytes("8BIM")
+                writeBytes(entry.recordBlend)
                 writeByte(entry.opacity)
                 writeByte(entry.clipping)
                 writeByte(entry.flags)
@@ -195,7 +197,9 @@ internal object AndroidProPsdGroupFixture {
     data class LayerHeader(
         val sectionType: Int, val opacity: Int, val flags: Int, val clipping: Int = 0,
         val maskHeader: List<Int>? = null, val maskChannelSize: Int? = null, val hasNativeId: Boolean = false,
-        val maskSamples: List<Int>? = null
+        val maskSamples: List<Int>? = null,
+        val recordBlend: String = "norm",
+        val sectionBlend: String? = null
     )
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
@@ -204,6 +208,7 @@ internal object AndroidProPsdGroupFixture {
     fun rawLayerHeaders(bytes: ByteArray, includeFolderSamples: Boolean = false): List<LayerHeader> {
         val data = ByteBuffer.wrap(bytes)
         fun skip(count: Int) { data.position(data.position() + count) }
+        fun code() = ByteArray(4).also { data.get(it) }.toString(Charsets.US_ASCII)
         skip(26)
         val color = data.int
         skip(color)
@@ -214,7 +219,8 @@ internal object AndroidProPsdGroupFixture {
         val inspected = List(count) {
             skip(16)
             val channels = List(data.short.toInt()) { data.short.toInt() to data.int }
-            skip(8)
+            check(code() == "8BIM")
+            val recordBlend = code()
             val opacity = data.get().toInt() and 255
             val clipping = data.get().toInt() and 255
             val flags = data.get().toInt() and 255
@@ -236,6 +242,7 @@ internal object AndroidProPsdGroupFixture {
             val length = data.get().toInt() and 255
             skip(length + (4 - (length + 1) % 4) % 4)
             var type = 0
+            var sectionBlend: String? = null
             var hasNativeId = false
             while (data.position() < end) {
                 skip(4)
@@ -244,12 +251,16 @@ internal object AndroidProPsdGroupFixture {
                 if (key == 0x475a6964) hasNativeId = true
                 if (key == 0x6c736374) {
                     type = data.int
-                    skip(bytesInTag - 4)
+                    if (bytesInTag >= 12) {
+                        check(code() == "8BIM")
+                        sectionBlend = code()
+                        skip(bytesInTag - 12)
+                    } else skip(bytesInTag - 4)
                 } else skip(bytesInTag)
                 if (bytesInTag % 2 != 0) skip(1)
             }
             LayerHeader(type, opacity, flags, clipping, maskHeader, channels.singleOrNull { it.first == -2 }?.second,
-                hasNativeId) to channels
+                hasNativeId, recordBlend = recordBlend, sectionBlend = sectionBlend) to channels
         }
         return inspected.map { (header, channels) ->
             if (!includeFolderSamples) header
@@ -264,6 +275,25 @@ internal object AndroidProPsdGroupFixture {
                 header.copy(maskSamples = samples)
             }
         }
+    }
+
+    /** Read an uncompressed planar composite pixel directly from the standard PSD sections. */
+    fun rawCompositePixel(bytes: ByteArray, x: Int, y: Int): Int {
+        val input = ByteBuffer.wrap(bytes)
+        val channels = input.getShort(12).toInt()
+        val height = input.getInt(14)
+        val width = input.getInt(18)
+        check(channels in 3..4 && x in 0 until width && y in 0 until height)
+        input.position(26)
+        repeat(3) {
+            val sectionLength = input.int
+            input.position(input.position() + sectionLength)
+        }
+        check(input.short.toInt() == 0)
+        val pixels = input.position()
+        fun sample(channel: Int): Int =
+            input.get(pixels + channel * width * height + y * width + x).toInt() and 255
+        return Color.argb(if (channels == 4) sample(3) else 255, sample(0), sample(1), sample(2))
     }
 
     private fun build(write: DataOutputStream.() -> Unit): ByteArray =
