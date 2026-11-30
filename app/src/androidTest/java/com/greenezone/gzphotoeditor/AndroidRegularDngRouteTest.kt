@@ -133,6 +133,17 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualPredictorFiveLinearRawRetainsHighBitPixelsAndNamedSource() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.predictorFiveLinearRaw(),
+            RegularDngTestBytes.predictorFiveLinearRawIdentity,
+            // Predictor 5 reconstructs each active plane as [21000, 14500, 10500].
+            // The calibrated white yields .25 linear RGB and -1 EV gives .125, or 25465 in sRGB16.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.unsupportedLinearRawPointTransform(),
+            reexportNamed = true
+        )
+
     private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
         RegularDngTestBytes.supported().apply {
             val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)

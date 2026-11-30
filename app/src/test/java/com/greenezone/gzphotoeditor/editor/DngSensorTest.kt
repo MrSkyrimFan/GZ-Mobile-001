@@ -769,6 +769,20 @@ class DngSensorTest {
         }
     }
 
+    @Test fun linearRawRestoresThreePlaneSamplesWithEveryStandardLosslessPredictor() {
+        for (predictor in 2..7) {
+            for ((order, tiled) in listOf(ByteOrder.LITTLE_ENDIAN to false, ByteOrder.BIG_ENDIAN to true)) {
+                val fixture = linearRawFixture(order, tiled, preview = false,
+                    lossless = true, losslessPredictor = predictor)
+                val frame = DngSensor.decode(fixture.bytes)
+                assertEquals(DngSensor.DefaultCrop(1, 1, 3, 4), frame.metadata.defaultCrop)
+                assertArrayEquals(intArrayOf(21_000, 14_500, 10_500), IntArray(3) { frame.rawSample(1, 1, it) })
+                assertArrayEquals(intArrayOf(11_000, 27_000, 18_000), IntArray(3) { frame.rawSample(2, 1, it) })
+                assertArrayEquals(intArrayOf(500, 52_001, 63_001), IntArray(3) { frame.rawSample(3, 1, it) })
+            }
+        }
+    }
+
     @Test fun linearRawRejectsExcludedLayoutRangesOpcodesAndColorRecords() {
         val image = linearRawFixture(ByteOrder.LITTLE_ENDIAN, tiled = false, preview = false)
         assertThrows(DngSensor.Unsupported::class.java) {
@@ -906,7 +920,8 @@ class DngSensorTest {
         preview: Boolean,
         extraRaw: List<Entry> = emptyList(),
         extraCalibration: List<Entry> = emptyList(),
-        lossless: Boolean = false
+        lossless: Boolean = false,
+        losslessPredictor: Int = 1
     ): Fixture {
         val width = 18
         val height = 7
@@ -929,8 +944,8 @@ class DngSensorTest {
             }
         }
         val stored = if (!lossless) blocks else blocks.mapIndexed { index, block ->
-            if (tiled) losslessLinearBlock(block, order, 16, 16)
-            else losslessLinearBlock(block, order, width, minOf(3, height - index * 3))
+            if (tiled) losslessLinearBlock(block, order, 16, 16, losslessPredictor)
+            else losslessLinearBlock(block, order, width, minOf(3, height - index * 3), losslessPredictor)
         }
         val lengths = stored.map { it.size }.toIntArray()
         val storage = if (tiled) listOf(longs(322, 16), longs(323, 16), longs(325, *lengths))
@@ -953,7 +968,7 @@ class DngSensorTest {
     }
 
     private fun losslessLinearBlock(
-        bytes: ByteArray, order: ByteOrder, width: Int, rows: Int
+        bytes: ByteArray, order: ByteOrder, width: Int, rows: Int, predictor: Int
     ): ByteArray {
         val samples = ByteBuffer.wrap(bytes).order(order)
         fun sample(index: Int): Int = samples.getShort(index * 2).toInt() and 65_535
@@ -974,7 +989,7 @@ class DngSensorTest {
         jpeg.write(byteArrayOf(3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0))
         jpeg.writeShort(0xffda)
         jpeg.writeShort(12)
-        jpeg.write(byteArrayOf(3, 1, 0, 2, 0, 3, 0, 1, 0, 0))
+        jpeg.write(byteArrayOf(3, 1, 0, 2, 0, 3, 0, predictor.toByte(), 0, 0))
 
         var packed = 0
         var used = 0
@@ -991,12 +1006,27 @@ class DngSensorTest {
         }
         for (y in 0 until rows) for (x in 0 until width) for (plane in 0 until 3) {
             val index = (y * width + x) * 3 + plane
-            val predictor = when {
-                x > 0 -> sample(index - 3)
-                y > 0 -> sample(index - width * 3)
-                else -> 32_768
+            val prediction = when {
+                x == 0 && y == 0 -> 32_768
+                y == 0 -> sample(index - 3)
+                x == 0 -> sample(index - width * 3)
+                else -> {
+                    val left = sample(index - 3)
+                    val above = sample(index - width * 3)
+                    val diagonal = sample(index - width * 3 - 3)
+                    when (predictor) {
+                        1 -> left
+                        2 -> above
+                        3 -> diagonal
+                        4 -> left + above - diagonal
+                        5 -> left + Math.floorDiv(above - diagonal, 2)
+                        6 -> above + Math.floorDiv(left - diagonal, 2)
+                        7 -> (left + above) / 2
+                        else -> error("Unsupported fixture predictor")
+                    }
+                }
             }
-            val delta = ((sample(index) - predictor + 32_768) and 65_535) - 32_768
+            val delta = ((sample(index) - prediction + 32_768) and 65_535) - 32_768
             val category = 32 - Integer.numberOfLeadingZeros(kotlin.math.abs(delta))
             writeBits(category, 5)
             if (category in 1..15) writeBits(if (delta < 0) delta + (1 shl category) - 1 else delta, category)
