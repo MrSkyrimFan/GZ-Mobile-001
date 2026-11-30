@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
 import com.greenezone.gzphotoeditor.editor.recommendAutoTone
@@ -3724,6 +3725,20 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export tone-mapped SDR…") {
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null && gestureStart == null) {
                                 hdrSdrExportToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    val sharpenablePng = precisionSource?.identity?.let {
+                        PrecisionPng16.supportsStandardDimensions(it.width, it.height)
+                    } == true
+                    if (hasPhoto && !child && !isHdrMerge && sharpenablePng) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_SHARPENED_PNG, "Export sharpened 16-bit PNG…") {
+                            val precision = precisionSource
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                gestureStart == null && precision != null && precision !is RegularHdrSource &&
+                                !cancelDraft()) {
+                                photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
+                                    precision.format, sharpenPngOutput = true)
                             }
                         })
                     }

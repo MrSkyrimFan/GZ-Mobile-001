@@ -13,20 +13,27 @@ internal fun RegularDevelopSource.writeDevelopedPng(
 
 internal fun RegularDevelopSource.writeDevelopedPng(
     destination: OutputStream, document: EditDocument, scratchDirectory: File?, checkActive: () -> Unit
+): PrecisionPng16.Info = writeDevelopedPng(destination, document, scratchDirectory, false, checkActive)
+
+internal fun RegularDevelopSource.writeDevelopedPng(
+    destination: OutputStream, document: EditDocument, scratchDirectory: File?,
+    sharpenOutput: Boolean, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val exposure = document.grade.exposure
-    if (document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
+    if (!sharpenOutput && document.precisionLens.isNeutral && document.precisionDetail.isNeutral &&
         document.precisionProfile.isNeutral && document.precisionPerspective.isNeutral &&
         document.precisionWhiteBalance.isNeutral && document.precisionTone.isNeutral && document.precisionCurve.isNeutral &&
         document.precisionSaturation.isNeutral && document.precisionComponentCurves.isNeutral &&
         document.precisionColorMixer.isNeutral) {
         return writePng(destination, exposure, checkActive)
     }
-    return withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { source, w, h ->
+    val colorSpace = PrecisionTiff16.ColorSpace.SRGB
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
+        val delivery = source.withDeliverySharpening(w, h, colorSpace, sharpenOutput, checkActive)
         PrecisionPng16.writeLinearSrgb(
-            w, h, destination, hasAlpha = source.hasAlpha,
-            exposureEv = exposure, cancelCheck = checkActive, sourceFormat = format
-        ) { y, row -> source.read(y, row) }
+            w, h, destination, hasAlpha = delivery.hasAlpha,
+            exposureEv = exposure, cancelCheck = checkActive, sourceFormat = format, fillRow = delivery.read
+        )
     }
 }
 
@@ -53,17 +60,21 @@ internal fun RegularDevelopSource.writeDevelopedTiff(
         return writeTiff(destination, colorSpace, exposure, checkActive)
     }
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
-        val readOutput: (Int, FloatArray) -> Unit = if (sharpenOutput) {
-            val sharpening = RegularDeliverySharpening(w, h, source.hasAlpha, colorSpace, source.read)
-            val readSharpened: (Int, FloatArray) -> Unit = { y, row -> sharpening.writeRow(y, row, checkActive) }
-            readSharpened
-        } else source.read
+        val delivery = source.withDeliverySharpening(w, h, colorSpace, sharpenOutput, checkActive)
         PrecisionTiff16.writeLinearRgb(
             w, h, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
-            hasAlpha = source.hasAlpha, exposureEv = exposure, cancelCheck = checkActive,
-            sourceFormat = format, fillRow = readOutput
+            hasAlpha = delivery.hasAlpha, exposureEv = exposure, cancelCheck = checkActive,
+            sourceFormat = format, fillRow = delivery.read
         )
     }
+}
+
+private fun RegularLinearRows.withDeliverySharpening(
+    width: Int, height: Int, colorSpace: PrecisionTiff16.ColorSpace, enabled: Boolean, checkActive: () -> Unit
+): RegularLinearRows {
+    if (!enabled) return this
+    val sharpening = RegularDeliverySharpening(width, height, hasAlpha, colorSpace, read)
+    return copy(read = { y, row -> sharpening.writeRow(y, row, checkActive) })
 }
 
 internal fun RegularDevelopSource.developedProxy(
