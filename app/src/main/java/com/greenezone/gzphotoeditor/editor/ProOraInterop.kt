@@ -70,6 +70,13 @@ internal object ProOraInterop {
     fun prepareExport(
         context: Context, project: ProDocument, name: String, selectedLayerId: String?,
         originalLeaves: Map<String, ProOraSourceLeaf>, checkActive: () -> Unit
+    ): ProOraPackage = prepareExport(context, project, name, selectedLayerId, originalLeaves, emptyMap(), checkActive)
+
+    /** PSD can keep validated clipping relationships outside this raster snapshot package. */
+    fun prepareExport(
+        context: Context, project: ProDocument, name: String, selectedLayerId: String?,
+        originalLeaves: Map<String, ProOraSourceLeaf>, acceptedClippingBases: Map<String, String>,
+        checkActive: () -> Unit
     ): ProOraPackage {
         checkActive()
         val size = ProMath.intendedCanvasSize(project)
@@ -88,7 +95,8 @@ internal object ProOraInterop {
                 checkActive()
                 occupiedIds += node.id
                 when (node) {
-                    is ProLayerNode.Layer -> if (node.clippingBase != null) {
+                    is ProLayerNode.Layer -> if (node.clippingBase != null &&
+                        acceptedClippingBases[node.id] != node.clippingBase) {
                         throw ProOraRejected("Layer clipping cannot be kept in layered OpenRaster.", node.id)
                     }
                     is ProLayerNode.Group -> {

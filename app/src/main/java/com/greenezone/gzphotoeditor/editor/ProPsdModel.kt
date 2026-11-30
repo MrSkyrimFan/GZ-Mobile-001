@@ -17,6 +17,15 @@ internal class ProPsdPixels private constructor(
 
     fun copyPlane(channel: Int): ByteArray? = channels[channel]?.copyOf()
 
+    fun hasBinaryAlpha(checkActive: () -> Unit): Boolean {
+        val alpha = channels[ALPHA] ?: return true
+        for (index in alpha.indices) {
+            if ((index and 4095) == 0) checkActive()
+            if (alpha[index] != 0.toByte() && alpha[index] != (-1).toByte()) return false
+        }
+        return true
+    }
+
     fun copyArgbRow(y: Int, destination: IntArray) {
         require(y in 0 until size.height && destination.size >= size.width)
         val r = channels.getValue(RED)
@@ -117,7 +126,8 @@ internal data class ProPsdLayer(
     val blend: ProBlend = ProBlend.NORMAL,
     val protection: Int = 0,
     override val nativeId: String? = null,
-    val userMask: ProPsdUserMask? = null
+    val userMask: ProPsdUserMask? = null,
+    val clippingBase: Int? = null
 ) : ProPsdNode {
     init {
         require(id > 0 && opacity in 0..255 && protection in 0..7)
@@ -125,6 +135,7 @@ internal data class ProPsdLayer(
             y in -ProPsdLimits.MAX_OFFSET..ProPsdLimits.MAX_OFFSET)
         require(nativeId == null || ProMath.validId(nativeId))
         require(userMask == null || userMask.plane.size == pixels.size)
+        require(clippingBase == null || clippingBase > 0 && clippingBase != id)
     }
 }
 
@@ -200,14 +211,19 @@ internal class ProPsdDocument(
         var groups = 0
         fun visit(nodes: List<ProPsdNode>, depth: Int) {
             require(nodes.size <= ProPsdLimits.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
+            var base: ProPsdLayer? = null
             for (node in nodes) {
                 require(used.add(node.id) && (node.nativeId == null || nativeIds.add(requireNotNull(node.nativeId))))
                 when (node) {
                     is ProPsdLayer -> {
                         require(orderedLeaves.size < ProPsdLimits.MAX_LAYERS)
+                        if (node.clippingBase == null) base = node
+                        else requirePsd(base?.id == node.clippingBase,
+                            "Layer ${node.name} needs an adjacent raster clipping base in the same folder.", node.id)
                         orderedLeaves += node
                     }
                     is ProPsdFolder -> {
+                        base = null
                         require(++groups <= ProLayerTree.MAX_GROUPS && depth < ProLayerTree.MAX_GROUP_DEPTH)
                         visit(node.children, depth + 1)
                     }
@@ -223,6 +239,23 @@ internal class ProPsdDocument(
             resources.none { it.id == ProPsdLimits.SELECTION_RESOURCE } &&
             resources.sumOf { it.byteCount } + (if (selectedIds.isEmpty()) 0 else 2 + 4 * selectedIds.size) <=
                 ProPsdLimits.MAX_RESOURCE_BYTES)
+    }
+
+    fun validateClipping(checkActive: () -> Unit) {
+        val participants = layers.flatMap { layer ->
+            layer.clippingBase?.let { listOf(layer.id, it) }.orEmpty()
+        }.toSet()
+        for (layer in layers) if (layer.id in participants) {
+            checkActive()
+            requirePsd(layer.visible && layer.blend == ProBlend.NORMAL && layer.opacity == 255 &&
+                layer.userMask == null,
+                "Layer ${layer.name} needs visible Normal clipping with full opacity and no pixel mask.", layer.id)
+            requirePsd(layer.x >= 0 && layer.y >= 0 &&
+                layer.x + layer.pixels.size.width <= size.width && layer.y + layer.pixels.size.height <= size.height,
+                "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas.", layer.id)
+            requirePsd(layer.pixels.hasBinaryAlpha(checkActive),
+                "Layer ${layer.name} has partial alpha in a clipping run.", layer.id)
+        }
     }
 }
 

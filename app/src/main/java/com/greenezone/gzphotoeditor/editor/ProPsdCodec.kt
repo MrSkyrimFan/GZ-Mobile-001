@@ -24,7 +24,7 @@ internal object ProPsdCodec {
         val id: Int?, val name: String, val x: Int, val y: Int, val size: ProPixelSize?,
         val channels: List<Channel>, val opacity: Int, val visible: Boolean,
         val blend: ProBlend, val protection: Int, val nativeId: String?, val extraNotes: List<String>,
-        val userMask: UserMaskHeader?, val section: Int
+        val userMask: UserMaskHeader?, val section: Int, val clipped: Boolean, val blendClipsAsGroup: Boolean
     )
 
     fun read(input: InputStream, checkActive: () -> Unit = {}): ProPsdDocument {
@@ -79,6 +79,7 @@ internal object ProPsdCodec {
             var fallback = 1
             val notes = mutableListOf<ProPsdNote>()
             val decoded = ArrayList<ProPsdLayer>(leafCount)
+            val independentBlending = mutableSetOf<Int>()
             val stacks = mutableListOf(mutableListOf<ProPsdNode>())
             for (record in records) {
                 checkActive()
@@ -102,6 +103,16 @@ internal object ProPsdCodec {
                         expanded = record.section == GROUP_OPEN, opacity = record.opacity, visible = record.visible)
                     continue
                 }
+                val clippingBase = if (record.clipped) {
+                    val preceding = stacks.last().lastOrNull() as? ProPsdLayer
+                        ?: throw ProPsdRejected(
+                            "Layer ${record.name} needs an adjacent raster clipping base in the same folder.", id)
+                    (preceding.clippingBase ?: preceding.id).also { base ->
+                        requirePsd(record.blendClipsAsGroup && base !in independentBlending,
+                            "Layer ${record.name} uses unsupported independent clipping blend behavior.", id)
+                    }
+                } else null
+                if (!record.blendClipsAsGroup) independentBlending += id
                 val leaf = requireNotNull(record.size)
                 val planes = record.channels.associate { channel ->
                     checkActive()
@@ -118,7 +129,7 @@ internal object ProPsdCodec {
                 }
                 val layer = ProPsdLayer(id, record.name, record.x, record.y,
                     ProPsdPixels.takeOwned(leaf, planes - USER_MASK_CHANNEL),
-                    record.opacity, record.visible, record.blend, record.protection, record.nativeId, userMask)
+                    record.opacity, record.visible, record.blend, record.protection, record.nativeId, userMask, clippingBase)
                 decoded += layer
                 stacks.last() += layer
             }
@@ -130,6 +141,7 @@ internal object ProPsdCodec {
             val compositeIds = if (channelCount == 4) ProPsdPixels.rgbaIds else ProPsdPixels.rgbIds
             val composite = ProPsdChannelCodec.composite(data, size, compositeIds, checkActive)
             return ProPsdDocument(size, decoded, composite, selectedIds, resources, notes, roots = stacks.single())
+                .also { it.validateClipping(checkActive) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (unsupported: ProPsdRejected) {
@@ -232,7 +244,8 @@ internal object ProPsdCodec {
             requirePsd(mask.remaining == 0, "Layer $name has unsupported user mask metadata without its pixel channel.", id)
             null
         }
-        requirePsd(clipping == 0, "Layer $name has unsupported clipping.", id)
+        requirePsd(clipping in 0..1 && (clipping == 0 || section == 0),
+            "Layer $name has an unsupported clipping flag or clipped folder.", id)
         requirePsd(flags and 0xc0 == 0 && (section != 0 || flags and 0x18 != 0x18),
             "Layer $name has unsupported pixel participation flags.", id)
         if (ranges.remaining != 0) {
@@ -245,6 +258,7 @@ internal object ProPsdCodec {
             ?: throw ProPsdRejected("Layer $name uses unsupported blend mode $blendCode.", id)
         var protection = flags and 1
         var nativeId: String? = null
+        var blendClipsAsGroup = true
         for ((key, tag) in fields) when (key) {
             "lyid", "luni" -> Unit
             "lspf" -> {
@@ -274,6 +288,7 @@ internal object ProPsdCodec {
                     else -> value in 0..1
                 }
                 requirePsd(allowed, "Layer $name has an active unsupported setting $key.", id)
+                if (key == "clbl") blendClipsAsGroup = value == 1
                 tag.zeroPadding(3, "layer setting $key")
             }
             else -> throw ProPsdRejected("Layer $name contains unsupported PSD record $key.", id)
@@ -281,7 +296,7 @@ internal object ProPsdCodec {
         if (section != 0) requirePsd(blend == ProBlend.NORMAL && protection == 0,
             "PSD group $name has unsupported blend or protection.", id)
         return Record(id, name, left, top, size, channels, opacity, flags and LAYER_HIDDEN == 0, blend, protection, nativeId,
-            notes, userMask, section)
+            notes, userMask, section, clipping == 1, blendClipsAsGroup)
     }
 
     private fun readSection(tag: ProPsdInput, name: String, id: Int?): Int {
@@ -378,6 +393,7 @@ internal object ProPsdCodec {
     private data class WriteRecord(val header: ByteArray, val layer: ProPsdLayer? = null)
 
     fun write(project: ProPsdDocument, output: OutputStream, checkActive: () -> Unit = {}) {
+        project.validateClipping(checkActive)
         val records = ArrayList<WriteRecord>()
         fun writeNodes(nodes: List<ProPsdNode>) {
             for (node in nodes) {
@@ -472,7 +488,7 @@ internal object ProPsdCodec {
         writeBytes("8BIM")
         writeBytes(ProPsdLimits.blendKeys.getValue(layer.blend))
         writeByte(layer.opacity)
-        writeByte(0)
+        writeByte(if (layer.clippingBase == null) 0 else 1)
         writeByte(8 or (if (layer.visible) 0 else LAYER_HIDDEN) or (layer.protection and 1))
         writeByte(0)
         val extra = encoded {

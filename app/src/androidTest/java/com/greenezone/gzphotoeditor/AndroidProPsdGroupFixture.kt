@@ -17,7 +17,10 @@ internal object AndroidProPsdGroupFixture {
         val opacity: Int = 255,
         val flags: Int = if (type == 0) 8 else 0x18,
         val sectionBlend: String = "norm",
-        val neutralDualTags: Boolean = false
+        val neutralDualTags: Boolean = false,
+        val clipping: Int = 0,
+        val blendClipsAsGroup: Int? = null,
+        val transparentLeftColumns: Int = 0
     )
 
     fun entries(): List<Entry> = listOf(
@@ -54,7 +57,7 @@ internal object AndroidProPsdGroupFixture {
                 }
                 writeBytes("8BIMnorm")
                 writeByte(entry.opacity)
-                writeByte(0)
+                writeByte(entry.clipping)
                 writeByte(entry.flags)
                 writeByte(0)
                 val name = entry.name.toByteArray(Charsets.US_ASCII)
@@ -67,6 +70,12 @@ internal object AndroidProPsdGroupFixture {
                     writeBytes("8BIMlyid")
                     writeInt(4)
                     writeInt(entry.id)
+                    entry.blendClipsAsGroup?.let { value ->
+                        writeBytes("8BIMclbl")
+                        writeInt(4)
+                        writeByte(value)
+                        write(ByteArray(3))
+                    }
                     if (leaf && entry.neutralDualTags) {
                         for (key in listOf("lsct", "lsdk")) {
                             writeBytes("8BIM$key")
@@ -87,7 +96,10 @@ internal object AndroidProPsdGroupFixture {
             for (entry in entries) for (shift in listOf(24, 16, 8, 0)) {
                 writeShort(0)
                 if (entry.type == 0) {
-                    write(ByteArray(16 * 16) { (entry.color ushr shift).toByte() })
+                    write(ByteArray(16 * 16) { index ->
+                        if (index % 16 < entry.transparentLeftColumns) 0.toByte()
+                        else (entry.color ushr shift).toByte()
+                    })
                 }
             }
         }
@@ -112,7 +124,7 @@ internal object AndroidProPsdGroupFixture {
         }
     }
 
-    data class LayerHeader(val sectionType: Int, val opacity: Int, val flags: Int)
+    data class LayerHeader(val sectionType: Int, val opacity: Int, val flags: Int, val clipping: Int = 0)
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
 
@@ -132,7 +144,7 @@ internal object AndroidProPsdGroupFixture {
             val channels = data.short.toInt()
             skip(channels * 6 + 8)
             val opacity = data.get().toInt() and 255
-            skip(1)
+            val clipping = data.get().toInt() and 255
             val flags = data.get().toInt() and 255
             skip(1)
             val extra = data.int
@@ -154,7 +166,7 @@ internal object AndroidProPsdGroupFixture {
                 } else skip(bytesInTag)
                 if (bytesInTag % 2 != 0) skip(1)
             }
-            LayerHeader(type, opacity, flags)
+            LayerHeader(type, opacity, flags, clipping)
         }
     }
 
