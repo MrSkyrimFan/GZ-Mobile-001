@@ -23,8 +23,8 @@ internal object RegularHdrMerge {
 
     enum class Space { LINEAR_SRGB, LINEAR_DISPLAY_P3 }
 
-    enum class MotionProtection(val toleranceScale: Double) {
-        BALANCED(1.0), STRONG(.5)
+    enum class MotionProtection(val label: String, val toleranceScale: Double) {
+        BALANCED("Balanced", 1.0), STRONG("Strong", .5), OFF("Off", 0.0)
     }
 
     data class Grid(val width: Int, val height: Int, val space: Space) {
@@ -112,7 +112,7 @@ internal object RegularHdrMerge {
             val decisions = Array(width) { Decision.WEIGHTED }
             val sourceIndices = IntArray(width)
             val counts = IntArray(Decision.entries.size)
-            val pixel = Pixel(brackets.size, stops, lineage.referenceIndex, motionProtection.toleranceScale)
+            val pixel = Pixel(brackets.size, stops, lineage.referenceIndex, motionProtection)
 
             for (y in 0 until height) {
                 for (i in brackets.indices) {
@@ -169,7 +169,7 @@ internal object RegularHdrMerge {
     }
 
     private class Pixel(
-        count: Int, private val stops: DoubleArray, private val reference: Int, private val motionToleranceScale: Double
+        count: Int, private val stops: DoubleArray, private val reference: Int, private val motionProtection: MotionProtection
     ) {
         private val rgb = DoubleArray(count * 3)
         private val weights = DoubleArray(count)
@@ -213,6 +213,7 @@ internal object RegularHdrMerge {
                 else -> select(reference, Decision.EXPOSURE_GAP)
             }
             if (usable == 1) return select(lastUsable, Decision.SINGLE_USABLE)
+            if (motionProtection == MotionProtection.OFF) return Decision.WEIGHTED
             val anchor = if (weights[reference] >= MOTION_MIN_WEIGHT) reference else bestSample()
             if (weights[anchor] >= MOTION_MIN_WEIGHT && weights.indices.any {
                 it != anchor && weights[it] >= MOTION_MIN_WEIGHT && disagrees(anchor, it)
@@ -241,7 +242,7 @@ internal object RegularHdrMerge {
             for (channel in 0..2) {
                 val first = rgb[a * 3 + channel]
                 val second = rgb[b * 3 + channel]
-                val tolerance = motionToleranceScale *
+                val tolerance = motionProtection.toleranceScale *
                     (MOTION_ABSOLUTE + MOTION_RELATIVE * maxOf(abs(first), abs(second)))
                 if (abs(first - second) > tolerance) return true
             }

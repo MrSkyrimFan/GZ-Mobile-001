@@ -65,7 +65,8 @@ internal fun RegularDevelopDock(
     onWidePreviewChange: ((Boolean) -> Unit)? = null,
     lensCalibrationAccess: RegularLensProfileAccess? = null,
     onAutoWhiteBalance: (() -> Unit)? = null,
-    onAutoTone: (() -> Unit)? = null
+    onAutoTone: (() -> Unit)? = null,
+    onHdrMotion: (() -> Unit)? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
@@ -84,6 +85,12 @@ internal fun RegularDevelopDock(
             .testTag("regular-develop-tools"),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (onHdrMotion != null) {
+            TextButton(
+                onClick = onHdrMotion, enabled = enabled,
+                modifier = Modifier.testTag("regular-hdr-motion-open")
+            ) { Text("Motion protection") }
+        }
         DevelopControl.entries.forEach { item ->
             DockChip(item.label,
                 item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen && !componentCurvesOpen && !mixerOpen,

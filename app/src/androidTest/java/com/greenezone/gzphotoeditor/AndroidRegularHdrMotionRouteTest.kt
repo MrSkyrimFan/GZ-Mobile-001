@@ -8,6 +8,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,7 +17,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
@@ -25,6 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -117,6 +122,122 @@ class AndroidRegularHdrMotionRouteTest {
         }
     }
 
+    @Test fun namedHdrMotionPreviewKeepsTheOriginalAndOpensVerifiedRevisedPixels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.applicationContext.filesDir, "regular-hdr-v1")
+        val originalName = "Motion source"
+        val copyName = "Motion revised copy"
+        val workspace = RegularDngWorkspace(context)
+        val created = linkedSetOf<File>()
+        fun stages() = directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".gzhdr") }.toSet()
+        fun touch(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+
+        workspace.use {
+            val referenceBytes = bracket(false)
+            val shortBytes = bracket(true, shortMotion = .54f)
+            val reference = workspace.png("revision-reference", referenceBytes)
+            val short = workspace.png("revision-short", shortBytes)
+            val initialFiles = stages()
+            var original: NativeRegularState? = null
+
+            fun renderOff(kept: Set<File>): File {
+                touch("regular-hdr-motion-open")
+                compose.onNodeWithText("Strong", substring = false).assertIsSelected()
+                compose.onNodeWithText("Off", substring = false).assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithText("Off", substring = false).assertIsSelected()
+                touch("regular-hdr-motion-preview-action")
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("regular-hdr-motion-preview").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("regular-hdr-motion-preview").assertIsDisplayed()
+                return (stages() - kept).single().also { created += it }
+            }
+
+            try {
+                workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    enterBracket(editor, listOf(reference, short))
+                    compose.onNodeWithText("Strong", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    submit()
+                    val merged = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    created += (stages() - initialFiles).single()
+                    assertSamples(RegularHdrSource.open(workspace.read(merged.uri).inputStream(), merged.precision), .40f)
+                    editor.saveProject(originalName)
+                    original = editor.awaitRegular { it.ownerId == merged.ownerId && it.savedRef != null }
+                }, afterRecreate = { editor ->
+                    val saved = requireNotNull(original)
+                    editor.awaitRegular { it.ownerId == saved.ownerId && it.uri == saved.uri }
+                    editor.openProject(originalName)
+                    val prior = editor.awaitRegular {
+                        it.ownerId != saved.ownerId && it.uri == saved.uri && it.savedRef == saved.savedRef
+                    }
+                    val oldRecord = requireNotNull(ProjectStore.loadNamed(workspace.storage, originalName))
+                    val oldBytes = workspace.read(prior.uri)
+                    val kept = stages()
+
+                    val canceled = renderOff(kept)
+                    canceled.inputStream().use { assertSamples(RegularHdrSource.open(it), .47f) }
+                    assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+                    touch("regular-hdr-motion-cancel")
+                    compose.waitUntil(15_000) { stages() == kept }
+                    assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+
+                    renderOff(kept)
+                    val resolver = context.contentResolver
+                    try {
+                        requireNotNull(resolver.openOutputStream(short, "wt")).use { it.write(byteArrayOf(7, 17, 27)) }
+                        touch("regular-hdr-motion-adopt")
+                        editor.waitText("A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged.")
+                        compose.onNodeWithText("OK", substring = false).performClick()
+                        compose.waitUntil(15_000) { stages() == kept }
+                        assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+                        assertTrue((runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value.drafts.isEmpty())
+                    } finally {
+                        requireNotNull(resolver.openOutputStream(short, "wt")).use { it.write(shortBytes) }
+                    }
+
+                    val revisedBytes = renderOff(kept).readBytes()
+                    touch("regular-hdr-motion-adopt")
+                    editor.waitText("Revised HDR copy opened. Previous HDR merge kept in working drafts.")
+                    val revised = editor.awaitRegular { it.ownerId != prior.ownerId && it.uri != prior.uri }
+                    assertEquals(prior.document, revised.document)
+                    assertEquals(null, revised.savedRef)
+                    assertEquals(sha(revisedBytes), revised.precision?.sha256)
+                    assertArrayEquals(revisedBytes, workspace.read(revised.uri))
+                    assertArrayEquals(oldBytes, workspace.read(prior.uri))
+                    val oldSource = RegularHdrSource.open(oldBytes.inputStream(), prior.precision)
+                    val newSource = RegularHdrSource.open(revisedBytes.inputStream(), revised.precision)
+                    assertEquals(oldSource.recipe.inputs, newSource.recipe.inputs)
+                    assertEquals(oldSource.recipe.crop, newSource.recipe.crop)
+                    assertEquals(oldSource.recipe.referenceSha256, newSource.recipe.referenceSha256)
+                    assertEquals(RegularHdrMerge.MotionProtection.STRONG, oldSource.recipe.motionProtection)
+                    assertEquals(RegularHdrMerge.MotionProtection.OFF, newSource.recipe.motionProtection)
+                    assertEquals(0, newSource.count(RegularHdrMerge.Decision.MOTION_REFERENCE))
+                    assertEquals(0, newSource.count(RegularHdrMerge.Decision.MOTION_ALTERNATE))
+                    assertSamples(newSource, .47f)
+                    val catalog = (runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value
+                    val parked = catalog.drafts.single { it.ref.id == prior.ownerId }.ref
+                    assertEquals(prior, (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state.regular)
+                    assertEquals(oldRecord.project, ProjectStore.loadNamed(workspace.storage, originalName)?.project)
+
+                    editor.saveProject(copyName)
+                    val named = editor.awaitRegular { it.ownerId == revised.ownerId && it.savedRef != null }
+                    editor.openProject(copyName)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != named.ownerId && it.uri == named.uri && it.savedRef == named.savedRef
+                    }
+                    assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
+                    assertSamples(RegularHdrSource.open(revisedBytes.inputStream(), reopened.precision), .47f)
+                    assertArrayEquals(referenceBytes, workspace.read(reference))
+                    assertArrayEquals(shortBytes, workspace.read(short))
+                })
+            } finally {
+                created.forEach { it.delete() }
+            }
+        }
+    }
+
     private fun enterBracket(editor: RegularDngEditor, photos: List<Uri>) {
         editor.chooseHdrBracket(photos)
         editor.waitText("Exposure stops for photo 2")
@@ -144,7 +265,7 @@ class AndroidRegularHdrMotionRouteTest {
         assertEquals(.21f, row[13 * 3 + 2], .00006f)
     }
 
-    private fun bracket(short: Boolean): ByteArray {
+    private fun bracket(short: Boolean, shortMotion: Float = .44f): ByteArray {
         val dx = if (short) 3 else 0
         val dy = if (short) -2 else 0
         val exposure = if (short) .5f else 1f
@@ -155,7 +276,7 @@ class AndroidRegularHdrMotionRouteTest {
                 val ry = y - dy
                 val hash = (rx * 73 + ry * 197 + rx * ry * 23) xor (rx * 17 + ry * 31)
                 val scene = when {
-                    rx in 30..33 && ry in 26..30 -> if (short) .44f else .40f
+                    rx in 30..33 && ry in 26..30 -> if (short) shortMotion else .40f
                     rx in 12..15 && ry in 18..21 -> .30f
                     else -> .14f + (hash and 127) * .004f
                 }
