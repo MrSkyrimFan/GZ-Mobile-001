@@ -180,6 +180,10 @@ internal fun ProCanvasSurface(
             try {
                 do {
                     val event = awaitPointerEvent()
+                    val terminal = event.changes.singleOrNull()
+                    // Compose dispatches a single-pointer cancellation as an already consumed release.
+                    if (terminal != null && terminal.id == down.id && terminal.previousPressed &&
+                        !terminal.pressed && terminal.isConsumed) return@awaitEachGesture
                     if (event.changes.size > 1) {
                         navigating = true
                         finishObject(true)
