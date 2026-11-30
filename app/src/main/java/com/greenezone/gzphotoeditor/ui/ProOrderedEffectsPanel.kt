@@ -255,7 +255,11 @@ internal fun ProOrderedEffectsPanel(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val subject = if (groupOutput) current.label else "effect"
+            val subject = when {
+                !groupOutput -> "effect"
+                current.kind == ProPixelEffect.INVERT -> "Invert"
+                else -> current.label
+            }
             EffectAction(if (current.enabled) "Disable $subject" else "Enable $subject",
                 if (groupOutput) "toggle" else "enabled", stackAvailable,
                 Modifier.weight(1f), groupTag = groupOutput) {
