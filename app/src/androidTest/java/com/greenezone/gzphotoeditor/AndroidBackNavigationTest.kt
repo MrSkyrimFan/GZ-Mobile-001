@@ -325,9 +325,11 @@ class AndroidBackNavigationTest {
     }
 
     private fun requestProHandoff() {
-        rule.onNodeWithContentDescription("Choose editing workspace").performClick()
-        rule.onNodeWithText("Photo editing Pro").performClick()
-        rule.onNodeWithText("Bring current work", substring = false).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Choose editing workspace").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.onNodeWithText("Photo editing Pro", substring = false).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.onNodeWithText("Bring current work", substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
     }
 
     private fun acceptProHandoff(source: Uri, expected: ByteArray) {
@@ -337,14 +339,31 @@ class AndroidBackNavigationTest {
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
             .map { it.text }.toSet()
         val initialText = dialogText()
-        rule.onNodeWithText("Bring current work", substring = false).performClick()
-        rule.waitUntil(15_000) {
-            if (rule.onAllNodesWithText("Photo Pro ▾").fetchSemanticsNodes().isNotEmpty()) true
-            else {
-                val changes = dialogText() - initialText - "Preparing the workspace…"
-                check(changes.isEmpty()) { "Regular to Pro handoff failed for $source: ${changes.joinToString()}" }
-                false
+        rule.onNodeWithText("Bring current work", substring = false).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        var preparingWasShown = false
+        try {
+            rule.waitUntil(15_000) {
+                if (rule.onAllNodesWithText("Photo Pro ▾").fetchSemanticsNodes().isNotEmpty()) true
+                else {
+                    val currentText = dialogText()
+                    preparingWasShown = preparingWasShown || "Preparing the workspace…" in currentText
+                    val changes = currentText - initialText - "Preparing the workspace…"
+                    check(changes.isEmpty()) { "Regular to Pro handoff failed for $source: ${changes.joinToString()}" }
+                    false
+                }
             }
+        } catch (timeout: ComposeTimeoutException) {
+            val visibleText = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+                .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }.distinct().take(32)
+            val proMounted = rule.onAllNodesWithContentDescription("Pro editable composition")
+                .fetchSemanticsNodes().isNotEmpty()
+            throw AssertionError(
+                "Regular to Pro did not complete within 15 s. Preparing shown=$preparingWasShown, " +
+                    "Pro canvas mounted=$proMounted, dialog=${dialogText()}, editor text=$visibleText",
+                timeout
+            )
         }
     }
 

@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import android.util.Base64
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -536,7 +539,26 @@ internal class RegularDngWorkspace(
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
+/** A textually distinct URI whose nontruncating writer resolves the same private file. */
+internal fun escapedFileProviderAlias(resolver: ContentResolver, original: Uri): Uri {
+    val path = requireNotNull(original.encodedPath)
+    val dot = path.lastIndexOf('.')
+    require(dot > path.lastIndexOf('/'))
+    val alias = original.buildUpon().encodedPath(path.replaceRange(dot, dot + 1, "%2E")).build()
+    assertNotEquals(original, alias)
+    assertEquals(original.path, alias.path)
+
+    fun fileIdentity(uri: Uri, mode: String): Pair<Long, Long> =
+        requireNotNull(resolver.openFileDescriptor(uri, mode)).use { descriptor ->
+            val stat = Os.fstat(descriptor.fileDescriptor)
+            assertTrue(OsConstants.S_ISREG(stat.st_mode))
+            stat.st_dev to stat.st_ino
+        }
+    assertEquals(fileIdentity(original, "r"), fileIdentity(alias, "rw"))
+    return alias
+}
+
+internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -561,6 +583,8 @@ internal class RegularDngEditor(
 
     fun openCanon40dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 40D CR2…", uri)
 
+    fun openCanon30dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 30D CR2…", uri)
+
     private fun openCanonCr2Input(command: String, uri: Uri?) {
         tap("Options")
         waitText(command)
@@ -572,9 +596,14 @@ internal class RegularDngEditor(
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
-    fun openOrdinary(uri: Uri) = openInput("New Photo", uri, RegularFixtureInput.ORDINARY)
+    fun openOrdinary(uri: Uri, scrollToCommand: Boolean = false) =
+        openInput("New Photo", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
 
-    fun openPrecisionPng(uri: Uri) = openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY)
+    fun openPrecisionPng(uri: Uri, scrollToCommand: Boolean = false) =
+        openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
+
+    fun openHdrPq(uri: Uri) =
+        openInput("Open HDR PQ PNG…", uri, RegularFixtureInput.HDR_PQ, scrollToCommand = true)
 
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
@@ -598,8 +627,13 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverBracket(photos) }
     }
 
-    private fun openInput(command: String, uri: Uri?, kind: RegularFixtureInput) {
-        option(command)
+    private fun openInput(
+        command: String,
+        uri: Uri?,
+        kind: RegularFixtureInput,
+        scrollToCommand: Boolean = false
+    ) {
+        option(command, scrollToCommand)
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }
@@ -704,16 +738,17 @@ internal class RegularDngEditor(
 
     fun redo() = compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
 
-    fun saveProject(name: String) {
-        option("Save project")
+    fun saveProject(name: String, scrollToCommand: Boolean = false) {
+        option("Save project", scrollToCommand)
         waitText("Save editable project")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
         tap("Save")
         waitText("Project saved on your phone")
     }
 
-    fun openProject(name: String) {
-        option("Open project…")
+    fun openProject(name: String, scrollToCommand: Boolean = false, restoredPhoto: Boolean = false) {
+        if (restoredPhoto) openMountedPhotoOption("Open project…")
+        else option("Open project…", scrollToCommand)
         waitText(name)
         compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
         tap("Open project")
@@ -751,9 +786,30 @@ internal class RegularDngEditor(
         }
     }
 
-    private fun option(label: String) {
-        tap("Options")
-        tap(label)
+    fun openMountedPhotoOption(label: String) {
+        // The saved owner can be read before the recreated editor has restored its canvas.
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        compose.waitUntil(15_000) { canvas.isDisplayed() }
+        if (compose.onAllNodesWithTag("workspace-header").fetchSemanticsNodes().isEmpty()) {
+            canvas.assertIsDisplayed().performClick()
+        }
+
+        val options = compose.onNodeWithTag("workspace-options")
+        compose.waitUntil(15_000) { options.isDisplayed() }
+        option(label, scrollToCommand = true)
+    }
+
+    private fun option(label: String, scrollToCommand: Boolean = false) {
+        if (scrollToCommand) {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            waitText(label)
+            compose.onNodeWithText(label, substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        } else {
+            tap("Options")
+            tap(label)
+        }
     }
 
     private fun tap(label: String) {
@@ -805,6 +861,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val kind = if (com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME in mimeTypes) {
                         assertEquals(listOf(com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME), mimeTypes.toList())
                         RegularFixtureInput.PHOTO_PACKAGE
+                    } else if (mimeTypes.toList() == listOf("image/png")) {
+                        RegularFixtureInput.HDR_PQ
                     } else if (mimeTypes.toList() == listOf("image/*", "application/octet-stream")) {
                         RegularFixtureInput.PACKAGE_ORIGINAL
                     } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {

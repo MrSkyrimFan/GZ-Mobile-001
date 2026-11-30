@@ -8,7 +8,8 @@ import kotlin.math.roundToInt
 internal data class ProMaterialRetexture(
     val period: Int = 12,
     val relief: Int = 45,
-    val coverage: ProMaskCoverage = ProMaskCoverage()
+    val coverage: ProMaskCoverage = ProMaskCoverage(),
+    val baseRegion: ProLiquifyRegion? = null
 ) {
     init {
         require(period in MIN_PERIOD..MAX_PERIOD && relief in 1..100)
@@ -19,6 +20,7 @@ internal data class ProMaterialRetexture(
         })
     }
 
+    val hasCoverage: Boolean get() = baseRegion != null || coverage.strokes.isNotEmpty()
     val pointCount: Int get() = coverage.strokes.sumOf { it.points.size }
 
     fun addStroke(points: List<ProMaskPoint>, radius: Float, paints: Boolean): ProMaterialRetexture =

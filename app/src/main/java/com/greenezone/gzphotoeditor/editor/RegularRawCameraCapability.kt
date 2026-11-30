@@ -53,12 +53,20 @@ internal enum class RegularRawCameraCapability(
         CanonCr2Layout.EOS_40D.cropLeft, CanonCr2Layout.EOS_40D.cropTop,
         CanonCr2Layout.EOS_40D.outputWidth, CanonCr2Layout.EOS_40D.outputHeight, 16_224, "RGGB",
         "775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be"
+    ),
+    CANON_EOS_30D_LOSSLESS_12(
+        "Canon EOS 30D", "Canon", "Canon EOS 30D", RegularPrecisionFormat.CANON_30D_CR2,
+        CanonCr2Layout.EOS_30D.sensorWidth, CanonCr2Layout.EOS_30D.sensorHeight,
+        CanonCr2Layout.EOS_30D.cropLeft, CanonCr2Layout.EOS_30D.cropTop,
+        CanonCr2Layout.EOS_30D.outputWidth, CanonCr2Layout.EOS_30D.outputHeight, 3398, "RGGB",
+        "fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f"
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
     val blackLevel: Int get() = when (this) {
         CANON_EOS_350D_LOSSLESS_12, CANON_EOS_400D_LOSSLESS_12 -> 255
         CANON_EOS_40D_LOSSLESS_14 -> 1021
+        CANON_EOS_30D_LOSSLESS_12 -> 127
         else -> 0
     }
     val canonLayout: CanonCr2Layout? get() = when (this) {
@@ -66,6 +74,7 @@ internal enum class RegularRawCameraCapability(
         CANON_EOS_400D_LOSSLESS_12 -> CanonCr2Layout.EOS_400D
         CANON_EOS_450D_LOSSLESS_14 -> CanonCr2Layout.EOS_450D
         CANON_EOS_40D_LOSSLESS_14 -> CanonCr2Layout.EOS_40D
+        CANON_EOS_30D_LOSSLESS_12 -> CanonCr2Layout.EOS_30D
         else -> null
     }
     private val colors = LongArray(4) { "RGB".indexOf(mosaic[it]).toLong() }
@@ -119,6 +128,11 @@ internal enum class RegularRawCameraCapability(
             .6071, -.0747, -.0856,
             -.7653, 1.5365, .2441,
             -.2025, .2553, .7315
+        )
+        CANON_EOS_30D_LOSSLESS_12 -> listOf(
+            .6257, -.0303, -.1000,
+            -.7880, 1.5621, .2396,
+            -.1714, .1904, .7046
         )
     }
 

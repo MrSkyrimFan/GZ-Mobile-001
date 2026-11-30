@@ -63,6 +63,25 @@ class RegularPngWorkingProfileTest {
         assertRejects(previewPng(listOf("iCCP" to profile.second.copyOf().also { it[0] = 31 })))
     }
 
+    @Test fun displayP3PngDeliveryConvertsSrgbColorAndKeepsStraightAlpha() {
+        val original = previewPng(listOf("sRGB" to byteArrayOf(0)))
+        val source = native(original)
+        val output = ByteArrayOutputStream()
+        val info = source.writeDevelopedDisplayP3Png(output, EditDocument(), null) {}
+        assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, info.colorSpace)
+
+        val reopened = native(output.toByteArray())
+        assertEquals(RegularWorkingProfile.DISPLAY_P3, reopened.inputWorkingProfile())
+        val row = FloatArray(8)
+        reopened.linearRows(PrecisionTiff16.ColorSpace.DISPLAY_P3) {}.read(0, row)
+        // W3C D65 matrices and the sRGB transfer yield the encoded P3 triples
+        // (43030, 24233, 14588) and (56931, 14278, 24606) from the source.
+        assertArrayEquals(floatArrayOf(.38864588f, .11265952f, .04058781f), row.copyOfRange(0, 3), .000025f)
+        assertArrayEquals(floatArrayOf(.72691093f, .03894768f, .11631649f), row.copyOfRange(4, 7), .000025f)
+        assertEquals(12_345f / 65_535f, row[3], 0f)
+        assertEquals(54_001f / 65_535f, row[7], 0f)
+    }
+
     @Test fun existingExplicitSrgbOutputKeepsItsBytesAndProfile() {
         val bytes = previewPng(listOf("sRGB" to byteArrayOf(0), "gAMA" to intBytes(45_455)))
         val legacy = RegularPrecisionSource.open(bytes.inputStream())

@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProBlend
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProCubicContour
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
@@ -21,6 +22,8 @@ import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
@@ -28,6 +31,9 @@ import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProVectorStyle
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CancellationException
@@ -120,6 +126,128 @@ class AndroidProGroupScratchBudgetTest {
         }
         assertEquals(listOf(id(1), id(2)), admitted.acquiredIds)
         assertTrue(admitted.bitmaps.all { it.isRecycled })
+    }
+
+    @Test fun boundedIsolatedPhotoGroupKeepsOrderedMaskedPixelsAtTranslatedSeams() {
+        val size = ProPixelSize(4000, 3000)
+        val lowerId = id(41)
+        val upperId = id(42)
+        val groupId = id(43)
+        val sources = listOf(lowerId, upperId)
+        fun photo(layerId: String, blend: ProBlend = ProBlend.NORMAL) = ProImageGeometry.recordImport(
+            ProLayer("content://scratch-reference/bounded-group/$layerId", layerId = layerId, scale = .25f, blend = blend),
+            SOURCE
+        )
+        val lower = photo(lowerId)
+        val upper = photo(upperId, ProBlend.MULTIPLY)
+        val mask = ProGroupMask(id(44), groupId, size, selection = ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, 0.0, .58, 1.0))
+        )))
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val invert = ProEffectInstance(id(45), ProPixelEffect.INVERT)
+        val threshold = ProEffectInstance(id(46), ProPixelEffect.THRESHOLD, amount = .65f)
+        val group = ProLayerNode.Group(groupId, "Bounded live isolation", sources.map { ProLayerNode.Layer(it) },
+            opacity = .5f, mask = mask, effectStack = ProEffectStack(owner, listOf(invert, threshold)))
+        fun document(groupNode: ProLayerNode.Group) = ProDocument(
+            layers = listOf(lower, upper), background = ProBackground.TRANSPARENT, canvasSize = size,
+            layerTree = ProLayerTree(listOf(groupNode))
+        )
+        val normal = document(group)
+        val reversed = document(group.copy(effectStack = ProEffectStack(owner, listOf(threshold, invert))))
+        val baseColor = Color.rgb(128, 128, 128)
+        val upperPixels = IntArray(SOURCE.pixelCount.toInt()) { index ->
+            val gray = if (index % SOURCE.width < SOURCE.width / 2) 64 else 128
+            Color.argb(128, gray, gray, gray)
+        }
+        fun newInputs() = LayerInputs(mapOf(lowerId to baseColor))
+        fun renderGroup(target: ProDocument, inputs: LayerInputs, cancel: (() -> Unit)? = null): Bitmap =
+            ProRaster.renderWithLoader(target, size.width, size.height, preview = false, cancel = cancel) { layer, _, _ ->
+                inputs.load(layer).also { pixels ->
+                    if (layer.layerId == upperId) {
+                        pixels.setPixels(upperPixels, 0, SOURCE.width, 0, 0, SOURCE.width, SOURCE.height)
+                    }
+                }
+            }
+        fun assertReleased(inputs: LayerInputs) {
+            assertEquals(sources, inputs.acquiredIds)
+            assertEquals(sources.size, inputs.bitmaps.size)
+            assertTrue(inputs.bitmaps.all { it.isRecycled })
+        }
+        fun decodedPng(target: ProDocument, inputs: LayerInputs): Bitmap {
+            val rendered = renderGroup(target, inputs)
+            val png = try {
+                assertEquals(48_000_000, rendered.allocationByteCount)
+                ByteArrayOutputStream().use { stream ->
+                    check(rendered.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    stream.toByteArray()
+                }
+            } finally {
+                rendered.recycle()
+            }
+            return requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+        }
+
+        // Source rectangle [1625,2375) × [1125,1875), plus one pixel on each side.
+        // Its local 512 × 32 effect and mask tiles cross these artboard coordinates.
+        val xSeam = 1624 + 512
+        val ySeam = 1124 + 32
+        val black = Color.argb(128, 0, 0, 0)
+        val white = Color.argb(128, 255, 255, 255)
+        val forwardInputs = newInputs()
+        val before = Debug.getNativeHeapAllocatedSize()
+        val start = SystemClock.elapsedRealtime()
+        val forward = decodedPng(normal, forwardInputs)
+        val forwardMs = SystemClock.elapsedRealtime() - start
+        try {
+            assertEquals(size.width to size.height, forward.width to forward.height)
+            for (x in xSeam - 1..xSeam) for (y in ySeam - 1..ySeam) {
+                // Multiply leaves gray ~96 here, then invert raises it to ~159, below threshold .65.
+                assertRgba(black, forward.getPixel(x, y))
+            }
+            // Multiply leaves gray ~80 on the other source half. Inversion crosses the threshold.
+            assertRgba(white, forward.getPixel(1850, 1350))
+            assertRgba(black, forward.getPixel(2319, 1350))
+            assertRgba(Color.TRANSPARENT, forward.getPixel(2320, 1350))
+            assertRgba(Color.TRANSPARENT, forward.getPixel(1624, 1350))
+            assertRgba(Color.TRANSPARENT, forward.getPixel(10, 10))
+        } finally {
+            forward.recycle()
+        }
+        assertReleased(forwardInputs)
+
+        val reversedInputs = newInputs()
+        val reverse = decodedPng(reversed, reversedInputs)
+        try {
+            for (x in xSeam - 1..xSeam) for (y in ySeam - 1..ySeam) {
+                assertRgba(white, reverse.getPixel(x, y))
+            }
+            assertRgba(Color.TRANSPARENT, reverse.getPixel(2320, 1350))
+        } finally {
+            reverse.recycle()
+        }
+        assertReleased(reversedInputs)
+
+        val canceled = newInputs()
+        val stop = CancellationException("Cancel the bounded live group after both inputs are acquired.")
+        assertSame(stop, assertThrows(CancellationException::class.java) {
+            renderGroup(normal, canceled) { if (canceled.bitmaps.size == sources.size) throw stop }.recycle()
+        })
+        assertReleased(canceled)
+
+        val bevel = ProEffectInstance(id(47), ProPixelEffect.NONE, groupInsetBevel = true)
+        val spatial = document(group.copy(effectStack = ProEffectStack(owner, listOf(bevel))))
+        val clip = photo(id(48))
+        val clipped = normal.copy(layers = normal.layers + clip,
+            layerTree = ProLayerTree(listOf(group, ProLayerNode.Layer(requireNotNull(clip.layerId), clippingBase = groupId))))
+        for (fallback in listOf(spatial, clipped)) {
+            val denied = newInputs()
+            val failure = assertThrows(IllegalArgumentException::class.java) { renderGroup(fallback, denied).recycle() }
+            assertEquals("This group composition exceeds the current rendering budget.", failure.message)
+            assertTrue(denied.acquiredIds.isEmpty())
+            assertTrue(denied.bitmaps.isEmpty())
+        }
+        Log.i("GZProScratchProof", "boundedIsolation=4000x3000 scratchGeometry=752x752 " +
+            "pngRoundTripMs=$forwardMs sampledNativeBefore=$before sampledNativeAfter=${Debug.getNativeHeapAllocatedSize()}")
     }
 
     @Test fun passesTwelveMegapixelMixedStackAndReleasesCanceledInputs() {

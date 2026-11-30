@@ -30,7 +30,9 @@ internal enum class CanonCr2Layout(
     EOS_450D("Canon EOS 450D", 24 * 1024 * 1024, 4312, 2876, 32, 23, 4272, 2848,
         14, 2, 1440, 1432, 1227, 0x3f),
     EOS_40D("Canon EOS 40D", 16 * 1024 * 1024, 3944, 2622, 40, 23, 3888, 2592,
-        14, 1, 1952, 1992, 692, 0x3f);
+        14, 1, 1952, 1992, 692, 0x3f),
+    EOS_30D("Canon EOS 30D", 16 * 1024 * 1024, 3596, 2360, 84, 19, 3504, 2336,
+        12, 1, 1798, 1798, 796, 0x3f, makerNoteLimit = 80 * 1024L);
 
     val exactScan = DngLosslessJpeg.ScanLayout(
         sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
@@ -64,6 +66,9 @@ internal class CanonCr2Sensor private constructor(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_400D -> RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12.writeCameraRow(
+                y, left, count, target, redGain, blueGain, ::rawSample, checkActive
+            )
+            CanonCr2Layout.EOS_30D -> RegularRawCameraCapability.CANON_EOS_30D_LOSSLESS_12.writeCameraRow(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_40D -> RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14.writeCameraRow(
@@ -154,11 +159,11 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("This CR2 white balance is outside the supported calibration.")
             val (black, white) = when (layout) {
                 CanonCr2Layout.EOS_350D -> listOf(255, 255, 255, 255) to 4095
-                CanonCr2Layout.EOS_400D -> {
+                CanonCr2Layout.EOS_400D, CanonCr2Layout.EOS_30D -> {
                     if (color(0) != 1) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
                     if (color(layout.asShotWord + 2) != green)
                         throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
-                    val camera = RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12
+                    val camera = RegularRawCameraCapability.entries.single { it.canonLayout == layout }
                     List(4) { camera.blackLevel } to camera.whiteLevel
                 }
                 CanonCr2Layout.EOS_40D -> {
