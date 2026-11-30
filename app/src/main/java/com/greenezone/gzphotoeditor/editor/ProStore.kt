@@ -93,6 +93,7 @@ object ProStore {
     private const val MATERIAL_REGION_VERSION = 74
     private const val CLONE_STACK_SAMPLING_VERSION = 75
     private const val GROUP_SHADOW_VERSION = 76
+    private const val GROUP_PIXEL_BASE_VERSION = 77
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -333,6 +334,7 @@ object ProStore {
         if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
         if (version == COLOR_RANGE_REFINEMENT_VERSION) require(hasColorRangeRefinement)
         if (version == IMPORTED_PIXEL_MASK_VERSION) require(importedSamples > 0L)
+        var importedGroupSamples = 0L
         fun countGroupMasks(nodes: JSONArray, depth: Int) {
             require(depth <= ProLayerTree.MAX_GROUP_DEPTH + 1 &&
                 nodes.length() <= ProLayerTree.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
@@ -347,11 +349,14 @@ object ProStore {
                     hasGroupOrFilterFlow = hasGroupOrFilterFlow || ProMaskStrokeCodec.hasFlow(strokes)
                     hasGroupStrokePressure = hasGroupStrokePressure || ProMaskStrokeCodec.hasPressure(strokes)
                     if (mask.has("operations")) countVector(mask)
+                    importedGroupSamples += ProGroupMaskCodec.pixelBaseBudget(mask, version >= GROUP_PIXEL_BASE_VERSION)
+                    require(importedSamples + importedGroupSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
                 }
                 countGroupMasks(node.getJSONArray("children"), depth + 1)
             }
         }
         if (version >= GROUP_MASK_VERSION && roots != null) countGroupMasks(roots, 1)
+        if (version == GROUP_PIXEL_BASE_VERSION) require(importedGroupSamples > 0)
         if (version == GROUP_STROKE_PRESSURE_VERSION) require(hasGroupStrokePressure)
         if (version == FILTER_STROKE_PRESSURE_VERSION) require(hasFilterStrokePressure)
         if (version == FILTER_STROKE_OPACITY_VERSION) require(hasFilterStrokeOpacity)
@@ -908,7 +913,8 @@ object ProStore {
                         clippingBase = id.takeIf { compositing == ProGroupCompositing.ISOLATED }
                         val mask = if (hasMask) ProGroupMaskCodec.decode(
                             node.getJSONObject("mask"), id, allowRefinement, allowPressure = allowGroupPressure,
-                            allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION
+                            allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION,
+                            allowPixelBase = version >= GROUP_PIXEL_BASE_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -1034,6 +1040,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupMasks?.any { it.pixelBase != null } == true -> GROUP_PIXEL_BASE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupShadow } == true -> GROUP_SHADOW_VERSION
                 document.layers.any { it.authoredClone?.hasStackSampling == true } -> CLONE_STACK_SAMPLING_VERSION
                 document.layers.any { it.liquify?.material?.baseRegion != null } -> MATERIAL_REGION_VERSION
@@ -1233,7 +1240,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_SHADOW_VERSION) return null
+            if (version !in 1..GROUP_PIXEL_BASE_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1800,7 +1807,7 @@ object ProStore {
         has(LAYER_TREE) || optInt("version", -1) in setOf(
             LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION, GROUP_STROKE_PRESSURE_VERSION,
             GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION, GROUP_CHANNEL_RANGE_VERSION,
-            GROUP_INSET_BEVEL_VERSION, GROUP_BEVEL_LIGHT_VERSION, GROUP_SHADOW_VERSION)
+            GROUP_INSET_BEVEL_VERSION, GROUP_BEVEL_LIGHT_VERSION, GROUP_SHADOW_VERSION, GROUP_PIXEL_BASE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

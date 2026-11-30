@@ -109,17 +109,20 @@ internal class ProPsdPixels private constructor(
 
 internal data class ProPsdUserMask(val plane: ProImportedPixelMask, val enabled: Boolean)
 
-/** A uniform plane with independent absolute pixel bounds on an isolated folder. */
+/** A standard user mask with independent absolute pixel bounds on an isolated folder. */
 internal data class ProPsdFolderMask(
     val left: Int, val top: Int, val right: Int, val bottom: Int,
-    val outside: Int, val sample: Int, val enabled: Boolean
+    val outside: Int, val sample: Int?, val enabled: Boolean,
+    val raster: ProImportedPixelMask? = null
 ) {
     val size: ProPixelSize
 
     init {
         require(left >= 0 && top >= 0 && left < right && top < bottom)
         size = ProPixelSize(right - left, bottom - top)
-        require(ProImportedPixelMask.supports(size) && supportsCoverage(outside, sample))
+        require(ProImportedPixelMask.supports(size) && (outside == 0 || outside == 255))
+        require(if (raster == null) sample != null && supportsCoverage(outside, sample)
+            else sample == null && raster.size == size && raster.outside == outside)
     }
 
     fun fits(canvas: ProPixelSize): Boolean = right <= canvas.width && bottom <= canvas.height

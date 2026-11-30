@@ -6884,7 +6884,7 @@ internal fun ProWorkspaceScreenContent(
                                         onApplySelection = { id ->
                                             val recipe = document.savedSelections.channels.firstOrNull { it.id == id }?.selection
                                             if (recipe != null) updateGroupMask(group) {
-                                                (it ?: newGroupMask()).copy(selection = recipe)
+                                                (it ?: newGroupMask()).copy(selection = recipe, pixelBase = null)
                                             }
                                         },
                                         onSetEnabled = { enabled -> updateGroupMask(group) { it?.copy(enabled = enabled) } },
