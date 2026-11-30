@@ -973,7 +973,7 @@ class AndroidProPsdRouteTest {
                 val exported = ProPsdCodec.read(ByteArrayInputStream(bytes(destination)))
                 val profile = exported.resources.single { it.id == 1039 }
                 assertArrayEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB), profile.dataBytes())
-                assertTrue(ProPsdNativeBridge.prepareImport(exported, "New tagged PSD").notes.any {
+                assertTrue(ProPsdNativeBridge.prepareImport(exported, "New tagged PSD").review.any {
                     "The embedded sRGB profile is recognized." in it.detail
                 })
                 assertEquals(editable.layers.map { it.layerId }, exported.layers.map { it.nativeId })
