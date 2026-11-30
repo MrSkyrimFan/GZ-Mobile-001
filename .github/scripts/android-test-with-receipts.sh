@@ -32,7 +32,23 @@ if [[ -n "${GZ_CI_HEAP_MIB:-}" ]]; then
     exit 1
   }
 
-  adb_ci root
+  if ! adb_ci root; then
+    echo "ADB root lost its transport. Checking guest readiness before one eligible reconnect."
+    root_deadline=$((SECONDS + 30))
+    root_uid=""
+    until [[ "$(adb_ci get-state 2>/dev/null)" == "device" ]] &&
+        root_uid="$(adb_ci shell id -u 2>/dev/null | tr -d '\r')" &&
+        [[ "$root_uid" =~ ^[0-9]+$ ]]; do
+      (( SECONDS < root_deadline )) || {
+        echo "ADB could not verify guest identity after the root transport closed." >&2
+        exit 1
+      }
+      sleep 1
+    done
+    if [[ "$root_uid" != 0 ]]; then
+      adb_ci root
+    fi
+  fi
   adb_ci wait-for-device
   [[ "$(adb_ci shell id -u | tr -d '\r')" == "0" ]] || {
     echo "The CI image must allow adb root to set its heap properties." >&2
@@ -87,6 +103,11 @@ if [[ -n "${GZ_CI_HEAP_MIB:-}" ]]; then
   adb_ci shell input keyevent 82
 fi
 
+# The shard pilot uses the exact Android 10 guest setup above before installing its APKs.
+if [[ "${1:-}" == "--pilot-guest-only" ]]; then
+  exit 0
+fi
+
 ordinary_status=0
 if gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest; then
   echo "Android instrumentation suite: PASS"
@@ -114,97 +135,7 @@ if [[ -s app/build/outputs/apk/debug/app-debug.apk &&
   adb shell pm clear "$app_id" | grep -Fx Success
 
   receipt_dir=app/build/outputs/androidTest-results/connected
-  mkdir -p "$receipt_dir"
-  test_class='com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest#verifyNativeRecovery'
-  runner="$test_id/androidx.test.runner.AndroidJUnitRunner"
-  recovery_status=0
-  for phase in seed reopen; do
-    if ! adb shell am instrument -w -r -e class "$test_class" -e u1ProcessPhase "$phase" "$runner" \
-      | tee "$receipt_dir/u1-native-process-$phase.txt"; then
-      recovery_status=1
-      break
-    fi
-    if ! grep -F 'OK (1 test)' "$receipt_dir/u1-native-process-$phase.txt"; then
-      recovery_status=1
-      break
-    fi
-    if [[ "$phase" == seed ]]; then
-      adb shell am force-stop "$app_id"
-    fi
-  done
-  adb logcat -d -s GzU1Process:I | tee "$receipt_dir/u1-native-process-logcat.txt"
-  standalone_status=0
-  if adb shell pm clear "$app_id" | grep -Fx Success; then
-    for phase in standalone-seed standalone-reopen; do
-      if ! adb shell am instrument -w -r -e class "$test_class" -e u1ProcessPhase "$phase" "$runner" \
-        | tee "$receipt_dir/r12-regular-process-$phase.txt"; then
-        standalone_status=1
-        break
-      fi
-      if ! grep -F 'OK (1 test)' "$receipt_dir/r12-regular-process-$phase.txt"; then
-        standalone_status=1
-        break
-      fi
-      if [[ "$phase" == standalone-seed ]]; then
-        # Record whether instrumentation left a live target before the external stop.
-        before_pid="$(adb shell ps -A -o PID,NAME | awk -v app="$app_id" '$2 == app { print $1 }')"
-        adb shell am force-stop "$app_id"
-        after_pid="$(adb shell ps -A -o PID,NAME | awk -v app="$app_id" '$2 == app { print $1 }')"
-        printf 'external force-stop package=%s before=%s after=%s\n' \
-          "$app_id" "${before_pid:-absent}" "${after_pid:-absent}" \
-          | tee "$receipt_dir/r12-regular-process-force-stop.txt"
-        if [[ -n "$after_pid" ]]; then
-          standalone_status=1
-          break
-        fi
-      fi
-    done
-  else
-    standalone_status=1
-  fi
-  adb logcat -d -s GzR12Process:I | tee "$receipt_dir/r12-regular-process-logcat.txt"
-  pro_status=0
-  if adb shell pm clear "$app_id" | grep -Fx Success; then
-    for phase in pro01-seed pro01-reopen; do
-      if ! adb shell am instrument -w -r -e class "$test_class" -e u1ProcessPhase "$phase" "$runner" \
-        | tee "$receipt_dir/pro01-native-process-$phase.txt"; then
-        pro_status=1
-        break
-      fi
-      if ! grep -F 'OK (1 test)' "$receipt_dir/pro01-native-process-$phase.txt"; then
-        pro_status=1
-        break
-      fi
-      if [[ "$phase" == pro01-seed ]]; then
-        # Instrumentation can exit its process. Start a real host, verify it is
-        # alive, then exercise external force-stop before the cold reopen.
-        if ! adb shell am start -W -n "$app_id/com.greenezone.gzphotoeditor.MainActivity" \
-             | tee "$receipt_dir/pro01-native-process-start.txt"; then
-          pro_status=1
-          break
-        fi
-        before_pid="$(adb shell ps -A -o PID,NAME | tr -d '\r' | awk -v app="$app_id" '$2 == app { print $1 }')"
-        if [[ ! "$before_pid" =~ ^[1-9][0-9]*$ ]]; then
-          printf 'Expected one live Pro host before force-stop, observed %s\n' "$before_pid"
-          pro_status=1
-          break
-        fi
-        adb shell am force-stop "$app_id"
-        after_pid="$(adb shell ps -A -o PID,NAME | tr -d '\r' | awk -v app="$app_id" '$2 == app { print $1 }')"
-        printf 'external force-stop package=%s before=%s after=%s\n' \
-          "$app_id" "$before_pid" "${after_pid:-absent}" \
-          | tee "$receipt_dir/pro01-native-process-force-stop.txt"
-        if [[ -n "$after_pid" ]]; then
-          pro_status=1
-          break
-        fi
-      fi
-    done
-  else
-    pro_status=1
-  fi
-  adb logcat -d -s GzPro01Process:I | tee "$receipt_dir/pro01-native-process-logcat.txt"
-  if [[ "$recovery_status" != 0 || "$standalone_status" != 0 || "$pro_status" != 0 ]]; then exit 1; fi
+  bash "$(dirname -- "${BASH_SOURCE[0]}")/android-process-recovery.sh" "$app_id" "$test_id" "$receipt_dir"
 elif [[ "$ordinary_status" == 0 ]]; then
   echo "Missing built APKs for process recovery" >&2
   exit 1
