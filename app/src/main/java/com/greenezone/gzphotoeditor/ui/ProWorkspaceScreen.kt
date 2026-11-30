@@ -2130,6 +2130,21 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun invertCompoundSelection(layer: ProLayer, selection: ProCompoundSelection) {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT ||
+            compoundSelection !== selection || selection.operations.isEmpty() || layerEditOwner(layer) == null) return
+        if (selection.refinement != null) {
+            notice = "Undo selection refinement before inverting."
+            return
+        }
+        if (selection.operations.size >= ProCompoundSelection.MAX_OPERATIONS) {
+            notice = "Undo a selection step before inverting."
+            return
+        }
+        cancelGesture()
+        compoundSelection = ProCompoundSelection(selection.operations + ProSelectionOperation.invertArtboard())
+    }
+
     fun applyCompoundSelection(layer: ProLayer, width: Int, height: Int) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || layer.paintedMask != null) return
         if (layer.liquify != null) {
@@ -7599,21 +7614,28 @@ internal fun ProWorkspaceScreenContent(
                                     val combined = compoundSelection
                                     if (combined != null) {
                                         if (combined.operations.isNotEmpty()) {
-                                            TextButton(
-                                                enabled = available && authoredArtboard != null && active.layerId != null,
-                                                onClick = {
-                                                    if (ownsDocumentDeck() && compoundSelection === combined) {
-                                                        cancelGesture()
-                                                        refinementEpoch++
-                                                        refinementPreview = null
-                                                        refinementSpec = combined.refinement?.let {
-                                                            ProSelectionRefinementSpec(
-                                                                ProSelectionRefinementKind.valueOf(it.step.name), it.radiusPx)
-                                                        } ?: ProSelectionRefinementSpec()
-                                                        showRefinement = true
-                                                    }
-                                                }, modifier = Modifier.testTag("pro-selection-refinement-open")
-                                            ) { Text("Refine selection") }
+                                            FlowRow(Modifier.fillMaxWidth()) {
+                                                TextButton(
+                                                    enabled = available && canEditLayer(selected),
+                                                    onClick = { invertCompoundSelection(active, combined) },
+                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-selection-invert")
+                                                ) { Text("Invert selection") }
+                                                TextButton(
+                                                    enabled = available && authoredArtboard != null && active.layerId != null,
+                                                    onClick = {
+                                                        if (ownsDocumentDeck() && compoundSelection === combined) {
+                                                            cancelGesture()
+                                                            refinementEpoch++
+                                                            refinementPreview = null
+                                                            refinementSpec = combined.refinement?.let {
+                                                                ProSelectionRefinementSpec(
+                                                                    ProSelectionRefinementKind.valueOf(it.step.name), it.radiusPx)
+                                                            } ?: ProSelectionRefinementSpec()
+                                                            showRefinement = true
+                                                        }
+                                                    }, modifier = Modifier.testTag("pro-selection-refinement-open")
+                                                ) { Text("Refine selection") }
+                                            }
                                         }
                                         ProCompoundSelectionPanel(combined, selectionKind, selectionCombine,
                                             enabled = available,

@@ -27,12 +27,14 @@ internal object ProCompoundMaskCodec {
             }
     }
 
-    fun decode(json: JSONObject, allowRefinement: Boolean = false): ProCompoundMask {
+    fun decode(
+        json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false
+    ): ProCompoundMask {
         val version = json.field<Number>("version").toDouble()
         require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
         val kind = ProLayerKind.valueOf(json.field<String>("kind"))
         val operations = json.field<JSONArray>("operations")
-        validateOperationBudget(operations)
+        validateOperationBudget(operations, allowInversion)
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val extra = if (refinement == null) 0 else 1
         val (placement, size) = when (kind) {
@@ -63,14 +65,16 @@ internal object ProCompoundMaskCodec {
 
     fun encodeOperations(selection: ProCompoundSelection): JSONArray = JSONArray().also { operations ->
         selection.operations.forEach {
-            operations.put(JSONObject().put("mode", it.mode.name).put("shape", encodeShape(it.shape)))
+            val encoded = JSONObject().put("mode", it.mode.name)
+            if (it.mode != ProSelectionCombine.INVERT) encoded.put("shape", encodeShape(it.shape))
+            operations.put(encoded)
         }
     }
 
     fun decodeOperations(
-        operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null
+        operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null, allowInversion: Boolean = false
     ): ProCompoundSelection {
-        validateOperationBudget(operations)
+        validateOperationBudget(operations, allowInversion)
         return readOperations(operations, refinement)
     }
 
@@ -78,7 +82,9 @@ internal object ProCompoundMaskCodec {
         operations: JSONArray, refinement: ProAuthoredSelectionRefinement?
     ): ProCompoundSelection = ProCompoundSelection(List(operations.length()) { index ->
         val entry = operations.item<JSONObject>(index)
-        ProSelectionOperation(ProSelectionCombine.valueOf(entry.field("mode")), decodeShape(entry.field("shape")))
+        val mode = ProSelectionCombine.valueOf(entry.field("mode"))
+        if (mode == ProSelectionCombine.INVERT) ProSelectionOperation.invertArtboard()
+        else ProSelectionOperation(mode, decodeShape(entry.field("shape")))
     }, refinement)
 
     private fun encodeShape(shape: ProSelectionShape): JSONObject = JSONObject().apply {
@@ -93,14 +99,22 @@ internal object ProCompoundMaskCodec {
         }
     }
 
+    fun hasInversion(operations: JSONArray): Boolean = (0 until operations.length()).any { index ->
+        operations.optJSONObject(index)?.opt("mode") == ProSelectionCombine.INVERT.name
+    }
+
     /** Preflight raw operation/shape counts and return the total lasso points before typed allocations. */
-    fun validateOperationBudget(operations: JSONArray): Int {
+    fun validateOperationBudget(operations: JSONArray, allowInversion: Boolean = false): Int {
         require(operations.length() <= ProCompoundSelection.MAX_OPERATIONS)
         var total = 0
         for (index in 0 until operations.length()) {
             val operation = operations.item<JSONObject>(index)
+            val mode = ProSelectionCombine.valueOf(operation.field("mode"))
+            if (mode == ProSelectionCombine.INVERT) {
+                require(allowInversion && operation.length() == 1)
+                continue
+            }
             require(operation.length() == 2)
-            ProSelectionCombine.valueOf(operation.field("mode"))
             val shape = operation.field<JSONObject>("shape")
             require(shape.length() == 2)
             when (shape.field<String>("kind")) {
