@@ -45,7 +45,6 @@ import com.greenezone.gzphotoeditor.editor.GifAspect
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
-import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
@@ -318,7 +317,8 @@ class AndroidU1CollageGifCommandTest {
                 val destination = HeldGifDestination(rule.activity.contentResolver, File(storage, "held.gif"))
                 val originalBytes = bytes(source)
                 val sentinel = byteArrayOf(11, 22, 33)
-                val savedNotice = "GIF exported · ${GifMath.outputFrameCount(imported)} frames · no watermark"
+                // Imported animated GIFs use the video GIF workspace.
+                val savedNotice = "GIF saved"
                 destination.file.writeBytes(sentinel)
                 val journal = PendingExportJournal(storage)
                 rule.setContent {
