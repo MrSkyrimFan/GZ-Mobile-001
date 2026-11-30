@@ -1,6 +1,5 @@
 package com.greenezone.gzphotoeditor
 
-import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
@@ -8,13 +7,13 @@ import android.graphics.Rect
 import android.media.MediaExtractor
 import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import android.util.Log
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditedVideoPreviewReader
@@ -31,7 +30,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
@@ -40,12 +42,10 @@ class AndroidGifAspectTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val resolver = context.contentResolver
-    private val published = mutableListOf<Uri>()
-
     @Test fun squareAndAnamorphicSourcesProduceTheSameRoundMarkerAndDisplayCanvas() {
-        try {
-            val square = loadFixture("gif_aspect_square.mp4")
-            val anamorphic = loadFixture("gif_aspect_anamorphic.mp4")
+        withFixtures { folder ->
+            val square = loadFixture(folder, "gif_aspect_square.mp4")
+            val anamorphic = loadFixture(folder, "gif_aspect_anamorphic.mp4")
             assertEquals(256, square.video!!.width)
             assertEquals(180, anamorphic.video!!.width)
             assertEquals(144, anamorphic.video!!.height)
@@ -86,7 +86,7 @@ class AndroidGifAspectTest {
                 }
 
                 val reopened = VideoGifSource.document(context,
-                    publish("gz-aspect-reopened.gif", "image/gif", exported))
+                    publish(folder, "gz-aspect-reopened.gif", exported))
                 assertEquals(320 to 180, GifMath.dimensions(reopened))
                 assertEquals(24, GifVideoMath.frameCount(reopened.video!!))
                 VideoGifSource.open(context, reopened.video!!).use { decoder ->
@@ -100,48 +100,50 @@ class AndroidGifAspectTest {
                 getJSONObject("video").remove("displayHeight")
             }
             assertEquals(320 to 256, GifMath.dimensions(requireNotNull(GifStore.decode(older.toString()))))
-        } finally {
-            clearMedia()
         }
     }
 
     @Test fun nativeSquarePlaybackAndCorrectedAnamorphicPlaybackKeepVisibleMotion() {
-        try {
-            val square = loadFixture("gif_aspect_square.mp4")
-            val anamorphic = loadFixture("gif_aspect_anamorphic.mp4")
-            val source = mutableStateOf(square)
-            rule.setContent {
-                val active = source.value
-                key(active.video!!.uri) {
-                    VideoGifScreen(active, { source.value = it }, {}, {}, {})
+        withFixtures { folder ->
+            val square = loadFixture(folder, "gif_aspect_square.mp4")
+            val anamorphic = loadFixture(folder, "gif_aspect_anamorphic.mp4")
+            val source = mutableStateOf<GifDocument?>(square)
+            Closeable {
+                rule.runOnIdle { source.value = null }
+                rule.waitForIdle()
+            }.use {
+                rule.setContent {
+                    source.value?.let { active ->
+                        key(active.video!!.uri) {
+                            VideoGifScreen(active, { source.value = it }, {}, {}, {})
+                        }
+                    }
                 }
-            }
-            waitFrame(1)
-            assertRoundPreviewMarker()
-            rule.onNodeWithText("Play").performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithTag("gif-native-video").fetchSemanticsNodes().isNotEmpty()
-            }
-            rule.waitUntil(15_000) { rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
+                waitFrame(1)
+                assertRoundPreviewMarker()
+                rule.onNodeWithText("Play").performClick()
+                rule.waitUntil(15_000) {
+                    rule.onAllNodesWithTag("gif-native-video").fetchSemanticsNodes().isNotEmpty()
+                }
+                rule.waitUntil(15_000) { rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
 
-            rule.runOnIdle { source.value = anamorphic }
-            waitFrame(1)
-            val first = assertRoundPreviewMarker()
-            rule.onNodeWithText("Play").performClick()
-            rule.waitUntil(15_000) { rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
-            waitFrame(24)
-            val last = assertRoundPreviewMarker()
-            assertTrue("Expected anamorphic marker to move across the canvas", last.centerX() > first.centerX() + 25)
-        } finally {
-            clearMedia()
+                rule.runOnIdle { source.value = anamorphic }
+                waitFrame(1)
+                val first = assertRoundPreviewMarker()
+                rule.onNodeWithText("Play").performClick()
+                rule.waitUntil(15_000) { rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
+                waitFrame(24)
+                val last = assertRoundPreviewMarker()
+                assertTrue("Expected anamorphic marker to move across the canvas", last.centerX() > first.centerX() + 25)
+            }
         }
     }
 
     @Test fun absentOptionalAspectAndTrackRotationHaveDeterministicGeometry() {
-        try {
+        withFixtures { folder ->
             val square = fixtureBytes("gif_aspect_square.mp4")
             "free".toByteArray(Charsets.US_ASCII).copyInto(square, atomTag(square, "pasp"))
-            val fallback = loadFixture("gz-square-without-pasp.mp4", square)
+            val fallback = loadFixture(folder, "gz-square-without-pasp.mp4", square)
             assertEquals(256 to 144, GifMath.dimensions(fallback))
             assertFalse(fallback.video!!.hasCorrectedGeometry)
 
@@ -152,7 +154,7 @@ class AndroidGifAspectTest {
             // ISO BMFF track presentation matrix with a 90-degree rotation.
             intArrayOf(0, 1 shl 16, 0, -(1 shl 16), 0, 0, 144 shl 16, 0, 1 shl 30)
                 .forEach { transform.putInt(it) }
-            val rotated = loadFixture("gz-anamorphic-rotated.mp4", sideways)
+            val rotated = loadFixture(folder, "gz-anamorphic-rotated.mp4", sideways)
             assertEquals(144 to 256, GifMath.dimensions(rotated))
             assertEquals(180 to 320, GifMath.dimensions(rotated.copy(size = GifSize.SMALL)))
             val clip = requireNotNull(rotated.video)
@@ -167,8 +169,6 @@ class AndroidGifAspectTest {
             EditedVideoPreviewReader.open(context, clip, filterDownscaling = true) {}.use { reader ->
                 assertRaster(reader.frame(0, 128), 72 to 128)
             }
-        } finally {
-            clearMedia()
         }
     }
 
@@ -182,8 +182,8 @@ class AndroidGifAspectTest {
     private fun fixtureBytes(asset: String): ByteArray =
         instrumentation.context.assets.open(asset).use { it.readBytes() }
 
-    private fun loadFixture(asset: String, bytes: ByteArray = fixtureBytes(asset)): GifDocument {
-        val uri = publish(asset, "video/mp4", bytes)
+    private fun loadFixture(folder: File, asset: String, bytes: ByteArray = fixtureBytes(asset)): GifDocument {
+        val uri = publish(folder, asset, bytes)
         val probe = MediaExtractor()
         try {
             probe.setDataSource(context, uri, null)
@@ -245,21 +245,20 @@ class AndroidGifAspectTest {
         return Rect(left, top, right + 1, bottom + 1)
     }
 
-    private fun publish(name: String, mime: String, bytes: ByteArray): Uri {
-        val collection = if (mime.startsWith("video/")) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }))
-        published.add(uri)
-        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        return uri
+    private fun withFixtures(test: (File) -> Unit) {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val folder = Files.createTempDirectory(root.toPath(), "gif-aspect-").toFile()
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the owned GIF aspect fixtures." } }.use {
+            test(folder)
+        }
     }
 
-    private fun clearMedia() {
-        published.forEach { resolver.delete(it, null, null) }
+    private fun publish(folder: File, name: String, bytes: ByteArray): Uri {
+        val file = File.createTempFile("gz-aspect-", "-$name", folder)
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        return uri
     }
 }
