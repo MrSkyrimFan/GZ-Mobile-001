@@ -689,7 +689,7 @@ class AndroidRegularHdrRouteTest {
                         it.clean.grade.exposure == 1f }
                 }, afterRecreate = { editor ->
                     assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
-                    editor.openProject(name)
+                    editor.openProject(name, scrollToCommand = true)
                     val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
                     assertEquals(saved.document, reopened.document)
                     assertEquals(saved.history, reopened.history)

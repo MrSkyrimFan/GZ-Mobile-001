@@ -609,15 +609,7 @@ internal class RegularDngEditor(
         kind: RegularFixtureInput,
         scrollToCommand: Boolean = false
     ) {
-        if (scrollToCommand) {
-            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
-                .performTouchInput { click(center) }
-            waitText(command)
-            compose.onNodeWithText(command, substring = false).performScrollTo()
-                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-        } else {
-            option(command)
-        }
+        option(command, scrollToCommand)
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }
@@ -730,8 +722,8 @@ internal class RegularDngEditor(
         waitText("Project saved on your phone")
     }
 
-    fun openProject(name: String) {
-        option("Open project…")
+    fun openProject(name: String, scrollToCommand: Boolean = false) {
+        option("Open project…", scrollToCommand)
         waitText(name)
         compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
         tap("Open project")
@@ -769,9 +761,17 @@ internal class RegularDngEditor(
         }
     }
 
-    private fun option(label: String) {
-        tap("Options")
-        tap(label)
+    private fun option(label: String, scrollToCommand: Boolean = false) {
+        if (scrollToCommand) {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            waitText(label)
+            compose.onNodeWithText(label, substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        } else {
+            tap("Options")
+            tap(label)
+        }
     }
 
     private fun tap(label: String) {
