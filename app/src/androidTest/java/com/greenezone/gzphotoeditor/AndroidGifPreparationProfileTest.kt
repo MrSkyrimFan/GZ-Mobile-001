@@ -210,13 +210,14 @@ class AndroidGifPreparationProfileTest {
                 failOnExportError("GIF saved")
                 rule.onAllNodesWithText("GIF saved", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
-            val completedMs = (SystemClock.elapsedRealtimeNanos() - began) / 1_000_000
+            val savedObservedAt = SystemClock.elapsedRealtimeNanos()
+            val completedMs = (savedObservedAt - began) / 1_000_000
             if (stagedDigest != null) {
                 val provider = hash(destination)
                 assertArrayEquals(stagedDigest, provider)
                 Log.i("GzGifDefaultProfile", "providerSha256=" + hex(provider) +
                     " providerWriteAndObservedSaveMs=" +
-                    (SystemClock.elapsedRealtimeNanos() - providerWriteStartedAt.get()) / 1_000_000)
+                    (savedObservedAt - providerWriteStartedAt.get()) / 1_000_000)
             }
             val metadata = requireNotNull(resolver.openInputStream(destination)).use {
                 GifSourceMetadata.read(it, destination.toString())

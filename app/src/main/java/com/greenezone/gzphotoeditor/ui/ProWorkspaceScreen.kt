@@ -6358,6 +6358,7 @@ internal fun ProWorkspaceScreenContent(
                     captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
                     filterMaskPressure = section == ProSection.PIXEL && effectMaskEditor != null && effectMaskBrush.penPressure,
                     moveGuides = showMoveGuides,
+                    guideArtboard = ProGuideArtboard(saveTarget.workId, nativeArtboardSize),
                     rulerSize = nativeArtboardSize.takeIf {
                         chrome && artboardRulers && section == ProSection.MOVE && !showingFinishedOutput
                     },

@@ -40,6 +40,7 @@ import com.greenezone.gzphotoeditor.editor.ProCanvasSetup
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.ui.ProAuthoredGuidesSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProGuideMatchSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -632,6 +633,118 @@ class AndroidProAdvancedTransformTest {
                 rule.onNodeWithTag("pro-transform-guide-snap").assertIsSelected()
                 assertEquals(baseline.session.history, snapshot(work).session.history)
                 assertArrayEquals(originalPng, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+                assertArrayEquals(original, bytes(work.photo))
+            }
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun rulerGuidesOwnBothAxesWithoutEditingAndSnapOnlyTheMovedLayer() =
+        withOwnedTransformPhotos { folder ->
+            withWork(ownedPhotos = folder, ownedSource = true) { work, owned ->
+                val original = bytes(work.photo)
+                option("New Photo")
+                rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+                waitForEditableCanvas()
+                rule.openProTool("Transform")
+                tag("pro-transform-artboard-rulers")
+                tag("pro-transform-guide-snap")
+                val baseline = snapshot(work)
+
+                fun guides() = canvas.fetchSemanticsNode().config[ProAuthoredGuidesSemanticsKey]
+                fun match() = canvas.fetchSemanticsNode().config[ProGuideMatchSemanticsKey]
+                fun TouchInjectionScope.at(x: Float, y: Float): Offset {
+                    val span = minOf(width, height).toFloat()
+                    return center + Offset((x - .5f) * span, (y - .5f) * span)
+                }
+                canvas.performTouchInput {
+                    down(at(0f, .5f) + Offset(12.dp.toPx(), 0f))
+                    moveTo(at(.25f, .5f))
+                    up()
+                }
+                rule.waitUntil(15_000) { guides().x == .25f && guides().y == null }
+                canvas.performTouchInput {
+                    down(at(.5f, 0f) + Offset(0f, 12.dp.toPx()))
+                    moveTo(at(.5f, .75f))
+                    up()
+                }
+                rule.waitUntil(15_000) { guides().x == .25f && guides().y == .75f }
+                rule.waitUntil(15_000) {
+                    Color.green(canvasPixel(.25f, .57f)) > 120 && Color.green(canvasPixel(.44f, .75f)) > 120
+                }
+                val authored = guides()
+                canvas.performTouchInput {
+                    down(at(0f, .5f) + Offset(12.dp.toPx(), 0f))
+                    moveTo(at(.40625f, .56f))
+                }
+                rule.waitUntil(15_000) { Color.green(canvasPixel(.40625f, .56f)) > 120 }
+                assertEquals(authored, guides())
+                canvas.performTouchInput { cancel() }
+                rule.waitUntil(15_000) {
+                    guides() == authored && Color.green(canvasPixel(.40625f, .56f)) == 0
+                }
+                assertEquals(baseline.document, snapshot(work).document)
+                assertEquals(baseline.session.history, snapshot(work).session.history)
+                assertEquals(baseline.session.contentRevision, snapshot(work).session.contentRevision)
+
+                fun TouchInjectionScope.nearGuides(): Offset = at(.25f, .75f) + Offset(4.dp.toPx(), -4.dp.toPx())
+                canvas.performTouchInput {
+                    down(center)
+                    moveTo(nearGuides())
+                }
+                rule.waitUntil(15_000) { match().x == .25f && match().y == .75f }
+                canvas.performTouchInput { cancel() }
+                rule.waitUntil(15_000) { match().x == null && match().y == null }
+                assertEquals(baseline.session.history, snapshot(work).session.history)
+                canvas.performTouchInput {
+                    down(center)
+                    moveTo(nearGuides())
+                    up()
+                }
+                rule.waitUntil(15_000) {
+                    work.document.value.layers.single().let { it.x == .25f && it.y == .75f }
+                }
+                val moved = snapshot(work)
+                assertEquals(baseline.layer.copy(x = .25f, y = .75f), moved.layer)
+                assertEquals(baseline.session.history.undo.size + 1, moved.session.history.undo.size)
+                assertEquals(baseline.session.sourceRevision, moved.session.sourceRevision)
+                assertEquals(authored, guides())
+
+                val png = exportPng(work, owned, chooseFormat = true)
+                assertEquals(RED, png[48 * EDGE + 6])
+                assertEquals(BLUE, png[48 * EDGE + 36])
+                assertEquals(Color.TRANSPARENT, png[48 * EDGE + 54])
+                assertEquals(Color.TRANSPARENT, png[15 * EDGE + 36])
+                assertTrue(png.all { Color.green(it) == 0 })
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(moved.document, saved.content.document)
+
+                val originalOwner = work.session.value.saveTarget.workId
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.session.value.saveTarget.workId != originalOwner && work.document.value == saved.content.document
+                }
+                waitForEditableCanvas()
+                rule.openProTool("Transform")
+                assertNull(guides().x)
+                assertNull(guides().y)
+                val rulerToggle = rule.onNodeWithTag("pro-transform-artboard-rulers")
+                if (!rulerToggle.fetchSemanticsNode().config[SemanticsProperties.Selected]) {
+                    tag("pro-transform-artboard-rulers")
+                }
+                val reopened = snapshot(work)
+                canvas.performCustomAccessibilityActionWithLabel("Place vertical guide at layer center")
+                assertEquals(.25f, guides().x)
+                assertNull(guides().y)
+                canvas.performCustomAccessibilityActionWithLabel("Remove vertical guide")
+                assertNull(guides().x)
+                assertEquals(reopened.document, snapshot(work).document)
+                assertEquals(reopened.session.history, snapshot(work).session.history)
                 assertArrayEquals(original, bytes(work.photo))
             }
         }
