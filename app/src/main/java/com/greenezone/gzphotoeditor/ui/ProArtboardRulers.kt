@@ -100,7 +100,7 @@ internal fun ProTransformViewOptions(
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-transform-artboard-rulers"))
     }
     if (snap) {
-        Text("The layer position snaps to center and thirds guides as you move it.",
+        Text("Snap to center and thirds guides. Photo edges also snap to the artboard.",
             color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
     }
 }

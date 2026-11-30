@@ -127,6 +127,7 @@ internal class RegularHdrSource private constructor(
         private const val VERSION = 1
         private const val MOTION_PROTECTION_VERSION = 2
         private const val STRONG_POLICY = 1
+        private const val MOTION_DISABLED_VERSION = 3
 
         /** The borrowed destination may be published only after a complete successful return. */
         fun write(
@@ -170,6 +171,7 @@ internal class RegularHdrSource private constructor(
                     out.writeShort(MOTION_PROTECTION_VERSION)
                     out.writeByte(STRONG_POLICY)
                 }
+                RegularHdrMerge.MotionProtection.OFF -> out.writeShort(MOTION_DISABLED_VERSION)
             }
             out.writeInt(crop.left)
             out.writeInt(crop.top)
@@ -217,6 +219,7 @@ internal class RegularHdrSource private constructor(
                     require(input.readUnsignedByte() == STRONG_POLICY) { "Unsupported HDR motion protection." }
                     RegularHdrMerge.MotionProtection.STRONG
                 }
+                MOTION_DISABLED_VERSION -> RegularHdrMerge.MotionProtection.OFF
                 else -> throw IOException("Unsupported HDR merge version.")
             }
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())

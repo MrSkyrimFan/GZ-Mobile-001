@@ -92,19 +92,41 @@ internal object RegularHdrDevelop {
             else RegularHdrAlignment.align(anchor, alignmentPlane(entry), checkActive)
         }
         val crop = RegularHdrAlignment.commonCrop(first.width, first.height, offsets)
-        val grid = RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB)
-        val referenceSha = brackets[reference].source.identity.sha256
         val inputs = brackets.zip(offsets).map { (bracket, offset) ->
             RegularHdrSource.Input(bracket.uri, bracket.source.identity, bracket.stops, offset)
         }.sortedWith(compareBy<RegularHdrSource.Input> { it.stops }.thenBy { it.identity.sha256 })
-        val planned = brackets.zip(offsets).map { (entry, offset) ->
-            val xStart = crop.left + offset.dx
-            val yStart = crop.top + offset.dy
+        val recipe = RegularHdrSource.Recipe(crop, brackets[reference].source.identity.sha256, inputs, motionProtection)
+        val sources = brackets.associate { it.source.identity.sha256 to it.source }
+        return render(recipe, inputs.map { sources.getValue(it.identity.sha256) }, checkActive)
+    }
+
+    /** Reuse the adopted bracket positions; only the motion policy is changed. */
+    fun reviseMotion(
+        retained: RegularHdrSource.Recipe, sources: List<RegularPrecisionSource>,
+        motionProtection: RegularHdrMerge.MotionProtection, checkActive: () -> Unit = {}
+    ): Prepared {
+        require(motionProtection != retained.motionProtection)
+        require(sources.size == retained.inputs.size && sources.zip(retained.inputs).all { (source, input) ->
+            source.identity == input.identity && !source.frame.info.hasAlpha
+        }) { "A retained HDR bracket changed." }
+        val recipe = RegularHdrSource.Recipe(retained.crop, retained.referenceSha256, retained.inputs, motionProtection)
+        return render(recipe, sources, checkActive)
+    }
+
+    private fun render(
+        recipe: RegularHdrSource.Recipe, sources: List<RegularPrecisionSource>, checkActive: () -> Unit
+    ): Prepared {
+        val crop = recipe.crop
+        val grid = RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB)
+        val planned = recipe.inputs.zip(sources).map { (input, source) ->
+            checkActive()
+            val xStart = crop.left + input.offset.dx
+            val yStart = crop.top + input.offset.dy
             val transform = RegularHdrMerge.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble())
-            val sourceRow = FloatArray(first.width * 3)
-            RegularHdrMerge.Bracket(RegularHdrMerge.Source(entry.source.identity, entry.stops, transform), grid) {
+            val sourceRow = FloatArray(input.identity.width * 3)
+            RegularHdrMerge.Bracket(RegularHdrMerge.Source(input.identity, input.stops, transform), grid) {
                     y, rgb, shadow, peak, active ->
-                entry.source.frame.writeLinearSrgbRow(y + yStart, sourceRow, active)
+                source.frame.writeLinearSrgbRow(y + yStart, sourceRow, active)
                 for (x in 0 until crop.width) {
                     if (x % 256 == 0) active()
                     val from = (xStart + x) * 3
@@ -119,7 +141,6 @@ internal object RegularHdrDevelop {
                 }
             }
         }
-        return Prepared(RegularHdrSource.Recipe(crop, referenceSha, inputs, motionProtection),
-            RegularHdrMerge.plan(planned, referenceSha, motionProtection))
+        return Prepared(recipe, RegularHdrMerge.plan(planned, recipe.referenceSha256, recipe.motionProtection))
     }
 }

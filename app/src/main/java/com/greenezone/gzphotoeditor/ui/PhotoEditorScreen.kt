@@ -528,6 +528,7 @@ fun PhotoEditorScreen(
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrMotionToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -856,6 +857,7 @@ fun PhotoEditorScreen(
         panoramaPlacementToken = null
         dngPreviewToken = null
         hdrSdrExportToken = null
+        hdrMotionToken = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -1347,6 +1349,7 @@ fun PhotoEditorScreen(
         panoramaPlacementToken = null
         dngPreviewToken = null
         hdrSdrExportToken = null
+        hdrMotionToken = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -1447,12 +1450,15 @@ fun PhotoEditorScreen(
         fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending)
         val catalogOpen = candidate.catalogOpen
         val reblendPrior = candidate.reblendPrior
+        val hdrMotionRevision = hdrMerge?.revisedRecipe != null
         fun finishOpen() {
             pendingDeparture = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
-            if (reblendPrior != null) notice = "Revised panorama opened. Previous panorama kept in working drafts."
+            if (reblendPrior != null) notice = if (hdrMotionRevision) {
+                "Revised HDR copy opened. Previous HDR merge kept in working drafts."
+            } else "Revised panorama opened. Previous panorama kept in working drafts."
         }
         fun reportOpenFailure(message: String) {
             if (catalogOpen != null) catalogStatus = message else nativeOpenError = message
@@ -1462,10 +1468,11 @@ fun PhotoEditorScreen(
         if (reblendPrior != null && (outgoing?.ref?.id != reblendPrior.id ||
             reblendPrior.regular?.ownerId != pending.token.ownerId ||
             reblendPrior.regular?.contentRevision != pending.token.contentRevision ||
-            reblendPrior.regular?.document != candidate.edits || panorama?.reblendInputs == null)) {
+            reblendPrior.regular?.document != candidate.edits || (!hdrMotionRevision && panorama?.reblendInputs == null))) {
             discardUnsubmittedComposite()
             cancelDeparture()
-            reportOpenFailure("This panorama changed. Reopen placement before reblending.")
+            reportOpenFailure(if (hdrMotionRevision) "This HDR merge changed. Open Motion protection again."
+                else "This panorama changed. Reopen placement before reblending.")
             return
         }
         val legacyExportOwner = sourceUri != null && photoExport.initialRecoveryId != null &&
@@ -1569,11 +1576,14 @@ fun PhotoEditorScreen(
                     if (parked != null) {
                         if (!stillOwned()) return@publication
                         try {
-                            verifyPanoramaReblend(context, requireNotNull(panorama))
+                            if (hdrMotionRevision) verifyHdrMotionRevision(context, requireNotNull(hdrMerge))
+                            else verifyPanoramaReblend(context, requireNotNull(panorama))
                         } catch (canceled: CancellationException) {
                             throw canceled
                         } catch (_: Exception) {
-                            if (stillOwned()) reportOpenFailure("A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
+                            if (stillOwned()) reportOpenFailure(if (hdrMotionRevision) {
+                                "A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged."
+                            } else "A retained panorama shot changed or became unavailable. Your panorama is unchanged.")
                             return@publication
                         }
                     }
@@ -1661,7 +1671,9 @@ fun PhotoEditorScreen(
                         })
                     if (failed != null && stillOwned()) {
                         reportOpenFailure(when {
-                            reblendExportHeld -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
+                            reblendExportHeld -> if (hdrMotionRevision) {
+                                "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
+                            } else "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
                             catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
                             else -> nativeWorkMessage(failed)
                         })
@@ -3804,6 +3816,13 @@ fun PhotoEditorScreen(
                         widePreviewReady = widePreviewReady,
                         widePreviewBefore = wideBefore,
                         onWidePreviewChange = { if (ownsDevelopInput()) widePreviewRequested = it },
+                        onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
+                            {
+                                if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
+                                    hdrMotionToken = WorkspaceOperationToken(developOwner, developRevision)
+                                }
+                            }
+                        } else null,
                         lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
                             RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
                                 ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
@@ -3972,6 +3991,38 @@ fun PhotoEditorScreen(
                         true
                     }
                     RegularPanoramaPlacementDialog(source, onReblended = onReblend) { panoramaPlacementToken = null }
+                }
+            }
+
+            hdrMotionToken?.takeIf {
+                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
+            }?.let { token ->
+                (precisionSource as? RegularHdrSource)?.let { source ->
+                    key(token.operationId) {
+                        RegularHdrMotionDialog(source, onCancel = {
+                            if (hdrMotionToken == token) hdrMotionToken = null
+                        }, onAdopt = adopt@{ stage ->
+                            if (hdrMotionToken != token || photoOwnerId != token.ownerId ||
+                                contentRevision != token.contentRevision || precisionSource !== source ||
+                                busy || exporting || pendingDeparture != null || switchRequest != null ||
+                                gestureStart != null || workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                            val root = standaloneRegularRoot() ?: return@adopt false
+                            val prior = captureNativeWork(NativeWorkMode.REGULAR)
+                            val old = prior.regular ?: return@adopt false
+                            val revised = stage.revisedRecipe ?: return@adopt false
+                            val retained = source.recipe
+                            if (prior.id != root.ref.id || old.precision != source.identity ||
+                                revised.inputs != retained.inputs || revised.crop != retained.crop ||
+                                revised.referenceSha256 != retained.referenceSha256 ||
+                                revised.motionProtection == retained.motionProtection) return@adopt false
+                            val candidate = PhotoReplacement(stage.uri, edits = old.document,
+                                precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = stage, reblendPrior = prior)
+                            hdrMotionToken = null
+                            pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
+                            openPreparedPhoto(candidate)
+                            true
+                        })
+                    }
                 }
             }
 

@@ -10,7 +10,8 @@ import java.util.TreeMap
 /**
  * Classic TIFF/DNG 1.x RGB Bayer and bounded three-plane LinearRaw strips and tiles.
  * Uncompressed Bayer samples are packed unsigned 12- or 14-bit values or word-aligned
- * 16-bit values. LinearRaw uses uncompressed, interleaved, unsigned 16-bit samples.
+ * 16-bit values. LinearRaw uses interleaved, unsigned 16-bit samples with
+ * uncompressed storage or registered three-component lossless JPEG blocks.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
  * 16-bit uncompressed tiles can contain rectangular DNG sub-tile blocks.
  * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
@@ -488,10 +489,10 @@ internal object DngSensor {
     }
 
     private fun requireLinearRawStorage(raw: Directory, compression: Long) {
-        supported(compression == UNCOMPRESSED &&
+        supported((compression == UNCOMPRESSED || compression == LOSSLESS_JPEG) &&
             raw.integers(258, 3, shortType).all { it == 16L } &&
             (!raw.has(339) || raw.integers(339, 3, shortType).all { it == 1L }),
-            "LinearRaw DNG requires uncompressed unsigned 16-bit planes.")
+            "LinearRaw DNG requires uncompressed or registered lossless JPEG unsigned 16-bit planes.")
         supported(intArrayOf(33_421, 33_422, 50_710, 50_711, LINEARIZATION_TABLE,
             BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_2).none(raw::has),
             "LinearRaw DNG CFA records, linearization, black-level deltas or opcodes are unsupported.")
@@ -790,7 +791,8 @@ internal object DngSensor {
         }
         val decoded = Array(offsets.size) { index ->
             tiff.decodeLosslessBlock(
-                ranges[index], lengths[index].toInt(), width, heights[index], geometry.bitsPerSample, checkActive
+                ranges[index], lengths[index].toInt(), width, heights[index], geometry.bitsPerSample,
+                geometry.samplesPerPixel, checkActive
             )
         }
         return BlockSamples { block, index -> decoded[block][index].toInt() and 65_535 }
@@ -927,8 +929,13 @@ internal object DngSensor {
         }
 
         fun decodeLosslessBlock(
-            offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, checkActive: () -> Unit
-        ): ShortArray = DngLosslessJpeg.decodeStrip(bytes, offset, length, width, rows, bitsPerSample, checkActive = checkActive)
+            offset: Int, length: Int, width: Int, rows: Int, bitsPerSample: Int, samplesPerPixel: Int,
+            checkActive: () -> Unit
+        ): ShortArray = if (samplesPerPixel == 3) {
+            DngLosslessJpeg.decodeLinearRawBlock(bytes, offset, length, width, rows, checkActive)
+        } else {
+            DngLosslessJpeg.decodeStrip(bytes, offset, length, width, rows, bitsPerSample, checkActive = checkActive)
+        }
 
         fun directory(offset: Long, checkActive: () -> Unit): Directory {
             checkActive()

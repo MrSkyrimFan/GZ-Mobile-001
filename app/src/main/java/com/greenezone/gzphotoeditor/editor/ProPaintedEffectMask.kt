@@ -15,7 +15,7 @@ data class ProPaintedEffectMask(
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
         require(coverage.strokes.all {
-            it.reservedPressureDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
+            it.flowPercent == null && it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
         })
     }
 

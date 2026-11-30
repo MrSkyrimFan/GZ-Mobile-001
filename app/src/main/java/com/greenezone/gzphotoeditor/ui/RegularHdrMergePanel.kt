@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -33,6 +34,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,6 +56,8 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -70,13 +75,18 @@ class RegularHdrFileProvider : FileProvider()
 internal class PreparedHdrMerge internal constructor(
     val uri: Uri,
     val identity: RegularPrecisionSource.Identity,
-    private val file: File
+    private val file: File,
+    val revisedRecipe: RegularHdrSource.Recipe? = null
 ) {
     /** Only the preparation owner may discard before submitting native adoption. */
     fun discard() {
         runCatching { if (Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete() }
     }
 }
+
+internal class HdrMotionPreview(val stage: PreparedHdrMerge, val image: ImageBitmap)
+
+private class HdrPreparation(val stage: PreparedHdrMerge, val image: ImageBitmap?)
 
 private data class ChosenBracket(val uri: Uri, val name: String, val stops: String = "")
 
@@ -87,8 +97,9 @@ private const val HDR_STORAGE_LIMIT = 128L * 1024 * 1024
 private const val HDR_DISK_RESERVE = 64L * 1024 * 1024
 
 private suspend fun prepareHdr(
-    context: Context, selected: List<Pair<Uri, Double>>, reference: Int, motionProtection: MotionProtection
-): PreparedHdrMerge {
+    context: Context, selected: List<Pair<Uri, Double>>, reference: Int, motionProtection: MotionProtection,
+    retained: RegularHdrSource.Recipe? = null
+): HdrPreparation {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
     try {
@@ -106,10 +117,10 @@ private suspend fun prepareHdr(
                     if (file.name.startsWith("stage-") && file.name.endsWith(".part") &&
                         Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete()
                 }
-                val retained = files.filter { it.name.endsWith(".gzhdr") &&
+                val retainedFiles = files.filter { it.name.endsWith(".gzhdr") &&
                     Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
                 val maxOutput = RegularHdrSource.MAX_PIXELS * 3 * Float.SIZE_BYTES + 64 * 1024
-                if (retained.size >= HDR_FILE_LIMIT || retained.sumOf { it.length() } > HDR_STORAGE_LIMIT - maxOutput ||
+                if (retainedFiles.size >= HDR_FILE_LIMIT || retainedFiles.sumOf { it.length() } > HDR_STORAGE_LIMIT - maxOutput ||
                     directory.usableSpace < HDR_DISK_RESERVE + maxOutput) {
                     throw IOException("There is not enough private space for another HDR merge.")
                 }
@@ -117,10 +128,12 @@ private suspend fun prepareHdr(
                 val sources = selected.map { (uri, stops) ->
                     ensureActive()
                     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
-                    try {
-                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (_: SecurityException) {
-                        // A session-only source may still be verified for this merge.
+                    if (retained == null) {
+                        try {
+                            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: SecurityException) {
+                            // A session-only source may still be verified for this merge.
+                        }
                     }
                     val source = context.contentResolver.openInputStream(uri)?.use { input ->
                         RegularHdrDevelop.openBracket(input, RegularHdrSource.MAX_TOTAL_INPUT_BYTES - total, ::ensureActive)
@@ -129,7 +142,9 @@ private suspend fun prepareHdr(
                     require(total <= RegularHdrSource.MAX_TOTAL_INPUT_BYTES) { "The bracket is too large." }
                     RegularHdrDevelop.Bracket(uri.toString(), stops, source)
                 }
-                val prepared = RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
+                val prepared = if (retained == null) {
+                    RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
+                } else RegularHdrDevelop.reviseMotion(retained, sources.map { it.source }, motionProtection, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzhdr")
                 var ownsFinal = false
@@ -138,8 +153,14 @@ private suspend fun prepareHdr(
                         RegularHdrSource.write(stream, prepared.recipe, prepared.plan, ::ensureActive)
                         stream.fd.sync()
                     }
-                    val identity = stage.inputStream().buffered().use { RegularHdrSource.open(it, checkActive = ::ensureActive) }
-                        .identity
+                    val verified = stage.inputStream().buffered().use {
+                        RegularHdrSource.open(it, checkActive = ::ensureActive)
+                    }
+                    val preview = if (retained == null) null else {
+                        val proxy = verified.displayProxy(480, 0f, ::ensureActive)
+                        Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+                            .asImageBitmap()
+                    }
                     ensureActive()
                     NativeWorkFiles.syncDirectory(appContext.filesDir)
                     Files.move(stage.toPath(), final.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -147,10 +168,10 @@ private suspend fun prepareHdr(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(appContext, appContext.packageName + ".hdrmerge", final)
-                    PreparedHdrMerge(uri, identity, final).also {
-                        unsubmitted = it
-                        ownsFinal = false
-                    }
+                    val preparedMerge = PreparedHdrMerge(uri, verified.identity, final, verified.recipe.takeIf { retained != null })
+                    unsubmitted = preparedMerge
+                    ownsFinal = false
+                    HdrPreparation(preparedMerge, preview)
                 } finally {
                     stage.delete()
                     if (ownsFinal) final.delete()
@@ -162,6 +183,42 @@ private suspend fun prepareHdr(
         return result
     } finally {
         if (!transferred) unsubmitted?.discard()
+    }
+}
+
+internal suspend fun prepareHdrMotionRevision(
+    context: Context, source: RegularHdrSource, motionProtection: MotionProtection
+): HdrMotionPreview {
+    val recipe = source.recipe
+    val selected = recipe.inputs.map { Uri.parse(it.uri) to it.stops }
+    val reference = recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 }
+    val prepared = prepareHdr(context, selected, reference, motionProtection, recipe)
+    return HdrMotionPreview(prepared.stage, requireNotNull(prepared.image))
+}
+
+internal suspend fun verifyHdrMotionRevision(context: Context, stage: PreparedHdrMerge) = withContext(Dispatchers.IO) {
+    val coroutine = currentCoroutineContext()
+    val buffer = ByteArray(32 * 1024)
+    for (bracket in requireNotNull(stage.revisedRecipe).inputs) {
+        coroutine.ensureActive()
+        val expected = bracket.identity
+        val digest = MessageDigest.getInstance("SHA-256")
+        val stream = context.contentResolver.openInputStream(Uri.parse(bracket.uri))
+            ?: throw IOException("A retained HDR bracket is unavailable.")
+        stream.use {
+            var remaining = expected.byteLength
+            while (remaining > 0) {
+                coroutine.ensureActive()
+                val count = it.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                if (count <= 0) throw IOException("A retained HDR bracket changed.")
+                remaining -= count
+                digest.update(buffer, 0, count)
+            }
+            coroutine.ensureActive()
+            if (it.read() != -1 || digest.digest().joinToString("") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and 255) } != expected.sha256) {
+                throw IOException("A retained HDR bracket changed.")
+            }
+        }
     }
 }
 
@@ -276,8 +333,7 @@ internal fun RegularHdrMergePanel(
                     Text("Motion protection")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (policy in MotionProtection.entries) {
-                            DockChip(if (policy == MotionProtection.BALANCED) "Balanced" else "Strong",
-                                protection == policy, enabled = !working && !pickPending) {
+                            DockChip(policy.label, protection == policy, enabled = !working && !pickPending) {
                                 if (!working && !pickPending) protection = policy
                             }
                         }
@@ -301,7 +357,7 @@ internal fun RegularHdrMergePanel(
                         work = scope.launch {
                             var staged: PreparedHdrMerge? = null
                             try {
-                                val candidate = prepareHdr(context, inputs, anchor, policy)
+                                val candidate = prepareHdr(context, inputs, anchor, policy).stage
                                 staged = candidate
                                 if (selection == owner && bracket === approved && reference == anchor &&
                                     protection == policy && onPrepared(candidate)) staged = null

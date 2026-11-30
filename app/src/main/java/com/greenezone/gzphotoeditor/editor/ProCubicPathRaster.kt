@@ -39,6 +39,8 @@ internal object ProCubicPathRaster {
         val booleanOutline = vector.booleanOperation?.let {
             buildBooleanOutline(vector, it, checkActive) ?: return false
         }
+        // An empty successful operation keeps both editable contours but paints no fill or stroke.
+        if (booleanOutline?.isEmpty == true) return true
         val fillPath = if (fillColor == null && gradient == null) null else booleanOutline ?: Path().apply {
             fillType = vector.style.fillRule.platformFillType
         }
@@ -104,6 +106,8 @@ internal object ProCubicPathRaster {
         val operator = when (operation.kind) {
             ProCubicBooleanKind.DIFFERENCE -> Path.Op.DIFFERENCE
             ProCubicBooleanKind.UNION -> Path.Op.UNION
+            ProCubicBooleanKind.INTERSECT -> Path.Op.INTERSECT
+            ProCubicBooleanKind.XOR -> Path.Op.XOR
         }
         val result = Path()
         return result.takeIf { it.op(first, second, operator) }

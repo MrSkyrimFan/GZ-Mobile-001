@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -37,6 +38,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -315,6 +318,183 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
+    @Test
+    fun guidedEqualColorGlassRefinesAndDefringesAnOpaqueHoleThroughNamedReopen() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-guided-glass-").toFile()
+        val owned = mutableListOf<Uri>()
+        var mounted: Work? = null
+        var outputFolder: File? = null
+        Closeable {
+            try {
+                outputFolder?.let { check(it.deleteRecursively()) { "Could not remove the owned glass output." } }
+            } finally {
+                check(folder.deleteRecursively()) { "Could not remove the isolated glass fixture." }
+            }
+        }.use {
+            Closeable { owned.forEach { resolver.delete(it, null, null) } }.use {
+                Closeable {
+                    mounted?.let { work ->
+                        rule.runOnIdle { work.mounted.value = false }
+                        rule.waitForIdle()
+                    }
+                }.use {
+                    val storage = object : ContextWrapper(context) {
+                        private val files = File(folder, "files").apply { check(mkdir()) }
+                        override fun getFilesDir() = files
+                        override fun getCacheDir() = folder
+                    }
+                    val background = Color.rgb(120, 120, 120)
+                    val glass = Color.argb(128, 120, 120, 120)
+                    val rim = Color.rgb(80, 120, 160)
+                    val input = source(pendingDownloads = true) { x, y ->
+                        when {
+                            x in 17..22 && y in 20..26 -> background
+                            x in 27..31 && y in 12..51 -> rim
+                            x in 8..32 && y in 12..51 -> glass
+                            else -> background
+                        }
+                    }.also(owned::add)
+                    val sentinel = byteArrayOf(19, 31, 43, 57)
+                    val outputRoot = File(context.filesDir, "collage-package-sources-v1")
+                    check(outputRoot.mkdirs() || outputRoot.isDirectory)
+                    val outputDirectory = Files.createTempDirectory(outputRoot.toPath(), "pro-guided-glass-").toFile()
+                        .also { outputFolder = it }
+                    val outputFile = File.createTempFile("gz-glass-edge-out-", ".png", outputDirectory)
+                    val output = FileProvider.getUriForFile(context, context.packageName + ".nativework", outputFile)
+                    requireNotNull(resolver.openOutputStream(output, "wt")).use { it.write(sentinel) }
+                    assertArrayEquals(sentinel, bytes(output))
+                    val original = bytes(input)
+                    val fixture = requireNotNull(BitmapFactory.decodeByteArray(original, 0, original.size))
+                    try {
+                        assertEquals(glass, fixture.getPixel(11, 35))
+                        assertEquals(background, fixture.getPixel(19, 23))
+                        assertEquals(background, fixture.getPixel(44, 32))
+                        assertEquals(rim, fixture.getPixel(31, 32))
+                        assertEquals(glass, fixture.getPixel(32, 32))
+                    } finally { fixture.recycle() }
+                    val photo = ProImageGeometry.recordImport(
+                        ProLayer(input.toString(), name = "Neutral glass", layerId = id(41)), size, placementId = id(42))
+                    val initial = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+                    val work = Work(initial).also { mounted = it }
+                    mount(work, storage, destination(output))
+
+                    fun matte() = requireNotNull(work.document.value.layers.single().paintedMask?.subject)
+                    fun guide(column: Int, firstRow: Int, lastRow: Int) {
+                        rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
+                            val edge = minOf(width, height).toFloat()
+                            fun position(row: Int) = center + Offset(
+                                ((column + .5f) / size.width - .5f) * edge,
+                                ((row + .5f) / size.height - .5f) * edge
+                            )
+                            if (firstRow == lastRow) click(position(firstRow))
+                            else swipe(position(firstRow), position(lastRow))
+                        }
+                    }
+                    rule.openProTool("Subject")
+                    waitEnabled("pro-subject-keep")
+                    guide(14, 32, 43)
+                    waitEnabled("pro-subject-undo-guide")
+                    guide(28, 25, 39)
+                    tag("pro-subject-remove")
+                    guide(36, 25, 39)
+                    guide(19, 23, 23)
+                    waitEnabled("pro-subject-run")
+                    tag("pro-subject-run")
+                    waitEnabled("pro-subject-apply")
+                    tag("pro-subject-apply")
+                    rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.subject != null }
+                    val extracted = rule.runOnIdle { matte() }
+                    assertEquals(photo.layerId, extracted.mask.basis.layerId)
+                    assertEquals(photo.nativePlacementId, extracted.mask.basis.placementId)
+                    assertEquals(ProMaskSourceRef(NamedProjectIdentity.version(original),
+                        original.size.toLong(), size), extracted.mask.basis.source)
+                    val (bodyGuide, rimGuide, outsideGuide, holeGuide) = extracted.guidance.hints
+                    assertEquals(listOf(ProSubjectHintKind.KEEP, ProSubjectHintKind.KEEP,
+                        ProSubjectHintKind.REMOVE, ProSubjectHintKind.REMOVE), extracted.guidance.hints.map { it.kind })
+                    for ((hint, column) in listOf(bodyGuide to 14, rimGuide to 28, outsideGuide to 36, holeGuide to 19)) {
+                        assertTrue(hint.points.all { kotlin.math.abs(it.x * 64 - (column + .5f)) < .5f })
+                    }
+
+                    // The guides are equidistant from the glass edge. Its premultiplied RGB is
+                    // (60, 60, 60); both opaque neighbors have the same channel sum.
+                    // The identical alpha plus color crossing costs give a 128 tie.
+                    for (row in 31..33) {
+                        assertEquals(255, extracted.mask.coverageAt(31, row))
+                        assertEquals(128, extracted.mask.coverageAt(32, row))
+                        assertEquals(0, extracted.mask.coverageAt(33, row))
+                    }
+                    assertEquals(255, extracted.mask.coverageAt(11, 35))
+                    assertEquals(0, extracted.mask.coverageAt(19, 23))
+                    assertEquals(0, extracted.mask.coverageAt(44, 32))
+
+                    rule.openProTool("Subject")
+                    waitEnabled("pro-subject-matte-refine-open")
+                    tag("pro-subject-matte-refine-open")
+                    tag("pro-subject-matte-refine-feather")
+                    waitText("Radius · 1 source px")
+                    waitEnabled("pro-subject-matte-refine-apply")
+                    tag("pro-subject-matte-refine-apply")
+                    val feather = ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 1)
+                    rule.waitUntil(15_000) { matte().refinement == feather }
+                    assertEquals(extracted.copy(refinement = feather), rule.runOnIdle { matte() })
+                    waitEnabled("pro-subject-defringe-open")
+                    tag("pro-subject-defringe-open")
+                    waitEnabled("pro-subject-defringe-apply")
+                    tag("pro-subject-defringe-apply")
+                    rule.waitUntil(15_000) { matte().defringe == ProSubjectDefringe() }
+                    assertEquals(extracted.copy(refinement = feather, defringe = ProSubjectDefringe()),
+                        rule.runOnIdle { matte() })
+                    val edited = rule.runOnIdle { work.document.value }
+
+                    val name = "Guided neutral glass"
+                    option("Save project")
+                    rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                    rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == name }
+                    val saved = requireNotNull(ProStore.loadNamed(storage, name))
+                    assertEquals(edited, saved.content.document)
+                    rule.runOnIdle {
+                        work.document.value = ProDocument()
+                        work.session.value = ProWorkspaceSession()
+                        work.generation.intValue++
+                    }
+                    option("Open project…")
+                    touch(name, scroll = true)
+                    rule.waitUntil(15_000) {
+                        work.document.value == edited && work.session.value.saveTarget.savedRef == saved.project
+                    }
+                    option("Export image…")
+                    touch("JPEG · JPG  ▾")
+                    touch("PNG · Lossless")
+                    touch("Save PNG")
+                    rule.waitUntil(15_000) {
+                        val data = bytes(output)
+                        data.size > sentinel.size && data.takeLast(PNG_END.size) == PNG_END &&
+                            PendingExportJournal(storage.filesDir).read(ExportWorkspace.PRO) == null
+                    }
+                    val decoded = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
+                    try {
+                        assertEquals(size.width, decoded.width)
+                        assertEquals(size.height, decoded.height)
+                        assertEquals(glass, decoded.getPixel(11, 35))
+                        assertEquals(0, decoded.getPixel(19, 23))
+                        assertEquals(0, decoded.getPixel(44, 32))
+                        // Feather gives (255 + 2*255 + 128)/4 = 223 at the opaque rim.
+                        assertEquals(223, Color.alpha(decoded.getPixel(31, 32)))
+                        // The center stays at matte 128. Source alpha 128 is applied once.
+                        val cleaned = decoded.getPixel(32, 32)
+                        assertEquals(64, Color.alpha(cleaned))
+                        assertEquals(80.0, Color.red(cleaned).toDouble(), 2.0)
+                        assertEquals(120.0, Color.green(cleaned).toDouble(), 2.0)
+                        assertEquals(160.0, Color.blue(cleaned).toDouble(), 2.0)
+                    } finally { decoded.recycle() }
+                    assertArrayEquals(original, bytes(input))
+                }
+            }
+        }
+    }
+
     private fun mount(work: Work, environment: Context, picker: ActivityResultRegistryOwner? = null) {
         val registryOwner = picker ?: rule.activity
         rule.setContent {
@@ -333,27 +513,30 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
-    private fun source(pixel: ((Int, Int) -> Int)? = null): Uri = media("source") { stream ->
-        val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-        try {
-            if (pixel == null) image.eraseColor(Color.GREEN)
-            else {
-                val colors = IntArray(size.width * size.height) { i -> pixel(i % size.width, i / size.width) }
-                image.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
-            }
-            assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
-        } finally { image.recycle() }
-    }
+    private fun source(pendingDownloads: Boolean = false, pixel: ((Int, Int) -> Int)? = null): Uri =
+        media("source", pendingDownloads) { stream ->
+            val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                if (pixel == null) image.eraseColor(Color.GREEN)
+                else {
+                    val colors = IntArray(size.width * size.height) { i -> pixel(i % size.width, i / size.width) }
+                    image.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
+                }
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            } finally { image.recycle() }
+        }
 
-    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
-        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+    private fun media(role: String, pendingDownloads: Boolean = false, write: (OutputStream) -> Unit): Uri {
+        val collection = if (pendingDownloads) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-outline-$role-${System.nanoTime()}.png")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }))
         try {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
+            if (!pendingDownloads) assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null))
             return uri

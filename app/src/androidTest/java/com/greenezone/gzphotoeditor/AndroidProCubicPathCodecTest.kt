@@ -358,6 +358,80 @@ class AndroidProCubicPathCodecTest {
         assertNull(ProStore.decode(json.put("version", 67).toString()))
     }
 
+    @Test
+    fun overlapWireRequiresVersion70AndPreservesPreviousCubicAndGroupRecords() {
+        fun literal(kind: String) = golden().put("version", 5).apply {
+            contour(this, 1).put("closed", true)
+            stroke(this).remove("dash")
+            put("overlap", JSONObject().put("kind", kind).put("first", id(3)).put("second", id(4)))
+        }
+        fun reject(change: (JSONObject) -> Unit) {
+            val invalid = literal("INTERSECT").also(change)
+            assertInvalid {
+                ProCubicPathCodec.validateBudget(invalid, id(2), allowDifference = true, allowUnion = true, allowOverlap = true)
+            }
+            assertInvalid {
+                ProCubicPathCodec.decode(invalid, id(2), allowDifference = true, allowUnion = true, allowOverlap = true)
+            }
+        }
+        assertInvalid { ProCubicPathCodec.decode(literal("INTERSECT"), id(2), allowUnion = true) }
+        reject { it.getJSONObject("overlap").put("kind", "UNION") }
+        reject { it.getJSONObject("overlap").put("kind", 1) }
+        reject { it.getJSONObject("overlap").put("first", id(4)).put("second", id(3)) }
+        reject { it.getJSONObject("overlap").put("second", id(3)) }
+        reject { it.getJSONObject("overlap").put("second", id(999)) }
+        reject { it.getJSONObject("overlap").put("extra", true) }
+        reject { it.put("version", 4) }
+        reject { contour(it, 1).put("closed", false) }
+        reject { stroke(it).put("dash", stroke(golden()).getJSONObject("dash")) }
+
+        val raw = literal("INTERSECT")
+        val example = ProCubicPathCodec.decode(raw, id(2), allowOverlap = true)
+        val uncombined = requireNotNull(example.clearBoolean())
+        val difference = requireNotNull(uncombined.withBoolean(ProCubicBooleanKind.DIFFERENCE, id(4), added = null))
+        val union = requireNotNull(uncombined.withBoolean(ProCubicBooleanKind.UNION, id(3), added = null))
+        val shape = ProLayer("", name = "Vector", kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = difference)
+        val older = ProDocument(listOf(shape), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64))
+        val unionShape = shape.copy(name = "Union", cubicPath = union).withNewLayerId()
+        val olderUnion = older.copy(layers = older.layers + unionShape)
+        val groupId = id(100)
+        val bevel = ProEffectInstance(id(101), ProPixelEffect.NONE, amount = .625f, strength = 173,
+            enabled = false, groupInsetBevel = true)
+        val stack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), listOf(bevel))
+        val group = ProLayerNode.Group(groupId, "Stable bevel", listOf(
+            ProLayerNode.Layer(id(2)), ProLayerNode.Layer(requireNotNull(unionShape.layerId))), effectStack = stack)
+        val olderBevel = olderUnion.copy(layerTree = ProLayerTree(listOf(group)))
+
+        val legacyWires = listOf(older, olderUnion, olderBevel).mapIndexed { index, old ->
+            val wire = ProStore.encode(old)
+            assertEquals(67 + index, JSONObject(wire).getInt("version"))
+            assertEquals(old, ProStore.decode(wire))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 70).toString()))
+            wire
+        }
+        val bevelWire = JSONObject(legacyWires.last())
+        for (kind in listOf(ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR)) {
+            val record = literal(kind.name)
+            val path = ProCubicPathCodec.decode(record, id(2), allowOverlap = true)
+            assertEquals(ProCubicBoolean(kind, id(3), id(4)), path.booleanOperation)
+            assertEquals(ProCubicPathWireBudget(id(1), 2, 4, hasOverlap = true),
+                ProCubicPathCodec.validateBudget(record, id(2), allowOverlap = true))
+            assertEquals(record.toString(), ProCubicPathCodec.encode(path).toString())
+            val document = olderBevel.copy(layers = listOf(shape.copy(cubicPath = path), unionShape))
+            val wire = ProStore.encode(document)
+            val encoded = JSONObject(wire)
+            assertEquals(70, encoded.getInt("version"))
+            assertEquals(bevelWire.getJSONArray("layerTree").toString(), encoded.getJSONArray("layerTree").toString())
+            assertEquals(bevelWire.getJSONArray("layers").getJSONObject(1).toString(),
+                encoded.getJSONArray("layers").getJSONObject(1).toString())
+            assertEquals(document, ProStore.decode(wire))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 69).toString()))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 71).toString()))
+        }
+    }
+
     private fun rawPath(width: Int, contours: List<JSONObject>): JSONObject =
         JSONObject().put("version", 1).put("id", id(1)).put("layer", id(2))
             .put("reference", JSONObject().put("width", width).put("height", 128))

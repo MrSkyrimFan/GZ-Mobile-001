@@ -1,6 +1,9 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.Context
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -8,23 +11,31 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -45,8 +56,8 @@ class AndroidRegularHdrMotionRouteTest {
                 RegularDngWorkspace(context).use { protected ->
                     val referenceBytes = bracket(false)
                     val shortBytes = bracket(true)
-                    val reference = baseline.png("motion-reference", referenceBytes)
-                    val short = baseline.png("motion-short", shortBytes)
+                    val reference = baseline.pngInDownloads("motion-reference", referenceBytes)
+                    val short = baseline.pngInDownloads("motion-short", shortBytes)
                     val selection = listOf(reference, short)
                     var first: RegularHdrSource? = null
                     baseline.withEditor(compose) { editor ->
@@ -117,6 +128,152 @@ class AndroidRegularHdrMotionRouteTest {
         }
     }
 
+    @Test fun namedHdrMotionPreviewKeepsTheOriginalAndOpensVerifiedRevisedPixels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.applicationContext.filesDir, "regular-hdr-v1")
+        val originalName = "Motion source"
+        val copyName = "Motion revised copy"
+        val workspace = RegularDngWorkspace(context)
+        val created = linkedSetOf<File>()
+        fun stages() = directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".gzhdr") }.toSet()
+        fun touch(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+
+        workspace.useOwnedHdrSources(context) { bracketDirectory ->
+            fun bracketUri(name: String, bytes: ByteArray): Uri {
+                val file = File(bracketDirectory, "$name.png").apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
+            }
+
+            val referenceBytes = bracket(false)
+            val shortBytes = bracket(true, shortMotion = .54f)
+            val reference = bracketUri("reference", referenceBytes)
+            val short = bracketUri("short", shortBytes)
+            val initialFiles = stages()
+            var original: NativeRegularState? = null
+
+            fun renderOff(kept: Set<File>): File {
+                touch("regular-hdr-motion-open")
+                compose.onNodeWithText("Strong", substring = false).assertIsSelected()
+                compose.onNodeWithText("Off", substring = false).assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithText("Off", substring = false).assertIsSelected()
+                touch("regular-hdr-motion-preview-action")
+                val previewNodes = compose.onAllNodesWithTag("regular-hdr-motion-preview")
+                val statusNodes = compose.onAllNodesWithTag("regular-hdr-motion-status")
+                try {
+                    compose.waitUntil(15_000) {
+                        previewNodes.fetchSemanticsNodes().isNotEmpty() || statusNodes.fetchSemanticsNodes().isNotEmpty()
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    throw AssertionError("The HDR motion preview did not load within 15 seconds.", timeout)
+                }
+                val status = statusNodes.fetchSemanticsNodes()
+                assertTrue(status.joinToString { it.config[SemanticsProperties.Text].joinToString { text -> text.text } },
+                    status.isEmpty())
+                compose.onNodeWithTag("regular-hdr-motion-preview").assertIsDisplayed()
+                return (stages() - kept).single().also { created += it }
+            }
+
+            try {
+                workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    enterBracket(editor, listOf(reference, short))
+                    compose.onNodeWithText("Strong", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    submit()
+                    val merged = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    created += (stages() - initialFiles).single()
+                    assertSamples(RegularHdrSource.open(workspace.read(merged.uri).inputStream(), merged.precision), .40f)
+                    editor.saveProject(originalName)
+                    original = editor.awaitRegular { it.ownerId == merged.ownerId && it.savedRef != null }
+                }, afterRecreate = { editor ->
+                    val saved = requireNotNull(original)
+                    editor.awaitRegular { it.ownerId == saved.ownerId && it.uri == saved.uri }
+                    editor.openProject(originalName)
+                    val prior = editor.awaitRegular {
+                        it.ownerId != saved.ownerId && it.uri == saved.uri && it.savedRef == saved.savedRef
+                    }
+                    val priorRoot = runBlocking {
+                        val catalog = (workspace.store.recover() as NativeWorkResult.Ok).value
+                        val active = requireNotNull(catalog.active).ref
+                        (workspace.store.load(active) as NativeWorkResult.Ok).value
+                    }
+                    assertEquals(prior, priorRoot.state.regular)
+                    val oldRecord = requireNotNull(ProjectStore.loadNamed(workspace.storage, originalName))
+                    val oldBytes = workspace.read(prior.uri)
+                    val kept = stages()
+
+                    val canceled = renderOff(kept)
+                    canceled.inputStream().use { assertSamples(RegularHdrSource.open(it), .47f) }
+                    assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+                    touch("regular-hdr-motion-cancel")
+                    compose.waitUntil(15_000) { stages() == kept }
+                    assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+
+                    renderOff(kept)
+                    val resolver = context.contentResolver
+                    try {
+                        requireNotNull(resolver.openOutputStream(short, "wt")).use { it.write(byteArrayOf(7, 17, 27)) }
+                        touch("regular-hdr-motion-adopt")
+                        editor.waitText("A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged.")
+                        compose.onNodeWithText("OK", substring = false).performClick()
+                        compose.waitUntil(15_000) { stages() == kept }
+                        assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+                        assertTrue((runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value.drafts.isEmpty())
+                    } finally {
+                        requireNotNull(resolver.openOutputStream(short, "wt")).use { it.write(shortBytes) }
+                    }
+
+                    val revisedBytes = renderOff(kept).readBytes()
+                    touch("regular-hdr-motion-adopt")
+                    editor.waitText("Revised HDR copy opened. Previous HDR merge kept in working drafts.")
+                    val revised = editor.awaitRegular { it.ownerId != prior.ownerId && it.uri != prior.uri }
+                    assertEquals(prior.document, revised.document)
+                    assertEquals(null, revised.savedRef)
+                    assertEquals(sha(revisedBytes), revised.precision?.sha256)
+                    assertArrayEquals(revisedBytes, workspace.read(revised.uri))
+                    assertArrayEquals(oldBytes, workspace.read(prior.uri))
+                    val oldSource = RegularHdrSource.open(oldBytes.inputStream(), prior.precision)
+                    val newSource = RegularHdrSource.open(revisedBytes.inputStream(), revised.precision)
+                    assertEquals(oldSource.recipe.inputs, newSource.recipe.inputs)
+                    assertEquals(oldSource.recipe.crop, newSource.recipe.crop)
+                    assertEquals(oldSource.recipe.referenceSha256, newSource.recipe.referenceSha256)
+                    assertEquals(RegularHdrMerge.MotionProtection.STRONG, oldSource.recipe.motionProtection)
+                    assertEquals(RegularHdrMerge.MotionProtection.OFF, newSource.recipe.motionProtection)
+                    assertEquals(0, newSource.count(RegularHdrMerge.Decision.MOTION_REFERENCE))
+                    assertEquals(0, newSource.count(RegularHdrMerge.Decision.MOTION_ALTERNATE))
+                    assertSamples(newSource, .47f)
+                    val catalog = (runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value
+                    val parked = catalog.drafts.single().ref
+                    assertEquals(priorRoot.ref.id, parked.id)
+                    assertTrue(parked.revision > priorRoot.ref.revision)
+                    val parkedState = (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state
+                    assertEquals(priorRoot.state, parkedState)
+                    assertEquals(oldRecord.project, ProjectStore.loadNamed(workspace.storage, originalName)?.project)
+
+                    editor.saveProject(copyName)
+                    val named = editor.awaitRegular { it.ownerId == revised.ownerId && it.savedRef != null }
+                    editor.openProject(copyName)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != named.ownerId && it.uri == named.uri && it.savedRef == named.savedRef
+                    }
+                    assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
+                    assertSamples(RegularHdrSource.open(revisedBytes.inputStream(), reopened.precision), .47f)
+                    assertArrayEquals(referenceBytes, workspace.read(reference))
+                    assertArrayEquals(shortBytes, workspace.read(short))
+                })
+            } finally {
+                created.forEach { it.delete() }
+            }
+        }
+    }
+
+    private fun RegularDngWorkspace.useOwnedHdrSources(context: Context, test: (File) -> Unit) = use {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val directory = Files.createTempDirectory(root.toPath(), "hdr-motion-").toFile()
+        Closeable { check(directory.deleteRecursively()) }.use { test(directory) }
+    }
+
     private fun enterBracket(editor: RegularDngEditor, photos: List<Uri>) {
         editor.chooseHdrBracket(photos)
         editor.waitText("Exposure stops for photo 2")
@@ -144,7 +301,7 @@ class AndroidRegularHdrMotionRouteTest {
         assertEquals(.21f, row[13 * 3 + 2], .00006f)
     }
 
-    private fun bracket(short: Boolean): ByteArray {
+    private fun bracket(short: Boolean, shortMotion: Float = .44f): ByteArray {
         val dx = if (short) 3 else 0
         val dy = if (short) -2 else 0
         val exposure = if (short) .5f else 1f
@@ -155,7 +312,7 @@ class AndroidRegularHdrMotionRouteTest {
                 val ry = y - dy
                 val hash = (rx * 73 + ry * 197 + rx * ry * 23) xor (rx * 17 + ry * 31)
                 val scene = when {
-                    rx in 30..33 && ry in 26..30 -> if (short) .44f else .40f
+                    rx in 30..33 && ry in 26..30 -> if (short) shortMotion else .40f
                     rx in 12..15 && ry in 18..21 -> .30f
                     else -> .14f + (hash and 127) * .004f
                 }
