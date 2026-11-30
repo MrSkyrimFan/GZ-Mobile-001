@@ -368,10 +368,32 @@ class AndroidProPsdPixelMaskTest {
             val parent = ProLayerNode.Group("ea000000-0000-4000-8000-000000000002", "Partial group",
                 listOf(child), opacity = .6f)
             val group = edited.withLayerTree(ProLayerTree(listOf(parent)))
+            val supported = ProPsdNativeBridge.prepareExport(context, group, "Nested pass-through").document
+            val groupBytes = ByteArrayOutputStream().also { ProPsdCodec.write(supported, it) }.toByteArray()
+            val reopened = ProPsdCodec.read(ByteArrayInputStream(groupBytes))
+            val isolated = reopened.roots.filterIsInstance<ProPsdFolder>().single()
+            val passThrough = isolated.children.single() as ProPsdFolder
+            val nestedLayer = passThrough.children.single() as ProPsdLayer
+            assertEquals(parent.id, isolated.nativeId)
+            assertEquals(ProGroupCompositing.ISOLATED, isolated.compositing)
+            assertEquals(153, isolated.opacity)
+            assertEquals(child.id, passThrough.nativeId)
+            assertEquals(ProGroupCompositing.PASS_THROUGH, passThrough.compositing)
+            assertEquals(255, passThrough.opacity)
+            assertEquals(layerId, nestedLayer.nativeId)
+            assertEquals(170, nestedLayer.opacity)
+            assertEquals(original.pixels, nestedLayer.pixels)
+            val nestedMask = requireNotNull(nestedLayer.userMask)
+            assertTrue(nestedMask.enabled)
+            assertEquals(disabledMask.plane, nestedMask.plane)
+
+            val unsupported = edited.withLayerTree(ProLayerTree(listOf(parent.copy(
+                children = listOf(child.copy(opacity = .6f))
+            ))))
             val rejectedGroup = assertThrows(ProPsdRejected::class.java) {
-                ProPsdNativeBridge.prepareExport(context, group, "Unsupported group")
+                ProPsdNativeBridge.prepareExport(context, unsupported, "Unsupported group")
             }
-            assertTrue(rejectedGroup.message.orEmpty().contains("group"))
+            assertTrue(rejectedGroup.message.orEmpty().contains("full opacity and no mask for Pass Through"))
             val rejectedOpacity = assertThrows(ProPsdRejected::class.java) {
                 ProPsdNativeBridge.prepareExport(context, edited.copy(layers = listOf(edit.copy(opacity = .7f))),
                     "Unsupported opacity")
