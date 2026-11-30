@@ -162,7 +162,7 @@ internal object ProEffectActions {
             ProActionTarget(id, layer.name, effects.size, resultingCount,
                 append || effects.map(ProPortableEffect::from) != action.pattern.effects)
         }
-        val existingTotal = document.layers.sumOf { it.effectStack?.effects?.size ?: 0 }
+        val existingTotal = document.effectInstanceCount()
         val proposedTotal = existingTotal + targets.filter { it.changes }.sumOf { it.resultingCount - it.existingCount }
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
             return ProActionPreflight.Declined("These layers would exceed the project's ordered effects limit.")

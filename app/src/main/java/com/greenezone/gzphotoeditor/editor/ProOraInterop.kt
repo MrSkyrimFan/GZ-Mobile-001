@@ -92,6 +92,9 @@ internal object ProOraInterop {
                         throw ProOraRejected("Layer clipping cannot be kept in layered OpenRaster.", node.id)
                     }
                     is ProLayerNode.Group -> {
+                        if (node.effectStack != null) {
+                            throw ProOraRejected("Save this group's editable Invert effect in a native project or use PNG for the composed image.", node.id)
+                        }
                         if (node.compositing == ProGroupCompositing.PASS_THROUGH && node.opacity != 1f) {
                             throw ProOraRejected("Partial-opacity pass-through uses different composition in OpenRaster.", node.id)
                         }

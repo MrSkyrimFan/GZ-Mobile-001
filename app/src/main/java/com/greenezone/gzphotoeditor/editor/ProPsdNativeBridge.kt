@@ -54,6 +54,8 @@ internal object ProPsdNativeBridge {
     ): ProPsdPreparedExport {
         fun verifyGroups(nodes: List<ProLayerNode>) {
             for (node in nodes) if (node is ProLayerNode.Group) {
+                requirePsd(node.effectStack == null,
+                    "PSD cannot keep the editable Invert effect on group ${node.name}. Save native work or export PNG.")
                 requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked && node.mask == null,
                     "PSD group ${node.name} requires isolated Normal blending, no lock and no group mask.")
                 verifyGroups(node.children)

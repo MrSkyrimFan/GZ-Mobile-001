@@ -126,6 +126,9 @@ internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
     return copy(layers = tree.paintOrder.map(byId::getValue), layerTree = tree)
 }
 
+internal fun ProDocument.effectInstanceCount(): Int =
+    layers.sumOf { it.effectStack?.effects?.size ?: 0 } + (layerTree?.groupEffectStacks?.size ?: 0)
+
 internal fun ProLayer.effectOwner(): ProEffectOwner? {
     val id = layerId ?: return null
     val scope = kind.effectScope() ?: return null
@@ -400,6 +403,9 @@ object ProMath {
                     return false
                 }
             }
+        }
+        for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
+            if (!ids.add(stack.effects.single().id) || ids.size > MAX_EFFECT_INSTANCES) return false
         }
         return ids.intersect(masks).isEmpty()
     }

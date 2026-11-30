@@ -671,6 +671,9 @@ object ProRaster {
                 try {
                     if (node is ProLayerNode.Group) {
                         renderGroups(node.children, base)
+                        node.effectStack?.takeIf { stack -> stack.effects.any { it.enabled } }?.let { stack ->
+                            renderOrderedImage(base, stack, canReuse = true, checkActive = cancel ?: {})
+                        }
                         node.mask?.let { ProCompoundMaskRaster.applyGroup(Canvas(base), width, height, it, cancel) }
                     } else renderLayer(baseIndex, requireNotNull(baseLayer), base, Canvas(base), isolate = true)
                     while (true) {
