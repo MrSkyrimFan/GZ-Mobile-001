@@ -15,12 +15,13 @@ data class ProPaintedEffectMask(
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
         require(coverage.strokes.all {
-            it.flowPercent == null && it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
+            it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
         })
     }
 
     internal val hasPressure: Boolean get() = coverage.strokes.any { it.pressureSamples != null }
     internal val hasOpacity: Boolean get() = coverage.strokes.any { it.opacityPercent < 100 }
+    internal val hasFlow: Boolean get() = coverage.strokes.any { it.flowPercent != null }
 
     internal fun belongsTo(layer: ProLayer, effect: ProEffectInstance): Boolean =
         layer.kind == ProLayerKind.IMAGE && layer.layerId == layerId && layer.nativePlacementId == placementId &&

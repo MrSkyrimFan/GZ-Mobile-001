@@ -341,7 +341,7 @@ private data class ProGroupMaskStroke(
         val pressure = pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
         if (pressure?.all { it == 0 } == true) return null
         return mask.append(ProMaskStroke(
-            points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure
+            points, brush.radius, brush.coverage, brush.hardness, pressureSamples = pressure, flowPercent = brush.flowPercent
         ))
     }
 }
@@ -2084,12 +2084,14 @@ internal fun ProWorkspaceScreenContent(
 
     fun publishGroupMaskStroke(draft: ProGroupMaskStroke) {
         val pressure = draft.pressureSamples
-        if (pressure != null && pressure.any { it != 255 } && pressure.any { it != 0 }) {
+        val flow = draft.brush.flowPercent
+        if ((flow != null || pressure?.any { it != 255 } == true) && pressure?.all { it == 0 } != true) {
             val reserve = ProMaskPressureReplay.reserve(draft.points, draft.brush.radius, draft.mask.artboard)
             if (reserve > ProMaskPressureReplay.MAX_DABS ||
                 ProMath.maskDabCount(draft.owner.original) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
                 groupMaskStroke = null
-                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+                notice = if (flow != null) "This stroke exceeds the mask brush limit. Try a shorter stroke."
+                    else "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
                 return
             }
         }
@@ -3012,14 +3014,13 @@ internal fun ProWorkspaceScreenContent(
         val pressure = draft.pressureSamples?.takeUnless { it.all { sample -> sample == 255 } }
         if (pressure?.all { it == 0 } == true) return
         val stroke = ProMaskStroke(draft.points, brush.radius, brush.coverage, brush.hardness,
-            opacityPercent = brush.opacityPercent, pressureSamples = pressure)
-        if (pressure != null) {
-            val reserve = stroke.reservedDabs(mask.source.size)
-            if (reserve > ProMaskPressureReplay.MAX_DABS ||
-                ProMath.maskDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS) {
-                notice = "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
-                return
-            }
+            opacityPercent = brush.opacityPercent, pressureSamples = pressure, flowPercent = brush.flowPercent)
+        val reserve = stroke.reservedDabs(mask.source.size)
+        if (reserve > 0 && (reserve > ProMaskPressureReplay.MAX_DABS ||
+                ProMath.maskDabCount(draft.owner.document) + reserve > ProMaskPressureReplay.MAX_DOCUMENT_DABS)) {
+            notice = if (brush.flowPercent != null) "This stroke exceeds the mask brush limit. Try a shorter stroke."
+                else "This pen stroke exceeds the mask pressure budget. Try a shorter stroke."
+            return
         }
         val changed = mask.copy(coverage = ProMaskCoverage(mask.coverage.strokes + stroke))
         val stack = requireNotNull(layer.effectStack)
