@@ -40,7 +40,12 @@ internal object DngSensor {
     private const val DEFAULT_CROP_ORIGIN = 50_719
     private const val DEFAULT_CROP_SIZE = 50_720
     private const val FORWARD_MATRIX_1 = 50_964
+    private const val FORWARD_MATRIX_2 = 50_965
+    private const val COLOR_MATRIX_2 = 50_722
+    private const val CAMERA_CALIBRATION_2 = 50_724
+    private const val CALIBRATION_ILLUMINANT_2 = 50_779
     private const val MIN_FORWARD_MATRIX_VERSION = 0x01020000
+    private const val MIN_DUAL_CALIBRATION_VERSION = 0x01020000
     private const val MAX_CALIBRATION_SIGNATURE_BYTES = 1_024
     private const val SHORT = 3
     private const val LONG = 4
@@ -109,7 +114,8 @@ internal object DngSensor {
         activeCameraCalibration: DoubleArray?,
         forwardMatrix1: DoubleArray?,
         val linearizationEntries: Int,
-        val maximumBlackLevel: Double
+        val maximumBlackLevel: Double,
+        dualCalibration: DngColorTransform.CalibrationSet? = null
     ) {
         val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
         val asShotNeutral: List<Double> = Collections.unmodifiableList(asShotNeutral.toList())
@@ -119,6 +125,12 @@ internal object DngSensor {
             Collections.unmodifiableList(it.toList())
         }
         internal val forwardMatrix1: List<Double>? = forwardMatrix1?.let { Collections.unmodifiableList(it.toList()) }
+        internal val effectiveColorMatrix: List<Double> =
+            dualCalibration?.colorMatrix?.let { Collections.unmodifiableList(it) } ?: this.colorMatrix1
+        internal val effectiveCameraCalibration: List<Double>? =
+            dualCalibration?.cameraCalibration?.let { Collections.unmodifiableList(it) } ?: this.activeCameraCalibration
+        internal val effectiveForwardMatrix: List<Double>? =
+            dualCalibration?.forwardMatrix?.let { Collections.unmodifiableList(it) } ?: this.forwardMatrix1
     }
 
     class Frame private constructor(
@@ -271,8 +283,8 @@ internal object DngSensor {
                     if (deltas == null) "DNG black and white levels do not define a valid sensor range."
                     else "DNG computed black level must remain below white.")
                 val samples = readSensorSamples(tiff, raw, geometry, checkActive)
-                val transforms = inspectCalibration(ifd0, raw, calibration.illuminant, version)
-                val neutral = calibration.neutral ?: resolveWhiteChromaticity(calibration, transforms)
+                val transforms = inspectCalibration(ifd0, raw, calibration, version)
+                val neutral = transforms.dualCalibration?.neutral ?: calibration.neutral ?: resolveWhiteChromaticity(calibration, transforms)
                 val metadata = Metadata(
                     tiff.order, displayVersion(version), displayVersion(backward), ifd0.ascii(50_708),
                     geometry.width, geometry.height,
@@ -280,7 +292,7 @@ internal object DngSensor {
                     black,
                     neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
-                    transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack
+                    transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack, transforms.dualCalibration?.matrices
                 )
                 checkActive()
                 return Frame(metadata, samples, linearization, deltas, gainMaps)
@@ -302,7 +314,8 @@ internal object DngSensor {
         val support: CalibrationSupport,
         val analogBalance: DoubleArray? = null,
         val activeCameraCalibration: DoubleArray? = null,
-        val forwardMatrix1: DoubleArray? = null
+        val forwardMatrix1: DoubleArray? = null,
+        val dualCalibration: DngColorTransform.DualCalibration? = null
     )
     private fun interface SensorSamples {
         fun read(storedX: Int, storedY: Int): Int
@@ -458,9 +471,9 @@ internal object DngSensor {
     }
 
     // Additional illuminant/calibration sets, Adobe DNG 1.7.1.0 Chapter 4.
-    private val alternateMatrices = intArrayOf(50_722, 50_724, 50_725, 50_726, 52_530, 52_531, 52_538)
-    private val alternateIlluminants = intArrayOf(50_779, 52_529, 52_534, 52_535)
-    private val alternateForwardMatrices = intArrayOf(50_965, 52_532)
+    private val unsupportedCalibrationMatrices = intArrayOf(50_725, 50_726, 52_530, 52_531, 52_538)
+    private val unsupportedCalibrationIlluminants = intArrayOf(52_529, 52_534, 52_535)
+    private const val FORWARD_MATRIX_3 = 52_532
     // ICC pairs, extra and explicitly selected profiles, color/look tables and gain maps.
     private val extraProfiles = intArrayOf(50_831, 50_832, 50_833, 50_834, 50_933, 50_934)
     private val profileAdjustments = intArrayOf(
@@ -469,11 +482,12 @@ internal object DngSensor {
     )
     private val ifd0ProfileFields =
         intArrayOf(50_721, 50_723, 50_727, 50_728, 50_729, 50_730, 50_778, 50_879, 51_109, 52_533, 52_525,
-            CAMERA_CALIBRATION_SIGNATURE, PROFILE_CALIBRATION_SIGNATURE, FORWARD_MATRIX_1) +
-            alternateMatrices + alternateIlluminants + alternateForwardMatrices + extraProfiles + profileAdjustments
+            CAMERA_CALIBRATION_SIGNATURE, PROFILE_CALIBRATION_SIGNATURE, FORWARD_MATRIX_1, FORWARD_MATRIX_2,
+            FORWARD_MATRIX_3, COLOR_MATRIX_2, CAMERA_CALIBRATION_2, CALIBRATION_ILLUMINANT_2) +
+            unsupportedCalibrationMatrices + unsupportedCalibrationIlluminants + extraProfiles + profileAdjustments
 
     private fun inspectCalibration(
-        ifd0: Directory, raw: Directory, illuminant: Int, version: Int
+        ifd0: Directory, raw: Directory, capture: Calibration, version: Int
     ): ProfileTransforms = try {
         // ProfileGainTableMap can also be stored in the raw IFD in earlier DNG versions.
         val sensorGainTable = raw.has(52_525) || ifd0.has(52_525)
@@ -498,19 +512,37 @@ internal object DngSensor {
         val forward = ifd0.optionalNumbers(FORWARD_MATRIX_1, 9, SRATIONAL)
         valid(forward == null || version >= MIN_FORWARD_MATRIX_VERSION, "ForwardMatrix1 requires DNG 1.2 or later.")
         valid(forward == null || isInvertible(forward), "Invalid DNG ForwardMatrix1.")
-        for (tag in alternateMatrices + alternateForwardMatrices) {
-            ifd0.optionalNumbers(tag, 9, SRATIONAL)
-        }
-        if (ifd0.has(50_779)) ifd0.integer(50_779, SHORT)
+        val forward2 = ifd0.optionalNumbers(FORWARD_MATRIX_2, 9, SRATIONAL)
+        val color2 = ifd0.optionalNumbers(COLOR_MATRIX_2, 9, SRATIONAL)
+        val calibration2 = ifd0.optionalNumbers(CAMERA_CALIBRATION_2, 9, SRATIONAL)
+        val illuminant2 = if (ifd0.has(CALIBRATION_ILLUMINANT_2)) {
+            ifd0.integer(CALIBRATION_ILLUMINANT_2, SHORT).toInt()
+        } else null
+        for (tag in unsupportedCalibrationMatrices) ifd0.optionalNumbers(tag, 9, SRATIONAL)
+        ifd0.optionalNumbers(FORWARD_MATRIX_3, 9, SRATIONAL)
         if (ifd0.has(52_529)) ifd0.integer(52_529, SHORT)
-        valid(illuminant != 255 || ifd0.has(52_533), "DNG custom illuminant data is missing.")
+        valid(capture.illuminant != 255 || ifd0.has(52_533), "DNG custom illuminant data is missing.")
+        val hasDualFields = color2 != null || calibration2 != null || illuminant2 != null || forward2 != null
+        val firstIlluminant = if (hasDualFields) DngCalibrationIlluminant.fromTag(capture.illuminant) else null
+        val secondIlluminant = illuminant2?.let { DngCalibrationIlluminant.fromTag(it) }
 
         val reason = when {
             colorimetricReference != 0L -> "Output-referred DNG color is unsupported."
-            alternateForwardMatrices.any(ifd0::has) -> "Alternate DNG ForwardMatrix profiles are unsupported."
-            alternateMatrices.any(ifd0::has) || alternateIlluminants.any(ifd0::has) ->
-                "More than one DNG color calibration is unsupported."
-            illuminant == 255 -> "Custom DNG illuminants are unsupported."
+            ifd0.has(FORWARD_MATRIX_3) -> "Alternate DNG ForwardMatrix profiles are unsupported."
+            unsupportedCalibrationMatrices.any(ifd0::has) || unsupportedCalibrationIlluminants.any(ifd0::has) ->
+                "More than one DNG color calibration is unsupported with reduction, custom or third-set tags."
+            capture.illuminant == 255 || illuminant2 == 255 || (hasDualFields && ifd0.has(52_533)) ->
+                "Custom DNG illuminants are unsupported."
+            hasDualFields && (color2 == null || illuminant2 == null) ->
+                if (forward2 != null) "Alternate DNG ForwardMatrix profiles are unsupported without a complete calibration."
+                else "More than one DNG color calibration requires both ColorMatrix and illuminant tags."
+            hasDualFields && (firstIlluminant == null || secondIlluminant == null || firstIlluminant == secondIlluminant) ->
+                "More than one DNG color calibration requires distinct Standard A, D55 or D65 illuminants."
+            hasDualFields && version < MIN_DUAL_CALIBRATION_VERSION -> "Dual DNG calibrations require DNG 1.2 or later."
+            hasDualFields && ((forward == null) != (forward2 == null)) ->
+                "Dual DNG calibration requires a matched ForwardMatrix pair."
+            hasDualFields && ((calibration == null) != (calibration2 == null)) ->
+                "Dual DNG calibration requires a matched CameraCalibration pair."
             exposure != 0.0 || exposureOffset != 0.0 -> "DNG profile exposure compensation is unsupported."
             extraProfiles.any(ifd0::has) -> "Embedded or selected DNG profiles are unsupported."
             sensorGainTable || profileAdjustments.any(ifd0::has) -> "DNG profile curves and gain tables are unsupported."
@@ -524,9 +556,22 @@ internal object DngSensor {
                     it[i] != if (i % 4 == 0) 1.0 else 0.0
                 }
             }
-            ProfileTransforms(
-                CalibrationSupport.Verified, analog?.takeIf { it.any { gain -> gain != 1.0 } }, matched, forward
-            )
+            val analogBalance = analog?.takeIf { it.any { gain -> gain != 1.0 } }
+            val dual = if (color2 != null) {
+                val useIndividualCalibration = cameraSignature == profileSignature
+                val first = DngColorTransform.CalibrationSet(capture.matrix.toList(),
+                    calibration?.takeIf { useIndividualCalibration }?.toList(), forward?.toList())
+                val second = DngColorTransform.CalibrationSet(color2.toList(),
+                    calibration2?.takeIf { useIndividualCalibration }?.toList(), forward2?.toList())
+                valid(calibration2 == null || isInvertible(calibration2), "Invalid DNG CameraCalibration2.")
+                try {
+                    DngColorTransform.resolveDualCalibration(first, requireNotNull(firstIlluminant),
+                        second, requireNotNull(secondIlluminant), analogBalance?.toList(), capture.neutral, capture.whiteXy)
+                } catch (error: IllegalArgumentException) {
+                    throw Malformed(error.message ?: "Invalid dual DNG color calibration.").also { it.initCause(error) }
+                }
+            } else null
+            ProfileTransforms(CalibrationSupport.Verified, analogBalance, matched, forward, dual)
         }
     } catch (error: Malformed) {
         ProfileTransforms(CalibrationSupport.Malformed(error.message ?: "Invalid optional DNG profile metadata."))
