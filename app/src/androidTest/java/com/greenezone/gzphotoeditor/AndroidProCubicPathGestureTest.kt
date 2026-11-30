@@ -755,7 +755,7 @@ class AndroidProCubicPathGestureTest {
             tag("pro-layer-0")
             rule.openProTool("Shapes")
             val intersected = apply(ProCubicBooleanKind.INTERSECT)
-            val overlap = export(work, owned, chooseFormat = true)
+            val overlap = export(work, owned, chooseFormat = true, pendingDownload = true)
             assertEquals(Color.RED, overlap[64 * EDGE + 64])
             assertEquals(0, overlap[64 * EDGE + 45])
             assertEquals(0, overlap[64 * EDGE + 83])
@@ -768,14 +768,16 @@ class AndroidProCubicPathGestureTest {
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == applied.document }
 
-        val pixels = export(work, owned, chooseFormat = disjoint)
+        val pixels = export(work, owned, chooseFormat = disjoint, pendingDownload = true)
         if (disjoint) {
             assertTrue(pixels.all { it == 0 })
         } else {
             assertEquals(Color.RED, pixels[64 * EDGE + 45])
             assertEquals(0, pixels[64 * EDGE + 64])
             assertEquals(Color.RED, pixels[64 * EDGE + 83])
-            assertEquals(0, pixels[64 * EDGE + 15])
+            // At the midline the first oval starts at .09 of the width, between these samples.
+            assertEquals(Color.RED, pixels[64 * EDGE + 15])
+            assertEquals(0, pixels[64 * EDGE + 8])
         }
         option("Save project as…")
         rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
@@ -797,7 +799,7 @@ class AndroidProCubicPathGestureTest {
         rule.waitUntil(15_000) {
             work.document.value == applied.document && work.session.value.saveTarget.savedRef == named.project
         }
-        assertArrayEquals(pixels, export(work, owned, chooseFormat = true))
+        assertArrayEquals(pixels, export(work, owned, chooseFormat = true, pendingDownload = true))
         selectPath()
         tag("pro-cubic-edit-nodes")
         tag("pro-cubic-contour-${first.id}")
@@ -1150,15 +1152,21 @@ class AndroidProCubicPathGestureTest {
         text(label, scroll = true)
     }
 
-    private fun export(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
-        val destination = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+    private fun export(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, pendingDownload: Boolean = false
+    ): IntArray {
+        val collection = if (pendingDownload) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val destination = checkNotNull(resolver.insert(collection,
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-cubic-output-${System.nanoTime()}.png")
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             })).also { owned += it }
         checkNotNull(resolver.openOutputStream(destination)).use { it.write(byteArrayOf(31, 47, 59, 71)) }
-        resolver.update(destination, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        if (!pendingDownload) {
+            resolver.update(destination, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        }
         rule.runOnIdle { work.destination = destination }
         option("Export image…")
         if (chooseFormat) {
