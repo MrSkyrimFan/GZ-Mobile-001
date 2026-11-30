@@ -46,12 +46,12 @@ internal object RegularCatalogXmp {
 
     data class Patch(
         val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null,
-        val description: String? = null
+        val description: String? = null, val creditLine: String? = null
     ) {
         fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
             metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating,
                 tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel,
-                description = description ?: metadata.description)
+                description = description ?: metadata.description, creditLine = creditLine ?: metadata.creditLine)
     }
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -117,6 +117,9 @@ internal object RegularCatalogXmp {
             if (description.isNotEmpty()) {
                 val text = xmlText(description, allowNewline = true, allowTab = true)
                 appendLine("      <dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">$text</rdf:li></rdf:Alt></dc:description>")
+            }
+            metadata.creditLine?.let { line ->
+                appendLine("      <photoshop:Credit xmlns:photoshop=\"$PHOTOSHOP\">${xmlText(safeCredit(line))}</photoshop:Credit>")
             }
             appendLine("      <dc:subject><rdf:Bag>")
             for (tag in tags) appendLine("        <rdf:li>${xmlText(tag)}</rdf:li>")
@@ -206,13 +209,15 @@ internal object RegularCatalogXmp {
         var resource: String? = null
         var ratingAttribute: String? = null
         var colorAttribute: String? = null
-        val known = setOf(rating, title, caption, keywords, colorLabel)
+        var creditAttribute: String? = null
+        val known = setOf(rating, title, caption, keywords, colorLabel, credit)
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
             val nodes = entry.children.filter { it.name in known }
             val rawRating = entry.attributes[rating]
             val rawColor = entry.attributes[colorLabel]
-            if (rawRating == null && rawColor == null && nodes.isEmpty()) continue
+            val rawCredit = entry.attributes[credit]
+            if (rawRating == null && rawColor == null && rawCredit == null && nodes.isEmpty()) continue
             if (Name(RDF, "nodeID") in entry.attributes || Name(RDF, "ID") in entry.attributes)
                 throw Malformed("XMP metadata for RDF nodes is unsupported.")
             val subject = entry.attributes[about].orEmpty()
@@ -227,12 +232,17 @@ internal object RegularCatalogXmp {
                 if (colorAttribute != null) throw Malformed("The XMP color label occurs more than once.")
                 colorAttribute = rawColor
             }
+            if (rawCredit != null) {
+                if (creditAttribute != null) throw Malformed("The XMP credit line occurs more than once.")
+                creditAttribute = rawCredit
+            }
             for (node in nodes) {
                 if (fields.put(node.name, node) != null) throw Malformed("An XMP field occurs more than once.")
             }
         }
         if (ratingAttribute != null && rating in fields) throw Malformed("The XMP rating occurs more than once.")
         if (colorAttribute != null && colorLabel in fields) throw Malformed("The XMP color label occurs more than once.")
+        if (creditAttribute != null && credit in fields) throw Malformed("The XMP credit line occurs more than once.")
         val stars = (ratingAttribute ?: fields[rating]?.plainText())?.trim()?.let {
             val number = if (integralDecimal.matches(it)) it.substringBefore('.').toIntOrNull() else null
             if (number == null || number !in 0..5) throw Malformed("This XMP subset accepts whole-number ratings from 0 to 5.")
@@ -245,10 +255,11 @@ internal object RegularCatalogXmp {
         val color = colorText?.let { text ->
             RegularCatalog.ColorLabel.entries.firstOrNull { it.label.equals(text, ignoreCase = true) }
         }
-        if (name == null && stars == null && tags == null && color == null && description == null) {
+        val creditLine = (creditAttribute ?: fields[credit]?.plainText())?.let(::safeCredit)
+        if (name == null && stars == null && tags == null && color == null && description == null && creditLine == null) {
             throw Malformed("No supported photo metadata was found.")
         }
-        return Patch(name, stars, tags, color, description)
+        return Patch(name, stars, tags, color, description, creditLine)
     }
 
     private fun readDefaultAlternative(node: Element, property: String, validate: (String) -> String): String? {
@@ -285,6 +296,9 @@ internal object RegularCatalogXmp {
 
     private fun safeDescription(value: String): String = RegularCatalog.normalizeDescription(value)
         ?: throw Malformed("Invalid XMP description text.")
+
+    private fun safeCredit(value: String): String = RegularCatalog.normalizeCreditLine(value)
+        ?: throw Malformed("Invalid XMP credit line.")
 
     private fun xmlText(value: String, allowNewline: Boolean = false, allowTab: Boolean = false): String = buildString {
         var offset = 0

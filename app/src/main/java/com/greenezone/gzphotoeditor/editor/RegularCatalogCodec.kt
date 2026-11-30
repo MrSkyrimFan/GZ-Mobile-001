@@ -26,6 +26,7 @@ internal object RegularCatalogCodec {
     private const val FAVORITES_VERSION = 5
     private const val COLOR_LABELS_VERSION = 6
     private const val DESCRIPTION_VERSION = 7
+    private const val CREDIT_VERSION = 8
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -52,6 +53,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.items.any { it.metadata.creditLine != null } -> CREDIT_VERSION
             snapshot.items.any { it.metadata.description.isNotEmpty() } -> DESCRIPTION_VERSION
             snapshot.items.any { it.metadata.colorLabel != null } ||
                 snapshot.collections.any { it.rule?.colorLabel != null } -> COLOR_LABELS_VERSION
@@ -97,6 +99,18 @@ internal object RegularCatalogCodec {
             if (version >= DESCRIPTION_VERSION) {
                 output.writeBoolean(metadata.description.isNotEmpty())
                 if (metadata.description.isNotEmpty()) output.text(metadata.description)
+            }
+            if (version >= CREDIT_VERSION) {
+                val creditLine = metadata.creditLine
+                // Missing and explicitly cleared credit have different sidecar meanings.
+                when {
+                    creditLine == null -> output.writeByte(0)
+                    creditLine.isEmpty() -> output.writeByte(2)
+                    else -> {
+                        output.writeByte(1)
+                        output.text(creditLine)
+                    }
+                }
             }
             output.tags(metadata.tags)
             output.writeInt(item.undo.size)
@@ -168,7 +182,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..DESCRIPTION_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..CREDIT_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -231,6 +245,9 @@ internal object RegularCatalogCodec {
                     "Catalog description version has no item description."
                 }
             }
+            if (version == CREDIT_VERSION) {
+                require(items.any { it.metadata.creditLine != null }) { "Catalog credit version has no credit field." }
+            }
             val stacks = if (version >= PHOTO_STACK_VERSION) {
                 val stackCount = count(RegularCatalog.MAX_STACKS)
                 require(version != PHOTO_STACK_VERSION || stackCount > 0) { "Catalog stack version has no saved stack." }
@@ -274,12 +291,21 @@ internal object RegularCatalogCodec {
                     else -> throw Malformed("Invalid catalog description presence.")
                 }
             } else ""
+            val creditLine = if (version >= CREDIT_VERSION) {
+                when (input.readUnsignedByte()) {
+                    0 -> null
+                    1 -> text(RegularJpegRights.MAX_CREDIT)
+                    2 -> ""
+                    else -> throw Malformed("Invalid catalog credit presence.")
+                }
+            } else null
             val tags = tags()
             val undo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - 1)
             val redo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - undo - 1)
             val head = revision()
             return RegularCatalog.Item(
-                id, source, itemVersion, RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel, description),
+                id, source, itemVersion,
+                RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel, description, creditLine),
                 head,
                 List(undo) { revision() }, List(redo) { revision() }, origin
             )
