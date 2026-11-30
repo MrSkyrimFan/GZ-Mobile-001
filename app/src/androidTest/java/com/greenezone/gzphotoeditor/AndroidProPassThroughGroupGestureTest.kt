@@ -61,6 +61,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
+import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
@@ -500,6 +501,187 @@ class AndroidProPassThroughGroupGestureTest {
         waitForEditableCanvas()
         assertArrayEquals(reorderedPixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
+    }
+
+    @Test fun groupRedRangeUsesThePreviousStageAndKeepsExactPixelsAfterNamedReopen() = withWork(
+        sourcePixel = { index ->
+            when (index % EDGE) {
+                in 0..15 -> Color.rgb(100, 0, 0)
+                in 16..31 -> Color.rgb(0, 200, 200)
+                in 32..47 -> Color.argb(128, 100, 0, 0)
+                else -> Color.TRANSPARENT
+            }
+        }
+    ) { work, owned ->
+        val source = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "RGB source").withNewLayerId(), size
+        )
+        val groupId = UUID.randomUUID().toString()
+        val threshold = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.THRESHOLD)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val group = ProLayerNode.Group(groupId, "Conditional color",
+            listOf(ProLayerNode.Layer(requireNotNull(child.layerId))),
+            effectStack = ProEffectStack(owner, listOf(threshold, invert)))
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(group)))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+        rule.waitUntil(15_000) { canvasPixel(.125f, .5f) == Color.WHITE }
+
+        fun selectGroupInvert() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("${group.name} · Effects")
+            tag("pro-effect-instance-${invert.id}")
+        }
+        fun effectsNow() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun assertStripes(pixels: IntArray, redResult: Int) {
+            val row = EDGE / 2 * EDGE
+            // A red 100 sample is in range. A cyan sample is in brightness
+            // range but has red 0, so a red restriction must leave it alone.
+            assertEquals(redResult, pixels[row + 8])
+            assertEquals(Color.WHITE, pixels[row + 24])
+            assertEquals((redResult and 0x00ffffff) or 0x80000000.toInt(), pixels[row + 40])
+            assertEquals(Color.TRANSPARENT, pixels[row + 56])
+        }
+
+        selectGroupInvert()
+        val initial = snapshot(work)
+        val moveBeforeDraft = requireNotNull(rule.onNodeWithTag("pro-effects-move-up")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tag("pro-effects-brightness-open")
+        tag("pro-effects-range-channel-blue")
+        assertEquals(initial, snapshot(work))
+        tag("pro-effects-brightness-cancel")
+        assertEquals(initial, snapshot(work))
+
+        tag("pro-effects-brightness-open")
+        tag("pro-effects-range-channel-green")
+        tag("pro-effects-range-channel-red")
+        rule.runOnIdle { moveBeforeDraft() }
+        assertEquals(initial, snapshot(work))
+        tag("pro-effects-brightness-apply")
+        val restricted = invert.copy(brightnessRange = ProEffectBrightnessRange(64, 191,
+            channel = ProEffectRangeChannel.RED))
+        rule.waitUntil(15_000) {
+            effectsNow() == listOf(threshold, restricted) && canvasPixel(.125f, .5f) == Color.BLACK
+        }
+        val applied = snapshot(work)
+        assertEquals(initial.document, applied.session.history.undo.last().document)
+        assertEquals(initial.session.contentRevision + 1L, applied.session.contentRevision)
+        assertEquals(initial.session.sourceRevision, applied.session.sourceRevision)
+        assertEquals(group.copy(effectStack = null), applied.group?.copy(effectStack = null))
+        // Threshold produces red 0 or 255. Neither is eligible for Invert.
+        assertStripes(exportPng(work, owned, chooseFormat = true), Color.BLACK)
+
+        selectGroupInvert()
+        tag("pro-effects-move-up")
+        rule.waitUntil(15_000) {
+            effectsNow() == listOf(restricted, threshold) && canvasPixel(.125f, .5f) == Color.WHITE
+        }
+        val reordered = snapshot(work)
+        assertEquals(applied.document, reordered.session.history.undo.last().document)
+        assertEquals(baseline.layers, reordered.document.layers)
+        // With Invert first, the original red 100 becomes light cyan, so
+        // Threshold yields white. The unchanged cyan sample still yields white.
+        val reorderedPixels = exportPng(work, owned, chooseFormat = false)
+        assertStripes(reorderedPixels, Color.WHITE)
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(reordered.document, named.content.document)
+        assertEquals(66, JSONObject(ProStore.encode(named.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(reorderedPixels, exportPng(work, owned, chooseFormat = true))
+        selectGroupInvert()
+        waitText("Red range · 64–191")
+        tag("pro-effects-brightness-open")
+        rule.onNodeWithTag("pro-effects-range-channel-red").performScrollTo().assertIsDisplayed().assertIsSelected()
+        tag("pro-effects-range-channel-green")
+        tag("pro-effects-brightness-cancel")
+        waitText("Red range · 64–191")
+        assertArrayEquals(source, bytes(work.photo))
+    }
+
+    @Test fun groupRgbWireRequiresVersion66AndRetainsLegacyV63V64AndV65Bytes() {
+        val child = ProLayer("content://test/group-rgb-source", name = "Original").withNewLayerId()
+        val groupId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val threshold = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.THRESHOLD, amount = .75f)
+        val posterize = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.POSTERIZE, enabled = false)
+        val group = ProLayerNode.Group(groupId, "RGB wire",
+            listOf(ProLayerNode.Layer(requireNotNull(child.layerId))))
+        fun document(vararg effects: ProEffectInstance) = ProDocument(listOf(child), canvasSize = ProPixelSize(64, 64),
+            layerTree = ProLayerTree(listOf(group.copy(effectStack = ProEffectStack(owner, effects.toList())))))
+        fun wireGroup(wire: JSONObject) = wire.getJSONArray("layerTree").getJSONObject(0)
+        fun channelRange(wire: JSONObject, index: Int) = wireGroup(wire).getJSONObject("groupEffectStack")
+            .getJSONArray("instances").getJSONObject(index).getJSONObject("brightnessRange")
+
+        val brightness = ProEffectBrightnessRange(64, 191, softness = 8)
+        val originalV63 = document(invert)
+        val originalV64 = document(threshold, invert)
+        val originalV65 = document(threshold, invert.copy(brightnessRange = brightness))
+        listOf(originalV63, originalV64, originalV65).forEachIndexed { index, expected ->
+            val oldWire = ProStore.encode(expected)
+            assertEquals(63 + index, JSONObject(oldWire).getInt("version"))
+            val decoded = requireNotNull(ProStore.decode(oldWire))
+            assertEquals(expected, decoded)
+            assertEquals(oldWire, ProStore.encode(decoded))
+            assertNull(ProStore.decode(JSONObject(oldWire).put("version", 66).toString()))
+        }
+        assertFalse(channelRange(JSONObject(ProStore.encode(originalV65)), 1).has("channel"))
+
+        val channels = listOf(ProEffectRangeChannel.RED, ProEffectRangeChannel.GREEN, ProEffectRangeChannel.BLUE)
+        val rgb = document(
+            invert.copy(brightnessRange = brightness.copy(channel = channels[0])),
+            threshold.copy(brightnessRange = brightness.copy(channel = channels[1])),
+            posterize.copy(brightnessRange = brightness.copy(channel = channels[2]))
+        )
+        val wire = ProStore.encode(rgb)
+        val encoded = JSONObject(wire)
+        assertEquals(66, encoded.getInt("version"))
+        assertEquals(groupId, wireGroup(encoded).getJSONObject("groupEffectStack").getString("owner"))
+        channels.forEachIndexed { index, channel ->
+            assertEquals(channel.name, channelRange(encoded, index).getString("channel"))
+        }
+        assertEquals(rgb, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        val resetWire = ProStore.encode(originalV65)
+        val project = requireNotNull(
+            ProStore.decodeProject(ProStore.encodeProject(rgb, originalV65).toString(Charsets.UTF_8))
+        )
+        assertEquals(rgb, project.document)
+        assertEquals(resetWire, ProStore.encode(project.resetDocument))
+        for (older in 63..65) {
+            assertNull(ProStore.decode(JSONObject(wire).put("version", older).toString()))
+        }
+        val explicitBrightness = JSONObject(wire).also { channelRange(it, 0).put("channel", "BRIGHTNESS") }
+        val invalidChannel = JSONObject(wire).also { channelRange(it, 1).put("channel", "ALPHA") }
+        val invertedBounds = JSONObject(wire).also { channelRange(it, 2).put("minimum", 192) }
+        assertNull(ProStore.decode(explicitBrightness.toString()))
+        assertNull(ProStore.decode(invalidChannel.toString()))
+        assertNull(ProStore.decode(invertedBounds.toString()))
     }
 
     private fun currentMode(work: Work, id: String): ProGroupCompositing? =
