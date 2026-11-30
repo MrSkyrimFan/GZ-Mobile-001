@@ -80,6 +80,9 @@ internal object RegularDngTestBytes {
     val linearRawIdentity = RegularPrecisionSource.Identity(
         "15b761972a32752d119bc1564b4988f59c1cac3067cce9852fcd354540298024", 694L, 3, 4
     )
+    val losslessLinearRawIdentity = RegularPrecisionSource.Identity(
+        "675f3d62ec6c76336187bbe11edfd038698df2e8da2c4d25db89e648f09cea6c", 856L, 3, 4
+    )
 
     // Independently written 5 × 6 classic TIFF in three strips, with a 3 × 4 ActiveArea.
     // Each active input is [21000, 14500, 10500] over per-plane black/white levels.
@@ -101,6 +104,32 @@ internal object RegularDngTestBytes {
     fun invalidLinearRawPlane(): ByteArray = linearRaw().apply {
         // The independently written green WhiteLevel must be greater than its black level.
         ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(378, 2_000)
+    }
+
+    // The same independently specified calibrated planes, encoded as three complete 5 × 2 SOF3 scans.
+    private val losslessLinearRawFixture = """
+        SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAOgEAAAMBAwABAAAABwAA
+        AAYBAwABAAAATIgAABEBBAADAAAAQAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAADAAAA
+        TAEAABwBAwABAAAAAQAAAFMBAwADAAAAWAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgASAAAAXgEAABnGAwAC
+        AAAAAQABABrGAwADAAAAcAEAAB3GBAADAAAAdgEAAB/GBAACAAAAggEAACDGBAACAAAAigEAACHGCgAJAAAAkgEAACjG
+        BQADAAAA2gEAAFrGAwABAAAAFQAAAI3GBAAEAAAA8gEAAAAAAAAQABAAEAACAgAAcAIAAOoCAABuAAAAegAAAG4AAAAB
+        AAEAAQBMaW5lYXJSYXcgZml4dHVyZQDoA9AHuAsooAAAIMsAABj2AAAAAAAAAAAAAAMAAAAEAAAAAQAAAAEAAAAAAAAA
+        AQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAB
+        AAAAAgAAAAEAAAAEAAAAAQAAAAEAAAAFAAAABAAAAP/Y/8QAJAAAAAAAEQAAAAAAAAAAAAAAAAECAwQFBgcICQoLDA0O
+        DxD/wwAREAACAAUDAREAAhEAAxEA/9oADAMBAAIAAwABAAB+pgZFw3iAAAAAAAAAAAAAH56h6/reMwwAAAAHmFd9AUfz
+        PP/Z/9j/xAAkAAAAAAARAAAAAAAAAAAAAAAAAQIDBAUGBwgJCgsMDQ4PEP/DABEQAAIABQMBEQACEQADEQD/2gAMAwEA
+        AgADAAEAAH6mBkXDeID89Q9f1vGYYAAAADzCu+gKP5ngAAfnqHr+t4zDAAAAAeYV30BR/M8//9n/2P/EACQAAAAAABEA
+        AAAAAAAAAAAAAAABAgMEBQYHCAkKCwwNDg8Q/8MAERAAAgAFAwERAAIRAAMRAP/aAAwDAQACAAMAAQAAfqYGRcN4gPz1
+        D1/W8ZhgAAAAPMK76Ao/meAAAAAAAAAAAAD/2Q==
+    """.trimIndent()
+
+    fun losslessLinearRaw(): ByteArray = Base64.decode(losslessLinearRawFixture, Base64.DEFAULT)
+
+    fun mismatchedLosslessLinearRawBlock(): ByteArray = losslessLinearRaw().apply {
+        // The first JPEG frame still declares 30 samples, but reshapes the registered 5 × 2 block to 10 × 1.
+        val jpeg = ByteBuffer.wrap(this).order(ByteOrder.BIG_ENDIAN)
+        jpeg.putShort(559, 1)
+        jpeg.putShort(561, 10)
     }
 
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)

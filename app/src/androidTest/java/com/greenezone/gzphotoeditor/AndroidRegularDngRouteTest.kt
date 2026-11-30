@@ -122,6 +122,17 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualLosslessLinearRawDngReopensAndReexportsWithoutReshapingItsPlanes() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.losslessLinearRaw(),
+            RegularDngTestBytes.losslessLinearRawIdentity,
+            // Unequal stored planes with per-plane black and white levels are .25 of captured unit-Y white.
+            // Standard D65 adaptation and minus one EV therefore yield sRGB-encoded 25465 per channel.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.mismatchedLosslessLinearRawBlock(),
+            reexportNamed = true
+        )
+
     private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
         RegularDngTestBytes.supported().apply {
             val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
