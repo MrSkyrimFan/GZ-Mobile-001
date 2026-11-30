@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
+import com.greenezone.gzphotoeditor.editor.ProGroupBevelLight
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProDisplacement
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -67,7 +68,8 @@ internal data class ProOrderedEffectTarget(val layer: ProOrderedEffectsTarget, v
 
 internal enum class ProOrderedEffectSetting { STRENGTH, AMOUNT }
 
-/** Owns only the inline chooser. Stack mutations and slider checkpoints belong to the workspace. */
+/** Owns the inline effect controls. Stack mutations and slider checkpoints belong to the workspace. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProOrderedEffectsPanel(
     target: ProOrderedEffectsTarget?,
@@ -88,7 +90,7 @@ internal fun ProOrderedEffectsPanel(
     onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
     onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null,
     onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null,
-    onApplyGroupSettings: ((ProOrderedEffectTarget, Int, Float) -> Boolean)? = null
+    onApplyGroupSettings: ((ProOrderedEffectTarget, Int, Float, ProGroupBevelLight) -> Boolean)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -225,6 +227,15 @@ internal fun ProOrderedEffectsPanel(
                 enabled = settingsAvailable,
                 onChange = { next -> stageGroupSettings { it.copy(amount = next) } },
                 onFinished = {})
+            Text("Light direction", color = EditorWhite, fontSize = 13.sp)
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (light in ProGroupBevelLight.entries) {
+                    FilterChip(selected = displayed.groupBevelLight == light, enabled = settingsAvailable,
+                        onClick = { stageGroupSettings { it.copy(groupBevelLight = light) } },
+                        label = { Text(light.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-group-light-${light.name.lowercase()}"))
+                }
+            }
         } else if (current.insetBevel != null) {
             EffectSlider("Bevel width", bevelWidthLabel(current.amount), "amount",
                 current.amount, 0f..1f, steps = 0, enabled = available,
@@ -250,7 +261,8 @@ internal fun ProOrderedEffectsPanel(
             Text("Apply to update the preview.", color = EditorMuted, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 EffectAction("Apply settings", "apply-setting", available, Modifier.weight(1f)) {
-                    if (groupSettings === pending && onApplyGroupSettings(effect, pending.strength, pending.amount)) {
+                    if (groupSettings === pending &&
+                        onApplyGroupSettings(effect, pending.strength, pending.amount, pending.groupBevelLight)) {
                         groupSettings = null
                     }
                 }

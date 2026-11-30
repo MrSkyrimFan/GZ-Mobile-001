@@ -6899,9 +6899,11 @@ internal fun ProWorkspaceScreenContent(
                                             onEnabled = { request, enabled ->
                                                 updateGroupEffect(request) { it.copy(enabled = enabled) }
                                             },
-                                            onApplyGroupSettings = { request, strength, amount ->
+                                            onApplyGroupSettings = { request, strength, amount, light ->
                                                 strength in 0..255 && amount in 0f..1f &&
-                                                    updateGroupEffect(request) { it.copy(strength = strength, amount = amount) }
+                                                    updateGroupEffect(request) {
+                                                        it.copy(strength = strength, amount = amount, groupBevelLight = light)
+                                                    }
                                             },
                                             onBrightnessRange = { request, range ->
                                                 updateGroupEffect(request) { it.copy(brightnessRange = range) }
