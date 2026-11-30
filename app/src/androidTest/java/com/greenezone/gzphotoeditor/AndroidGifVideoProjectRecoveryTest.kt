@@ -281,9 +281,18 @@ class AndroidGifVideoProjectRecoveryTest {
 
             open(sourceName)
             scrub(1)
+            val capturedClip = requireNotNull(displayed.value.video)
+            assertNull(capturedClip.segments)
+            assertEquals(350L, GifVideoMath.frameTimesMs(capturedClip)[1])
             lateinit var stale: () -> Boolean
             rule.onNodeWithText("Hold frame +250 ms").performSemanticsAction(SemanticsActions.OnClick) { stale = it }
             open(otherName)
+            rule.waitUntil(24_000) { displayed.value == other }
+            scrub(1)
+            val otherClip = requireNotNull(displayed.value.video)
+            assertNull(otherClip.segments)
+            assertEquals(350L, GifVideoMath.frameTimesMs(otherClip)[1])
+            rule.onNodeWithText("Hold frame +250 ms").assertIsEnabled()
             rule.runOnIdle { stale() }
             assertEquals(other, displayed.value)
             open(sourceName)
