@@ -108,9 +108,31 @@ heap="$(guest_prop dalvik.vm.heapgrowthlimit)"
 printf '%s\n' "$heap" | tee "$receipts/heap.txt"
 [[ "$heap" == "$expected_heap" ]] || fail "Expected API $api heap growth limit $expected_heap, got $heap."
 
-adb install -r "$apk" 2>&1 | tee "$receipts/app-install.txt"
-adb install -r "$test_apk" 2>&1 | tee "$receipts/test-install.txt"
-adb shell pm clear "$app_id" | grep -Fx Success
+# A fresh guest needs no initial reset. MediaProvider can process the data-cleared
+# broadcast after instrumentation starts and orphan media created by early tests.
+{
+  current_user="$(timeout 15s adb shell cmd activity get-current-user | tr -d '\r')" ||
+    fail "Could not determine the emulator user before APK installation."
+  [[ "$current_user" =~ ^[0-9]+$ ]] || fail "The emulator did not report a numeric current user."
+  printf 'preinstall package query: pm list packages -u --user %s\n' "$current_user"
+  package_inventory="$(timeout 15s adb shell pm list packages -u --user "$current_user" | tr -d '\r')" ||
+    fail "Could not verify fresh emulator packages before installation."
+  grep -Fxq 'package:android' <<< "$package_inventory" ||
+    fail "The preinstall package inventory is missing the Android platform package."
+  fresh=true
+  for package_id in "$app_id" "$test_id"; do
+    if grep -Fxq "package:$package_id" <<< "$package_inventory"; then
+      printf '%s: present\n' "$package_id"
+      fresh=false
+    else
+      printf '%s: absent\n' "$package_id"
+    fi
+  done
+  [[ "$fresh" == true ]] || fail "Both APK packages must be absent before installing on the shard emulator."
+} 2>&1 | tee "$receipts/preinstall-package-absence.txt"
+
+adb install "$apk" 2>&1 | tee "$receipts/app-install.txt"
+adb install "$test_apk" 2>&1 | tee "$receipts/test-install.txt"
 adb_shell_flags=()
 if [[ "$api" == "35" ]]; then
   adb_shell_flags=(-T)
