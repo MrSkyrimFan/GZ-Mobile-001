@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -35,11 +36,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProSavedSelections
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
@@ -72,6 +76,165 @@ class AndroidProSavedSelectionGestureTest {
     }
 
     private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession)
+
+    @Test fun invertsFeatheredCoverageAfterRefinementAndKeepsItsAuthoredEdgeAfterNamedReopen() =
+        withWork(useOwnedPngs = true) { work ->
+            val source = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val layer = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Feather target", scale = 1.25f).withNewLayerId(), size)
+            val geometric = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, .25, .5, .75)),
+                ProSelectionOperation.invertArtboard(), ProSelectionOperation.invertArtboard()
+            ))
+            val channels = requireNotNull(ProSavedSelections().save(UUID.randomUUID().toString(), "Feather seed", geometric))
+            val baseline = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size,
+                savedSelections = channels)
+            val priorWire = ProStore.encode(baseline)
+            assertEquals(79, JSONObject(priorWire).getInt("version"))
+            assertEquals(priorWire, ProStore.encode(requireNotNull(ProStore.decode(priorWire))))
+            assertTrue(ProStore.save(work.context, work.project, baseline))
+
+            fun openNamed(expected: ProDocument) {
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(expected, saved.content.document)
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+                }
+                waitForCanvas()
+            }
+            fun reopen(expected: ProDocument) {
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                openNamed(expected)
+            }
+            fun recall(name: String) {
+                tap("Saved selections", scroll = true)
+                tapChannel(name)
+                tap("Recall", scroll = true)
+                waitText("Saved selection recalled.")
+            }
+            fun action(id: String) = rule.onNodeWithTag("pro-selection-refinement-$id").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            fun invert() = tap("Invert selection", scroll = true)
+            fun exportFreshPng(chooseFormat: Boolean = true): IntArray {
+                requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+                return exportPng(work, chooseFormat)
+            }
+
+            openNamed(baseline)
+            rule.openProTool("Select")
+            recall("Feather seed")
+            val beforeRefine = snapshot(work)
+            action("open")
+            action("feather")
+            rule.onNodeWithTag("pro-selection-refinement-radius").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+            waitText("Radius 1 px on the 64 × 64 artboard")
+            action("preview")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-selection-refinement-apply") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            action("apply")
+            invert()
+            drawRectangle(.65f, .25f, .83f, .60f)
+            waitText("Undo the inversion after refinement before adding shapes.")
+            tap("Undo selection step", scroll = true)
+            action("open")
+            rule.onNodeWithTag("pro-selection-refinement-feather").assertIsSelected()
+            waitText("Radius 1 px on the 64 × 64 artboard")
+            tap("Back to selection", scroll = true)
+            invert()
+            invert()
+            tap("Undo selection step", scroll = true)
+            assertEquals(beforeRefine.document, snapshot(work).document)
+            assertEquals(beforeRefine.session.history, snapshot(work).session.history)
+
+            tap("Saved selections", scroll = true)
+            tap("Save current selection", scroll = true)
+            enterNameAndSave("Feather then invert")
+            rule.waitUntil(15_000) { work.document.value.savedSelections.channels.size == 2 }
+            val savedChannel = snapshot(work)
+            assertCheckpoint(beforeRefine, savedChannel)
+            val inverse = savedChannel.document.savedSelections.channels.last().selection
+            assertEquals(geometric.operations, inverse.operations.dropLast(1))
+            assertEquals(ProSelectionCombine.INVERT_REFINED, inverse.operations.last().mode)
+            assertEquals(1, requireNotNull(inverse.refinement).radiusPx)
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val wire = ProStore.encode(savedChannel.document)
+            assertEquals(80, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            val downgraded = JSONObject(wire).put("version", 79)
+            val ops = downgraded.getJSONObject("savedSelections").getJSONArray("channels").getJSONObject(1)
+                .getJSONArray("operations")
+            assertEquals("INVERT_REFINED", ops.getJSONObject(3).getString("mode"))
+            assertEquals(1, ops.getJSONObject(3).length())
+            assertNull(ProStore.decode(downgraded.toString()))
+            ops.remove(3)
+            assertNotNull(ProStore.decode(downgraded.toString()))
+            assertNull(ProStore.decode(downgraded.put("version", 80).toString()))
+
+            reopen(savedChannel.document)
+            rule.openProTool("Select")
+            recall("Feather then invert")
+            tap("Apply linked mask", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers.single().compoundMask?.selection == inverse }
+            val applied = snapshot(work)
+            val mask = requireNotNull(applied.document.layers.single().compoundMask)
+            assertEquals(layer.layerId, mask.attachment.layerId)
+            assertEquals(layer.nativePlacementId, mask.attachment.placementId)
+
+            // Radius one has separable weights [1, 2, 1]. Pad the raw rectangle with zero.
+            fun expected(x: Int, y: Int): Int {
+                if (x !in 0 until EDGE || y !in 0 until EDGE) return 0
+                var weight = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (x + dx in 0..31 && y + dy in 16..47) {
+                        weight += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+                    }
+                }
+                return 255 - (weight * 255 + 8) / 16
+            }
+            fun assertAlpha(png: IntArray, shift: Int) {
+                for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                    assertEquals("Alpha at ($x,$y), linked shift $shift", expected(x - shift, y),
+                        Color.alpha(png[y * EDGE + x]))
+                }
+            }
+
+            val png = exportFreshPng()
+            assertEquals(listOf(64, 0, 64, 191, 255),
+                listOf(0, 1, 31, 32, 33).map { Color.alpha(png[32 * EDGE + it]) })
+            assertAlpha(png, shift = 0)
+            rule.openProTool("Transform")
+            tap("Precise transform", scroll = true)
+            val x = rule.onNode(hasText("X position (%)") and hasSetTextAction() and hasAnyAncestor(isDialog()))
+            x.performTextClearance()
+            x.performTextInput("51.5625")
+            rule.onNode(hasText("Apply") and hasAnyAncestor(isDialog())).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.layers.single().x == .515625f }
+            val moved = snapshot(work)
+            assertCheckpoint(applied, moved)
+            assertEquals(mask, moved.document.layers.single().compoundMask)
+            val shifted = exportFreshPng(chooseFormat = false)
+            assertAlpha(shifted, shift = 1)
+            assertEquals(0, Color.alpha(shifted[32 * EDGE]))
+            assertEquals(64, Color.alpha(shifted[32 * EDGE + 1]))
+            option("Save project")
+            waitText("Editable Pro project saved")
+            reopen(moved.document)
+            assertArrayEquals(shifted, exportFreshPng())
+            assertArrayEquals(source, bytes(work.photo))
+        }
 
     @Test fun invertsTheOwnedCompoundSelectionThroughRecallIntersectUndoAndNamedReopen() =
         withWork(useOwnedPngs = true) { work ->
@@ -559,10 +722,12 @@ class AndroidProSavedSelectionGestureTest {
         tap(label, scroll = true)
     }
 
-    private fun exportPng(work: Work): IntArray {
+    private fun exportPng(work: Work, chooseFormat: Boolean = true): IntArray {
         option("Export image…")
-        tap("JPEG · JPG  ▾")
-        tap("PNG · Lossless")
+        if (chooseFormat) {
+            tap("JPEG · JPG  ▾")
+            tap("PNG · Lossless")
+        }
         tap("Save PNG")
         rule.waitUntil(15_000) {
             val png = bytes(work.output)

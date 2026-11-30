@@ -2535,22 +2535,24 @@ internal fun ProWorkspaceScreenContent(
     fun invertCompoundSelection(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT ||
             compoundSelection !== selection || selection.operations.isEmpty() || layerEditOwner(layer) == null) return
-        if (selection.refinement != null) {
-            notice = "Undo selection refinement before inverting."
-            return
-        }
         if (selection.operations.size >= ProCompoundSelection.MAX_OPERATIONS) {
             notice = "Undo a selection step before inverting."
             return
         }
         cancelGesture()
-        compoundSelection = ProCompoundSelection(selection.operations + ProSelectionOperation.invertArtboard())
+        compoundSelection = ProCompoundSelection(
+            selection.operations + ProSelectionOperation.invertArtboard(afterRefinement = selection.refinement != null),
+            selection.refinement)
     }
 
     fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || polygonSelection != null ||
             compoundSelection !== selection || showSavedSelections || showRefinement || colorRangeOwner != null) return
         val owner = layerEditOwner(layer) ?: return
+        if (selection.hasRefinedInversion) {
+            notice = "Undo the inversion after refinement before adding shapes."
+            return
+        }
         cancelGesture()
         polygonSelection = ProPolygonAuthoring(owner, selection, selectionCombine)
     }
@@ -6307,6 +6309,10 @@ internal fun ProWorkspaceScreenContent(
                                 section == ProSection.SELECT &&
                                     (showRefinement || showSavedColorRanges || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
+                            if (section == ProSection.SELECT && compoundSelection?.hasRefinedInversion == true) {
+                                notice = "Undo the inversion after refinement before adding shapes."
+                                return@start
+                            }
                             dragStart = historyEntry(latestDocument)
                             if (section == ProSection.PAINT && active?.kind == ProLayerKind.DRAWING &&
                                 active.visible && active.opacity > 0f) {
@@ -7654,9 +7660,12 @@ internal fun ProWorkspaceScreenContent(
                                             onUndo = {
                                                 if (ownsActiveDeck() && compoundSelection === combined) {
                                                     cancelGesture()
-                                                    compoundSelection = if (combined.refinement != null) {
-                                                        ProCompoundSelection(combined.operations)
-                                                    } else ProCompoundSelection(combined.operations.dropLast(1))
+                                                    compoundSelection = when {
+                                                        combined.hasRefinedInversion -> ProCompoundSelection(
+                                                            combined.operations.dropLast(1), combined.refinement)
+                                                        combined.refinement != null -> ProCompoundSelection(combined.operations)
+                                                        else -> ProCompoundSelection(combined.operations.dropLast(1))
+                                                    }
                                                 }
                                             },
                                             onDiscard = {

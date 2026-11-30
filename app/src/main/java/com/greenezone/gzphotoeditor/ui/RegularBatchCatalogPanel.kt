@@ -112,8 +112,9 @@ internal fun RegularBatchCatalogPanel(
     val selectedShown = selectedItems.size
     val precisionCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
     val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
+    val includesP3 = selectedItems.any { catalog.sourceAsset(it.sourceAssetId)?.png16DisplayP3 != null }
     val nativePng16 = format.nativePng16
-    val compatible = when (format) {
+    val compatible = !includesP3 && when (format) {
         BatchFormatChoice.PNG16 -> precisionCount == selectedShown || bayerCount == selectedShown
         BatchFormatChoice.PNG16_P3 -> precisionCount == selectedShown
         else -> precisionCount == 0 && bayerCount == 0
@@ -316,6 +317,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (!compatible) {
                     Text(when {
+                        includesP3 -> "Open Display P3 Catalog originals in Regular to export."
                         bayerCount > 0 && bayerCount != selectedShown -> "Select Bayer DNG photos separately for Batch export."
                         bayerCount > 0 -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
                         nativePng16 -> "Select only 16-bit Catalog photos for this format."

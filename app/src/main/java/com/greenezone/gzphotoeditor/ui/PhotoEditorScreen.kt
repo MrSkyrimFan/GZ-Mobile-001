@@ -225,7 +225,7 @@ private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sh
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
 private const val CATALOG_ORDINARY_MEDIA_NOTICE =
-    "Choose an 8-bit JPEG or PNG, or a 16-bit sRGB PNG. Use Import Bayer DNG for supported Bayer DNG originals."
+    "Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG. Use Import Bayer DNG for supported Bayer originals."
 
 private fun catalogPngDepth(input: RandomAccessFile): Int? {
     if (input.length() < 33 || input.readLong() != -8552249625308161526L ||
@@ -351,13 +351,13 @@ private suspend fun readNewCatalogAsset(
     }
     val native = if (RandomAccessFile(stage, "r").use(::catalogPngDepth) == 16) {
         val source = try {
-            stage.inputStream().use { RegularPrecisionSource.open(it, cancelCheck = check) }
+            stage.inputStream().use { RegularPrecisionSource.openCatalog(it, cancelCheck = check) }
         } catch (unsupported: IOException) {
-            if (unsupported.message != "An explicit sRGB chunk is required.") throw unsupported
+            if (unsupported.message != "An explicit sRGB or supported embedded ICC profile is required.") throw unsupported
             throw IOException(CATALOG_ORDINARY_MEDIA_NOTICE, unsupported)
         }
         require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
-        RegularCatalog.Png16Srgb(source.identity.width, source.identity.height)
+        source
     } else {
         var bitmap: Bitmap? = null
         try {
@@ -367,7 +367,14 @@ private suspend fun readNewCatalogAsset(
         }
         null
     }
-    RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), identity.sha256, identity.byteLength, native)
+    return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
+        identity.sha256, identity.byteLength,
+        png16Srgb = native?.takeIf { it.colorSpace == PrecisionTiff16.ColorSpace.SRGB }?.identity?.let {
+            RegularCatalog.Png16Srgb(it.width, it.height)
+        },
+        png16DisplayP3 = native?.takeIf { it.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3 }?.identity?.let {
+            RegularCatalog.Png16DisplayP3(it.width, it.height)
+        })
 }
 
 private fun requireCatalogBayerDng(source: RegularDevelopSource?) {
@@ -763,6 +770,7 @@ fun PhotoEditorScreen(
         expectedCollageSource: ProMaskSourceRef? = null,
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
+        expectedCatalogPng16Profile: PrecisionTiff16.ColorSpace? = null,
         packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
@@ -792,7 +800,12 @@ fun PhotoEditorScreen(
                             }
                             if (precisionFormat == RegularPrecisionFormat.DNG) {
                                 prepareCatalogBayerPhoto(context, uri, restored, expectedPrecision)
-                            } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
+                            } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat).also {
+                                if ((it.precision as? RegularPrecisionSource)?.colorSpace != expectedCatalogPng16Profile) {
+                                    it.discard()
+                                    throw IOException("The Catalog PNG16 profile does not match the verified source.")
+                                }
+                            }
                         } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
                     }
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
@@ -1629,6 +1642,7 @@ fun PhotoEditorScreen(
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
+            expectedCatalogPng16Profile = catalogOpen?.source?.png16Profile,
             packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
             beforePreparing = {
@@ -2021,6 +2035,8 @@ fun PhotoEditorScreen(
             if (catalogIdentity != identity || openedPrecision != null) return null
         } else if (openedPrecision == null || openedPrecision.format != precisionFormat ||
             openedPrecision.identity != expectedPrecision) return null
+        val profile = asset.png16Profile
+        if (profile != null && (openedPrecision as? RegularPrecisionSource)?.colorSpace != profile) return null
         val uri = sourceUri ?: return null
         val photo = original ?: return null
         val owner = photoOwnerId
@@ -2047,10 +2063,12 @@ fun PhotoEditorScreen(
                 } else {
                     if (expectedPrecision != null) {
                         readVerifiedCatalogBytes(context, uri, identity) { stage, _, check ->
-                            val reopened = stage.inputStream().use {
-                                RegularDevelopSource.open(it, requireNotNull(precisionFormat), expectedPrecision, check)
+                            stage.inputStream().use { input ->
+                                if (profile != null) {
+                                    val source = RegularPrecisionSource.openCatalog(input, expectedPrecision, check)
+                                    if (source.colorSpace != profile) throw IOException("The Catalog PNG16 profile changed.")
+                                } else requireCatalogBayerDng(RegularDngSource.open(input, expectedPrecision, check))
                             }
-                            if (precisionFormat == RegularPrecisionFormat.DNG) requireCatalogBayerDng(reopened)
                         }
                     } else {
                         val verified = readCatalogMedia(context, uri, identity)

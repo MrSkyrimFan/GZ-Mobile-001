@@ -7,7 +7,11 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
-enum class ProSelectionCombine { REPLACE, ADD, SUBTRACT, INTERSECT, INVERT }
+enum class ProSelectionCombine {
+    REPLACE, ADD, SUBTRACT, INTERSECT, INVERT, INVERT_REFINED;
+
+    internal val isInversion: Boolean get() = this == INVERT || this == INVERT_REFINED
+}
 
 /** A normalized position in the selection's reference artboard. */
 data class ProSelectionPoint(val x: Double, val y: Double) {
@@ -43,13 +47,15 @@ private fun requireSelectionBounds(left: Double, top: Double, right: Double, bot
 
 data class ProSelectionOperation(val mode: ProSelectionCombine, val shape: ProSelectionShape) {
     init {
-        require(mode != ProSelectionCombine.INVERT || shape == ARTBOARD)
+        require(!mode.isInversion || shape == ARTBOARD)
     }
 
     companion object {
         private val ARTBOARD = ProSelectionShape.Rectangle(0.0, 0.0, 1.0, 1.0)
 
-        internal fun invertArtboard(): ProSelectionOperation = ProSelectionOperation(ProSelectionCombine.INVERT, ARTBOARD)
+        internal fun invertArtboard(afterRefinement: Boolean = false): ProSelectionOperation =
+            ProSelectionOperation(
+                if (afterRefinement) ProSelectionCombine.INVERT_REFINED else ProSelectionCombine.INVERT, ARTBOARD)
     }
 }
 
@@ -64,9 +70,18 @@ class ProCompoundSelection(
     }
 
     val operations: List<ProSelectionOperation> = Collections.unmodifiableList(ArrayList(operations))
+    private val refinedInversionStart = this.operations.indexOfFirst { it.mode == ProSelectionCombine.INVERT_REFINED }
+    internal val hasRefinedInversion: Boolean get() = refinedInversionStart >= 0
+    internal val refinedInversionCount: Int
+        get() = if (refinedInversionStart < 0) 0 else operations.size - refinedInversionStart
+    internal val geometricOperations: List<ProSelectionOperation>
+        get() = if (refinedInversionStart < 0) operations else operations.subList(0, refinedInversionStart)
 
     init {
         require(this.operations.sumOf { (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0 } <= MAX_TOTAL_LASSO_POINTS)
+        require(refinedInversionStart < 0 || (refinement != null && refinedInversionStart > 0 &&
+            this.operations.subList(refinedInversionStart, this.operations.size)
+                .all { it.mode == ProSelectionCombine.INVERT_REFINED }))
     }
 
     internal val hasInversion: Boolean get() = operations.any { it.mode == ProSelectionCombine.INVERT }
@@ -156,7 +171,7 @@ internal class ProCompoundSelectionSampler internal constructor(
     private data class Step(val mode: ProSelectionCombine, val shape: ProjectedSelectionShape)
 
     private val steps: List<Step> = run {
-        val operations = recipe.operations
+        val operations = recipe.geometricOperations
         val replace = operations.indexOfLast { it.mode == ProSelectionCombine.REPLACE }
         val from = if (replace >= 0) replace else operations.indexOfFirst {
             it.mode == ProSelectionCombine.ADD || it.mode == ProSelectionCombine.INVERT
@@ -219,6 +234,7 @@ internal class ProCompoundSelectionSampler internal constructor(
                             ProSelectionCombine.SUBTRACT -> old and fresh.inv()
                             ProSelectionCombine.INTERSECT -> old and fresh
                             ProSelectionCombine.INVERT -> fresh and old.inv()
+                            ProSelectionCombine.INVERT_REFINED -> error("Refined inversion must follow coverage refinement")
                         }
                     }
                 }

@@ -334,7 +334,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 itemIndex[item.id] = item
                 val source = item.source
                 require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
-                    canonicalUri(source.uri) == source.uri && source.precisionFormat == precisionFormat) {
+                    canonicalUri(source.uri) == source.uri && source.png16DisplayP3 == null &&
+                    source.precisionFormat == precisionFormat) {
                     "Invalid or unsupported catalog owner or source in batch."
                 }
                 val prior = sources.putIfAbsent(source.id, source)
