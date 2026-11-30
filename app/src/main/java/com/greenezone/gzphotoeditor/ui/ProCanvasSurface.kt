@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.onClick
@@ -98,6 +100,8 @@ internal fun ProCanvasSurface(
     val currentView by rememberUpdatedState(view)
     val currentLayer by rememberUpdatedState(layer)
     val stylusTilt by rememberUpdatedState(captureStylusTilt)
+    val currentRulerSize by rememberUpdatedState(rulerSize)
+    var rulerUnit by remember { mutableStateOf(ProRulerUnit.PIXELS) }
     val bitmapPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     var matchedGuides by remember { mutableStateOf(ProGuideMatch()) }
     val toggleLabel = if (controlsVisible) "Hide controls" else "Show controls"
@@ -113,7 +117,13 @@ internal fun ProCanvasSurface(
             objectContext && displayedLayer != null -> "Selected ${displayedLayer.name}, ${displayedLayer.kind.label}"
             else -> null
         }
-        val rulerDescription = rulerSize?.let { "Artboard rulers, ${it.width} by ${it.height} pixels" }
+        val rulerDescription = rulerSize?.let(rulerUnit::description)
+        if (enabled && rulerSize != null) {
+            customActions = listOf(CustomAccessibilityAction(rulerUnit.switchLabel) {
+                rulerUnit = rulerUnit.alternate()
+                true
+            })
+        }
         if (selectionDescription != null && rulerDescription != null) {
             stateDescription = "$selectionDescription. $rulerDescription"
         } else (selectionDescription ?: rulerDescription)?.let { stateDescription = it }
@@ -127,6 +137,8 @@ internal fun ProCanvasSurface(
             val screenH = size.height.toFloat()
             var viewport = currentView
             val initial = ProCanvasFrame(screenW, screenH, documentW, documentH, viewport)
+            val rulerAtDown = currentRulerSize
+            val unitAtDown = rulerUnit
             val start = initial.point(down.position)
             val captureTilt = section == ProSection.PAINT && stylusTilt
             var initialInput = down.proBrushInput(currentEvent, captureTilt)
@@ -250,8 +262,15 @@ internal fun ProCanvasSurface(
                             val handleClaimed = objectDrag != null &&
                                 (role == ProObjectRole.RESIZE || role == ProObjectRole.ROTATE)
                             finishObject(true)
-                            if (!handleClaimed) {
-                                if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
+                            val isHold = change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                            val rulerTap = !isHold && change.changedToUp() && rulerAtDown != null &&
+                                rulerAtDown == currentRulerSize && unitAtDown == rulerUnit &&
+                                ProArtboardRulers.hitsUnit(down.position, initial, rulerAtDown, unitAtDown, this) &&
+                                ProArtboardRulers.hitsUnit(change.position, initial, rulerAtDown, unitAtDown, this)
+                            if (rulerTap) {
+                                rulerUnit = rulerUnit.alternate()
+                            } else if (!handleClaimed) {
+                                if (isHold) {
                                     if (startsInside) events.hold(start)
                                 } else {
                                     val handled = startsInside && role == null && change.changedToUp() &&
@@ -327,7 +346,7 @@ internal fun ProCanvasSurface(
                 canvas.drawLine(x, y - r * 1.5f, x, y + r * 1.5f, guide)
             }
         } finally { canvas.restoreToCount(save) }
-        if (rulerSize != null) ProArtboardRulers.draw(canvas, frame, rulerSize, this)
+        if (rulerSize != null) ProArtboardRulers.draw(canvas, frame, rulerSize, rulerUnit, this)
         // Draw interactive controls outside the artboard clip. The viewport
         // still clips the overlay and the same projected targets handle input.
         if (objectContext && displayedLayer != null) {
