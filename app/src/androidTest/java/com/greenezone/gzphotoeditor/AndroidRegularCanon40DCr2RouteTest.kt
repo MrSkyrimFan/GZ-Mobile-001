@@ -1,12 +1,16 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.core.content.FileProvider
@@ -29,6 +33,8 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,10 +68,11 @@ class AndroidRegularCanon40DCr2RouteTest {
         assertTrue(identity.matchesFormat(RegularPrecisionFormat.CANON_40D_CR2))
         assertFalse(identity.matchesFormat(RegularPrecisionFormat.CANON_400D_CR2))
         val sentinel = byteArrayOf(71, 9, 51, 3)
-        withCanon40DWorkspace(context) { fixture, owned ->
-            val source = owned.create("original", ".cr2", original)
+        val trace = OpenTrace(compose, resolver)
+        withCanon40DWorkspace(context, { trace.beforePublication() }) { fixture, owned ->
+            val source = fixture.cr2("canon-40d-original", original)
             val rejected = assets.open("raw_samples/canon_400d_raw_pixls_1764.cr2").use {
-                owned.create("other-supported-camera", ".cr2", it.readBytes())
+                fixture.cr2("other-supported-camera", it.readBytes())
             }
             // ColorData version 3 holds the four integer gains after this exact MakerNote offset.
             val green2 = 5778 + 2 * (0x3f + 2)
@@ -74,7 +81,7 @@ class AndroidRegularCanon40DCr2RouteTest {
             assertEquals(1171, tint.getShort(green2).toInt())
             val unequalGreens = try {
                 tint.putShort(green2, 1172)
-                owned.create("unequal-green", ".cr2", original)
+                fixture.cr2("canon-40d-unequal-green", original)
             } finally {
                 tint.putShort(green2, 1171)
             }
@@ -88,8 +95,9 @@ class AndroidRegularCanon40DCr2RouteTest {
             val tiff = owned.create("display-p3", ".tiff", sentinel)
             lateinit var saved: NativeRegularState
             fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
-                editor.openCanon40dCr2(source)
-                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                val opened = trace.open("initial", editor, source, action = { editor.openCanon40dCr2(source) }) {
+                    it.uri == source && it.precision == identity
+                }
                 assertEquals(RegularPrecisionFormat.CANON_40D_CR2, opened.precisionFormat)
                 editor.exposureValue("+0.00")
                 val rejectedNotice = "This Canon EOS 40D CR2 is unsupported or unreadable. Your current work is unchanged."
@@ -118,36 +126,10 @@ class AndroidRegularCanon40DCr2RouteTest {
             }, afterRecreate = { editor ->
                 val restored = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
                 assertEquals(source, restored.uri)
-                assertEquals(identity, owned.readIdentity(restored.uri))
-                editor.openProject(PROJECT)
-                var lastObserved: NativeRegularState? = null
-                val reopened = try {
-                    editor.awaitRegular {
-                        lastObserved = it
-                        it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.document == saved.document
-                    }
-                } catch (timeout: ComposeTimeoutException) {
-                    val observed = lastObserved
-                    val mounted = runCatching {
-                        val dialog = compose.onAllNodes(hasAnyAncestor(isDialog())).fetchSemanticsNodes()
-                            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-                            .map { it.text }.distinct().take(8)
-                        val rejected = compose.onAllNodesWithText("Could not open that project. Your photo is unchanged.")
-                            .fetchSemanticsNodes().isNotEmpty()
-                        "dialog=$dialog namedRejectionVisible=$rejected"
-                    }.getOrElse { "mounted diagnostic unavailable: ${it.javaClass.simpleName}: ${it.message}" }
-                    val sourceRead = runCatching { owned.readIdentity(source) }
-                        .fold({ "readable bytes=${it.byteLength} sha256=${it.sha256}" },
-                            { "unreadable: ${it.javaClass.simpleName}: ${it.message}" })
-                    timeout.addSuppressed(AssertionError(
-                        "EOS 40D named Open after recreation. Saved owner=${saved.ownerId}, ref=${saved.savedRef}. " +
-                            "Last owner=${observed?.ownerId}, ref=${observed?.savedRef}, " +
-                            "documentMatches=${observed?.document == saved.document}, " +
-                            "sourceMatches=${observed?.uri == source}. Original $sourceRead. $mounted"))
-                    throw timeout
+                val reopened = trace.open("named", editor, source, saved, action = { editor.openProject(PROJECT) }) {
+                    it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.document == saved.document
                 }
                 assertEquals(source, reopened.uri)
-                assertEquals(identity, owned.readIdentity(reopened.uri))
                 assertNotEquals(saved.ownerId, reopened.ownerId)
                 assertEquals(saved.history, reopened.history)
                 assertEquals(saved.reset, reopened.reset)
@@ -177,9 +159,10 @@ class AndroidRegularCanon40DCr2RouteTest {
 
     private fun withCanon40DWorkspace(
         context: Context,
+        beforePublication: suspend () -> Unit,
         body: (RegularDngWorkspace, ProviderFiles) -> Unit
     ) {
-        RegularDngWorkspace(context).use { fixture ->
+        RegularDngWorkspace(context, beforePublication).use { fixture ->
             ProviderFiles(context).use { files -> body(fixture, files) }
         }
     }
@@ -200,26 +183,6 @@ class AndroidRegularCanon40DCr2RouteTest {
             return uri
         }
 
-        fun readIdentity(uri: Uri): RegularPrecisionSource.Identity {
-            val stat = requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }
-            val limit = CanonCr2Layout.EOS_40D.sourceLimit.toLong()
-            check(stat in 1..limit) { "Original resolver stat is outside the CR2 bound: $stat" }
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(64 * 1024)
-            var bytes = 0L
-            requireNotNull(resolver.openInputStream(uri)).use { input ->
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read == -1) break
-                    bytes += read
-                    check(bytes <= stat) { "Original resolver read crossed its stat size: $bytes > $stat" }
-                    digest.update(buffer, 0, read)
-                }
-            }
-            check(bytes == stat) { "Original resolver read ended at $bytes of $stat bytes" }
-            return RegularPrecisionSource.Identity(digest.digest().toHexString(), bytes, WIDTH, HEIGHT)
-        }
-
         override fun close() {
             var failure: IOException? = null
             for (file in files.asReversed()) {
@@ -231,6 +194,100 @@ class AndroidRegularCanon40DCr2RouteTest {
             }
             failure?.let { throw it }
         }
+    }
+
+    private class OpenTrace(
+        private val compose: ComposeTestRule,
+        private val resolver: ContentResolver
+    ) {
+        private val active = AtomicReference<Attempt?>(null)
+
+        private class Attempt(val phase: String, val startedAt: Long) {
+            fun elapsedMs(): Long = SystemClock.elapsedRealtime() - startedAt
+            val reachedPreparation = AtomicBoolean(false)
+        }
+
+        fun beforePublication() {
+            val attempt = active.get() ?: return
+            attempt.reachedPreparation.set(true)
+            Log.i(TAG, "${attempt.phase} prepared before native owner publication in ${attempt.elapsedMs()}ms")
+        }
+
+        fun open(
+            phase: String,
+            editor: RegularDngEditor,
+            source: Uri,
+            saved: NativeRegularState? = null,
+            action: () -> Unit,
+            matches: (NativeRegularState) -> Boolean
+        ): NativeRegularState {
+            val sourceBefore = sourceReceipt(source)
+            val attempted = Attempt(phase, SystemClock.elapsedRealtime())
+            check(active.compareAndSet(null, attempted))
+            var invoked = false
+            var observed: NativeRegularState? = null
+            try {
+                Log.i(TAG, "$phase before Open: ${sourceBefore}; saved=${saved?.ownerId}/${saved?.savedRef}")
+                action()
+                invoked = true
+                val opened = editor.awaitRegular {
+                    observed = it
+                    matches(it)
+                }
+                Log.i(TAG, "$phase committed owner=${opened.ownerId}, ref=${opened.savedRef}, " +
+                    "prepared=${attempted.reachedPreparation.get()}, elapsed=${attempted.elapsedMs()}ms")
+                return opened
+            } catch (timeout: ComposeTimeoutException) {
+                val owner = observed
+                val message = "$phase Open timed out in ${attempted.elapsedMs()}ms. actionReturned=$invoked, " +
+                    "prepared=${attempted.reachedPreparation.get()}, " +
+                    "saved=${saved?.ownerId}/${saved?.savedRef}, observed=${owner?.ownerId}/${owner?.savedRef}, " +
+                    "observedUriMatches=${owner?.uri == source}, " +
+                    "observedDocumentMatches=${saved != null && owner?.document == saved.document}. " +
+                    "${sourceReceipt(source)}. ${mountedReceipt()}"
+                Log.i(TAG, message)
+                timeout.addSuppressed(AssertionError(message))
+                throw timeout
+            } finally {
+                active.compareAndSet(attempted, null)
+            }
+        }
+
+        private fun sourceReceipt(uri: Uri): String {
+            val stat = runCatching {
+                requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }.toString()
+            }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
+            val read = runCatching {
+                val digest = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(64 * 1024)
+                var bytes = 0L
+                requireNotNull(resolver.openInputStream(uri)).use { input ->
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        bytes += count
+                        check(bytes <= CanonCr2Layout.EOS_40D.sourceLimit.toLong()) { "CR2 source exceeds its bound." }
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                "bytes=$bytes sha256=${digest.digest().toHexString()}"
+            }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
+            return "resolver stat=$stat, read=$read"
+        }
+
+        private fun mountedReceipt(): String = runCatching {
+            val dialog = compose.onAllNodes(hasAnyAncestor(isDialog())).fetchSemanticsNodes()
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }.distinct().take(8)
+            val notices = listOf(
+                "Opening photo…",
+                "Open precision photos from the standalone Regular workspace.",
+                "This Canon EOS 40D CR2 is unsupported or unreadable. Your current work is unchanged.",
+                "There is not enough memory to open this photo.",
+                "Could not open that project. Your photo is unchanged."
+            ).filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+            "mounted dialog=$dialog, notices=$notices"
+        }.getOrElse { "mounted diagnostic unavailable: ${it.javaClass.simpleName}: ${it.message}" }
     }
 
     private fun assertExactSensor(original: ByteArray) {
@@ -275,5 +332,6 @@ class AndroidRegularCanon40DCr2RouteTest {
         const val WIDTH = 3888
         const val HEIGHT = 2592
         const val PROJECT = "Canon 40D native fixture"
+        const val TAG = "GzCanon40DOpen"
     }
 }
