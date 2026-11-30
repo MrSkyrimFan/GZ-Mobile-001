@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -33,7 +34,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -737,10 +740,9 @@ class AndroidProPsdRouteTest {
         verifyMountedClipping(clippedAlpha = 128)
     }
 
-    private fun verifyMountedClipping(clippedAlpha: Int) {
+    private fun verifyMountedClipping(clippedAlpha: Int) = withOwnedPsdDocuments("clipping-") { seed ->
         val work = Work(ProDocument(), ProDocument())
         val named = "PSD clipping " + System.nanoTime().toString().takeLast(10)
-        val owned = mutableListOf<Uri>()
         val sourceFolders = mutableSetOf<String>()
         val journal = PendingExportJournal(context.filesDir)
         var editedDocument: ProDocument? = null
@@ -750,9 +752,9 @@ class AndroidProPsdRouteTest {
             val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries(clippedAlpha))
             val wireLayers = ProPsdCodec.read(ByteArrayInputStream(fixture)).layers
             assertEquals(Color.argb(clippedAlpha, 0, 0, 255), psdPixel(wireLayers[1].pixels, 6, 6))
-            val source = download(owned, "clipping-source.psd", ProPsdCodec.MIME, fixture)
+            val source = seed("source.psd", fixture)
             val sentinel = byteArrayOf(19, 46, 73)
-            val destination = download(owned, "clipping-export.psd", ProPsdCodec.MIME, sentinel)
+            val destination = seed("export.psd", sentinel)
             work.importUri = source
             work.destinationUri = destination
             mount(work)
@@ -876,7 +878,24 @@ class AndroidProPsdRouteTest {
             }
             ProStore.delete(context, named)
             sourceFolders.forEach(::deleteOwnedSources)
-            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private fun withOwnedPsdDocuments(prefix: String, test: ((String, ByteArray) -> Uri) -> Unit) {
+        val app = context.applicationContext
+        val root = File(app.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), prefix).toFile()
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the owned PSD fixtures." } }.use {
+            fun seed(name: String, encoded: ByteArray): Uri {
+                val file = File(folder, name)
+                check(file.createNewFile())
+                val uri = FileProvider.getUriForFile(app, app.packageName + ".nativework", file)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(encoded) }
+                assertArrayEquals(encoded, bytes(uri))
+                return uri
+            }
+            test(::seed)
         }
     }
 
