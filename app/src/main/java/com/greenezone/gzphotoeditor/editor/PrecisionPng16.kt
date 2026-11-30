@@ -29,6 +29,7 @@ internal object PrecisionPng16 {
     private const val RGB = 2
     private const val RGBA = 6
     private const val IHDR = 0x49484452
+    private const val PLTE = 0x504C5445
     private const val SRGB = 0x73524742
     private const val CICP = 0x63494350
     private const val ICCP = 0x69434350
@@ -40,7 +41,7 @@ internal object PrecisionPng16 {
     private const val SRGB_GAMMA = 45_455
     private val signature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val signatureValue = ByteBuffer.wrap(signature).getLong()
-    private val srgbColorSignal = byteArrayOf(1, 13, 0, 1)
+    private const val INVALID_COLOR_SIGNAL = "PNG color metadata is invalid."
     private const val HDR_OPEN_GUIDE = "Open the saved HDR project or an SDR export."
     private val srgbChromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
     private val displayP3Chromaticities = intArrayOf(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
@@ -50,30 +51,31 @@ internal object PrecisionPng16 {
     /**
      * Ordinary Android decoding targets an SDR preview. Inspect cICP before IDAT so a
      * platform that ignores the chunk cannot interpret HDR samples as sRGB.
-     * The platform still decodes the pixels and validates the rest of the file.
+     * Leave SDR color handling and the rest of the file validation to the platform.
      */
     internal fun requireOrdinarySdrColor(source: InputStream, checkActive: () -> Unit) {
         val input = DataInputStream(source.buffered())
         try {
             if (input.readLong() != signatureValue) return
             val scratch = ByteArray(BUFFER_BYTES)
+            var colorSignalAllowed = true
             while (true) {
                 checkActive()
                 val length = input.readInt()
                 val type = input.readInt()
                 if (type == IDAT || type == IEND) return
                 if (type == CICP) {
+                    if (!colorSignalAllowed) throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
+                    colorSignalAllowed = false
                     val signal = readOrdinaryColorSignal(input, length)
                     if (isHdrTransfer(signal[1].toInt())) {
                         throw UnsupportedOpenColorSignal(
                             "HDR PNG cannot be opened as a Regular photo. " + HDR_OPEN_GUIDE
                         )
                     }
-                    if (!signal.contentEquals(srgbColorSignal)) {
-                        throw UnsupportedOpenColorSignal("This PNG color encoding cannot be opened in Regular.")
-                    }
                     continue
                 }
+                if (type == PLTE) colorSignalAllowed = false
                 if (length < 0) return
                 var remaining = length
                 while (remaining > 0) {
@@ -90,15 +92,16 @@ internal object PrecisionPng16 {
     }
 
     private fun readOrdinaryColorSignal(input: DataInputStream, length: Int): ByteArray {
-        val message = "PNG color metadata is invalid."
-        if (length != 4) throw UnsupportedOpenColorSignal(message)
+        if (length != 4) throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
         val signal = ByteArray(4)
         try {
             input.readFully(signal)
             val crc = chunkCrc(CICP).apply { update(signal) }
-            if (input.readInt() != crc.value.toInt()) throw UnsupportedOpenColorSignal(message)
+            if (input.readInt() != crc.value.toInt() || signal[2].toInt() != 0 || signal[3].toInt() !in 0..1) {
+                throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
+            }
         } catch (_: EOFException) {
-            throw UnsupportedOpenColorSignal(message)
+            throw UnsupportedOpenColorSignal(INVALID_COLOR_SIGNAL)
         }
         return signal
     }
