@@ -3742,20 +3742,6 @@ fun PhotoEditorScreen(
                             }
                         })
                     }
-                    val sharpenablePng = precisionSource?.identity?.let {
-                        PrecisionPng16.supportsStandardDimensions(it.width, it.height)
-                    } == true
-                    if (hasPhoto && !child && !isHdrMerge && sharpenablePng) {
-                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_SHARPENED_PNG, "Export sharpened 16-bit PNG…") {
-                            val precision = precisionSource
-                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
-                                gestureStart == null && precision != null && precision !is RegularHdrSource &&
-                                !cancelDraft()) {
-                                photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
-                                    precision.format, sharpenPngOutput = true)
-                            }
-                        })
-                    }
                     if (hasPhoto && !child && precisionSource != null && !isHdrMerge) {
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Export 16-bit TIFF…") {
                             if (!busy && !exporting && !cancelDraft()) {
@@ -3768,6 +3754,20 @@ fun PhotoEditorScreen(
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
                                 photoPackageTransfer == null && !cancelDraft()) {
                                 photoPackageChoice = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                            }
+                        })
+                    }
+                    val sharpenablePng = precisionSource?.identity?.let {
+                        PrecisionPng16.supportsStandardDimensions(it.width, it.height)
+                    } == true
+                    if (hasPhoto && !child && !isHdrMerge && sharpenablePng) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_SHARPENED_PNG, "Export sharpened 16-bit PNG…") {
+                            val precision = precisionSource
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                gestureStart == null && precision != null && precision !is RegularHdrSource &&
+                                !cancelDraft()) {
+                                photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
+                                    precision.format, sharpenPngOutput = true)
                             }
                         })
                     }
