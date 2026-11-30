@@ -77,6 +77,32 @@ internal object RegularDngTestBytes {
     val subTileIdentity = RegularPrecisionSource.Identity(
         "2c5cd8c8135b388e4ed3a44a7ef82dd81550665bf67318f846f2ce7242cd480d", 984L, 3, 4
     )
+    val linearRawIdentity = RegularPrecisionSource.Identity(
+        "15b761972a32752d119bc1564b4988f59c1cac3067cce9852fcd354540298024", 694L, 3, 4
+    )
+
+    // Independently written 5 × 6 classic TIFF in three strips, with a 3 × 4 ActiveArea.
+    // Each active input is [21000, 14500, 10500] over per-plane black/white levels.
+    private val linearRawFixture = """
+        SUkqAAgAAAAZAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAOgEAAAMBAwABAAAAAQAAAAYB
+        AwABAAAATIgAABEBBAADAAAAQAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAADAAAATAEAABwB
+        AwABAAAAAQAAAFMBAwADAAAAWAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgASAAAAXgEAABnGAwACAAAAAQABABrG
+        AwADAAAAcAEAAB3GBAADAAAAdgEAAB/GBAACAAAAggEAACDGBAACAAAAigEAACHGCgAJAAAAkgEAACjGBQADAAAA2gEAAFrG
+        AwABAAAAFQAAAI3GBAAEAAAA8gEAAAAAAAAQABAAEAACAgAAPgIAAHoCAAA8AAAAPAAAADwAAAABAAEAAQBMaW5lYXJSYXcg
+        Zml4dHVyZQDoA9AHuAsooAAAIMsAABj2AAAAAAAAAAAAAAMAAAAEAAAAAQAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAEA
+        AAABAAAAAQAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAgAAAAEAAAAEAAAAAQAAAAEA
+        AAAFAAAABAAAAGDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnAhSpDgEKQhSpDgEKQhSpDgEKWDquIhAnGDq
+        uIhAnAhSpDgEKQhSpDgEKQhSpDgEKWDquIhAnGDquIhAnAhSpDgEKQhSpDgEKQhSpDgEKWDquIhAnGDquIhAnAhSpDgEKQhS
+        pDgEKQhSpDgEKWDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnGDquIhAnA==
+    """.trimIndent()
+
+    fun linearRaw(): ByteArray = Base64.decode(linearRawFixture, Base64.DEFAULT)
+
+    fun invalidLinearRawPlane(): ByteArray = linearRaw().apply {
+        // The independently written green WhiteLevel must be greater than its black level.
+        ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(378, 2_000)
+    }
+
     val destinationSentinel get() = byteArrayOf(17, 31, 47, 83)
     val standardMinusOneEv get() = intArrayOf(25_939, 35_834, 49_786)
 
