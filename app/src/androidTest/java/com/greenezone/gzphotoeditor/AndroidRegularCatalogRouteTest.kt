@@ -1291,7 +1291,7 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(native, asset.precisionIdentity())
                         select(originalItem.id)
                         tap("Batch export…")
-                        awaitText("Open 16-bit Catalog photos in Regular to export.")
+                        awaitText("Choose 16-bit sRGB PNG for native Catalog photos.")
                         compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
                         tap("Back to catalog")
 

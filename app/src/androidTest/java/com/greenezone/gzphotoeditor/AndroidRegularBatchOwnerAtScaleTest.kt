@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.system.StructStat
 import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -37,12 +38,15 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.Fixture
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
@@ -56,18 +60,24 @@ import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
+import com.greenezone.gzphotoeditor.ui.openEmptyNativePng16BatchDestination
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.runBlocking
@@ -681,6 +691,202 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(2, documents.createCalls)
             assertEquals(2, documents.writeCalls)
             assertArrayEquals(sourceBytes, fixture.read(sourceUri))
+        }
+    }
+
+    @Test fun nativeCatalogBatchPng16RefusesOriginalAliasAndColdRetriesFrozenRgba16() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-batch-png16-").toFile()
+        try {
+            Fixture().use { fixture ->
+                val originalBytes = batchRgba16Fixture()
+                val authority = context.packageName + ".hdrmerge"
+                val sourceFile = File(folder, "sample.png").apply { writeBytes(originalBytes) }
+                val outputFile = File(folder, "new.png").apply { check(createNewFile()) }
+                val sourceUri = FileProvider.getUriForFile(context, authority, sourceFile)
+                val alias = escapedFileProviderAlias(fixture.resolver, sourceUri)
+                val outputUri = FileProvider.getUriForFile(context, authority, outputFile)
+                val firstFolder = Uri.parse("content://$authority/tree/first")
+                val secondFolder = Uri.parse("content://$authority/tree/second")
+                val refusal = AtomicReference<String?>()
+                val documents = object : RegularBatchDocuments {
+                    override fun persistScope(tree: Uri) = requireScope(tree)
+                    override fun requireScope(tree: Uri) { check(tree == firstFolder || tree == secondFolder) }
+                    override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
+                        check(plan.nativePng16 && plan.mime == "image/png")
+                        val tree = Uri.parse(plan.scopeUri)
+                        requireScope(tree)
+                        beforeCreate()
+                        val target = if (tree == firstFolder) alias else outputUri
+                        return RegularBatchExport.Destination(plan.scopeUri, target.toString(), "$authority:${tree.lastPathSegment}")
+                    }
+
+                    override fun write(target: RegularBatchExport.Destination): OutputStream =
+                        error("Native PNG16 must use the protected descriptor writer.")
+
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+                        return try {
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                        } catch (failure: IOException) {
+                            refusal.set(failure.message)
+                            throw failure
+                        }
+                    }
+
+                    override fun read(target: RegularBatchExport.Destination) =
+                        requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                }
+                val source = RegularCatalog.SourceAsset(UUID.randomUUID(), sourceUri.toString(), sha256(originalBytes),
+                    originalBytes.size.toLong(), RegularCatalog.Png16Srgb(3, 2))
+                val itemId = UUID.randomUUID()
+                val recipe = EditDocument(grade = Grade(exposure = -1f))
+                val original = (RegularCatalog.empty().importOriginal(source, itemId, UUID.randomUUID(),
+                    "Precision Batch", recipe) as RegularCatalog.Update.Accepted).catalog
+                val collectionId = UUID.randomUUID()
+                val catalog = (original.createSmartCollection(collectionId, "Native batch deliveries",
+                    RegularCatalog.SmartRule(flag = RegularCatalog.Flag.UNFLAGGED)) as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+                val runner: (Context) -> RegularBatchRunner = { storage -> RegularBatchRunner(storage, documents) }
+
+                val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch(collectionId)
+                    tap("Select all shown")
+                    compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
+                    val precision = await("16-bit sRGB PNG")
+                    if (!precision.isDisplayed()) precision.performScrollTo()
+                    precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
+                    tap("Choose output folder…")
+                    deliver(picker, firstFolder)
+                    await("Destination uncertain").assertIsDisplayed()
+                    requireNotNull(runner(fixture.storage).active()).job
+                }
+                assertEquals("The batch destination refers to the original. It was left untouched.", refusal.get())
+                assertArrayEquals(originalBytes, fixture.read(sourceUri))
+                assertEquals(0L, outputFile.length())
+                val frozen = paused.items.single()
+                val attempted = frozen.outputs.single()
+                assertEquals(recipe, frozen.document())
+                assertEquals(source, frozen.source)
+                assertTrue(attempted.plan.nativePng16)
+                assertEquals(Phase.UNCERTAIN, attempted.phase)
+                assertEquals(alias.toString(), requireNotNull(attempted.currentAttempt).destination.uri)
+                val stage = requireNotNull(attempted.stage)
+                assertEquals(RegularBatchExport.StagePixelSize(3, 2), stage.pixelSize)
+
+                val journal = File(fixture.storage.filesDir,
+                    "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+                DataInputStream(journal.inputStream()).use { wire ->
+                    assertEquals(0x475a424a, wire.readInt())
+                    assertEquals(6, wire.readUnsignedShort())
+                }
+                assertEquals(paused.snapshot, journal.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
+                val latest = snapshot(fixture.catalogStore)
+                val changed = (latest.catalog.edit(itemId, requireNotNull(latest.catalog.item(itemId)).version,
+                    UUID.randomUUID(), EditDocument()) as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(latest.identity, changed) is RegularCatalogStore.Result.Ok)
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch(collectionId)
+                    await("16-bit sRGB PNG").assertIsDisplayed()
+                    assertEquals(paused.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                    tap("Retry in a different folder…")
+                    deliver(picker, secondFolder)
+                    await("1 of 1 verified", 60_000).assertIsDisplayed()
+                }
+
+                val completed = requireNotNull(runner(fixture.storage).active()).job
+                val finalItem = completed.items.single()
+                val final = finalItem.outputs.single()
+                assertEquals(frozen.recipe, finalItem.recipe)
+                assertEquals(frozen.source, finalItem.source)
+                assertEquals(attempted.plan, final.plan)
+                assertEquals(stage, final.stage)
+                assertEquals(2, final.attempts.size)
+                assertEquals(attempted.currentAttempt, final.attempts.first())
+                val output = fixture.read(outputUri)
+                val publication = requireNotNull(final.publication)
+                assertEquals(outputUri.toString(), publication.destination.uri)
+                assertEquals(RegularBatchExport.Bytes(sha256(output), output.size.toLong()), publication.independentlyRead)
+                assertBatchRgba16Delivery(output)
+                assertArrayEquals(originalBytes, fixture.read(sourceUri))
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun batchRgba16Fixture(): ByteArray = ByteArrayOutputStream().also { result ->
+        fun DataOutputStream.chunk(name: String, data: ByteArray) {
+            val tag = name.toByteArray(Charsets.US_ASCII)
+            writeInt(data.size)
+            write(tag)
+            write(data)
+            writeInt(CRC32().apply { update(tag); update(data) }.value.toInt())
+        }
+        DataOutputStream(result).use { png ->
+            png.writeLong(0x89504E470D0A1A0AUL.toLong())
+            png.chunk("IHDR", ByteBuffer.allocate(13).putInt(3).putInt(2).put(byteArrayOf(16, 6, 0, 0, 0)).array())
+            png.chunk("sRGB", byteArrayOf(0))
+            val compressed = ByteArrayOutputStream()
+            DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
+                repeat(2) {
+                    rows.writeByte(0)
+                    intArrayOf(32768, 16384, 49152, 0x8123, 32776, 0, 65535, 0xffff,
+                        40000, 200, 9876, 0x1234).forEach(rows::writeShort)
+                }
+            }
+            png.chunk("IDAT", compressed.toByteArray())
+            png.chunk("IEND", byteArrayOf())
+        }
+    }.toByteArray()
+
+    private fun assertBatchRgba16Delivery(bytes: ByteArray) {
+        val compressed = ByteArrayOutputStream()
+        val chunks = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504E470D0A1A0AUL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                assertTrue(size in 0..4096)
+                val tag = ByteArray(4).also(png::readFully)
+                val data = ByteArray(size).also(png::readFully)
+                assertEquals(CRC32().apply { update(tag); update(data) }.value.toInt(), png.readInt())
+                val kind = tag.toString(Charsets.US_ASCII)
+                chunks += kind
+                when (kind) {
+                    "IHDR" -> assertArrayEquals(
+                        ByteBuffer.allocate(13).putInt(3).putInt(2).put(byteArrayOf(16, 6, 0, 0, 0)).array(), data
+                    )
+                    "sRGB" -> assertArrayEquals(byteArrayOf(0), data)
+                    "gAMA" -> assertArrayEquals(ByteBuffer.allocate(4).putInt(45455).array(), data)
+                    "IDAT" -> compressed.write(data)
+                    "IEND" -> {
+                        assertEquals(0, size)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected native batch PNG chunk $kind")
+                }
+            }
+        }
+        assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            repeat(2) {
+                assertEquals(0, rows.readUnsignedByte())
+                val rgba = IntArray(12) { rows.readUnsignedShort() }
+                // Independent sRGB transfer of the first two red codes at 0.5 linear exposure.
+                assertEquals(23644, rgba[0])
+                assertEquals(23650, rgba[4])
+                assertArrayEquals(intArrayOf(0x8123, 0xffff, 0x1234), intArrayOf(rgba[3], rgba[7], rgba[11]))
+            }
+            assertEquals(-1, rows.read())
         }
     }
 

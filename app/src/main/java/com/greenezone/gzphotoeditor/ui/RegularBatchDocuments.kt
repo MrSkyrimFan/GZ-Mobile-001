@@ -3,8 +3,12 @@ package com.greenezone.gzphotoeditor.ui
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructStat
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import java.io.IOException
 import java.io.InputStream
@@ -16,6 +20,8 @@ internal interface RegularBatchDocuments {
     fun requireScope(tree: Uri)
     fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination
     fun write(target: RegularBatchExport.Destination): OutputStream
+    fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream =
+        throw IOException("This batch destination cannot protect a native original.")
     fun read(target: RegularBatchExport.Destination): InputStream
 }
 
@@ -91,6 +97,15 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
         return resolver.openOutputStream(uri, "wt") ?: throw IOException("The batch destination could not be opened.")
     }
 
+    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+        val uri = requireExactDestination(target)
+        val info = documentInfo(uri)
+        if (info.bytes != 0L || info.flags and Document.FLAG_SUPPORTS_WRITE == 0) {
+            throw IOException("The new batch destination is no longer empty. It was left untouched.")
+        }
+        return openEmptyNativePng16BatchDestination(resolver, uri, original)
+    }
+
     override fun read(target: RegularBatchExport.Destination): InputStream {
         val uri = requireExactDestination(target)
         return resolver.openInputStream(uri) ?: throw IOException("The batch destination could not be read back.")
@@ -138,5 +153,30 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
 
     private companion object {
         const val MAX_FOLDER_ENTRIES = 4_096
+    }
+}
+
+/** The same nontruncating descriptor is checked for aliases and used for the copy. */
+internal fun openEmptyNativePng16BatchDestination(
+    resolver: ContentResolver, uri: Uri, original: StructStat
+): OutputStream {
+    val writer = resolver.openFileDescriptor(uri, "rw")
+        ?: throw IOException("The native batch destination could not be opened.")
+    try {
+        val destination = Os.fstat(writer.fileDescriptor)
+        if (!OsConstants.S_ISREG(destination.st_mode)) {
+            throw IOException("Choose a regular destination document to protect the native original.")
+        }
+        if (destination.st_dev == original.st_dev && destination.st_ino == original.st_ino) {
+            throw IOException("The batch destination refers to the original. It was left untouched.")
+        }
+        if (destination.st_size != 0L) {
+            throw IOException("The batch destination is no longer empty. It was left untouched.")
+        }
+        Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
+        return ParcelFileDescriptor.AutoCloseOutputStream(writer)
+    } catch (failure: Throwable) {
+        try { writer.close() } catch (closeFailure: Throwable) { failure.addSuppressed(closeFailure) }
+        throw failure
     }
 }
