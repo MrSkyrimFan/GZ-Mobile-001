@@ -107,10 +107,12 @@ internal fun ProOrderedEffectsPanel(
         val records = stack?.effects.orEmpty()
         val selection = records.indexOfFirst { it.id == selectedId }
         val current = records.getOrNull(selection)
-        // Group sliders keep draft values in the deck until Apply. Selection,
-        // document revision and lock changes each retire the draft.
-        var groupSettings by remember(target, current, available) { mutableStateOf<ProEffectInstance?>(null) }
-        val stackAvailable = available && groupSettings == null
+        // Keep the draft guard shared by callbacks from every effect selection in this deck.
+        // A new owner, revision or locked state retires both the draft and its selection.
+        var groupSettings by remember(target, available) { mutableStateOf<ProEffectInstance?>(null) }
+        var groupSettingsEffectId by remember(target, available) { mutableStateOf(selectedId) }
+        fun canChangeStack(): Boolean = !groupOutput || groupSettings == null
+        val stackAvailable = available && canChangeStack()
         val stackFull = records.size >= ProEffectStack.MAX_EFFECTS
         val mayAdd = stackAvailable && canAdd && !stackFull
         var choosing by remember(target, available, canAdd) { mutableStateOf(false) }
@@ -124,11 +126,11 @@ internal fun ProOrderedEffectsPanel(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (groupOutput && records.isEmpty() && !choosing) {
                 EffectAction("Add Invert", "add", mayAdd, Modifier.weight(1f), groupTag = true) {
-                    onAdd(target, ProPixelEffect.INVERT)
+                    if (canChangeStack()) onAdd(target, ProPixelEffect.INVERT)
                 }
             }
             TextButton(
-                onClick = { choosing = !choosing }, enabled = mayAdd,
+                onClick = { if (canChangeStack()) choosing = !choosing }, enabled = mayAdd,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-add").semantics {
                     stateDescription = if (choosing && mayAdd) "Expanded" else "Collapsed"
                 }
@@ -145,8 +147,10 @@ internal fun ProOrderedEffectsPanel(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (kind in row) {
                         EffectAction(kind.label, "add-" + kind.name.lowercase(), true, Modifier.weight(1f)) {
-                            choosing = false
-                            onAdd(target, kind)
+                            if (canChangeStack()) {
+                                choosing = false
+                                onAdd(target, kind)
+                            }
                         }
                     }
                 }
@@ -173,8 +177,11 @@ internal fun ProOrderedEffectsPanel(
         ) {
             records.forEachIndexed { index, instance ->
                 EffectOrderChoice(instance, index + 1, selected = index == selection, enabled = stackAvailable) {
-                    choosing = false
-                    onSelect(ProOrderedEffectTarget(target, instance.id))
+                    if (canChangeStack()) {
+                        if (groupOutput) groupSettingsEffectId = instance.id
+                        choosing = false
+                        onSelect(ProOrderedEffectTarget(target, instance.id))
+                    }
                 }
             }
         }
@@ -182,6 +189,11 @@ internal fun ProOrderedEffectsPanel(
 
         val effect = ProOrderedEffectTarget(target, current.id)
         val displayed = groupSettings ?: current
+        fun stageGroupSettings(edit: (ProEffectInstance) -> ProEffectInstance) {
+            if (groupSettingsEffectId == current.id) {
+                groupSettings = edit(groupSettings ?: current).takeUnless { it == current }
+            }
+        }
         Text(current.label, color = EditorWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag("pro-effects-selected"))
         val strength = ((displayed.strength * 100f / 255f).roundToInt()).toString() + "%"
@@ -191,7 +203,7 @@ internal fun ProOrderedEffectsPanel(
             onChange = { next ->
                 val rounded = next.roundToInt()
                 if (groupOutput) {
-                    groupSettings = (groupSettings ?: current).copy(strength = rounded).takeUnless { it == current }
+                    stageGroupSettings { it.copy(strength = rounded) }
                 } else if (rounded != current.strength) onStrength?.invoke(effect, rounded)
             },
             onFinished = { if (!groupOutput) onValueFinished?.invoke(effect, ProOrderedEffectSetting.STRENGTH) }
@@ -214,7 +226,7 @@ internal fun ProOrderedEffectsPanel(
                 displayed.amount, 0f..1f, steps = if (threshold) 0 else 5, enabled = available,
                 onChange = {
                     if (groupOutput) {
-                        groupSettings = (groupSettings ?: current).copy(amount = it).takeUnless { it == current }
+                        stageGroupSettings { draft -> draft.copy(amount = it) }
                     } else if (it != current.amount) onAmount?.invoke(effect, it)
                 },
                 onFinished = { if (!groupOutput) onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) }
@@ -236,19 +248,22 @@ internal fun ProOrderedEffectsPanel(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             EffectAction("Move up", "move-up", stackAvailable && selection > 0, Modifier.weight(1f)) {
-                records.getOrNull(selection - 1)?.let { onMoveBefore(effect, it.id) }
+                if (canChangeStack()) records.getOrNull(selection - 1)?.let { onMoveBefore(effect, it.id) }
             }
             EffectAction("Move down", "move-down", stackAvailable && selection < records.lastIndex, Modifier.weight(1f)) {
-                onMoveBefore(effect, records.getOrNull(selection + 2)?.id)
+                if (canChangeStack()) onMoveBefore(effect, records.getOrNull(selection + 2)?.id)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val subject = if (groupOutput) current.label else "effect"
             EffectAction(if (current.enabled) "Disable $subject" else "Enable $subject",
                 if (groupOutput) "toggle" else "enabled", stackAvailable,
-                Modifier.weight(1f), groupTag = groupOutput) { onEnabled(effect, !current.enabled) }
-            EffectAction("Remove $subject", "remove", stackAvailable, Modifier.weight(1f),
-                groupTag = groupOutput) { onRemove(effect) }
+                Modifier.weight(1f), groupTag = groupOutput) {
+                if (canChangeStack()) onEnabled(effect, !current.enabled)
+            }
+            EffectAction("Remove $subject", "remove", stackAvailable, Modifier.weight(1f), groupTag = groupOutput) {
+                if (canChangeStack()) onRemove(effect)
+            }
         }
         if (!groupOutput && current.spatialSource == null && onBrightnessRange != null) {
             EffectBrightnessEditor(effect, current.brightnessRange, available) { onBrightnessRange(effect, it) }
