@@ -25,12 +25,13 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
     data class Request(
         val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
-        val embedCatalogCredit: Boolean = false
+        val embedCatalogCredit: Boolean = false, val displayP3Png: Boolean = false
     )
 
     data class OutputPlan internal constructor(
         val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
-        val numbered: Boolean = false, val jpegCreditLine: String? = null
+        val numbered: Boolean = false, val jpegCreditLine: String? = null,
+        val displayP3Png: Boolean = false
     ) {
         val fileName: String get() {
             val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
@@ -304,7 +305,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         item.metadata.creditLine?.takeIf(String::isNotEmpty)
                     } else null
                     Output(OutputPlan(
-                        it.id, stem, scope, it.settings, numbered = numberedNames != null, jpegCreditLine = credit
+                        it.id, stem, scope, it.settings, numbered = numberedNames != null, jpegCreditLine = credit,
+                        displayP3Png = it.displayP3Png
                     ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
@@ -361,6 +363,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val credit = plan.jpegCreditLine
                     require(credit == null || (plan.settings.format == ImageExportFormat.JPEG &&
                         RegularJpegRights.validCredit(credit))) { "Invalid frozen JPEG credit." }
+                    require(!plan.displayP3Png || plan.settings.format == ImageExportFormat.PNG) {
+                        "Display P3 batch output requires PNG."
+                    }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {
                         require(plan.stem == numberedStem &&
