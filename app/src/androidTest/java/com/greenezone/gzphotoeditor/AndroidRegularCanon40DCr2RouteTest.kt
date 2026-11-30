@@ -1,9 +1,11 @@
 package com.greenezone.gzphotoeditor
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -13,7 +15,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
@@ -28,11 +29,10 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.Closeable
-import java.io.File
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
@@ -91,8 +91,8 @@ class AndroidRegularCanon40DCr2RouteTest {
                 }
             }
             assertEquals("The two Canon green white-balance gains differ.", calibrationError.message)
-            val png = owned.create("sRGB", ".png", sentinel)
-            val tiff = owned.create("display-p3", ".tiff", sentinel)
+            val png = owned.create("sRGB", "png", "image/png", sentinel)
+            val tiff = owned.create("display-p3", "tif", "image/tiff", sentinel)
             lateinit var saved: NativeRegularState
             fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
                 val opened = trace.open("initial", editor, source, action = { editor.openCanon40dCr2(source) }) {
@@ -145,11 +145,11 @@ class AndroidRegularCanon40DCr2RouteTest {
                     assertEquals(reopened.document, request.edits)
                     assertArrayEquals(sentinel, fixture.read(png))
                 }
-                waitForOutput("Saved 3888 × 2592 · 16-bit PNG")
+                waitForOutput("Saved 3888 × 2592 · 16-bit PNG", journal)
                 witness.assertPng(resolver, png, fixture.storage.cacheDir, anchors)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 editor.sendTiff("Display P3", tiff) { assertArrayEquals(sentinel, fixture.read(tiff)) }
-                waitForOutput("Saved 3888 × 2592 · 16-bit TIFF · Display P3")
+                waitForOutput("Saved 3888 × 2592 · 16-bit TIFF · Display P3", journal)
                 witness.assertTiff(resolver, tiff, anchors)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             })
@@ -160,36 +160,37 @@ class AndroidRegularCanon40DCr2RouteTest {
     private fun withCanon40DWorkspace(
         context: Context,
         beforePublication: suspend () -> Unit,
-        body: (RegularDngWorkspace, ProviderFiles) -> Unit
+        body: (RegularDngWorkspace, OutputDocuments) -> Unit
     ) {
         RegularDngWorkspace(context, beforePublication).use { fixture ->
-            ProviderFiles(context).use { files -> body(fixture, files) }
+            OutputDocuments(context).use { files -> body(fixture, files) }
         }
     }
 
-    private class ProviderFiles(private val context: Context) : Closeable {
-        private val root = File(context.filesDir, "collage-package-sources-v1")
-        private val files = mutableListOf<File>()
+    private class OutputDocuments(context: Context) : Closeable {
         private val resolver = context.contentResolver
+        private val documents = mutableListOf<Uri>()
 
-        init {
-            check(root.isDirectory || root.mkdirs()) { "Could not create the existing fixture provider root." }
-        }
-
-        fun create(role: String, extension: String, bytes: ByteArray): Uri {
-            val file = File.createTempFile("gz-canon40d-$role-", extension, root).also { files.add(it) }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
+        fun create(role: String, extension: String, mime: String, bytes: ByteArray): Uri {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-canon40d-$role-${UUID.randomUUID()}.$extension")
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+            documents += uri
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             return uri
         }
 
         override fun close() {
-            var failure: IOException? = null
-            for (file in files.asReversed()) {
-                if (file.exists() && !file.delete()) {
-                    val error = IOException("Could not remove owned EOS 40D fixture: ${file.name}")
-                    val primary = failure
-                    if (primary == null) failure = error else primary.addSuppressed(error)
+            var failure: Throwable? = null
+            for (uri in documents.asReversed()) {
+                try {
+                    assertEquals("Could not remove owned EOS 40D output $uri", 1, resolver.delete(uri, null, null))
+                } catch (error: Throwable) {
+                    val first = failure
+                    if (first == null) failure = error else if (first !== error) first.addSuppressed(error)
                 }
             }
             failure?.let { throw it }
@@ -322,9 +323,25 @@ class AndroidRegularCanon40DCr2RouteTest {
         }
     }
 
-    private fun waitForOutput(text: String) {
-        compose.waitUntil(75_000) {
-            compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun waitForOutput(text: String, journal: PendingExportJournal) {
+        try {
+            compose.waitUntil(75_000) {
+                compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            val pending = runCatching { journal.read(ExportWorkspace.PHOTO) }
+                .fold({ "phase=${it?.phase}, owner=${it?.nativeOwnerId}" },
+                    { "journal unavailable: ${it.javaClass.simpleName}: ${it.message}" })
+            val notice = runCatching {
+                listOf("Export destination cannot overwrite the original.", "Export failed:", "Exporting image…", "Saved ")
+                    .flatMap { compose.onAllNodesWithText(it, substring = true).fetchSemanticsNodes() }
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .map { it.text }.distinct().take(8)
+            }.fold({ "notices=$it" }, { "notices unavailable: ${it.javaClass.simpleName}: ${it.message}" })
+            val receipt = "Waiting for $text. $pending, $notice"
+            Log.i(TAG, receipt)
+            timeout.addSuppressed(AssertionError(receipt))
+            throw timeout
         }
     }
 
