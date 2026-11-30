@@ -54,7 +54,8 @@ internal class NikonPackedNefSensor private constructor(
                 RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12,
                 RegularRawCameraCapability.CANON_EOS_400D_LOSSLESS_12,
                 RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14,
-                RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14 ->
+                RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14,
+                RegularRawCameraCapability.CANON_EOS_30D_LOSSLESS_12 ->
                     throw Unsupported("Choose the Canon CR2 command for this camera.")
             }
             val bytes = readSource(source, checkActive)

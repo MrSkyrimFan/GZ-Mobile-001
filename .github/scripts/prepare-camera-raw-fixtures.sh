@@ -23,3 +23,5 @@ download_fixture 'https://raw.pixls.us/getfile.php/1764/nice/Canon%20-%20EOS%204
     '0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595' 'canon_400d_raw_pixls_1764.cr2'
 download_fixture 'https://raw.pixls.us/getfile.php/2101/nice/Canon%20-%20EOS%2040D%20-%20RAW%20%283%3A2%29.CR2' \
     '775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be' 'canon_40d_raw_pixls_2101.cr2'
+download_fixture 'https://raw.pixls.us/getfile.php/1791/nice/Canon%20-%20EOS%2030D%20-%20RAW%20%283%3A2%29.CR2' \
+    'fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f' 'canon_30d_raw_pixls_1791.cr2'

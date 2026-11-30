@@ -34,6 +34,7 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.CANON_450D_CR2 -> CANON_450D_CR2_VERSION
             RegularPrecisionFormat.CANON_400D_CR2 -> CANON_400D_CR2_VERSION
             RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_VERSION
+            RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_VERSION
         }
         state.regular?.let(::validateWorkingProfileUse)
         if (version != VERSION) {
@@ -109,6 +110,9 @@ internal class NativeWorkCodec(
                     CANON_40D_CR2_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.CANON_40D_CR2.name &&
                         !state.has("link"))
+                    CANON_30D_CR2_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.CANON_30D_CR2.name &&
+                        !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -128,6 +132,7 @@ internal class NativeWorkCodec(
             CANON_450D_CR2_VERSION -> RegularPrecisionFormat.CANON_450D_CR2
             CANON_400D_CR2_VERSION -> RegularPrecisionFormat.CANON_400D_CR2
             CANON_40D_CR2_VERSION -> RegularPrecisionFormat.CANON_40D_CR2
+            CANON_30D_CR2_VERSION -> RegularPrecisionFormat.CANON_30D_CR2
             else -> RegularPrecisionFormat.PNG16
         }
         val state = NativeWorkState(
@@ -514,6 +519,7 @@ internal class NativeWorkCodec(
         private const val CANON_450D_CR2_VERSION = 11
         private const val CANON_400D_CR2_VERSION = 12
         private const val CANON_40D_CR2_VERSION = 13
+        private const val CANON_30D_CR2_VERSION = 15
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val MAX_KEY = 200
