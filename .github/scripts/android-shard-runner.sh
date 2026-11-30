@@ -185,11 +185,16 @@ if [[ "$adb_status" == 0 && "$capture_status" == 0 ]] &&
   ordinary_status=0
 fi
 
-# A red ordinary run must not discard independent recovery. The helper starts
-# from the same already installed APKs and retains its own force-stop receipts.
+# A red ordinary run must not discard independent recovery. Keep the installed
+# APKs and clear ordinary test state before the U1 seed.
 recovery_status=not-requested
 if [[ "$with_recovery" == true ]]; then
-  if bash "$script_dir/android-process-recovery.sh" "$app_id" "$test_id" "$receipts/recovery" \
+  if ! adb shell pm clear "$app_id" 2>&1 | tr -d '\r' | tee "$receipts/recovery.pre-u1-clear.txt" ||
+      ! grep -Fxq Success "$receipts/recovery.pre-u1-clear.txt"; then
+    echo "U1 recovery did not start: could not clear the app after ordinary instrumentation." |
+      tee -a "$receipts/recovery.pre-u1-clear.txt" >&2
+    recovery_status=1
+  elif bash "$script_dir/android-process-recovery.sh" "$app_id" "$test_id" "$receipts/recovery" \
       2>&1 | tee "$receipts/recovery.console.txt"; then
     recovery_status=0
   else
