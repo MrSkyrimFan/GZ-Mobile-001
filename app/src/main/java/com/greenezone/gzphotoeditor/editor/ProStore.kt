@@ -91,6 +91,7 @@ object ProStore {
     private const val GROUP_FILTER_STROKE_FLOW_VERSION = 72
     private const val GROUP_BEVEL_LIGHT_VERSION = 73
     private const val MATERIAL_REGION_VERSION = 74
+    private const val CLONE_STACK_SAMPLING_VERSION = 75
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -591,7 +592,8 @@ object ProStore {
                 val record = ProAuthoredCloneCodec.prepare(layer.getJSONObject(field),
                     allowHarmonicFill = field == ProAuthoredCloneCodec.FIELD && version >= HARMONIC_FILL_VERSION,
                     allowSeamlessBlend = field == ProAuthoredCloneCodec.FIELD && version >= SEAMLESS_BLEND_VERSION,
-                    allowAlignedClone = field == ProAuthoredCloneCodec.FIELD && version >= ALIGNED_CLONE_VERSION)
+                    allowAlignedClone = field == ProAuthoredCloneCodec.FIELD && version >= ALIGNED_CLONE_VERSION,
+                    allowStackSampling = field == ProAuthoredCloneCodec.FIELD && version >= CLONE_STACK_SAMPLING_VERSION)
                 require(record.target.layerId == layer.get(LAYER_ID) &&
                     record.target.placementId == layer.getJSONObject("sourcePlacement").get("id") &&
                     record.target.size == layer.getJSONObject("sourceSize").readPaintedSourceSize())
@@ -607,6 +609,7 @@ object ProStore {
         if (version == HARMONIC_FILL_VERSION) require(records.values.any { it.hasHarmonicFill })
         if (version == SEAMLESS_BLEND_VERSION) require(records.values.any { it.hasSeamlessBlend })
         if (version == ALIGNED_CLONE_VERSION) require(records.values.any { it.hasAlignedClone })
+        if (version == CLONE_STACK_SAMPLING_VERSION) require(records.values.any { it.hasStackSampling })
         return records
     }
 
@@ -1019,6 +1022,7 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.authoredClone?.hasStackSampling == true } -> CLONE_STACK_SAMPLING_VERSION
                 document.layers.any { it.liquify?.material?.baseRegion != null } -> MATERIAL_REGION_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelLight } == true -> GROUP_BEVEL_LIGHT_VERSION
                 document.layerTree?.groupMasks?.any { it.hasFlow } == true || document.layers.any { layer ->
@@ -1216,7 +1220,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..MATERIAL_REGION_VERSION) return null
+            if (version !in 1..CLONE_STACK_SAMPLING_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1818,7 +1822,7 @@ object ProStore {
     private fun JSONObject.usesAuthoredRepairWire(): Boolean {
         if (optInt("version", -1) in setOf(
                 AUTHORED_CLONE_VERSION, AUTHORED_HEAL_VERSION, HARMONIC_FILL_VERSION, SEAMLESS_BLEND_VERSION,
-                ALIGNED_CLONE_VERSION
+                ALIGNED_CLONE_VERSION, CLONE_STACK_SAMPLING_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->

@@ -118,7 +118,8 @@ private suspend fun preparePanorama(
     overlap: Int,
     feather: Int,
     showPreview: Boolean,
-    retained: RegularPanoramaSource? = null
+    retained: RegularPanoramaSource? = null,
+    placement: RegularPanoramaDevelop.Placement? = null
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -167,7 +168,7 @@ private suspend fun preparePanorama(
                 }
                 val prepared = if (retained == null) {
                     RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, ::ensureActive)
-                } else RegularPanoramaDevelop.reblend(retained, sources, feather, ::ensureActive)
+                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placement, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -190,8 +191,8 @@ private suspend fun preparePanorama(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(custody, custody.packageName + ".panoramastitch", final)
-                    val preserved = verified.recipe.inputs.takeIf { retained != null }
-                    val result = PreparedPanorama(uri, verified.identity, final, preserved)
+                    // Publication rechecks the prior owner and its originals. The staged file owns the new coordinates.
+                    val result = PreparedPanorama(uri, verified.identity, final, retained?.recipe?.inputs)
                     unsubmitted = result
                     ownsFinal = false
                     PanoramaPreparation(result, verified.recipe.inputs, preview)
@@ -210,10 +211,12 @@ private suspend fun preparePanorama(
 }
 
 internal suspend fun preparePanoramaReblend(
-    context: Context, retained: RegularPanoramaSource, feather: Int
+    context: Context, retained: RegularPanoramaSource, feather: Int,
+    placement: RegularPanoramaDevelop.Placement? = null
 ): PanoramaPreparation = preparePanorama(
     context, retained.recipe.inputs.map { Uri.parse(it.uri) },
-    retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained
+    retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
+    placement = placement
 )
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {

@@ -9,6 +9,8 @@ internal object ProAuthoredCloneCodec {
     const val FIELD = "authoredClone"
     private const val VERSION = 1
     private const val ALIGNED_CLONE_VERSION = 2
+    private const val STACK_SAMPLING_VERSION = 3
+    private const val SAMPLING = "sampling"
     private const val ALIGNMENT_ANCHOR = "alignedDestination"
     private const val OPERATION_KIND = "kind"
     private val recordFields = setOf("version", "layer", "placement", "source", "strokes")
@@ -17,7 +19,11 @@ internal object ProAuthoredCloneCodec {
         "revision", "sha256", "argb")
 
     fun encode(record: ProAuthoredClone): JSONObject = JSONObject().apply {
-        put("version", if (record.hasAlignedClone) ALIGNED_CLONE_VERSION else VERSION)
+        put("version", when {
+            record.hasStackSampling -> STACK_SAMPLING_VERSION
+            record.hasAlignedClone -> ALIGNED_CLONE_VERSION
+            else -> VERSION
+        })
         put("layer", record.target.layerId)
         put("placement", record.target.placementId)
         put("source", JSONObject().apply {
@@ -44,6 +50,7 @@ internal object ProAuthoredCloneCodec {
                     put("argb", Base64.encodeToString(raw.array(), Base64.NO_WRAP))
                     if (op.kind != ProCloneOperationKind.DONOR) put(OPERATION_KIND, op.kind.name)
                     op.stroke.alignedDestination?.let { put(ALIGNMENT_ANCHOR, it.encode()) }
+                    if (op.sampling != ProCloneSampling.ORIGINAL) put(SAMPLING, op.sampling.name)
                 })
             }
         })
@@ -51,7 +58,7 @@ internal object ProAuthoredCloneCodec {
 
     private data class Pending(
         val id: String, val stroke: ProCloneStroke, val ref: ProCloneDonorRef, val argb: String,
-        val kind: ProCloneOperationKind
+        val kind: ProCloneOperationKind, val sampling: ProCloneSampling
     )
 
     internal class Prepared internal constructor(
@@ -61,7 +68,8 @@ internal object ProAuthoredCloneCodec {
         val target: ProCloneTarget,
         val hasHarmonicFill: Boolean,
         val hasSeamlessBlend: Boolean,
-        val hasAlignedClone: Boolean
+        val hasAlignedClone: Boolean,
+        val hasStackSampling: Boolean
     ) {
         fun decode(): ProAuthoredClone = decodeBlock()
     }
@@ -69,11 +77,12 @@ internal object ProAuthoredCloneCodec {
     /** Reserve all metadata, points and aggregate donor bytes before decoding any patch. */
     fun prepare(
         json: JSONObject, allowHarmonicFill: Boolean = false, allowSeamlessBlend: Boolean = false,
-        allowAlignedClone: Boolean = false
+        allowAlignedClone: Boolean = false, allowStackSampling: Boolean = false
     ): Prepared {
         require(json.keys().asSequence().toSet() == recordFields)
-        val version = int(json.get("version"), VERSION..ALIGNED_CLONE_VERSION)
+        val version = int(json.get("version"), VERSION..STACK_SAMPLING_VERSION)
         require(version != ALIGNED_CLONE_VERSION || allowAlignedClone)
+        require(version != STACK_SAMPLING_VERSION || allowStackSampling)
         val sourceObject = json.getJSONObject("source")
         require(sourceObject.keys().asSequence().toSet() == sourceFields)
         val dimensions = ProPixelSize(int(sourceObject.get("width"), 1..Int.MAX_VALUE),
@@ -93,7 +102,12 @@ internal object ProAuthoredCloneCodec {
             val op = strokes.getJSONObject(index)
             val keys = op.keys().asSequence().toSet()
             val aligned = op.has(ALIGNMENT_ANCHOR)
-            require(!aligned || version == ALIGNED_CLONE_VERSION && !op.has(OPERATION_KIND))
+            require(!aligned || (version >= ALIGNED_CLONE_VERSION && allowAlignedClone && !op.has(OPERATION_KIND)))
+            val scoped = op.has(SAMPLING)
+            val sampling = if (scoped) {
+                require(version == STACK_SAMPLING_VERSION && !op.has(OPERATION_KIND))
+                ProCloneSampling.entries.single { it != ProCloneSampling.ORIGINAL && it.name == op.get(SAMPLING) }
+            } else ProCloneSampling.ORIGINAL
             val kind = if (op.has(OPERATION_KIND)) {
                 require(keys == strokeFields + OPERATION_KIND)
                 when (op.get(OPERATION_KIND)) {
@@ -108,7 +122,8 @@ internal object ProAuthoredCloneCodec {
                     else -> throw IllegalArgumentException("Unknown authored repair kind")
                 }
             } else {
-                require(keys == (if (aligned) strokeFields + ALIGNMENT_ANCHOR else strokeFields))
+                val expected = if (aligned) strokeFields + ALIGNMENT_ANCHOR else strokeFields
+                require(keys == (if (scoped) expected + SAMPLING else expected))
                 ProCloneOperationKind.DONOR
             }
             val id = op.get("id") as String
@@ -139,10 +154,12 @@ internal object ProAuthoredCloneCodec {
             require(encoded.length == ((bytes + 2) / 3) * 4)
             val ref = ProCloneDonorRef(target, long(op.get("revision"), 0..MAX_WIRE_REVISION),
                 footprint, op.get("sha256") as String)
-            Pending(id, stroke, ref, encoded, kind)
+            Pending(id, stroke, ref, encoded, kind, sampling)
         }
         val hasAlignedClone = pending.any { it.stroke.alignedDestination != null }
         require(version != ALIGNED_CLONE_VERSION || hasAlignedClone)
+        val hasStackSampling = pending.any { it.sampling != ProCloneSampling.ORIGINAL }
+        require(version != STACK_SAMPLING_VERSION || hasStackSampling)
         return Prepared(
             decodeBlock = {
                 ProAuthoredClone(source, ProCloneRecipe(pending.map { op ->
@@ -152,12 +169,12 @@ internal object ProAuthoredCloneCodec {
                     val pixelsOut = IntArray(op.ref.region.pixelCount)
                     ByteBuffer.wrap(bytes).asIntBuffer().get(pixelsOut)
                     val patch = requireNotNull(ProCloneDonorPatch.restore(op.ref, pixelsOut))
-                    ProCloneOperation(op.id, op.stroke, patch, op.kind)
+                    ProCloneOperation(op.id, op.stroke, patch, op.kind, op.sampling)
                 }))
             }, donorPixels = pixels, operationIds = ids.toSet(), target = target,
             hasHarmonicFill = pending.any { it.kind == ProCloneOperationKind.HARMONIC_FILL },
             hasSeamlessBlend = pending.any { it.kind == ProCloneOperationKind.SEAMLESS_BLEND },
-            hasAlignedClone = hasAlignedClone
+            hasAlignedClone = hasAlignedClone, hasStackSampling = hasStackSampling
         )
     }
 

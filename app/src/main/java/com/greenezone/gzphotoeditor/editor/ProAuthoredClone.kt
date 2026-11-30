@@ -19,6 +19,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
 
     val target: ProCloneTarget get() = requireNotNull(recipe.target)
     internal val hasAlignedClone: Boolean get() = recipe.operations.any { it.stroke.alignedDestination != null }
+    internal val hasStackSampling: Boolean get() = recipe.operations.any { it.sampling != ProCloneSampling.ORIGINAL }
     internal val donorPixels: Int get() = recipe.operations.sumOf { it.donor.ref.region.pixelCount }
 
     internal fun belongsTo(layer: ProLayer): Boolean =
@@ -31,7 +32,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             val patch = requireNotNull(ProCloneDonorPatch.restore(
                 op.donor.ref.copy(target = owner), op.donor.copyPixels()
             ))
-            ProCloneOperation(UUID.randomUUID().toString(), op.stroke, patch, op.kind)
+            ProCloneOperation(UUID.randomUUID().toString(), op.stroke, patch, op.kind, op.sampling)
         }
         return copy(recipe = ProCloneRecipe(copied))
     }
@@ -66,7 +67,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             val ids = mutableSetOf<String>()
             return document.layers.all { layer ->
                 layer.authoredHeal?.let { heal ->
-                    !heal.hasAlignedClone && heal.recipe.operations.all { it.kind == ProCloneOperationKind.DONOR }
+                    !heal.hasAlignedClone && !heal.hasStackSampling && heal.recipe.operations.all { it.kind == ProCloneOperationKind.DONOR }
                 } != false &&
                     listOfNotNull(layer.authoredClone, layer.authoredHeal).all { record ->
                         record.belongsTo(layer) && record.recipe.operations.all { ids.add(it.id) }

@@ -8,6 +8,7 @@ import kotlin.math.roundToInt
 internal object RegularPanoramaDevelop {
     data class Shot(val uri: String, val source: RegularPrecisionSource)
     data class Prepared(val recipe: RegularPanoramaSource.Recipe, val plan: RegularPanoramaMerge.Plan)
+    data class Placement(val shotIndex: Int, val position: RegularPanoramaSource.Position)
 
     private data class Raster(val width: Int, val height: Int, val rgb: FloatArray, val luma: FloatArray)
 
@@ -74,21 +75,50 @@ internal object RegularPanoramaDevelop {
         return render(recipe, rasters)
     }
 
-    /** Reuses the exact adopted camera inputs and coordinates; it does not search for new offsets. */
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, checkActive: () -> Unit = {}
+    ): Prepared = reblend(retained, shots, featherPixels, null, checkActive)
+
+    /** Verifies the same adopted inputs and renders only the selected manual translation. */
+    fun reblend(
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placement: Placement?,
+        checkActive: () -> Unit = {}
     ): Prepared {
         val previous = retained.recipe
-        require(featherPixels in 0..MAX_FEATHER_PIXELS && featherPixels != previous.feather)
+        val recipe = revisedRecipe(previous, featherPixels, placement)
+        require(recipe.feather != previous.feather || recipe.inputs != previous.inputs) {
+            "Change a shot position or the seam feather before previewing."
+        }
         require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
             shot.uri == recorded.uri && shot.source.identity == recorded.identity && !shot.source.frame.info.hasAlpha
         }) { "A retained panorama shot no longer matches its recorded source." }
-        val recipe = RegularPanoramaSource.Recipe(
-            previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs
-        )
         val rasters = shots.map { unpack(it.source, checkActive, estimateAlignment = false) }
         checkActive()
         return render(recipe, rasters)
+    }
+
+    fun revisedRecipe(
+        previous: RegularPanoramaSource.Recipe, featherPixels: Int, placement: Placement?
+    ): RegularPanoramaSource.Recipe {
+        require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
+        if (placement == null) return RegularPanoramaSource.Recipe(
+            previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs
+        )
+        require(placement.shotIndex in 1 until previous.inputs.size) { "The reference shot stays fixed." }
+        val edge = RegularPanoramaSource.MAX_EDGE
+        require(placement.position.x in -edge..edge && placement.position.y in -edge..edge) {
+            "That shot position exceeds the panorama edge limit."
+        }
+        val inputs = previous.inputs.toMutableList()
+        inputs[placement.shotIndex] = inputs[placement.shotIndex].copy(position = placement.position)
+        val first = inputs.first().identity
+        require(inputs.zipWithNext().all { (a, b) ->
+            val shift = RegularPanoramaSource.Position(b.position.x - a.position.x, b.position.y - a.position.y)
+            isGuidedStep(shift, first.width, first.height, previous.direction, previous.overlapGuide)
+        }) { "Keep enough overlap between neighboring panorama shots." }
+        return RegularPanoramaSource.Recipe(
+            previous.direction, previous.overlapGuide, RegularPanoramaSource.measure(inputs), featherPixels, inputs
+        )
     }
 
     private fun render(recipe: RegularPanoramaSource.Recipe, rasters: List<Raster>): Prepared {
