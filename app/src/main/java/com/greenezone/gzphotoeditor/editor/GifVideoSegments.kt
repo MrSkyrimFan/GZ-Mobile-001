@@ -21,12 +21,33 @@ class GifVideoFrameHolds(items: List<GifVideoFrameHold>) {
             this.items.zipWithNext().all { (before, after) -> before.sourceTimeMs < after.sourceTimeMs })
     }
 
+    internal fun inRange(startMs: Long, endMs: Long): GifVideoFrameHolds? {
+        val selected = items.filter { it.sourceTimeMs in startMs until endMs }
+        return if (selected.size == items.size) this else from(selected)
+    }
+
     override fun equals(other: Any?): Boolean = other is GifVideoFrameHolds && items == other.items
     override fun hashCode(): Int = items.hashCode()
 
     companion object {
         internal const val LIMIT = 20
         internal const val DEFAULT_TICKS = 25
+
+        internal fun from(items: List<GifVideoFrameHold>): GifVideoFrameHolds? =
+            items.takeIf { it.isNotEmpty() }?.let(::GifVideoFrameHolds)
+
+        internal fun edit(
+            existing: GifVideoFrameHolds?, atMs: Long, extraTicks: Int?
+        ): List<GifVideoFrameHold>? {
+            val updated = existing?.items.orEmpty().filterNot { it.sourceTimeMs == atMs }.toMutableList()
+            if (extraTicks != null) {
+                if (updated.size >= LIMIT ||
+                    extraTicks !in GifVideoFrameHold.MIN_TICKS..GifVideoFrameHold.MAX_TICKS) return null
+                updated.add(GifVideoFrameHold(atMs, extraTicks))
+                updated.sortBy { it.sourceTimeMs }
+            }
+            return updated
+        }
     }
 }
 
@@ -55,16 +76,9 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
         val index = items.indexOfFirst { it.id == id }
         val segment = items.getOrNull(index) ?: return null
         if (atMs !in segment.startMs until segment.endMs) return null
-        val current = segment.frameHolds?.items.orEmpty()
-        val updated = current.filterNot { it.sourceTimeMs == atMs }.toMutableList()
-        if (extraTicks != null) {
-            if (updated.size >= GifVideoFrameHolds.LIMIT ||
-                extraTicks !in GifVideoFrameHold.MIN_TICKS..GifVideoFrameHold.MAX_TICKS) return null
-            updated.add(GifVideoFrameHold(atMs, extraTicks))
-            updated.sortBy { it.sourceTimeMs }
-        }
-        if (updated == current) return this
-        val holds = updated.takeIf { it.isNotEmpty() }?.let(::GifVideoFrameHolds)
+        val updated = GifVideoFrameHolds.edit(segment.frameHolds, atMs, extraTicks) ?: return null
+        if (updated == segment.frameHolds?.items.orEmpty()) return this
+        val holds = GifVideoFrameHolds.from(updated)
         return GifVideoSegments(items.toMutableList().apply { this[index] = segment.copy(frameHolds = holds) })
     }
 
@@ -75,9 +89,9 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
         if (atMs !in (before.startMs + MIN_SPAN_MS)..(before.endMs - MIN_SPAN_MS)) return null
         val (firstHolds, secondHolds) = before.frameHolds?.items.orEmpty().partition { it.sourceTimeMs < atMs }
         return GifVideoSegments(items.toMutableList().apply {
-            set(index, before.copy(endMs = atMs, frameHolds = firstHolds.takeIf { it.isNotEmpty() }?.let(::GifVideoFrameHolds)))
+            set(index, before.copy(endMs = atMs, frameHolds = GifVideoFrameHolds.from(firstHolds)))
             add(index + 1, before.copy(id = secondId, startMs = atMs,
-                frameHolds = secondHolds.takeIf { it.isNotEmpty() }?.let(::GifVideoFrameHolds)))
+                frameHolds = GifVideoFrameHolds.from(secondHolds)))
         })
     }
 

@@ -23,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.resetGifEdits
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -301,8 +303,44 @@ class AndroidGifVideoProjectRecoveryTest {
             waitText("Clear frame hold")
             verifiedPreviewColor(1, Color.GREEN)
             val authored = displayed.value
-            val authoredTrack = requireNotNull(authored.video?.segments)
-            assertEquals(listOf(GifVideoFrameHold(350, 25)), authoredTrack.items.single().frameHolds?.items)
+            val authoredClip = requireNotNull(authored.video)
+            assertNull(authoredClip.segments)
+            assertEquals(listOf(GifVideoFrameHold(350, 25)), authoredClip.frameHolds?.items)
+            val plainWire = GifStore.encode(authored)
+            assertEquals(14, JSONObject(plainWire).getInt("version"))
+            assertTrue(JSONObject(plainWire).getJSONObject("video").has("holds"))
+            assertEquals(authored, GifStore.decode(plainWire))
+            assertNull(GifStore.decode(JSONObject(plainWire).put("version", 13).toString()))
+            val originalWire = GifStore.encode(source)
+            assertEquals(11, JSONObject(originalWire).getInt("version"))
+            val resetWire = GifStore.encode(requireNotNull(source.resetGifEdits()))
+            assertEquals(resetWire, GifStore.encode(requireNotNull(authored.resetGifEdits())))
+
+            fun crossedHold(): Boolean =
+                displayed.value.video?.let { it.startMs == 0L && it.endMs < 350L && it.frameHolds == null } == true
+            val trim = rule.onNodeWithContentDescription("Trim start and end")
+            trim.performScrollTo().assertIsDisplayed().performTouchInput {
+                down(Offset(width * .96f, center.y))
+                moveTo(Offset(width * .26f, center.y), delayMillis = 450)
+            }
+            rule.waitUntil(24_000) { crossedHold() }
+            rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+            trim.performTouchInput { cancel() }
+            assertEquals(authored, displayed.value)
+
+            trim.performScrollTo().assertIsDisplayed().performTouchInput {
+                swipe(Offset(width * .96f, center.y), Offset(width * .26f, center.y), 450)
+            }
+            rule.waitUntil(24_000) { crossedHold() }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(authored, displayed.value)
+            scrub(1)
+            tap("Clear frame hold")
+            assertEquals(source, displayed.value)
+            assertEquals(originalWire, GifStore.encode(displayed.value))
+            scrub(1)
+            tap("Hold frame +250 ms")
+            assertEquals(authored, displayed.value)
 
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             assertEquals(source, displayed.value)
@@ -311,7 +349,8 @@ class AndroidGifVideoProjectRecoveryTest {
             scrub(1)
             tap("Split at playhead")
             val split = requireNotNull(displayed.value.video?.segments)
-            assertEquals(authoredTrack.items.single().id, split.items.first().id)
+            assertNull(displayed.value.video?.frameHolds)
+            assertEquals(2, split.items.map { it.id }.toSet().size)
             assertNull(split.items.first().frameHolds)
             assertEquals(listOf(GifVideoFrameHold(350, 25)), split.items.last().frameHolds?.items)
 
@@ -331,6 +370,10 @@ class AndroidGifVideoProjectRecoveryTest {
             rule.waitUntil(24_000) { GifStore.loadNamed(storage, savedName)?.content == edited }
             val wire = GifStore.encode(edited)
             assertEquals(14, JSONObject(wire).getInt("version"))
+            val mixed = JSONObject(wire)
+            mixed.getJSONObject("video").put("holds", JSONObject(plainWire).getJSONObject("video").getJSONArray("holds"))
+            assertNull(GifStore.decode(mixed.toString()))
+            assertEquals(resetWire, GifStore.encode(requireNotNull(edited.resetGifEdits())))
             assertEquals(wire, GifStore.encode(requireNotNull(GifStore.decode(wire))))
             assertNull(GifStore.decode(JSONObject(wire).put("version", 13).toString()))
             val legacy = edited.copy(video = editedClip.copy(segments =

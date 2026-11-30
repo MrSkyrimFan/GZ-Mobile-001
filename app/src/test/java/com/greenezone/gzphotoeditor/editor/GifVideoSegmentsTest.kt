@@ -115,5 +115,37 @@ class GifVideoSegmentsTest {
         assertFalse(GifVideoMath.valid(atCap.copy(segments = GifVideoSegments(listOf(overflow)))))
     }
 
+    @Test fun plainHoldsKeepTrimAndOnlyLeaveTheCommittedHalfOpenRange() {
+        val plain = GifVideoClip("content://fixture/video", 247, speedPercent = 200,
+            sourceTimesMs = listOf(0, 55, 116, 190))
+        val held = plain.copy(frameHolds = GifVideoFrameHolds(listOf(
+            GifVideoFrameHold(55, 25), GifVideoFrameHold(116, 10)
+        )))
+        assertNull(held.schedule.segments)
+        assertEquals(listOf(30, 280, 140, 20), held.schedule.delays)
+        val endAtPin = GifVideoMath.trimWithinFrameBudget(held, 116, movingEnd = true)
+        assertEquals(listOf(GifVideoFrameHold(55, 25)), endAtPin.frameHolds?.items)
+        assertEquals(listOf(30, 280), endAtPin.schedule.delays)
+        val startAtPin = GifVideoMath.trimWithinFrameBudget(held, 55, movingEnd = false)
+        assertEquals(held.frameHolds, startAtPin.frameHolds)
+
+        val crossed = GifVideoMath.trimWithinFrameBudget(held, 55, movingEnd = true)
+        assertNull(crossed.frameHolds)
+        val draggedBack = GifVideoMath.trimWithinFrameBudget(crossed, 247, movingEnd = true,
+            gestureHolds = held.frameHolds)
+        assertEquals(held, draggedBack)
+        val extendedAfterCommit = GifVideoMath.trimWithinFrameBudget(crossed, 247, movingEnd = true)
+        assertEquals(plain, extendedAfterCommit)
+        assertEquals(listOf(30, 30, 40, 20), extendedAfterCommit.schedule.delays)
+
+        val explicit = GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247, held.frameHolds)))
+        assertFalse(GifVideoMath.valid(held.copy(segments = explicit)))
+        val split = requireNotNull(explicit.split(id(1), 116, id(2)))
+        assertEquals(listOf(GifVideoFrameHold(55, 25)), split.items[0].frameHolds?.items)
+        assertEquals(listOf(GifVideoFrameHold(116, 10)), split.items[1].frameHolds?.items)
+        val cleared = requireNotNull(explicit.withFrameHold(id(1), 55, null)).withFrameHold(id(1), 116, null)
+        assertEquals(GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247))), cleared)
+    }
+
     private fun id(number: Int) = "40000000-0000-4000-8000-" + number.toString().padStart(12, '0')
 }

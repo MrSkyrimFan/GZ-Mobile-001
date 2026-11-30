@@ -33,8 +33,10 @@ data class GifVideoClip(
     val displayHeight: Int? = null,
     val pingPong: Boolean = false,
     val fingerprint: GifVideoFingerprint? = null,
-    val segments: GifVideoSegments? = null
+    val segments: GifVideoSegments? = null,
+    val frameHolds: GifVideoFrameHolds? = null
 ) {
+    internal val hasFrameHolds get() = frameHolds != null || segments?.hasFrameHolds == true
     internal val schedule by lazy { GifVideoMath.schedule(this) }
     internal val hasCorrectedGeometry get() = displayWidth != null && displayHeight != null
 
@@ -68,26 +70,26 @@ object GifVideoMath {
 
     fun fitsFrameBudget(clip: GifVideoClip, fps: Int = clip.fps): Boolean {
         clip.segments?.let { track ->
-            if (fps !in FRAME_RATES || track.items.any { it.startMs < clip.startMs || it.endMs > clip.endMs }) return false
+            if (clip.frameHolds != null || fps !in FRAME_RATES ||
+                track.items.any { it.startMs < clip.startMs || it.endMs > clip.endMs }) return false
             val span = track.items.sumOf { it.endMs - it.startMs }
             val extraTicks = track.items.sumOf { segment -> segment.frameHolds?.items?.sumOf { it.extraTicks } ?: 0 }
-            if (span * 100L + extraTicks * 10L * clip.speedPercent > MAX_CLIP_MS * 100L) return false
-            val rate = if (fps == 0) 24 else fps
+            if (!withinHeldDuration(span, extraTicks, clip.speedPercent)) return false
             val limit = if (clip.pingPong) (MAX_OUTPUT_FRAMES + 2) / 2 else MAX_OUTPUT_FRAMES
-            val source = clip.sourceTimesMs
-            val estimated = track.items.sumOf { segment ->
-                if (fps == 0 && source.isNotEmpty()) {
-                    val first = source.binarySearch(segment.startMs).let { if (it >= 0) it + 1 else -it - 1 }
-                    val last = source.binarySearch(segment.endMs).let { if (it >= 0) it else -it - 1 }
-                    1 + (last - first).coerceAtLeast(0)
-                } else (((segment.endMs - segment.startMs) * rate / 1000.0).roundToInt()).coerceAtLeast(1)
-            }
+            val estimated = track.items.sumOf { segment -> estimateFrames(clip, fps, segment.startMs, segment.endMs) }
             // A later split or sampling change can turn any hold into an extra pinned frame.
             val reserved = track.items.sumOf { it.frameHolds?.items?.size ?: 0 }
             return estimated + reserved <= limit
         }
         if (fps !in FRAME_RATES || clip.endMs <= clip.startMs ||
             clip.endMs - clip.startMs > maxTrimDurationMs(clip, fps)) return false
+        clip.frameHolds?.let { holds ->
+            val durationFits = withinHeldDuration(clip.endMs - clip.startMs, holds.items.sumOf { it.extraTicks },
+                clip.speedPercent)
+            val cap = if (clip.pingPong) (MAX_OUTPUT_FRAMES + 2) / 2 else MAX_OUTPUT_FRAMES
+            return durationFits && holds.items.all { it.sourceTimeMs in clip.startMs until clip.endMs } &&
+                estimateFrames(clip, fps, clip.startMs, clip.endMs) + holds.items.size <= cap
+        }
         if (!clip.pingPong || fps != 0 || clip.sourceTimesMs.isEmpty()) return true
         val source = clip.sourceTimesMs
         val first = source.binarySearch(clip.startMs).let { if (it >= 0) it + 1 else -it - 1 }
@@ -96,11 +98,26 @@ object GifVideoMath {
         return originalFrames <= (MAX_OUTPUT_FRAMES + 2) / 2
     }
 
+    private fun withinHeldDuration(spanMs: Long, extraTicks: Int, speedPercent: Int): Boolean =
+        spanMs * 100L + extraTicks * 10L * speedPercent <= MAX_CLIP_MS * 100L
+
+    private fun estimateFrames(clip: GifVideoClip, fps: Int, startMs: Long, endMs: Long): Int {
+        val source = clip.sourceTimesMs
+        if (fps == 0 && source.isNotEmpty()) {
+            val first = source.binarySearch(startMs).let { if (it >= 0) it + 1 else -it - 1 }
+            val last = source.binarySearch(endMs).let { if (it >= 0) it else -it - 1 }
+            return 1 + (last - first).coerceAtLeast(0)
+        }
+        val rate = if (fps == 0) 24 else fps
+        return ((endMs - startMs) * rate / 1000.0).roundToInt().coerceAtLeast(1)
+    }
+
     /** The dragged endpoint stops at the limit; the opposite endpoint stays put. */
     internal fun trimWithinFrameBudget(
         clip: GifVideoClip,
         requestedMs: Long,
-        movingEnd: Boolean
+        movingEnd: Boolean,
+        gestureHolds: GifVideoFrameHolds? = clip.frameHolds
     ): GifVideoClip {
         val maxSpan = maxTrimDurationMs(clip)
         val wanted = if (movingEnd) {
@@ -108,7 +125,11 @@ object GifVideoMath {
         } else {
             requestedMs.coerceIn(maxOf(0L, clip.endMs - maxSpan), clip.endMs - 1)
         }
-        fun withEndpoint(value: Long) = if (movingEnd) clip.copy(endMs = value) else clip.copy(startMs = value)
+        fun withEndpoint(value: Long): GifVideoClip {
+            val start = if (movingEnd) clip.startMs else value
+            val end = if (movingEnd) value else clip.endMs
+            return clip.copy(startMs = start, endMs = end, frameHolds = gestureHolds?.inRange(start, end))
+        }
         val candidate = withEndpoint(wanted)
         if (fitsFrameBudget(candidate)) return candidate
         val original = if (movingEnd) clip.endMs else clip.startMs
@@ -171,12 +192,15 @@ object GifVideoMath {
             for (i in 1 until count) accept(clip.startMs + span * i / count)
         }
         accept(clip.endMs, last = true)
-        val ordered = if (clip.reverse) GifSchedule(times.asReversed(), delays.asReversed())
-            else GifSchedule(times, delays)
-        if (!clip.pingPong || times.size < 3) return ordered
+        val adjusted = clip.frameHolds?.let {
+            insertFrameHolds(times, delays, clip.startMs, clip.endMs, it, 0L, clip.speedPercent)
+        } ?: GifSchedule(times, delays)
+        val ordered = if (clip.reverse) GifSchedule(adjusted.times.asReversed(), adjusted.delays.asReversed())
+            else adjusted
+        if (!clip.pingPong || ordered.times.size < 3) return ordered
         return GifSchedule(
-            ordered.times + ordered.times.subList(1, times.lastIndex).asReversed(),
-            ordered.delays + ordered.delays.subList(1, delays.lastIndex).asReversed()
+            ordered.times + ordered.times.subList(1, ordered.times.lastIndex).asReversed(),
+            ordered.delays + ordered.delays.subList(1, ordered.delays.lastIndex).asReversed()
         )
     }
 
@@ -218,7 +242,8 @@ object GifVideoMath {
             segment.frameHolds?.let { holds ->
                 val tailTimes = times.subList(firstFrame, times.size)
                 val tailDelays = delays.subList(firstFrame, delays.size)
-                val adjusted = insertFrameHolds(tailTimes, tailDelays, segment, holds, sourceElapsed, clip.speedPercent)
+                val adjusted = insertFrameHolds(tailTimes, tailDelays, segment.startMs, segment.endMs,
+                    holds, sourceElapsed, clip.speedPercent)
                 tailTimes.clear()
                 tailDelays.clear()
                 identities.subList(firstFrame, identities.size).clear()
@@ -240,7 +265,8 @@ object GifVideoMath {
     private fun insertFrameHolds(
         baseTimes: List<Long>,
         baseDelays: List<Int>,
-        segment: GifVideoSegment,
+        startMs: Long,
+        endMs: Long,
         holds: GifVideoFrameHolds,
         sourceElapsed: Long,
         speedPercent: Int
@@ -248,11 +274,11 @@ object GifVideoMath {
         val times = ArrayList<Long>(baseTimes.size + holds.items.size)
         val delays = ArrayList<Int>(baseTimes.size + holds.items.size)
         var pin = 0
-        fun sourceTick(atMs: Long) = Math.round((sourceElapsed + atMs - segment.startMs) * 10.0 / speedPercent)
+        fun sourceTick(atMs: Long) = Math.round((sourceElapsed + atMs - startMs) * 10.0 / speedPercent)
 
         for (i in baseTimes.indices) {
             var time = baseTimes[i]
-            val lastTime = baseTimes.getOrNull(i + 1) ?: segment.endMs
+            val lastTime = baseTimes.getOrNull(i + 1) ?: endMs
             val firstTick = sourceTick(time)
             val endTick = baseDelays[i] / 10
             var cursor = 0
@@ -293,8 +319,8 @@ private val neutralGifEdits = EditDocument()
 
 internal fun supportsBorrowedGifArgb(doc: GifDocument): Boolean {
     val clip = doc.video ?: return false
-    return !clip.isGif && !clip.reverse && !clip.pingPong && clip.segments == null && clip.sourceTimesMs.isNotEmpty() &&
-        doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE && doc.edits == neutralGifEdits &&
+    return !clip.isGif && !clip.reverse && !clip.pingPong && clip.segments == null && !clip.hasFrameHolds &&
+        clip.sourceTimesMs.isNotEmpty() && doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE && doc.edits == neutralGifEdits &&
         doc.timedCaptions == null
 }
 
@@ -633,7 +659,7 @@ object VideoGifSource {
     ): Int {
         val clip = requireNotNull(doc.video)
         require(GifMath.valid(doc))
-        if (clip.isGif && clip.segments == null && clip.startMs == 0L && clip.endMs == clip.durationMs &&
+        if (clip.isGif && clip.segments == null && !clip.hasFrameHolds && clip.startMs == 0L && clip.endMs == clip.durationMs &&
             !clip.reverse && !clip.pingPong && clip.speedPercent == 100 && clip.fps == 0 &&
             doc.edits == EditDocument() && doc.timedCaptions == null && doc.encodingPalette == GifEncodingPalette.DEFAULT &&
             doc.size == GifSize.SOURCE && doc.aspect == GifAspect.SOURCE &&
@@ -659,7 +685,8 @@ object VideoGifSource {
         val decodedPixels = (clip.width * decodedScale).roundToInt().coerceAtLeast(1).toLong() *
             (clip.height * decodedScale).roundToInt().coerceAtLeast(1)
         // Keep the codec's reverse window and working planes bounded even at Original size.
-        val canStream = !clip.isGif && !clip.pingPong && clip.segments == null && clip.sourceTimesMs.isNotEmpty() &&
+        val canStream = !clip.isGif && !clip.pingPong && clip.segments == null && !clip.hasFrameHolds &&
+            clip.sourceTimesMs.isNotEmpty() &&
             decodedPixels <= MAX_STREAMING_GIF_PIXELS
         Log.d("GzGifExportRoute", if (canStream) "route=streaming-codec" else "route=gif-or-retriever")
         return if (canStream) {
