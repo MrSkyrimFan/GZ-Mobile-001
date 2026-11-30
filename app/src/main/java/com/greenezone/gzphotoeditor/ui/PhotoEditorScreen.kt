@@ -357,6 +357,44 @@ private data class PhotoDeparture(
 
 
 
+@Composable
+private fun RegularPhotoSourcePicker(
+    operationId: String,
+    kind: PhotoDepartureKind?,
+    onResult: (Uri?) -> Unit
+) {
+    key(operationId) {
+        if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
+            kind == PhotoDepartureKind.PICK_HDR_PQ ||
+            kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
+            kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
+            kind == PhotoDepartureKind.PICK_CANON_450D || kind == PhotoDepartureKind.PICK_CANON_40D ||
+            kind == PhotoDepartureKind.PICK_CANON_30D) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), onResult)
+            LaunchedEffect(operationId) {
+                val mimeTypes = when (kind) {
+                    PhotoDepartureKind.PICK_HDR_PQ -> arrayOf("image/png")
+                    PhotoDepartureKind.PICK_DNG ->
+                        arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
+                    PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
+                        arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
+                    PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
+                    PhotoDepartureKind.PICK_CANON_450D, PhotoDepartureKind.PICK_CANON_40D,
+                    PhotoDepartureKind.PICK_CANON_30D ->
+                        arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
+                    else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                }
+                picker.launch(mimeTypes)
+            }
+        } else {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), onResult)
+            LaunchedEffect(operationId) {
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+        }
+    }
+}
+
 /**
  * Image-first editor. The image covers the entire canvas behind lightweight chrome.
  * One tap hides the controls; a second tap restores them. Do not show a vertical
@@ -2949,60 +2987,31 @@ fun PhotoEditorScreen(
     }
 
     photoPickerToken?.let { launchToken ->
-        key(launchToken.operationId) {
-            val kind = pendingDeparture?.takeIf { it.token == launchToken }?.kind
-            fun accept(uri: Uri?) {
-                val pending = pendingDeparture ?: return
-                if (photoPickerToken != launchToken || pending.token != launchToken ||
-                    pending.kind != kind || !departureOwned(pending)) return
-                val format = when (pending.kind) {
-                    PhotoDepartureKind.PICK_PHOTO -> null
-                    PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
-                    PhotoDepartureKind.PICK_HDR_PQ -> RegularPrecisionFormat.REC2020_PQ_PNG16
-                    PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
-                    PhotoDepartureKind.PICK_NEF -> RegularPrecisionFormat.NIKON_D1H_NEF
-                    PhotoDepartureKind.PICK_NIKON_D2H -> RegularPrecisionFormat.NIKON_D2H_NEF
-                    PhotoDepartureKind.PICK_CANON_350D -> RegularPrecisionFormat.CANON_350D_CR2
-                    PhotoDepartureKind.PICK_CANON_400D -> RegularPrecisionFormat.CANON_400D_CR2
-                    PhotoDepartureKind.PICK_CANON_450D -> RegularPrecisionFormat.CANON_450D_CR2
-                    PhotoDepartureKind.PICK_CANON_40D -> RegularPrecisionFormat.CANON_40D_CR2
-                    PhotoDepartureKind.PICK_CANON_30D -> RegularPrecisionFormat.CANON_30D_CR2
-                    PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
-                    else -> return
-                }
-                photoPickerToken = null
-                if (uri == null) cancelDeparture()
-                else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
+        val kind = pendingDeparture?.takeIf { it.token == launchToken }?.kind
+        fun accept(uri: Uri?) {
+            val pending = pendingDeparture ?: return
+            if (photoPickerToken != launchToken || pending.token != launchToken ||
+                pending.kind != kind || !departureOwned(pending)) return
+            val format = when (pending.kind) {
+                PhotoDepartureKind.PICK_PHOTO -> null
+                PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
+                PhotoDepartureKind.PICK_HDR_PQ -> RegularPrecisionFormat.REC2020_PQ_PNG16
+                PhotoDepartureKind.PICK_DNG -> RegularPrecisionFormat.DNG
+                PhotoDepartureKind.PICK_NEF -> RegularPrecisionFormat.NIKON_D1H_NEF
+                PhotoDepartureKind.PICK_NIKON_D2H -> RegularPrecisionFormat.NIKON_D2H_NEF
+                PhotoDepartureKind.PICK_CANON_350D -> RegularPrecisionFormat.CANON_350D_CR2
+                PhotoDepartureKind.PICK_CANON_400D -> RegularPrecisionFormat.CANON_400D_CR2
+                PhotoDepartureKind.PICK_CANON_450D -> RegularPrecisionFormat.CANON_450D_CR2
+                PhotoDepartureKind.PICK_CANON_40D -> RegularPrecisionFormat.CANON_40D_CR2
+                PhotoDepartureKind.PICK_CANON_30D -> RegularPrecisionFormat.CANON_30D_CR2
+                PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
+                else -> return
             }
-            if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
-                kind == PhotoDepartureKind.PICK_HDR_PQ ||
-                kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
-                kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
-                kind == PhotoDepartureKind.PICK_CANON_450D || kind == PhotoDepartureKind.PICK_CANON_40D ||
-                kind == PhotoDepartureKind.PICK_CANON_30D) {
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
-                LaunchedEffect(launchToken.operationId) {
-                    val mimeTypes = when (kind) {
-                        PhotoDepartureKind.PICK_HDR_PQ -> arrayOf("image/png")
-                        PhotoDepartureKind.PICK_DNG ->
-                            arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
-                        PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H ->
-                            arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
-                        PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
-                        PhotoDepartureKind.PICK_CANON_450D, PhotoDepartureKind.PICK_CANON_40D,
-                        PhotoDepartureKind.PICK_CANON_30D ->
-                            arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
-                        else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
-                    }
-                    picker.launch(mimeTypes)
-                }
-            } else {
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), ::accept)
-                LaunchedEffect(launchToken.operationId) {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-            }
+            photoPickerToken = null
+            if (uri == null) cancelDeparture()
+            else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
         }
+        RegularPhotoSourcePicker(launchToken.operationId, kind, ::accept)
     }
 
     LaunchedEffect(initialCollagePhoto?.uri, restoredCollageChild?.editorOwner) {
