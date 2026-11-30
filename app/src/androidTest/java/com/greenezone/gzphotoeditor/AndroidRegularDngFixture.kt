@@ -121,7 +121,7 @@ internal object RegularDngTestBytes {
         }
     }
 
-    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv) {
+    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv, tolerance: Int = 0) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -160,7 +160,14 @@ internal object RegularDngTestBytes {
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
             repeat(4) {
                 assertEquals(0, rows.readUnsignedByte())
-                repeat(3) { assertArrayEquals(expected, IntArray(3) { rows.readUnsignedShort() }) }
+                repeat(3) {
+                    val actual = IntArray(3) { rows.readUnsignedShort() }
+                    if (tolerance == 0) assertArrayEquals(expected, actual)
+                    else for (channel in actual.indices) {
+                        assertTrue("PNG16 channel $channel expected ${expected[channel]}, got ${actual[channel]}",
+                            kotlin.math.abs(expected[channel] - actual[channel]) <= tolerance)
+                    }
+                }
             }
             assertEquals(-1, rows.read())
         }
