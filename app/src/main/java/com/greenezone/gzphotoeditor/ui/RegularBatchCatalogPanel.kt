@@ -67,7 +67,7 @@ private enum class BatchFormatChoice(val label: String, val formats: List<ImageE
 private sealed interface BatchFolderRequest {
     data class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
-        val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean
+        val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean, val displayP3Png: Boolean
     ) : BatchFolderRequest
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -98,6 +98,7 @@ internal fun RegularBatchCatalogPanel(
     }
     var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
     var embedCatalogCredit by remember { mutableStateOf(false) }
+    var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
     var deliverySizes by remember { mutableStateOf<Map<ImageExportFormat, SocialPreset>>(emptyMap()) }
@@ -174,10 +175,11 @@ internal fun RegularBatchCatalogPanel(
                 is BatchFolderRequest.New -> {
                     val started = runner.startWithSettings(
                         catalogStore, request.items, uri, request.settings, request.numberedNames,
-                        embedCatalogCredit = request.embedCatalogCredit
+                        embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png
                     )
                     report(started)
                     embedCatalogCredit = false
+                    displayP3Png = false
                     newPlan = false
                     runner.run(started.job.jobId, ::reportProgress)
                 }
@@ -247,6 +249,15 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                     }
+                    if (ImageExportFormat.PNG in format.formats) {
+                        FilterChip(
+                            selected = displayP3Png,
+                            onClick = { displayP3Png = !displayP3Png },
+                            label = { Text("Display P3 PNG · 8-bit") },
+                            modifier = Modifier.testTag("regular-batch-display-p3-png"),
+                            enabled = !busy
+                        )
+                    }
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = format.formats.map {
@@ -292,7 +303,10 @@ internal fun RegularBatchCatalogPanel(
                             RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                         }
                         if (targets.isNotEmpty() && !busy) {
-                            folder = BatchFolderRequest.New(targets, outputSettings, numberedNames, embedCatalogCredit)
+                            folder = BatchFolderRequest.New(
+                                targets, outputSettings, numberedNames, embedCatalogCredit,
+                                displayP3Png && ImageExportFormat.PNG in format.formats
+                            )
                             chooseFolder.launch(null)
                         }
                     },
@@ -362,6 +376,9 @@ internal fun RegularBatchCatalogPanel(
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             output.plan.jpegCreditLine?.let { Text("Credit · $it", style = MaterialTheme.typography.bodySmall) }
+                            if (output.plan.displayP3Png) {
+                                Text("Display P3 PNG · 8-bit", style = MaterialTheme.typography.bodySmall)
+                            }
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
                             if (output.phase == Phase.VERIFIED) output.stage?.pixelSize?.let { size ->
