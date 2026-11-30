@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.GifDocument
@@ -45,6 +46,7 @@ import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.resetGifEdits
+import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -202,18 +204,14 @@ class AndroidGifVideoProjectRecoveryTest {
         val mounted = mutableStateOf(true)
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
-        val owned = mutableListOf<Uri>()
+        var mediaFolder: File? = null
+        var contentSet = false
         fun gif(name: String, write: (java.io.OutputStream) -> Unit): Uri {
-            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-$name-${UUID.randomUUID()}.gif")
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                })).also { owned += it }
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }, null, null))
+            val file = File(requireNotNull(mediaFolder), "$name.gif")
+            file.outputStream().use(write)
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
+            val size = requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }
+            check(size == file.length() && size > 0L)
             return uri
         }
         fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
@@ -238,7 +236,23 @@ class AndroidGifVideoProjectRecoveryTest {
         val sourceName = "Frame hold source"
         val otherName = "Different animation owner"
         val savedName = "Named frame holds"
-        try {
+        Closeable {
+            Closeable {
+                check(folder.deleteRecursively()) { "Could not remove the isolated GIF test state." }
+            }.use {
+                Closeable {
+                    mediaFolder?.let { check(it.deleteRecursively()) { "Could not remove the owned GIF fixtures." } }
+                }.use {
+                    if (contentSet) {
+                        rule.runOnIdle { mounted.value = false }
+                        rule.waitForIdle()
+                    }
+                }
+            }
+        }.use {
+            val root = File(activity.filesDir, "collage-package-sources-v1")
+            check(root.isDirectory || root.mkdirs())
+            mediaFolder = Files.createTempDirectory(root.toPath(), "gif-frame-hold-fixtures-").toFile()
             val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
             val input = gif("hold-source") { output ->
                 GifEncoder.write(output, GifDocument(
@@ -280,6 +294,8 @@ class AndroidGifVideoProjectRecoveryTest {
                     }
                 }
             }
+
+            contentSet = true
 
             open(sourceName)
             scrub(1)
@@ -412,11 +428,6 @@ class AndroidGifVideoProjectRecoveryTest {
             assertEquals(source, GifStore.loadNamed(storage, sourceName)?.content)
             assertEquals(edited, GifStore.loadNamed(storage, savedName)?.content)
             assertArrayEquals(originalBytes, bytes(input))
-        } finally {
-            rule.runOnIdle { mounted.value = false }
-            rule.waitForIdle()
-            owned.forEach { resolver.delete(it, null, null) }
-            folder.deleteRecursively()
         }
     }
 
