@@ -887,12 +887,17 @@ internal fun VideoGifScreenContent(
                                 when (tab) {
                                     VideoGifTab.TIMELINE -> {
                                         val segmentOwner = custody.token()
-                                        val trimOwner = custody.identity.ownerId
-                                        GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
-                                            onSeek = ::pauseAt, onTrim = { requested, end -> trimTimeline(trimOwner, requested, end) },
-                                            onFinish = ::finishSlide, onSegmentAction = { action, frame, segment ->
-                                                editSegment(action, document, segmentOwner, frame, segment)
-                                            })
+                                        val timelineOwner = segmentOwner.ownerId
+                                        // Replace input nodes when the project owner changes, even if the timeline looks identical.
+                                        key(timelineOwner) {
+                                            GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
+                                                onSeek = { if (custody.identity.ownerId == timelineOwner) pauseAt(it) },
+                                                onTrim = { requested, end -> trimTimeline(timelineOwner, requested, end) },
+                                                onFinish = { if (custody.identity.ownerId == timelineOwner) finishSlide() },
+                                                onSegmentAction = { action, frame, segment ->
+                                                    editSegment(action, document, segmentOwner, frame, segment)
+                                                })
+                                        }
                                     }
                                     VideoGifTab.PLAYBACK -> {
                                         GifOptions {
