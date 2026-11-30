@@ -471,7 +471,7 @@ class AndroidProCubicPathGestureTest {
         val applyBefore = snapshot(work)
         tag("pro-cubic-difference-open")
         tag("pro-cubic-difference-apply")
-        rule.waitUntil(15_000) { work.document.value.layers[1].cubicPath?.difference != null }
+        rule.waitUntil(15_000) { work.document.value.layers[1].cubicPath?.booleanOperation != null }
         val applied = snapshot(work)
         assertCheckpoint(applyBefore, applied)
         assertEquals(bystander, applied.document.layers.first())
@@ -483,7 +483,7 @@ class AndroidProCubicPathGestureTest {
         assertEquals(outer, difference.contours.first())
         assertEquals(4, cut.nodes.size)
         assertTrue(cut.closed && cut.nodes.all { it.incoming != null && it.outgoing != null })
-        assertEquals(ProCubicDifference(outer.id, cut.id), difference.difference)
+        assertEquals(ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, outer.id, cut.id), difference.booleanOperation)
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == initial }
         history("Redo")
@@ -535,10 +535,142 @@ class AndroidProCubicPathGestureTest {
         val edited = snapshot(work)
         assertCheckpoint(editBefore, edited)
         val revised = requireNotNull(edited.document.layers[1].cubicPath)
-        assertEquals(difference.difference, revised.difference)
+        assertEquals(difference.booleanOperation, revised.booleanOperation)
         assertEquals(outer, revised.contours.first())
         assertEquals(cut.nodes.map { it.id }, revised.contours.last().nodes.map { it.id })
         assertEquals(cutterNode.anchor.x + .08, revised.contours.last().nodes.first().anchor.x, .03)
+        assertEquals(applied.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+    }
+
+    @Test fun cubicUnionUsesTheInlineOwnerAndReopensBothEditableOutlines() = withWork { work, owned ->
+        fun id(n: Int) = "20af4bcd-b344-4745-86d0-" + n.toString().padStart(12, '0')
+        fun point(x: Double, y: Double) = ProGeometryPoint(x, y)
+        val tangent = .375 * .5522847498307936
+        val outer = ProCubicContour(id(3), true, listOf(
+            ProCubicNode(id(11), point(.875, .5), point(.875, .5 - tangent), point(.875, .5 + tangent)),
+            ProCubicNode(id(12), point(.5, .875), point(.5 + tangent, .875), point(.5 - tangent, .875)),
+            ProCubicNode(id(13), point(.125, .5), point(.125, .5 + tangent), point(.125, .5 - tangent)),
+            ProCubicNode(id(14), point(.5, .125), point(.5 - tangent, .125), point(.5 + tangent, .125))
+        ))
+        val size = ProPixelSize(EDGE, EDGE)
+        val path = ProCubicPath(id(2), id(1), size, listOf(outer),
+            ProVectorStyle(fillArgb = Color.RED, stroke = ProVectorStroke(Color.GREEN, 2.0)))
+        val target = ProLayer("", name = "Editable oval", kind = ProLayerKind.SHAPE, layerId = id(1), cubicPath = path)
+        val bystander = ProLayer("", name = "Blue corner", x = .125f, y = .125f,
+            kind = ProLayerKind.SHAPE, layerId = id(4), edits = EditDocument(creative = CreativeDocument(shapes =
+                listOf(ShapeOverlay(kind = ShapeKind.RECTANGLE, color = Color.BLUE, width = .125f, height = .125f,
+                    filled = true)))))
+        val initial = ProDocument(listOf(bystander, target), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val sourceName = "Original union oval"
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+
+        fun selectPath() {
+            rule.openProTool("Layers")
+            tag("pro-layer-1")
+            rule.openProTool("Shapes")
+        }
+        fun stageUnion() {
+            tag("pro-cubic-difference-open")
+            tag("pro-cubic-boolean-union")
+            rule.onNodeWithTag("pro-cubic-boolean-union").assertIsSelected()
+        }
+        selectPath()
+        val before = snapshot(work)
+        tag("pro-cubic-edit-nodes")
+        val selectedNode = "pro-cubic-node-${id(12)}"
+        tag(selectedNode)
+        stageUnion()
+        tag("pro-cubic-difference-cancel")
+        rule.onNodeWithTag(selectedNode).assertIsSelected()
+        assertEquals(initial, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        stageUnion()
+        lateinit var departedApply: () -> Boolean
+        rule.onNodeWithTag("pro-cubic-difference-apply")
+            .performSemanticsAction(SemanticsActions.OnClick) { departedApply = it }
+        rule.openProTool("Layers")
+        tag("pro-layer-0")
+        val departed = snapshot(work)
+        rule.runOnIdle { departedApply() }
+        assertEquals(initial, snapshot(work).document)
+        assertEquals(departed.session.history, snapshot(work).session.history)
+
+        selectPath()
+        val applyBefore = snapshot(work)
+        stageUnion()
+        tag("pro-cubic-difference-apply")
+        rule.waitUntil(15_000) {
+            work.document.value.layers[1].cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.UNION
+        }
+        val applied = snapshot(work)
+        assertCheckpoint(applyBefore, applied)
+        val union = requireNotNull(applied.document.layers[1].cubicPath)
+        val secondOutline = union.contours.last()
+        assertEquals(bystander, applied.document.layers.first())
+        assertEquals(path.id, union.id)
+        assertEquals(path.style, union.style)
+        assertEquals(outer, union.contours.first())
+        assertEquals(ProCubicBoolean(ProCubicBooleanKind.UNION, outer.id, secondOutline.id), union.booleanOperation)
+        assertEquals(4, secondOutline.nodes.size)
+        assertTrue(secondOutline.closed && secondOutline.nodes.all { it.incoming != null && it.outgoing != null })
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+
+        // The first oval ends on the centerline near x=95. The new oval extends near x=106.
+        fun verifyPixels(pixels: IntArray) {
+            assertEquals(Color.RED, pixels[64 * EDGE + 64])
+            assertEquals(Color.RED, pixels[64 * EDGE + 95])
+            assertEquals(Color.RED, pixels[64 * EDGE + 101])
+            assertEquals(0, pixels[64 * EDGE + 114])
+        }
+        val pixels = export(work, owned, chooseFormat = true)
+        verifyPixels(pixels)
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(applied.document, named.content.document)
+        assertEquals(68, JSONObject(ProStore.encode(named.content.document)).getInt("version"))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == applied.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        val reopened = export(work, owned, chooseFormat = true)
+        verifyPixels(reopened)
+        assertArrayEquals(pixels, reopened)
+        selectPath()
+        tag("pro-cubic-edit-nodes")
+        tag("pro-cubic-contour-${secondOutline.id}")
+        val node = secondOutline.nodes[1]
+        tag("pro-cubic-node-${node.id}")
+        val editBefore = snapshot(work)
+        moveFramePoint(node.anchor.x.toFloat(), node.anchor.y.toFloat(),
+            node.anchor.x.toFloat(), (node.anchor.y + .06).toFloat())
+        rule.waitUntil(15_000) { work.document.value.layers[1].cubicPath != union }
+        val edited = snapshot(work)
+        assertCheckpoint(editBefore, edited)
+        val revised = requireNotNull(edited.document.layers[1].cubicPath)
+        assertEquals(union.booleanOperation, revised.booleanOperation)
+        assertEquals(outer, revised.contours.first())
+        assertEquals(secondOutline.nodes.map { it.id }, revised.contours.last().nodes.map { it.id })
+        assertEquals(node.anchor.y + .06, revised.contours.last().nodes[1].anchor.y, .03)
+        assertEquals(initial, ProStore.loadNamed(work.context, sourceName)?.content?.document)
         assertEquals(applied.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
     }
 

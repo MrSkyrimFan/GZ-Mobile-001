@@ -36,8 +36,8 @@ internal object ProCubicPathRaster {
         if (fillColor == null && gradient == null && stroke == null) return true
 
         val matrix = platformMatrix(vector, localToArtboard, stroke) ?: return false
-        val booleanOutline = vector.difference?.let {
-            differenceOutline(vector, it, checkActive) ?: return false
+        val booleanOutline = vector.booleanOperation?.let {
+            buildBooleanOutline(vector, it, checkActive) ?: return false
         }
         val fillPath = if (fillColor == null && gradient == null) null else booleanOutline ?: Path().apply {
             fillType = vector.style.fillRule.platformFillType
@@ -81,8 +81,8 @@ internal object ProCubicPathRaster {
         return true
     }
 
-    fun canBuildOutline(vector: ProCubicPath): Boolean = vector.difference?.let {
-        differenceOutline(vector, it, checkActive = {}) != null
+    fun canBuildOutline(vector: ProCubicPath): Boolean = vector.booleanOperation?.let {
+        buildBooleanOutline(vector, it, checkActive = {}) != null
     } ?: true
 
     private val ProVectorFillRule.platformFillType: Path.FillType
@@ -91,18 +91,22 @@ internal object ProCubicPathRaster {
             ProVectorFillRule.EVEN_ODD -> Path.FillType.EVEN_ODD
         }
 
-    private fun differenceOutline(
+    private fun buildBooleanOutline(
         vector: ProCubicPath,
-        operation: ProCubicDifference,
+        operation: ProCubicBoolean,
         checkActive: () -> Unit
     ): Path? {
         fun outline(id: String) = buildOutline(vector.contours.first { it.id == id }, vector.referenceSize, checkActive)
             .apply { fillType = vector.style.fillRule.platformFillType }
-        val keep = outline(operation.keepContourId)
-        val cut = outline(operation.cutContourId)
+        val first = outline(operation.firstContourId)
+        val second = outline(operation.secondContourId)
         checkActive()
+        val operator = when (operation.kind) {
+            ProCubicBooleanKind.DIFFERENCE -> Path.Op.DIFFERENCE
+            ProCubicBooleanKind.UNION -> Path.Op.UNION
+        }
         val result = Path()
-        return result.takeIf { it.op(keep, cut, Path.Op.DIFFERENCE) }
+        return result.takeIf { it.op(first, second, operator) }
     }
 
     private fun buildOutline(

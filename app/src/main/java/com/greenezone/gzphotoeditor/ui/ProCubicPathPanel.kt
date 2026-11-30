@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProBackdropGradient
+import com.greenezone.gzphotoeditor.editor.ProCubicBooleanKind
 import com.greenezone.gzphotoeditor.editor.ProCubicContour
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicNodeTarget
@@ -60,11 +61,12 @@ internal data class ProCubicEditing(
     }
 }
 
-internal data class ProCubicDifferenceDraft(
+internal data class ProCubicBooleanDraft(
     val owner: ProLayerEditOwner,
     val source: ProCubicPath,
     val added: ProCubicContour?,
-    val keepId: String
+    val keepId: String,
+    val kind: ProCubicBooleanKind
 ) {
     val operands: List<ProCubicContour> get() = if (added == null) source.contours else source.contours + added
 }
@@ -92,12 +94,13 @@ internal fun ProCubicPathPanel(
     onRemoveNode: (ProCubicEditing) -> Unit,
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
-    differenceDraft: ProCubicDifferenceDraft?,
-    onBeginDifference: (String) -> Unit,
-    onChooseDifferenceKeep: (ProCubicDifferenceDraft, String) -> Unit,
-    onApplyDifference: (ProCubicDifferenceDraft) -> Unit,
-    onCancelDifference: (ProCubicDifferenceDraft) -> Unit,
-    onClearDifference: () -> Unit
+    booleanDraft: ProCubicBooleanDraft?,
+    onBeginBoolean: (String) -> Unit,
+    onChooseBoolean: (ProCubicBooleanDraft, ProCubicBooleanKind) -> Unit,
+    onChooseBooleanKeep: (ProCubicBooleanDraft, String) -> Unit,
+    onApplyBoolean: (ProCubicBooleanDraft) -> Unit,
+    onCancelBoolean: (ProCubicBooleanDraft) -> Unit,
+    onClearBoolean: () -> Unit
 ) {
     var styleTool by remember(styleOwner, path.id) { mutableStateOf<ProCubicStyleTool?>(null) }
     if (styleTool != null) {
@@ -122,24 +125,34 @@ internal fun ProCubicPathPanel(
         }
         return
     }
-    if (differenceDraft != null) {
+    if (booleanDraft != null) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Subtract one outline", color = EditorWhite, fontSize = 13.sp)
-            Text("Choose the outline to keep. The other outline cuts a hole where they overlap.",
-                color = EditorMuted, fontSize = 12.sp)
             CubicChoiceRow {
-                differenceDraft.operands.forEachIndexed { index, operand ->
-                    val label = if (operand === differenceDraft.added) "Keep new outline" else "Keep contour ${index + 1}"
-                    CubicChoice(label, "difference-keep-${operand.id}", operand.id == differenceDraft.keepId, enabled) {
-                        onChooseDifferenceKeep(differenceDraft, operand.id)
-                    }
+                CubicChoice("Subtract", "boolean-subtract", booleanDraft.kind == ProCubicBooleanKind.DIFFERENCE, enabled) {
+                    onChooseBoolean(booleanDraft, ProCubicBooleanKind.DIFFERENCE)
+                }
+                CubicChoice("Union", "boolean-union", booleanDraft.kind == ProCubicBooleanKind.UNION, enabled) {
+                    onChooseBoolean(booleanDraft, ProCubicBooleanKind.UNION)
                 }
             }
+            if (booleanDraft.kind == ProCubicBooleanKind.DIFFERENCE) {
+                Text("Choose the outline to keep. The other cuts away the overlap.", color = EditorMuted, fontSize = 12.sp)
+                CubicChoiceRow {
+                    booleanDraft.operands.forEachIndexed { index, operand ->
+                        val label = if (operand === booleanDraft.added) "Keep new outline" else "Keep contour ${index + 1}"
+                        CubicChoice(label, "difference-keep-${operand.id}", operand.id == booleanDraft.keepId, enabled) {
+                            onChooseBooleanKeep(booleanDraft, operand.id)
+                        }
+                    }
+                }
+            } else {
+                Text("Keep the areas covered by either outline.", color = EditorMuted, fontSize = 12.sp)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = { onCancelDifference(differenceDraft) },
+                TextButton(onClick = { onCancelBoolean(booleanDraft) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-cancel")) { Text("Cancel") }
-                TextButton(enabled = enabled, onClick = { onApplyDifference(differenceDraft) },
+                TextButton(enabled = enabled, onClick = { onApplyBoolean(booleanDraft) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-apply")) { Text("Apply") }
             }
         }
@@ -149,29 +162,29 @@ internal fun ProCubicPathPanel(
     val contour = path.contours.firstOrNull { it.id == current?.target?.contourId } ?: path.contours.first()
     val possibleFill = path.contours.any { it.closed }
     val nodeCount = path.contours.sumOf { it.nodes.size }
-    val nodeLimit = if (path.difference == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_DIFFERENCE_NODES
-    val canBeginDifference = path.contours.size in 1..2 && path.contours.all { it.closed } &&
-        nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_DIFFERENCE_NODES &&
+    val nodeLimit = if (path.booleanOperation == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_BOOLEAN_NODES
+    val canBeginBoolean = path.contours.size in 1..2 && path.contours.all { it.closed } &&
+        nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES &&
         path.style.gradientFill == null && path.style.stroke?.dash == null
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(layer.name, color = EditorWhite, fontSize = 13.sp)
-        if (canBeginDifference) {
+        if (canBeginBoolean) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(enabled = enabled, onClick = { onBeginDifference(contour.id) },
+                TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-open")) {
-                    Text(when {
-                        path.difference != null -> "Edit cutout…"
-                        path.contours.size == 1 -> "Add cutout outline…"
-                        else -> "Subtract outline…"
+                    Text(when (path.booleanOperation?.kind) {
+                        ProCubicBooleanKind.DIFFERENCE -> "Edit cutout…"
+                        ProCubicBooleanKind.UNION -> "Edit union…"
+                        null -> if (path.contours.size == 1) "Add outline to combine…" else "Combine outlines…"
                     })
                 }
-                if (path.difference != null) {
-                    TextButton(enabled = enabled, onClick = onClearDifference,
+                if (path.booleanOperation != null) {
+                    TextButton(enabled = enabled, onClick = onClearBoolean,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-clear")) {
-                        Text("Clear cutout")
+                        Text(if (path.booleanOperation.kind == ProCubicBooleanKind.UNION) "Clear union" else "Clear cutout")
                     }
                 }
             }
@@ -234,7 +247,7 @@ internal fun ProCubicPathPanel(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(enabled = enabled && path.difference == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            TextButton(enabled = enabled && path.booleanOperation == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 .testTag("pro-cubic-closed"), onClick = { onClosed(contour.id, !contour.closed) }) {
                 Text(if (contour.closed) "Open path" else "Close path")
             }
@@ -248,7 +261,7 @@ internal fun ProCubicPathPanel(
             .testTag("pro-cubic-stroke-style"), onClick = {
             if (onBeginStyle()) styleTool = ProCubicStyleTool.STROKE
         }) { Text("Stroke style…") }
-        TextButton(enabled = enabled && possibleFill && path.difference == null, modifier = Modifier.heightIn(min = 48.dp)
+        TextButton(enabled = enabled && possibleFill && path.booleanOperation == null, modifier = Modifier.heightIn(min = 48.dp)
             .testTag("pro-cubic-gradient-fill"), onClick = {
             if (onBeginStyle()) styleTool = ProCubicStyleTool.GRADIENT
         }) { Text(if (path.style.gradientFill == null) "Gradient fill…" else "Edit gradient fill…") }
@@ -274,8 +287,8 @@ internal fun ProCubicPathPanel(
                 CubicChoice("Nonzero", "fill-rule-nonzero", path.style.fillRule == ProVectorFillRule.NONZERO,
                     enabled) { onFillRule(ProVectorFillRule.NONZERO) }
             }
-            Text(if (path.difference == null) "Nonzero uses contour direction. Even–odd alternates the fill at each boundary."
-                else "The fill rule applies to each outline before subtraction.", color = EditorMuted, fontSize = 12.sp)
+            Text(if (path.booleanOperation == null) "Nonzero uses contour direction. Even–odd alternates the fill at each boundary."
+                else "The fill rule applies to each outline before combining them.", color = EditorMuted, fontSize = 12.sp)
         }
     }
 }
