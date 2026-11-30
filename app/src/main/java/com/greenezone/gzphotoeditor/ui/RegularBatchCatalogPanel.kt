@@ -310,7 +310,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (!compatible) {
                     Text(if (nativePng16) "Select only 16-bit Catalog photos for this format."
-                        else "Choose 16-bit sRGB PNG for native Catalog photos.")
+                        else "Choose a 16-bit PNG profile for native Catalog photos.")
                 }
                 Button(
                     enabled = !busy && selectedShown > 0 && compatible,
