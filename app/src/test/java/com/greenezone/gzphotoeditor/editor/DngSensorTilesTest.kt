@@ -99,6 +99,7 @@ class DngSensorTilesTest {
         val tag = input.data.getValue(50_974)
         listOf(
             input.edit { putShort(tag, 0) },
+            input.edit { putShort(tag, 1) },
             input.edit { putShort(tag, 3) },
             input.edit { putInt(input.entry.getValue(50_974) + 4, 1) }
         ).forEach { bytes ->

@@ -424,6 +424,7 @@ internal object DngSensor {
             val (rows, columns) = raw.integers(SUB_TILE_BLOCK_SIZE, 2, shortOrLong)
             valid(rows > 0 && columns > 0, "DNG sub-tile block dimensions must be positive.")
             if (rows == 1L && columns == 1L) null else {
+                valid(rows >= 2, "Non-default DNG sub-tile blocks require at least two rows.")
                 supported(backward >= MIN_SUB_TILE_BACKWARD, "DNG sub-tile blocks require backward version 1.2.0.0.")
                 supported(compression == UNCOMPRESSED && bitsPerSample == 16L &&
                     rowInterleave == 1L && columnInterleave == 1L,
