@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -652,7 +653,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
     private fun openBatch(collectionId: UUID) {
         tap("Options")
-        tap("Catalog…")
+        val catalogCommand = "workspace-command-open_catalog"
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag(catalogCommand).fetchSemanticsNodes().isNotEmpty() }
+        touchTag(catalogCommand)
         compose.waitUntil(15_000) { compose.onNodeWithTag(Tags.PANEL).isDisplayed() }
         touchTag(Tags.FILTER)
         compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(collectionId))
