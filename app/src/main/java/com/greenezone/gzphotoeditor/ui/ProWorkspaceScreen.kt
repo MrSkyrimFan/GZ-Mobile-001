@@ -2130,21 +2130,6 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun invertCompoundSelection(layer: ProLayer, selection: ProCompoundSelection) {
-        if (!ownsDocumentDeck() || section != ProSection.SELECT ||
-            compoundSelection !== selection || selection.operations.isEmpty() || layerEditOwner(layer) == null) return
-        if (selection.refinement != null) {
-            notice = "Undo selection refinement before inverting."
-            return
-        }
-        if (selection.operations.size >= ProCompoundSelection.MAX_OPERATIONS) {
-            notice = "Undo a selection step before inverting."
-            return
-        }
-        cancelGesture()
-        compoundSelection = ProCompoundSelection(selection.operations + ProSelectionOperation.invertArtboard())
-    }
-
     fun applyCompoundSelection(layer: ProLayer, width: Int, height: Int) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || layer.paintedMask != null) return
         if (layer.liquify != null) {
@@ -2545,6 +2530,21 @@ internal fun ProWorkspaceScreenContent(
         selectionStart = null
         selectionBeforeDrag = null
         return true
+    }
+
+    fun invertCompoundSelection(layer: ProLayer, selection: ProCompoundSelection) {
+        if (!ownsDocumentDeck() || section != ProSection.SELECT ||
+            compoundSelection !== selection || selection.operations.isEmpty() || layerEditOwner(layer) == null) return
+        if (selection.refinement != null) {
+            notice = "Undo selection refinement before inverting."
+            return
+        }
+        if (selection.operations.size >= ProCompoundSelection.MAX_OPERATIONS) {
+            notice = "Undo a selection step before inverting."
+            return
+        }
+        cancelGesture()
+        compoundSelection = ProCompoundSelection(selection.operations + ProSelectionOperation.invertArtboard())
     }
 
     fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
