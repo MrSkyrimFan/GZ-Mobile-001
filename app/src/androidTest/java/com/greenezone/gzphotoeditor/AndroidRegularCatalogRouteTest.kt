@@ -1381,8 +1381,8 @@ class AndroidRegularCatalogRouteTest {
             val originalBytes = png(8, 38)
             val source = fixture.createCatalogDownload("description-source", originalBytes)
             val otherBytes = png(8, 85)
-            val other = fixture.createCatalogDownload("description-other", otherBytes)
-            val out = fixture.createCatalogDownload("description-export", byteArrayOf(), xmp = true)
+            val other = fixture.createPrivateCatalogDocument("description-other.png", otherBytes)
+            val out = fixture.createPrivateCatalogDocument("description-export.xmp", byteArrayOf())
             val sentinel = "Existing sidecar".toByteArray()
             val occupied = fixture.createCatalogDownload("description-occupied", sentinel, xmp = true)
             val localDescription = "Catalog note\nCafé by the pier"
@@ -1613,6 +1613,12 @@ class AndroidRegularCatalogRouteTest {
                     host.recreate()
                     val pickers = PickerResults(expectedXmpName = "$title.xmp")
                     mount(host, fixture, pickers)
+                    val canvas = "Photo editing canvas. Tap to hide or show tools."
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithContentDescription(canvas).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithContentDescription(canvas).assertIsDisplayed()
+                    assertEquals(working, awaitNative(fixture) { it.ownerId == working.ownerId && it.uri == source })
                     openCatalog()
                     select(itemId)
                     panelAction("regular-catalog-edit-details")
@@ -1908,7 +1914,8 @@ class AndroidRegularCatalogRouteTest {
 
     private fun openCatalog() {
         tap("Options")
-        tap("Catalog…")
+        compose.onNodeWithTag("workspace-command-open_catalog").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag(Tags.PANEL).fetchSemanticsNodes().isNotEmpty()
         }
@@ -2016,6 +2023,7 @@ class AndroidRegularCatalogRouteTest {
         private val cache = File(root, "cache").apply { check(mkdir()) }
         private val preferences = Collections.synchronizedSet(mutableSetOf<String>())
         private val owned = ArrayList<Uri>()
+        private var privateCatalogDocuments: File? = null
         private val resolver = target.contentResolver
         private val storage = contextFor(target)
         private val nativeStore = NativeWorkStore(storage)
@@ -2040,6 +2048,17 @@ class AndroidRegularCatalogRouteTest {
             owned += uri
             replace(uri, bytes)
             return uri
+        }
+
+        fun createPrivateCatalogDocument(name: String, bytes: ByteArray): Uri {
+            val directory = privateCatalogDocuments ?: run {
+                val providerRoot = File(target.filesDir, "collage-package-sources-v1")
+                check(providerRoot.mkdirs() || providerRoot.isDirectory)
+                Files.createTempDirectory(providerRoot.toPath(), "gz-catalog-description-").toFile()
+                    .also { privateCatalogDocuments = it }
+            }
+            val file = File(directory, name).apply { writeBytes(bytes) }
+            return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
         }
 
         fun createCatalogDownload(role: String, bytes: ByteArray, xmp: Boolean = false): Uri {
@@ -2108,6 +2127,7 @@ class AndroidRegularCatalogRouteTest {
         }
 
         override fun close() {
+            privateCatalogDocuments?.let { check(it.deleteRecursively()) }
             owned.forEach { resolver.delete(it, null, null) }
             synchronized(preferences) { preferences.forEach { target.deleteSharedPreferences(it) } }
             root.deleteRecursively()

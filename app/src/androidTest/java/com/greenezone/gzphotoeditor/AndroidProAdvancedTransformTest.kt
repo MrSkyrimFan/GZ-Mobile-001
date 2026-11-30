@@ -75,7 +75,7 @@ class AndroidProAdvancedTransformTest {
     private val resolver get() = rule.activity.contentResolver
 
     private class Work(
-        val context: Context, val photo: Uri, val name: String, val ownedPhotos: File?, val pendingDownloads: Boolean
+        val context: Context, val photo: Uri, val name: String, val ownedPhotos: File?
     ) {
         val mounted = mutableStateOf(true)
         val generation = mutableIntStateOf(0)
@@ -287,7 +287,10 @@ class AndroidProAdvancedTransformTest {
     }
 
     @Test fun actualBodyDragSnapsToAVisibleGuideAndReopensTheSameNativePosition() =
-        withWork(pendingDownloads = true) { work, owned ->
+        withOwnedTransformPhotos(::verifyCenterGuideSnap)
+
+    private fun verifyCenterGuideSnap(folder: File) =
+        withWork(ownedPhotos = folder) { work, owned ->
             val originalBytes = bytes(work.photo)
             option("New Photo")
             rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
@@ -740,7 +743,7 @@ class AndroidProAdvancedTransformTest {
     private fun exportPng(
         work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, expectedSize: ProPixelSize = ProPixelSize(EDGE, EDGE)
     ): IntArray {
-        val output = media("output", work.ownedPhotos, pendingDownload = work.pendingDownloads) {
+        val output = media("output", work.ownedPhotos) {
             it.write(byteArrayOf(31, 47, 59, 71))
         }
             .also { if (work.ownedPhotos == null) owned += it }
@@ -779,7 +782,6 @@ class AndroidProAdvancedTransformTest {
     private fun withWork(
         sourceSize: ProPixelSize = ProPixelSize(EDGE, EDGE),
         ownedPhotos: File? = null,
-        pendingDownloads: Boolean = false,
         test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
@@ -801,7 +803,7 @@ class AndroidProAdvancedTransformTest {
             folder.deleteRecursively()
         }
         cleanup.use {
-            val photo = media("source", pendingDownload = ownedPhotos != null || pendingDownloads) { out ->
+            val photo = media("source", pendingDownload = ownedPhotos != null) { out ->
                 val (width, height) = sourceSize
                 val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
@@ -812,8 +814,7 @@ class AndroidProAdvancedTransformTest {
                     bitmap.recycle()
                 }
             }.also { owned += it }
-            val current = Work(context, photo, "Affine pose " + System.nanoTime().toString().takeLast(10),
-                ownedPhotos, pendingDownloads)
+            val current = Work(context, photo, "Affine pose " + System.nanoTime().toString().takeLast(10), ownedPhotos)
             val picker = picker(current)
             fixture = current
             rule.setContent {

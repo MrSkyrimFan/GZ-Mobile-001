@@ -172,6 +172,12 @@ class AndroidRegularHdrMotionRouteTest {
                     val prior = editor.awaitRegular {
                         it.ownerId != saved.ownerId && it.uri == saved.uri && it.savedRef == saved.savedRef
                     }
+                    val priorRoot = runBlocking {
+                        val catalog = (workspace.store.recover() as NativeWorkResult.Ok).value
+                        val active = requireNotNull(catalog.active).ref
+                        (workspace.store.load(active) as NativeWorkResult.Ok).value
+                    }
+                    assertEquals(prior, priorRoot.state.regular)
                     val oldRecord = requireNotNull(ProjectStore.loadNamed(workspace.storage, originalName))
                     val oldBytes = workspace.read(prior.uri)
                     val kept = stages()
@@ -217,8 +223,11 @@ class AndroidRegularHdrMotionRouteTest {
                     assertEquals(0, newSource.count(RegularHdrMerge.Decision.MOTION_ALTERNATE))
                     assertSamples(newSource, .47f)
                     val catalog = (runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value
-                    val parked = catalog.drafts.single { it.ref.id == prior.ownerId }.ref
-                    assertEquals(prior, (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state.regular)
+                    val parked = catalog.drafts.single().ref
+                    assertEquals(priorRoot.ref.id, parked.id)
+                    assertTrue(parked.revision > priorRoot.ref.revision)
+                    val parkedState = (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state
+                    assertEquals(priorRoot.state, parkedState)
                     assertEquals(oldRecord.project, ProjectStore.loadNamed(workspace.storage, originalName)?.project)
 
                     editor.saveProject(copyName)

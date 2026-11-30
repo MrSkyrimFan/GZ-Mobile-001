@@ -775,9 +775,9 @@ class AndroidProCubicPathGestureTest {
             assertEquals(Color.RED, pixels[64 * EDGE + 45])
             assertEquals(0, pixels[64 * EDGE + 64])
             assertEquals(Color.RED, pixels[64 * EDGE + 83])
-            // At the midline the first oval starts at .09 of the width, between these samples.
-            assertEquals(Color.RED, pixels[64 * EDGE + 15])
-            assertEquals(0, pixels[64 * EDGE + 8])
+            // The centered 83.2px path frame projects local x=.09 to artboard x=29.888.
+            assertEquals(Color.RED, pixels[64 * EDGE + 36])
+            assertEquals(0, pixels[64 * EDGE + 24])
         }
         option("Save project as…")
         rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
