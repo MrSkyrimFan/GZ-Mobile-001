@@ -127,7 +127,8 @@ internal fun ProDocument.withLayerTree(tree: ProLayerTree): ProDocument {
 }
 
 internal fun ProDocument.effectInstanceCount(): Int =
-    layers.sumOf { it.effectStack?.effects?.size ?: 0 } + (layerTree?.groupEffectStacks?.size ?: 0)
+    layers.sumOf { it.effectStack?.effects?.size ?: 0 } +
+        layerTree?.groupEffectStacks.orEmpty().sumOf { it.effects.size }
 
 internal fun ProLayer.effectOwner(): ProEffectOwner? {
     val id = layerId ?: return null
@@ -405,7 +406,9 @@ object ProMath {
             }
         }
         for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
-            if (!ids.add(stack.effects.single().id) || ids.size > MAX_EFFECT_INSTANCES) return false
+            for (effect in stack.effects) {
+                if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+            }
         }
         return ids.intersect(masks).isEmpty()
     }

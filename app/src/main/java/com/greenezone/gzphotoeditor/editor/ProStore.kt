@@ -79,14 +79,16 @@ object ProStore {
     private const val FILTER_STROKE_PRESSURE_VERSION = 60
     private const val FILTER_STROKE_OPACITY_VERSION = 61
     private const val DISPLACEMENT_VERSION = 62
-private const val GROUP_EFFECT_VERSION = 63
+    private const val GROUP_EFFECT_VERSION = 63
+    private const val GROUP_POINT_EFFECT_VERSION = 64
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
     private const val AUTHORED_HEAL = "authoredHeal"
     private const val GROUP_COMPOSITING = "compositing"
     private const val GROUP_VISIBILITY = "visible"
-private const val GROUP_EFFECT = "groupEffect"
+    private const val GROUP_EFFECT = "groupEffect"
+    private const val GROUP_POINT_EFFECT_STACK = "groupEffectStack"
     private const val FILTER_MASK = "filterMask"
     private const val EFFECT_RECORD_VERSION = 1
     private const val BEVEL_EFFECT_RECORD_VERSION = 2
@@ -341,14 +343,7 @@ private const val GROUP_EFFECT = "groupEffect"
         .put("owner", owner.id).put("scope", owner.scope.name)
         .put("instances", JSONArray().also { encoded ->
             for (effect in effects) {
-                encoded.put(JSONObject().put("id", effect.id)
-                    .put("kind", when {
-                        effect.displacement != null -> DISPLACEMENT
-                        effect.insetBevel != null -> INSET_BEVEL
-                        else -> effect.kind.name
-                    })
-                    .put("amountBits", effect.amount.toBits()).put("strength", effect.strength)
-                    .put("enabled", effect.enabled).apply {
+                encoded.put(effect.toNativeEffectHeader().apply {
                         effect.paintedMask?.let { put(FILTER_MASK, it.toNativeJson()) }
                         effect.brightnessRange?.let {
                             put(BRIGHTNESS_RANGE, JSONObject().put("minimum", it.minimum)
@@ -361,6 +356,18 @@ private const val GROUP_EFFECT = "groupEffect"
                     })
             }
         })
+
+    private fun ProEffectInstance.toNativeEffectHeader(): JSONObject = JSONObject().put("id", id)
+        .put("kind", when {
+            displacement != null -> DISPLACEMENT
+            insetBevel != null -> INSET_BEVEL
+            else -> kind.name
+        })
+        .put("amountBits", amount.toBits()).put("strength", strength).put("enabled", enabled)
+
+    private fun ProEffectStack.legacyGroupInvert(): ProEffectInstance? = effects.singleOrNull()?.takeIf {
+        it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255
+    }
 
     private fun spatialEffectSource(placement: String, source: ProMaskSourceRef): JSONObject = JSONObject()
         .put("placement", placement).put("source", source.size.toJson().put("sha256", source.sha256)
@@ -395,7 +402,7 @@ private const val GROUP_EFFECT = "groupEffect"
         )
     }
 
-    private fun validateEffectBudget(layers: JSONArray, version: Int) {
+    private fun validateEffectBudget(layers: JSONArray, version: Int): MutableSet<String> {
         val ids = mutableSetOf<String>()
         val masks = mutableSetOf<String>()
         var hasBevel = false
@@ -500,6 +507,7 @@ private const val GROUP_EFFECT = "groupEffect"
         if (version == CONDITIONAL_EFFECT_VERSION) require(hasBrightness)
         if (version == CHANNEL_EFFECT_RANGE_VERSION) require(hasChannelRange)
         if (version == DISPLACEMENT_VERSION) require(hasDisplacement)
+        return ids
     }
 
     /** Decodes the stable records after the whole document's effect preflight. */
@@ -709,11 +717,18 @@ private const val GROUP_EFFECT = "groupEffect"
                         }
                         if (!node.visible) put(GROUP_VISIBILITY, false)
                         node.effectStack?.let { stack ->
-                            val effect = stack.effects.single()
-                            put(GROUP_EFFECT, JSONObject()
-                                .put("owner", stack.owner.id)
-                                .put("id", effect.id)
-                                .put("enabled", effect.enabled))
+                            val legacy = stack.legacyGroupInvert()
+                            if (legacy != null) {
+                                put(GROUP_EFFECT, JSONObject()
+                                    .put("owner", stack.owner.id)
+                                    .put("id", legacy.id)
+                                    .put("enabled", legacy.enabled))
+                            } else {
+                                val instances = JSONArray()
+                                stack.effects.forEach { instances.put(it.toNativeEffectHeader()) }
+                                put(GROUP_POINT_EFFECT_STACK, JSONObject()
+                                    .put("owner", stack.owner.id).put("instances", instances))
+                            }
                         }
                     }
                 }
@@ -729,10 +744,31 @@ private const val GROUP_EFFECT = "groupEffect"
         return id
     }
 
+    private fun JSONObject.readGroupPointEffects(
+        groupId: String, effectIds: MutableSet<String>
+    ): ProEffectStack {
+        require(length() == 2 && readHierarchyId(get("owner")) == groupId)
+        val encoded = getJSONArray("instances")
+        require(encoded.length() in 1..ProEffectStack.MAX_EFFECTS &&
+            effectIds.size + encoded.length() <= ProMath.MAX_EFFECT_INSTANCES)
+        val effects = List(encoded.length()) { index ->
+            val item = encoded.getJSONObject(index)
+            require(item.length() == 5)
+            val effectId = readHierarchyId(item.get("id"))
+            require(effectIds.add(effectId))
+            val kind = ProPixelEffect.valueOf(item.get("kind") as String)
+            require(kind.supportsIsolatedGroupOutput())
+            ProEffectInstance(effectId, kind, effectAmount(item),
+                exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean)
+        }
+        return ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), effects)
+            .also { require(it.legacyGroupInvert() == null) }
+    }
+
     private fun readHierarchy(
         roots: JSONArray, layers: JSONArray, allowGroupMask: Boolean, allowRefinement: Boolean,
         allowPassThrough: Boolean, allowVisibility: Boolean, allowGroupPressure: Boolean,
-        allowGroupEffect: Boolean
+        version: Int, effectIds: MutableSet<String>
     ): ProLayerTree {
         val expected = List(layers.length()) { index ->
             readHierarchyId(layers.getJSONObject(index).get(LAYER_ID))
@@ -765,11 +801,15 @@ private const val GROUP_EFFECT = "groupEffect"
                         val hasCompositing = node.has(GROUP_COMPOSITING)
                         val hidden = node.has(GROUP_VISIBILITY)
                         val hasGroupEffect = node.has(GROUP_EFFECT)
-                        val expectedFields = 6 + listOf(hasMask, hasCompositing, hidden, hasGroupEffect).count { it }
+                        val hasGroupPointStack = node.has(GROUP_POINT_EFFECT_STACK)
+                        val expectedFields = 6 + listOf(hasMask, hasCompositing, hidden,
+                            hasGroupEffect, hasGroupPointStack).count { it }
                         require(depth <= ProLayerTree.MAX_GROUP_DEPTH && node.length() == expectedFields &&
                             (!hasMask || allowGroupMask) && (!hasCompositing || allowPassThrough) &&
                             (!hidden || allowVisibility && node.get(GROUP_VISIBILITY) == false) &&
-                            (!hasGroupEffect || allowGroupEffect && !hasCompositing))
+                            (!hasGroupEffect || version >= GROUP_EFFECT_VERSION && !hasCompositing) &&
+                            (!hasGroupPointStack || version >= GROUP_POINT_EFFECT_VERSION &&
+                                !hasCompositing && !hasGroupEffect))
                         val compositing = if (hasCompositing) {
                             require(node.get(GROUP_COMPOSITING) == ProGroupCompositing.PASS_THROUGH.name)
                             ProGroupCompositing.PASS_THROUGH
@@ -783,13 +823,20 @@ private const val GROUP_EFFECT = "groupEffect"
                         val mask = if (hasMask) ProGroupMaskCodec.decode(
                             node.getJSONObject("mask"), id, allowRefinement, allowPressure = allowGroupPressure
                         ) else null
-                        val effectStack = if (hasGroupEffect) {
-                            val effect = node.getJSONObject(GROUP_EFFECT)
-                            require(effect.length() == 3 && readHierarchyId(effect.get("owner")) == id)
-                            val instance = ProEffectInstance(readHierarchyId(effect.get("id")),
-                                ProPixelEffect.INVERT, enabled = effect.get("enabled") as Boolean)
-                            ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id), listOf(instance))
-                        } else null
+                        val effectStack = when {
+                            hasGroupEffect -> {
+                                val effect = node.getJSONObject(GROUP_EFFECT)
+                                require(effect.length() == 3 && readHierarchyId(effect.get("owner")) == id)
+                                val effectId = readHierarchyId(effect.get("id"))
+                                require(effectIds.size < ProMath.MAX_EFFECT_INSTANCES && effectIds.add(effectId))
+                                val instance = ProEffectInstance(effectId, ProPixelEffect.INVERT,
+                                    enabled = effect.get("enabled") as Boolean)
+                                ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id), listOf(instance))
+                            }
+                            hasGroupPointStack -> node.getJSONObject(GROUP_POINT_EFFECT_STACK)
+                                .readGroupPointEffects(id, effectIds)
+                            else -> null
+                        }
                         ProLayerNode.Group(id, name, children, locked, opacity, mask, compositing,
                             visible = !hidden, effectStack = effectStack)
                     }
@@ -900,8 +947,10 @@ private const val GROUP_EFFECT = "groupEffect"
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.legacyGroupInvert() == null } == true ->
+                    GROUP_POINT_EFFECT_VERSION
                 document.layerTree?.groupEffectStacks?.isNotEmpty() == true -> GROUP_EFFECT_VERSION
-        document.layers.any { it.displacementSource() != null } -> DISPLACEMENT_VERSION
+                document.layers.any { it.displacementSource() != null } -> DISPLACEMENT_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.paintedMask?.hasOpacity == true } == true
                 } -> FILTER_STROKE_OPACITY_VERSION
@@ -1078,7 +1127,7 @@ private const val GROUP_EFFECT = "groupEffect"
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_EFFECT_VERSION) return null
+            if (version !in 1..GROUP_POINT_EFFECT_VERSION) return null
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD))
@@ -1107,7 +1156,7 @@ private const val GROUP_EFFECT = "groupEffect"
             val parsedLiquify = readLiquifyRecords(array, version)
             val parsedTone = readLocalToneRecords(array, version)
             validateCubicBudget(array, version)
-            validateEffectBudget(array, version)
+            val effectIds = validateEffectBudget(array, version)
             validateMaskBudgets(array, roots, version)
             val authoredRefinement = version >= AUTHORED_REFINEMENT_VERSION
             val tree = roots?.let {
@@ -1115,9 +1164,11 @@ private const val GROUP_EFFECT = "groupEffect"
                     allowPassThrough = version >= PASS_THROUGH_GROUP_VERSION,
                     allowVisibility = version >= GROUP_VISIBILITY_VERSION,
                     allowGroupPressure = version >= GROUP_STROKE_PRESSURE_VERSION,
-                    allowGroupEffect = version >= GROUP_EFFECT_VERSION)
+                    version = version, effectIds = effectIds)
             }
             if (version == GROUP_EFFECT_VERSION && tree?.groupEffectStacks.isNullOrEmpty()) return null
+            if (version == GROUP_POINT_EFFECT_VERSION &&
+                tree?.groupEffectStacks?.any { it.legacyGroupInvert() == null } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
@@ -1629,7 +1680,7 @@ private const val GROUP_EFFECT = "groupEffect"
     private fun JSONObject.usesLayerHierarchy(): Boolean =
         has(LAYER_TREE) || optInt("version", -1) in setOf(
             LAYER_TREE_VERSION, PASS_THROUGH_GROUP_VERSION, GROUP_VISIBILITY_VERSION, GROUP_STROKE_PRESSURE_VERSION,
-            GROUP_EFFECT_VERSION)
+            GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

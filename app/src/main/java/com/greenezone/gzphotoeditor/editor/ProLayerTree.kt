@@ -28,6 +28,11 @@ sealed interface ProLayerNode {
     ) : ProLayerNode
 }
 
+internal fun ProPixelEffect.supportsIsolatedGroupOutput(): Boolean = when (this) {
+    ProPixelEffect.GRAYSCALE, ProPixelEffect.INVERT, ProPixelEffect.THRESHOLD, ProPixelEffect.POSTERIZE -> true
+    ProPixelEffect.NONE -> false
+}
+
 internal enum class ProLayerParentDirection {
     INTO_BELOW, INTO_ABOVE, OUT_BELOW, OUT_ABOVE
 }
@@ -86,9 +91,10 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                         node.effectStack?.let { stack ->
                             require(node.compositing == ProGroupCompositing.ISOLATED)
                             require(stack.owner == ProEffectOwner(ProEffectScope.GROUP_OUTPUT, node.id))
-                            val effect = requireNotNull(stack.effects.singleOrNull())
-                            require(effect.kind == ProPixelEffect.INVERT && effect.strength == 255 &&
-                                effect.amount == .5f && effect.maskId == null && effect.brightnessRange == null)
+                            require(stack.effects.isNotEmpty() && stack.effects.all { effect ->
+                                effect.kind.supportsIsolatedGroupOutput() && effect.maskId == null &&
+                                    effect.brightnessRange == null && effect.spatialSource == null
+                            })
                             stacks += stack
                         }
                         if (node.compositing == ProGroupCompositing.PASS_THROUGH) {
@@ -104,8 +110,9 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         roots = copyAndValidate(nodes, 1, ancestorLocked = false)
         paintOrder = Collections.unmodifiableList(leaves)
         require(masks.map { it.id }.toSet().size == masks.size && masks.none { it.id in seen })
-        val effectIds = stacks.map { it.effects.single().id }
-        require(effectIds.size == effectIds.toSet().size && effectIds.none { it in seen })
+        val effectIds = stacks.flatMap { stack -> stack.effects.map { it.id } }
+        require(effectIds.size <= ProMath.MAX_EFFECT_INSTANCES &&
+            effectIds.size == effectIds.toSet().size && effectIds.none { it in seen })
         require(masks.none { it.id in effectIds })
         groupMasks = Collections.unmodifiableList(masks)
         groupEffectStacks = Collections.unmodifiableList(stacks)
