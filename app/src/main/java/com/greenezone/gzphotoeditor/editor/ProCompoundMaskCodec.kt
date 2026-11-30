@@ -28,13 +28,14 @@ internal object ProCompoundMaskCodec {
     }
 
     fun decode(
-        json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false
+        json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false,
+        allowRefinedInversion: Boolean = false
     ): ProCompoundMask {
         val version = json.field<Number>("version").toDouble()
         require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
         val kind = ProLayerKind.valueOf(json.field<String>("kind"))
         val operations = json.field<JSONArray>("operations")
-        validateOperationBudget(operations, allowInversion)
+        validateOperationBudget(operations, allowInversion, allowRefinedInversion)
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val extra = if (refinement == null) 0 else 1
         val (placement, size) = when (kind) {
@@ -66,15 +67,16 @@ internal object ProCompoundMaskCodec {
     fun encodeOperations(selection: ProCompoundSelection): JSONArray = JSONArray().also { operations ->
         selection.operations.forEach {
             val encoded = JSONObject().put("mode", it.mode.name)
-            if (it.mode != ProSelectionCombine.INVERT) encoded.put("shape", encodeShape(it.shape))
+            if (!it.mode.isInversion) encoded.put("shape", encodeShape(it.shape))
             operations.put(encoded)
         }
     }
 
     fun decodeOperations(
-        operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null, allowInversion: Boolean = false
+        operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null, allowInversion: Boolean = false,
+        allowRefinedInversion: Boolean = false
     ): ProCompoundSelection {
-        validateOperationBudget(operations, allowInversion)
+        validateOperationBudget(operations, allowInversion, allowRefinedInversion)
         return readOperations(operations, refinement)
     }
 
@@ -83,7 +85,7 @@ internal object ProCompoundMaskCodec {
     ): ProCompoundSelection = ProCompoundSelection(List(operations.length()) { index ->
         val entry = operations.item<JSONObject>(index)
         val mode = ProSelectionCombine.valueOf(entry.field("mode"))
-        if (mode == ProSelectionCombine.INVERT) ProSelectionOperation.invertArtboard()
+        if (mode.isInversion) ProSelectionOperation.invertArtboard(afterRefinement = mode == ProSelectionCombine.INVERT_REFINED)
         else ProSelectionOperation(mode, decodeShape(entry.field("shape")))
     }, refinement)
 
@@ -100,18 +102,22 @@ internal object ProCompoundMaskCodec {
     }
 
     fun hasInversion(operations: JSONArray): Boolean = (0 until operations.length()).any { index ->
-        operations.optJSONObject(index)?.opt("mode") == ProSelectionCombine.INVERT.name
+        val mode = operations.optJSONObject(index)?.opt("mode")
+        mode == ProSelectionCombine.INVERT.name || mode == ProSelectionCombine.INVERT_REFINED.name
     }
 
     /** Preflight raw operation/shape counts and return the total lasso points before typed allocations. */
-    fun validateOperationBudget(operations: JSONArray, allowInversion: Boolean = false): Int {
+    fun validateOperationBudget(
+        operations: JSONArray, allowInversion: Boolean = false, allowRefinedInversion: Boolean = false
+    ): Int {
         require(operations.length() <= ProCompoundSelection.MAX_OPERATIONS)
         var total = 0
         for (index in 0 until operations.length()) {
             val operation = operations.item<JSONObject>(index)
             val mode = ProSelectionCombine.valueOf(operation.field("mode"))
-            if (mode == ProSelectionCombine.INVERT) {
-                require(allowInversion && operation.length() == 1)
+            if (mode.isInversion) {
+                val allowed = if (mode == ProSelectionCombine.INVERT) allowInversion else allowRefinedInversion
+                require(allowed && operation.length() == 1)
                 continue
             }
             require(operation.length() == 2)

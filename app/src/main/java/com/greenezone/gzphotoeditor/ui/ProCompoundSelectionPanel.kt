@@ -47,7 +47,7 @@ internal fun ProCompoundSelectionPanel(
                     ProSelectionCombine.ADD -> "Add"
                     ProSelectionCombine.SUBTRACT -> "Subtract"
                     ProSelectionCombine.INTERSECT -> "Intersect"
-                    ProSelectionCombine.INVERT -> return@forEach
+                    ProSelectionCombine.INVERT, ProSelectionCombine.INVERT_REFINED -> return@forEach
                 }
                 DockChip(label, option == combine, enabled) { onCombine(option) }
             }
