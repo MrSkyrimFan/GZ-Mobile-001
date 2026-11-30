@@ -1451,68 +1451,69 @@ internal fun ProWorkspaceScreenContent(
                 if (stack != null && !heal) {
                     return@withContext captureStackClone(capture, stack) { job.ensureActive() }
                 }
-                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), target.size.edge,
-                    target.size.pixelCount, draft.donor?.source ?: prior?.source ?: layer.boundPhotoSource()) {
-                    job.ensureActive()
-                }
+                val donorBitmap = stack?.render(context) { job.ensureActive() }
                 try {
-                    check(opened.source.size == target.size && opened.bitmap.width == target.size.width &&
-                        opened.bitmap.height == target.size.height)
-                    val read = { region: ProCloneRegion, pixels: IntArray ->
-                        opened.bitmap.getPixels(pixels, 0, region.width, region.left, region.top,
-                            region.width, region.height)
+                    val opened = ProMaskSource.open(context, Uri.parse(layer.uri), target.size.edge,
+                        target.size.pixelCount, draft.donor?.source ?: prior?.source ?: layer.boundPhotoSource()) {
+                        job.ensureActive()
                     }
-                    val previous = prior?.recipe ?: ProCloneRecipe()
-                    val stroke = capture.stroke ?: if (harmonic) {
-                        ProHarmonicFill.plan(target, capture.selection, draft.brush.strength)
-                    } else {
-                        ProMatchedPatch.plan(opened.bitmap, target, capture.selection, draft.brush.strength) { job.ensureActive() }
-                    }
-                    val donorPixels = stroke.donorRegionFor(target)?.pixelCount ?: 0
-                    if (donorPixels !in 1..ProAuthoredClone.MAX_PATCH_PIXELS ||
-                        ProAuthoredClone.documentDonorPixels(owner.document) + donorPixels >
-                            ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS ||
-                        !previous.canAppend(target, capture.id, stroke)) {
-                        if (harmonic) throw ProHarmonicFill.Declined("This fill exceeds the project’s repair limit.")
-                        throw ProMatchedPatch.NoMatch()
-                    }
-                    val patch = requireNotNull(when {
-                        seamless -> {
-                            check(ProSeamlessBlend.supports(layer))
-                            fun sampler(record: ProAuthoredClone?) = record?.let {
-                                check(it.belongsTo(layer) && it.source == opened.source)
-                                requireNotNull(it.recipe.samplerFor(target, target.size) { job.ensureActive() })
-                            }
-                            val earlierHeal = sampler(layer.authoredHeal)
-                            val earlierRepairs = sampler(prior)
-                            ProSeamlessBlend.capture(target, owner.revision, stroke, { job.ensureActive() }, read) { region, pixels ->
-                                read(region, pixels)
-                                earlierHeal?.fill(region, pixels, pixels) { job.ensureActive() }
-                                earlierRepairs?.fill(region, pixels, pixels) { job.ensureActive() }
-                            }
+                    try {
+                        check(opened.source.size == target.size && opened.bitmap.width == target.size.width &&
+                            opened.bitmap.height == target.size.height)
+                        val read = { region: ProCloneRegion, pixels: IntArray ->
+                            opened.bitmap.getPixels(pixels, 0, region.width, region.left, region.top,
+                                region.width, region.height)
                         }
-                        harmonic -> ProHarmonicFill.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
-                        heal && stack != null -> {
-                            val donorBitmap = stack.render(context) { job.ensureActive() }
-                            try {
+                        val previous = prior?.recipe ?: ProCloneRecipe()
+                        val stroke = capture.stroke ?: if (harmonic) {
+                            ProHarmonicFill.plan(target, capture.selection, draft.brush.strength)
+                        } else {
+                            ProMatchedPatch.plan(opened.bitmap, target, capture.selection, draft.brush.strength) { job.ensureActive() }
+                        }
+                        val donorPixels = stroke.donorRegionFor(target)?.pixelCount ?: 0
+                        if (donorPixels !in 1..ProAuthoredClone.MAX_PATCH_PIXELS ||
+                            ProAuthoredClone.documentDonorPixels(owner.document) + donorPixels >
+                                ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS ||
+                            !previous.canAppend(target, capture.id, stroke)) {
+                            if (harmonic) throw ProHarmonicFill.Declined("This fill exceeds the project’s repair limit.")
+                            throw ProMatchedPatch.NoMatch()
+                        }
+                        val patch = requireNotNull(when {
+                            seamless -> {
+                                check(ProSeamlessBlend.supports(layer))
+                                fun sampler(record: ProAuthoredClone?) = record?.let {
+                                    check(it.belongsTo(layer) && it.source == opened.source)
+                                    requireNotNull(it.recipe.samplerFor(target, target.size) { job.ensureActive() })
+                                }
+                                val earlierHeal = sampler(layer.authoredHeal)
+                                val earlierRepairs = sampler(prior)
+                                ProSeamlessBlend.capture(target, owner.revision, stroke, { job.ensureActive() }, read) { region, pixels ->
+                                    read(region, pixels)
+                                    earlierHeal?.fill(region, pixels, pixels) { job.ensureActive() }
+                                    earlierRepairs?.fill(region, pixels, pixels) { job.ensureActive() }
+                                }
+                            }
+                            harmonic -> ProHarmonicFill.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                            heal && stack != null -> {
+                                val verifiedDonor = checkNotNull(donorBitmap)
                                 ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() },
-                                    readTarget = read) { region, pixels -> stack.read(donorBitmap, region, pixels) }
-                            } finally {
-                                donorBitmap.recycle()
+                                    readTarget = read) { region, pixels -> stack.read(verifiedDonor, region, pixels) }
                             }
+                            heal -> ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                            else -> ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
+                        })
+                        val kind = when {
+                            seamless -> ProCloneOperationKind.SEAMLESS_BLEND
+                            harmonic -> ProCloneOperationKind.HARMONIC_FILL
+                            else -> ProCloneOperationKind.DONOR
                         }
-                        heal -> ProSampledHealing.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
-                        else -> ProCloneDonorPatch.capture(target, owner.revision, stroke, { job.ensureActive() }, read)
-                    })
-                    val kind = when {
-                        seamless -> ProCloneOperationKind.SEAMLESS_BLEND
-                        harmonic -> ProCloneOperationKind.HARMONIC_FILL
-                        else -> ProCloneOperationKind.DONOR
+                        ProAuthoredClone(opened.source, ProCloneRecipe(previous.operations +
+                            ProCloneOperation(capture.id, stroke, patch, kind, stack?.sampling ?: ProCloneSampling.ORIGINAL)))
+                    } finally {
+                        opened.bitmap.recycle()
                     }
-                    ProAuthoredClone(opened.source, ProCloneRecipe(previous.operations +
-                        ProCloneOperation(capture.id, stroke, patch, kind, stack?.sampling ?: ProCloneSampling.ORIGINAL)))
                 } finally {
-                    opened.bitmap.recycle()
+                    donorBitmap?.recycle()
                 }
             }
             if (cloneCapture !== capture) return@LaunchedEffect
