@@ -2,7 +2,9 @@ package com.greenezone.gzphotoeditor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.os.Debug
 import android.os.SystemClock
 import android.util.Log
@@ -13,12 +15,17 @@ import com.greenezone.gzphotoeditor.editor.ProCubicContour
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProEffectInstance
+import com.greenezone.gzphotoeditor.editor.ProEffectOwner
+import com.greenezone.gzphotoeditor.editor.ProEffectScope
+import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProVectorStyle
@@ -242,6 +249,97 @@ class AndroidProGroupScratchBudgetTest {
             "previewArgbBytes=3000000 nativeArgbBytes=48000000 pngBytes=${png.size} " +
             "previewMs=$previewMs nativeMs=$nativeMs managedMax=${runtime.maxMemory()} " +
             "recycledLoads=3/3/3 refusedLoads=0 samples=${footprint.joinToString(" ")}")
+    }
+
+    @Test fun rendersTwentyFourMegapixelsWithBoundedSourcesAndStableEffectTileSeams() {
+        val width = 6000
+        val height = 4000
+        val backingId = id(41)
+        val tileId = id(42)
+        val backingSize = ProPixelSize(32, 32)
+        val tileSize = ProPixelSize(1024, 256)
+        val backing = ProLayer("content://scratch-reference/24mp/backing", y = .55f, scale = .125f,
+            sourceSize = backingSize, layerId = backingId)
+        val patterned = ProLayer("content://scratch-reference/24mp/pattern",
+            scale = tileSize.width.toFloat() / width, aspect = 4f, sourceSize = tileSize, layerId = tileId,
+            effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, tileId),
+                listOf(ProEffectInstance(id(43), ProPixelEffect.INVERT))))
+        val group = ProLayerNode.Group(id(44), "Tiled photo over backing",
+            listOf(ProLayerNode.Layer(backingId), ProLayerNode.Layer(tileId)),
+            compositing = ProGroupCompositing.PASS_THROUGH)
+        val document = ProDocument(listOf(backing, patterned), background = ProBackground.TRANSPARENT,
+            canvasSize = ProPixelSize(3000, 2000), layerTree = ProLayerTree(listOf(group)))
+
+        fun raster(inputs: MutableList<Bitmap>, cancel: (() -> Unit)? = null): Bitmap =
+            // The 6000×4000 target is internal renderer evidence. The document stays within the product export size.
+            ProRaster.renderWithLoader(document, width, height, preview = false, cancel = cancel) { layer, _, _ ->
+                val size = requireNotNull(layer.sourceSize)
+                Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                    inputs += bitmap
+                    when (layer.layerId) {
+                        backingId -> bitmap.eraseColor(Color.GREEN)
+                        tileId -> {
+                            val canvas = Canvas(bitmap)
+                            val paint = Paint()
+                            paint.color = Color.RED
+                            canvas.drawRect(0f, 0f, 512f, 128f, paint)
+                            paint.color = Color.BLUE
+                            canvas.drawRect(512f, 0f, 1024f, 128f, paint)
+                            paint.color = Color.argb(128, 0, 255, 0)
+                            canvas.drawRect(0f, 128f, 512f, 256f, paint)
+                        }
+                        else -> error("Unexpected input ${layer.layerId}")
+                    }
+                }
+            }
+
+        val runtime = Runtime.getRuntime()
+        fun heapSample(stage: String): String =
+            "$stage.managed=${runtime.totalMemory() - runtime.freeMemory()} " +
+                "$stage.native=${Debug.getNativeHeapAllocatedSize()}"
+        val before = heapSample("before")
+        val inputs = mutableListOf<Bitmap>()
+        val started = SystemClock.elapsedRealtime()
+        val output = raster(inputs)
+        val elapsedMs = SystemClock.elapsedRealtime() - started
+        val live = heapSample("liveOutput")
+        val outputBytes = try {
+            assertEquals(width, output.width)
+            assertEquals(height, output.height)
+            assertEquals(Bitmap.Config.ARGB_8888, output.config)
+            assertTrue(output.hasAlpha())
+            assertEquals(96_000_000, output.allocationByteCount)
+
+            // At unit scale the pattern starts at (2488, 1872). Source tiles are 512×32.
+            val xSeam = 2488 + 512
+            val ySeam = 1872 + 4 * 32
+            assertRgba(Color.CYAN, output.getPixel(xSeam - 1, 1900))
+            assertRgba(Color.YELLOW, output.getPixel(xSeam, 1900))
+            assertRgba(Color.CYAN, output.getPixel(2700, ySeam - 1))
+            assertRgba(Color.argb(128, 255, 0, 255), output.getPixel(2700, ySeam))
+            assertRgba(Color.rgb(128, 127, 128), output.getPixel(xSeam - 1, ySeam))
+            assertRgba(Color.GREEN, output.getPixel(xSeam, ySeam))
+            assertEquals(Color.TRANSPARENT, output.getPixel(3300, ySeam))
+            assertEquals(Color.TRANSPARENT, output.getPixel(200, 200))
+            output.allocationByteCount
+        } finally {
+            output.recycle()
+        }
+        val after = heapSample("afterRecycle")
+        assertEquals(2, inputs.size)
+        assertTrue(inputs.all { it.isRecycled })
+
+        val cancelInputs = mutableListOf<Bitmap>()
+        val stop = CancellationException("Cancel 24 MP raster after acquiring both bounded sources")
+        assertSame(stop, assertThrows(CancellationException::class.java) {
+            raster(cancelInputs) {
+                if (cancelInputs.size == 2) throw stop
+            }.recycle()
+        })
+        assertEquals(2, cancelInputs.size)
+        assertTrue(cancelInputs.all { it.isRecycled })
+        Log.i("GZProScratchProof", "internalRaster=${width}x${height} argbBytes=$outputBytes elapsedMs=$elapsedMs " +
+            "recycledInputs=2/2 $before $live $after ${heapSample("afterCancel")}")
     }
 
     private fun scene(): ProDocument {
