@@ -251,15 +251,16 @@ internal object PrecisionPng16 {
 
         fun readLinearSrgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit) {
             val width = info.width
-            require(y in 0 until info.height && destination.size >= width * 3)
-            var input = y * width * 3
+            val channels = if (info.hasAlpha) 4 else 3
+            require(y in 0 until info.height && destination.size >= width * channels)
+            var input = y * width * channels
             val transfer = pqLinearReference
             for (x in 0 until width) {
                 if (x % 128 == 0) checkActive()
                 val red = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
                 val green = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
                 val blue = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
-                val offset = x * 3
+                val offset = x * channels
                 // D65 linear Rec.2020 → linear sRGB/BT.709. Retain signed out-of-gamut values.
                 destination[offset] = (1.660491002108434 * red - 0.587641138788550 * green -
                     0.072849863319885 * blue).toFloat()
@@ -267,6 +268,9 @@ internal object PrecisionPng16 {
                     0.008349422604369 * blue).toFloat()
                 destination[offset + 2] = (-0.018150763354905 * red - 0.100578898008007 * green +
                     1.118729661362913 * blue).toFloat()
+                if (info.hasAlpha) {
+                    destination[offset + 3] = (raster.samples[input++].toInt() and MAX_SAMPLE) / MAX_SAMPLE.toFloat()
+                }
             }
             checkActive()
         }
@@ -414,12 +418,8 @@ internal object PrecisionPng16 {
         val colorType = header.get().toInt()
         checked(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
             width.toLong() * height <= MAX_PIXELS, "16-bit PNG dimensions exceed the supported limit.")
-        if (requireRec2020Pq) {
-            checked(depth == 16 && colorType == RGB, "HDR import requires an RGB 16-bit PNG.")
-        } else {
-            checked(depth == 16 && (colorType == RGB || colorType == RGBA),
-                "Only 16-bit RGB or RGBA PNG is supported.")
-        }
+        checked(depth == 16 && (colorType == RGB || colorType == RGBA),
+            "Only 16-bit RGB or RGBA PNG is supported.")
         checked(header.get().toInt() == 0 && header.get().toInt() == 0 && header.get().toInt() == 0,
             "Only standard noninterlaced PNG compression and filtering are supported.")
 

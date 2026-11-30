@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
@@ -7,9 +8,42 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class RegularHdrPqSourceTest {
+    @get:Rule val scratch = TemporaryFolder()
+
+    @Test fun straightenedPqExportReopensWithExactStraightCoverage() {
+        val format = RegularPrecisionFormat.REC2020_PQ_PNG16
+        val source = RegularDevelopSource.open(fixture(PQ).inputStream(), format, null) {} as RegularHdrLinearSource
+        val edit = EditDocument(precisionPerspective = RegularPerspectiveEdits(straighten = 15f))
+        val exported = ByteArrayOutputStream().also { source.writeHdrPqPng(it, edit, scratch.root) }.toByteArray()
+        assertEquals(6, exported[25].toInt()) // IHDR color type RGBA.
+        val reopened = RegularDevelopSource.open(exported.inputStream(), format, null) {}
+        assertEquals(4, reopened.identity.width)
+        assertEquals(2, reopened.identity.height)
+        assertEquals(exported.size.toLong(), reopened.identity.byteLength)
+
+        val rows = reopened.linearRows(PrecisionTiff16.ColorSpace.SRGB) {}
+        assertTrue(rows.hasAlpha)
+        val row = FloatArray(16)
+        rows.read(0, row)
+        // Inverse rotation about (1.5, 0.5) moves (0, 0) to x=-.078298
+        // and (3, 0) to y=-.371191. The in-bounds bilinear weights are .921702
+        // and .628809, which quantize directly as straight UNORM16 coverage.
+        assertEquals(60_404 / 65_535f, row[3], 0f)
+        assertEquals(1f, row[7], 0f)
+        assertEquals(41_209 / 65_535f, row[15], 0f)
+        // The top-right sample is a mix of the Rec.2020 red and neutral highlight.
+        // Its RGB levels retain full straight color at partial coverage.
+        assertArrayEquals(floatArrayOf(4.33662f, 4.01442f, 4.03363f), row.copyOfRange(12, 15), .001f)
+        val display = reopened.displayProxy(4, 0f)
+        assertEquals(235, display.straightArgb[0] ushr 24)
+        assertEquals(160, display.straightArgb[3] ushr 24)
+    }
+
     @Test fun fullRangePqDecodesAbsoluteLightAndSignedD65WorkingRgbFromExactBytes() {
         val bytes = fixture(PQ)
         val format = RegularPrecisionFormat.REC2020_PQ_PNG16
