@@ -338,7 +338,7 @@ class AndroidProSubjectOutlineRouteTest {
                     val background = Color.rgb(120, 120, 120)
                     val glass = Color.argb(128, 120, 120, 120)
                     val rim = Color.rgb(80, 120, 160)
-                    val input = source { x, y ->
+                    val input = source(pendingDownloads = true) { x, y ->
                         when {
                             x in 17..22 && y in 20..26 -> background
                             x in 27..31 && y in 12..51 -> rim
@@ -347,7 +347,7 @@ class AndroidProSubjectOutlineRouteTest {
                         }
                     }.also(owned::add)
                     val sentinel = byteArrayOf(19, 31, 43, 57)
-                    val output = media("glass-edge-out") { it.write(sentinel) }.also(owned::add)
+                    val output = media("glass-edge-out", pendingDownloads = true) { it.write(sentinel) }.also(owned::add)
                     val original = bytes(input)
                     val fixture = requireNotNull(BitmapFactory.decodeByteArray(original, 0, original.size))
                     try {
@@ -497,27 +497,30 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
-    private fun source(pixel: ((Int, Int) -> Int)? = null): Uri = media("source") { stream ->
-        val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-        try {
-            if (pixel == null) image.eraseColor(Color.GREEN)
-            else {
-                val colors = IntArray(size.width * size.height) { i -> pixel(i % size.width, i / size.width) }
-                image.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
-            }
-            assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
-        } finally { image.recycle() }
-    }
+    private fun source(pendingDownloads: Boolean = false, pixel: ((Int, Int) -> Int)? = null): Uri =
+        media("source", pendingDownloads) { stream ->
+            val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                if (pixel == null) image.eraseColor(Color.GREEN)
+                else {
+                    val colors = IntArray(size.width * size.height) { i -> pixel(i % size.width, i / size.width) }
+                    image.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
+                }
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            } finally { image.recycle() }
+        }
 
-    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
-        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+    private fun media(role: String, pendingDownloads: Boolean = false, write: (OutputStream) -> Unit): Uri {
+        val collection = if (pendingDownloads) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-outline-$role-${System.nanoTime()}.png")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }))
         try {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
+            if (!pendingDownloads) assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null))
             return uri
