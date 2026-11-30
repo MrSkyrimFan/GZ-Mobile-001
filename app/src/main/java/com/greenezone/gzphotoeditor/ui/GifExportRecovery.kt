@@ -434,7 +434,11 @@ internal class GifExportOperation(
 
     private fun askDestination(pending: PendingExport) {
         progress = "Choose where to save your GIF"
-        timing?.pickerOpened = System.nanoTime()
+        timing?.takeIf { it.id == pending.id }?.let { item ->
+            val requested = System.nanoTime()
+            item.pickerRequestedAt = requested
+            item.add("startToPickerRequest", requested - item.started)
+        }
         launchId = pending.id
     }
 
@@ -454,8 +458,8 @@ internal class GifExportOperation(
     fun receive(expected: PendingExport, result: ActivityResult) {
         if (!canReceiveDestination(expected)) return
         timing?.takeIf { it.id == expected.id }?.let { item ->
-            item.pickerOpened?.let { item.add("pickerDwell", System.nanoTime() - it) }
-            item.pickerOpened = null
+            item.pickerRequestedAt?.let { item.add("pickerDwell", System.nanoTime() - it) }
+            item.pickerRequestedAt = null
         }
         val destination = result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK }
         val claimed = try {
@@ -621,8 +625,16 @@ internal class GifExportOperation(
             stages.prepare(pending, timing) { file ->
                 val video = document.video
                 if (video != null) {
-                    val source = video.fingerprint?.let {
-                        GifVerifiedVideo.snapshot(context, Uri.parse(video.uri), video.isGif, it) { encode.ensureActive() }
+                    val source = video.fingerprint?.let { fingerprint ->
+                        val measurement = timing?.takeIf { it.id == pending.id }
+                        val verifyingAt = System.nanoTime()
+                        try {
+                            GifVerifiedVideo.snapshot(context, Uri.parse(video.uri), video.isGif, fingerprint) {
+                                encode.ensureActive()
+                            }
+                        } finally {
+                            measurement?.add("sourceVerification", System.nanoTime() - verifyingAt)
+                        }
                     }
                     try {
                         val resolved = source?.let {
@@ -746,7 +758,7 @@ private class GifExportStages(cacheDirectory: File, private val journal: Pending
 
 /** One bounded operation record; no source URI/name, media payload, file path or network reporting. */
 private class GifExportTiming(val id: String, document: GifDocument, val started: Long) {
-    var pickerOpened: Long? = null
+    var pickerRequestedAt: Long? = null
     var cancelRequested: Long? = null
     var completed: Long? = null
     var bytes = 0L
