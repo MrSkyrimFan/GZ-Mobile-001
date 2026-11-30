@@ -67,7 +67,7 @@ private enum class BatchFormatChoice(val label: String, val formats: List<ImageE
 private sealed interface BatchFolderRequest {
     data class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
-        val numberedNames: RegularBatchNumberedNames?
+        val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean
     ) : BatchFolderRequest
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -97,6 +97,7 @@ internal fun RegularBatchCatalogPanel(
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
     }
     var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
+    var embedCatalogCredit by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
     var deliverySizes by remember { mutableStateOf<Map<ImageExportFormat, SocialPreset>>(emptyMap()) }
@@ -172,9 +173,11 @@ internal fun RegularBatchCatalogPanel(
             when (request) {
                 is BatchFolderRequest.New -> {
                     val started = runner.startWithSettings(
-                        catalogStore, request.items, uri, request.settings, request.numberedNames
+                        catalogStore, request.items, uri, request.settings, request.numberedNames,
+                        embedCatalogCredit = request.embedCatalogCredit
                     )
                     report(started)
+                    embedCatalogCredit = false
                     newPlan = false
                     runner.run(started.job.jobId, ::reportProgress)
                 }
@@ -235,6 +238,15 @@ internal fun RegularBatchCatalogPanel(
                     for (choice in BatchFormatChoice.entries) {
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
                     }
+                    if (ImageExportFormat.JPEG in format.formats) {
+                        FilterChip(
+                            selected = embedCatalogCredit,
+                            onClick = { embedCatalogCredit = !embedCatalogCredit },
+                            label = { Text("Embed catalog credit") },
+                            modifier = Modifier.testTag("regular-batch-embed-jpeg-credit"),
+                            enabled = !busy
+                        )
+                    }
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = format.formats.map {
@@ -280,7 +292,7 @@ internal fun RegularBatchCatalogPanel(
                             RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                         }
                         if (targets.isNotEmpty() && !busy) {
-                            folder = BatchFolderRequest.New(targets, outputSettings, numberedNames)
+                            folder = BatchFolderRequest.New(targets, outputSettings, numberedNames, embedCatalogCredit)
                             chooseFolder.launch(null)
                         }
                     },
@@ -349,6 +361,7 @@ internal fun RegularBatchCatalogPanel(
                         val creationUnresolved = output.plan.id in displayed.unresolvedCreations
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            output.plan.jpegCreditLine?.let { Text("Credit · $it", style = MaterialTheme.typography.bodySmall) }
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
                             if (output.phase == Phase.VERIFIED) output.stage?.pixelSize?.let { size ->

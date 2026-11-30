@@ -23,11 +23,14 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
     data class Selection(val itemId: UUID, val itemVersion: Long, val revisionId: UUID, val outputs: List<Request>)
 
-    data class Request(val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings)
+    data class Request(
+        val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
+        val embedCatalogCredit: Boolean = false
+    )
 
     data class OutputPlan internal constructor(
         val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
-        val numbered: Boolean = false
+        val numbered: Boolean = false, val jpegCreditLine: String? = null
     ) {
         val fileName: String get() {
             val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
@@ -297,7 +300,12 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val scope = requireNotNull(canonicalUri(it.scopeUri)) { "Choose a content destination." }
                     val stem = numberedNames?.stem(index + 1) ?: Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
                     require(validStem(stem)) { "The requested output name is invalid." }
-                    Output(OutputPlan(it.id, stem, scope, it.settings, numbered = numberedNames != null))
+                    val credit = if (it.embedCatalogCredit && it.settings.format == ImageExportFormat.JPEG) {
+                        item.metadata.creditLine?.takeIf(String::isNotEmpty)
+                    } else null
+                    Output(OutputPlan(
+                        it.id, stem, scope, it.settings, numbered = numberedNames != null, jpegCreditLine = credit
+                    ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
             }
@@ -350,6 +358,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(plan.settings.customSize == null) { "Batch export cannot preserve custom dimensions." }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
                         plan.settings.quality in 1..100) { "Invalid frozen export options." }
+                    val credit = plan.jpegCreditLine
+                    require(credit == null || (plan.settings.format == ImageExportFormat.JPEG &&
+                        RegularJpegRights.validCredit(credit))) { "Invalid frozen JPEG credit." }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {
                         require(plan.stem == numberedStem &&
