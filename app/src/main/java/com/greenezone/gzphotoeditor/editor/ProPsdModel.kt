@@ -246,8 +246,11 @@ internal class ProPsdDocument(
             layer.clippingBase?.let { listOf(layer.id, it) }.orEmpty()
         }.toSet()
         if (participants.isEmpty()) return
-        for (layer in layers) if (layer.id in participants) {
+        val layersById = layers.associateBy(ProPsdLayer::id)
+        // Report an unsupported clipped record before checking its dependent base.
+        for (id in participants) {
             checkActive()
+            val layer = layersById.getValue(id)
             requirePsd(layer.visible && layer.blend == ProBlend.NORMAL && layer.opacity == 255 &&
                 layer.userMask == null,
                 "Layer ${layer.name} needs visible Normal clipping with full opacity and no pixel mask.", layer.id)
