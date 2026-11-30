@@ -2,18 +2,22 @@ package com.greenezone.gzphotoeditor
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -57,6 +61,7 @@ class AndroidRegularPngWorkingProfileRouteTest {
             val incompatible = fixture.png("p3-conflicting-authority", conflict)
             val pngOutput = fixture.png("p3-png-to-srgb", sentinel)
             val tiffOutput = fixture.tiff("p3-png-to-p3-tiff", sentinel)
+            val p3PngOutput = fixture.pngInDownloads("p3-png-to-p3-png", sentinel)
             val journal = PendingExportJournal(fixture.storage.filesDir)
 
             fixture.withEditor(compose) { editor ->
@@ -105,7 +110,7 @@ class AndroidRegularPngWorkingProfileRouteTest {
                 }
                 editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
-                val rgb = readSrgb16(fixture.read(pngOutput))
+                val rgb = readPng16(fixture.read(pngOutput))
                 assertSamples(SrgbMinusOneEv, rgb)
 
                 editor.sendTiff("Display P3", tiffOutput) {
@@ -123,6 +128,54 @@ class AndroidRegularPngWorkingProfileRouteTest {
                 assertNotEquals(p3[0], rgb[0])
                 assertEquals(0, rgb[5])
                 assertTrue(p3[5] > 3_900)
+
+                compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("workspace-command-export_display_p3_png").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                lateinit var p3Recipe: String
+                editor.deliverPngExport(input) {
+                    val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(record))
+                    assertTrue(request.displayP3Png)
+                    assertNull(request.tiffColorSpace)
+                    assertEquals(opened.ownerId, record.nativeOwnerId)
+                    assertEquals(input, request.source)
+                    assertEquals(identity, request.precision)
+                    assertEquals(RegularPrecisionFormat.PNG16, request.precisionFormat)
+                    assertEquals(adjusted, request.edits)
+                    assertEquals(record.recipe, request.encode())
+                    p3Recipe = record.recipe
+                }
+                editor.waitText("Export destination cannot overwrite the original.")
+                assertEquals(PendingExportPhase.RETRY, journal.read(ExportWorkspace.PHOTO)?.phase)
+                assertArrayEquals(p3Bytes, fixture.read(input))
+                compose.onNodeWithText("Retry export").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                editor.deliverPngExport(p3PngOutput) {
+                    val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(p3Recipe, record.recipe)
+                    assertEquals(opened.ownerId, record.nativeOwnerId)
+                    assertTrue(requireNotNull(PhotoExportRequest.decode(record)).displayP3Png)
+                    assertArrayEquals(sentinel, fixture.read(p3PngOutput))
+                }
+                editor.waitText("Saved 3 × 2 · 16-bit PNG · Display P3", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                val p3PngBytes = fixture.read(p3PngOutput)
+                val p3Png = readPng16(p3PngBytes, profile)
+                assertSamples(P3MinusOneEv, p3Png)
+                assertSamples(p3, p3Png)
+                assertNotEquals(rgb[0], p3Png[0])
+                assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                val exportedIdentity = RegularPrecisionSource.Identity(sha256(p3PngBytes), p3PngBytes.size.toLong(), 3, 2)
+                editor.openPrecisionPng(p3PngOutput, scrollToCommand = true)
+                val reopened = editor.awaitRegular { it.ownerId != opened.ownerId &&
+                    it.uri == p3PngOutput && it.precision == exportedIdentity }
+                assertEquals(EditDocument(), reopened.document)
+                selectProfile()
+                editor.waitText(ProfileSummary)
+                assertEquals(opened.savedRef, ProjectStore.loadNamed(fixture.storage, Project)?.project)
             }
             assertArrayEquals(p3Bytes, fixture.read(input))
             assertArrayEquals(conflict, fixture.read(incompatible))
@@ -166,12 +219,14 @@ class AndroidRegularPngWorkingProfileRouteTest {
         DeflaterOutputStream(output).use { it.write(data) }
     }.toByteArray()
 
-    private fun readSrgb16(bytes: ByteArray): IntArray = DataInputStream(bytes.inputStream()).use { png ->
+    private fun readPng16(bytes: ByteArray, profile: ByteArray? = null): IntArray = DataInputStream(
+        bytes.inputStream()
+    ).use { png ->
         assertEquals(0x89504E470D0A1A0AUL.toLong(), png.readLong())
         val compressed = ByteArrayOutputStream()
         var header = false
         var srgb = false
-        var icc = false
+        var icc: ByteArray? = null
         while (true) {
             val size = png.readInt()
             val kind = ByteArray(4).also(png::readFully)
@@ -191,13 +246,27 @@ class AndroidRegularPngWorkingProfileRouteTest {
                     header = true
                 }
                 "sRGB" -> srgb = true
-                "iCCP" -> icc = true
+                "iCCP" -> {
+                    assertNull(icc)
+                    val end = payload.indexOf(0)
+                    assertTrue(end in 1..79 && end + 2 < payload.size)
+                    assertEquals("Display P3", String(payload, 0, end, Charsets.ISO_8859_1))
+                    assertEquals(0, payload[end + 1].toInt())
+                    icc = InflaterInputStream(payload.inputStream(end + 2, payload.size - end - 2)).use { it.readBytes() }
+                }
+                "cICP" -> error("Unexpected HDR color metadata on SDR PNG")
                 "IDAT" -> compressed.write(payload)
                 "IEND" -> break
             }
         }
-        assertTrue(header && srgb)
-        assertFalse(icc)
+        assertTrue(header)
+        if (profile == null) {
+            assertTrue(srgb)
+            assertNull(icc)
+        } else {
+            assertFalse(srgb)
+            assertArrayEquals(profile, icc)
+        }
         assertEquals(-1, png.read())
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { samples ->
             val result = IntArray(24)

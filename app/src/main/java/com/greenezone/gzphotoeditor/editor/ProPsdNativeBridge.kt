@@ -16,7 +16,8 @@ internal class ProPsdPreparedImport internal constructor(
     private val delegate: ProOraImportPlan,
     review: List<ProOraRecordNote>,
     private val masks: Map<String, ProPsdImportedMask> = emptyMap(),
-    private val clippingBases: Map<String, String> = emptyMap()
+    private val clippingBases: Map<String, String> = emptyMap(),
+    private val groupMasks: Map<String, ProGroupMask> = emptyMap()
 ) {
     val assets: List<ProOraImportAsset> get() = delegate.assets
     val selectedLayerId: String? get() = delegate.selectedLayerId
@@ -26,7 +27,7 @@ internal class ProPsdPreparedImport internal constructor(
     fun materialize(context: Context, sources: Map<String, Uri>, checkActive: () -> Unit = {}): ProDocument {
         val original = try { delegate.materialize(context, sources, checkActive) }
         catch (failure: ProOraRejected) { throw ProPsdRejected(bridgeMessage(failure)) }
-        if (masks.isEmpty() && clippingBases.isEmpty()) return original
+        if (masks.isEmpty() && clippingBases.isEmpty() && groupMasks.isEmpty()) return original
         val byPath = assets.associateBy { it.path }
         val pathsByUri = sources.entries.associate { (path, uri) -> uri.toString() to path }
         val clipParticipants = clippingBases.keys + clippingBases.values
@@ -47,19 +48,21 @@ internal class ProPsdPreparedImport internal constructor(
                     asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane))
             }
         }
-        fun withClipping(nodes: List<ProLayerNode>): List<ProLayerNode> = nodes.map { node ->
+        fun withGroupMasksAndClipping(nodes: List<ProLayerNode>): List<ProLayerNode> = nodes.map { node ->
             when (node) {
                 is ProLayerNode.Layer -> node.copy(clippingBase = clippingBases[node.id])
-                is ProLayerNode.Group -> node.copy(children = withClipping(node.children))
+                is ProLayerNode.Group -> node.copy(mask = groupMasks[node.id],
+                    children = withGroupMasksAndClipping(node.children))
             }
         }
-        val tree = if (clippingBases.isEmpty()) original.layerTree else {
+        val tree = if (clippingBases.isEmpty() && groupMasks.isEmpty()) original.layerTree else {
             val roots = original.layerTree?.roots ?: layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }
-            ProLayerTree(withClipping(roots))
+            ProLayerTree(withGroupMasksAndClipping(roots))
         }
         val result = original.copy(layers = layers, layerTree = tree)
         requirePsd(layers.count { it.paintedMask?.importedPixelMask != null } == masks.size &&
-            ProMath.valid(result), "The verified PSD records cannot form a valid native project.")
+            tree?.groupMasks.orEmpty().size == groupMasks.size && ProMath.valid(result),
+            "The verified PSD records cannot form a valid native project.")
         checkActive()
         try { ProStore.encode(result) }
         catch (_: ProStore.ProjectTooLarge) { throw ProPsdRejected("The editable PSD records exceed the native save budget.") }
@@ -78,14 +81,17 @@ internal object ProPsdNativeBridge {
         checkActive: () -> Unit = {}
     ): ProPsdPreparedExport {
         val clippingBases = linkedMapOf<String, String>()
+        val groupMasks = linkedMapOf<String, ProPsdFolderMask>()
+        val canvas = ProMath.intendedCanvasSize(document)
         fun verifyNodes(nodes: List<ProLayerNode>) {
             for (node in nodes) when (node) {
                 is ProLayerNode.Layer -> node.clippingBase?.let { clippingBases[node.id] = it }
                 is ProLayerNode.Group -> {
                     requirePsd(node.effectStack == null,
                         "PSD cannot keep the editable Invert effect on group ${node.name}. Save native work or export PNG.")
-                    requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked && node.mask == null,
-                        "PSD group ${node.name} requires isolated Normal blending, no lock and no group mask.")
+                    requirePsd(node.compositing == ProGroupCompositing.ISOLATED && !node.locked,
+                        "PSD group ${node.name} requires isolated Normal blending and no group lock.")
+                    node.mask?.let { groupMasks[node.id] = exportFolderMask(node.name, it, canvas) }
                     verifyNodes(node.children)
                 }
             }
@@ -96,10 +102,17 @@ internal object ProPsdNativeBridge {
         }
         val clipping = prepareClippingLeaves(context, document, clippingBases, checkActive)
         val editableMasks = ProPsdEditableMaskExport.prepare(context, document, checkActive)
+        var maskSamples = editableMasks.values.sumOf { it.mask.plane.size.pixelCount }
+        for ((id, mask) in groupMasks) {
+            maskSamples += mask.size.pixelCount
+            val name = (document.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: id
+            requirePsd(maskSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES,
+                "PSD group $name exceeds the total editable mask size.")
+        }
         val isolatedSnapshots = try {
             ProOraInterop.prepareExport(context, document, name, selectedLayerId,
                 editableMasks.mapValues { it.value.sourceLayer } + clipping.mapValues { it.value.original },
-                clippingBases, checkActive)
+                clippingBases, groupMasks.keys, checkActive)
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure))
         }
@@ -116,7 +129,7 @@ internal object ProPsdNativeBridge {
         val reserved = leaves.sumOf { node ->
             isolatedSnapshots.images.getValue(node.source).size.pixelCount * 4 +
                 (editableMasks[node.id]?.mask?.plane?.size?.pixelCount ?: 0L)
-        } + isolatedSnapshots.merged.size.pixelCount * 4
+        } + isolatedSnapshots.merged.size.pixelCount * 4 + groupMasks.values.sumOf { it.size.pixelCount }
         requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The native layer snapshots exceed the PSD pixel budget.")
         val ids = stablePsdIds(nodes.map { it.id })
         val review = isolatedSnapshots.notes.map { note -> note.copy(detail = note.detail.replace("OpenRaster", "PSD")) }.toMutableList()
@@ -148,7 +161,11 @@ internal object ProPsdNativeBridge {
                     val opacity = (item.opacity * 255f).roundToInt()
                     if (opacity / 255f != item.opacity) review += ProOraRecordNote(item.id, item.name,
                         "PSD stores this group opacity as one eight-bit value.")
-                    ProPsdFolder(id, item.name, encodeNodes(item.children), item.id, opacity = opacity, visible = item.visible)
+                    val mask = groupMasks[item.id]
+                    if (mask != null) review += ProOraRecordNote(item.id, item.name,
+                        "PSD keeps this group mask as a separate rectangular user mask.")
+                    ProPsdFolder(id, item.name, encodeNodes(item.children), item.id, opacity = opacity,
+                        visible = item.visible, userMask = mask)
                 }
             }
         }
@@ -205,6 +222,7 @@ internal object ProPsdNativeBridge {
             "The additional document resources remain with the source PSD.")
         val assets = linkedMapOf<String, ProOraPng>()
         val masks = linkedMapOf<String, ProPsdImportedMask>()
+        val groupMasks = linkedMapOf<String, ProGroupMask>()
         val leaves = source.layers.map { node ->
             checkActive()
             val path = "data/psd-layer-${node.id}.png"
@@ -224,6 +242,10 @@ internal object ProPsdNativeBridge {
             when (item) {
                 is ProPsdLayer -> byId.getValue(id)
                 is ProPsdFolder -> {
+                    item.userMask?.let { mask ->
+                        groupMasks[id] = importFolderMask(id, source.size, mask)
+                        notes += ProOraRecordNote(id, item.name, "The separate PSD folder mask remains editable in Group Mask.")
+                    }
                     if (!item.expanded) notes += ProOraRecordNote(id, item.name,
                         "Folder expansion state remains in the original PSD.")
                     ProOraNode.Group(id, item.name, importNodes(item.children),
@@ -244,7 +266,41 @@ internal object ProPsdNativeBridge {
             leaf.clippingBase?.let { ids.getValue(leaf.id) to ids.getValue(it) }
         }.toMap()
         return ProPsdPreparedImport(prepared,
-            prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) }, masks.toMap(), clippingBases)
+            prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) },
+            masks.toMap(), clippingBases, groupMasks.toMap())
+    }
+
+    private fun importFolderMask(groupId: String, size: ProPixelSize, mask: ProPsdFolderMask): ProGroupMask {
+        val id = UUID.nameUUIDFromBytes(("psd-folder-user-mask:" + groupId).toByteArray(Charsets.UTF_8)).toString()
+        val rect = ProSelectionShape.Rectangle(mask.left.toDouble() / size.width, mask.top.toDouble() / size.height,
+            mask.right.toDouble() / size.width, mask.bottom.toDouble() / size.height)
+        val selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, rect)))
+        val inverted = mask.outside == 255
+        return ProGroupMask(id, groupId, size, selection, enabled = mask.enabled,
+            density = if (inverted) 255 - mask.sample else 255, inverted = inverted)
+    }
+
+    private fun exportFolderMask(name: String, mask: ProGroupMask, canvas: ProPixelSize): ProPsdFolderMask {
+        val operation = mask.selection?.takeIf { it.refinement == null }?.operations?.singleOrNull()
+        val rect = operation?.shape as? ProSelectionShape.Rectangle
+        if (rect == null || operation?.mode != ProSelectionCombine.REPLACE || mask.coverage.strokes.isNotEmpty() ||
+            mask.artboard != canvas || mask.density == 0 || (!mask.inverted && mask.density != 255)) {
+            throw ProPsdRejected("PSD group $name needs a single pixel-aligned unpainted rectangle with supported mask density.")
+        }
+        fun pixel(edge: Double, length: Int): Int {
+            val index = (edge * length).roundToInt()
+            requirePsd(edge == index.toDouble() / length,
+                "PSD group $name has a mask edge that is not on the current pixel grid.")
+            return index
+        }
+        val left = pixel(rect.left, canvas.width)
+        val top = pixel(rect.top, canvas.height)
+        val right = pixel(rect.right, canvas.width)
+        val bottom = pixel(rect.bottom, canvas.height)
+        requirePsd(left < right && top < bottom && (right - left).toLong() * (bottom - top) <=
+            ProImportedPixelMask.MAX_LAYER_SAMPLES, "PSD group $name has an oversized or empty mask rectangle.")
+        return ProPsdFolderMask(left, top, right, bottom, if (mask.inverted) 255 else 0,
+            if (mask.inverted) 255 - mask.density else 255, mask.enabled)
     }
 
     private data class ClippingLeaf(val original: ProOraSourceLeaf, val pixels: ProPsdPixels)

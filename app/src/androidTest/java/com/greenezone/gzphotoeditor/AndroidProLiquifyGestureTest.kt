@@ -354,7 +354,7 @@ class AndroidProLiquifyGestureTest {
             rule.openProTool("Subject")
             tag("pro-liquify-open")
             waitText("Drag on the photo to push pixels. Each completed drag adds an Undo step.")
-            tag("pro-retexture-open")
+            openRetexture()
             dab(.5f, .5f)
             waitText("Texture preview ready.")
             rule.waitUntil(15_000) { canvasPixel(.5f, .5f) != TEXTURE_SOURCE }
@@ -369,7 +369,7 @@ class AndroidProLiquifyGestureTest {
             assertEquals(before.document, snapshot(work).document)
             assertEquals(before.session.history, snapshot(work).session.history)
 
-            tag("pro-retexture-open")
+            openRetexture()
             drawStroke(.3f, .5f, .7f, .5f)
             waitText("Texture preview ready.")
             tag("pro-retexture-erase")
@@ -432,7 +432,7 @@ class AndroidProLiquifyGestureTest {
             assertArrayEquals(after, exportPng(work, owned, chooseFormat = true))
             rule.openProTool("Subject")
             tag("pro-liquify-open")
-            tag("pro-retexture-open")
+            openRetexture()
             tag("pro-retexture-clear")
             waitText("Texture preview ready.")
             rule.waitUntil(15_000) { canvasPixel(.305f, .5f) == TEXTURE_SOURCE }
@@ -459,7 +459,7 @@ class AndroidProLiquifyGestureTest {
         waitText("Tap the opposite corner on the photo.")
         dab(.75f, .75f)
         waitText("Liquify will reshape inside the outlined area.")
-        tag("pro-retexture-open")
+        openRetexture()
         val fillArea = rule.onNodeWithTag("pro-retexture-fill-area").performScrollTo().assertIsEnabled()
         val capturedFill = requireNotNull(fillArea.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         canvas.performTouchInput {
@@ -512,9 +512,8 @@ class AndroidProLiquifyGestureTest {
         assertEquals(gray(96), pixel(filledPixels, 19, 48))
         assertTrue(filledPixels.all { Color.alpha(it) == 255 })
 
-        rule.openProTool("Subject")
-        tag("pro-liquify-open")
-        tag("pro-retexture-open")
+        // Export returns to the open Liquify panel.
+        openRetexture()
         tag("pro-retexture-erase")
         dab(19.5f / EDGE, 32.5f / EDGE)
         waitText("Texture preview ready.")
@@ -567,12 +566,12 @@ class AndroidProLiquifyGestureTest {
 
         rule.openProTool("Subject")
         tag("pro-liquify-open")
-        tag("pro-retexture-open")
+        openRetexture()
         tag("pro-retexture-clear")
         waitText("Texture preview ready.")
         tag("pro-retexture-cancel")
         assertEquals(erased.document, snapshot(work).document)
-        tag("pro-retexture-open")
+        openRetexture()
         tag("pro-retexture-clear")
         waitText("Texture preview ready.")
         tag("pro-retexture-apply")
@@ -689,6 +688,13 @@ class AndroidProLiquifyGestureTest {
             val edge = minOf(width, height).toFloat()
             click(center + Offset((x - .5f) * edge, (y - .5f) * edge))
         }
+    }
+
+    private fun openRetexture() {
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("pro-retexture-open") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("pro-retexture-open")
     }
 
     private fun tag(id: String) =

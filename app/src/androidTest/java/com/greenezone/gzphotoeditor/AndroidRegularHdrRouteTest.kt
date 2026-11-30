@@ -679,12 +679,12 @@ class AndroidRegularHdrRouteTest {
                     compose.waitUntil(15_000) { exposure.isDisplayed() }
                     editor.setExposure(1f, "+1.00")
                     editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == 1f }
-                    editor.saveProject(name)
+                    editor.saveProject(name, scrollToCommand = true)
                     saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef != null &&
                         it.clean.grade.exposure == 1f }
                 }, afterRecreate = { editor ->
                     assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
-                    editor.openProject(name, scrollToCommand = true)
+                    editor.openProject(name, restoredPhoto = true)
                     val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
                     assertEquals(saved.document, reopened.document)
                     assertEquals(saved.history, reopened.history)

@@ -72,11 +72,18 @@ internal object ProOraInterop {
         originalLeaves: Map<String, ProOraSourceLeaf>, checkActive: () -> Unit
     ): ProOraPackage = prepareExport(context, project, name, selectedLayerId, originalLeaves, emptyMap(), checkActive)
 
-    /** PSD can keep validated clipping relationships outside this raster snapshot package. */
+    /** PSD can keep validated clipping relationships and folder masks outside this raster snapshot package. */
     fun prepareExport(
         context: Context, project: ProDocument, name: String, selectedLayerId: String?,
         originalLeaves: Map<String, ProOraSourceLeaf>, acceptedClippingBases: Map<String, String>,
         checkActive: () -> Unit
+    ): ProOraPackage = prepareExport(context, project, name, selectedLayerId, originalLeaves,
+        acceptedClippingBases, emptySet(), checkActive)
+
+    fun prepareExport(
+        context: Context, project: ProDocument, name: String, selectedLayerId: String?,
+        originalLeaves: Map<String, ProOraSourceLeaf>, acceptedClippingBases: Map<String, String>,
+        acceptedGroupMasks: Set<String>, checkActive: () -> Unit
     ): ProOraPackage {
         checkActive()
         val size = ProMath.intendedCanvasSize(project)
@@ -107,11 +114,13 @@ internal object ProOraInterop {
                             throw ProOraRejected("Partial-opacity pass-through uses different composition in OpenRaster.", node.id)
                         }
                         val mask = node.mask
-                        if (mask != null && mask.enabled && mask.density != 0 &&
-                            (mask.inverted || mask.selection != null || mask.coverage.strokes.isNotEmpty())) {
-                            throw ProOraRejected("This group mask affects pixels and cannot be kept in baseline OpenRaster.", node.id)
+                        if (mask != null && node.id !in acceptedGroupMasks) {
+                            if (mask.enabled && mask.density != 0 &&
+                                (mask.inverted || mask.selection != null || mask.coverage.strokes.isNotEmpty())) {
+                                throw ProOraRejected("This group mask affects pixels and cannot be kept in baseline OpenRaster.", node.id)
+                            }
+                            notes += ProOraRecordNote(node.id, node.name, "Inactive group mask remains in the native project.")
                         }
-                        if (mask != null) notes += ProOraRecordNote(node.id, node.name, "Inactive group mask remains in the native project.")
                         checkNative(node.children)
                     }
                 }

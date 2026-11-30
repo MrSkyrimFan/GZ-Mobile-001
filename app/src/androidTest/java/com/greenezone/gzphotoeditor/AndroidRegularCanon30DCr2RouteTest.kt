@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.content.FileProvider
@@ -76,7 +78,7 @@ class AndroidRegularCanon30DCr2RouteTest {
                     it.clean == exposed.document }
             }, afterRecreate = { editor ->
                 assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
-                openOption(editor, "Open project…")
+                editor.openMountedPhotoOption("Open project…")
                 editor.waitText(PROJECT)
                 compose.onNodeWithText(PROJECT, substring = false).performScrollTo().assertIsDisplayed()
                     .performTouchInput { click(center) }
@@ -92,7 +94,7 @@ class AndroidRegularCanon30DCr2RouteTest {
                 assertEquals(reopened.savedRef, ProjectStore.loadNamed(fixture.storage, PROJECT)?.project)
                 editor.exposureValue("+0.50")
 
-                openOption(editor, "Export image…")
+                editor.openMountedPhotoOption("Export image…")
                 lateinit var recipe: String
                 editor.deliverPngExport(alias) {
                     val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
@@ -155,26 +157,12 @@ class AndroidRegularCanon30DCr2RouteTest {
             val failed = compose.onAllNodesWithText("Export failed:", substring = true).fetchSemanticsNodes()
             if (failed.isNotEmpty()) {
                 val phase = journal.read(ExportWorkspace.PHOTO)?.phase
-                throw AssertionError("Expected $label. Export phase is $phase. " + failed.joinToString())
+                val mountedNotices = failed.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .map { it.text }.distinct()
+                throw AssertionError("Expected $label. Export phase is $phase. Displayed notices: $mountedNotices")
             }
             false
         }
-    }
-
-    private fun openOption(editor: RegularDngEditor, label: String) {
-        // The saved owner can be read before the recreated editor has restored its canvas.
-        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
-        compose.waitUntil(15_000) { canvas.isDisplayed() }
-        if (compose.onAllNodesWithTag("workspace-header").fetchSemanticsNodes().isEmpty()) {
-            canvas.assertIsDisplayed().performClick()
-        }
-
-        val options = compose.onNodeWithTag("workspace-options")
-        compose.waitUntil(15_000) { options.isDisplayed() }
-        options.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-        editor.waitText(label)
-        compose.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed()
-            .assertIsEnabled().performTouchInput { click(center) }
     }
 
     private fun assertCaptureSensor(bytes: ByteArray, identity: RegularPrecisionSource.Identity) {

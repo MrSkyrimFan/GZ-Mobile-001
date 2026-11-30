@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -10,6 +11,7 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import java.util.zip.DataFormatException
 import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 import java.util.zip.Inflater
 import kotlin.math.abs
 import kotlin.math.pow
@@ -339,11 +341,21 @@ internal object PrecisionPng16 {
     internal fun writeLinearSrgb(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean, exposureEv: Float,
         cancelCheck: () -> Unit, sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearRgb(
+        width, height, destination, hasAlpha, PrecisionTiff16.ColorSpace.SRGB,
+        exposureEv, cancelCheck, sourceFormat, fillRow
+    )
+
+    /** The producer supplies linear samples in the declared SDR output color space. */
+    internal fun writeLinearRgb(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        colorSpace: PrecisionTiff16.ColorSpace, exposureEv: Float, cancelCheck: () -> Unit,
+        sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
     ): Info {
         require(supportsOutputDimensions(width, height, sourceFormat))
         requireExposure(exposureEv)
         cancelCheck()
-        val info = Info(width, height, hasAlpha, renderingIntent = 0)
+        val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = colorSpace)
         val channels = if (hasAlpha) 4 else 3
         val linear = FloatArray(width * channels)
         val factor = 2.0.pow(exposureEv.toDouble())
@@ -701,6 +713,13 @@ internal object PrecisionPng16 {
         if (rec2020Pq) {
             // PNG Third Edition cICP: BT.2020 primaries, PQ transfer, RGB, full range.
             writeChunk(output, CICP, byteArrayOf(9, 16, 0, 1))
+        } else if (info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+            val payload = ByteArrayOutputStream()
+            payload.write("Display P3".toByteArray(Charsets.ISO_8859_1))
+            payload.write(0) // Profile name terminator.
+            payload.write(0) // PNG iCCP zlib compression method.
+            DeflaterOutputStream(payload).use { it.write(PrecisionWorkingProfiles.bytes(info.colorSpace)) }
+            writeChunk(output, ICCP, payload.toByteArray())
         } else {
             writeChunk(output, SRGB, byteArrayOf(info.renderingIntent.toByte()))
             writeChunk(output, GAMA, ByteBuffer.allocate(4).putInt(SRGB_GAMMA).array())

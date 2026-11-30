@@ -738,16 +738,17 @@ internal class RegularDngEditor(
 
     fun redo() = compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
 
-    fun saveProject(name: String) {
-        option("Save project")
+    fun saveProject(name: String, scrollToCommand: Boolean = false) {
+        option("Save project", scrollToCommand)
         waitText("Save editable project")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
         tap("Save")
         waitText("Project saved on your phone")
     }
 
-    fun openProject(name: String, scrollToCommand: Boolean = false) {
-        option("Open project…", scrollToCommand)
+    fun openProject(name: String, scrollToCommand: Boolean = false, restoredPhoto: Boolean = false) {
+        if (restoredPhoto) openMountedPhotoOption("Open project…")
+        else option("Open project…", scrollToCommand)
         waitText(name)
         compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
         tap("Open project")
@@ -783,6 +784,19 @@ internal class RegularDngEditor(
             assertEquals(ordinary, pickers.ordinaryLaunches)
             assertEquals(destination, pickers.destinationLaunches)
         }
+    }
+
+    fun openMountedPhotoOption(label: String) {
+        // The saved owner can be read before the recreated editor has restored its canvas.
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        compose.waitUntil(15_000) { canvas.isDisplayed() }
+        if (compose.onAllNodesWithTag("workspace-header").fetchSemanticsNodes().isEmpty()) {
+            canvas.assertIsDisplayed().performClick()
+        }
+
+        val options = compose.onNodeWithTag("workspace-options")
+        compose.waitUntil(15_000) { options.isDisplayed() }
+        option(label, scrollToCommand = true)
     }
 
     private fun option(label: String, scrollToCommand: Boolean = false) {
