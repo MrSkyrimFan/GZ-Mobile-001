@@ -1,7 +1,6 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -9,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -27,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
@@ -91,7 +90,7 @@ class AndroidProPassThroughGroupGestureTest {
         val group get() = document.layerTree?.roots?.filterIsInstance<ProLayerNode.Group>()?.single()
     }
 
-    @Test fun groupModeUsesTheActualBackdropAndSurvivesNamedReopen() = withWork { work, owned ->
+    @Test fun groupModeUsesTheActualBackdropAndSurvivesNamedReopen() = withWork { work, outputFolder ->
         val source = bytes(work.photo)
         val size = ProPixelSize(EDGE, EDGE)
         val backdrop = ProImageGeometry.recordImport(ProLayer(work.photo.toString(), name = "Backdrop").withNewLayerId(), size)
@@ -145,7 +144,7 @@ class AndroidProPassThroughGroupGestureTest {
         val edited = snapshot(work)
         assertEquals(group.children, edited.group?.children)
         assertEquals(ProGroupCompositing.PASS_THROUGH, edited.group?.compositing)
-        val rendered = exportPng(work, owned, chooseFormat = true)
+        val rendered = exportPng(work, outputFolder, chooseFormat = true)
         assertEquals(EDGE * EDGE, rendered.size)
         assertTrue(rendered.all { it == HALF })
 
@@ -165,7 +164,7 @@ class AndroidProPassThroughGroupGestureTest {
         rule.waitUntil(15_000) {
             work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
         }
-        assertArrayEquals(rendered, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(rendered, exportPng(work, outputFolder, chooseFormat = true))
         rule.openProTool("Layers")
         tag("pro-group-$groupId")
         assertCompositing("Pass through")
@@ -184,7 +183,7 @@ class AndroidProPassThroughGroupGestureTest {
                 else -> Color.GREEN
             }
         }
-    ) { work, owned ->
+    ) { work, outputFolder ->
         val source = bytes(work.photo)
         val size = ProPixelSize(EDGE, EDGE)
         val child = ProImageGeometry.recordImport(
@@ -258,7 +257,7 @@ class AndroidProPassThroughGroupGestureTest {
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == on.document && canvasPixel(.125f, .5f) == Color.CYAN }
 
-        val pixels = exportPng(work, owned, chooseFormat = true)
+        val pixels = exportPng(work, outputFolder, chooseFormat = true)
         fun at(x: Int) = pixels[EDGE / 2 * EDGE + x]
         assertEquals("Red child output becomes cyan", Color.CYAN, at(6))
         assertEquals("Blue child output becomes yellow", Color.YELLOW, at(18))
@@ -282,7 +281,7 @@ class AndroidProPassThroughGroupGestureTest {
             work.document.value == named.content.document && work.session.value.saveTarget.savedRef == named.project
         }
         assertEquals(invert, snapshot(work).group?.effectStack?.effects?.singleOrNull())
-        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(pixels, exportPng(work, outputFolder, chooseFormat = true))
         openGroupEffects()
         waitText("Disable Invert")
         assertArrayEquals(source, bytes(work.photo))
@@ -292,7 +291,7 @@ class AndroidProPassThroughGroupGestureTest {
 
     @Test fun orderedGroupPointEffectsCommitOnlyTheSelectedGroupAndReopenExactPixels() = withWork(
         sourcePixel = { index -> if (index % EDGE < 48) Color.rgb(128, 128, 128) else Color.TRANSPARENT }
-    ) { work, owned ->
+    ) { work, outputFolder ->
         val original = bytes(work.photo)
         val size = ProPixelSize(EDGE, EDGE)
         val child = ProImageGeometry.recordImport(
@@ -349,7 +348,7 @@ class AndroidProPassThroughGroupGestureTest {
         rule.waitUntil(15_000) { stackNow() == listOf(invert, threshold) && canvasPixel(.125f, .5f) == Color.BLACK }
         val moved = snapshot(work)
         assertEquals(added.document, moved.session.history.undo.last().document)
-        assertPixels(exportPng(work, owned, chooseFormat = true), Color.BLACK)
+        assertPixels(exportPng(work, outputFolder, chooseFormat = true), Color.BLACK)
 
         openOrderedGroupEffects()
         tag("pro-effect-instance-${threshold.id}")
@@ -375,7 +374,7 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(sibling, applied.document.layerTree?.node(sibling.id))
         assertEquals(baseline.layers, applied.document.layers)
         assertEquals(listOf(invert.id, threshold.id), stackIn(applied.document).map { it.id })
-        val appliedPixels = exportPng(work, owned, chooseFormat = false)
+        val appliedPixels = exportPng(work, outputFolder, chooseFormat = false)
         assertPixels(appliedPixels, Color.WHITE)
 
         option("Save project")
@@ -394,7 +393,7 @@ class AndroidProPassThroughGroupGestureTest {
             work.document.value == applied.document && work.session.value.saveTarget.savedRef == named.project
         }
         waitForEditableCanvas()
-        assertArrayEquals(appliedPixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(appliedPixels, exportPng(work, outputFolder, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 
@@ -408,7 +407,7 @@ class AndroidProPassThroughGroupGestureTest {
                 else -> Color.TRANSPARENT
             }
         }
-    ) { work, owned ->
+    ) { work, outputFolder ->
         val original = bytes(work.photo)
         val size = ProPixelSize(EDGE, EDGE)
         val child = ProImageGeometry.recordImport(
@@ -469,7 +468,7 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(initial.document, restricted.session.history.undo.last().document)
         assertEquals(initial.session.contentRevision + 1L, restricted.session.contentRevision)
         assertEquals(initial.session.sourceRevision, restricted.session.sourceRevision)
-        assertStripePixels(exportPng(work, owned, chooseFormat = true), Color.BLACK, Color.WHITE)
+        assertStripePixels(exportPng(work, outputFolder, chooseFormat = true), Color.BLACK, Color.WHITE)
 
         openInvertRangeDeck()
         tag("pro-effects-move-up")
@@ -480,7 +479,7 @@ class AndroidProPassThroughGroupGestureTest {
         val reordered = snapshot(work)
         assertEquals(restricted.document, reordered.session.history.undo.last().document)
         assertEquals(baseline.layers, reordered.document.layers)
-        val reorderedPixels = exportPng(work, owned, chooseFormat = false)
+        val reorderedPixels = exportPng(work, outputFolder, chooseFormat = false)
         assertStripePixels(reorderedPixels, Color.WHITE, Color.BLACK)
 
         option("Save project")
@@ -499,7 +498,7 @@ class AndroidProPassThroughGroupGestureTest {
             work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
         }
         waitForEditableCanvas()
-        assertArrayEquals(reorderedPixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(reorderedPixels, exportPng(work, outputFolder, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 
@@ -512,7 +511,7 @@ class AndroidProPassThroughGroupGestureTest {
                 else -> Color.TRANSPARENT
             }
         }
-    ) { work, owned ->
+    ) { work, outputFolder ->
         val source = bytes(work.photo)
         val size = ProPixelSize(EDGE, EDGE)
         val child = ProImageGeometry.recordImport(
@@ -580,7 +579,7 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(initial.session.sourceRevision, applied.session.sourceRevision)
         assertEquals(group.copy(effectStack = null), applied.group?.copy(effectStack = null))
         // Threshold produces red 0 or 255. Neither is eligible for Invert.
-        assertStripes(exportPng(work, owned, chooseFormat = true), Color.BLACK)
+        assertStripes(exportPng(work, outputFolder, chooseFormat = true), Color.BLACK)
 
         selectGroupInvert()
         tag("pro-effects-move-up")
@@ -592,7 +591,7 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(baseline.layers, reordered.document.layers)
         // With Invert first, the original red 100 becomes light cyan, so
         // Threshold yields white. The unchanged cyan sample still yields white.
-        val reorderedPixels = exportPng(work, owned, chooseFormat = false)
+        val reorderedPixels = exportPng(work, outputFolder, chooseFormat = false)
         assertStripes(reorderedPixels, Color.WHITE)
 
         option("Save project")
@@ -612,7 +611,7 @@ class AndroidProPassThroughGroupGestureTest {
             work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
         }
         waitForEditableCanvas()
-        assertArrayEquals(reorderedPixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(reorderedPixels, exportPng(work, outputFolder, chooseFormat = true))
         selectGroupInvert()
         waitText("Red range · 64–191")
         tag("pro-effects-brightness-open")
@@ -732,8 +731,8 @@ class AndroidProPassThroughGroupGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
-        val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
+    private fun exportPng(work: Work, outputFolder: File, chooseFormat: Boolean): IntArray {
+        val output = ownedPng(outputFolder, "output") { it.write(byteArrayOf(31, 47, 59, 71)) }
         rule.runOnIdle { work.output = output }
         option("Export image…")
         if (chooseFormat) {
@@ -757,18 +756,23 @@ class AndroidProPassThroughGroupGestureTest {
         }
     }
 
-    private fun withWork(sourcePixel: (Int) -> Int = { BACKDROP }, test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(sourcePixel: (Int) -> Int = { BACKDROP }, test: (Work, File) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-pass-through-group-gesture-").toFile()
-        val files = File(folder, "files").apply { check(mkdir()) }
-        val context = object : ContextWrapper(activity) {
-            override fun getFilesDir() = files
-            override fun getCacheDir() = folder
-        }
-        val owned = mutableListOf<Uri>()
+        var outputFolder: File? = null
         var fixture: Work? = null
+        var testFailure: Throwable? = null
         try {
-            val photo = media("source") { out ->
+            val fixtureRoot = File(activity.filesDir, "pro-package-sources-v1")
+            check(fixtureRoot.isDirectory || fixtureRoot.mkdirs())
+            val mediaFolder = Files.createTempDirectory(fixtureRoot.toPath(), "gesture-test-").toFile()
+            outputFolder = mediaFolder
+            val files = File(folder, "files").apply { check(mkdir()) }
+            val context = object : ContextWrapper(activity) {
+                override fun getFilesDir() = files
+                override fun getCacheDir() = folder
+            }
+            val photo = ownedPng(mediaFolder, "source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
                     bitmap.setPixels(IntArray(EDGE * EDGE, sourcePixel), 0, EDGE, 0, 0, EDGE, EDGE)
@@ -776,7 +780,7 @@ class AndroidProPassThroughGroupGestureTest {
                 } finally {
                     bitmap.recycle()
                 }
-            }.also { owned += it }
+            }
             val current = Work(context, photo, "Pass through group " + System.nanoTime().toString().takeLast(10))
             val picker = picker(current)
             fixture = current
@@ -793,34 +797,42 @@ class AndroidProPassThroughGroupGestureTest {
                     }
                 }
             }
-            test(current, owned)
+            test(current, mediaFolder)
+        } catch (problem: Throwable) {
+            testFailure = problem
+            throw problem
         } finally {
-            fixture?.let { current ->
-                rule.runOnIdle { current.mounted.value = false }
-                rule.waitForIdle()
-                ProStore.delete(context, current.name)
+            val cleanup = runCatching {
+                try {
+                    fixture?.let { current ->
+                        rule.runOnIdle { current.mounted.value = false }
+                        rule.waitForIdle()
+                        ProStore.delete(current.context, current.name)
+                    }
+                } finally {
+                    try {
+                        check(folder.deleteRecursively())
+                    } finally {
+                        outputFolder?.let { check(it.deleteRecursively()) }
+                    }
+                }
+            }.exceptionOrNull()
+            if (cleanup != null) {
+                val primary = testFailure
+                if (primary == null) throw cleanup
+                primary.addSuppressed(cleanup)
             }
-            owned.forEach { resolver.delete(it, null, null) }
-            folder.deleteRecursively()
         }
     }
 
-    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
-        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-pass-through-group-$role-${System.nanoTime()}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }))
-        try {
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
-            assertEquals(1, resolver.update(uri, ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }, null, null))
-            return uri
-        } catch (problem: Throwable) {
-            resolver.delete(uri, null, null)
-            throw problem
-        }
+    private fun ownedPng(folder: File, role: String, write: (OutputStream) -> Unit): Uri {
+        val file = File.createTempFile(role + "-", ".png", folder)
+        file.outputStream().use(write)
+        val activity = rule.activity
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+        val length = requireNotNull(resolver.openAssetFileDescriptor(uri, "r")).use { it.length }
+        check(length == file.length() && length > 0L)
+        return uri
     }
 
     private fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
