@@ -35,6 +35,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.video?.segments?.hasFrameHolds == true -> 14
                 doc.timedCaptions?.items?.any { it.appearanceKeys != null } == true -> 13
                 doc.video?.segments != null -> 12
                 doc.video?.fingerprint != null -> 11
@@ -109,7 +110,14 @@ object GifStore {
                         put("segments", JSONArray().also { list ->
                             track.items.forEach { segment ->
                                 list.put(JSONObject().put("id", segment.id)
-                                    .put("start", segment.startMs).put("end", segment.endMs))
+                                    .put("start", segment.startMs).put("end", segment.endMs).apply {
+                                        segment.frameHolds?.let { holds ->
+                                            put("holds", JSONArray().also { entries ->
+                                                for (hold in holds.items) entries.put(JSONObject()
+                                                    .put("at", hold.sourceTimeMs).put("ticks", hold.extraTicks))
+                                            })
+                                        }
+                                    })
                             }
                         })
                     }
@@ -129,7 +137,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..13 || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..14 || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -153,18 +161,24 @@ object GifStore {
                 require(items.length() in 1..GifVideoSegments.LIMIT)
                 GifVideoSegments(List(items.length()) { index ->
                     val item = items.getJSONObject(index)
-                    require(item.length() == 3)
-                    fun tick(key: String): Long {
-                        val field = item.get(key)
-                        require(field is Int || field is Long)
-                        return (field as Number).toLong()
-                    }
-                    GifVideoSegment(item.get("id") as String, tick("start"), tick("end"))
+                    val holds = if (item.has("holds")) {
+                        require(version >= 14)
+                        val entries = item.getJSONArray("holds")
+                        require(entries.length() in 1..GifVideoFrameHolds.LIMIT)
+                        GifVideoFrameHolds(List(entries.length()) { holdIndex ->
+                            val hold = entries.getJSONObject(holdIndex)
+                            require(hold.length() == 2)
+                            GifVideoFrameHold(exactLong(hold, "at"), hold.get("ticks") as Int)
+                        })
+                    } else null
+                    require(item.length() == if (holds != null) 4 else 3)
+                    GifVideoSegment(item.get("id") as String, exactLong(item, "start"), exactLong(item, "end"), holds)
                 })
             } else {
                 if (version == 12) return null
                 null
             }
+            if (version == 14 && segments?.hasFrameHolds != true) return null
             if (version < 8 && v?.has("pingPong") == true) return null
             if (version == 8 && v?.optBoolean("pingPong", false) != true) return null
             val clip = if (v != null && obj.optInt("version") >= 2) {
@@ -279,6 +293,12 @@ object GifStore {
             if (context == null || clip == null) document else restoreTimeline(context, document, clip, version)
         } catch (_: Exception) { null }
     }
+    private fun exactLong(item: JSONObject, key: String): Long {
+        val value = item.get(key)
+        require(value is Int || value is Long)
+        return (value as Number).toLong()
+    }
+
     private fun restoreTimeline(context: Context, document: GifDocument, clip: GifVideoClip,
         version: Int): GifDocument? {
         val uri = Uri.parse(clip.uri)

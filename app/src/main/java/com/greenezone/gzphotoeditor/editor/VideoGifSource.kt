@@ -68,8 +68,10 @@ object GifVideoMath {
 
     fun fitsFrameBudget(clip: GifVideoClip, fps: Int = clip.fps): Boolean {
         clip.segments?.let { track ->
-            if (fps !in FRAME_RATES || track.items.any { it.startMs < clip.startMs || it.endMs > clip.endMs } ||
-                track.items.sumOf { it.endMs - it.startMs } > MAX_CLIP_MS) return false
+            if (fps !in FRAME_RATES || track.items.any { it.startMs < clip.startMs || it.endMs > clip.endMs }) return false
+            val span = track.items.sumOf { it.endMs - it.startMs }
+            val extraTicks = track.items.sumOf { segment -> segment.frameHolds?.items?.sumOf { it.extraTicks } ?: 0 }
+            if (span * 100L + extraTicks * 10L * clip.speedPercent > MAX_CLIP_MS * 100L) return false
             val rate = if (fps == 0) 24 else fps
             val limit = if (clip.pingPong) (MAX_OUTPUT_FRAMES + 2) / 2 else MAX_OUTPUT_FRAMES
             val source = clip.sourceTimesMs
@@ -80,7 +82,9 @@ object GifVideoMath {
                     1 + (last - first).coerceAtLeast(0)
                 } else (((segment.endMs - segment.startMs) * rate / 1000.0).roundToInt()).coerceAtLeast(1)
             }
-            return estimated <= limit
+            // A later split or sampling change can turn any hold into an extra pinned frame.
+            val reserved = track.items.sumOf { it.frameHolds?.items?.size ?: 0 }
+            return estimated + reserved <= limit
         }
         if (fps !in FRAME_RATES || clip.endMs <= clip.startMs ||
             clip.endMs - clip.startMs > maxTrimDurationMs(clip, fps)) return false
@@ -211,6 +215,17 @@ object GifVideoMath {
                 for (index in 1 until count) accept(segment.startMs + span * index / count)
             }
             accept(segment.endMs, last = true)
+            segment.frameHolds?.let { holds ->
+                val tailTimes = times.subList(firstFrame, times.size)
+                val tailDelays = delays.subList(firstFrame, delays.size)
+                val adjusted = insertFrameHolds(tailTimes, tailDelays, segment, holds, sourceElapsed, clip.speedPercent)
+                tailTimes.clear()
+                tailDelays.clear()
+                identities.subList(firstFrame, identities.size).clear()
+                times.addAll(adjusted.times)
+                delays.addAll(adjusted.delays)
+                repeat(adjusted.times.size) { identities.add(segment.id) }
+            }
             sourceElapsed += segment.endMs - segment.startMs
         }
 
@@ -220,6 +235,45 @@ object GifVideoMath {
                 forward + forward.subList(1, forward.lastIndex).asReversed() else forward
         }
         return GifSchedule(order(times), order(delays), order(identities))
+    }
+
+    private fun insertFrameHolds(
+        baseTimes: List<Long>,
+        baseDelays: List<Int>,
+        segment: GifVideoSegment,
+        holds: GifVideoFrameHolds,
+        sourceElapsed: Long,
+        speedPercent: Int
+    ): GifSchedule {
+        val times = ArrayList<Long>(baseTimes.size + holds.items.size)
+        val delays = ArrayList<Int>(baseTimes.size + holds.items.size)
+        var pin = 0
+        fun sourceTick(atMs: Long) = Math.round((sourceElapsed + atMs - segment.startMs) * 10.0 / speedPercent)
+
+        for (i in baseTimes.indices) {
+            var time = baseTimes[i]
+            val lastTime = baseTimes.getOrNull(i + 1) ?: segment.endMs
+            val firstTick = sourceTick(time)
+            val endTick = baseDelays[i] / 10
+            var cursor = 0
+            var extra = 0
+            while (pin < holds.items.size && holds.items[pin].sourceTimeMs < lastTime) {
+                val hold = holds.items[pin++]
+                if (hold.sourceTimeMs != time) {
+                    // A pin filtered by the current FPS becomes a real frame inside
+                    // the old interval. The prior unheld sample still gets two ticks.
+                    val split = (sourceTick(hold.sourceTimeMs) - firstTick).coerceIn(2L, endTick.toLong()).toInt()
+                    times.add(time)
+                    delays.add((split - cursor + extra) * 10)
+                    cursor = split
+                    time = hold.sourceTimeMs
+                }
+                extra = hold.extraTicks
+            }
+            times.add(time)
+            delays.add((endTick - cursor + extra) * 10)
+        }
+        return GifSchedule(times, delays)
     }
 
     fun frameCount(clip: GifVideoClip) = clip.schedule.times.size

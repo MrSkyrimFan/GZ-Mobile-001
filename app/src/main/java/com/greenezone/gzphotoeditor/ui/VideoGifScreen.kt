@@ -568,18 +568,31 @@ internal fun VideoGifScreenContent(
         if (!enabled || playing || !custody.matches(owner) || custody.current !== captured ||
             expectedFrame != position || original.schedule.segments?.getOrNull(expectedFrame) != expectedSegment) return
         val moment = GifVideoMath.frameTimesMs(original).getOrNull(expectedFrame) ?: return
-        val track = original.segments ?: if (action == GifSegmentAction.SPLIT &&
-            original.endMs - original.startMs >= GifVideoSegments.MIN_SPAN_MS * 2) {
+        val holdAction = action == GifSegmentAction.TOGGLE_FRAME_HOLD
+        if (holdAction && (tab != VideoGifTab.TIMELINE || !chromeVisible || collapsed)) return
+        val span = original.endMs - original.startMs
+        val canCreateSegment = (holdAction && span >= GifVideoSegments.MIN_SPAN_MS) ||
+            (action == GifSegmentAction.SPLIT && span >= GifVideoSegments.MIN_SPAN_MS * 2)
+        val track = original.segments ?: if (canCreateSegment) {
             GifVideoSegments(listOf(GifVideoSegment(java.util.UUID.randomUUID().toString(),
                 original.startMs, original.endMs)))
         } else return
         val selected = expectedSegment ?: track.items.first().id
+        val held = track.items.firstOrNull { it.id == selected }?.frameHolds?.items
+            ?.any { it.sourceTimeMs == moment } == true
+        var frameOwner = selected
         val next = when (action) {
-            GifSegmentAction.SPLIT -> track.split(selected, moment, java.util.UUID.randomUUID().toString())
+            GifSegmentAction.SPLIT -> {
+                val rightId = java.util.UUID.randomUUID().toString()
+                if (held) frameOwner = rightId
+                track.split(selected, moment, rightId)
+            }
             GifSegmentAction.DUPLICATE -> track.duplicate(selected, java.util.UUID.randomUUID().toString())
             GifSegmentAction.EARLIER -> track.move(selected, -1)
             GifSegmentAction.LATER -> track.move(selected, 1)
             GifSegmentAction.REMOVE -> track.remove(selected)
+            GifSegmentAction.TOGGLE_FRAME_HOLD ->
+                track.withFrameHold(selected, moment, GifVideoFrameHolds.DEFAULT_TICKS.takeUnless { held })
         } ?: return
         val updated = original.copy(segments = next)
         val edited = captured.copy(video = updated)
@@ -587,9 +600,13 @@ internal fun VideoGifScreenContent(
             notice = "This edit would exceed the GIF timeline budget or move beyond a caption's range."
             return
         }
-        val frame = updated.schedule.segments?.indexOf(selected)?.takeIf { it >= 0 } ?: 0
+        val schedule = updated.schedule
+        val frame = if (holdAction || held) {
+            schedule.times.indices.firstOrNull { schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment }
+        } else null
+        val nextFrame = frame ?: schedule.segments?.indexOf(selected)?.takeIf { it >= 0 } ?: 0
         finishSlide()
-        commit(edited, frame)
+        commit(edited, nextFrame)
         persistVideoSession()
     }
 
@@ -871,8 +888,10 @@ internal fun VideoGifScreenContent(
                                         }
                                         GifOptions {
                                             GifVideoMath.SPEEDS.forEach { speed ->
-                                                DockChip("${speed}%", clip.speedPercent == speed, enabled) {
-                                                    commit(document.copy(video = clip.copy(speedPercent = speed)))
+                                                val next = clip.copy(speedPercent = speed)
+                                                val fits = clip.segments?.hasFrameHolds != true || GifVideoMath.fitsFrameBudget(next)
+                                                DockChip("${speed}%", clip.speedPercent == speed, enabled && fits) {
+                                                    commit(document.copy(video = next))
                                                 }
                                             }
                                         }
@@ -1158,7 +1177,7 @@ private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit,
     }
 }
 
-private enum class GifSegmentAction { SPLIT, DUPLICATE, EARLIER, LATER, REMOVE }
+private enum class GifSegmentAction { SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD }
 
 @Composable
 private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boolean, canEditSegments: Boolean,
@@ -1171,6 +1190,16 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
         enabled = enabled && count > 1, modifier = label("Scrub GIF frames"),
         onValueChange = { onSeek(it.roundToInt().coerceIn(0, count - 1)) })
     val track = clip.segments
+    val selected = clip.schedule.segments?.getOrNull(index)
+    val sourceTime = clip.schedule.times.getOrNull(index)
+    val holds = track?.items?.firstOrNull { it.id == selected }?.frameHolds?.items.orEmpty()
+    val hold = holds.firstOrNull { it.sourceTimeMs == sourceTime }
+    if (sourceTime != null && clip.endMs - clip.startMs >= GifVideoSegments.MIN_SPAN_MS) {
+        TextButton(enabled = enabled && canEditSegments && (hold != null || holds.size < GifVideoFrameHolds.LIMIT),
+            onClick = { onSegmentAction(GifSegmentAction.TOGGLE_FRAME_HOLD, index, selected) }) {
+            Text(if (hold == null) "Hold frame +${GifVideoFrameHolds.DEFAULT_TICKS * 10} ms" else "Clear frame hold")
+        }
+    }
     if (track != null) {
         GifSegmentDeck(clip, track, index, enabled, canEditSegments, onSeek, onSegmentAction)
         return
