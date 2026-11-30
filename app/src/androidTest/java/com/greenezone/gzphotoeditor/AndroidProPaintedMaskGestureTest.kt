@@ -312,7 +312,7 @@ class AndroidProPaintedMaskGestureTest {
         }
 
     @Test fun photoMaskFlowBuildsPartialCoverageThroughCancelUndoAndNamedReopen() {
-        withOwnedMaskFlowOutput("photo-mask-flow-") { pngOutput ->
+        withOwnedMaskFlowFiles("photo-mask-flow-") { pngOutput, _ ->
             withFixture(ownedOutput = pngOutput) { fixture ->
                 val baseline = createMask(fixture)
                 val original = bytes(fixture.source)
@@ -633,17 +633,9 @@ class AndroidProPaintedMaskGestureTest {
         }
 
     @Test fun groupMaskFlowAccumulatesOnTheCompositedGroupAndSurvivesNamedReopen() =
-        withOwnedMaskFlowOutput("group-mask-flow-") { pngOutput ->
-            withFixture(ownedOutput = pngOutput) { fixture ->
-                val red = media("gz-group-flow-upper", pendingDownload = true) { output ->
-                    val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-                    try {
-                        bitmap.eraseColor(Color.argb(128, 255, 0, 0))
-                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                    } finally {
-                        bitmap.recycle()
-                    }
-                }.also { fixture.additionalMedia += it }
+        withOwnedMaskFlowFiles("group-mask-flow-") { pngOutput, sourcePhoto ->
+            withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE)) { fixture ->
+                val red = sourcePhoto(Color.argb(128, 255, 0, 0))
                 val redBytes = bytes(red)
                 option("New Photo")
                 rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
@@ -710,11 +702,12 @@ class AndroidProPaintedMaskGestureTest {
         }
 
     @Test fun filterMaskFlowAccumulatesSelectedEffectCoverageAndSurvivesNamedReopen() =
-        withOwnedMaskFlowOutput("filter-mask-flow-") { pngOutput ->
-            withFixture(ownedOutput = pngOutput) { fixture ->
+        withOwnedMaskFlowFiles("filter-mask-flow-") { pngOutput, sourcePhoto ->
+            withFixture(ownedOutput = pngOutput, ownedSource = sourcePhoto(Color.BLUE)) { fixture ->
                 option("New Photo")
                 rule.waitUntil(15_000) { fixture.document.value.layers.singleOrNull()?.uri == fixture.source.toString() }
                 waitForEditableCanvas()
+                rule.runOnIdle { assertEquals(listOf(fixture.source), fixture.chosenPhotos) }
                 rule.openProTool("Effects")
                 tapTag("pro-ordered-effects-open")
                 tapTag("pro-effects-add")
@@ -726,6 +719,7 @@ class AndroidProPaintedMaskGestureTest {
                 rule.waitUntil(15_000) { effect().paintedMask != null }
                 fun filterMask() = requireNotNull(effect().paintedMask)
                 setProgress("pro-effect-mask-radius", .125f)
+                setProgress("pro-effect-mask-softness", .5f)
                 setProgress("pro-effect-mask-softness", 0f)
                 val initial = rule.runOnIdle { effect() to fixture.session.value.history }
                 chooseMaskBuildUp()
@@ -736,6 +730,7 @@ class AndroidProPaintedMaskGestureTest {
                 val authored = rule.runOnIdle {
                     assertEquals(initial.first, effect().copy(paintedMask = initial.first.paintedMask))
                     assertEquals(listOf(50, 50), filterMask().coverage.strokes.map { it.flowPercent })
+                    assertTrue(filterMask().coverage.strokes.all { it.target == 0 && it.hardness == 1f && it.radius == .125f })
                     assertNull(fixture.document.value.layers.single().paintedMask)
                     fixture.document.value
                 }
@@ -1095,24 +1090,44 @@ class AndroidProPaintedMaskGestureTest {
         dispatch(MotionEvent.ACTION_UP, samples.last())
     }
 
-    private fun withOwnedMaskFlowOutput(prefix: String, test: (() -> Uri) -> Unit) {
+    private fun withOwnedMaskFlowFiles(prefix: String, test: (() -> Uri, (Int) -> Uri) -> Unit) {
         val activity = rule.activity
         val root = File(activity.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)
         val folder = Files.createTempDirectory(root.toPath(), prefix).toFile()
+        fun providerUri(file: File): Uri =
+            FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+
         fun pngOutput(): Uri {
             val file = File.createTempFile("gz-flow-output-", ".png", folder)
             file.writeBytes(byteArrayOf(31, 47, 59, 71))
-            return FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+            return providerUri(file)
         }
+
+        fun sourcePhoto(color: Int): Uri {
+            val file = File.createTempFile("gz-flow-source-", ".png", folder)
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(color)
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally {
+                bitmap.recycle()
+            }
+            return providerUri(file)
+        }
+
         Closeable { check(folder.deleteRecursively()) { "Could not remove owned mask-flow PNG files." } }.use {
-            test(::pngOutput)
+            test(::pngOutput, ::sourcePhoto)
         }
     }
 
     private fun chooseMaskBuildUp() {
-        rule.onNodeWithTag("pro-mask-flow-continuous").performScrollTo().assertIsSelected()
+        val buildUp = rule.onNodeWithTag("pro-mask-flow-build-up")
+        // Scroll the deck to the horizontal choice row before scrolling within that row.
+        buildUp.onParent().performScrollTo()
+        rule.onNodeWithTag("pro-mask-flow-continuous").performScrollTo().assertIsDisplayed().assertIsSelected()
         tapTag("pro-mask-flow-build-up")
+        setProgress("pro-mask-brush-flow", 75f)
         setProgress("pro-mask-brush-flow", 50f)
     }
 
@@ -1286,7 +1301,8 @@ class AndroidProPaintedMaskGestureTest {
     }
 
     private fun withFixture(
-        sourceColor: ((Int) -> Int)? = null, ownedOutput: (() -> Uri)? = null, test: (Fixture) -> Unit
+        sourceColor: ((Int) -> Int)? = null, ownedOutput: (() -> Uri)? = null,
+        ownedSource: Uri? = null, test: (Fixture) -> Unit
     ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-mask-gesture-").toFile()
@@ -1295,7 +1311,7 @@ class AndroidProPaintedMaskGestureTest {
             override fun getFilesDir() = files
             override fun getCacheDir() = folder
         }
-        val source = media("gz-mask-painted-source", pendingDownload = ownedOutput != null) { output ->
+        val source = ownedSource ?: media("gz-mask-painted-source", pendingDownload = ownedOutput != null) { output ->
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             try {
                 if (sourceColor == null) bitmap.eraseColor(Color.BLUE)
@@ -1337,7 +1353,7 @@ class AndroidProPaintedMaskGestureTest {
                 owned.additionalMedia.forEach { resolver.delete(it, null, null) }
             }
             output?.let { resolver.delete(it, null, null) }
-            resolver.delete(source, null, null)
+            if (ownedSource == null) resolver.delete(source, null, null)
             folder.deleteRecursively()
         }
     }
