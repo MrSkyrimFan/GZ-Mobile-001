@@ -109,6 +109,27 @@ internal class ProPsdPixels private constructor(
 
 internal data class ProPsdUserMask(val plane: ProImportedPixelMask, val enabled: Boolean)
 
+/** A uniform plane with independent absolute pixel bounds on an isolated folder. */
+internal data class ProPsdFolderMask(
+    val left: Int, val top: Int, val right: Int, val bottom: Int,
+    val outside: Int, val sample: Int, val enabled: Boolean
+) {
+    val size: ProPixelSize
+
+    init {
+        require(left >= 0 && top >= 0 && left < right && top < bottom)
+        size = ProPixelSize(right - left, bottom - top)
+        require(ProImportedPixelMask.supports(size) && supportsCoverage(outside, sample))
+    }
+
+    fun fits(canvas: ProPixelSize): Boolean = right <= canvas.width && bottom <= canvas.height
+
+    companion object {
+        fun supportsCoverage(outside: Int, sample: Int): Boolean =
+            (outside == 0 && sample == 255) || (outside == 255 && sample in 0..254)
+    }
+}
+
 internal sealed interface ProPsdNode {
     val id: Int
     val name: String
@@ -146,7 +167,8 @@ internal class ProPsdFolder(
     override val nativeId: String? = null,
     val expanded: Boolean = true,
     val opacity: Int = 255,
-    val visible: Boolean = true
+    val visible: Boolean = true,
+    val userMask: ProPsdFolderMask? = null
 ) : ProPsdNode {
     val children: List<ProPsdNode> = Collections.unmodifiableList(ArrayList(children))
 
@@ -158,9 +180,9 @@ internal class ProPsdFolder(
     override fun equals(other: Any?): Boolean =
         other is ProPsdFolder && id == other.id && name == other.name && nativeId == other.nativeId &&
             expanded == other.expanded && opacity == other.opacity && visible == other.visible &&
-            children == other.children
+            children == other.children && userMask == other.userMask
 
-    override fun hashCode(): Int = listOf(id, name, nativeId, expanded, opacity, visible, children).hashCode()
+    override fun hashCode(): Int = listOf(id, name, nativeId, expanded, opacity, visible, children, userMask).hashCode()
 }
 
 /** Safe document metadata is preserved verbatim for PSD-to-PSD round trips. */
@@ -208,6 +230,7 @@ internal class ProPsdDocument(
         val used = mutableSetOf<Int>()
         val nativeIds = mutableSetOf<String>()
         val orderedLeaves = mutableListOf<ProPsdLayer>()
+        var folderMaskSamples = 0L
         var groups = 0
         fun visit(nodes: List<ProPsdNode>, depth: Int) {
             require(nodes.size <= ProPsdLimits.MAX_LAYERS + ProLayerTree.MAX_GROUPS)
@@ -225,6 +248,10 @@ internal class ProPsdDocument(
                     is ProPsdFolder -> {
                         base = null
                         require(++groups <= ProLayerTree.MAX_GROUPS && depth < ProLayerTree.MAX_GROUP_DEPTH)
+                        node.userMask?.let { mask ->
+                            requirePsd(mask.fits(size), "PSD folder ${node.name} has a mask outside the canvas.", node.id)
+                            folderMaskSamples += mask.size.pixelCount
+                        }
                         visit(node.children, depth + 1)
                     }
                 }
@@ -232,7 +259,7 @@ internal class ProPsdDocument(
         }
         visit(this.roots, 0)
         require(orderedLeaves == this.layers)
-        val masks = layers.sumOf { it.userMask?.plane?.size?.pixelCount ?: 0L }
+        val masks = folderMaskSamples + layers.sumOf { it.userMask?.plane?.size?.pixelCount ?: 0L }
         require(masks <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
         require(layers.sumOf { it.pixels.byteCount } + masks + composite.byteCount <= ProPsdLimits.MAX_DECODED_BYTES)
         require(resources.size <= ProPsdLimits.MAX_RESOURCES && resources.map { it.id }.distinct().size == resources.size &&

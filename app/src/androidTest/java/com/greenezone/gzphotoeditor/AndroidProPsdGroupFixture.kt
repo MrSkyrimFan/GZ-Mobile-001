@@ -9,6 +9,13 @@ import kotlin.math.abs
 
 /** Photoshop section placement built independently of the production PSD writer. */
 internal object AndroidProPsdGroupFixture {
+    data class FolderMask(
+        val left: Int, val top: Int, val right: Int, val bottom: Int,
+        val outside: Int = 255, val flags: Int = 0, val sample: Int = 128, val mixed: Boolean = false
+    ) {
+        val pixelCount: Int get() = (right - left) * (bottom - top)
+    }
+
     data class Entry(
         val id: Int,
         val name: String,
@@ -23,7 +30,8 @@ internal object AndroidProPsdGroupFixture {
         val blendClipsAsGroup: Int? = null,
         val transparentLeftColumns: Int = 0,
         val width: Int = 16,
-        val height: Int = 16
+        val height: Int = 16,
+        val folderMask: FolderMask? = null
     )
 
     fun entries(): List<Entry> = listOf(
@@ -56,10 +64,15 @@ internal object AndroidProPsdGroupFixture {
                 writeInt(entry.left)
                 writeInt(if (leaf) 8 + entry.height else 0)
                 writeInt(if (leaf) entry.left + entry.width else 0)
-                writeShort(4)
+                val folderMask = entry.folderMask
+                writeShort(if (folderMask == null) 4 else 5)
                 for (id in listOf(-1, 0, 1, 2)) {
                     writeShort(id)
                     writeInt(if (leaf) entry.width * entry.height + 2 else 2)
+                }
+                if (folderMask != null) {
+                    writeShort(-2)
+                    writeInt(folderMask.pixelCount + 2)
                 }
                 writeBytes("8BIMnorm")
                 writeByte(entry.opacity)
@@ -68,7 +81,16 @@ internal object AndroidProPsdGroupFixture {
                 writeByte(0)
                 val name = entry.name.toByteArray(Charsets.US_ASCII)
                 val extra = build {
-                    writeInt(0)
+                    if (folderMask == null) writeInt(0) else {
+                        writeInt(20)
+                        writeInt(folderMask.top)
+                        writeInt(folderMask.left)
+                        writeInt(folderMask.bottom)
+                        writeInt(folderMask.right)
+                        writeByte(folderMask.outside)
+                        writeByte(folderMask.flags)
+                        writeShort(0)
+                    }
                     writeInt(0)
                     writeByte(name.size)
                     write(name)
@@ -99,12 +121,20 @@ internal object AndroidProPsdGroupFixture {
                 writeInt(extra.size)
                 write(extra)
             }
-            for (entry in entries) for (shift in listOf(24, 16, 8, 0)) {
-                writeShort(0)
-                if (entry.type == 0) {
-                    write(ByteArray(entry.width * entry.height) { index ->
-                        if (index % entry.width < entry.transparentLeftColumns) 0.toByte()
-                        else (entry.color ushr shift).toByte()
+            for (entry in entries) {
+                for (shift in listOf(24, 16, 8, 0)) {
+                    writeShort(0)
+                    if (entry.type == 0) {
+                        write(ByteArray(entry.width * entry.height) { index ->
+                            if (index % entry.width < entry.transparentLeftColumns) 0.toByte()
+                            else (entry.color ushr shift).toByte()
+                        })
+                    }
+                }
+                entry.folderMask?.let { mask ->
+                    writeShort(0)
+                    write(ByteArray(mask.pixelCount) { index ->
+                        if (mask.mixed && index == mask.pixelCount - 1) (mask.sample xor 1).toByte() else mask.sample.toByte()
                     })
                 }
             }
@@ -155,7 +185,10 @@ internal object AndroidProPsdGroupFixture {
         }
     }
 
-    data class LayerHeader(val sectionType: Int, val opacity: Int, val flags: Int, val clipping: Int = 0)
+    data class LayerHeader(
+        val sectionType: Int, val opacity: Int, val flags: Int, val clipping: Int = 0,
+        val maskHeader: List<Int>? = null, val maskChannelSize: Int? = null, val hasNativeId: Boolean = false
+    )
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
 
@@ -172,8 +205,8 @@ internal object AndroidProPsdGroupFixture {
         val count = abs(data.short.toInt())
         return List(count) {
             skip(16)
-            val channels = data.short.toInt()
-            skip(channels * 6 + 8)
+            val channels = List(data.short.toInt()) { data.short.toInt() to data.int }
+            skip(8)
             val opacity = data.get().toInt() and 255
             val clipping = data.get().toInt() and 255
             val flags = data.get().toInt() and 255
@@ -181,23 +214,34 @@ internal object AndroidProPsdGroupFixture {
             val extra = data.int
             val end = data.position() + extra
             val mask = data.int
-            skip(mask)
+            val maskHeader = if (mask == 20) {
+                val bounds = List(4) { data.int }
+                val fields = List(2) { data.get().toInt() and 255 }
+                skip(2)
+                bounds + fields
+            } else {
+                skip(mask)
+                null
+            }
             val ranges = data.int
             skip(ranges)
             val length = data.get().toInt() and 255
             skip(length + (4 - (length + 1) % 4) % 4)
             var type = 0
+            var hasNativeId = false
             while (data.position() < end) {
                 skip(4)
                 val key = data.int
                 val bytesInTag = data.int
+                if (key == 0x475a6964) hasNativeId = true
                 if (key == 0x6c736374) {
                     type = data.int
                     skip(bytesInTag - 4)
                 } else skip(bytesInTag)
                 if (bytesInTag % 2 != 0) skip(1)
             }
-            LayerHeader(type, opacity, flags, clipping)
+            LayerHeader(type, opacity, flags, clipping, maskHeader, channels.singleOrNull { it.first == -2 }?.second,
+                hasNativeId)
         }
     }
 
