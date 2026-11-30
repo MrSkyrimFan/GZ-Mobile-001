@@ -141,6 +141,9 @@ class AndroidCollageInheritedTypographyTest {
                 choose("collage-sections", "Photos")
                 tap("Photo 2")
                 choose("collage-tile-actions", "Edit selected")
+                rule.waitUntil(24_000) {
+                    rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1
+                }
                 choose("photo-tools", "Text")
                 tap("+ Add text")
                 val caption = "Café BOX BOX WIDE\nTYPE A C"
