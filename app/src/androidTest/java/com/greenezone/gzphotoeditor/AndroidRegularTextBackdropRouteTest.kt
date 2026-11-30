@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -58,6 +60,9 @@ import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
@@ -77,9 +82,7 @@ class AndroidRegularTextBackdropRouteTest {
         val original = opaquePng()
         val sentinel = byteArrayOf(37, 14, 82, 6)
         val project = "Caption background"
-        RegularDngWorkspace(context).use { fixture ->
-            val source = fixture.png("caption-backdrop-original", original)
-            val destination = fixture.png("caption-backdrop-output", sentinel)
+        withOwnedCaptionDocuments(context, original, sentinel) { fixture, source, destination ->
             lateinit var saved: NativeRegularState
             fixture.withEditor(compose) { editor ->
                 editor.openOrdinary(source)
@@ -232,6 +235,35 @@ class AndroidRegularTextBackdropRouteTest {
                 assertEquals(Color.TRANSPARENT, bitmap.getPixel(62, 50))
                 assertEquals(Color.TRANSPARENT, bitmap.getPixel(100, 5))
             } finally { bitmap.recycle() }
+        }
+    }
+
+    private fun withOwnedCaptionDocuments(
+        context: Context,
+        original: ByteArray,
+        sentinel: ByteArray,
+        test: (RegularDngWorkspace, Uri, Uri) -> Unit
+    ) {
+        val app = context.applicationContext
+        val root = File(app.filesDir, "regular-hdr-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val folder = Files.createTempDirectory(root.toPath(), "caption-backdrop-").toFile()
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the owned caption fixtures." } }.use {
+            RegularDngWorkspace(context).use { fixture ->
+                fun seed(name: String, bytes: ByteArray): Uri {
+                    val file = File(folder, name)
+                    check(file.createNewFile())
+                    val uri = FileProvider.getUriForFile(app, app.packageName + ".hdrmerge", file)
+                    requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                    assertArrayEquals(bytes, fixture.read(uri))
+                    return uri
+                }
+
+                // Nested PNGs use the resolver as ordinary private documents across Activity recreation.
+                val source = seed("original.png", original)
+                val destination = seed("output.png", sentinel)
+                test(fixture, source, destination)
+            }
         }
     }
 
