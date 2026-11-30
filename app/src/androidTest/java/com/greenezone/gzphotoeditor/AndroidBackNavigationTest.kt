@@ -34,6 +34,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import java.io.Closeable
 import java.io.File
+import java.nio.file.Files
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -128,9 +129,14 @@ class AndroidBackNavigationTest {
         label: String,
         width: Int = 96,
         height: Int = 64,
-        colorAt: ((Int, Int) -> Int)? = null
+        colorAt: ((Int, Int) -> Int)? = null,
+        ownedFolder: File? = null
     ): Uri {
-        val uri = requireNotNull(resolver.insert(
+        val owned = ownedFolder?.let { File(it, "$label.png") }
+        val app = instrumentation.targetContext
+        val uri = if (owned != null) {
+            FileProvider.getUriForFile(app, app.packageName + ".nativework", owned)
+        } else requireNotNull(resolver.insert(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "$label.png")
@@ -149,12 +155,17 @@ class AndroidBackNavigationTest {
             resolver.openOutputStream(uri, "wt")!!.use {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
-            resolver.update(uri, ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }, null, null)
+            if (owned == null) {
+                resolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            } else {
+                val length = requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }
+                check(length == owned.length() && length > 0L)
+            }
             return uri
         } catch (failure: Throwable) {
-            resolver.delete(uri, null, null)
+            if (owned == null) resolver.delete(uri, null, null)
             throw failure
         } finally {
             bitmap.recycle()
@@ -387,17 +398,14 @@ class AndroidBackNavigationTest {
     }
 
     private fun withCollageFixtures(test: (Uri, Uri, Uri) -> Unit) {
-        val created = mutableListOf<Uri>()
-        try {
-            val entry = createPhoto("gz-back-parent-entry-" + System.nanoTime())
-                .also { created.add(it) }
-            val neighbor = createPhoto("gz-back-parent-neighbor-" + System.nanoTime())
-                .also { created.add(it) }
-            val replacement = createPhoto("gz-back-parent-replacement-" + System.nanoTime())
-                .also { created.add(it) }
+        val root = File(instrumentation.targetContext.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), "back-navigation-test-").toFile()
+        Closeable { check(folder.deleteRecursively()) }.use {
+            val entry = createPhoto("entry", ownedFolder = folder)
+            val neighbor = createPhoto("neighbor", ownedFolder = folder)
+            val replacement = createPhoto("replacement", ownedFolder = folder)
             test(entry, neighbor, replacement)
-        } finally {
-            created.forEach { resolver.delete(it, null, null) }
         }
     }
 
