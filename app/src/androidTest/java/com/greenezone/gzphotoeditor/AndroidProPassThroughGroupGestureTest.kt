@@ -296,7 +296,9 @@ class AndroidProPassThroughGroupGestureTest {
         val child = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Held gray").withNewLayerId(), size
         )
-        val otherChild = child.withNewLayerId().copy(name = "Independent sibling")
+        val otherChild = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Independent sibling").withNewLayerId(), size
+        )
         val sibling = ProLayerNode.Group(UUID.randomUUID().toString(), "Sibling",
             listOf(ProLayerNode.Layer(requireNotNull(otherChild.layerId))), visible = false)
         val groupId = UUID.randomUUID().toString()
