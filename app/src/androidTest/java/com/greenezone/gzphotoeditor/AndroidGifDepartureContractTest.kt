@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -557,15 +559,42 @@ class AndroidGifDepartureContractTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         val owner = requireNotNull(retained.identity).ownerId
-        rule.onNodeWithText("Relink original photo…").performScrollTo().performClick()
+        val beforeRejectedRelink = retained.history
+        val relink = "Relink original photo…"
+        rule.onNodeWithText(relink).performScrollTo().performClick()
         rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
-        rule.runOnIdle { picker.deliver(picker.sourceCodes.last(), blue) }
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("This file could not be verified as the original photo. No edits changed.")
-                .fetchSemanticsNodes().isNotEmpty()
+        val code = picker.sourceCodes.single()
+        assertArrayEquals(blueBytes, bytes(blue))
+        val refusal = "This file could not be verified as the original photo. No edits changed."
+        val autoAdvance = rule.mainClock.autoAdvance
+        // The refusal clears on the Compose clock. Observe each frame before it can expire.
+        rule.mainClock.autoAdvance = false
+        try {
+            val dispatched = rule.runOnIdle { picker.deliver(code, blue) }
+            try {
+                rule.waitUntil(15_000) {
+                    rule.mainClock.advanceTimeByFrame()
+                    rule.onAllNodesWithText(refusal, substring = false).fetchSemanticsNodes().isNotEmpty()
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                val relinkEnabled = rule.onAllNodesWithText(relink, substring = false).fetchSemanticsNodes()
+                    .any { SemanticsProperties.Disabled !in it.config }
+                val visibleText = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+                    .fetchSemanticsNodes().filter { !it.boundsInRoot.isEmpty }
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .joinToString(limit = 24) { it.text }
+                throw AssertionError("Wrong-source picker code $code dispatched=$dispatched, " +
+                    "relinkEnabled=$relinkEnabled, visible text=[$visibleText]", timeout)
+            }
+            assertTrue("Wrong-source picker code $code must be recognized", dispatched)
+            rule.onNodeWithText(refusal, substring = false).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = autoAdvance
         }
         assertEquals(bound, current)
+        assertEquals(verifiedWire, GifStore.encode(current))
         assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertEquals(beforeRejectedRelink, retained.history)
         assertArrayEquals(sentinel, bytes(recoveredOutput))
 
         rule.onNodeWithText("Relink original photo…").performScrollTo().performClick()
@@ -1126,11 +1155,9 @@ class AndroidGifDepartureContractTest {
                 if (data == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, data)
         }
 
-        fun deliver(code: Int, uri: Uri?) {
-            activityResultRegistry.dispatchResult(code,
-                if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
-                uri?.let { Intent().setData(it) })
-        }
+        fun deliver(code: Int, uri: Uri?): Boolean = activityResultRegistry.dispatchResult(
+            code, if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, uri?.let { Intent().setData(it) }
+        )
     }
 
     private fun option(label: String) {
