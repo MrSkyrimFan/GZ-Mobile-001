@@ -6771,61 +6771,94 @@ internal fun ProWorkspaceScreenContent(
                                         color = EditorMuted, modifier = Modifier.padding(horizontal = 12.dp))
                                 } else if (activeGroup != null && section == ProSection.PIXEL) {
                                     val group = activeGroup
-                                    val target = ProGroupEdit(document, group.id, saveTarget.workId, contentRevision)
-                                    val unlocked = document.layerTree?.canEdit(group.id) == true
-                                    val effect = group.effectStack?.effects?.singleOrNull()
-                                    ProToolDeckContent {
-                                        Text("${group.name} · Effects", color = EditorWhite)
-                                        when {
-                                            group.compositing != ProGroupCompositing.ISOLATED ->
-                                                Text("Set the group to Isolated in Layers to add an effect.", color = EditorMuted)
-                                            !unlocked ->
-                                                Text("Unlock this group in Layers to edit its effects.", color = EditorMuted)
-                                            effect == null -> {
-                                                val atLimit = document.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES
-                                                if (atLimit) Text("This project has reached its effect limit.", color = EditorMuted)
-                                                TextButton(
-                                                    enabled = available && !atLimit,
-                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-effect-add"),
-                                                    onClick = {
-                                                        if (ownsDocumentDeck() && ownsGroupEdit(target) &&
-                                                            latestDocument.effectInstanceCount() < ProMath.MAX_EFFECT_INSTANCES) {
-                                                            val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, group.id)
-                                                            val invert = ProEffectInstance(
-                                                                java.util.UUID.randomUUID().toString(), ProPixelEffect.INVERT
-                                                            )
-                                                            applyGroupEdit(target) {
-                                                                it.groupEffectStack(group.id, ProEffectStack(owner, listOf(invert)))
-                                                            }
-                                                        }
-                                                    }
-                                                ) { Text("Add Invert") }
-                                            }
-                                            else -> {
-                                                Text("Invert", color = EditorWhite)
-                                                TextButton(
-                                                    enabled = available,
-                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-effect-toggle"),
-                                                    onClick = {
-                                                        if (ownsDocumentDeck() && ownsGroupEdit(target)) {
-                                                            applyGroupEdit(target) {
-                                                                val stack = requireNotNull(group.effectStack)
-                                                                it.groupEffectStack(group.id, stack.replace(effect.copy(enabled = !effect.enabled)))
-                                                            }
-                                                        }
-                                                    }
-                                                ) { Text(if (effect.enabled) "Disable Invert" else "Enable Invert") }
-                                                TextButton(
-                                                    enabled = available,
-                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-effect-remove"),
-                                                    onClick = {
-                                                        if (ownsDocumentDeck() && ownsGroupEdit(target)) {
-                                                            applyGroupEdit(target) { it.groupEffectStack(group.id, null) }
-                                                        }
-                                                    }
-                                                ) { Text("Remove Invert") }
-                                            }
+                                    val groupTarget = ProGroupEdit(document, group.id, saveTarget.workId, contentRevision)
+                                    val effectOwner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, group.id)
+                                    val target = ProOrderedEffectsTarget(ownerId, saveTarget.workId,
+                                        effectOwner, contentRevision, sourceRevision)
+                                    val unavailable = when {
+                                        group.compositing != ProGroupCompositing.ISOLATED ->
+                                            "Set the group to Isolated in Layers to add effects."
+                                        document.layerTree?.canEdit(group.id) != true ->
+                                            "Unlock this group in Layers to edit its effects."
+                                        else -> null
+                                    }
+                                    val effects = group.effectStack?.effects.orEmpty()
+
+                                    fun selectedGroupEffect(): String? = selectedOrderedEffect?.takeIf { id ->
+                                        effects.any { it.id == id }
+                                    } ?: effects.firstOrNull()?.id
+
+                                    fun ownsGroupEffects(request: ProOrderedEffectsTarget): Boolean =
+                                        target == request && unavailable == null && section == ProSection.PIXEL &&
+                                            composedOrderedEffectsEpoch == orderedEffectsEpoch &&
+                                            ownsDocumentDeck() && ownsGroupEdit(groupTarget) &&
+                                            latestDocument.layerTree?.node(group.id) === group
+
+                                    fun changeGroupStack(
+                                        request: ProOrderedEffectsTarget,
+                                        edit: (ProEffectStack) -> ProEffectStack?
+                                    ): Boolean {
+                                        if (!ownsGroupEffects(request)) return false
+                                        val before = group.effectStack ?: ProEffectStack(effectOwner)
+                                        val next = edit(before) ?: return false
+                                        return applyGroupEdit(groupTarget) {
+                                            it.groupEffectStack(group.id, next.takeIf { stack -> stack.effects.isNotEmpty() })
                                         }
+                                    }
+
+                                    fun updateGroupEffect(
+                                        request: ProOrderedEffectTarget,
+                                        edit: (ProEffectInstance) -> ProEffectInstance
+                                    ): Boolean {
+                                        if (selectedGroupEffect() != request.effectId) return false
+                                        return changeGroupStack(request.layer) { stack ->
+                                            stack.effects.singleOrNull { it.id == request.effectId }
+                                                ?.let { stack.replace(edit(it)) }
+                                        }
+                                    }
+
+                                    ProToolDeckContent {
+                                        ProOrderedEffectsPanel(
+                                            target = target,
+                                            layerName = group.name,
+                                            stack = group.effectStack,
+                                            selectedId = selectedGroupEffect(),
+                                            enabled = available,
+                                            canAdd = document.effectInstanceCount() < ProMath.MAX_EFFECT_INSTANCES,
+                                            unavailable = unavailable,
+                                            onAdd = { request, kind ->
+                                                if (ownsGroupEffects(request) && kind.supportsIsolatedGroupOutput() &&
+                                                    latestDocument.effectInstanceCount() < ProMath.MAX_EFFECT_INSTANCES) {
+                                                    val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), kind)
+                                                    if (changeGroupStack(request) { it.append(effect) }) {
+                                                        selectedOrderedEffect = effect.id
+                                                    }
+                                                }
+                                            },
+                                            onSelect = { request ->
+                                                if (ownsGroupEffects(request.layer) && effects.any { it.id == request.effectId }) {
+                                                    selectedOrderedEffect = request.effectId
+                                                }
+                                            },
+                                            onEnabled = { request, enabled ->
+                                                updateGroupEffect(request) { it.copy(enabled = enabled) }
+                                            },
+                                            onApplyGroupSettings = { request, strength, amount ->
+                                                strength in 0..255 && amount in 0f..1f &&
+                                                    updateGroupEffect(request) { it.copy(strength = strength, amount = amount) }
+                                            },
+                                            onMoveBefore = { request, peer ->
+                                                if (selectedGroupEffect() == request.effectId) {
+                                                    changeGroupStack(request.layer) { it.moveBefore(request.effectId, peer) }
+                                                }
+                                            },
+                                            onRemove = { request ->
+                                                if (selectedGroupEffect() == request.effectId &&
+                                                    changeGroupStack(request.layer) { it.remove(request.effectId) }) {
+                                                    selectedOrderedEffect = null
+                                                }
+                                            }
+                                        )
                                     }
                                 } else Text("Choose or add a layer in Layers.", color = EditorMuted,
                                     modifier = Modifier.padding(horizontal = 12.dp))
