@@ -41,6 +41,7 @@ internal object DngSensor {
     private const val COLUMN_INTERLEAVE_FACTOR = 52_547
     private const val MIN_ROW_INTERLEAVE_BACKWARD = 0x01020000
     private const val MIN_COLUMN_INTERLEAVE_BACKWARD = 0x01070100
+    private const val OPCODE_LIST_1 = 51_008
     private const val OPCODE_LIST_2 = 51_009
     private const val DEFAULT_CROP_ORIGIN = 50_719
     private const val DEFAULT_CROP_SIZE = 50_720
@@ -149,7 +150,8 @@ internal object DngSensor {
         private val samples: SensorSamples,
         private val linearization: ShortArray?,
         private val blackDeltas: BlackDeltas?,
-        private val gainMaps: List<DngGainMap>
+        private val gainMaps: List<DngGainMap>,
+        private val correctedSamples: Map<Int, Int>?
     ) {
         val width: Int get() = metadata.activeArea.width
         val height: Int get() = metadata.activeArea.height
@@ -210,7 +212,8 @@ internal object DngSensor {
         private fun linearAt(x: Int, y: Int, plane: Int): Double {
             val phase = (y % metadata.blackRepeatRows) * metadata.blackRepeatColumns + x % metadata.blackRepeatColumns
             val blackIndex = phase * denominators.size + plane
-            val stored = readSample(x, y, plane)
+            val stored = correctedSamples?.get((y + active.top) * metadata.storedWidth + x + active.left)
+                ?: readSample(x, y, plane)
             // Adobe DNG 1.7.1.0, Chapter 5: apply the lookup before subtracting black.
             val decoded = linearization?.let { it[minOf(stored, it.lastIndex)].toInt() and 65_535 } ?: stored
             val pixelBlack = blackDeltas?.at(x, y, black[blackIndex]) ?: black[blackIndex]
@@ -269,6 +272,7 @@ internal object DngSensor {
                     "DNG LinearizationTable belongs in the raw IFD.")
                 valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
                     "DNG black-level deltas belong in the raw IFD.")
+                valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_1), "DNG OpcodeList1 belongs in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_2), "DNG OpcodeList2 belongs in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(SUB_TILE_BLOCK_SIZE), "DNG SubTileBlockSize belongs in the raw IFD.")
                 valid(raw === ifd0 || (
@@ -277,7 +281,7 @@ internal object DngSensor {
                 ), "DNG interleaved sensor fields belong in the raw IFD.")
                 val geometry = readGeometry(raw, version, backward)
                 if (geometry.samplesPerPixel == 3 && raw !== ifd0) {
-                    valid(!ifd0.has(51_008) && !ifd0.has(51_022), "DNG opcode lists belong in the raw IFD.")
+                    valid(!ifd0.has(51_022), "DNG OpcodeList3 belongs in the raw IFD.")
                 }
                 val gainMaps = if (raw.has(OPCODE_LIST_2)) {
                     val data = raw.undefined(OPCODE_LIST_2, DngGainMap.MAX_LIST_BYTES)
@@ -292,6 +296,11 @@ internal object DngSensor {
                     requireLinearRawCalibration(ifd0, calibration)
                     null
                 }
+                val repairs = if (raw.has(OPCODE_LIST_1)) {
+                    val pattern = bayer ?: throw Unsupported("DNG listed pixel repair requires a Bayer mosaic.")
+                    val data = raw.undefined(OPCODE_LIST_1, DngBadPixels.MAX_LIST_BYTES)
+                    DngBadPixels.read(data, version, pattern, geometry.width, geometry.active, checkActive)
+                } else null
                 val blackRepeat = if (raw.has(50_713)) raw.integers(50_713, 2, shortType)
                     else longArrayOf(1, 1)
                 if (channels == 1) {
@@ -330,7 +339,9 @@ internal object DngSensor {
                     transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack, transforms.dualCalibration?.matrices
                 )
                 checkActive()
-                return Frame(metadata, samples, linearization, deltas, gainMaps)
+                val corrected = repairs?.estimate({ x, y -> samples.read(x, y, 0) }, checkActive)
+                checkActive()
+                return Frame(metadata, samples, linearization, deltas, gainMaps, corrected)
             }
         }
     }
@@ -442,7 +453,7 @@ internal object DngSensor {
             raw.integer(266, SHORT, default = 1) == 1L &&
             raw.integer(317, SHORT, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(338, 51_008, 51_022, 51_125)
+        val deferred = intArrayOf(338, 51_022, 51_125)
         supported(deferred.none(raw::has), "DNG extra samples and these opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
@@ -494,7 +505,7 @@ internal object DngSensor {
             (!raw.has(339) || raw.integers(339, 3, shortType).all { it == 1L }),
             "LinearRaw DNG requires uncompressed or registered lossless JPEG unsigned 16-bit planes.")
         supported(intArrayOf(33_421, 33_422, 50_710, 50_711, LINEARIZATION_TABLE,
-            BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_2).none(raw::has),
+            BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_1, OPCODE_LIST_2).none(raw::has),
             "LinearRaw DNG CFA records, linearization, black-level deltas or opcodes are unsupported.")
     }
 
