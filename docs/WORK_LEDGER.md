@@ -99,6 +99,12 @@ The corrected sampled clone preview passed the named route on both Android APIs.
 
 The newer GIF scope passed live Reverse on both Android versions with exact decoded timing and kept the same 80-frame, 2,670 ms long-source GIF digest. Its separate app-to-picker measurements were 12,958 and 13,294 ms. Native progress drew in 9 and 15 ms, and job acknowledgement was 207 and 306 ms. These new observations preserve the earlier long-source miss, other workload targets, and physical qualification. [Exact combined GIF scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46454660836)
 
+### First exact 858-method candidate prechecks
+
+Exact `cf22eb176be0401b61875d3d7e3e9ff4b687b07f` passed canonical Verify, JVM, build and signing. Both ordinary plans held the same 858 identities. Android 10 passed six of seven mounted prechecks. Android 15 passed five of seven. Full instrumentation stayed gated. The new DNG witness on both APIs stopped before the editor because its synthetic TIFF Stage 1 opcode payload began at odd byte 609. The corrected fixture aligns that payload at byte 610 and preserves every referenced payload byte, all packed sensor values and the PNG16 oracle.
+
+The separate Android 15 Back witness opened the correct Pro owner after GIF, restored its viewport and tools, and passed Undo and Redo. It then found an unexpected dialog. The raw window trace shows an app-owned dialog opening during the initial Regular mount and surviving until teardown. Its content was absent from the initial assertion receipt. The Back fixture now uses its own native workspace files and asserts that the initial Regular mount and returned Pro workspace have no dialogs. The latter assertion still precedes the actual Back navigation. A failure includes the mounted dialog text. These two fixture changes do not alter the application source. [Exact candidate prechecks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46457877468) · [API 29 raw](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46457877468/artifacts/15397991651) · [API 35 raw](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46457877468/artifacts/15396984490)
+
 ## Historical 825-method integration
 
 ### Rejected exact 825-method qualification
