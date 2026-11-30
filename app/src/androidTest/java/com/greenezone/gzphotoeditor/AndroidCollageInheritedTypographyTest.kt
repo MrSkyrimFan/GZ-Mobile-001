@@ -27,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
@@ -192,6 +193,14 @@ class AndroidCollageInheritedTypographyTest {
                     rule.onNodeWithTag("regular-text-controls").performScrollToIndex(2)
                     tap("Style")
                     tap("Start")
+                    // FILL keeps only the center half of the square source across this tall tile.
+                    rule.onNodeWithTag("regular-text-layers").performScrollToKey("caption-placement")
+                    rule.onNodeWithTag("regular-caption-precise-placement")
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    rule.onNodeWithTag("regular-caption-placement-x").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTextReplacement("40")
+                    rule.onNodeWithTag("regular-caption-placement-apply").assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
                 } else choose("regular-text-paragraph-directions", "Justify")
                 tap("Done")
                 rule.waitUntil(30_000) {
@@ -204,6 +213,8 @@ class AndroidCollageInheritedTypographyTest {
                 assertEquals(font, text.font)
                 assertEquals(paragraph, text.paragraph)
                 if (mixedScript) {
+                    assertEquals(CollageCellMode.FILL, completed.layout.cellMode)
+                    assertEquals(.40f, text.x, 0f)
                     assertEquals(TextAlignment.LEFT, text.align)
                     assertEquals(.48f, text.height, 0f)
                 }
@@ -261,7 +272,10 @@ class AndroidCollageInheritedTypographyTest {
                         if (mixedScript && first <= last) inkRows += y to (first..last)
                     }
                     assertTrue("The exported right tile must show the authored paragraph", ink > 200)
-                    if (mixedScript) assertMixedTextLines(inkRows, withText.width)
+                    if (mixedScript) {
+                        assertEquals(withText.width, withText.height)
+                        assertMixedTextLines(inkRows, withText.width)
+                    }
                 } finally { withText.recycle() }
                 assertEquals(baseline, CollageStore.loadNamed(storage, "Collage typography base"))
                 assertArrayEquals(originalBytes, bytes(source))
@@ -284,16 +298,25 @@ class AndroidCollageInheritedTypographyTest {
     private fun assertMixedTextLines(rows: List<Pair<Int, IntRange>>, width: Int) {
         // Separate true lines from small gaps within glyphs, including Arabic marks and the acute.
         val gap = (width / 80).coerceAtLeast(6)
-        val breaks = (1 until rows.size).filter { rows[it].first - rows[it - 1].first > gap }
-        assertEquals("Two regions of ink for the two saved lines", 1, breaks.size)
+        val gaps = (1 until rows.size).associateWith { rows[it].first - rows[it - 1].first }
+        val breaks = gaps.keys.filter { gaps.getValue(it) > gap }
+        assertEquals("Two regions of ink for the two saved lines; widest gap ${gaps.values.maxOrNull()} px", 1, breaks.size)
         val first = rows.subList(0, breaks.single()).map { it.second }
         val second = rows.subList(breaks.single(), rows.size).map { it.second }
         fun span(line: List<IntRange>): Int = line.maxOf { it.last } - line.minOf { it.first } + 1
         assertTrue(first.size >= 4 && second.size >= 4)
         assertTrue("Arabic, Latin, and digits occupy a wider line than the accented letter",
             span(first) > span(second) + width / 45)
+        val firstRight = first.maxOf { it.last }
+        val secondRight = second.maxOf { it.last }
         assertTrue("RTL Start keeps both lines near the same right margin",
-            kotlin.math.abs(first.maxOf { it.last } - second.maxOf { it.last }) < width / 24)
+            kotlin.math.abs(firstRight - secondRight) < width / 24)
+
+        // The .506–.975 cell displays a .95-wide square, with the 210px line box at 40% of the 320px photo.
+        val expectedRight = width * ((.506f + .975f) / 2f + (.40f + 105f / 320f - .5f) * .95f)
+        val glyphBearingAllowance = width / 64f
+        assertEquals("First line reaches the new visible RTL anchor", expectedRight, firstRight.toFloat(), glyphBearingAllowance)
+        assertEquals("Accented line reaches the new visible RTL anchor", expectedRight, secondRight.toFloat(), glyphBearingAllowance)
     }
 
     private fun option(label: String) {
