@@ -2375,7 +2375,7 @@ private fun CollageControls(
             }
         }
         CollageSection.QUALITY -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp),
+            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-quality-presets"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageQuality.entries) { q ->

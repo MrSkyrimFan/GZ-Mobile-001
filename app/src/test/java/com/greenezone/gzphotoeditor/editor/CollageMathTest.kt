@@ -67,6 +67,21 @@ class CollageMathTest {
         }
     }
 
+    @Test fun roundedUltraDimensionsStayInsideTheWholePixelMemoryCap() {
+        val layout = CollageLayout(quality = CollageQuality.ULTRA)
+        assertEquals(2_590 to 2_590, CollageMath.outputSize(layout, 4_096, 6_710_886))
+        assertEquals(3_172 to 3_172, CollageMath.outputSize(layout, 4_096, 10_066_329))
+        assertEquals(4_096 to 4_096, CollageMath.outputSize(layout, 4_096, 24_000_000))
+
+        for (aspect in CollageAspect.entries) {
+            for (cap in listOf(2_000_000L, 6_710_886L, 10_066_329L, 24_000_000L)) {
+                val (width, height) = CollageMath.outputSize(layout.copy(aspect = aspect), 4_096, cap)
+                assertTrue("Area for ${aspect.label} at $cap", width.toLong() * height <= cap)
+                assertTrue(kotlin.math.abs(width / height.toFloat() - aspect.ratio) < .003f)
+            }
+        }
+    }
+
     @Test fun moveMaintainsEveryTileSpecificEditDocument() {
         val input = (0 until 20).map {
             CollagePhoto("content://gz.example/$it",
