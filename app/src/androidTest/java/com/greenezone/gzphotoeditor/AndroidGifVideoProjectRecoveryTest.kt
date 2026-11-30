@@ -332,14 +332,27 @@ class AndroidGifVideoProjectRecoveryTest {
             val resetWire = GifStore.encode(requireNotNull(source.resetGifEdits()))
             assertEquals(resetWire, GifStore.encode(requireNotNull(authored.resetGifEdits())))
 
-            fun crossedHold(): Boolean =
-                displayed.value.video?.let { it.startMs == 0L && it.endMs < 350L && it.frameHolds == null } == true
+            fun awaitTrimCrossing(gesture: String) {
+                try {
+                    rule.waitUntil(24_000) {
+                        displayed.value.video?.let { it.startMs == 0L && it.endMs < 350L && it.frameHolds == null } == true
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val observed = displayed.value.video
+                    throw AssertionError(
+                        "$gesture trim should pass the 350 ms hold. Observed start=${observed?.startMs}, " +
+                            "end=${observed?.endMs}, holds=${observed?.frameHolds?.items}", timeout)
+                }
+            }
             val trim = rule.onNodeWithContentDescription("Trim start and end")
             trim.performScrollTo().assertIsDisplayed().performTouchInput {
                 down(Offset(width * .96f, center.y))
-                moveTo(Offset(width * .26f, center.y), delayMillis = 450)
+                // RangeSlider captures the thumb on the slop-crossing move; later moves drag it.
+                for (fraction in listOf(.84f, .72f, .60f, .48f, .37f, .26f)) {
+                    moveTo(Offset(width * fraction, center.y), delayMillis = 75)
+                }
             }
-            rule.waitUntil(24_000) { crossedHold() }
+            awaitTrimCrossing("Held")
             rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
             trim.performTouchInput { cancel() }
             assertEquals(authored, displayed.value)
@@ -347,7 +360,7 @@ class AndroidGifVideoProjectRecoveryTest {
             trim.performScrollTo().assertIsDisplayed().performTouchInput {
                 swipe(Offset(width * .96f, center.y), Offset(width * .26f, center.y), 450)
             }
-            rule.waitUntil(24_000) { crossedHold() }
+            awaitTrimCrossing("Released")
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             assertEquals(authored, displayed.value)
             scrub(1)
