@@ -103,6 +103,53 @@ if [[ "$api" == "35" ]]; then
     timeout 15s adb shell cmd activity get-current-user | tr -d '\r' | grep -E '^[0-9]+$'
     timeout 15s adb shell pm list instrumentation "$app_id" | tr -d '\r' | grep -F "$runner"
   } 2>&1 | tee "$receipts/launch-readiness.txt"
+  # The stock launcher can report boot complete while its ANR dialog owns input focus.
+  verify_stock_home() {
+    local launcher=com.google.android.apps.nexuslauncher
+    local short_home="$launcher/.NexusLauncherActivity"
+    local full_home="$launcher/$launcher.NexusLauncherActivity"
+    local home_attempt focus previous_home_focus= relaunched=false resolved_home
+    resolved_home="$(timeout 7s adb shell -T cmd package resolve-activity --components --user current \
+      -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r')" ||
+      fail "Could not resolve the API 35 emulator Home activity."
+    printf 'Resolved Home: %s\n' "$resolved_home"
+    [[ "$resolved_home" == "$short_home" || "$resolved_home" == "$full_home" ]] ||
+      fail "Expected the stock NexusLauncher Home activity on the API 35 emulator."
+
+    for home_attempt in {1..6}; do
+      focus="$(timeout 4s adb shell -T dumpsys -t 2 window displays | tr -d '\r' | awk '
+        /^[[:space:]]*Display: mDisplayId=/ {
+          default_display = ($0 ~ /mDisplayId=0([[:space:]]|$)/)
+        }
+        default_display && /^[[:space:]]*mCurrentFocus=/ {
+          sub(/^[[:space:]]*mCurrentFocus=/, "")
+          print
+        }
+      ')" || focus=
+      printf 'Home focus sample %s: %s\n' "$home_attempt" "${focus:-unavailable}"
+      if [[ "$focus" == *"Application Not Responding: $launcher}" ]]; then
+        [[ "$relaunched" == false ]] || fail "The stock launcher ANR still owns input focus after recovery."
+        relaunched=true
+        previous_home_focus=
+        echo "Recovering the stock launcher ANR before instrumentation."
+        timeout 4s adb logcat -d -b events -v threadtime -s am_anr | grep -F "$launcher" | tail -n 8 || true
+        timeout 5s adb shell -T am force-stop --user current "$launcher"
+        timeout 8s adb shell -T am start -W --user current \
+          -a android.intent.action.MAIN -c android.intent.category.HOME -n "$resolved_home"
+      elif [[ "$focus" == *" $short_home}" || "$focus" == *" $full_home}" ]]; then
+        if [[ "$focus" == "$previous_home_focus" ]]; then
+          printf 'Stock Home input focus verified. Launcher restarted: %s\n' "$relaunched"
+          return
+        fi
+        previous_home_focus="$focus"
+      else
+        previous_home_focus=
+      fi
+      sleep 1
+    done
+    fail "The API 35 emulator did not reach stable stock Home input focus before instrumentation."
+  }
+  verify_stock_home 2>&1 | tee "$receipts/home-readiness.txt"
 fi
 adb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
 logcat_pid=$!
