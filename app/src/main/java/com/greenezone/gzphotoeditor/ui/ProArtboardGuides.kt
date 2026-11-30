@@ -41,12 +41,22 @@ internal object ProArtboardGuides {
     val positions = listOf(1f / 3f, .5f, 2f / 3f)
     val centerTargets = positions.map { ProGuideAxisSnap(it, it) }
 
-    fun withPhotoEdges(position: Float, leading: Float, trailing: Float): List<ProGuideAxisSnap> = buildList {
+    fun withPhotoEdges(
+        position: Float, leading: Float, trailing: Float, authoredGuide: Float? = null
+    ): List<ProGuideAxisSnap> = buildList {
         addAll(centerTargets)
-        val alignLeading = position - leading
-        val alignTrailing = position + (1f - trailing)
-        if (alignLeading in 0f..1f) add(ProGuideAxisSnap(alignLeading, 0f))
-        if (alignTrailing in 0f..1f) add(ProGuideAxisSnap(alignTrailing, 1f))
+        fun addTarget(center: Float, guide: Float) {
+            val target = ProGuideAxisSnap(center, guide)
+            if (center in 0f..1f && target !in this) add(target)
+        }
+        addTarget(position - leading, 0f)
+        addTarget(position + (1f - trailing), 1f)
+        if (authoredGuide != null) {
+            // Keep the earlier targets ahead of new ones for equally close matches.
+            addTarget(authoredGuide, authoredGuide)
+            addTarget(position + (authoredGuide - leading), authoredGuide)
+            addTarget(position + (authoredGuide - trailing), authoredGuide)
+        }
     }
 
     fun withAuthoredGuide(targets: List<ProGuideAxisSnap>, position: Float?): List<ProGuideAxisSnap> =

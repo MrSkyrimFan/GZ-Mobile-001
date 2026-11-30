@@ -199,22 +199,18 @@ internal fun ProCanvasSurface(
             val snapMove = moveGuides && section == ProSection.MOVE && role == ProObjectRole.MOVE
             // Capture the same projected photo corners as the handles when this gesture takes ownership.
             val photoCorners = target?.corners?.takeIf { snapMove && selected?.kind == ProLayerKind.IMAGE }
-            val horizontalTargets = ProArtboardGuides.withAuthoredGuide(
-                if (photoCorners != null && selected != null) ProArtboardGuides.withPhotoEdges(
-                    selected.x,
+            val authoredX = authoredGuides.x.takeIf { snapMove }
+            val authoredY = authoredGuides.y.takeIf { snapMove }
+            val horizontalTargets = if (photoCorners != null && selected != null) {
+                ProArtboardGuides.withPhotoEdges(selected.x,
                     (photoCorners.minOf { it.x } - initial.left) / initial.w,
-                    (photoCorners.maxOf { it.x } - initial.left) / initial.w
-                ) else ProArtboardGuides.centerTargets,
-                authoredGuides.x.takeIf { snapMove }
-            )
-            val verticalTargets = ProArtboardGuides.withAuthoredGuide(
-                if (photoCorners != null && selected != null) ProArtboardGuides.withPhotoEdges(
-                    selected.y,
+                    (photoCorners.maxOf { it.x } - initial.left) / initial.w, authoredX)
+            } else ProArtboardGuides.withAuthoredGuide(ProArtboardGuides.centerTargets, authoredX)
+            val verticalTargets = if (photoCorners != null && selected != null) {
+                ProArtboardGuides.withPhotoEdges(selected.y,
                     (photoCorners.minOf { it.y } - initial.top) / initial.h,
-                    (photoCorners.maxOf { it.y } - initial.top) / initial.h
-                ) else ProArtboardGuides.centerTargets,
-                authoredGuides.y.takeIf { snapMove }
-            )
+                    (photoCorners.maxOf { it.y } - initial.top) / initial.h, authoredY)
+            } else ProArtboardGuides.withAuthoredGuide(ProArtboardGuides.centerTargets, authoredY)
             var horizontalSnap: ProGuideAxisSnap? = null
             var verticalSnap: ProGuideAxisSnap? = null
             val acquire = 8.dp.toPx()
