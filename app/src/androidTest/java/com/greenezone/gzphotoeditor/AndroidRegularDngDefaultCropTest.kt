@@ -8,6 +8,7 @@ import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -232,7 +233,78 @@ class AndroidRegularDngDefaultCropTest {
         }
     }
 
-    private fun assertCropPixels(bytes: ByteArray) {
+    @Test fun actualListedStageOneBadPixelRepairsTheNamedDngAndNativePng16() {
+        val bytes = Base64.getDecoder().decode(LISTED_REPAIR)
+        val identity = RegularPrecisionSource.Identity(
+            "22e06609eeb849ecb5ee6075d47169101fae4e857cfa3ad580af48da340352d2", 649, 3, 2
+        )
+        assertEquals(identity.byteLength, bytes.size.toLong())
+        assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) })
+        // The defect is stored at (3,3), or (2,2) in the ActiveArea and (1,1) in the export crop.
+        assertEquals(1_023, DngSensor.decode(bytes).rawSample(2, 2))
+        val neutral = EditDocument()
+        val edited = EditDocument(grade = Grade(exposure = -1f))
+        val name = "DNG listed bad pixel"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("listed-stage-one-point", bytes)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.pngInDownloads("listed-stage-one-png16", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openDng(source)
+                editor.exposureValue("+0.00")
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
+                assertEquals(neutral, opened.document)
+                editor.setExposure(-1f, "-1.00")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == edited }
+                editor.saveProject(name, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == edited }
+            }, afterRecreate = { editor ->
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                editor.openProject(name, restoredPhoto = true)
+                editor.exposureValue("-1.00")
+                val reopened = editor.awaitRegular {
+                    it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.uri == source && it.precision == identity
+                }
+                assertEquals(RegularPrecisionFormat.DNG, reopened.precisionFormat)
+                assertEquals(edited, reopened.document)
+                assertEquals(edited, reopened.clean)
+                assertEquals(listOf(neutral), reopened.history.undo)
+                assertTrue(reopened.history.redo.isEmpty())
+
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(output) {
+                    assertArrayEquals(sentinel, fixture.read(output))
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(identity, request.precision)
+                    assertEquals(RegularPrecisionFormat.DNG, request.precisionFormat)
+                    assertEquals(edited, request.edits)
+                }
+                editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                val rows = readCropPixels(fixture.read(output))
+                // All eight red donor sites are 320. With black 16, denominator (1024 - 40),
+                // and -1 EV before sRGB encoding, repaired red is 28146. The defect would give 48693.
+                assertEquals(28146.0, rows[1][3].toDouble(), 1.0)
+                assertEquals(30581.0, rows[1][4].toDouble(), 1.0)
+                assertEquals(36483.0, rows[1][5].toDouble(), 1.0)
+                assertEquals(28146.0, rows[0][0].toDouble(), 1.0)
+                assertEquals(27927.0, rows[0][1].toDouble(), 1.0)
+                assertEquals(34127.0, rows[0][2].toDouble(), 1.0)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                assertArrayEquals(bytes, fixture.read(source))
+            })
+        }
+    }
+
+    private fun readCropPixels(bytes: ByteArray): List<IntArray> {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -265,6 +337,15 @@ class AndroidRegularDngDefaultCropTest {
             }
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks)
+        return DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            List(2) {
+                assertEquals(0, rows.readUnsignedByte())
+                IntArray(9) { rows.readUnsignedShort() }
+            }.also { assertEquals(-1, rows.read()) }
+        }
+    }
+
+    private fun assertCropPixels(bytes: ByteArray) {
         // Independent ActiveArea neighbors and black phases on the 5 × 5 lattice.
         // Stored ColorMatrix1 is XYZ D65→sRGB and AsShotNeutral is (1, 1, 1), so apply
         // -1 EV to each camera mean divided by (1024 - 40), then the sRGB transfer.
@@ -272,16 +353,25 @@ class AndroidRegularDngDefaultCropTest {
             intArrayOf(20884, 27927, 34127, 22152, 28789, 35034, 23985, 30186, 35913),
             intArrayOf(22726, 29292, 35493, 24091, 30581, 36483, 25952, 31731, 37441)
         )
-        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
-            for (row in expected) {
-                assertEquals(0, rows.readUnsignedByte())
-                assertArrayEquals(row, IntArray(9) { rows.readUnsignedShort() })
-            }
-            assertEquals(-1, rows.read())
-        }
+        val rows = readCropPixels(bytes)
+        expected.indices.forEach { assertArrayEquals(expected[it], rows[it]) }
     }
 
     private companion object {
+        // Independently packed II TIFF. The packed (3,3) sample is 1023, the surrounding
+        // red sites are 320, and a big-endian Stage 1 opcode lists only that stored point.
+        const val LISTED_REPAIR =
+            "SUkqAAgAAAAbAP4ABAABAAAAAAAAAAABBAABAAAABwAAAAEBBAABAAAABwAAAAIBAwABAAAADAAAAAMBAwABAAAAAQAAAAYB" +
+            "AwABAAAAI4AAAAoBAwABAAAAAQAAABEBBAADAAAAUgEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAwAAABcB" +
+            "BAADAAAAXgEAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQMAABTGAgAYAAAAagEAABnG" +
+            "AwACAAAAAgACABrGAwAEAAAAggEAAB3GBAABAAAAAAQAAB/GBQACAAAAigEAACDGBAACAAAAmgEAACHGCgAJAAAAogEAACjG" +
+            "BQADAAAA6gEAAFrGAwABAAAAFQAAAI3GBAAEAAAAAgIAAEDHBwAoAAAAYQIAAAAAAAASAgAANAIAAFYCAAAhAAAAIQAAAAsA" +
+            "AABJbmRlcGVuZGVudCBJbnNldCBCYXllcgAQABgAIAAoAAMAAAADAAAABQAAAAUAAAADAAAAAgAAAB8yAAB3DwAAt/7//9YA" +
+            "AABK+P//dw8AALsA8//aaA0A6ycZANpoDQCnjgAA2mgNAMECAACBMQAA5/X//4ExAADBAgAAmwIAAAEAAAABAAAAAQAAAAEA" +
+            "AAABAAAAAQAAAAEAAAABAAAABgAAAAYAAADqfqfqfqfqfqfqf+pxQBJRQBUxQOp/6nE1H0FfIqGh6n8A6nFAFjP/GhFA6n/q" +
+            "cX8kYbkowgvqf+pxQByRQCFxQOp/AOp+p+p+p+p+p+p/AAAAAQAAAAUBAwAAAAAAAAAAABQAAAADAAAAAQAAAAAAAAADAAAA" +
+            "Aw=="
+
         // The known logical lattice below, independently packed by listing physical row fields
         // [0,3,6,1,4,2,5] and column fields [0,2,4,6,1,3,5] across three TIFF strips.
         const val INTERLEAVED =
