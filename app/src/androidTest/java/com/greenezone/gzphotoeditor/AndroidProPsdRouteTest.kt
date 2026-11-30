@@ -1004,14 +1004,16 @@ class AndroidProPsdRouteTest {
 
     private fun withOwnedPsdDocuments(prefix: String, test: ((String, ByteArray) -> Uri) -> Unit) {
         val app = context.applicationContext
-        val root = File(app.filesDir, "collage-package-sources-v1")
+        // Layered exports reserve .nativework for internal package custody.
+        // Nested files under the HDR provider are ordinary resolver documents.
+        val root = File(app.filesDir, "regular-hdr-v1")
         check(root.isDirectory || root.mkdirs())
         val folder = Files.createTempDirectory(root.toPath(), prefix).toFile()
         Closeable { check(folder.deleteRecursively()) { "Could not remove the owned PSD fixtures." } }.use {
             fun seed(name: String, encoded: ByteArray): Uri {
                 val file = File(folder, name)
                 check(file.createNewFile())
-                val uri = FileProvider.getUriForFile(app, app.packageName + ".nativework", file)
+                val uri = FileProvider.getUriForFile(app, app.packageName + ".hdrmerge", file)
                 requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(encoded) }
                 assertArrayEquals(encoded, bytes(uri))
                 return uri
