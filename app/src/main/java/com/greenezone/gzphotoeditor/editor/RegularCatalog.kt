@@ -8,7 +8,17 @@ import java.util.UUID
 
 /** An immutable Regular catalog snapshot. Each operation either returns a complete update or rejects it. */
 internal class RegularCatalog private constructor(private val state: State) {
-    data class SourceAsset(val id: UUID, val uri: String, val sha256: String, val byteLength: Long)
+    data class Png16Srgb(val width: Int, val height: Int) {
+        init { require(PrecisionPng16.supportsStandardDimensions(width, height)) }
+    }
+
+    data class SourceAsset(
+        val id: UUID, val uri: String, val sha256: String, val byteLength: Long, val png16Srgb: Png16Srgb? = null
+    ) {
+        fun precisionIdentity(): RegularPrecisionSource.Identity? = png16Srgb?.let {
+            RegularPrecisionSource.Identity(sha256, byteLength, it.width, it.height)
+        }
+    }
 
     enum class Flag { UNFLAGGED, PICKED, REJECTED }
 
@@ -149,7 +159,10 @@ internal class RegularCatalog private constructor(private val state: State) {
     ): Update {
         if (state.items.size >= MAX_ITEMS) return reject(Rejection.LIMIT)
         val uri = normalizeUri(asset.uri) ?: return reject(Rejection.INVALID_SOURCE)
-        if (asset.byteLength <= 0 || !sha256Pattern.matches(asset.sha256)) return reject(Rejection.INVALID_SOURCE)
+        if (asset.byteLength <= 0 || !sha256Pattern.matches(asset.sha256) ||
+            (asset.png16Srgb != null && asset.byteLength > PrecisionPng16.MAX_SOURCE_BYTES)) {
+            return reject(Rejection.INVALID_SOURCE)
+        }
         val source = asset.copy(uri = uri)
         val current = state.sources[source.id]
         if (current != null && current != source) return reject(Rejection.SOURCE_CONFLICT)
@@ -421,6 +434,7 @@ internal class RegularCatalog private constructor(private val state: State) {
                 claim(source.id)
                 require(source.byteLength > 0 && sha256Pattern.matches(source.sha256) &&
                     normalizeUri(source.uri) == source.uri) { "Catalog source identity is invalid or noncanonical." }
+                source.precisionIdentity()
                 sources[source.id] = source
             }
 

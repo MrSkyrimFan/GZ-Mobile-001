@@ -297,6 +297,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 }
                 require(requested.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
                 val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                require(source.png16Srgb == null) { "Open 16-bit Catalog photos in Regular to export." }
                 val outputs = requested.outputs.map {
                     val scope = requireNotNull(canonicalUri(it.scopeUri)) { "Choose a content destination." }
                     val stem = numberedNames?.stem(index + 1) ?: Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
@@ -329,7 +330,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 itemIndex[item.id] = item
                 val source = item.source
                 require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
-                    canonicalUri(source.uri) == source.uri) { "Invalid catalog owner or source in batch." }
+                    canonicalUri(source.uri) == source.uri && source.png16Srgb == null) {
+                    "Invalid or unsupported catalog owner or source in batch."
+                }
                 val prior = sources.putIfAbsent(source.id, source)
                 if (prior == null) claim(source.id) else require(prior == source) { "Conflicting batch source identity." }
                 require(item.recipe.length in 1..RegularCatalog.MAX_RECIPE_CHARS)

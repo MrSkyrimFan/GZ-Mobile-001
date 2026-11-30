@@ -104,6 +104,7 @@ internal fun RegularBatchCatalogPanel(
     var deliverySizes by remember { mutableStateOf<Map<ImageExportFormat, SocialPreset>>(emptyMap()) }
     var showSizes by remember { mutableStateOf(false) }
     val selectedShown = visible.count { it.id in selected }
+    val includesPrecision = visible.any { it.id in selected && catalog.sourceAsset(it.sourceAssetId)?.png16Srgb != null }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -296,13 +297,14 @@ internal fun RegularBatchCatalogPanel(
                         Text("Output sizes…")
                     }
                 }
+                if (includesPrecision) Text("Open 16-bit Catalog photos in Regular to export.")
                 Button(
-                    enabled = !busy && selectedShown > 0,
+                    enabled = !busy && selectedShown > 0 && !includesPrecision,
                     onClick = {
                         val targets = visible.filter { it.id in selected }.map {
                             RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                         }
-                        if (targets.isNotEmpty() && !busy) {
+                        if (targets.isNotEmpty() && !busy && !includesPrecision) {
                             folder = BatchFolderRequest.New(
                                 targets, outputSettings, numberedNames, embedCatalogCredit,
                                 displayP3Png && ImageExportFormat.PNG in format.formats

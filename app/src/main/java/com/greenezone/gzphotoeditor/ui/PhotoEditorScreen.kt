@@ -218,15 +218,21 @@ private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sh
 
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
+private const val CATALOG_ORDINARY_MEDIA_NOTICE =
+    "Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular."
+
+private fun catalogPngDepth(input: RandomAccessFile): Int? {
+    if (input.length() < 33 || input.readLong() != -8552249625308161526L ||
+        input.readInt() != 13 || input.readInt() != 0x49484452 ||
+        input.readInt() <= 0 || input.readInt() <= 0) return null
+    return input.readUnsignedByte()
+}
 
 /** Test the stored image precision before handing the same staged bytes to ImageDecoder. */
 private fun isSupportedCatalogMedia(file: File, checkActive: () -> Unit): Boolean =
     RandomAccessFile(file, "r").use { input ->
         if (input.length() < 33) return@use false
-        if (input.readLong() == -8552249625308161526L) {
-            return@use input.readInt() == 13 && input.readInt() == 0x49484452 &&
-                input.readInt() > 0 && input.readInt() > 0 && input.readUnsignedByte() == 8
-        }
+        catalogPngDepth(input)?.let { return@use it == 8 }
         input.seek(0)
         if (input.readUnsignedShort() != 0xFFD8) return@use false
         while (input.filePointer + 4 < input.length()) {
@@ -250,6 +256,61 @@ private fun isSupportedCatalogMedia(file: File, checkActive: () -> Unit): Boolea
         false
     }
 
+private suspend fun <T> readVerifiedCatalogBytes(
+    context: Context, uri: Uri, expected: CatalogMediaIdentity?,
+    read: (File, CatalogMediaIdentity, () -> Unit) -> T
+): T = withContext(Dispatchers.IO) {
+    val job = currentCoroutineContext()
+    fun check() = job.ensureActive()
+    if (uri.scheme != "content") throw IOException("Choose a photo from a document provider.")
+    val stage = File.createTempFile("regular-catalog-media-", ".img", context.cacheDir)
+    try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var byteLength = 0L
+        val limit = minOf(CATALOG_MEDIA_LIMIT, expected?.byteLength ?: CATALOG_MEDIA_LIMIT)
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("The catalog photo is unavailable.")
+        input.use { source ->
+            stage.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    check()
+                    val count = source.read(buffer, 0, minOf(buffer.size.toLong(), limit - byteLength + 1).toInt())
+                    if (count < 0) break
+                    if (count == 0) throw IOException("The source stream ended unexpectedly.")
+                    byteLength += count
+                    if (byteLength > limit) throw IOException(if (expected != null) {
+                        "The catalog source has changed."
+                    } else "This photo exceeds the catalog size limit.")
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                }
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }
+        if (expected != null && (sha != expected.sha256 || byteLength != expected.byteLength)) {
+            throw IOException("The catalog source has changed.")
+        }
+        read(stage, CatalogMediaIdentity(sha, byteLength), ::check)
+    } finally {
+        stage.delete()
+    }
+}
+
+private fun decodeCatalogRaster(
+    stage: File, identity: CatalogMediaIdentity, maxEdge: Int, maxPixels: Long,
+    checkActive: () -> Unit, onDecoded: (Bitmap) -> Unit
+): CatalogMedia {
+    if (!isSupportedCatalogMedia(stage, checkActive)) throw IOException(CATALOG_ORDINARY_MEDIA_NOTICE)
+    var dimensions: Pair<Int, Int>? = null
+    val bitmap = ImagePipeline.decodeSource(
+        ImageDecoder.createSource(stage), maxEdge, maxPixels
+    ) { w, h -> dimensions = w to h }
+    onDecoded(bitmap)
+    checkActive()
+    return CatalogMedia(bitmap, checkNotNull(dimensions), identity)
+}
+
 internal suspend fun readCatalogMedia(
     context: Context,
     uri: Uri,
@@ -260,50 +321,8 @@ internal suspend fun readCatalogMedia(
     var unowned: Bitmap? = null
     var transferred = false
     try {
-        val media = withContext(Dispatchers.IO) {
-            val job = currentCoroutineContext()
-            fun check() = job.ensureActive()
-            if (uri.scheme != "content") throw IOException("Choose a photo from a document provider.")
-            val stage = File.createTempFile("regular-catalog-media-", ".img", context.cacheDir)
-            try {
-                val digest = MessageDigest.getInstance("SHA-256")
-                var byteLength = 0L
-                val limit = minOf(CATALOG_MEDIA_LIMIT, expected?.byteLength ?: CATALOG_MEDIA_LIMIT)
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: throw IOException("The catalog photo is unavailable.")
-                input.use { source ->
-                    stage.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            check()
-                            val count = source.read(buffer, 0, minOf(buffer.size.toLong(), limit - byteLength + 1).toInt())
-                            if (count < 0) break
-                            if (count == 0) throw IOException("The source stream ended unexpectedly.")
-                            byteLength += count
-                            if (byteLength > limit) throw IOException(if (expected != null) {
-                                "The catalog source has changed."
-                            } else "This photo exceeds the catalog size limit.")
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                        }
-                    }
-                }
-                val sha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }
-                if (expected != null && (sha != expected.sha256 || byteLength != expected.byteLength)) {
-                    throw IOException("The catalog source has changed.")
-                }
-                if (!isSupportedCatalogMedia(stage, ::check)) throw IOException(
-                    "Catalog currently accepts 8-bit JPEG and PNG photos. Open precision photos directly in Regular."
-                )
-                var dimensions: Pair<Int, Int>? = null
-                val bitmap = ImagePipeline.decodeSource(
-                    ImageDecoder.createSource(stage), maxEdge, maxPixels
-                ) { w, h -> dimensions = w to h }.also { unowned = it }
-                check()
-                CatalogMedia(bitmap, checkNotNull(dimensions), CatalogMediaIdentity(sha, byteLength))
-            } finally {
-                stage.delete()
-            }
+        val media = readVerifiedCatalogBytes(context, uri, expected) { stage, identity, check ->
+            decodeCatalogRaster(stage, identity, maxEdge, maxPixels, check) { unowned = it }
         }
         currentCoroutineContext().ensureActive()
         transferred = true
@@ -312,6 +331,29 @@ internal suspend fun readCatalogMedia(
         if (!transferred) unowned?.recycle()
     }
 }
+
+private suspend fun readNewCatalogAsset(context: Context, uri: Uri): RegularCatalog.SourceAsset =
+    readVerifiedCatalogBytes(context, uri, null) { stage, identity, check ->
+        val native = if (RandomAccessFile(stage, "r").use(::catalogPngDepth) == 16) {
+            val source = try {
+                stage.inputStream().use { RegularPrecisionSource.open(it, cancelCheck = check) }
+            } catch (unsupported: IOException) {
+                if (unsupported.message != "An explicit sRGB chunk is required.") throw unsupported
+                throw IOException(CATALOG_ORDINARY_MEDIA_NOTICE, unsupported)
+            }
+            require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
+            RegularCatalog.Png16Srgb(source.identity.width, source.identity.height)
+        } else {
+            var bitmap: Bitmap? = null
+            try {
+                decodeCatalogRaster(stage, identity, ImagePipeline.PREVIEW_MAX_EDGE, 2_000_000L, check) { bitmap = it }
+            } finally {
+                bitmap?.recycle()
+            }
+            null
+        }
+        RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), identity.sha256, identity.byteLength, native)
+    }
 
 private suspend fun prepareCatalogPhoto(
     context: Context,
@@ -707,9 +749,16 @@ fun PhotoEditorScreen(
                     // Some pickers grant access only for this session.
                 }
                 val prepared = when {
-                    expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
-                    precisionFormat != null ->
+                    precisionFormat != null -> {
+                        if (expectedCatalog != null &&
+                            (precisionFormat != RegularPrecisionFormat.PNG16 || expectedPrecision == null ||
+                                expectedPrecision.sha256 != expectedCatalog.sha256 ||
+                                expectedPrecision.byteLength != expectedCatalog.byteLength)) {
+                            throw IOException("The Catalog PNG16 identity is unavailable.")
+                        }
                         preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
+                    }
+                    expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     else -> {
                         val optionalProof = expectedCollageSource == null && !captureCollageSource && verifyPhotoForPackage()
                         prepareRegularPhoto(resolver, uri, restored,
@@ -1391,6 +1440,10 @@ fun PhotoEditorScreen(
     fun standaloneRegularRoot(owner: String = photoOwnerId): NativeWorkLoaded? =
         nativeActive?.takeIf { isStandaloneRegular(it.state) && it.state.regular?.ownerId == owner }
 
+    fun protectCurrentCatalogPng16(): Boolean =
+        precisionSource?.format == RegularPrecisionFormat.PNG16 &&
+            standaloneRegularRoot()?.state?.regular?.sourceId?.startsWith(CATALOG_SOURCE_PREFIX) == true
+
     suspend fun readNativeCatalogForTransition(): NativeWorkResult<NativeWorkCatalog> {
         // A standalone checkpoint already publishing can complete before this
         // action takes its catalog revision. Busy/switch ownership blocks later checkpoints.
@@ -1533,7 +1586,8 @@ fun PhotoEditorScreen(
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            expectedPrecision = packaged?.precision ?: hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity,
+            expectedPrecision = packaged?.precision ?: hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity
+                ?: catalogOpen?.source?.precisionIdentity(),
             expectedCollageSource = packaged?.takeIf { it.precision == null }?.let {
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
@@ -1889,21 +1943,21 @@ fun PhotoEditorScreen(
                 catalog.sourceAsset(it)?.takeIf { asset -> asset.uri == normalizedUri.toString() }
                     ?: throw IOException("The current catalog source is unavailable.")
             }
-            val media = readCatalogMedia(context, normalizedUri, knownAsset?.mediaIdentity())
-            val asset = try {
-                if (current != null && (!media.bitmap.sameAs(current) || precisionSource != null ||
-                        photoOwnerId != owner.ownerId || contentRevision != owner.contentRevision)) {
-                    throw IOException("The current photo changed before it could be cataloged.")
-                }
-                val providerUri = normalizedUri.toString()
-                catalog.query().asSequence().mapNotNull { catalog.sourceAsset(it.sourceAssetId) }
-                    .firstOrNull { it.uri == providerUri && it.sha256 == media.identity.sha256 &&
-                        it.byteLength == media.identity.byteLength }
-                    ?: RegularCatalog.SourceAsset(UUID.randomUUID(), providerUri,
+            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri) else {
+                val media = readCatalogMedia(context, normalizedUri, knownAsset?.mediaIdentity())
+                try {
+                    if (!media.bitmap.sameAs(current) || precisionSource != null ||
+                        photoOwnerId != owner.ownerId || contentRevision != owner.contentRevision) {
+                        throw IOException("The current photo changed before it could be cataloged.")
+                    }
+                    RegularCatalog.SourceAsset(UUID.randomUUID(), normalizedUri.toString(),
                         media.identity.sha256, media.identity.byteLength)
-            } finally {
-                media.bitmap.recycle()
+                } finally {
+                    media.bitmap.recycle()
+                }
             }
+            val asset = catalog.query().asSequence().mapNotNull { catalog.sourceAsset(it.sourceAssetId) }
+                .firstOrNull { it.copy(id = registration.id) == registration } ?: registration
             val name = withContext(Dispatchers.IO) {
                 val display = try {
                     resolver.query(normalizedUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -1922,20 +1976,26 @@ fun PhotoEditorScreen(
     fun offerCurrentCatalogEditsCopy(target: RegularCatalogItemTarget): ((String) -> Unit)? {
         val catalog = catalogSnapshot?.catalog ?: return null
         val asset = catalog.sourceAsset(target.sourceAssetId) ?: return null
-        val identity = catalogIdentity ?: return null
+        val expectedPrecision = asset.precisionIdentity()
+        val openedPrecision = precisionSource
+        val identity = asset.mediaIdentity()
+        if (expectedPrecision == null) {
+            if (catalogIdentity != identity || openedPrecision != null) return null
+        } else if (openedPrecision == null || openedPrecision.format != RegularPrecisionFormat.PNG16 ||
+            openedPrecision.identity != expectedPrecision) return null
         val uri = sourceUri ?: return null
         val photo = original ?: return null
         val owner = photoOwnerId
         val revision = contentRevision
         val edits = document
         val sourceId = CATALOG_SOURCE_PREFIX + asset.id
-        if (!target.matches(catalog.item(target.itemId)) || asset.mediaIdentity() != identity ||
-            asset.uri != uri.toString() || precisionSource != null ||
+        if (!target.matches(catalog.item(target.itemId)) || asset.uri != uri.toString() ||
             standaloneRegularRoot(owner)?.state?.regular?.sourceId != sourceId) return null
 
         val checkOwner = {
             check(showCatalog && photoOwnerId == owner && contentRevision == revision && document == edits &&
-                sourceUri == uri && original === photo && catalogIdentity == identity && precisionSource == null &&
+                sourceUri == uri && original === photo && precisionSource === openedPrecision &&
+                (expectedPrecision != null || catalogIdentity == identity) &&
                 standaloneRegularRoot(owner)?.state?.regular?.sourceId == sourceId) {
                 "The current photo changed before its edits could be copied."
             }
@@ -1947,14 +2007,20 @@ fun PhotoEditorScreen(
                 if (!target.matches(current.item(target.itemId)) || current.sourceAsset(asset.id) != asset) {
                     RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
                 } else {
-                    val verified = readCatalogMedia(context, uri, identity)
-                    try {
-                        checkOwner()
-                        check(verified.bitmap.sameAs(photo)) { "The catalog source has changed." }
-                        current.virtualCopy(target.itemId, target.itemVersion, copyId, UUID.randomUUID(), name, edits)
-                    } finally {
-                        verified.bitmap.recycle()
+                    if (expectedPrecision != null) {
+                        readVerifiedCatalogBytes(context, uri, identity) { stage, _, check ->
+                            stage.inputStream().use { RegularPrecisionSource.open(it, expectedPrecision, check) }
+                        }
+                    } else {
+                        val verified = readCatalogMedia(context, uri, identity)
+                        try {
+                            check(verified.bitmap.sameAs(photo)) { "The catalog source has changed." }
+                        } finally {
+                            verified.bitmap.recycle()
+                        }
                     }
+                    checkOwner()
+                    current.virtualCopy(target.itemId, target.itemVersion, copyId, UUID.randomUUID(), name, edits)
                 }
             }
         }
@@ -1975,7 +2041,8 @@ fun PhotoEditorScreen(
         catalogStatus = null
         val edits = if (originalSource) EditDocument() else requireNotNull(item).head.document()
         requestPhotoReplacement(PhotoReplacement(
-            Uri.parse(asset.uri), edits, catalogOpen = CatalogPhotoOpen(target, asset)
+            Uri.parse(asset.uri), edits, precisionFormat = asset.png16Srgb?.let { RegularPrecisionFormat.PNG16 },
+            catalogOpen = CatalogPhotoOpen(target, asset)
         ))
     }
 
@@ -3765,7 +3832,8 @@ fun PhotoEditorScreen(
                             val precision = precisionSource
                             if (precision == null) photoExport.openDialog()
                             else if (precision !is RegularHdrLinearSource) photoExport.requestPrecision(
-                                sourceUri, precision.identity, document, photoOwnerId, precision.format
+                                sourceUri, precision.identity, document, photoOwnerId, precision.format,
+                                protectCatalogOriginal = protectCurrentCatalogPng16()
                             )
                         }))
                     if (hasPhoto && !child && isHdrSource) {
@@ -3800,7 +3868,8 @@ fun PhotoEditorScreen(
                                 gestureStart == null && precision != null && precision !is RegularHdrLinearSource &&
                                 !cancelDraft()) {
                                 photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
-                                    precision.format, sharpenPngOutput = true)
+                                    precision.format, sharpenPngOutput = true,
+                                    protectCatalogOriginal = protectCurrentCatalogPng16())
                             }
                         })
                     }
@@ -4200,7 +4269,8 @@ fun PhotoEditorScreen(
                         if (!busy && !exporting && token.ownerId == photoOwnerId && token.contentRevision == contentRevision &&
                             precision != null && precision !is RegularHdrLinearSource && sourceUri != null && !cancelDraft()) {
                             photoExport.requestPrecision(sourceUri, precision.identity, document,
-                                photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput)
+                                photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput,
+                                protectCatalogOriginal = protectCurrentCatalogPng16())
                         }
                     }
                 })

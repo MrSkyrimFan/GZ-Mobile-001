@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -58,6 +59,8 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
 import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.ui.CatalogBackupTags
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
@@ -69,6 +72,7 @@ import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import com.greenezone.gzphotoeditor.ui.RegularCatalogStackTags as StackTags
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -79,6 +83,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -1227,6 +1232,254 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals("regular-catalog:" + assets[1].id, adopted.sourceId)
                 for ((index, uri) in uris.withIndex()) assertArrayEquals(media[index], fixture.read(uri))
             }
+        }
+    }
+
+    @Test fun typedCatalogPng16RetainsNativeEditsAndOriginalThroughNamedOpenAndColdRelink() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-png16-").toFile()
+        fun uri(name: String) = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", File(folder, name))
+        fun document(name: String, bytes: ByteArray): Uri {
+            File(folder, name).writeBytes(bytes)
+            return uri(name)
+        }
+        fun workspaceOption(command: String) {
+            tap("Options")
+            panelAction("workspace-command-$command")
+        }
+        fun openBackup() {
+            openCatalog()
+            compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+            panelAction(Tags.BACKUP)
+        }
+        val originalName = "original precision"
+        val copyName = "Precision edit copy"
+        val project = "Named Catalog PNG16"
+        try {
+            Fixture(context).use { original ->
+                Fixture(context).use { restored ->
+                    val originalBytes = catalogSrgbPng16(32_768)
+                    val source = document("$originalName.png", originalBytes)
+                    val alias = escapedFileProviderAlias(context.contentResolver, source)
+                    val sentinel = byteArrayOf(18, 32, 48)
+                    val output = document("native output.png", sentinel)
+                    val archive = document("precision catalog.gzrc", byteArrayOf())
+                    val linked = document("relinked precision.png", originalBytes)
+                    val different = document("different precision.png", catalogSrgbPng16(33_000))
+                    val native = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(), 3, 2)
+                    val edited = EditDocument(grade = Grade(exposure = -1f))
+                    lateinit var asset: RegularCatalog.SourceAsset
+                    lateinit var originalItem: RegularCatalog.Item
+                    lateinit var copy: RegularCatalog.Item
+
+                    val sender = PickerResults(allowCatalogBackup = true)
+                    ActivityScenario.launch(MainActivity::class.java).use { host ->
+                        mount(host, original, sender)
+                        openCatalog()
+                        panelAction(Tags.IMPORT)
+                        deliver(sender, ActivityResultContracts.OpenDocument::class.java, source)
+                        awaitText("Photo added to the catalog.")
+                        originalItem = original.catalog().query().single()
+                        asset = requireNotNull(original.catalog().sourceAsset(originalItem.sourceAssetId))
+                        assertEquals(originalName, originalItem.metadata.name)
+                        assertEquals(source.toString(), asset.uri)
+                        assertEquals(RegularCatalog.Png16Srgb(3, 2), asset.png16Srgb)
+                        assertEquals(native, asset.precisionIdentity())
+                        select(originalItem.id)
+                        tap("Batch export…")
+                        awaitText("Open 16-bit Catalog photos in Regular to export.")
+                        compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
+                        tap("Back to catalog")
+
+                        select(originalItem.id)
+                        panelAction(Tags.OPEN_EDITS)
+                        val opened = awaitNative(original) { it.uri == source && it.precision == native }
+                        assertEquals(RegularPrecisionFormat.PNG16, opened.precisionFormat)
+                        assertEquals("regular-catalog:${asset.id}", opened.sourceId)
+                        assertEquals(EditDocument(), opened.document)
+                        val exposure = compose.onNodeWithContentDescription("Adjust Exposure")
+                        compose.waitUntil(15_000) { exposure.isDisplayed() }
+                        exposure.performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                            assertTrue(set(-1f))
+                        }
+                        assertEquals(edited, awaitNative(original) { it.ownerId == opened.ownerId && it.document == edited }.document)
+                        openCatalog()
+                        select(originalItem.id)
+                        panelAction(Tags.COPY_CURRENT_EDITS)
+                        compose.onNodeWithTag(Tags.NAME).performTextReplacement(copyName)
+                        panelAction(Tags.SUBMIT_NAME)
+                        awaitText("Virtual copy created from your current edits.")
+                        copy = original.catalog().query().single { it.id != originalItem.id }
+                        assertEquals(copyName, copy.metadata.name)
+                        assertEquals(asset.id, copy.sourceAssetId)
+                        assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(originalItem.id), copy.origin)
+                        assertEquals(edited, copy.head.document())
+                        assertEquals(EditDocument(), original.catalog().item(originalItem.id)?.head?.document())
+                        panelAction(Tags.CLOSE)
+
+                        workspaceOption("save")
+                        awaitText("Save editable project")
+                        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                        tap("Save")
+                        awaitText("Project saved on your phone")
+                        val named = awaitNative(original) { it.ownerId == opened.ownerId && it.savedRef != null }
+                        workspaceOption("open_project")
+                        awaitText(project)
+                        compose.onNodeWithText(project, substring = false).performScrollTo()
+                            .assertIsDisplayed().performClick()
+                        tap("Open project")
+                        val reopened = awaitNative(original) {
+                            it.ownerId != named.ownerId && it.savedRef == named.savedRef && it.precision == native
+                        }
+                        assertEquals(edited, reopened.document)
+                        assertEquals(opened.sourceId, reopened.sourceId)
+                        assertEquals(source, reopened.uri)
+
+                        workspaceOption("export")
+                        compose.waitUntil(15_000) { sender.pendingContract == ActivityResultContracts.StartActivityForResult::class.java }
+                        val request = requireNotNull(original.pendingExport())
+                        val frozen = requireNotNull(PhotoExportRequest.decode(request))
+                        assertTrue(frozen.protectCatalogOriginal)
+                        assertEquals(native, frozen.precision)
+                        val oldWire = frozen.copy(protectCatalogOriginal = false).encode()
+                        assertEquals(frozen.copy(protectCatalogOriginal = false),
+                            PhotoExportRequest.decode(request.copy(recipe = oldWire)))
+                        deliver(sender, ActivityResultContracts.StartActivityForResult::class.java, alias)
+                        awaitRetry(original, request.id)
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithText("Export failed: Export destination cannot overwrite the original.")
+                                .fetchSemanticsNodes().isNotEmpty()
+                        }
+                        assertArrayEquals(originalBytes, original.read(source))
+                        assertArrayEquals(sentinel, original.read(output))
+                        tap("Retry export")
+                        compose.waitUntil(15_000) { sender.pendingContract == ActivityResultContracts.StartActivityForResult::class.java }
+                        assertEquals(request.recipe, original.pendingExport()?.recipe)
+                        deliver(sender, ActivityResultContracts.StartActivityForResult::class.java, output)
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                                .fetchSemanticsNodes().isNotEmpty() && original.pendingExport() == null
+                        }
+                        val samples = independentCatalogPng16Row(original.read(output))
+                        assertEquals(23_644, samples[0])
+                        assertEquals(23_650, samples[3])
+                        assertArrayEquals(originalBytes, original.read(source))
+
+                        openBackup()
+                        panelAction(CatalogBackupTags.WRITE)
+                        deliver(sender, ActivityResultContracts.CreateDocument::class.java, archive)
+                        awaitText("Catalog backup verified.")
+                        val written = original.read(archive)
+                        assertEquals(9, DataInputStream(written.inputStream()).use { it.readInt(); it.readUnsignedShort() })
+                        assertEquals(original.catalog().dehydrate(),
+                            RegularCatalogCodec.read(written.inputStream()).catalog.dehydrate())
+                    }
+
+                    val sourceFile = File(folder, "$originalName.png")
+                    val parked = File(folder, "original retained.png")
+                    Files.move(sourceFile.toPath(), parked.toPath())
+                    val receiver = PickerResults(allowCatalogBackup = true)
+                    ActivityScenario.launch(MainActivity::class.java).use { host ->
+                        mount(host, restored, receiver)
+                        openBackup()
+                        panelAction(CatalogBackupTags.READ)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, archive)
+                        awaitText("One original photo needs relinking.")
+                        val link = CatalogBackupTags.link(asset.id)
+                        compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                        panelAction(link)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, different)
+                        awaitText("The selected photo does not match the backup source.")
+                        compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                        panelAction(link)
+                        deliver(receiver, ActivityResultContracts.OpenDocument::class.java, linked)
+                        awaitText("Original photo verified.")
+                        panelAction(CatalogBackupTags.RESTORE)
+                        awaitText("Catalog backup restored.")
+                        val accepted = restored.catalog()
+                        assertEquals(asset.copy(uri = linked.toString()), accepted.sourceAsset(asset.id))
+                        assertEquals(originalItem, accepted.item(originalItem.id))
+                        assertEquals(copy, accepted.item(copy.id))
+                        panelAction(CatalogBackupTags.CLOSE)
+                        select(copy.id)
+                        panelAction(Tags.OPEN_EDITS)
+                        val reopened = awaitNative(restored) { it.uri == linked && it.precision == native }
+                        assertEquals(RegularPrecisionFormat.PNG16, reopened.precisionFormat)
+                        assertEquals(edited, reopened.document)
+                        assertEquals("regular-catalog:${asset.id}", reopened.sourceId)
+                    }
+                    Files.move(parked.toPath(), sourceFile.toPath())
+                    assertArrayEquals(originalBytes, original.read(source))
+                    assertArrayEquals(originalBytes, restored.read(linked))
+                }
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun catalogSrgbPng16(firstRed: Int): ByteArray = ByteArrayOutputStream().also { result ->
+        DataOutputStream(result).use { png ->
+            png.writeLong(0x89504E470D0A1A0AUL.toLong())
+            val header = ByteArrayOutputStream()
+            DataOutputStream(header).use {
+                it.writeInt(3)
+                it.writeInt(2)
+                it.write(byteArrayOf(16, 2, 0, 0, 0))
+            }
+            chunk(png, "IHDR", header.toByteArray())
+            chunk(png, "sRGB", byteArrayOf(0))
+            val compressed = ByteArrayOutputStream()
+            DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
+                repeat(2) {
+                    rows.writeByte(0)
+                    for (red in listOf(firstRed, 32_776, 40_000)) {
+                        rows.writeShort(red)
+                        rows.writeShort(16_384)
+                        rows.writeShort(49_152)
+                    }
+                }
+            }
+            chunk(png, "IDAT", compressed.toByteArray())
+            chunk(png, "IEND", byteArrayOf())
+        }
+    }.toByteArray()
+
+    private fun independentCatalogPng16Row(bytes: ByteArray): IntArray {
+        val compressed = ByteArrayOutputStream()
+        var sawSrgb = false
+        DataInputStream(bytes.inputStream()).use { input ->
+            assertEquals(0x89504E470D0A1A0AUL.toLong(), input.readLong())
+            while (true) {
+                val length = input.readInt()
+                assertTrue(length in 0..4096)
+                val tag = ByteArray(4).also(input::readFully)
+                val data = ByteArray(length).also(input::readFully)
+                assertEquals(CRC32().apply { update(tag); update(data) }.value.toInt(), input.readInt())
+                when (tag.toString(Charsets.US_ASCII)) {
+                    "IHDR" -> DataInputStream(data.inputStream()).use {
+                        assertEquals(3, it.readInt())
+                        assertEquals(2, it.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
+                    }
+                    "sRGB" -> {
+                        assertArrayEquals(byteArrayOf(0), data)
+                        sawSrgb = true
+                    }
+                    "IDAT" -> compressed.write(data)
+                    "IEND" -> {
+                        assertEquals(-1, input.read())
+                        break
+                    }
+                }
+            }
+        }
+        assertTrue(sawSrgb)
+        return DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use {
+            assertEquals(0, it.readUnsignedByte())
+            IntArray(9) { _ -> it.readUnsignedShort() }
         }
     }
 
