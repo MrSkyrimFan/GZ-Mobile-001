@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -32,8 +33,10 @@ import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
@@ -205,9 +208,8 @@ class AndroidRegularTiffSharpeningRouteTest {
                 .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
         }
 
-        RegularDngWorkspace(context).use { fixture ->
-            val source = fixture.tiff("denoise-source", chart)
-            val destination = fixture.tiff("denoise-result", SENTINEL)
+        withDenoiseDocuments(context, chart) { fixture, source, destination ->
+            assertNotEquals(source, destination)
             val journal = PendingExportJournal(fixture.storage.filesDir)
             val projectName = "Native dual denoise"
             var saved: NativeRegularState? = null
@@ -230,7 +232,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                 editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == denoiseEdit }
                 editor.saveProject(projectName)
                 saved = editor.awaitRegular { it.ownerId == baseline.ownerId && it.savedRef != null && it.clean == denoiseEdit }
+                assertArrayEquals(chart, fixture.read(source))
             }, afterRecreate = { editor ->
+                assertArrayEquals(chart, fixture.read(source))
                 val named = requireNotNull(saved)
                 editor.exposureValue("+0.00")
                 editor.awaitRegular { it.ownerId == named.ownerId && it.uri == source && it.document == named.document }
@@ -260,6 +264,25 @@ class AndroidRegularTiffSharpeningRouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(chart, fixture.read(source))
             })
+        }
+    }
+
+    private fun withDenoiseDocuments(
+        context: Context, chart: ByteArray, test: (RegularDngWorkspace, Uri, Uri) -> Unit
+    ) {
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val directory = Files.createTempDirectory(providerRoot.toPath(), "gz-denoise-tiff-").toFile()
+        try {
+            // The provider can expose these ordinary TIFF files without entering the managed HDR route.
+            fun document(name: String, bytes: ByteArray): Uri =
+                FileProvider.getUriForFile(context, "${context.packageName}.hdrmerge",
+                    File(directory, name).apply { writeBytes(bytes) })
+            val source = document("denoise-source.tif", chart)
+            val destination = document("denoise-result.tif", SENTINEL)
+            RegularDngWorkspace(context).use { workspace -> test(workspace, source, destination) }
+        } finally {
+            check(directory.deleteRecursively())
         }
     }
 
