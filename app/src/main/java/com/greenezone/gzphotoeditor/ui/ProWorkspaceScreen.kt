@@ -4813,8 +4813,9 @@ internal fun ProWorkspaceScreenContent(
         tonePresentation?.let { ProLayerEditDraft(it.owner, it.layer) }
     }
     val latestToneLayerEdit by rememberUpdatedState(toneLayerEdit)
-    val visibleLayerEdit = layerEditDraft?.takeIf { ownsLayerEdit(it.owner) && it.layer != it.owner.layer }
-        ?: toneLayerEdit
+    val visibleLayerEdit = layerEditDraft?.takeIf {
+        ownsLayerEdit(it.owner) && (it.previewDocument != null || it.layer != it.owner.layer)
+    } ?: toneLayerEdit
     val panelLayer = visibleLayerEdit?.layer ?: active
     val ordinaryLayerEdit = visibleLayerEdit?.takeUnless { maskStroke?.owner === it.owner }
     val visibleGroupEdit = groupOpacityEdit?.takeIf { ownsGroupEdit(it.first) }
