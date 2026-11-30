@@ -106,10 +106,16 @@ data class ProVectorStyle(
     internal val hasFill: Boolean get() = fillArgb != null || gradientFill != null
 }
 
-/** References the two editable source contours rather than storing the derived outline. */
-data class ProCubicDifference(val keepContourId: String, val cutContourId: String) {
+enum class ProCubicBooleanKind { DIFFERENCE, UNION }
+
+/** References the editable source contours in operation order. */
+data class ProCubicBoolean(
+    val kind: ProCubicBooleanKind,
+    val firstContourId: String,
+    val secondContourId: String
+) {
     init {
-        require(validVectorId(keepContourId) && validVectorId(cutContourId) && keepContourId != cutContourId)
+        require(validVectorId(firstContourId) && validVectorId(secondContourId) && firstContourId != secondContourId)
     }
 }
 
@@ -120,17 +126,21 @@ class ProCubicPath(
     val referenceSize: ProPixelSize,
     contours: List<ProCubicContour>,
     val style: ProVectorStyle,
-    val difference: ProCubicDifference? = null
+    val booleanOperation: ProCubicBoolean? = null
 ) {
     init {
         require(validVectorId(id) && validVectorId(layerId) && id != layerId)
         require(referenceSize.edge <= MAX_REFERENCE_EDGE)
         require(contours.size in 1..MAX_CONTOURS && contours.sumOf { it.nodes.size } <= MAX_NODES)
-        if (difference != null) {
+        if (booleanOperation != null) {
             require(contours.size == 2 && contours.all { it.closed } &&
-                contours.sumOf { it.nodes.size } <= MAX_DIFFERENCE_NODES)
-            require(contours.any { it.id == difference.keepContourId } &&
-                contours.any { it.id == difference.cutContourId })
+                contours.sumOf { it.nodes.size } <= MAX_BOOLEAN_NODES)
+            require(contours.any { it.id == booleanOperation.firstContourId } &&
+                contours.any { it.id == booleanOperation.secondContourId })
+            if (booleanOperation.kind == ProCubicBooleanKind.UNION) {
+                require(contours[0].id == booleanOperation.firstContourId &&
+                    contours[1].id == booleanOperation.secondContourId)
+            }
             require(style.gradientFill == null && style.stroke?.dash == null)
         }
         val seen = mutableSetOf(id, layerId)
@@ -197,14 +207,20 @@ class ProCubicPath(
 
     fun withStyle(style: ProVectorStyle): ProCubicPath? = construct(contours, style)
 
-    internal fun withDifference(keepContourId: String, added: ProCubicContour?): ProCubicPath? {
+    internal fun withBoolean(kind: ProCubicBooleanKind, keepContourId: String, added: ProCubicContour?): ProCubicPath? {
         val operands = if (added == null) contours else contours + added
-        if (operands.size != 2 || operands.none { it.id == keepContourId }) return null
-        val cut = operands.first { it.id != keepContourId }
-        return construct(operands, style, ProCubicDifference(keepContourId, cut.id))
+        if (operands.size != 2 || operands[0].id == operands[1].id) return null
+        val operation = when (kind) {
+            ProCubicBooleanKind.DIFFERENCE -> {
+                if (operands.none { it.id == keepContourId }) return null
+                ProCubicBoolean(kind, keepContourId, operands.first { it.id != keepContourId }.id)
+            }
+            ProCubicBooleanKind.UNION -> ProCubicBoolean(kind, operands[0].id, operands[1].id)
+        }
+        return construct(operands, style, operation)
     }
 
-    internal fun clearDifference(): ProCubicPath? = construct(contours, style, difference = null)
+    internal fun clearBoolean(): ProCubicPath? = construct(contours, style, booleanOperation = null)
 
     private inline fun editNode(target: ProCubicNodeTarget, edit: (MutableList<ProCubicNode>, Int) -> Unit): ProCubicPath? {
         if (target.pathId != id || target.layerId != layerId) return null
@@ -232,16 +248,16 @@ class ProCubicPath(
     private fun construct(
         contours: List<ProCubicContour>,
         style: ProVectorStyle,
-        difference: ProCubicDifference? = this.difference
+        booleanOperation: ProCubicBoolean? = this.booleanOperation
     ): ProCubicPath? = try {
-        ProCubicPath(id, layerId, referenceSize, contours, style, difference).let { if (it == this) this else it }
+        ProCubicPath(id, layerId, referenceSize, contours, style, booleanOperation).let { if (it == this) this else it }
     } catch (_: IllegalArgumentException) {
         null
     }
 
     override fun equals(other: Any?): Boolean = other is ProCubicPath && id == other.id && layerId == other.layerId &&
         referenceSize == other.referenceSize && contours == other.contours && style == other.style &&
-        difference == other.difference
+        booleanOperation == other.booleanOperation
 
     override fun hashCode(): Int {
         var result = id.hashCode()
@@ -249,13 +265,13 @@ class ProCubicPath(
         result = 31 * result + referenceSize.hashCode()
         result = 31 * result + contours.hashCode()
         result = 31 * result + style.hashCode()
-        return if (difference == null) result else 31 * result + difference.hashCode()
+        return if (booleanOperation == null) result else 31 * result + booleanOperation.hashCode()
     }
 
     companion object {
         const val MAX_CONTOURS = 8
         const val MAX_NODES = 256
-        const val MAX_DIFFERENCE_NODES = 32
+        const val MAX_BOOLEAN_NODES = 32
         const val MAX_REFERENCE_EDGE = 16_384
         const val MAX_CONTROL_POLYGON_PIXELS = 262_144.0
         const val MAX_DASH_PIECES = 16_384

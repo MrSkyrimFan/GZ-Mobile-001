@@ -150,10 +150,11 @@ internal fun ProLayer.withNewLayerId(): ProLayer {
             ProCubicContour(contourIds.getValue(contour.id), contour.closed,
                 contour.nodes.map { it.copy(id = UUID.randomUUID().toString()) })
         }
-        val difference = path.difference?.let {
-            ProCubicDifference(contourIds.getValue(it.keepContourId), contourIds.getValue(it.cutContourId))
+        val operation = path.booleanOperation?.let {
+            it.copy(firstContourId = contourIds.getValue(it.firstContourId),
+                secondContourId = contourIds.getValue(it.secondContourId))
         }
-        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize, contours, path.style, difference)
+        ProCubicPath(UUID.randomUUID().toString(), id, path.referenceSize, contours, path.style, operation)
     }
     val withoutEffects = copy(layerId = id, effectStack = null, cubicPath = copiedPath, localTone = null)
     val identified = localTone?.let { withoutEffects.copy(localTone = it.rebound(withoutEffects)) } ?: withoutEffects

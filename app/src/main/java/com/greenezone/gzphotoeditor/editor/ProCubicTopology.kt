@@ -23,7 +23,7 @@ internal fun ProCubicPath.splitAfter(target: ProCubicNodeTarget, newId: String):
             right.firstControl.takeUnless { it == right.start }))
         val amended = contours.toMutableList()
         amended[contourIndex] = ProCubicContour(contour.id, contour.closed, nodes)
-        ProCubicPath(id, layerId, referenceSize, amended, style, difference)
+        ProCubicPath(id, layerId, referenceSize, amended, style, booleanOperation)
     } catch (_: IllegalArgumentException) { null }
 }
 
@@ -49,7 +49,7 @@ internal fun ProCubicPath.reverseClosedContour(contourId: String): ProCubicPath?
     return try {
         val amended = contours.toMutableList()
         amended[index] = ProCubicContour(contour.id, true, reversed)
-        ProCubicPath(id, layerId, referenceSize, amended, style, difference)
+        ProCubicPath(id, layerId, referenceSize, amended, style, booleanOperation)
     } catch (_: IllegalArgumentException) {
         null
     }
@@ -58,7 +58,7 @@ internal fun ProCubicPath.reverseClosedContour(contourId: String): ProCubicPath?
 /** Seed one editable cutout by fitting an oval inside the source anchor box. */
 internal fun ProCubicPath.newCutoutOutline(): ProCubicContour? {
     val original = contours.singleOrNull()?.takeIf { it.closed } ?: return null
-    if (original.nodes.size + 4 > ProCubicPath.MAX_DIFFERENCE_NODES) return null
+    if (original.nodes.size + 4 > ProCubicPath.MAX_BOOLEAN_NODES) return null
     val left = original.nodes.minOf { it.anchor.x }
     val right = original.nodes.maxOf { it.anchor.x }
     val top = original.nodes.minOf { it.anchor.y }
@@ -79,4 +79,22 @@ internal fun ProCubicPath.newCutoutOutline(): ProCubicContour? {
         node(cx - rx, cy, 0.0, ty, 0.0, -ty),
         node(cx, cy - ry, -tx, 0.0, tx, 0.0)
     ))
+}
+
+/** Place only a new staged companion across the source edge with more room. */
+internal fun ProCubicPath.placeUnionOutline(added: ProCubicContour): ProCubicContour {
+    val source = contours.single()
+    val left = source.nodes.minOf { it.anchor.x }
+    val right = source.nodes.maxOf { it.anchor.x }
+    val addedLeft = added.nodes.minOf { it.anchor.x }
+    val addedRight = added.nodes.maxOf { it.anchor.x }
+    val center = (addedLeft + addedRight) / 2.0
+    val side = if (1.0 - right >= left) right else left
+    val shift = (side - center).coerceIn(-addedLeft, 1.0 - addedRight)
+    if (shift == 0.0) return added
+    fun move(handle: ProGeometryPoint?) = handle?.let { ProGeometryPoint(it.x + shift, it.y) }
+    return ProCubicContour(added.id, added.closed, added.nodes.map {
+        it.copy(anchor = ProGeometryPoint((it.anchor.x + shift).coerceIn(0.0, 1.0), it.anchor.y),
+            incoming = move(it.incoming), outgoing = move(it.outgoing))
+    })
 }
