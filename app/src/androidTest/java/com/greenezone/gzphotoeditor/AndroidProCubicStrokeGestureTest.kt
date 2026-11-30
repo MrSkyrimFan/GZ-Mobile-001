@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -198,6 +199,144 @@ class AndroidProCubicStrokeGestureTest {
             ProStore.delete(context, named)
             ownedOutput?.let { activity.contentResolver.delete(it, null, null) }
             directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun actualStrokeAuthorsAndRemovesDashPairsAndReopensTheCadence() {
+        val activity = rule.activity
+        val parent = File(activity.filesDir, "collage-package-sources-v1")
+        check(parent.mkdirs() || parent.isDirectory)
+        val directory = Files.createTempDirectory(parent.toPath(), "stroke-dash-pairs-").toFile()
+        val files = File(directory, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = directory
+        }
+        val pngFile = File.createTempFile("gz-dash-pairs-", ".png", directory)
+        pngFile.writeBytes(byteArrayOf(18, 28, 38))
+        val output = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", pngFile)
+        val picker = destination(output)
+        val initial = document()
+        val source = requireNotNull(initial.layers.single().cubicPath)
+        val live = mutableStateOf(initial)
+        val session = mutableStateOf(ProWorkspaceSession(documentEstablished = true))
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val named = "Dash pairs " + System.nanoTime().toString().takeLast(8)
+        var composed = false
+        try {
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            composed = true
+            val add = "pro-cubic-stroke-add-dash-pair"
+            val remove = "pro-cubic-stroke-remove-dash-pair"
+            fun currentDash() = live.value.layers.singleOrNull()?.cubicPath?.style?.stroke?.dash
+
+            rule.openProTool("Shapes")
+            tap("pro-cubic-stroke-style")
+            tap("pro-cubic-stroke-dashed")
+            rule.onNodeWithTag(remove).performScrollTo().assertIsNotEnabled()
+            repeat(3) { tap(add) }
+            rule.onNodeWithTag("pro-cubic-stroke-gap-4").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag(add).performScrollTo().assertIsNotEnabled()
+            tap(remove)
+            rule.onNodeWithTag("pro-cubic-stroke-gap-4").assertDoesNotExist()
+            tap("pro-cubic-stroke-cancel")
+            rule.runOnIdle {
+                assertEquals(initial, live.value)
+                assertTrue(session.value.history.undo.isEmpty())
+            }
+
+            tap("pro-cubic-stroke-style")
+            tap("pro-cubic-stroke-dashed")
+            tap(add)
+            progress("pro-cubic-stroke-dash-1", 22f)
+            progress("pro-cubic-stroke-gap-1", 10f)
+            progress("pro-cubic-stroke-dash-2", 8f)
+            progress("pro-cubic-stroke-gap-2", 18f)
+            tap("pro-cubic-stroke-apply")
+            val pattern = ProVectorDash(listOf(22.0, 10.0, 8.0, 18.0))
+            rule.waitUntil(15_000) { currentDash() == pattern }
+            val authored = rule.runOnIdle {
+                val path = requireNotNull(live.value.layers.single().cubicPath)
+                val stroke = requireNotNull(source.style.stroke).copy(dash = pattern)
+                assertEquals(source.withStyle(source.style.copy(stroke = stroke)), path)
+                assertEquals(1, session.value.history.undo.size)
+                live.value
+            }
+            val wire = ProStore.encode(authored)
+            assertEquals(18, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            history("Undo")
+            rule.waitUntil(15_000) { live.value == initial }
+            history("Redo")
+            rule.waitUntil(15_000) { live.value == authored }
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(named)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == named }
+            val saved = requireNotNull(ProStore.loadNamed(context, named))
+            assertEquals(authored, saved.content.document)
+            rule.runOnIdle {
+                live.value = ProDocument()
+                session.value = ProWorkspaceSession()
+                generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(named, scroll = true)
+            rule.waitUntil(15_000) { live.value == authored && session.value.saveTarget.savedRef == saved.project }
+
+            option("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            val end = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
+            val journal = PendingExportJournal(context.filesDir)
+            rule.waitUntil(15_000) {
+                pngFile.readBytes().takeLast(end.size) == end && journal.read(ExportWorkspace.PRO) == null
+            }
+            waitText("Exported 128 × 128.", substring = true)
+            val bitmap = requireNotNull(activity.contentResolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
+            try {
+                val png = pixels(bitmap)
+                // The horizontal stroke begins at x=16. On intervals are [16,38), [48,56), and [74,96).
+                for (x in listOf(28, 52, 84)) assertEquals("Missing dash at x=$x", ink, png.at(x, 32))
+                for (x in listOf(10, 43, 63)) assertEquals("Unexpected ink at x=$x", 0, png.at(x, 32))
+            } finally {
+                bitmap.recycle()
+            }
+
+            rule.openProTool("Shapes")
+            tap("pro-cubic-stroke-style")
+            rule.onNodeWithTag("pro-cubic-stroke-dash-2").performScrollTo().assertIsDisplayed()
+            progress("pro-cubic-stroke-phase", 45f)
+            tap(remove)
+            rule.onNodeWithTag(remove).performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithTag("pro-cubic-stroke-dash-2").assertDoesNotExist()
+            val beforeRemoval = rule.runOnIdle { session.value.history.undo.size }
+            tap("pro-cubic-stroke-apply")
+            rule.waitUntil(15_000) { currentDash() == ProVectorDash(listOf(22.0, 10.0), 13.0) }
+            rule.runOnIdle { assertEquals(beforeRemoval + 1, session.value.history.undo.size) }
+            history("Undo")
+            rule.waitUntil(15_000) { live.value == authored }
+        } finally {
+            if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ProStore.delete(context, named)
+            check(directory.deleteRecursively())
         }
     }
 
